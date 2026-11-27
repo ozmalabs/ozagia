@@ -84,6 +84,19 @@ workspace registry itself. Those are resolver responsibilities. A live
 implementation must resolve them from authenticated, read-only Dev Manager
 responses and retain response revision/ETag or equivalent currentness tokens.
 
+`DevManagerOutcomesAdapter` is the bounded journal boundary: its injected
+trusted resolver is invoked for each read, the binding is revalidated against
+the pinned intent and repository revisions, and the stable task/work-item/
+attempt/project/repository/component/workspace identities are appended as
+`dev_manager.binding_current` journal events. A failed check appends the typed
+`dev_manager.binding_denied` observation (`outcomes.binding_denied`) before
+raising; it never runs a caller-provided callback. `read()` returns only the
+validated binding snapshot; downstream retrieval is not implemented by this
+fixture. This keeps arbitrary code execution outside the adapter's read-only
+boundary. The adapter has no write, effect, dispatch or queue API. Deployments
+must supply an authenticated resolver; this offline composition point pins the
+specific Ozagia project/repository/work-item/workspace tuple.
+
 ### Event, effect receipt and evidence projection
 
 Imported event schema is `ozagia.outcomes.dev_manager_event.v1`; evidence
@@ -185,11 +198,14 @@ leave it uncertain. No restart behavior may enqueue or re-dispatch work.
 ## Offline fixture and validation
 
 `tests/test_outcomes_dev_manager_contract.py` uses the standard-library-only
-validator with a fixture snapshot and no HTTP client. The accepted snapshot
-binds Ozagia intent `intent-pilot-task-262`, task `262`, work item `2367`,
-attempt `a2c6e9af-a722-4de2-b818-2d5678b0f011`, project/repository `sandbox`,
-component `app`, registered workspace `508b84cca44a4d03a9574ac0840764a6`,
-and the historical base revision above. Negative cases reject unregistered
+validator with a fixture snapshot and no HTTP client. The adapter's trusted
+composition-point pin binds Ozagia intent `intent-pilot-task-332`, task `332`,
+work item `2346`, attempt `bfb94d1f-cdd0-4077-8ac5-284dc3f6e414`,
+project/repository `ozagia`, component `integrations`, registered workspace
+`d1aeaa3d448f44d79827340aec4736bd`, and base revision
+`4e3d97e01922f4a87d783401620ce703f0e5320b`. This is an offline fixture
+projection of the supplied historical tuple: registration, authority and
+currentness are synthetic claims, not a live grant. Negative cases reject unregistered
 project/workspace, missing mapping/authority/attempt, changed attempt, stale
 intent/repository revision, cross-project workspace, denied or revoked
 authority, missing or mismatched task/component IDs, and authority for a
@@ -229,6 +245,25 @@ git diff --check
   delivery ownership.
 - No live model, network call, queue operation, dispatch, target edit, authority
   change, cutover or remote effect was performed for this increment.
+- Adapter-boundary evidence: the offline adapter fixture confirms per-read
+  resolution, pinned identity persistence, typed denials for stale intent,
+  revision/mapping and revoked authority, and bounded source references with
+  origin/timestamp. This remains fixture evidence, not a live Dev Manager
+  registration or authority check.
+- Verification for the adapter increment: `PYTHONPATH=src python3 -m pytest
+  -q tests/test_outcomes_dev_manager_contract.py` passed (21 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Configuration-pin follow-up: adapter construction now requires a valid
+  hexadecimal intent revision pin and raises the fixed typed
+  `AdapterConfigurationError` for missing or invalid pins and mismatched
+  trusted mapping, rather than recording a resolver denial.
+- Verified in this worktree: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (48 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests). `git diff --check` passed.
 - Verification from this worktree: `PYTHONPATH=src python3 -m pytest -q
   tests/test_outcomes_dev_manager_contract.py` passed (14 tests), and
   `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes*` passed (58 tests).
@@ -238,3 +273,95 @@ git diff --check
   clean. The prescribed `.venv/bin/python` is absent in this worktree; an
   initial invocation could not run, so checks used `/usr/bin/python3` with
   `PYTHONPATH=src` instead.
+- Follow-up hardening: resolver exceptions and absent snapshots now append the
+  typed denial event; denial reasons do not copy arbitrary resolver exception
+  text. The adapter requires pinned project, repository, and workspace IDs,
+  validates intent identity, and records bounded source origin and normalized
+  source timestamp separately from its observation timestamp. Unsafe paths and
+  malformed timestamps are omitted.
+- Follow-up verification: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (24 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Audit-failure hardening: resolver validation now completes before journal
+  writes. Failure to append either a denial or a current-binding event raises
+  `AuditUnavailableError` (a `BindingError` subtype) with a safe fixed message
+  and no chained cause; the read callback is not run. Focused tests exercise
+  both append failures, ensure no resolver/store detail leaks, and confirm the
+  callback is skipped.
+- Final follow-up verification: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (26 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Provenance/no-leak follow-up: preserve the bounded default `dev_manager`
+  source origin, and replace all resolver/validation exception details with a
+  fixed safe denial reason in both typed errors and journal payloads. Regression
+  tests cover default-origin persistence and an untrusted `BindingError`.
+- Final verification for this follow-up: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (28 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Read-boundary/path follow-up: `read()` no longer accepts or invokes arbitrary
+  callbacks and returns only the validated binding snapshot; actual external
+  retrieval remains unimplemented. Home-relative references (`~/`, `~user/`,
+  and backslash forms) are rejected while safe opaque evidence IDs remain
+  supported. Final verification: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (33 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Embedded-path hardening: evidence references now use a strict opaque
+  `namespace:token` allowlist, excluding separators, URI syntax and percent
+  escapes. Regression cases cover prefixed absolute paths, drive/home paths,
+  encoded separators and ordinary opaque provenance IDs.
+- Final embedded-path verification: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (44 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Binding correction: adapter composition now enforces the trusted Ozagia
+  project/repository/work-item/workspace/revision tuple rather than accepting
+  caller-selected alternate identity. The fixture uses task 332 → work item
+  2346, component `integrations`, the supplied attempt/workspace IDs, and base
+  revision. These remain synthetic offline claims; no live authority is implied.
+- Verification after binding correction: `PYTHONPATH=src python3 -m pytest -q
+  tests/test_outcomes_dev_manager_contract.py` passed (45 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Synthetic intent pin follow-up: the trusted composition point now fixes both
+  `intent-pilot-task-332` and its fixture semantic revision (`1` repeated 64
+  times). A configured revision mismatch fails with the fixed typed
+  configuration error; an alternate requested intent is rejected before the
+  resolver runs. These are synthetic offline pins, not evidence of live
+  currentness or authorization. Verification: the task-specific contract test
+  passed (50 tests), focused outcomes regression passed (44 tests), and
+  `git diff --check` passed.
+- Provenance-origin hardening: origins are now restricted to bounded opaque
+  labels, the exact `dev-manager://attempt/<opaque-id>` form, or host-only
+  HTTP(S) origins without credentials or path/query/fragment. Authority
+  decision IDs are persisted only as path-free opaque tokens. Adversarial
+  coverage checks local-resource and credential/path-bearing URIs and verifies
+  rejected authority references do not appear in journal payloads.
+- Verification for provenance-origin hardening: `PYTHONPATH=src python3 -m
+  pytest -q tests/test_outcomes_dev_manager_contract.py` passed (68 tests);
+  `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+- Intent-mismatch denial recording: an alternate requested intent now appends
+  the typed `dev_manager.binding_denied` event attributed to the trusted
+  configured intent (with the fixed safe reason "requested intent mismatch")
+  before raising, while the resolver is never invoked and the untrusted
+  requested identifier is never persisted. A failed denial append raises the
+  safe `AuditUnavailableError` and the read does not proceed. Regression
+  coverage extends the existing before-resolver mismatch test and adds a
+  denial-append-failure case; existing successful and denied binding behavior
+  is unchanged.
+- Verification for intent-mismatch denial recording: `PYTHONPATH=src python3
+  -m pytest -q tests/test_outcomes_dev_manager_contract.py` passed (69
+  tests); `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+  tests/test_outcomes.py tests/test_outcomes_effects.py
+  tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
