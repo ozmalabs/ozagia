@@ -365,3 +365,363 @@ git diff --check
   tests); `PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
   tests/test_outcomes.py tests/test_outcomes_effects.py
   tests/test_outcomes_view.py` passed (44 tests); `git diff --check` passed.
+
+---
+
+# Dev Manager outcomes pilot: blocked pre-effect
+
+Date: 2026-11-28. Status: **not executed; no effect or review was performed**.
+This report records the attempted Stage 1 pilot check and the evidence needed
+to resume it. It is not an acceptance claim for the integrated Stage 1 exit.
+
+## Stop decision
+
+The checked-in `DevManagerOutcomesAdapter` is explicitly an offline,
+read-only boundary (`src/ozagia/integrations/outcomes/dev_manager.py:1-7,
+102-107, 233-246`). Its trusted constants are described as historical fixture
+claims, not a live grant or registration (`:18-33`); its only supported
+operation is a validated read and `apply()` raises `BindingError`. The
+configured identity is intent `intent-pilot-task-332`, task `332`, work `2346`,
+workspace `d1aeaa3d448f44d79827340aec4736bd`, and repository revision
+`4e3d97e01922f4a87d783401620ce703f0e5320b`. It does not authorize edits,
+validation, review, or delivery.
+
+The baseline's selected real Dev Manager workflow is task 262 in registered
+workspace `workspace-508b84cca44a4d03a9574ac0840764a6`, not the adapter's
+workspace pin. Its observed checkout is already at commit
+`0565adac2c2ba195f99958073d84b38badb602bc` (not the baseline base
+`4143f1bbc9f6bd65a9eaa41089e377d7b97dbca1`) and contains untracked
+`.opencode/` harness state. The adapter pin and the task-262 workspace are
+therefore not interchangeable. No live resolver, current grant, or approved
+effect-capable Dev Manager adapter was available to validate this mapping.
+
+**No target write, journal effect, validation run on that target, review
+decision, restart injection, or delivery was attempted.** In particular, the
+existing task-262 workspace was not modified: its base and state do not match a
+fresh isolated pilot precondition. No local adapter behavior was bypassed.
+Changed-base refusal, revoked-authority refusal, and uncertain-effect
+reconciliation are covered by the deterministic test suite, not by a real
+Dev Manager execution in this run.
+
+## Identity and workspace observations
+
+| Item | Observed value |
+| --- | --- |
+| Ozagia source HEAD | `ae1cefbe967ac89ffdd3aaaf8fca3839a25357a0` |
+| Ozagia tracked dirty state | Clean; `git diff` and `git diff --cached` empty |
+| Ozagia dirty fingerprint | SHA-256 of empty `git status --porcelain=v1 --untracked-files=all`: `e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855` |
+| Adapter's configured pilot | Intent `intent-pilot-task-332`; task `332`; work `2346`; workspace `d1aeaa3d448f44d79827340aec4736bd`; expected revision `4e3d97e01922f4a87d783401620ce703f0e5320b` |
+| Baseline task workspace inspected | `/applications/data/ozma-review/worktrees/workspace-508b84cca44a4d03a9574ac0840764a6`; Git worktree for repository `/applications/data/ozma-review/repos/sandbox`; branch `devmgr/task-262-a2c6e9af` |
+| Workspace HEAD | `0565adac2c2ba195f99958073d84b38badb602bc` |
+| Workspace tracked diff | Empty |
+| Workspace dirty fingerprint | SHA-256 of exact `git status --porcelain=v1 --untracked-files=all` bytes: `b2f5842b5d348cd7844e6de80cee2743f0eeede1eb291ccc4b3d8bddbcb6bf02` |
+| Workspace dirty paths | `.opencode/goals/state.json.lock`; `.opencode/goals/state.json.sessions/.migration-v1-complete`; `.opencode/goals/state.json.sessions/fdfffaf0f011c4092f2153b9fc57ac75901fb6b4c80912c93e275ba54e738fc5/state.json`; matching `state.json.lock` |
+| Workspace target content SHA-256 | `app/base.py`: `bf7e5dc395a97fabf1c1d0b41acb331716920fdcdc2bb46aaa7d4cf4a60a1e17` |
+
+Fingerprint method: hash the literal bytes emitted by
+`git status --porcelain=v1 --untracked-files=all` in the relevant worktree;
+the status entries above are the recorded dirty paths. The checkout's HEAD and
+status differ from the adapter's configured revision and identity. A separate
+current registration/authority lookup was not available, so registration and
+authorization are **not asserted** from filesystem presence or historical
+records.
+
+## Validation and regression evidence
+
+The required disposable-fixture e2e test and focused regression suite were run
+from the Ozagia checkout using the system interpreter and source tree. The
+checkout has no `.venv/bin/python`; plain `python3 -m pytest` cannot import the
+source package without `PYTHONPATH=src`.
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+7 passed in 1.52s
+
+PYTHONPATH=src python3 -m pytest -q \
+  tests/test_outcomes_e2e.py tests/test_outcomes.py \
+  tests/test_outcomes_effects.py tests/test_outcomes_view.py \
+  tests/test_outcomes_dev_manager_contract.py
+113 passed in 3.02s
+```
+
+These tests use disposable fixtures. They do not prove a real Dev Manager
+binding, authority, or review. `git diff --check` is recorded after this report
+is added below.
+
+## Pilot process measurements
+
+**Actual pilot idle/active samples: unavailable.** The pilot topology was not
+started because no effect-capable adapter/current authority was available.
+Accordingly there are no actual pilot process identities/counts, RSS/PSS
+samples, cgroup maxima, or cleanup observations. No synthetic or test-process
+measurements are substituted for these acceptance requirements.
+
+Ambient-only observation, not a pilot measurement:
+
+| UTC observation | Method / scope | Raw observation | Interpretation |
+| --- | --- | --- | --- |
+| `2026-11-27T22:07:11Z` | `uname -a`, `lscpu`, `/proc/meminfo`, `/proc/self/cgroup`, `/sys/fs/cgroup/user.slice/{memory.current,memory.peak}` | Linux `6.8.0-147-generic`, x86_64; 24 logical CPUs; AMD Ryzen 9 5900X; host `MemTotal=65763800 kB`, `MemAvailable=30554356 kB`; inspecting shell cgroup `0::/user.slice/user-1000.slice/user@1000.service/tmux-spawn-d00ae90e-5655-4077-acac-759f3efa8780.scope`; `user.slice memory.current=20256112640`, `memory.peak=48204517376` bytes | Host-wide/ancestor scope and unrelated workloads; not attributable to this pilot. Not comparable to process RSS/PSS or the pilot's cgroup. |
+| Same observation | `ps -eo pid,ppid,rss,comm,args` filtered for `ozagi|opencode|uvicorn|pytest` | No Ozagia daemon, OpenCode, or Uvicorn process identified; unrelated Codex sandbox/pytest processes were present | Not a pilot process tree. Full process command lines were not retained because they included unrelated task details. |
+
+Pinned topology/versions **for an actual pilot** are unavailable: no service,
+OpenCode server, Ozagia daemon/MCP process, or task validation subprocess was
+started. Environment observations only: system Python `3.12.3`, 24 logical
+CPUs, Linux x86_64. There is no observed pilot cgroup, so pilot `memory.current`
+and `memory.peak` are unavailable. No three-run repeat, median/range, PSS,
+thread count, or orphan-cleanup check is claimed.
+
+## To resume
+
+Provide/enable a trusted live resolver for the exact registered isolated
+workspace and current task/revision, plus an effect adapter whose authority is
+explicitly limited to the one approved path and whose operation authorization is
+checked at effect time. Start from a newly isolated workspace at a pinned
+commit with an explicitly recorded dirty-state fingerprint. Then use the
+existing transaction path, record validation source identity/output, stop at
+the review gate, restart/reload and prove no duplicate effect before obtaining
+the Dev Manager reviewer decision. Keep Dev Manager as validation/review and
+delivery authority. Capture actual idle and active process-tree samples,
+including process identity/count, RSS/PSS and scoped cgroup current/peak, with
+timestamps and pinned topology; repeat as required by the baseline protocol.
+
+## Re-attempted acceptance checks
+
+At `2026-11-27T22:10:10Z`, this worktree was rechecked at Ozagia HEAD
+`ae1cefbe967ac89ffdd3aaaf8fca3839a25357a0`. The only pre-existing worktree
+change was this report. Inspection reconfirmed that
+`DevManagerOutcomesAdapter.apply()` unconditionally raises
+`BindingError("Dev Manager adapter has no effect or write operation")`, and
+the binding validator authorizes only `outcomes.read`. The governing baseline
+identity remains task 262/work item 2367/workspace
+`508b84cca44a4d03a9574ac0840764a6`; the adapter's synthetic task-332 pin is a
+different identity. No current resolver, effect authority, or registered fresh
+isolated workspace was available in the checked-in interface.
+
+Consequently this attempt did **not** start or alter a pilot process tree and
+did not write a target, append an effect receipt, run target verification,
+inject a restart, submit/record a Dev Manager review, or deliver anything.
+There are no actual-pilot idle/active observations to report. This is a
+fail-closed stop, not satisfaction of the real-pilot acceptance criteria.
+
+The requested local regression commands were run in this Ozagia checkout:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+7 passed in 1.62s
+
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py \
+  tests/test_outcomes.py tests/test_outcomes_effects.py \
+  tests/test_outcomes_view.py tests/test_outcomes_dev_manager_contract.py
+113 passed in 3.16s
+
+git diff --check
+exit 0
+```
+
+These are deterministic local tests and whitespace validation only. They do
+not demonstrate a live Dev Manager binding, target effect, restart recovery,
+review decision, or pilot resource measurements.
+
+## Authorization-gated recheck
+
+At `2026-11-27T23:13:35Z`, the available adapter still had only the synthetic
+task-332 binding, an injected rather than authenticated current resolver, and
+an unconditional refusal of `apply()`. No current registered isolated
+workspace, revision and dirty-state fingerprint, or narrowly scoped
+effect-time grant was supplied. The task request does not itself authorize
+live access, network calls, dispatch, or a target write. Historical identities
+and fixture claims are not a substitute. The pilot therefore stops before
+binding or effect; no pilot process was started and no actual idle or active
+resource measurements are available.
+
+To proceed, an operator must identify the current registered project, task,
+work item, attempt and isolated workspace, provide the trusted resolver and
+effect-time authorization mechanism, and explicitly approve the exact target
+change and any required live, network, dispatch, validation and target-write
+actions. Review and delivery remain with their existing authorities.
+An approved implementation must verify current revision and content-sensitive
+dirty state, enforce the grant at effect time, and fail closed on unavailable
+or changed prerequisites; a porcelain status listing alone is not a
+content-sensitive fingerprint.
+
+Local deterministic checks in this worktree:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+7 passed in 1.58s
+
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py \
+  tests/test_outcomes.py tests/test_outcomes_effects.py \
+  tests/test_outcomes_view.py tests/test_outcomes_dev_manager_contract.py
+113 passed in 3.15s
+
+git diff --check
+exit 0 (before this entry; rechecked after)
+```
+
+## Authoritative real local end-to-end demonstration (non-fixture; not Dev Manager)
+
+**Exactly one real local run is authoritative in this report.** It is separate
+from the blocked external Dev Manager pilot described above and from the
+deterministic pytest fixture suite. This run used a disposable clone of this
+repository and the actual local outcomes/effect/validation/gate implementation;
+it did not use a pytest fixture or modify the caller checkout.
+
+### Identity, workspace, change, and journal
+
+The run was executed on 2026-11-28 in
+`/tmp/opencode/ozagia-demo-followup/repo`, detached at pinned commit
+`ae1cefbe967ac89ffdd3aaaf8fca3839a25357a0`. The workspace, driver
+`/tmp/opencode/ozagia-demo-followup/run.py`, captured output
+`/tmp/opencode/ozagia-demo-followup/result.txt`, and journal/backup artifacts
+are temporary local artifacts, not a durable archive or externally attested
+record. The outcome journal path is
+`/tmp/opencode/ozagia-demo-followup/repo/.ozagia/outcomes/journal.jsonl`.
+The checkout's starting `git status --porcelain=v1 -z
+--untracked-files=all` was empty. The content-sensitive fingerprint is SHA-256
+of compact, sorted-key JSON rows `[status, path, file_sha256]` for those Git
+status entries, excluding ignored state such as `.ozagia`; initially the rows
+were `[]`, digest
+`4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945`.
+This covers Git-visible dirty files, not every filesystem object.
+
+One narrowly scoped change prepended
+`"""Local outcomes integration boundaries."""` to
+`src/ozagia/integrations/outcomes/__init__.py`. It went through
+`EffectAdapter.apply` and the existing edit transaction (base check, backup,
+atomic write). Intent `intent-local-demo`, attempt
+`attempt-9adc6fc1520164c3`, semantic revision
+`b3d288f0c5a83059f2c43a73a80667dc0152eb99f10cf83c7a639cd8488fb296`, and
+effect key `local-demo-effect` identify the operation. Expected and observed
+base SHA-256 were
+`f4338c5317329bec9f8be6a83d7cf102d68e3414283346785aed5e174a4aa109`;
+applied effect receipt `or-00000006-bca727df6c76` records result digest
+`2bae2f7461fedc11b5563e5801ff1e6b1a4ca626b3a9b0f3712411fba4da7df2`.
+The sole post-change dirty row was `[" M",
+ "src/ozagia/integrations/outcomes/__init__.py",
+ "2bae2f7461fedc11b5563e5801ff1e6b1a4ca626b3a9b0f3712411fba4da7df2"]`,
+with fingerprint
+`a65a82c8aa47ad92dfed8f91e719249fb23e5aac7b0c0a355a84b37b27dc675b`.
+The `pilot.workspace` and `pilot.verified` journal events record the workspace,
+pinned commit, both fingerprints, target, artifact digest and validation ref.
+
+`validate_effect` recorded current/passing evidence
+`or-00000007-fe3c9f4f054d` (artifact digest
+`2bae2f7461fedc11b5563e5801ff1e6b1a4ca626b3a9b0f3712411fba4da7df2`):
+`git diff --check` and Python AST parse both exited 0. Coverage is whitespace
+and syntax only, not behavioral validation or an external acceptance verdict.
+Required gate `local-review`, record `or-00000009-3274d6912a61`, remained
+**pending**; no outcome or review decision was recorded.
+
+At the gate, a new `OutcomeStore` reloaded the same journal and the repeated
+request returned `duplicate=True` with the same effect reference. Journal bytes
+were identical before/after reload: 10,644 bytes, SHA-256
+`17f7a892448670211261f31c35814b3148576294fcbe7e91ab6277d8a24656f6`;
+target digest was unchanged and backup count remained one. This is a store
+reload/retry, not a crash test or a remote exactly-once guarantee.
+
+Two real local refusal observations were made in the same clone and journal:
+
+* Changed base: a separate intent attempted a new edit using the original base
+  after the applied change. `EffectStaleBaseError` reported observed digest
+  `2bae2f7461fedc11b5563e5801ff1e6b1a4ca626b3a9b0f3712411fba4da7df2`
+  versus expected
+  `f4338c5317329bec9f8be6a83d7cf102d68e3414283346785aed5e174a4aa109`;
+  journal states were `intended`, `failed`, with no target write.
+* Revoked local grant: a separate local pilot grant was revoked at epoch 1.
+  `EffectRevokedError` identified revocation record
+  `or-00000019-6194a3801286`; no effect record or target change resulted.
+
+The gate remained pending after both probes. The final journal is 19,416 bytes,
+SHA-256
+`f707b4b4d11d6864b06e79fb4ec7f01ac73b2fbb2ed3918725f04e971e86ea8d`.
+These are local hash-chained records, not authenticated external authority.
+They distinguish real local execution from the deterministic fixture suite:
+fixtures test the same code paths on disposable synthetic repositories, while
+this run exercised the checked-out project content and local transaction
+machinery. The local revocation is not live authority.
+
+### Timestamped process-tree sample during the authoritative run
+
+At `2026-11-28T06:51:37.813110Z`, immediately before the effect, driver PID
+`2540004` enumerated `/proc/*/stat` parent relationships recursively from its
+own PID, then read each descendant's `cmdline` and `smaps_rollup`. The
+point-in-time tree contained **1 process**:
+
+| PID | PPID | Identity | RSS | PSS |
+| --- | --- | --- | ---: | ---: |
+| 2540004 | 2539999 | `python3 /tmp/opencode/ozagia-demo-followup/run.py` | 27,888 kB | 18,215 kB |
+
+No descendants existed in that enumeration; processes shorter-lived than the
+scan are not represented. The driver reported cgroup v2 path
+`/user.slice/user-1000.slice/user@1000.service/tmux-spawn-d00ae90e-5655-4077-acac-759f3efa8780.scope`.
+The cgroup2 mount was `/sys/fs/cgroup` with mount root `/`. At that exact
+nested path, `memory.current` was 1,522,290,688 bytes and `memory.peak` was
+1,620,377,600 bytes. This is the demonstration's **ambient topology**: the
+cgroup is shared and the peak spans its lifetime, so these values are not
+attributable solely to the demonstration. A dedicated cgroup, idle/active
+comparison, repeat distribution, process-tree peak and cleanup measurement
+remain unavailable; none is substituted with host or ancestor values.
+
+### Fixture and regression checks (distinct evidence)
+
+The task-specific e2e test and focused outcomes regression suite use pytest
+fixtures; they are not the real run above:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+7 passed in 1.49s
+
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py \
+  tests/test_outcomes.py tests/test_outcomes_effects.py \
+  tests/test_outcomes_view.py tests/test_outcomes_dev_manager_contract.py
+113 passed in 3.14s
+
+git diff --check
+exit 0
+```
+
+The local demonstration proves only local outcomes, transaction, validation,
+pending-gate, reload/idempotence and refusal behavior. It does **not** claim a
+live external binding, live authority, network call, dispatch, live model run,
+external review decision or delivery. Review and delivery remain under their
+existing authorities. Earlier conflicting second-run narrative and its
+incomplete process sample are superseded and are not evidence for this report;
+the demonstration and sample above are the sole authoritative run.
+
+## Earlier authorization-gated check (2026-11-28T03:36:11Z)
+
+The current checked-in adapter remains read-only: its resolver is an injected
+trusted boundary rather than a supplied current registration or grant, its
+configured binding is explicitly historical fixture data, and `apply()`
+refuses effects. No explicit approval for a particular live, network, dispatch,
+or target-write action was supplied. The external pilot was not started; no
+real Dev Manager effect, recovery, review, refusal, reconciliation, or pilot
+resource measurements are claimed. The prerequisites and operator decisions
+listed above remain open. This does not contradict the separate, explicitly
+local outcomes demonstration.
+
+## Authorization-gated check at 2026-11-28T03:36:11Z
+
+The current checked-in adapter remains read-only: its resolver is an injected
+trusted boundary rather than a supplied current registration or grant, its
+configured binding is explicitly historical fixture data, and `apply()`
+refuses effects. No explicit approval for a particular live, network, dispatch,
+or target-write action was supplied. The pilot was not started; no real effect,
+recovery, review, refusal, reconciliation, or pilot resource measurements are
+claimed. The prerequisites and operator decisions listed above remain open.
+
+Local disposable-fixture checks, not real-pilot evidence:
+
+```text
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py
+7 passed in 1.67s
+
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes_e2e.py \
+  tests/test_outcomes.py tests/test_outcomes_effects.py \
+  tests/test_outcomes_view.py tests/test_outcomes_dev_manager_contract.py
+113 passed in 3.64s
+
+git diff --check
+exit 0 (before this entry; rechecked after)
+```
