@@ -9,7 +9,7 @@ but the phase exit criteria have not been demonstrated end to end.
 | Phase | Status | Evidence and unmet exit criteria |
 | --- | --- | --- |
 | 0. Contract and feasibility | Partial | `docs/outcomes_dev_manager_pilot.md` records a real local outcomes/effect run and a process sample. The current adapter has read and host-effect contracts plus a bubblewrap test. There is no real Dev Manager/OpenCode/Ozagia concurrent-workspace test covering plugin loading, model and workspace binding, cancellation, daemon/server loss, or cleanup. The recorded cgroup is ambient, not a dedicated pilot cgroup. |
-| 1. Foundation and project visibility | Partial | The local outcomes journal, validators, gates, binding adapter, and a typed one-shot host-effect capability exist. The task-visible capability/request/result DTOs are versioned and reject unknown capability fields and result schemas. Host effect receipts now append an idempotent `dev_manager.effect_receipt` event; a retry after response loss can import the same host result once. There is no integrated capability discovery/settings surface, project/repository status UI, bounded host client, artifact-reference lifecycle, or general operation journal. The host executor remains a separate staged service, not a deployed integration. |
+| 1. Foundation and project visibility | Partial | The local outcomes journal, validators, gates, binding adapter, one-shot host-effect capability, and bounded HTTP host client exist. The client matches the staged host grant response (`grant_id`, `grant_epoch`), caps edits at the host's 1 MiB limit, and imports the exact host result as an idempotent `dev_manager.effect_receipt`; response-loss recovery reuses the same grant. There is no integrated capability discovery/settings surface, project/repository status UI, artifact-reference lifecycle, or general operation journal. The host executor remains a separate staged service, not a deployed integration. |
 | 2. Preflight and contextual task execution | Not started | No Dev Manager task-to-graph context, freshness check, context digest, or supported OpenCode/MCP session binding exists in this worktree. |
 | 3. Review and validation evidence | Not started as an integration | Local effect validation and pending gates exist, but Dev Manager reports, coverage, manifest hashes, and findings are not imported into an attempt review workflow. |
 | 4. Multi-repository, research, and scientific work | Not started as an integration | Ozagia has underlying research and federation features; this project has no Dev Manager project-scoped bridge for them. |
@@ -21,11 +21,12 @@ but the phase exit criteria have not been demonstrated end to end.
 Complete the offline Phase 1 adapter contract before connecting more host
 surfaces: add capability discovery and readiness reporting; bind durable
 artifact references to the host grant and final content hash; and exercise
-restart recovery through the same versioned DTOs. Receipt import, duplicate
-replay and response-loss behavior now have temporary-store tests. This work can
-continue without claiming the OpenCode topology gate is complete. The staged
-host-service endpoint still needs a real adapter implementation and an
-end-to-end test before the boundary is usable by Dev Manager.
+restart recovery through the host's exact DTOs. Receipt import, duplicate
+replay, response-loss handling, and concrete HTTP transport have temporary
+tests. The host executor remains a separate staged service; an end-to-end test
+against that service and a supported capability-discovery surface are still
+needed before Dev Manager can use the boundary. This work can continue without
+claiming the OpenCode topology gate is complete.
 
 After this foundation, Phase 0's real-server feasibility test remains the gate
 for task context and capture. Phase 2 must not claim graph-aware execution until
@@ -38,10 +39,9 @@ same operation and artifact provenance model.
 The isolated adapter/effect test set is run with:
 
 ```text
-PYTHONPATH=src uv run --offline pytest -q \
-  tests/test_outcomes_dev_manager_contract.py tests/test_outcomes_effects.py
+PYTHONPATH=src python3 -m pytest -q tests/test_outcomes*.py
 
-94 passed
+154 passed
 ```
 
 These tests exercise local code and temporary workspaces. The bubblewrap case

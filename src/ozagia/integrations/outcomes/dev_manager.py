@@ -22,6 +22,7 @@ CONTRACT_SCHEMA = "ozagia.outcomes.dev_manager_binding.v1"
 EFFECT_CAPABILITY_SCHEMA = "ozagia.outcomes.effect_capability.v1"
 EFFECT_REQUEST_SCHEMA = "ozagia.outcomes.effect_request.v1"
 EFFECT_RESULT_SCHEMA = "ozagia.outcomes.dev_manager_effect_result.v1"
+HOST_EFFECT_MAX_BYTES = 1_048_576
 
 # Trusted composition-point pins for the offline Dev Manager work item. These
 # are historical fixture claims, not a live grant or current registration.
@@ -66,10 +67,18 @@ class HostEffectCapability:
 
     @classmethod
     def from_host_response(cls, value: Any) -> "HostEffectCapability":
-        """Parse the deliberately minimal, versioned host grant response."""
-        if (not isinstance(value, Mapping)
-                or set(value) != {"schema", "grant_id", "grant_epoch"}
-                or value.get("schema") != EFFECT_CAPABILITY_SCHEMA):
+        """Parse the host's minimal one-shot grant response.
+
+        The current host API returns exactly ``grant_id`` and ``grant_epoch``.
+        A versioned wrapper is also accepted for compatible proxies, but no
+        additional identity or authority fields are permitted in either form.
+        """
+        if not isinstance(value, Mapping):
+            raise BindingError("host effect capability response is unsupported")
+        if set(value) == {"schema", "grant_id", "grant_epoch"}:
+            if value.get("schema") != EFFECT_CAPABILITY_SCHEMA:
+                raise BindingError("host effect capability response is unsupported")
+        elif set(value) != {"grant_id", "grant_epoch"}:
             raise BindingError("host effect capability response is unsupported")
         grant_id = value.get("grant_id")
         epoch = value.get("grant_epoch")
@@ -409,6 +418,14 @@ class DevManagerOutcomesAdapter:
         if not callable(getattr(self.store, "append_event", None)):
             raise BindingError("Ozagia outcome journal is required for host effects")
         target = _target_token(request.target)
+        if not isinstance(request.new_text, str):
+            raise BindingError("effect text is invalid")
+        try:
+            new_text_size = len(request.new_text.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise BindingError("effect text is invalid") from None
+        if new_text_size > HOST_EFFECT_MAX_BYTES:
+            raise BindingError("effect text exceeds the host's 1 MiB request limit")
         action_digest = action_digest_for(target, request.expected_base,
                                          request.new_text)
         if request.action_digest not in (None, action_digest):

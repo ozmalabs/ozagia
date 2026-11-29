@@ -40,10 +40,12 @@ is distinct from a lost response; ambiguous response status raises
 `EffectUncertainError` and must be reconciled, never blindly retried. The
 receipt returned to the task excludes workspace paths and backup locations.
 
-The cross-process DTOs are versioned and intentionally small:
+The edit request and result are versioned and intentionally small. The
+current host `issue_grant` route returns only an opaque ID and epoch; a
+versioned wrapper is accepted when supplied by a compatible broker:
 
 ```json
-{"schema":"ozagia.outcomes.effect_capability.v1","grant_id":"<opaque>","grant_epoch":1}
+{"grant_id":"<opaque>","grant_epoch":1}
 ```
 
 The task submits an `ozagia.outcomes.effect_request.v1` with intent and attempt

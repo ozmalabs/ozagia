@@ -10,6 +10,8 @@ import pytest
 from ozagia.core.outcomes import EffectRequest, OutcomeStore
 from ozagia.core.outcomes.effects import action_digest_for, EffectUncertainError
 from ozagia.integrations.outcomes.dev_manager import (
+    BindingError,
+    EFFECT_CAPABILITY_SCHEMA,
     EFFECT_RESULT_SCHEMA,
     HostEffectCapability,
     HostEffectRefusedError,
@@ -164,12 +166,62 @@ def test_uncertain_http_status_becomes_adapter_uncertain(tmp_path):
             adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
 
 
+def test_capability_parser_accepts_exact_host_issue_grant_shape():
+    capability = HostEffectCapability.from_host_response({
+        "grant_id": "opaque-grant_123", "grant_epoch": 9,
+    })
+    assert capability == HostEffectCapability("opaque-grant_123", 9)
+    # The versioned wrapper remains available to a compatible broker, but
+    # neither form permits authority scope or other extra fields.
+    assert HostEffectCapability.from_host_response({
+        "schema": EFFECT_CAPABILITY_SCHEMA,
+        "grant_id": "opaque-grant_123", "grant_epoch": 9,
+    }) == capability
+    with pytest.raises(BindingError, match="unsupported"):
+        HostEffectCapability.from_host_response({
+            "grant_id": "opaque-grant_123", "grant_epoch": 9,
+            "project_id": "forged",
+        })
+
+
+def test_fastapi_body_validation_422_is_definitive_pre_route_refusal():
+    def response(_path, _headers, _request):
+        return 422, {"detail": [{"loc": ["body", "new_text"],
+                                  "type": "string_too_long",
+                                  "msg": "String should have at most 1048576 characters"}]}
+
+    with _Server(response) as server:
+        client = HostEffectHttpClient(server.url)
+        with pytest.raises(HostEffectRefusedError):
+            client.apply_effect("grant-1", {
+                "schema": "ozagia.outcomes.effect_request.v1",
+                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "expected_base": "a" * 64, "new_text": "x",
+                "action_digest": "b" * 64, "grant_epoch": 1,
+            })
+
+
+def test_host_client_rejects_over_limit_text_before_network():
+    def response(_path, _headers, _request):
+        pytest.fail("oversized effect must not reach the host")
+
+    with _Server(response) as server:
+        client = HostEffectHttpClient(server.url)
+        with pytest.raises(BindingError, match="1 MiB limit"):
+            client.apply_effect("grant-1", {
+                "schema": "ozagia.outcomes.effect_request.v1",
+                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "expected_base": "a" * 64, "new_text": "x" * (1_048_577),
+                "action_digest": "b" * 64, "grant_epoch": 1,
+            })
+
+
 @pytest.mark.parametrize("url", [
     "http://example.com", "http://user:secret@127.0.0.1:8080",
     "https://host.invalid/path?token=x", "file:///tmp/host",
+    "https://host.invalid/a/../b", "https://host.invalid/%2e%2e/escape",
 ])
 def test_host_client_rejects_unsafe_endpoint_configuration(url):
     from ozagia.integrations.outcomes.dev_manager import AdapterConfigurationError
     with pytest.raises(AdapterConfigurationError):
         HostEffectHttpClient(url)
-

@@ -16,13 +16,14 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .dev_manager import (
     EFFECT_REQUEST_SCHEMA,
+    HOST_EFFECT_MAX_BYTES,
     AdapterConfigurationError,
     BindingError,
     DevManagerOutcomesAdapter,
     HostEffectRefusedError,
 )
 
-_MAX_REQUEST_BYTES = 1_100_000
+_MAX_REQUEST_BYTES = 6_500_000
 _MAX_RESPONSE_BYTES = 1_100_000
 
 
@@ -71,6 +72,15 @@ class HostEffectHttpClient:
                                     "grant_epoch"}
                 or request.get("schema") != EFFECT_REQUEST_SCHEMA):
             raise BindingError("host effect request is invalid")
+        new_text = request.get("new_text")
+        if not isinstance(new_text, str):
+            raise BindingError("host effect text is invalid")
+        try:
+            new_text_size = len(new_text.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise BindingError("host effect text is invalid") from None
+        if new_text_size > HOST_EFFECT_MAX_BYTES:
+            raise BindingError("host effect text exceeds the 1 MiB limit")
         try:
             body = json.dumps(dict(request), sort_keys=True, separators=(",", ":"),
                               ensure_ascii=True).encode("utf-8")
@@ -127,12 +137,22 @@ class HostEffectHttpClient:
                                 and set(value) == {"detail"}
                                 and isinstance(value.get("detail"), str)
                                 and bool(value["detail"]))
+        # FastAPI request-model failures happen before the capability route
+        # executes. Accept only its standard structured validation body, not
+        # an arbitrary 422 response that might have been produced downstream.
+        fastapi_validation_refusal = (
+            status == 422 and isinstance(value, dict) and set(value) == {"detail"}
+            and isinstance(value.get("detail"), list) and bool(value["detail"])
+            and all(isinstance(item, dict) and isinstance(item.get("loc"), list)
+                    and item["loc"] and item["loc"][0] == "body"
+                    and isinstance(item.get("type"), str)
+                    for item in value["detail"]))
         versioned_refusal = (isinstance(value, dict)
                              and value.get("schema") == "ozagia.outcomes.host_error.v1"
                              and value.get("state") == "refused"
                              and isinstance(value.get("code"), str)
                              and bool(value["code"]))
-        return current_host_refusal or versioned_refusal
+        return current_host_refusal or fastapi_validation_refusal or versioned_refusal
 
 
 def compose_host_backed_adapter(store, *, base_url: str | None = None,
@@ -147,4 +167,3 @@ def compose_host_backed_adapter(store, *, base_url: str | None = None,
         raise AdapterConfigurationError("OZAGIA_OUTCOMES_HOST_URL is required")
     return DevManagerOutcomesAdapter(
         store, effect_authority=HostEffectHttpClient(configured_url, timeout=timeout))
-
