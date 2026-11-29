@@ -1769,6 +1769,8 @@ class OutcomeStore:
 
         def build(state: S.OutcomeState) -> _Pending:
             state.intent(intent_value)
+            if link in state.project_link_ids:
+                raise OutcomeConflictError(f"project link {link!r} was already used")
             if any(item.intent_id == intent_value
                    and item.payload.get("project_id") == project_value
                    for item in state.project_links.values()):

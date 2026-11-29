@@ -211,6 +211,8 @@ def test_project_links_are_independent_reversible_and_primary_scoped(
     assert reloaded.inspect(intent)["journal"]["state"] == "current"
     with pytest.raises(OutcomeNotFoundError):
         reloaded.unlink_project(intent, first["link_id"])
+    with pytest.raises(OutcomeConflictError, match="already used"):
+        reloaded.link_project(intent, "project:three", link_id=first["link_id"])
 
 
 def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(

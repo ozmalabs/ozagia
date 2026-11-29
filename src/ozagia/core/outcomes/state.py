@@ -241,6 +241,9 @@ class OutcomeState:
         self.effects: dict[str, ReservedRecord] = {}
         self.outcomes: dict[str, ReservedRecord] = {}
         self.project_links: dict[str, ReservedRecord] = {}
+        # Link IDs are never reusable, including after unlinking. This keeps
+        # delayed/stale unlink requests from targeting a later association.
+        self.project_link_ids: set[str] = set()
         self.idempotency: dict[str, R.OutcomeRecord] = {}
         self.record_ids: set[str] = set()
         self.cursor = 0
@@ -796,8 +799,8 @@ def _apply_project_linked(state: OutcomeState,
     payload = _payload(record, R.PROJECT_LINK_SCHEMA)
     intent = state.intent(record.intent_id)
     link_id = R.identifier(payload.get("link_id"), "link_id")
-    if link_id in state.project_links:
-        raise OutcomeConflictError(f"project link {link_id!r} already exists")
+    if link_id in state.project_link_ids:
+        raise OutcomeConflictError(f"project link {link_id!r} was already used")
     project_id = R.identifier(payload.get("project_id"), "project_id")
     primary = R.boolean(payload.get("primary"), "primary")
     R.text(payload.get("provenance"), "provenance", limit=R.MAX_SHORT)
@@ -811,6 +814,7 @@ def _apply_project_linked(state: OutcomeState,
             if item.intent_id == intent.intent_id:
                 item.payload["primary"] = False
     state.project_links[link_id] = _reserved(record, payload)
+    state.project_link_ids.add(link_id)
 
 
 def _apply_project_unlinked(state: OutcomeState,
