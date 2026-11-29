@@ -862,6 +862,12 @@ def _apply_project_backend_mapped(state: OutcomeState,
     if expected is not None:
         expected = R.integer(expected, "expected_mapping_revision", minimum=1)
     R.canonical_payload(payload.get("capabilities") or {}, "capabilities")
+    sync_status = R.text(payload.get("sync_status", "unknown"),
+                         "sync_status", limit=64)
+    if sync_status not in R.BACKEND_SYNC_STATES:
+        raise OutcomeValidationError(
+            f"sync_status must be one of {R.BACKEND_SYNC_STATES}")
+    payload["sync_status"] = sync_status
     existing = state.backend_mappings.get(mapping_id)
     if existing is None:
         if mapping_revision != 1 or expected is not None:

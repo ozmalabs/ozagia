@@ -78,6 +78,7 @@ OUTCOME_RECORDED = "outcome.recorded"
 PROJECT_LINKED = "project.linked"
 PROJECT_UNLINKED = "project.unlinked"
 PROJECT_BACKEND_MAPPED = "project.backend_mapped"
+BACKEND_SYNC_STATES = ("unknown", "current", "stale", "conflict")
 
 EVENT_TYPES = frozenset({
     INTENT_SUBMITTED, INTENT_REVISED, INTENT_TRANSITIONED,

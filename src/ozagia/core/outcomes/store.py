@@ -1890,6 +1890,7 @@ class OutcomeStore:
                               backend_id: str, backend_ref: str,
                               backend_revision: str, *,
                               capabilities: Mapping[str, Any] | None = None,
+                              sync_status: str = "unknown",
                               mapping_id: Any = None, actor: Any = None,
                               idempotency_key: str | None = None,
                               now_ms: int | None = None) -> dict[str, Any]:
@@ -1899,6 +1900,10 @@ class OutcomeStore:
         backend_ref_value = R.ref(backend_ref, "backend_ref")
         backend_revision_value = R.ref(backend_revision, "backend_revision")
         capability_value = R.canonical_payload(capabilities or {}, "capabilities")
+        sync_value = R.text(sync_status, "sync_status", limit=64)
+        if sync_value not in R.BACKEND_SYNC_STATES:
+            raise OutcomeValidationError(
+                f"sync_status must be one of {R.BACKEND_SYNC_STATES}")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1910,7 +1915,8 @@ class OutcomeStore:
                    "backend_revision": backend_revision_value,
                    "mapping_revision": 1,
                    "expected_mapping_revision": None,
-                   "capabilities": capability_value}
+                   "capabilities": capability_value,
+                   "sync_status": sync_value}
         fingerprint = _request_key(R.PROJECT_BACKEND_MAPPED, intent_value, request)
 
         def build(state: S.OutcomeState) -> _Pending:
@@ -1939,6 +1945,7 @@ class OutcomeStore:
                                backend_ref: str, backend_revision: str, *,
                                expected_mapping_revision: int,
                                capabilities: Mapping[str, Any] | None = None,
+                               sync_status: str | None = None,
                                actor: Any = None,
                                idempotency_key: str | None = None,
                                now_ms: int | None = None) -> dict[str, Any]:
@@ -1949,6 +1956,11 @@ class OutcomeStore:
         expected = R.integer(expected_mapping_revision,
                              "expected_mapping_revision", minimum=1)
         capability_value = R.canonical_payload(capabilities or {}, "capabilities")
+        sync_value = (None if sync_status is None
+                      else R.text(sync_status, "sync_status", limit=64))
+        if sync_value is not None and sync_value not in R.BACKEND_SYNC_STATES:
+            raise OutcomeValidationError(
+                f"sync_status must be one of {R.BACKEND_SYNC_STATES}")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1957,7 +1969,8 @@ class OutcomeStore:
                    "backend_ref": backend_ref_value,
                    "backend_revision": backend_revision_value,
                    "expected_mapping_revision": expected,
-                   "capabilities": capability_value}
+                   "capabilities": capability_value,
+                   "sync_status": sync_value}
         fingerprint = _request_key(R.PROJECT_BACKEND_MAPPED, intent_value, request)
 
         def build(state: S.OutcomeState) -> _Pending:
@@ -1977,6 +1990,8 @@ class OutcomeStore:
                             "mapping_revision": expected + 1,
                             "expected_mapping_revision": expected,
                             "capabilities": capability_value,
+                            "sync_status": (current.payload.get("sync_status")
+                                             if sync_value is None else sync_value),
                             "request_hash": fingerprint})
             return _Pending(R.PROJECT_BACKEND_MAPPED, intent_value, payload,
                             actor_value, None, None, None, fingerprint)
@@ -2018,6 +2033,7 @@ class OutcomeStore:
             "backend_id": mapping.payload.get("backend_id"),
             "backend_revision": mapping.payload.get("backend_revision"),
             "mapping_revision": mapping.payload.get("mapping_revision"),
+            "sync_status": mapping.payload.get("sync_status"),
             "operation": operation_value,
             "recorded_as_supported": recorded,
             "authorization_established": False,

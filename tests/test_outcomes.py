@@ -222,7 +222,7 @@ def test_project_backend_mapping_has_revision_precondition(
     store.link_project(intent, "project:one", link_id="link-one")
     bound = store.bind_project_backend(
         intent, "project:one", "linear", "issue-1", "etag-1",
-        capabilities={"read": True, "write": False})
+        capabilities={"read": True, "write": False}, sync_status="current")
     assert bound["mapping_revision"] == 1
     assert store.project_backend_operation(
         intent, bound["mapping_id"], "read")["recorded_as_supported"] is True
@@ -235,7 +235,7 @@ def test_project_backend_mapping_has_revision_precondition(
     updated = store.update_project_backend(
         intent, bound["mapping_id"], "issue-2", "etag-2",
         expected_mapping_revision=1,
-        capabilities={"read": True, "write": True})
+        capabilities={"read": True, "write": True}, sync_status="conflict")
     assert updated["mapping_revision"] == 2
     with pytest.raises(OutcomeStaleError, match="precondition"):
         store.update_project_backend(
@@ -245,6 +245,9 @@ def test_project_backend_mapping_has_revision_precondition(
     mapping = reloaded.inspect(intent)["backend_mappings"][0]
     assert mapping["backend_ref"] == "issue-2"
     assert mapping["mapping_revision"] == 2
+    assert mapping["sync_status"] == "conflict"
+    assert reloaded.project_backend_operation(
+        intent, bound["mapping_id"], "read")["sync_status"] == "conflict"
     reloaded.unlink_project(intent, "link-one", project_id="project:one",
                             idempotency_key="unlink-backend-project")
     assert reloaded.inspect(intent)["backend_mappings"] == []
