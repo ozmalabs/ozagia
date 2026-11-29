@@ -224,6 +224,10 @@ def test_project_backend_mapping_has_revision_precondition(
         intent, "project:one", "linear", "issue-1", "etag-1",
         capabilities={"read": True, "write": False})
     assert bound["mapping_revision"] == 1
+    assert store.project_backend_operation(
+        intent, bound["mapping_id"], "read")["supported"] is True
+    assert store.project_backend_operation(
+        intent, bound["mapping_id"], "write")["supported"] is False
     updated = store.update_project_backend(
         intent, bound["mapping_id"], "issue-2", "etag-2",
         expected_mapping_revision=1,
@@ -240,6 +244,8 @@ def test_project_backend_mapping_has_revision_precondition(
     reloaded.unlink_project(intent, "link-one", project_id="project:one",
                             idempotency_key="unlink-backend-project")
     assert reloaded.inspect(intent)["backend_mappings"] == []
+    with pytest.raises(OutcomeNotFoundError, match="inactive"):
+        reloaded.project_backend_operation(intent, bound["mapping_id"], "read")
     with pytest.raises(OutcomeNotFoundError, match="inactive"):
         reloaded.update_project_backend(
             intent, bound["mapping_id"], "issue-3", "etag-3",

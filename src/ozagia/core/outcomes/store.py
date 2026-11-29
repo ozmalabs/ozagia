@@ -1989,6 +1989,41 @@ class OutcomeStore:
                 "duplicate": result.duplicate, "record_id": record.record_id,
                 "record": record.to_dict()}
 
+    def project_backend_operation(self, intent_id: str, mapping_id: str,
+                                  operation: str) -> dict[str, Any]:
+        """Report a mapped backend operation without invoking the backend.
+
+        Capability metadata is an advertised boundary only; callers still
+        need an adapter and its own permission/precondition checks to act.
+        """
+        intent_value = R.identifier(intent_id, "intent_id")
+        mapping_value = R.identifier(mapping_id, "mapping_id")
+        operation_value = R.identifier(operation, "operation")
+        state = self.materialize()
+        state.intent(intent_value)
+        mapping = state.backend_mappings.get(mapping_value)
+        if mapping is None or mapping.intent_id != intent_value:
+            raise OutcomeNotFoundError("backend mapping does not exist")
+        project_id = mapping.payload.get("project_id")
+        if not any(item.intent_id == intent_value
+                   and item.payload.get("project_id") == project_id
+                   for item in state.project_links.values()):
+            raise OutcomeNotFoundError("backend mapping project link is inactive")
+        capabilities = mapping.payload.get("capabilities") or {}
+        supported = capabilities.get(operation_value) is True
+        return {
+            "intent_id": intent_value,
+            "mapping_id": mapping_value,
+            "project_id": project_id,
+            "backend_id": mapping.payload.get("backend_id"),
+            "backend_revision": mapping.payload.get("backend_revision"),
+            "mapping_revision": mapping.payload.get("mapping_revision"),
+            "operation": operation_value,
+            "supported": supported,
+            "reason": ("advertised_by_backend" if supported
+                        else "backend_does_not_advertise_operation"),
+        }
+
     def follow(self, after_seq: int = 0, *, intent_id: str | None = None,
                limit: int = DEFAULT_FOLLOW,
                event_type: str | None = None) -> dict[str, Any]:
@@ -2228,6 +2263,12 @@ def update_project_backend(root: str | Path, intent_id: str, mapping_id: str,
                            **kwargs: Any) -> dict[str, Any]:
     return OutcomeStore(root).update_project_backend(
         intent_id, mapping_id, backend_ref, backend_revision, **kwargs)
+
+
+def project_backend_operation(root: str | Path, intent_id: str, mapping_id: str,
+                              operation: str) -> dict[str, Any]:
+    return OutcomeStore(root).project_backend_operation(
+        intent_id, mapping_id, operation)
 
 
 def unlink_project(root: str | Path, intent_id: str, link_id: str,
