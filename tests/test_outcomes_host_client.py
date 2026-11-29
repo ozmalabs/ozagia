@@ -384,6 +384,66 @@ def test_unresolved_effect_blocks_new_grant_but_allows_same_grant_reconciliation
     assert effect_status(store, intent_id, "grant-1")["state"] == "applied"
 
 
+def test_uncertain_audit_event_fences_new_grant_when_effect_projection_write_fails(
+        tmp_path, monkeypatch):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "replacement after uncertain response\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+    requests = []
+
+    def response(_path, _headers, request):
+        requests.append(request)
+        if len(requests) == 1:
+            return 503, {"state": "uncertain"}
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base,
+                "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    original_record_effect = store.record_effect
+
+    def fail_uncertain_projection(*args, **kwargs):
+        if kwargs.get("state_name") == "uncertain":
+            raise OSError("simulated canonical journal failure")
+        return original_record_effect(*args, **kwargs)
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        monkeypatch.setattr(store, "record_effect", fail_uncertain_projection)
+        with pytest.raises(EffectUncertainError, match="outcome is unknown"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+        monkeypatch.setattr(store, "record_effect", original_record_effect)
+
+        uncertain = [record for record in store.materialize().records
+                     if record.payload.get("kind") == "dev_manager.effect_uncertain"]
+        assert len(uncertain) == 1
+        assert effect_status(store, intent_id, "grant-1") is None
+
+        with pytest.raises(EffectUncertainError, match="another grant"):
+            adapter.apply(request, capability=HostEffectCapability("grant-2", 1))
+        assert len(requests) == 1
+
+        result = adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    assert result["effect"]["state"] == "applied"
+    assert len(requests) == 2
+    assert effect_status(store, intent_id, "grant-1")["state"] == "applied"
+
+
 def test_capability_parser_accepts_exact_host_issue_grant_shape():
     capability = HostEffectCapability.from_host_response({
         "grant_id": "opaque-grant_123", "grant_epoch": 9,

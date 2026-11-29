@@ -590,30 +590,76 @@ class DevManagerOutcomesAdapter:
         """
         from ozagia.core.outcomes.effects import EffectUncertainError
 
-        latest_by_key: dict[str, Any] = {}
-        for item in self.store.materialize().effects.values():
+        materialized = self.store.materialize()
+        latest_by_key: dict[str, tuple[int, str, str | None, str | None]] = {}
+
+        def consider(key: Any, seq: Any, state: Any, base: Any,
+                     digest: Any) -> None:
+            if (not isinstance(key, str) or isinstance(seq, bool)
+                    or not isinstance(seq, int) or not isinstance(state, str)):
+                return
+            previous = latest_by_key.get(key)
+            if previous is None or seq > previous[0]:
+                latest_by_key[key] = (
+                    seq, state,
+                    base if isinstance(base, str) else None,
+                    digest if isinstance(digest, str) else None,
+                )
+
+        # The canonical projection is authoritative when present.
+        for item in materialized.effects.values():
             payload = item.payload
             if (item.intent_id == request.intent_id
                     and payload.get("attempt_id") == request.attempt_id
                     and payload.get("target") == target):
-                key = payload.get("effect_key")
-                if isinstance(key, str):
-                    previous = latest_by_key.get(key)
-                    if previous is None or item.seq > previous.seq:
-                        latest_by_key[key] = item
-        for key, item in latest_by_key.items():
-            payload = item.payload
-            if payload.get("state") not in {"intended", "uncertain"}:
+                receipt = payload.get("observed_receipt")
+                recorded_digest = (receipt.get("action_digest")
+                                   if isinstance(receipt, Mapping) else None)
+                consider(payload.get("effect_key"), item.seq,
+                         payload.get("state"), payload.get("expected_base"),
+                         recorded_digest)
+
+        # Keep the protocol uncertainty event as a conservative fallback. The
+        # adapter attempts the canonical effect record first, but that append
+        # can fail while the subsequent audit event succeeds. Ignoring that
+        # durable event would allow a new grant to race a possibly applied
+        # write. A later receipt event (or canonical effect state) supersedes
+        # it by journal sequence.
+        for record in materialized.records:
+            envelope = record.payload
+            kind = envelope.get("kind")
+            if kind not in {"dev_manager.effect_uncertain",
+                            "dev_manager.effect_receipt"}:
+                continue
+            data = envelope.get("data")
+            if not isinstance(data, Mapping):
+                continue
+            effect = data.get("effect")
+            if not isinstance(effect, Mapping):
+                continue
+            if (effect.get("intent_id") != request.intent_id
+                    or effect.get("attempt_id") != request.attempt_id
+                    or effect.get("target") != target):
+                continue
+            key = data.get("grant_id")
+            if not isinstance(key, str):
+                key = effect.get("effect_key")
+            receipt = effect.get("observed_receipt")
+            recorded_digest = (receipt.get("action_digest")
+                               if isinstance(receipt, Mapping) else
+                               effect.get("action_digest"))
+            consider(key, record.seq, effect.get("state"),
+                     effect.get("expected_base"), recorded_digest)
+
+        for key, (_seq, state, previous_base, recorded_digest) in latest_by_key.items():
+            if state not in {"intended", "uncertain"}:
                 continue
             if key != effect_key:
                 raise EffectUncertainError(
                     "another grant has an unresolved effect for this target")
-            if payload.get("expected_base") != request.expected_base:
+            if previous_base != request.expected_base:
                 raise EffectUncertainError(
                     "the same grant has an unresolved effect on a different base")
-            receipt = payload.get("observed_receipt")
-            recorded_digest = (receipt.get("action_digest")
-                               if isinstance(receipt, Mapping) else None)
             if recorded_digest is not None and recorded_digest != action_digest:
                 raise EffectUncertainError(
                     "the same grant has an unresolved effect for a different action")
