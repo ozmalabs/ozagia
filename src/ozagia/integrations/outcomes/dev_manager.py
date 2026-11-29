@@ -492,9 +492,19 @@ class DevManagerOutcomesAdapter:
         if effect.get("state") == "applied":
             observed_base = effect.get("observed_base")
             new_hash = effect.get("new_hash")
+            new_bytes = request.new_text.encode("utf-8")
+            # The effect writer preserves an existing UTF-8 BOM. Since the
+            # host request intentionally does not disclose target bytes, the
+            # only valid raw result hashes are the plain UTF-8 text and that
+            # same text with the preserved BOM.
+            expected_new_hashes = {
+                hashlib.sha256(new_bytes).hexdigest(),
+                hashlib.sha256(b"\xef\xbb\xbf" + new_bytes).hexdigest(),
+            }
             if (observed_base != request.expected_base
                     or not isinstance(new_hash, str)
                     or not re.fullmatch(r"[0-9a-f]{64}", new_hash)
+                    or new_hash not in expected_new_hashes
                     or effect.get("applied") is not True
                     or effect.get("needs_reconciliation") is not False):
                 self._record_effect_uncertain(

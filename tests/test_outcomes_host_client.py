@@ -263,6 +263,79 @@ def test_incomplete_applied_receipt_is_uncertain_and_durably_recorded(tmp_path):
     assert "backup_ref" not in effect
 
 
+def test_applied_receipt_with_wrong_new_hash_is_uncertain(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "replacement\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+
+    def response(_path, _headers, _request):
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base, "new_hash": "b" * 64,
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        with pytest.raises(EffectUncertainError, match="valid result digest"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    records = store.materialize().records
+    assert not any(record.payload.get("kind") == "dev_manager.effect_receipt"
+                   for record in records)
+    uncertain = [record for record in records
+                 if record.payload.get("kind") == "dev_manager.effect_uncertain"]
+    assert len(uncertain) == 1
+    effect = uncertain[0].payload["data"]["effect"]
+    assert effect["reason_code"] == "receipt_result"
+    assert effect["new_hash"] == "b" * 64
+
+
+def test_applied_receipt_accepts_hash_with_preserved_utf8_bom(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"\xef\xbb\xbfold contents\n").hexdigest()
+    new_text = "replacement\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+    bom_new_hash = hashlib.sha256(b"\xef\xbb\xbf" + new_text.encode("utf-8")).hexdigest()
+
+    def response(_path, _headers, _request):
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base, "new_hash": bom_new_hash,
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        result = adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    assert result["effect"]["state"] == "applied"
+    assert result["effect"]["new_hash"] == bom_new_hash
+
+
 def test_capability_parser_accepts_exact_host_issue_grant_shape():
     capability = HostEffectCapability.from_host_response({
         "grant_id": "opaque-grant_123", "grant_epoch": 9,
