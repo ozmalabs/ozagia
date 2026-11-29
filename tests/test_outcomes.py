@@ -265,14 +265,31 @@ def test_project_backend_mapping_has_revision_precondition(
         intent, bound["mapping_id"], "etag-2b", "etag-remote",
         "issue-remote", detail="external edit won")
     assert conflict["duplicate"] is False
+    with pytest.raises(OutcomeStaleError, match="expected revision"):
+        reloaded.record_project_backend_conflict(
+            intent, bound["mapping_id"], "old-etag", "etag-remote-2",
+            "issue-remote-2")
+    with pytest.raises(OutcomeValidationError, match="must differ"):
+        reloaded.record_project_backend_conflict(
+            intent, bound["mapping_id"], "etag-2b", "etag-2b",
+            "issue-2b")
     assert reloaded.record_project_backend_conflict(
         intent, bound["mapping_id"], "etag-2b", "etag-remote",
         "issue-remote", detail="external edit won",
         idempotency_key=conflict["record"]["idempotency_key"])["duplicate"] is True
-    # The canonical mapping remains unchanged for reconciliation;
     # the canonical mapping remains unchanged for reconciliation.
     assert reloaded.inspect(intent)["backend_conflicts"][0][
         "observed_backend_revision"] == "etag-remote"
+    assert reloaded.inspect(intent)["backend_conflicts"][0][
+        "mapping_revision"] == 4
+    assert reloaded.inspect(intent)["backend_conflicts"][0][
+        "verification"] == "caller_reported_unverified"
+    resolved = reloaded.update_project_backend(
+        intent, bound["mapping_id"], "issue-remote", "etag-remote",
+        expected_mapping_revision=4)
+    assert resolved["mapping_revision"] == 5
+    assert reloaded.inspect(intent)["backend_conflicts"][0][
+        "resolution"] == "mapped_to_observed_revision"
     capability = reloaded.project_backend_operation(
         intent, bound["mapping_id"], "read")
     assert capability["recorded_sync_status"] == "conflict"
@@ -280,15 +297,16 @@ def test_project_backend_mapping_has_revision_precondition(
     reloaded.unlink_project(intent, "link-one", project_id="project:one",
                             idempotency_key="unlink-backend-project")
     assert reloaded.inspect(intent)["backend_mappings"] == []
+    assert reloaded.inspect(intent)["backend_conflicts"] == []
     with pytest.raises(OutcomeNotFoundError, match="inactive"):
         reloaded.project_backend_operation(intent, bound["mapping_id"], "read")
     with pytest.raises(OutcomeNotFoundError, match="inactive"):
         reloaded.update_project_backend(
             intent, bound["mapping_id"], "issue-3", "etag-3",
-            expected_mapping_revision=4)
+            expected_mapping_revision=5)
     relinked = reloaded.link_project(intent, "project:one", link_id="link-one-new")
     assert relinked["project_id"] == "project:one"
-    assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-2b"
+    assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-remote"
     assert reloaded.unlink_project(
         intent, relinked["link_id"], project_id="project:one",
         idempotency_key="unlink-relink")["duplicate"] is False

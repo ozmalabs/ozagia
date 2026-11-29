@@ -311,9 +311,21 @@ class OutcomeState:
             key=lambda item: (item.seq, item.record_id))
 
     def backend_conflicts_for(self, intent_id: str) -> list[ReservedRecord]:
+        active_projects = {
+            item.payload.get("project_id")
+            for item in self.project_links.values()
+            if item.intent_id == intent_id
+        }
+        active_mappings = {
+            item.payload.get("mapping_id")
+            for item in self.backend_mappings.values()
+            if item.intent_id == intent_id
+            and item.payload.get("project_id") in active_projects
+        }
         return sorted(
             (item for item in self.backend_conflicts.values()
-             if item.intent_id == intent_id),
+             if item.intent_id == intent_id
+             and item.payload.get("mapping_id") in active_mappings),
             key=lambda item: (item.seq, item.record_id))
 
     # -- apply -----------------------------------------------------------
@@ -890,6 +902,11 @@ def _apply_project_backend_mapped(state: OutcomeState,
             raise OutcomeConflictError("backend mapping project cannot change")
         if existing.payload.get("backend_id") != backend_id:
             raise OutcomeConflictError("backend mapping backend cannot change")
+    for conflict in state.backend_conflicts.values():
+        if (conflict.payload.get("mapping_id") == mapping_id
+                and conflict.payload.get("observed_backend_revision")
+                == payload.get("backend_revision")):
+            conflict.payload["resolution"] = "mapped_to_observed_revision"
     state.backend_mappings[mapping_id] = _reserved(record, payload)
 
 
@@ -907,6 +924,21 @@ def _apply_project_backend_conflict(state: OutcomeState,
           "observed_backend_revision")
     R.ref(payload.get("observed_backend_ref"), "observed_backend_ref")
     R.detail_text(payload.get("detail"), "detail")
+    mapping_revision = R.integer(payload.get("mapping_revision"),
+                                 "mapping_revision", minimum=1)
+    if mapping_revision != mapping.payload.get("mapping_revision"):
+        raise OutcomeStaleError("backend conflict mapping revision is stale")
+    if payload.get("expected_backend_revision") != mapping.payload.get(
+            "backend_revision"):
+        raise OutcomeStaleError("backend conflict expected revision is stale")
+    if payload.get("observed_backend_revision") == payload.get(
+            "expected_backend_revision"):
+        raise OutcomeValidationError(
+            "backend conflict observed revision must differ from expected")
+    verification = R.text(payload.get("verification"), "verification",
+                          limit=64)
+    if verification != "caller_reported_unverified":
+        raise OutcomeValidationError("backend conflict verification is unsupported")
     state.backend_conflicts[record.record_id] = _reserved(record, payload)
 
 

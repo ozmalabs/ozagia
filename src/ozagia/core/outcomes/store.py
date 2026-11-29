@@ -2043,11 +2043,20 @@ class OutcomeStore:
                        for item in state.project_links.values()):
                 raise OutcomeNotFoundError(
                     "backend mapping project link is inactive")
+            current_revision = mapping.payload.get("backend_revision")
+            if expected_value != current_revision:
+                raise OutcomeStaleError(
+                    "backend conflict expected revision is stale")
+            if observed_revision == expected_value:
+                raise OutcomeValidationError(
+                    "backend conflict observed revision must differ from expected")
             payload = {"schema": R.PROJECT_BACKEND_SCHEMA,
                        "mapping_id": mapping_value,
                        "expected_backend_revision": expected_value,
                        "observed_backend_revision": observed_revision,
                        "observed_backend_ref": observed_ref,
+                       "mapping_revision": mapping.payload.get("mapping_revision"),
+                       "verification": "caller_reported_unverified",
                        "detail": detail_value,
                        "request_hash": fingerprint}
             return _Pending(R.PROJECT_BACKEND_CONFLICT, intent_value, payload,
