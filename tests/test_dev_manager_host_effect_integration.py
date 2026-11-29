@@ -7,6 +7,7 @@ temporary authority database and workspace and never contacts a live service.
 """
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import importlib
 import json
@@ -14,14 +15,17 @@ import os
 from pathlib import Path
 import socket
 import sys
-from threading import Thread
+from threading import Event, Thread
 from contextlib import contextmanager
 
 import pytest
 
 from ozagia.core.outcomes import EffectRequest, OutcomeStore
 from ozagia.core.outcomes.effects import action_digest_for, effect_records
-from ozagia.integrations.outcomes.dev_manager import HostEffectCapability
+from ozagia.integrations.outcomes.dev_manager import (
+    HostEffectCapability,
+    HostEffectRefusedError,
+)
 from ozagia.integrations.outcomes.host_client import compose_host_backed_adapter
 
 
@@ -139,6 +143,113 @@ def test_ozagia_client_applies_and_reconciles_through_staged_host_route(tmp_path
     assert len(canonical_effects) == 1
     assert canonical_effects[0]["state"] == "applied"
     assert canonical_effects[0]["observed_receipt"]["host_claim_id"]
+
+
+def test_concurrent_distinct_grants_for_same_target_have_one_winner(tmp_path, monkeypatch):
+    """Serialize independent grants through the real host target lock and CAS."""
+    FastAPI = importlib.import_module("fastapi").FastAPI
+    authority_module = importlib.import_module("app.services.host_outcomes_authority")
+    router_module = importlib.import_module("app.routers.outcomes_host")
+
+    root = tmp_path / "workspace"
+    target = root / "outputs" / "result.txt"
+    target.parent.mkdir(parents=True)
+    target.write_text("before\n", encoding="utf-8")
+    base = hashlib.sha256(b"before\n").hexdigest()
+    state_dir = tmp_path / "ozagia-state"
+    state_dir.mkdir()
+    store = OutcomeStore(state_dir)
+
+    authority_module_type = authority_module.HostOutcomesAuthority
+    host_db = str(tmp_path / "host.db")
+    authority = authority_module_type(
+        host_db, b"h" * 32,
+        lambda registration: {
+            "task_id": str(registration["task_id"]),
+            "attempt_id": registration["attempt_id"],
+            "work_id": "work-" + registration["attempt_id"],
+            "project_id": "pilot", "repository_id": "repo",
+            "workspace_id": "shared-workspace", "component_id": "core",
+            "repository_revision": "a" * 40, "workspace_root": str(root),
+            "dirty_state_digest": "b" * 64, "source_binding_digest": "c" * 64,
+            "decision_id": "decision-" + registration["attempt_id"],
+            "allowed_target_scopes": ["outputs/"],
+        })
+    writer_entered = Event()
+    release_writer = Event()
+    original_replace = authority_module_type._replace_target
+
+    def paused_replace(dir_fd, basename, data, mode, expected_base):
+        writer_entered.set()
+        if not release_writer.wait(timeout=5):
+            raise TimeoutError("test writer was not released")
+        return original_replace(dir_fd, basename, data, mode, expected_base)
+
+    monkeypatch.setattr(authority_module_type, "_replace_target",
+                        staticmethod(paused_replace))
+
+    cases = []
+    for index, replacement in enumerate(("first winner\n", "second winner\n"), start=1):
+        intent_id = f"concurrent-intent-{index}"
+        submitted = store.submit_intent(
+            "Apply one host-bound result", criteria=["the target has one exact update"],
+            context_refs=["concurrency-test"], project_ref="staged-host",
+            interpretation="one competing file replacement", intent_id=intent_id)
+        work = store.add_work(intent_id, "Apply result")
+        attempt = store.start_attempt(intent_id, work["work_id"])
+        attempt_id = attempt["attempt_id"]
+        task_id = 41 + index
+        assert submitted["intent_id"] == intent_id
+        authority.register_intent(
+            intent_id=intent_id, revision_hash=f"{index}" * 64,
+            task_id=task_id, attempt_id=attempt_id,
+            principal="concurrency-test", policy_version="test-v1",
+            allowed_targets=["outputs/result.txt"])
+        action = action_digest_for("outputs/result.txt", base, replacement)
+        grant = authority.issue_grant(
+            intent_id=intent_id, target="outputs/result.txt",
+            expected_base=base, action_digest=action)
+        capability = HostEffectCapability.from_host_response(grant)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id,
+            target="outputs/result.txt", expected_base=base,
+            new_text=replacement, grant_epoch=capability.grant_epoch)
+        cases.append((intent_id, replacement, request, capability))
+
+    app = FastAPI()
+    app.state.outcomes_host_authority = authority
+    app.include_router(router_module.capability_router)
+
+    def apply_case(case):
+        intent_id, replacement, request, capability = case
+        adapter = compose_host_backed_adapter(store, base_url=host_url)
+        try:
+            receipt = adapter.apply(request, capability=capability)
+            return intent_id, replacement, "applied", receipt
+        except HostEffectRefusedError:
+            return intent_id, replacement, "refused", None
+
+    with _serve(app) as host_url, ThreadPoolExecutor(max_workers=2) as pool:
+        first_future = pool.submit(apply_case, cases[0])
+        try:
+            assert writer_entered.wait(timeout=5), "first effect did not reach the write boundary"
+            second_future = pool.submit(apply_case, cases[1])
+            # The second grant must be refused while the first writer holds
+            # the host's cross-process target lock, before the first is released.
+            second_result = second_future.result(timeout=5)
+        finally:
+            release_writer.set()
+        results = [first_future.result(timeout=5), second_result]
+
+    applied = [row for row in results if row[2] == "applied"]
+    refused = [row for row in results if row[2] == "refused"]
+    assert len(applied) == len(refused) == 1
+    assert target.read_text(encoding="utf-8") == applied[0][1]
+    assert effect_records(store, applied[0][0], applied[0][3]["grant_id"])[0]["state"] == "applied"
+    refusal_records = [record for record in store.materialize().records
+                       if record.payload.get("kind") == "dev_manager.effect_refused"]
+    assert len(refusal_records) == 1
+    assert refusal_records[0].payload["data"]["effect"]["intent_id"] == refused[0][0]
 
 
 def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
