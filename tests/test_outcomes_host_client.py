@@ -287,6 +287,17 @@ def test_capability_catalogue_declares_host_effect_cli_runtime():
     assert "host-issued OZAGIA_OUTCOMES_HOST_GRANT" in host_effect.prerequisites
 
 
+def test_outcomes_cli_help_distinguishes_views_from_host_effect(capsys):
+    from ozagia import outcomes_cli
+
+    with pytest.raises(SystemExit) as exc_info:
+        outcomes_cli.main(["--help"])
+    assert exc_info.value.code == 0
+    help_text = capsys.readouterr().out
+    assert "host-authorized effect" in help_text
+    assert "one exact edit through a host-issued capability" in help_text
+
+
 @pytest.mark.parametrize("url", [
     "http://example.com", "http://user:secret@127.0.0.1:8080",
     "https://host.invalid/path?token=x", "file:///tmp/host",

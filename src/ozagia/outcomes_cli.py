@@ -94,8 +94,9 @@ def add_parser(sub: Any) -> None:
     """Register ``ozagia outcomes`` on a top-level subparser collection."""
     parser = sub.add_parser(
         "outcomes",
-        help="read-only durable outcome views: show|list|events",
-        description="Read the durable outcome journal without writing it.")
+        help="inspect durable outcomes or submit a host-authorized effect",
+        description=("Inspect the durable outcome journal. The explicit effect "
+                     "action submits one host-authorized file edit."))
     _add_commands(parser)
 
 
@@ -300,7 +301,8 @@ def _apply_host_effect(store: OutcomeStore, args: argparse.Namespace) -> dict[st
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
-        description="Read the durable outcome journal without writing it.")
+        description=("Inspect durable outcomes or submit one explicit "
+                     "host-authorized effect."))
     _add_commands(parser)
     return run(parser.parse_args(argv))
 
