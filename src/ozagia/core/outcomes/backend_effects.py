@@ -132,6 +132,9 @@ def prepare_backend_effect(store: OutcomeStore,
         idempotency_key=(request.idempotency_key or
                          f"backend-effect-{request_digest[:40]}"),
         now_ms=now_ms)
+    if result["duplicate"] and result["state"] in ("intended", "uncertain"):
+        raise EffectUncertainError(
+            "backend effect is unresolved; reconcile it before retrying")
     return {"intent_id": intent_id, "attempt_id": attempt_id,
             "effect_key": effect_key, "state": "intended",
             "effect_ref": result["effect_ref"], "duplicate": result["duplicate"],

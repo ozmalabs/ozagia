@@ -1115,3 +1115,33 @@ def test_backend_effect_is_durably_fenced_before_adapter_call(
         prepare_backend_effect(store, BackendEffectRequest(
             intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 2,
             {"title": "updated"}, "backend-effect-2"))
+
+
+def test_backend_effect_same_key_race_has_one_unresolved_owner(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    mapping = store.bind_project_backend(
+        intent, "project:one", "linear", "issue-1", "etag-1",
+        capabilities={"write": True})
+    work = store.add_work(intent, "Update issue")
+    attempt = store.start_attempt(intent, work["work_id"])
+    request = BackendEffectRequest(
+        intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+        {"title": "updated"}, "backend-effect-race")
+
+    def prepare() -> str:
+        try:
+            prepare_backend_effect(store, request)
+            return "prepared"
+        except EffectUncertainError:
+            return "uncertain"
+        except OutcomeConflictError:
+            return "conflict"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: prepare(), range(2)))
+    assert results.count("prepared") == 1
+    assert results.count("uncertain") + results.count("conflict") == 1
+    assert len(store.inspect(intent)["effects"]) == 1
