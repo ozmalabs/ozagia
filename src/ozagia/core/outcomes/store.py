@@ -810,7 +810,8 @@ class OutcomeStore:
             self, intent_id: str, title: Any, *, kind: Any = "task",
             work_id: Any = None, revision_hash: str | None = None,
             project_ref: Any = _INHERIT, context_refs: Any = (),
-            details: Mapping[str, Any] | None = None, actor: Any = None,
+            details: Mapping[str, Any] | None = None,
+            depends_on: Any = (), actor: Any = None,
             idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -820,6 +821,9 @@ class OutcomeStore:
         kind_value = R.text(kind, "kind", limit=R.MAX_SHORT)
         assert title_value is not None and kind_value is not None
         contexts = R.ref_list(context_refs, "context_refs")
+        dependencies = R.ref_list(depends_on, "depends_on")
+        dependencies = [R.identifier(value, "depends_on item")
+                        for value in dependencies]
         details_value = R.canonical_payload(details or {}, "details")
         inherit_project = project_ref is _INHERIT
         project = (None if inherit_project
@@ -838,6 +842,7 @@ class OutcomeStore:
             "inherit_project": inherit_project,
             "project_ref": project,
             "context_refs": contexts,
+            "depends_on": dependencies,
             "details": details_value,
         }
         fingerprint = _request_key(R.WORK_ADDED, intent_value, request)
@@ -853,6 +858,19 @@ class OutcomeStore:
             if revision.revision_hash != current.revision_hash:
                 raise OutcomeStaleError(
                     "new work must target the current intent revision")
+            if work in dependencies:
+                raise OutcomeValidationError(
+                    "work item cannot depend on itself")
+            for dependency_id in dependencies:
+                dependency = state.work.get(dependency_id)
+                if (dependency is None
+                        or dependency.intent_id != intent_value):
+                    raise OutcomeValidationError(
+                        "work dependencies must name existing items in the "
+                        "same intent")
+                if dependency.revision_hash != revision.revision_hash:
+                    raise OutcomeStaleError(
+                        "work dependencies must use the same intent revision")
             resolved_project = (current.project_ref if inherit_project
                                 else project)
             payload = {
@@ -865,6 +883,7 @@ class OutcomeStore:
                 "state": "queued",
                 "project_ref": resolved_project,
                 "context_refs": contexts,
+                "depends_on": dependencies,
                 "details": details_value,
                 "request_hash": fingerprint,
             }
@@ -882,6 +901,7 @@ class OutcomeStore:
             "revision": item.revision,
             "revision_hash": item.revision_hash,
             "state": item.state,
+            "depends_on": list(item.depends_on),
             "duplicate": result.duplicate,
             "record_id": result.records[0].record_id,
             "record": result.records[0].to_dict(),

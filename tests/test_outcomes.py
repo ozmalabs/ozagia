@@ -187,6 +187,92 @@ def test_revision_expected_state_is_checked(tmp_path: Path) -> None:
         store.revise_intent(intent, "again", expected_revision=1)
 
 
+def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    prerequisite = store.add_work(intent, "prepare inputs")
+    dependent = store.add_work(
+        intent, "run analysis", depends_on=[prerequisite["work_id"]])
+
+    assert dependent["depends_on"] == [prerequisite["work_id"]]
+    before = len(_records(store))
+    with pytest.raises(OutcomeTransitionError, match="prerequisites"):
+        store.queue_attempt(intent, dependent["work_id"])
+    with pytest.raises(OutcomeTransitionError, match="prerequisites"):
+        store.start_attempt(intent, dependent["work_id"])
+    assert len(_records(store)) == before
+
+    first_attempt = store.start_attempt(intent, prerequisite["work_id"])
+    store.finish_attempt(intent, first_attempt["attempt_id"], "succeeded")
+    second_attempt = store.start_attempt(intent, dependent["work_id"])
+    assert second_attempt["state"] == "running"
+
+    reloaded = _store(tmp_path)
+    items = {item["work_id"]: item for item in reloaded.inspect(intent)["work"]}
+    assert items[dependent["work_id"]]["depends_on"] == [
+        prerequisite["work_id"]]
+
+
+def test_work_dependencies_reject_unknown_cross_intent_and_old_revision(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    other_intent = _intent(store, "intent-2")
+    with pytest.raises(OutcomeValidationError, match="existing items"):
+        store.add_work(intent, "bad unknown dependency",
+                       depends_on=["missing"])
+    other_work = store.add_work(other_intent, "other intent work")
+    with pytest.raises(OutcomeValidationError, match="same intent"):
+        store.add_work(intent, "cross intent dependency",
+                       depends_on=[other_work["work_id"]])
+
+    old_work = store.add_work(intent, "old revision prerequisite")
+    store.revise_intent(intent, "new revision", criteria=["new criteria"])
+    with pytest.raises(OutcomeStaleError, match="same intent revision"):
+        store.add_work(intent, "new work depending on old revision",
+                       depends_on=[old_work["work_id"]])
+
+
+def test_failed_prerequisite_keeps_dependent_work_blocked(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    prerequisite = store.add_work(intent, "prepare inputs")
+    dependent = store.add_work(
+        intent, "run analysis", depends_on=[prerequisite["work_id"]])
+    attempt = store.start_attempt(intent, prerequisite["work_id"])
+    store.finish_attempt(intent, attempt["attempt_id"], "failed")
+
+    with pytest.raises(OutcomeTransitionError, match="prerequisites"):
+        store.start_attempt(intent, dependent["work_id"])
+
+
+def test_legacy_work_record_without_dependencies_replays_as_independent(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    work = store.add_work(intent, "legacy work")
+    records = _records(store)
+    work_record = records[-1]
+    assert work_record["event"] == R.WORK_ADDED
+    work_record["payload"].pop("depends_on")
+    work_record["record_hash"] = C.content_hash({
+        key: value for key, value in work_record.items()
+        if key != "record_hash"
+    })
+    store.journal.write_text(
+        "\n".join(C.canonical_json(record) for record in records) + "\n",
+        encoding="utf-8")
+
+    reloaded = _store(tmp_path)
+    item = next(row for row in reloaded.inspect(intent)["work"]
+                if row["work_id"] == work["work_id"])
+    assert item["depends_on"] == []
+    assert reloaded.start_attempt(intent, work["work_id"])["state"] == (
+        "running")
+
+
 # ---------------------------------------------------------------------------
 # Idempotency and conflicts
 # ---------------------------------------------------------------------------

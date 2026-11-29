@@ -291,6 +291,31 @@ def test_pending_decision_blocker_and_operations_are_derived(
     assert "attempt.start" not in operations
 
 
+def test_dependencies_are_visible_and_disable_attempt_operations(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    prerequisite = store.add_work(intent, "prepare inputs")
+    dependent = store.add_work(
+        intent, "run analysis", depends_on=[prerequisite["work_id"]])
+
+    detail = view(intent, store)
+    assert detail["current_work"]["work_id"] == dependent["work_id"]
+    assert detail["current_work"]["dependencies_ready"] is False
+    assert detail["current_work"]["blocked_by"] == [
+        prerequisite["work_id"]]
+    assert detail["blocker"] == {
+        "kind": "work_dependencies",
+        "summary": "Work is waiting for prerequisite work items",
+        "work_id": dependent["work_id"],
+        "blocked_by": [prerequisite["work_id"]],
+        "next_operation": None,
+    }
+    operations = {item["id"] for item in detail["operations"]}
+    assert "attempt.start" not in operations
+    assert "attempt.queue" not in operations
+
+
 # ---------------------------------------------------------------------------
 # Generic fallback
 # ---------------------------------------------------------------------------

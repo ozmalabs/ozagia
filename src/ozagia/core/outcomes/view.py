@@ -501,14 +501,23 @@ def _select_attempt(items: list[dict[str, Any]],
     return max(candidates, key=rank)
 
 
-def _work_row(item: Mapping[str, Any], current_hash: str) -> dict[str, Any]:
+def _work_row(item: Mapping[str, Any], current_hash: str,
+              work_by_id: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
     row = dict(item)
+    dependency_ids = item.get("depends_on") or []
+    blockers = [
+        dependency_id for dependency_id in dependency_ids
+        if (dependency_id not in work_by_id
+            or work_by_id[dependency_id].get("state") != "completed")
+    ]
     row.update({
         "display_type": "work",
         "type": "work",
         "label": _text(item.get("title") or item.get("work_id"), "work"),
         "status": _text(item.get("state"), "unknown"),
         "revision_current": item.get("revision_hash") == current_hash,
+        "dependencies_ready": not blockers,
+        "blocked_by": blockers,
     })
     return row
 
@@ -671,6 +680,7 @@ def _operations(state: str, current_work: Mapping[str, Any] | None,
         claimable = (
             state in ("accepted", "running")
             and current_work.get("revision_current") is True
+            and current_work.get("dependencies_ready", True) is True
             and current_work.get("state") in ("queued", "running"))
         if claimable:
             operations.append(_operation("attempt.queue"))
@@ -742,6 +752,16 @@ def _blocker(state: str, current_work: Mapping[str, Any] | None,
                        "before retrying",
             "attempt_id": current_attempt.get("attempt_id"),
             "next_operation": "work.transition",
+        }
+    if (current_work is not None
+            and current_work.get("dependencies_ready") is False):
+        blocked_by = list(current_work.get("blocked_by") or [])
+        return {
+            "kind": "work_dependencies",
+            "summary": "Work is waiting for prerequisite work items",
+            "work_id": current_work.get("work_id"),
+            "blocked_by": blocked_by,
+            "next_operation": None,
         }
     if current_work is not None and current_work.get("state") == "waiting":
         return {
@@ -843,10 +863,14 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
     state = _text(intent.get("state"), "unknown")
 
     work_items = _mappings(page.get("work"))
+    work_by_id = {
+        _text(item.get("work_id")): item for item in work_items
+        if isinstance(item.get("work_id"), str)
+    }
     attempt_items = _mappings(page.get("attempts"))
     current_work_raw = _select_work(work_items, current_hash)
     current_work = (
-        _work_row(current_work_raw, current_hash)
+        _work_row(current_work_raw, current_hash, work_by_id)
         if current_work_raw is not None else None)
     current_attempt_raw = _select_attempt(
         attempt_items,

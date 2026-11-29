@@ -102,6 +102,7 @@ class WorkItem:
     stale_reason: str | None = None
     stale_reference: str | None = None
     closed_at: int | None = None
+    depends_on: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -121,6 +122,7 @@ class WorkItem:
             "stale_reason": self.stale_reason,
             "stale_reference": self.stale_reference,
             "closed_at": self.closed_at,
+            "depends_on": list(self.depends_on),
         }
 
 
@@ -496,12 +498,28 @@ def _apply_work_added(state: OutcomeState, record: R.OutcomeRecord) -> None:
                     required=False)
     contexts = R.ref_list(payload.get("context_refs"), "context_refs")
     details = R.canonical_payload(payload.get("details") or {}, "details")
+    raw_dependencies = payload.get("depends_on", [])
+    dependencies = R.ref_list(raw_dependencies, "depends_on")
+    if len(dependencies) != len(raw_dependencies or []):
+        raise OutcomeValidationError("depends_on contains duplicate work IDs")
+    for dependency_id in dependencies:
+        R.identifier(dependency_id, "depends_on item")
+        dependency = state.work.get(dependency_id)
+        if dependency is None or dependency.intent_id != intent.intent_id:
+            raise OutcomeValidationError(
+                "work dependencies must name existing items in the same intent")
+        if dependency.revision_hash != revision.revision_hash:
+            raise OutcomeValidationError(
+                "work dependencies must use the same intent revision")
+    if work_id in dependencies:
+        raise OutcomeValidationError("work item cannot depend on itself")
     state.work[work_id] = WorkItem(
         work_id=work_id, intent_id=intent.intent_id,
         revision=revision.revision, revision_hash=revision.revision_hash,
         title=title, kind=kind, state="queued", project_ref=project,
         context_refs=contexts, details=details, created_at=_at(record),
-        updated_at=_at(record), last_seq=record.seq)
+        updated_at=_at(record), last_seq=record.seq,
+        depends_on=dependencies)
 
 
 def _apply_work_transitioned(state: OutcomeState,
@@ -557,6 +575,14 @@ def _check_claimable(state: OutcomeState, intent: IntentState,
     if item.revision_hash != intent.revision_hash:
         raise OutcomeStaleError(
             "the work item is bound to a superseded intent revision")
+    unresolved = [
+        dependency_id for dependency_id in item.depends_on
+        if state.work[dependency_id].state != "completed"
+    ]
+    if unresolved:
+        raise OutcomeTransitionError(
+            "work prerequisites are not complete: "
+            + ", ".join(unresolved))
 
 
 def _attempt_payload(record: R.OutcomeRecord) -> dict[str, Any]:
