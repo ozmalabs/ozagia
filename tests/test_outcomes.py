@@ -13,6 +13,7 @@ import pytest
 
 from ozagia.core import contracts as C
 from ozagia.core.outcomes import (
+    BackendEffectRequest,
     OutcomeBoundsError,
     OutcomeConflictError,
     OutcomeIntegrityError,
@@ -21,6 +22,7 @@ from ozagia.core.outcomes import (
     OutcomeStore,
     OutcomeTransitionError,
     OutcomeValidationError,
+    prepare_backend_effect,
     journal_path,
     recover,
 )
@@ -1079,3 +1081,32 @@ def test_concurrent_process_writers_serialize(tmp_path: Path) -> None:
     assert [record["seq"] for record in records] == list(
         range(1, count + 1))
     assert store.materialize().cursor == count
+
+
+def test_backend_effect_is_durably_fenced_before_adapter_call(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    mapping = store.bind_project_backend(
+        intent, "project:one", "linear", "issue-1", "etag-1",
+        capabilities={"write": True})
+    work = store.add_work(intent, "Update issue")
+    attempt = store.start_attempt(intent, work["work_id"])
+    request = BackendEffectRequest(
+        intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+        {"title": "updated"}, "backend-effect-1")
+    prepared = prepare_backend_effect(store, request)
+    assert prepared["state"] == "intended"
+    assert prepared["fence"]
+    receipt = store.inspect(intent)["effects"][-1]["observed_receipt"]
+    assert receipt["effect_kind"] == "project_backend"
+    assert receipt["mapping_revision"] == 1
+    assert receipt["request_digest"]
+
+    replay = prepare_backend_effect(store, request)
+    assert replay["duplicate"] is True
+    with pytest.raises(OutcomeStaleError):
+        prepare_backend_effect(store, BackendEffectRequest(
+            intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 2,
+            {"title": "updated"}, "backend-effect-2"))

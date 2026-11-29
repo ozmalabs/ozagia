@@ -105,6 +105,7 @@ from .effects import (
     sha256_bytes,
     sha256_file,
 )
+from .backend_effects import BackendEffectRequest, prepare_backend_effect
 from .gates import (
     DEFAULT_POLICY_VERSION,
     GATE_STATUSES,
@@ -166,6 +167,7 @@ from .validation import (
 )
 
 __all__ = [
+    "BackendEffectRequest",
     "ATTEMPT_FINISHED",
     "ATTEMPT_OUTCOMES",
     "ATTEMPT_QUEUED",
@@ -280,6 +282,7 @@ __all__ = [
     "list_active",
     "outcomes_dir",
     "pending_gate",
+    "prepare_backend_effect",
     "pilot_revocation",
     "queue_attempt",
     "ready_work",

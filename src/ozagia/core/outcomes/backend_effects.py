@@ -1,0 +1,130 @@
+"""Durable fencing for project-backend effects.
+
+This module intentionally stops at the effect-intent boundary.  A backend
+adapter must not be called until :func:`prepare_backend_effect` has returned;
+if the process dies after that point the journal records an unresolved effect
+which must be reconciled explicitly.  There is no generic external write
+adapter here because the outcome journal cannot make a remote call atomic.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Mapping
+
+from ozagia.core import contracts as C
+
+from . import records as R
+from .effects import EffectRevokedError, effect_records, pilot_revocation
+from .errors import (OutcomeConflictError, OutcomeNotFoundError,
+                     OutcomeStaleError, OutcomeTransitionError,
+                     OutcomeValidationError)
+from .store import OutcomeStore
+
+
+@dataclass(frozen=True)
+class BackendEffectRequest:
+    """A proposed external write bound to the current attempt and mapping."""
+
+    intent_id: str
+    attempt_id: str
+    mapping_id: str
+    backend_ref: str
+    mapping_revision: int
+    request: Mapping[str, Any]
+    effect_key: str
+    lease_generation: int | str | None = None
+    grant_epoch: int = 1
+    idempotency_key: str | None = None
+
+
+def prepare_backend_effect(store: OutcomeStore,
+                           request: BackendEffectRequest, *,
+                           actor: str | None = None,
+                           now_ms: int | None = None) -> dict[str, Any]:
+    """Durably fence a backend write before an adapter is invoked.
+
+    The mapping reference, mapping revision, intent revision and attempt lease
+    are checked again by ``record_effect`` while appending the intent.  This
+    function does not perform any external I/O and does not imply backend
+    authorization or capability; it only creates the durable pre-effect
+    receipt.
+    """
+    if not isinstance(request, BackendEffectRequest):
+        raise OutcomeValidationError("request must be a BackendEffectRequest")
+    intent_id = R.identifier(request.intent_id, "intent_id")
+    attempt_id = R.identifier(request.attempt_id, "attempt_id")
+    mapping_id = R.identifier(request.mapping_id, "mapping_id")
+    backend_ref = R.ref(request.backend_ref, "backend_ref")
+    assert backend_ref is not None
+    mapping_revision = R.integer(request.mapping_revision, "mapping_revision",
+                                 minimum=1)
+    effect_key = R.text(request.effect_key, "effect_key", limit=R.MAX_REF)
+    assert effect_key is not None
+    grant_epoch = R.integer(request.grant_epoch, "grant_epoch", minimum=1)
+    lease = (None if request.lease_generation is None else
+             R.lease_generation(request.lease_generation))
+    payload = R.canonical_payload(request.request, "request")
+    request_digest = C.content_hash({"schema": "ozagia.backend-effect.v1",
+                                     "mapping_id": mapping_id,
+                                     "backend_ref": backend_ref,
+                                     "mapping_revision": mapping_revision,
+                                     "request": payload})
+    state = store.materialize()
+    intent = state.intent(intent_id)
+    attempt = state.attempts.get(attempt_id)
+    if attempt is None or attempt.intent_id != intent_id:
+        raise OutcomeNotFoundError(f"attempt {attempt_id!r} does not exist")
+    if attempt.state != "running":
+        raise OutcomeTransitionError("only a running attempt can prepare an effect")
+    if attempt.revision_hash != intent.revision_hash:
+        raise OutcomeStaleError("the attempt is bound to an old intent revision")
+    if lease is not None and lease != attempt.lease_generation:
+        raise OutcomeStaleError("the effect lease generation does not match the attempt")
+    mapping = state.backend_mappings.get(mapping_id)
+    if mapping is None or mapping.intent_id != intent_id:
+        raise OutcomeNotFoundError(f"backend mapping {mapping_id!r} does not exist")
+    if mapping.payload.get("backend_ref") != backend_ref:
+        raise OutcomeConflictError("backend_ref does not match the mapping")
+    if mapping.payload.get("mapping_revision") != mapping_revision:
+        raise OutcomeStaleError("the backend mapping revision is no longer current")
+    if not any(link.intent_id == intent_id and
+               link.payload.get("project_id") == mapping.payload.get("project_id")
+               for link in state.project_links.values()):
+        raise OutcomeStaleError("the project link is no longer active")
+    revoked = pilot_revocation(state, intent_id, grant_epoch=grant_epoch,
+                               target=backend_ref)
+    if revoked is not None:
+        raise EffectRevokedError("the pilot grant is revoked before the effect")
+    existing = effect_records(store, intent_id, effect_key)
+    if existing:
+        latest = existing[-1]
+        receipt = latest.get("observed_receipt", {})
+        if receipt.get("request_digest") != request_digest:
+            raise OutcomeConflictError("effect key is already used by another request")
+        return {"intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": effect_key, "state": latest["state"],
+                "effect_ref": latest["record_id"], "duplicate": True,
+                "fence": receipt.get("fence")}
+    receipt = {
+        "effect_kind": "project_backend",
+        "backend_ref": backend_ref,
+        "mapping_id": mapping_id,
+        "mapping_revision": mapping_revision,
+        "request_digest": request_digest,
+        "grant_epoch": grant_epoch,
+        "fence": f"{intent.revision_hash}:{attempt.lease_generation}:{mapping_revision}",
+    }
+    result = store.record_effect(
+        intent_id, attempt_id, effect_key, state_name="intended",
+        target=backend_ref, expected_base=mapping.payload.get("backend_revision"),
+        observed_receipt=receipt, lease_generation=attempt.lease_generation,
+        revision_hash=attempt.revision_hash, detail="backend effect intended; adapter call may begin",
+        actor=actor, idempotency_key=request.idempotency_key, now_ms=now_ms)
+    return {"intent_id": intent_id, "attempt_id": attempt_id,
+            "effect_key": effect_key, "state": "intended",
+            "effect_ref": result["effect_ref"], "duplicate": result["duplicate"],
+            "fence": receipt["fence"], "record": result["record"]}
+
+
+__all__ = ["BackendEffectRequest", "prepare_backend_effect"]
