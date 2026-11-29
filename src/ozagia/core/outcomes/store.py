@@ -1991,10 +1991,10 @@ class OutcomeStore:
 
     def project_backend_operation(self, intent_id: str, mapping_id: str,
                                   operation: str) -> dict[str, Any]:
-        """Report a mapped backend operation without invoking the backend.
+        """Report recorded backend capability metadata without invoking it.
 
-        Capability metadata is an advertised boundary only; callers still
-        need an adapter and its own permission/precondition checks to act.
+        The capability flag is caller-recorded metadata, not proof that the
+        backend advertises, authorizes or can execute the operation.
         """
         intent_value = R.identifier(intent_id, "intent_id")
         mapping_value = R.identifier(mapping_id, "mapping_id")
@@ -2010,7 +2010,7 @@ class OutcomeStore:
                    for item in state.project_links.values()):
             raise OutcomeNotFoundError("backend mapping project link is inactive")
         capabilities = mapping.payload.get("capabilities") or {}
-        supported = capabilities.get(operation_value) is True
+        recorded = capabilities.get(operation_value) is True
         return {
             "intent_id": intent_value,
             "mapping_id": mapping_value,
@@ -2019,9 +2019,11 @@ class OutcomeStore:
             "backend_revision": mapping.payload.get("backend_revision"),
             "mapping_revision": mapping.payload.get("mapping_revision"),
             "operation": operation_value,
-            "supported": supported,
-            "reason": ("advertised_by_backend" if supported
-                        else "backend_does_not_advertise_operation"),
+            "recorded_as_supported": recorded,
+            "authorization_established": False,
+            "execution_established": False,
+            "reason": ("recorded_as_supported" if recorded
+                        else "not_recorded_as_supported"),
         }
 
     def follow(self, after_seq: int = 0, *, intent_id: str | None = None,

@@ -225,9 +225,13 @@ def test_project_backend_mapping_has_revision_precondition(
         capabilities={"read": True, "write": False})
     assert bound["mapping_revision"] == 1
     assert store.project_backend_operation(
-        intent, bound["mapping_id"], "read")["supported"] is True
+        intent, bound["mapping_id"], "read")["recorded_as_supported"] is True
     assert store.project_backend_operation(
-        intent, bound["mapping_id"], "write")["supported"] is False
+        intent, bound["mapping_id"], "write")["recorded_as_supported"] is False
+    capability = store.project_backend_operation(
+        intent, bound["mapping_id"], "read")
+    assert capability["authorization_established"] is False
+    assert capability["execution_established"] is False
     updated = store.update_project_backend(
         intent, bound["mapping_id"], "issue-2", "etag-2",
         expected_mapping_revision=1,
