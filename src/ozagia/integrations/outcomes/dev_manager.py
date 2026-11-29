@@ -398,6 +398,11 @@ class DevManagerOutcomesAdapter:
                 or not isinstance(capability.grant_epoch, int)
                 or capability.grant_epoch < 1):
             raise BindingError("host effect capability is invalid")
+        if (isinstance(request.grant_epoch, bool)
+                or not isinstance(request.grant_epoch, int)
+                or request.grant_epoch < 1
+                or request.grant_epoch != capability.grant_epoch):
+            raise BindingError("effect request epoch does not match the host capability")
         if self.effect_authority is None or not callable(
                 getattr(self.effect_authority, "apply_effect", None)):
             raise BindingError("host effect executor is not configured")

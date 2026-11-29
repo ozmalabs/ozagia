@@ -720,6 +720,33 @@ def test_effect_rejects_forged_grant_and_altered_action(tmp_path, binding):
         adapter.apply(replace(request, new_text="different\n"), capability=grant)
 
 
+@pytest.mark.parametrize("request_epoch", [2, 0, True])
+def test_effect_request_epoch_must_match_host_capability(
+        tmp_path, binding, request_epoch):
+    root, _, adapter, request, grant, authority, _ = _live_effect_fixture(
+        tmp_path, binding)
+
+    with pytest.raises(BindingError, match="epoch does not match"):
+        adapter.apply(replace(request, grant_epoch=request_epoch), capability=grant)
+
+    assert authority.claims == []
+    assert (root / request.target).read_text(encoding="utf-8") == (
+        "def base():\n    return 1\n")
+
+
+def test_host_capability_epoch_must_match_effect_request_epoch(tmp_path, binding):
+    root, _, adapter, request, grant, authority, _ = _live_effect_fixture(
+        tmp_path, binding)
+    newer_capability = HostEffectCapability(grant.grant_id, grant.grant_epoch + 1)
+
+    with pytest.raises(BindingError, match="epoch does not match"):
+        adapter.apply(request, capability=newer_capability)
+
+    assert authority.claims == []
+    assert (root / request.target).read_text(encoding="utf-8") == (
+        "def base():\n    return 1\n")
+
+
 def test_effect_rechecks_authority_and_workspace_binding(tmp_path, binding):
     root, _, adapter, request, grant, authority, current = _live_effect_fixture(
         tmp_path, binding)
