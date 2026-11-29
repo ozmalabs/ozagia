@@ -96,6 +96,7 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
             "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
             "action_digest": action_digest,
             "backup_ref": "/host/private/backups/secret-path",
+            "applied": True, "needs_reconciliation": False,
         }
         return 200, {
             "schema": EFFECT_RESULT_SCHEMA, "grant_id": grant_id,
@@ -171,6 +172,31 @@ def test_current_host_http_409_refusal_shape_is_definitive():
             })
 
 
+def test_typed_host_refusal_is_durably_journaled_without_host_detail(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+
+    def response(_path, _headers, _request):
+        return 409, {"detail": "private host detail that must not be persisted"}
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text="replacement\n", grant_epoch=1)
+        with pytest.raises(HostEffectRefusedError, match="host refused"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    refused = [record for record in store.materialize().records
+               if record.payload.get("kind") == "dev_manager.effect_refused"]
+    assert len(refused) == 1
+    event = refused[0].payload["data"]
+    assert event["schema"] == "ozagia.outcomes.dev_manager_effect_refusal.v1"
+    assert event["effect"]["state"] == "refused"
+    assert event["effect"]["reason_code"] == "host_refused_before_effect"
+    assert "private host detail" not in json.dumps(event)
+
+
 def test_uncertain_http_status_becomes_adapter_uncertain(tmp_path):
     store, intent_id, attempt_id = _outcome(tmp_path)
     def response(_path, _headers, _request):
@@ -184,6 +210,57 @@ def test_uncertain_http_status_becomes_adapter_uncertain(tmp_path):
             expected_base="a" * 64, new_text="x", grant_epoch=1)
         with pytest.raises(EffectUncertainError, match="reconcile before retry"):
             adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+    uncertain = [record for record in store.materialize().records
+                 if record.payload.get("kind") == "dev_manager.effect_uncertain"]
+    assert len(uncertain) == 1
+    event = uncertain[0].payload["data"]
+    assert event["schema"] == "ozagia.outcomes.dev_manager_effect_uncertain.v1"
+    assert event["grant_id"] == "grant-1"
+    assert event["effect"]["state"] == "uncertain"
+    assert event["effect"]["reason_code"] == "transport"
+    assert event["effect"]["target"] == "docs/note.txt"
+    assert "backup_ref" not in event["effect"]
+
+
+def test_incomplete_applied_receipt_is_uncertain_and_durably_recorded(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    action_digest = action_digest_for("docs/note.txt", expected_base, "replacement\n")
+
+    def response(_path, _headers, _request):
+        # A host may already have applied the write; missing result hashes make
+        # this an uncertain receipt, never a successful local audit record.
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "action_digest": action_digest,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text="replacement\n", grant_epoch=1)
+        with pytest.raises(EffectUncertainError, match="valid result digest"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    records = store.materialize().records
+    assert not any(record.payload.get("kind") == "dev_manager.effect_receipt"
+                   for record in records)
+    uncertain = [record for record in records
+                 if record.payload.get("kind") == "dev_manager.effect_uncertain"]
+    assert len(uncertain) == 1
+    effect = uncertain[0].payload["data"]["effect"]
+    assert effect["reason_code"] == "receipt_result"
+    assert effect["claim_id"] == "claim-1"
+    assert effect["binding_digest"] == "a" * 64
+    assert "backup_ref" not in effect
 
 
 def test_capability_parser_accepts_exact_host_issue_grant_shape():
@@ -269,6 +346,8 @@ def test_top_level_cli_effect_action_uses_configured_host_adapter(tmp_path, monk
             "observed_base": expected_base,
             "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
             "action_digest": digest,
+            "applied": True,
+            "needs_reconciliation": False,
         }
         return 200, {
             "schema": EFFECT_RESULT_SCHEMA,

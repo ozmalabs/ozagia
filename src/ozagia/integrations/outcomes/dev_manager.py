@@ -445,13 +445,21 @@ class DevManagerOutcomesAdapter:
                 "grant_epoch": capability.grant_epoch,
             })
         except HostEffectRefusedError:
+            self._record_effect_refused(request, capability, action_digest)
             raise
         except Exception:
             # A lost response may follow a successful host claim/write. Never
-            # retry a one-shot grant when its outcome is not known.
+            # retry a one-shot grant when its outcome is not known. Preserve
+            # that uncertainty in the local journal as well as in the raised
+            # error so durable inspection cannot mistake a missing receipt
+            # for an effect that never started.
+            self._record_effect_uncertain(
+                request, capability, action_digest, reason_code="transport")
             raise EffectUncertainError(
                 "host effect outcome is unknown; reconcile before retry") from None
         if not isinstance(response, Mapping):
+            self._record_effect_uncertain(
+                request, capability, action_digest, reason_code="receipt_shape")
             raise EffectUncertainError(
                 "host effect receipt is missing; reconcile before retry")
         effect = response.get("effect")
@@ -463,6 +471,9 @@ class DevManagerOutcomesAdapter:
                 or not isinstance(response.get("binding_digest"), str)
                 or not re.fullmatch(r"[0-9a-f]{64}", response["binding_digest"])
                 or not isinstance(effect, Mapping)):
+            self._record_effect_uncertain(
+                request, capability, action_digest, reason_code="receipt_identity",
+                response=response)
             raise EffectUncertainError(
                 "host effect receipt is invalid; reconcile before retry")
         if (effect.get("intent_id") != request.intent_id
@@ -473,8 +484,24 @@ class DevManagerOutcomesAdapter:
                 or effect.get("action_digest") != action_digest
                 or effect.get("state") not in
                 ("applied", "failed", "uncertain", "reconciled")):
+            self._record_effect_uncertain(
+                request, capability, action_digest, reason_code="receipt_binding",
+                response=response)
             raise EffectUncertainError(
                 "host effect receipt does not match the grant; reconcile before retry")
+        if effect.get("state") == "applied":
+            observed_base = effect.get("observed_base")
+            new_hash = effect.get("new_hash")
+            if (observed_base != request.expected_base
+                    or not isinstance(new_hash, str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", new_hash)
+                    or effect.get("applied") is not True
+                    or effect.get("needs_reconciliation") is not False):
+                self._record_effect_uncertain(
+                    request, capability, action_digest, reason_code="receipt_result",
+                    response=response)
+                raise EffectUncertainError(
+                    "host effect receipt lacks a valid result digest; reconcile before retry")
         # Do not return backup refs, workspace paths, or host exception detail.
         effect_fields = (
             "intent_id", "attempt_id", "effect_key", "state", "target",
@@ -538,6 +565,79 @@ class DevManagerOutcomesAdapter:
         result["outcome_effect_ref"] = local_effect["effect_ref"]
         result["outcome_effect_duplicate"] = local_effect["duplicate"]
         return result
+
+    def _record_effect_uncertain(self, request: Any, capability: HostEffectCapability,
+                                 action_digest: str, *, reason_code: str,
+                                 response: Any = None) -> None:
+        """Persist a sanitized uncertainty marker after an ambiguous host result."""
+        effect: dict[str, Any] = {
+            "intent_id": request.intent_id,
+            "attempt_id": request.attempt_id,
+            "effect_key": capability.grant_id,
+            "state": "uncertain",
+            "target": request.target,
+            "expected_base": request.expected_base,
+            "action_digest": action_digest,
+            "grant_epoch": capability.grant_epoch,
+            "reason_code": reason_code,
+        }
+        if isinstance(response, Mapping):
+            claim_id = response.get("claim_id")
+            binding_digest = response.get("binding_digest")
+            if isinstance(claim_id, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,160}", claim_id):
+                effect["claim_id"] = claim_id
+            if isinstance(binding_digest, str) and re.fullmatch(r"[0-9a-f]{64}", binding_digest):
+                effect["binding_digest"] = binding_digest
+            host_effect = response.get("effect")
+            if isinstance(host_effect, Mapping):
+                for name in ("observed_base", "new_hash"):
+                    value = host_effect.get(name)
+                    if isinstance(value, str) and re.fullmatch(r"[0-9a-f]{64}", value):
+                        effect[name] = value
+        payload = {
+            "schema": "ozagia.outcomes.dev_manager_effect_uncertain.v1",
+            "grant_id": capability.grant_id,
+            "effect": effect,
+        }
+        key = "devmgr-effect-uncertain-" + hashlib.sha256(
+            f"{capability.grant_id}:{reason_code}".encode("utf-8")).hexdigest()
+        try:
+            self.store.append_event(
+                request.intent_id, "dev_manager.effect_uncertain", payload,
+                actor="dev_manager_adapter", idempotency_key=key)
+        except Exception:
+            # Keep the uncertainty classification even if local audit storage
+            # is unavailable; never turn this into permission to retry.
+            return
+
+    def _record_effect_refused(self, request: Any, capability: HostEffectCapability,
+                               action_digest: str) -> None:
+        """Persist a typed pre-effect host refusal without exposing host detail."""
+        payload = {
+            "schema": "ozagia.outcomes.dev_manager_effect_refusal.v1",
+            "grant_id": capability.grant_id,
+            "effect": {
+                "intent_id": request.intent_id,
+                "attempt_id": request.attempt_id,
+                "effect_key": capability.grant_id,
+                "state": "refused",
+                "target": request.target,
+                "expected_base": request.expected_base,
+                "action_digest": action_digest,
+                "grant_epoch": capability.grant_epoch,
+                "reason_code": "host_refused_before_effect",
+            },
+        }
+        key = "devmgr-effect-refused-" + hashlib.sha256(
+            capability.grant_id.encode("utf-8")).hexdigest()
+        try:
+            self.store.append_event(
+                request.intent_id, "dev_manager.effect_refused", payload,
+                actor="dev_manager_adapter", idempotency_key=key)
+        except Exception:
+            # Preserve the definitive refusal classification if local journaling
+            # is unavailable; this cannot turn a host refusal into retry safety.
+            return
 
 
 def _mapping(value: Any, name: str) -> Mapping[str, Any]:

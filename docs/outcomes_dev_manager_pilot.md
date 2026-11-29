@@ -61,9 +61,15 @@ After validating the host result, the adapter appends a bounded
 `dev_manager.effect_receipt` event to the Ozagia `OutcomeStore` using a
 grant-derived idempotency key. The event deliberately omits transport-only
 duplicate status so a retry after a lost response returns the same local event
-reference. A missing local journal is rejected before host dispatch; a journal
-failure after a host result is reported as uncertain and must be reconciled
-with the same grant.
+reference. An unavailable `OutcomeStore` interface is rejected before host
+dispatch; a journal write failure after a host result is reported as uncertain
+and must be reconciled with the same grant. A typed host refusal is recorded as
+`dev_manager.effect_refused` without persisting host response detail. Transport
+errors and malformed or incomplete success receipts are recorded as
+`dev_manager.effect_uncertain`; an `applied` receipt is accepted only when its
+observed base matches the request and its new content digest is valid. These
+events preserve the exact grant, attempt, target, base and action digest so a
+missing or incomplete receipt cannot disappear from durable local inspection.
 
 The adapter also records the host's terminal effect state through the canonical
 `OutcomeStore.record_effect()` path. This makes an applied, failed, uncertain,
