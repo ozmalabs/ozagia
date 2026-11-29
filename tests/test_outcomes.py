@@ -248,6 +248,31 @@ def test_failed_prerequisite_keeps_dependent_work_blocked(
         store.start_attempt(intent, dependent["work_id"])
 
 
+def test_ready_work_returns_stable_frontier_and_is_read_only(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    first = store.add_work(intent, "prepare inputs")
+    joined = store.add_work(
+        intent, "run analysis", depends_on=[first["work_id"]])
+    independent = store.add_work(intent, "collect separate evidence")
+    journal_before = store.journal.read_bytes()
+
+    frontier = store.ready_work(intent)
+    assert [item["work_id"] for item in frontier["items"]] == [
+        first["work_id"], independent["work_id"]]
+    assert frontier["count"] == 2
+    assert frontier["truncated"] is False
+    assert store.journal.read_bytes() == journal_before
+    assert store.ready_work(intent, limit=1)["truncated"] is True
+
+    attempt = store.start_attempt(intent, first["work_id"])
+    store.finish_attempt(intent, attempt["attempt_id"], "succeeded")
+    next_frontier = store.ready_work(intent)
+    assert [item["work_id"] for item in next_frontier["items"]] == [
+        joined["work_id"], independent["work_id"]]
+
+
 def test_legacy_work_record_without_dependencies_replays_as_independent(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

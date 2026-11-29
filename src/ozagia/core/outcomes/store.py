@@ -1690,6 +1690,38 @@ class OutcomeStore:
             },
         }
 
+    def ready_work(self, intent_id: str, *,
+                   limit: int = DEFAULT_ACTIVE) -> dict[str, Any]:
+        """Return the deterministic, currently eligible work frontier.
+
+        This is a read-only scheduling hint, not a reservation. Callers must
+        still use ``queue_attempt`` or ``start_attempt``; those operations
+        revalidate the intent revision and prerequisites under the journal
+        lock before recording an attempt.
+        """
+        intent_value = R.identifier(intent_id, "intent_id")
+        bound = _limit(limit, "limit", MAX_ACTIVE)
+        state = S.replay_records(self._scan().records)
+        intent = state.intent(intent_value)
+        eligible = []
+        if intent.state in ("accepted", "running"):
+            eligible = [
+                item for item in state.work_for(intent_value)
+                if item.state == "queued"
+                and item.revision_hash == intent.revision_hash
+                and all(state.work[dependency_id].state == "completed"
+                        for dependency_id in item.depends_on)
+            ]
+        selected = eligible[:bound]
+        return {
+            "intent_id": intent_value,
+            "revision": intent.revision,
+            "revision_hash": intent.revision_hash,
+            "items": [item.to_dict() for item in selected],
+            "count": len(selected),
+            "truncated": len(eligible) > bound,
+        }
+
     def follow(self, after_seq: int = 0, *, intent_id: str | None = None,
                limit: int = DEFAULT_FOLLOW,
                event_type: str | None = None) -> dict[str, Any]:
@@ -1899,6 +1931,11 @@ def inspect_intent(root: str | Path, intent_id: str,
 
 def list_active(root: str | Path, limit: int = DEFAULT_ACTIVE) -> dict[str, Any]:
     return OutcomeStore(root).list_active(limit=limit)
+
+
+def ready_work(root: str | Path, intent_id: str, *,
+               limit: int = DEFAULT_ACTIVE) -> dict[str, Any]:
+    return OutcomeStore(root).ready_work(intent_id, limit=limit)
 
 
 def recover(root: str | Path, *, state_dir: str | Path | None = None) -> dict[str, Any]:
