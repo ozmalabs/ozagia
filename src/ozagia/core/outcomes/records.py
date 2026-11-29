@@ -141,7 +141,7 @@ WORK_TRANSITIONS: dict[str, frozenset[str]] = {
     "running": frozenset({"waiting", "completed", "failed", "cancelled"}),
     "waiting": frozenset({"running", "completed", "failed", "cancelled"}),
     "completed": frozenset(),
-    "failed": frozenset(),
+    "failed": frozenset({"queued"}),
     "cancelled": frozenset(),
     "stale": frozenset(),
 }

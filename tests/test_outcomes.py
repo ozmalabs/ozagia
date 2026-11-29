@@ -318,6 +318,27 @@ def test_failed_prerequisite_keeps_dependent_work_blocked(
         store.start_attempt(intent, dependent["work_id"])
 
 
+def test_failed_work_can_be_explicitly_retried_with_new_attempt(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    work = store.add_work(intent, "retryable work")
+    first = store.start_attempt(intent, work["work_id"])
+    store.finish_attempt(intent, first["attempt_id"], "failed")
+    with pytest.raises(OutcomeTransitionError):
+        store.start_attempt(intent, work["work_id"])
+
+    retried = store.retry_work(intent, work["work_id"], reason="transient failure")
+    assert retried["state"] == "queued"
+    second = store.start_attempt(intent, work["work_id"])
+    assert second["attempt_id"] != first["attempt_id"]
+    store.finish_attempt(intent, second["attempt_id"], "succeeded")
+    assert store.inspect(intent)["work"][0]["state"] == "completed"
+    assert len(store.inspect(intent)["attempts"]) == 2
+    with pytest.raises(OutcomeTransitionError, match="only failed"):
+        store.retry_work(intent, work["work_id"])
+
+
 def test_ready_work_returns_stable_frontier_and_is_read_only(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

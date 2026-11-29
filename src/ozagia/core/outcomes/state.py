@@ -571,6 +571,8 @@ def _apply_work_transitioned(state: OutcomeState,
     item.last_seq = record.seq
     if to_state in R.WORK_TERMINAL_STATES:
         item.closed_at = _at(record)
+    elif to_state == "queued":
+        item.closed_at = None
 
 
 def _check_claimable(state: OutcomeState, intent: IntentState,

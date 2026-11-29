@@ -1209,6 +1209,24 @@ class OutcomeStore:
             "record": result.records[0].to_dict(),
         }
 
+    def retry_work(self, intent_id: str, work_id: str, *,
+                   reason: Any = "retry requested", actor: Any = None,
+                   idempotency_key: str | None = None,
+                   now_ms: int | None = None) -> dict[str, Any]:
+        """Re-queue failed work, preserving its prior attempt history."""
+        intent_value = R.identifier(intent_id, "intent_id")
+        work_value = R.identifier(work_id, "work_id")
+        reason_value = R.text(reason, "reason", limit=R.MAX_SHORT)
+        assert reason_value is not None
+        state = self.materialize()
+        item = _work(state, intent_value, work_value)
+        if item.state != "failed":
+            raise OutcomeTransitionError(
+                f"work {work_value!r} is {item.state}; only failed work can retry")
+        return self.transition_work(
+            intent_value, work_value, "queued", reason=reason_value,
+            actor=actor, idempotency_key=idempotency_key, now_ms=now_ms)
+
     # -- generic events --------------------------------------------------
 
     def append_event(
@@ -2050,6 +2068,11 @@ def ready_work(root: str | Path, intent_id: str, *,
 def link_project(root: str | Path, intent_id: str, project_id: Any,
                  **kwargs: Any) -> dict[str, Any]:
     return OutcomeStore(root).link_project(intent_id, project_id, **kwargs)
+
+
+def retry_work(root: str | Path, intent_id: str, work_id: str,
+               **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).retry_work(intent_id, work_id, **kwargs)
 
 
 def unlink_project(root: str | Path, intent_id: str, link_id: str,
