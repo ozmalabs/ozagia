@@ -1,0 +1,175 @@
+from __future__ import annotations
+
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
+import json
+from threading import Thread
+
+import pytest
+
+from ozagia.core.outcomes import EffectRequest, OutcomeStore
+from ozagia.core.outcomes.effects import action_digest_for, EffectUncertainError
+from ozagia.integrations.outcomes.dev_manager import (
+    EFFECT_RESULT_SCHEMA,
+    HostEffectCapability,
+    HostEffectRefusedError,
+)
+from ozagia.integrations.outcomes.host_client import (
+    HostEffectHttpClient,
+    compose_host_backed_adapter,
+)
+
+
+def _outcome(tmp_path):
+    store = OutcomeStore(tmp_path)
+    intent = store.submit_intent(
+        "Add a one-line note", criteria=["The note is present"],
+        context_refs=["fixture"], project_ref="fixture",
+        interpretation="one-file edit", intent_id="host-client-intent")
+    work = store.add_work(intent["intent_id"], "Add the note")
+    attempt = store.start_attempt(intent["intent_id"], work["work_id"])
+    return store, intent["intent_id"], attempt["attempt_id"]
+
+
+class _Server:
+    def __init__(self, handler):
+        self.seen = []
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                owner.seen.append((self.path, dict(self.headers), json.loads(raw)))
+                status, body = handler(self.path, dict(self.headers), json.loads(raw))
+                encoded = json.dumps(body).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(encoded)))
+                self.end_headers()
+                self.wfile.write(encoded)
+
+            def log_message(self, *_args):
+                pass
+
+        self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.thread = Thread(target=self.httpd.serve_forever, daemon=True)
+
+    @property
+    def url(self):
+        return f"http://127.0.0.1:{self.httpd.server_port}"
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_args):
+        self.httpd.shutdown()
+        self.thread.join(timeout=2)
+        self.httpd.server_close()
+
+
+def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    new_text = "replacement text\n"
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+    grant_id = "opaque-grant_123"
+    epoch = 7
+
+    def response(path, headers, request):
+        assert path == f"/api/outcomes-host/capabilities/{grant_id}/apply"
+        assert "Authorization" not in headers
+        assert set(request) == {
+            "schema", "intent_id", "attempt_id", "target", "expected_base",
+            "new_text", "action_digest", "grant_epoch",
+        }
+        effect = {
+            "intent_id": intent_id, "attempt_id": attempt_id,
+            "effect_key": grant_id, "state": "applied",
+            "target": "docs/note.txt", "expected_base": expected_base,
+            "observed_base": expected_base,
+            "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
+            "action_digest": action_digest,
+        }
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": grant_id,
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64, "effect": effect,
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        capability = HostEffectCapability(grant_id, epoch)
+        result = adapter.apply(EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=epoch),
+            capability=capability)
+
+    assert result["effect"]["state"] == "applied"
+    assert len(server.seen) == 1
+    path, _headers, request = server.seen[0]
+    assert path.endswith(f"/{grant_id}/apply")
+    assert request["grant_epoch"] == epoch
+    assert request["action_digest"] == action_digest
+    assert "project_id" not in request and "workspace_id" not in request
+    receipt_events = [record for record in store.materialize().records
+                      if record.payload.get("kind") == "dev_manager.effect_receipt"]
+    assert len(receipt_events) == 1
+
+
+@pytest.mark.parametrize("status", [400, 403, 404, 409, 422])
+def test_only_typed_host_refusal_is_definitive(tmp_path, status):
+    def response(_path, _headers, _request):
+        return status, {"schema": "ozagia.outcomes.host_error.v1",
+                        "state": "refused", "code": "grant_not_claimed"}
+
+    with _Server(response) as server:
+        client = HostEffectHttpClient(server.url)
+        with pytest.raises(HostEffectRefusedError):
+            client.apply_effect("grant-1", {
+                "schema": "ozagia.outcomes.effect_request.v1",
+                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "expected_base": "a" * 64, "new_text": "x",
+                "action_digest": "b" * 64, "grant_epoch": 1,
+            })
+
+
+def test_current_host_http_409_refusal_shape_is_definitive():
+    def response(_path, _headers, _request):
+        return 409, {"detail": "effect request differs from the exact grant"}
+
+    with _Server(response) as server:
+        client = HostEffectHttpClient(server.url)
+        with pytest.raises(HostEffectRefusedError, match="host refused"):
+            client.apply_effect("grant-1", {
+                "schema": "ozagia.outcomes.effect_request.v1",
+                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "expected_base": "a" * 64, "new_text": "x",
+                "action_digest": "b" * 64, "grant_epoch": 1,
+            })
+
+
+def test_uncertain_http_status_becomes_adapter_uncertain(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    def response(_path, _headers, _request):
+        return 503, {"schema": "ozagia.outcomes.host_error.v1",
+                     "state": "uncertain", "code": "reconcile"}
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base="a" * 64, new_text="x", grant_epoch=1)
+        with pytest.raises(EffectUncertainError, match="reconcile before retry"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+
+@pytest.mark.parametrize("url", [
+    "http://example.com", "http://user:secret@127.0.0.1:8080",
+    "https://host.invalid/path?token=x", "file:///tmp/host",
+])
+def test_host_client_rejects_unsafe_endpoint_configuration(url):
+    from ozagia.integrations.outcomes.dev_manager import AdapterConfigurationError
+    with pytest.raises(AdapterConfigurationError):
+        HostEffectHttpClient(url)
+

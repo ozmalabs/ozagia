@@ -1,6 +1,6 @@
 # Dev Manager outcomes pilot adapter contract
 
-Status: Stage 1 read adapter plus isolated host-grant client design. This
+Status: Stage 1 read adapter plus concrete host-grant HTTP client. This
 contract imports a selected Dev Manager binding into Ozagia's local outcomes
 journal. The Ozagia code now has a separate exact-action effect path; it cannot
 run without a host-owned authority client that resolves current state and
@@ -63,14 +63,21 @@ reference. A missing local journal is rejected before host dispatch; a journal
 failure after a host result is reported as uncertain and must be reconciled
 with the same grant.
 
-The Ozagia isolated branch has a typed client protocol and a bubblewrap test:
-the task can read a read-only workspace and submit a proposed edit, while the
-host-side test broker performs the write and returns a filtered receipt. This
-is not yet wired to a deployed Dev Manager endpoint. The adapter itself does
-not provide isolation; production use needs the host to own the writer and a
-task sandbox that cannot access host credentials or write the registered
-workspace directly. Current user services share one Unix UID, so file mode
-alone does not establish that boundary.
+The Ozagia branch now includes `HostEffectHttpClient` and
+`compose_host_backed_adapter()`. Composition reads only
+`OZAGIA_OUTCOMES_HOST_URL`; it accepts no host credential, signing key, resolver
+callback or copied authority scope. The client uses verified HTTPS (or HTTP
+only for loopback development), refuses redirects, bounds request/response
+sizes, and treats only a typed pre-effect refusal as definitive. The effect
+adapter converts all transport failures and other ambiguous responses to an
+uncertain outcome. A local HTTP-server test exercises the real client and
+adapter composition without a live service or target.
+
+This is not yet wired to a deployed Dev Manager endpoint. The adapter itself
+does not provide process isolation; production use needs the host to own the
+writer and a task sandbox that cannot access host credentials or write the
+registered workspace directly. Current user services share one Unix UID, so
+file mode alone does not establish that boundary.
 
 ## Scope and ownership
 
