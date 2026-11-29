@@ -1736,6 +1736,8 @@ class OutcomeStore:
             "work": work,
             "project_links": [item.to_dict()
                               for item in state.project_links_for(intent_value)],
+            "backend_mappings": [item.to_dict()
+                                 for item in state.backend_mappings_for(intent_value)],
             "attempts": attempts,
             "events": recent,
             "event_count": len(events),
@@ -1881,6 +1883,103 @@ class OutcomeStore:
         record = result.records[0]
         return {"intent_id": intent_value, "link_id": link_value,
                 "project_id": record.payload["project_id"],
+                "duplicate": result.duplicate, "record_id": record.record_id,
+                "record": record.to_dict()}
+
+    def bind_project_backend(self, intent_id: str, project_id: str,
+                              backend_id: str, backend_ref: str,
+                              backend_revision: str, *,
+                              capabilities: Mapping[str, Any] | None = None,
+                              mapping_id: Any = None, actor: Any = None,
+                              idempotency_key: str | None = None,
+                              now_ms: int | None = None) -> dict[str, Any]:
+        intent_value = R.identifier(intent_id, "intent_id")
+        project_value = R.identifier(project_id, "project_id")
+        backend_value = R.identifier(backend_id, "backend_id")
+        backend_ref_value = R.ref(backend_ref, "backend_ref")
+        backend_revision_value = R.ref(backend_revision, "backend_revision")
+        capability_value = R.canonical_payload(capabilities or {}, "capabilities")
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        mapping = _entity_id(mapping_id, "mapping", key)
+        request = {"intent_id": intent_value, "mapping_id": mapping,
+                   "project_id": project_value, "backend_id": backend_value,
+                   "backend_ref": backend_ref_value,
+                   "backend_revision": backend_revision_value,
+                   "mapping_revision": 1,
+                   "expected_mapping_revision": None,
+                   "capabilities": capability_value}
+        fingerprint = _request_key(R.PROJECT_BACKEND_MAPPED, intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            state.intent(intent_value)
+            if not any(item.intent_id == intent_value
+                       and item.payload.get("project_id") == project_value
+                       for item in state.project_links.values()):
+                raise OutcomeNotFoundError(
+                    "project backend requires an active project link")
+            if mapping in state.backend_mappings:
+                raise OutcomeConflictError(f"backend mapping {mapping!r} already exists")
+            payload = dict(request)
+            payload.update({"schema": R.PROJECT_BACKEND_SCHEMA,
+                            "request_hash": fingerprint})
+            return _Pending(R.PROJECT_BACKEND_MAPPED, intent_value, payload,
+                            actor_value, None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        record = result.records[0]
+        return {"intent_id": intent_value, "mapping_id": mapping,
+                "mapping_revision": 1, "duplicate": result.duplicate,
+                "record_id": record.record_id, "record": record.to_dict()}
+
+    def update_project_backend(self, intent_id: str, mapping_id: str,
+                               backend_ref: str, backend_revision: str, *,
+                               expected_mapping_revision: int,
+                               capabilities: Mapping[str, Any] | None = None,
+                               actor: Any = None,
+                               idempotency_key: str | None = None,
+                               now_ms: int | None = None) -> dict[str, Any]:
+        intent_value = R.identifier(intent_id, "intent_id")
+        mapping_value = R.identifier(mapping_id, "mapping_id")
+        backend_ref_value = R.ref(backend_ref, "backend_ref")
+        backend_revision_value = R.ref(backend_revision, "backend_revision")
+        expected = R.integer(expected_mapping_revision,
+                             "expected_mapping_revision", minimum=1)
+        capability_value = R.canonical_payload(capabilities or {}, "capabilities")
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        request = {"intent_id": intent_value, "mapping_id": mapping_value,
+                   "backend_ref": backend_ref_value,
+                   "backend_revision": backend_revision_value,
+                   "expected_mapping_revision": expected,
+                   "capabilities": capability_value}
+        fingerprint = _request_key(R.PROJECT_BACKEND_MAPPED, intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            state.intent(intent_value)
+            current = state.backend_mappings.get(mapping_value)
+            if current is None or current.intent_id != intent_value:
+                raise OutcomeNotFoundError("backend mapping does not exist")
+            payload = dict(current.payload)
+            payload.update({"backend_ref": backend_ref_value,
+                            "backend_revision": backend_revision_value,
+                            "mapping_revision": expected + 1,
+                            "expected_mapping_revision": expected,
+                            "capabilities": capability_value,
+                            "request_hash": fingerprint})
+            return _Pending(R.PROJECT_BACKEND_MAPPED, intent_value, payload,
+                            actor_value, None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        record = result.records[0]
+        return {"intent_id": intent_value, "mapping_id": mapping_value,
+                "mapping_revision": record.payload["mapping_revision"],
                 "duplicate": result.duplicate, "record_id": record.record_id,
                 "record": record.to_dict()}
 
@@ -2108,6 +2207,21 @@ def link_project(root: str | Path, intent_id: str, project_id: Any,
 def retry_work(root: str | Path, intent_id: str, work_id: str,
                **kwargs: Any) -> dict[str, Any]:
     return OutcomeStore(root).retry_work(intent_id, work_id, **kwargs)
+
+
+def bind_project_backend(root: str | Path, intent_id: str, project_id: str,
+                         backend_id: str, backend_ref: str,
+                         backend_revision: str, **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).bind_project_backend(
+        intent_id, project_id, backend_id, backend_ref, backend_revision,
+        **kwargs)
+
+
+def update_project_backend(root: str | Path, intent_id: str, mapping_id: str,
+                           backend_ref: str, backend_revision: str,
+                           **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).update_project_backend(
+        intent_id, mapping_id, backend_ref, backend_revision, **kwargs)
 
 
 def unlink_project(root: str | Path, intent_id: str, link_id: str,

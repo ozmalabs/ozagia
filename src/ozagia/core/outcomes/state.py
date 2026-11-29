@@ -244,6 +244,7 @@ class OutcomeState:
         # Link IDs are never reusable, including after unlinking. This keeps
         # delayed/stale unlink requests from targeting a later association.
         self.project_link_ids: set[str] = set()
+        self.backend_mappings: dict[str, ReservedRecord] = {}
         self.idempotency: dict[str, R.OutcomeRecord] = {}
         self.record_ids: set[str] = set()
         self.cursor = 0
@@ -293,6 +294,12 @@ class OutcomeState:
     def project_links_for(self, intent_id: str) -> list[ReservedRecord]:
         return sorted(
             (item for item in self.project_links.values()
+             if item.intent_id == intent_id),
+            key=lambda item: (item.seq, item.record_id))
+
+    def backend_mappings_for(self, intent_id: str) -> list[ReservedRecord]:
+        return sorted(
+            (item for item in self.backend_mappings.values()
              if item.intent_id == intent_id),
             key=lambda item: (item.seq, item.record_id))
 
@@ -834,6 +841,39 @@ def _apply_project_unlinked(state: OutcomeState,
     state.project_links.pop(link_id)
 
 
+def _apply_project_backend_mapped(state: OutcomeState,
+                                  record: R.OutcomeRecord) -> None:
+    payload = _payload(record, R.PROJECT_BACKEND_SCHEMA)
+    intent = state.intent(record.intent_id)
+    mapping_id = R.identifier(payload.get("mapping_id"), "mapping_id")
+    project_id = R.identifier(payload.get("project_id"), "project_id")
+    backend_id = R.identifier(payload.get("backend_id"), "backend_id")
+    R.ref(payload.get("backend_ref"), "backend_ref")
+    R.ref(payload.get("backend_revision"), "backend_revision")
+    mapping_revision = R.integer(payload.get("mapping_revision"),
+                                 "mapping_revision", minimum=1)
+    expected = payload.get("expected_mapping_revision")
+    if expected is not None:
+        expected = R.integer(expected, "expected_mapping_revision", minimum=1)
+    R.canonical_payload(payload.get("capabilities") or {}, "capabilities")
+    existing = state.backend_mappings.get(mapping_id)
+    if existing is None:
+        if mapping_revision != 1 or expected is not None:
+            raise OutcomeValidationError(
+                "new backend mapping must start at revision 1")
+    else:
+        if existing.intent_id != intent.intent_id:
+            raise OutcomeConflictError("backend mapping belongs to another intent")
+        current = existing.payload.get("mapping_revision")
+        if expected != current or mapping_revision != current + 1:
+            raise OutcomeStaleError("backend mapping revision precondition failed")
+        if existing.payload.get("project_id") != project_id:
+            raise OutcomeConflictError("backend mapping project cannot change")
+        if existing.payload.get("backend_id") != backend_id:
+            raise OutcomeConflictError("backend mapping backend cannot change")
+    state.backend_mappings[mapping_id] = _reserved(record, payload)
+
+
 def _apply_gate_created(state: OutcomeState,
                         record: R.OutcomeRecord) -> None:
     payload = _payload(record, R.GATE_SCHEMA)
@@ -999,6 +1039,7 @@ _HANDLERS = {
     R.EVENT_APPENDED: _apply_event_appended,
     R.PROJECT_LINKED: _apply_project_linked,
     R.PROJECT_UNLINKED: _apply_project_unlinked,
+    R.PROJECT_BACKEND_MAPPED: _apply_project_backend_mapped,
     R.GATE_CREATED: _apply_gate_created,
     R.DECISION_RECORDED: _apply_decision_recorded,
     R.EVIDENCE_RECORDED: _apply_evidence_recorded,

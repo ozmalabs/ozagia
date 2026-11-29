@@ -215,6 +215,33 @@ def test_project_links_are_independent_reversible_and_primary_scoped(
         reloaded.link_project(intent, "project:three", link_id=first["link_id"])
 
 
+def test_project_backend_mapping_has_revision_precondition(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    bound = store.bind_project_backend(
+        intent, "project:one", "linear", "issue-1", "etag-1",
+        capabilities={"read": True, "write": False})
+    assert bound["mapping_revision"] == 1
+    updated = store.update_project_backend(
+        intent, bound["mapping_id"], "issue-2", "etag-2",
+        expected_mapping_revision=1,
+        capabilities={"read": True, "write": True})
+    assert updated["mapping_revision"] == 2
+    with pytest.raises(OutcomeStaleError, match="precondition"):
+        store.update_project_backend(
+            intent, bound["mapping_id"], "issue-3", "etag-3",
+            expected_mapping_revision=1)
+    reloaded = _store(tmp_path)
+    mapping = reloaded.inspect(intent)["backend_mappings"][0]
+    assert mapping["backend_ref"] == "issue-2"
+    assert mapping["mapping_revision"] == 2
+    with pytest.raises(OutcomeNotFoundError):
+        reloaded.bind_project_backend(
+            intent, "project:missing", "linear", "x", "etag")
+
+
 def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(
         tmp_path: Path) -> None:
     store = _store(tmp_path)
