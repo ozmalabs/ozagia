@@ -352,6 +352,8 @@ def test_failed_work_from_old_revision_cannot_be_retried(
     store.revise_intent(intent, "changed objective")
     with pytest.raises(OutcomeStaleError, match="superseded"):
         store.retry_work(intent, work["work_id"], idempotency_key="stale-retry")
+    with pytest.raises(OutcomeTransitionError, match="retry_work"):
+        store.transition_work(intent, work["work_id"], "queued")
     assert store.inspect(intent)["work"][0]["state"] == "failed"
 
 

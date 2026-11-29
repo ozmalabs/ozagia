@@ -1177,6 +1177,9 @@ class OutcomeStore:
             if target == item.state:
                 raise OutcomeTransitionError(
                     f"work {work_value!r} is already {target}")
+            if target == "queued" and item.state == "failed":
+                raise OutcomeTransitionError(
+                    "failed work must be retried with retry_work")
             if target not in R.WORK_TRANSITIONS.get(item.state, frozenset()):
                 raise OutcomeTransitionError(
                     f"work cannot move from {item.state} to {target}")
