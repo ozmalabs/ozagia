@@ -266,11 +266,25 @@ def test_ready_work_returns_stable_frontier_and_is_read_only(
     assert store.journal.read_bytes() == journal_before
     assert store.ready_work(intent, limit=1)["truncated"] is True
 
+    queued_attempt = store.queue_attempt(intent, independent["work_id"])
+    with pytest.raises(OutcomeTransitionError, match="already active"):
+        store.queue_attempt(intent, independent["work_id"],
+                            attempt_id="another-attempt")
+    claimed_frontier = store.ready_work(intent)
+    assert [item["work_id"] for item in claimed_frontier["items"]] == [
+        first["work_id"]]
+    # Polling after the scheduler starts the queued attempt must not expose it
+    # again either.
+    store.start_attempt(intent, independent["work_id"],
+                       attempt_id=queued_attempt["attempt_id"])
+    assert [item["work_id"] for item in store.ready_work(intent)["items"]] == [
+        first["work_id"]]
+
     attempt = store.start_attempt(intent, first["work_id"])
     store.finish_attempt(intent, attempt["attempt_id"], "succeeded")
     next_frontier = store.ready_work(intent)
     assert [item["work_id"] for item in next_frontier["items"]] == [
-        joined["work_id"], independent["work_id"]]
+        joined["work_id"]]
 
 
 def test_legacy_work_record_without_dependencies_replays_as_independent(

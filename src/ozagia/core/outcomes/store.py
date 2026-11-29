@@ -942,6 +942,11 @@ class OutcomeStore:
             materialized = state.intent(intent_value)
             item = _work(state, intent_value, work_value)
             S._check_claimable(state, materialized, item)
+            if any(other.work_id == work_value
+                   and other.state in ("queued", "running")
+                   for other in state.attempts.values()):
+                raise OutcomeTransitionError(
+                    "another attempt is already active for this work item")
             revision = materialized.current_revision
             payload = {
                 "schema": R.ATTEMPT_SCHEMA,
@@ -1024,10 +1029,11 @@ class OutcomeStore:
                 lease_value = (lease_ref_value if lease_ref_value is not None
                                else existing.lease_ref)
             else:
-                if any(other.work_id == work_value and other.state == "running"
+                if any(other.work_id == work_value
+                       and other.state in ("queued", "running")
                        for other in state.attempts.values()):
                     raise OutcomeTransitionError(
-                        "another attempt is already running for this work item")
+                        "another attempt is already active for this work item")
                 previous_state = None
                 worker_value = worker
                 assignment_value = assignment
@@ -1705,9 +1711,19 @@ class OutcomeStore:
         intent = state.intent(intent_value)
         eligible = []
         if intent.state in ("accepted", "running"):
+            # Queueing an attempt does not transition its work item; it stays
+            # queued until the attempt starts. Hide both queued and running
+            # attempts so repeated frontier polling cannot hand the same work
+            # to another scheduler claim.
+            claimed = {
+                attempt.work_id for attempt in state.attempts.values()
+                if attempt.intent_id == intent_value
+                and attempt.state in ("queued", "running")
+            }
             eligible = [
                 item for item in state.work_for(intent_value)
                 if item.state == "queued"
+                and item.work_id not in claimed
                 and item.revision_hash == intent.revision_hash
                 and all(state.work[dependency_id].state == "completed"
                         for dependency_id in item.depends_on)
