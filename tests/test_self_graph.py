@@ -112,11 +112,20 @@ def test_real_surfaces_are_joined_without_guessing():
     sub = next(action for action in parser._actions
                if hasattr(action, "choices") and action.choices)
     commands = {f"cli:ozagia.{name}" for name in sub.choices}
+    observed_cli = {
+        surface["id"] for surface in report["observations"]["surfaces"]
+        if surface.get("kind") == "cli"
+    }
     daemon = {f"daemon:op:{operation}" for operation in protocol.OPERATIONS}
     assert {surface for surface in declared if surface.startswith("mcp:")} == (
         full | graph | engine)
-    assert {surface for surface in declared if surface.startswith("cli:")} == (
-        commands)
+    declared_cli = {surface for surface in declared
+                    if surface.startswith("cli:")}
+    # Top-level declarations cover their nested descendants, while a
+    # capability may name a nested command explicitly when it has distinct
+    # behavior or authorization (such as outcomes.effect).
+    assert commands <= declared_cli
+    assert declared_cli <= observed_cli
     assert {surface for surface in declared
             if surface.startswith("daemon:")} == daemon
     assert "daemon:op:tmp" in daemon

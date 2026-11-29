@@ -2089,7 +2089,7 @@ _BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
         owner="ozagia.outcomes_cli",
         side_effect="write",
         exposure=["cli"],
-        impl=["impl:ozagia.outcomes_cli.effect",
+        impl=["impl:ozagia.outcomes_cli.run",
               "impl:ozagia.integrations.outcomes.host_client.apply_effect"],
         surfaces=["cli:ozagia.outcomes.effect"],
         prerequisites=["configured OZAGIA_OUTCOMES_HOST_URL",
