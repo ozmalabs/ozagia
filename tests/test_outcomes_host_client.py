@@ -301,6 +301,10 @@ def test_applied_receipt_with_wrong_new_hash_is_uncertain(tmp_path):
     effect = uncertain[0].payload["data"]["effect"]
     assert effect["reason_code"] == "receipt_result"
     assert effect["new_hash"] == "b" * 64
+    canonical = effect_status(store, intent_id, "grant-1")
+    assert canonical is not None
+    assert canonical["state"] == "uncertain"
+    assert canonical["observed_receipt"]["new_hash"] == "b" * 64
 
 
 def test_applied_receipt_accepts_hash_with_preserved_utf8_bom(tmp_path):

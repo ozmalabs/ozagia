@@ -609,12 +609,36 @@ class DevManagerOutcomesAdapter:
             "grant_id": capability.grant_id,
             "effect": effect,
         }
-        key = "devmgr-effect-uncertain-" + hashlib.sha256(
+        suffix = hashlib.sha256(
             f"{capability.grant_id}:{reason_code}".encode("utf-8")).hexdigest()
+        # Keep the canonical effect projection in sync with the protocol
+        # audit event. A malformed/lost host receipt can follow a real write,
+        # so omitting this row would make effect_status look empty.
+        receipt = {
+            "grant_epoch": capability.grant_epoch,
+            "action_digest": action_digest,
+            "reason_code": reason_code,
+        }
+        for name in ("claim_id", "binding_digest", "observed_base", "new_hash"):
+            if name in effect:
+                receipt[name] = effect[name]
+        try:
+            self.store.record_effect(
+                request.intent_id, request.attempt_id, capability.grant_id,
+                state_name="uncertain", target=_target_token(request.target),
+                expected_base=request.expected_base, observed_receipt=receipt,
+                detail="host effect outcome is uncertain",
+                actor="dev_manager_adapter",
+                idempotency_key=f"devmgr-effect-uncertain-{suffix}")
+        except Exception:
+            # A missing canonical row is serious, but the protocol event is
+            # still useful evidence and must be attempted independently.
+            pass
         try:
             self.store.append_event(
                 request.intent_id, "dev_manager.effect_uncertain", payload,
-                actor="dev_manager_adapter", idempotency_key=key)
+                actor="dev_manager_adapter",
+                idempotency_key=f"devmgr-event-uncertain-{suffix}")
         except Exception:
             # Keep the uncertainty classification even if local audit storage
             # is unavailable; never turn this into permission to retry.
