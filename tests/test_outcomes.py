@@ -237,6 +237,22 @@ def test_project_backend_mapping_has_revision_precondition(
     mapping = reloaded.inspect(intent)["backend_mappings"][0]
     assert mapping["backend_ref"] == "issue-2"
     assert mapping["mapping_revision"] == 2
+    reloaded.unlink_project(intent, "link-one", project_id="project:one",
+                            idempotency_key="unlink-backend-project")
+    assert reloaded.inspect(intent)["backend_mappings"] == []
+    with pytest.raises(OutcomeNotFoundError, match="inactive"):
+        reloaded.update_project_backend(
+            intent, bound["mapping_id"], "issue-3", "etag-3",
+            expected_mapping_revision=2)
+    relinked = reloaded.link_project(intent, "project:one", link_id="link-one-new")
+    assert relinked["project_id"] == "project:one"
+    assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-2"
+    assert reloaded.unlink_project(
+        intent, relinked["link_id"], project_id="project:one",
+        idempotency_key="unlink-relink")["duplicate"] is False
+    assert reloaded.unlink_project(
+        intent, relinked["link_id"], project_id="project:one",
+        idempotency_key="unlink-relink")["duplicate"] is True
     with pytest.raises(OutcomeNotFoundError):
         reloaded.bind_project_backend(
             intent, "project:missing", "linear", "x", "etag")

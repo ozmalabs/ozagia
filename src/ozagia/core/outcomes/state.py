@@ -298,9 +298,15 @@ class OutcomeState:
             key=lambda item: (item.seq, item.record_id))
 
     def backend_mappings_for(self, intent_id: str) -> list[ReservedRecord]:
+        active_projects = {
+            item.payload.get("project_id")
+            for item in self.project_links.values()
+            if item.intent_id == intent_id
+        }
         return sorted(
             (item for item in self.backend_mappings.values()
-             if item.intent_id == intent_id),
+             if item.intent_id == intent_id
+             and item.payload.get("project_id") in active_projects),
             key=lambda item: (item.seq, item.record_id))
 
     # -- apply -----------------------------------------------------------

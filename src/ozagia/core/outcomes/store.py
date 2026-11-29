@@ -1965,6 +1965,12 @@ class OutcomeStore:
             current = state.backend_mappings.get(mapping_value)
             if current is None or current.intent_id != intent_value:
                 raise OutcomeNotFoundError("backend mapping does not exist")
+            if not any(item.intent_id == intent_value
+                       and item.payload.get("project_id")
+                       == current.payload.get("project_id")
+                       for item in state.project_links.values()):
+                raise OutcomeNotFoundError(
+                    "backend mapping project link is inactive")
             payload = dict(current.payload)
             payload.update({"backend_ref": backend_ref_value,
                             "backend_revision": backend_revision_value,
