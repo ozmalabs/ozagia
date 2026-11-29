@@ -462,6 +462,7 @@ def test_revocation_refuses_new_effect_and_allows_reconciliation(
     assert (root / TARGET).read_bytes() == original
     assert effect_records(store, intent, "effect-never-written") == []
 
+
     # A higher epoch is not covered by the earlier revocation.
     request2 = dataclasses.replace(
         request, grant_epoch=2, effect_key="effect-epoch-2")
@@ -507,3 +508,20 @@ def test_revocation_refuses_new_effect_and_allows_reconciliation(
     assert [item["state"] for item in effect_records(
         store2, intent2, uncertain.effect_key)] == [
             "intended", "uncertain", "reconciled"]
+
+
+def test_revocation_after_preflight_blocks_at_write_boundary(tmp_path: Path) -> None:
+    root = _make_repo(tmp_path)
+    store = OutcomeStore(root)
+    intent, _, attempt = _setup(store)
+    request = _request(root, intent, attempt["attempt_id"])
+    original = (root / TARGET).read_bytes()
+
+    def revoke_after_preflight(_observed_base: str) -> None:
+        revoke_pilot(store, intent, epoch=1,
+                     reason="revoked between preflight and write")
+
+    with pytest.raises(EffectRevokedError, match="revoked before the write"):
+        EffectAdapter(store).apply(request, before_write=revoke_after_preflight)
+    assert (root / TARGET).read_bytes() == original
+    assert effect_records(store, intent, "effect-never-written") == []

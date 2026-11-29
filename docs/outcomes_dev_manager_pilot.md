@@ -1,10 +1,76 @@
-# Read-only Dev Manager outcomes pilot adapter contract
+# Dev Manager outcomes pilot adapter contract
 
-Status: Stage 1 adapter-boundary design, version 1. This contract imports a
-single historical/selected Dev Manager binding into Ozagia's local outcomes
-journal. It does not dispatch work or claim a live integration. The adapter is
-read-only: no queue, task, contract, repository, workspace or authorization
-mutation is exposed here.
+Status: Stage 1 read adapter plus isolated host-grant client design. This
+contract imports a selected Dev Manager binding into Ozagia's local outcomes
+journal. The Ozagia code now has a separate exact-action effect path; it cannot
+run without a host-owned authority client that resolves current state and
+atomically claims a registered grant at the write boundary. The offline
+historical fixture remains read-only. No live host service or target was used
+for this implementation.
+
+## Host-resolved effect path
+
+The dated sections below are preserved as historical observations of the
+earlier read-only implementation. The host-service candidate and client
+protocol described here supersede those implementation-status statements;
+they do not change the historical fact that no live effect was performed in
+those earlier attempts.
+
+The optional read-only snapshot utility can verify a versioned
+`ozagia.outcomes.host_binding_snapshot.v1` envelope. It is not used to
+authorize effects. The effect path does not accept a caller-created pin as
+authorization; the host resolves the Ozagia intent revision and current Dev
+Manager source binding from its own stores.
+
+`HostEffectCapability` carries only an opaque one-shot grant ID and epoch into
+the task process. The host stores and authoritatively checks the exact intent,
+task, work item, attempt, project, repository, component, workspace, Ozagia
+revision, Dev Manager source-binding digest, dirty-state digest, relative
+target, expected base digest, action digest, decision, policy version, expiry,
+and revocation epoch. Ozagia does not mint grants or hold host credentials.
+
+At effect time, `DevManagerOutcomesAdapter.apply()` performs local shape and
+grant/request consistency checks, then sends only the proposed edit and opaque
+grant ID to `HostEffectAuthority.apply_effect()`. It sends no copied scope as
+authority, signing key, or host credential. The host endpoint must derive the
+current binding from its own stores, serialize grant claim against revocation,
+and run `EffectAdapter` in the host process. It writes only the registered
+target after confirming the expected base and action digest. A definite refusal
+is distinct from a lost response; ambiguous response status raises
+`EffectUncertainError` and must be reconciled, never blindly retried. The
+receipt returned to the task excludes workspace paths and backup locations.
+
+The cross-process DTOs are versioned and intentionally small:
+
+```json
+{"schema":"ozagia.outcomes.effect_capability.v1","grant_id":"<opaque>","grant_epoch":1}
+```
+
+The task submits an `ozagia.outcomes.effect_request.v1` with intent and attempt
+IDs, relative target, expected base digest, proposed text, action digest and
+epoch. The host returns `ozagia.outcomes.dev_manager_effect_result.v1`;
+unknown schemas, extra capability fields, malformed receipts and lost responses
+fail closed. A lost or unsupported receipt is treated as uncertain because the
+host may already have applied the effect. Recovery must query the same grant;
+callers must not mint a replacement grant or blindly replay a different
+action.
+
+After validating the host result, the adapter appends a bounded
+`dev_manager.effect_receipt` event to the Ozagia `OutcomeStore` using a
+grant-derived idempotency key. The event deliberately omits transport-only
+duplicate status so a retry after a lost response returns the same local event
+reference. A missing local journal is rejected before host dispatch; a journal
+failure after a host result is reported as uncertain and must be reconciled
+with the same grant.
+
+The Ozagia isolated branch has a typed client protocol and a bubblewrap test:
+the task can read a read-only workspace and submit a proposed edit, while the
+host-side test broker performs the write and returns a filtered receipt. This
+is not yet wired to a deployed Dev Manager endpoint. The adapter itself does
+not provide isolation; production use needs the host to own the writer and a
+task sandbox that cannot access host credentials or write the registered
+workspace directly. Current user services share one Unix UID, so file mode
+alone does not establish that boundary.
 
 ## Scope and ownership
 
@@ -74,7 +140,7 @@ does not verify host claims by itself.
 | `base_state` | Immutable binding tuple | Project, repository, component, workspace, attempt, commit revision and dirty-state digest; hash this tuple as `base_state_digest`. |
 | `aperture_decision` | Versioned decision evidence | The resolver decision ID, principal, `outcomes.read`, scope tuple, policy version and checked/expiry times. Not an enduring grant. |
 
-The Python offline contract validates the supplied registered booleans,
+The original Stage 1 Python offline contract validated the supplied registered booleans,
 project-workspace relationship, intent/repository currentness, authority
 intent and scope, and independently supplied expected task, component, and
 attempt IDs. The validated projection returns task and component IDs as well
@@ -84,18 +150,16 @@ workspace registry itself. Those are resolver responsibilities. A live
 implementation must resolve them from authenticated, read-only Dev Manager
 responses and retain response revision/ETag or equivalent currentness tokens.
 
-`DevManagerOutcomesAdapter` is the bounded journal boundary: its injected
-trusted resolver is invoked for each read, the binding is revalidated against
+At Stage 1, `DevManagerOutcomesAdapter` was a read-only journal boundary: its
+injected trusted resolver was invoked for each read, the binding was revalidated against
 the pinned intent and repository revisions, and the stable task/work-item/
 attempt/project/repository/component/workspace identities are appended as
 `dev_manager.binding_current` journal events. A failed check appends the typed
 `dev_manager.binding_denied` observation (`outcomes.binding_denied`) before
 raising; it never runs a caller-provided callback. `read()` returns only the
-validated binding snapshot; downstream retrieval is not implemented by this
-fixture. This keeps arbitrary code execution outside the adapter's read-only
-boundary. The adapter has no write, effect, dispatch or queue API. Deployments
-must supply an authenticated resolver; this offline composition point pins the
-specific Ozagia project/repository/work-item/workspace tuple.
+validated binding snapshot; downstream retrieval was not implemented by that
+fixture. The host-grant path above adds a separate effect API and still leaves
+dispatch and queue operations outside Ozagia's adapter.
 
 ### Event, effect receipt and evidence projection
 

@@ -440,7 +440,8 @@ class EffectAdapter:
     # -- public operations ----------------------------------------------
 
     def apply(self, request: EffectRequest, *,
-              now_ms: int | None = None) -> EffectResult:
+              now_ms: int | None = None,
+              before_write: Callable[[str], None] | None = None) -> EffectResult:
         values = _validate_request(request)
         state = self.store.materialize()
         intent = state.intent(values["intent_id"])
@@ -550,6 +551,43 @@ class EffectAdapter:
                 idempotency_key=values["idempotency_key"], now_ms=now_ms)
             raise EffectRefusedError(
                 f"cannot encode the edited target: {exc}") from exc
+
+        # Host-authorize the exact observed base and action after the durable
+        # intent and stale-base check, immediately before entering the write
+        # transaction. A failed/uncertain host claim never reaches the writer.
+        if before_write is not None:
+            if not callable(before_write):
+                raise OutcomeValidationError("before_write must be callable")
+            try:
+                before_write(observed_base)
+            except Exception:
+                self._record(
+                    intent, attempt, effect_key, "failed", values, action,
+                    receipt={"grant_epoch": values["grant_epoch"],
+                             "observed_base": observed_base,
+                             "reason": "host effect authorization refused"},
+                    detail="effect refused by current host authorization",
+                    idempotency_key=values["idempotency_key"], now_ms=now_ms)
+                raise EffectRefusedError(
+                    "effect refused by current host authorization") from None
+
+        # Re-read the local revocation journal at the write boundary too. This
+        # does not replace a host atomic grant claim; it closes the local
+        # revoke-after-preflight window for effects using the pilot epoch.
+        latest_state = self.store.materialize()
+        latest_revocation = pilot_revocation(
+            latest_state, intent.intent_id, grant_epoch=values["grant_epoch"],
+            target=values["target"])
+        if latest_revocation is not None:
+            self._record(
+                intent, attempt, effect_key, "failed", values, action,
+                receipt={"grant_epoch": values["grant_epoch"],
+                         "observed_base": observed_base,
+                         "revoked_by": latest_revocation["record_id"]},
+                detail="effect refused by a current local revocation",
+                idempotency_key=values["idempotency_key"], now_ms=now_ms)
+            raise EffectRevokedError(
+                "the pilot grant was revoked before the write")
 
         try:
             backup = self._write(

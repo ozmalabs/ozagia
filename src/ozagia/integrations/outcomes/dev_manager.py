@@ -1,19 +1,27 @@
-"""Offline validation for a bounded Dev Manager pilot binding.
+"""Dev Manager binding and exact-effect adapter.
 
-This module validates a caller-supplied, already-resolved snapshot.  It does
-not resolve identities, inspect a repository, contact Dev Manager, authorize
-operations, or perform effects.  In particular, ``registered`` and
-``authorized`` are claims from the trusted host-side resolver, not credentials.
+Historical fixture reads remain read-only. Effects require a host-owned
+authority client that returns current source binding and atomically claims an
+exact-action grant; task data and caller mappings are never authority. Effects
+pass through Ozagia's durable one-file ``EffectAdapter`` journal.
 """
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime, timezone
+from dataclasses import dataclass
+import hashlib
+import hmac
+import json
 import re
-from typing import Any
+from pathlib import Path, PurePosixPath
+from typing import Any, Protocol
 
 CONTRACT_SCHEMA = "ozagia.outcomes.dev_manager_binding.v1"
+EFFECT_CAPABILITY_SCHEMA = "ozagia.outcomes.effect_capability.v1"
+EFFECT_REQUEST_SCHEMA = "ozagia.outcomes.effect_request.v1"
+EFFECT_RESULT_SCHEMA = "ozagia.outcomes.dev_manager_effect_result.v1"
 
 # Trusted composition-point pins for the offline Dev Manager work item. These
 # are historical fixture claims, not a live grant or current registration.
@@ -44,6 +52,122 @@ class AuditUnavailableError(BindingError):
 class AdapterConfigurationError(ValueError):
     """Trusted adapter pins are missing or invalid."""
 
+
+class HostEffectRefusedError(BindingError):
+    """Host definitively refused before claiming or performing an effect."""
+
+
+@dataclass(frozen=True)
+class HostEffectCapability:
+    """Task-visible one-shot capability; authoritative scope stays host-side."""
+
+    grant_id: str
+    grant_epoch: int
+
+    @classmethod
+    def from_host_response(cls, value: Any) -> "HostEffectCapability":
+        """Parse the deliberately minimal, versioned host grant response."""
+        if (not isinstance(value, Mapping)
+                or set(value) != {"schema", "grant_id", "grant_epoch"}
+                or value.get("schema") != EFFECT_CAPABILITY_SCHEMA):
+            raise BindingError("host effect capability response is unsupported")
+        grant_id = value.get("grant_id")
+        epoch = value.get("grant_epoch")
+        if (not isinstance(grant_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", grant_id)
+                or isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 1):
+            raise BindingError("host effect capability response is invalid")
+        return cls(grant_id=grant_id, grant_epoch=epoch)
+
+
+class HostEffectAuthority(Protocol):
+    """Host-side executor; the task process never receives host credentials.
+
+    A client may raise ``HostEffectRefusedError`` only for a definitive host
+    refusal response. Transport errors and all ambiguous responses must
+    propagate as ordinary exceptions so the adapter marks the effect uncertain.
+    """
+
+    def apply_effect(self, grant_id: str,
+                     request: Mapping[str, Any]) -> Mapping[str, Any]:
+        """Atomically revalidate/claim and execute the effect in the host."""
+
+
+def _canonical_json(value: Mapping[str, Any]) -> bytes:
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=True).encode("utf-8")
+
+
+def _target_token(value: Any) -> str:
+    if (not isinstance(value, str) or not value or len(value) > 512
+            or "\\" in value or any(ord(char) < 32 for char in value)):
+        raise BindingError("effect target is invalid")
+    path = PurePosixPath(value)
+    if (path.is_absolute() or any(part in ("", ".", "..") for part in path.parts)
+            or str(path) != value):
+        raise BindingError("effect target is invalid")
+    return value
+
+
+class SignedHostBindingResolver:
+    """Verify a fresh host-signed binding snapshot on every resolution.
+
+    This utility is for the host client/composition layer; its key and fetcher
+    must come from protected host configuration, never task code. The returned
+    envelope is authenticated independently, versioned, and short-lived.
+    """
+
+    SNAPSHOT_SCHEMA = "ozagia.outcomes.host_binding_snapshot.v1"
+
+    def __init__(self, fetch_snapshot: Any, *, verification_key: bytes):
+        if not callable(fetch_snapshot):
+            raise AdapterConfigurationError("host snapshot transport is required")
+        if not isinstance(verification_key, bytes) or len(verification_key) < 32:
+            raise AdapterConfigurationError("host snapshot verification key is invalid")
+        self.fetch_snapshot = fetch_snapshot
+        self.verification_key = verification_key
+
+    def __call__(self, intent_id: str) -> Mapping[str, Any]:
+        try:
+            envelope = self.fetch_snapshot(intent_id)
+        except Exception:
+            raise BindingError("host snapshot source is unavailable") from None
+        try:
+            if not isinstance(envelope, Mapping):
+                raise BindingError("host snapshot is unavailable")
+            required = {"schema", "intent_id", "issued_at", "expires_at",
+                        "binding", "signature"}
+            if set(envelope) != required or envelope.get("schema") != self.SNAPSHOT_SCHEMA:
+                raise BindingError("host snapshot schema is unsupported")
+            payload = {key: envelope[key] for key in required if key != "signature"}
+            expected = hmac.new(self.verification_key,
+                                _canonical_json(payload), hashlib.sha256).hexdigest()
+            if (not isinstance(envelope.get("signature"), str)
+                    or not hmac.compare_digest(expected, envelope["signature"])):
+                raise BindingError("host snapshot signature is invalid")
+            issued = _safe_timestamp(envelope.get("issued_at"))
+            expires = _safe_timestamp(envelope.get("expires_at"))
+            now = datetime.now(timezone.utc)
+            if issued is None or expires is None:
+                raise BindingError("host snapshot timestamps are invalid")
+            issued_dt = datetime.fromisoformat(issued)
+            expires_dt = datetime.fromisoformat(expires)
+            if (issued_dt > now or (now - issued_dt).total_seconds() > 120
+                    or expires_dt <= now or (expires_dt - now).total_seconds() > 120):
+                raise BindingError("host snapshot is stale or expired")
+            if envelope.get("intent_id") != intent_id:
+                raise BindingError("host snapshot is for a different intent")
+            binding = envelope.get("binding")
+            if (not isinstance(binding, Mapping)
+                    or binding.get("intent", {}).get("intent_id") != intent_id):
+                raise BindingError("host snapshot binding is mismatched")
+            return binding
+        except BindingError as exc:
+            # Validation messages above are fixed and safe; the transport is
+            # handled separately so a remote exception cannot leak detail.
+            raise BindingError(str(exc)) from None
+        except Exception:
+            raise BindingError("host snapshot source is unavailable") from None
 
 def _safe_reference(value: Any) -> str | None:
     """Accept only opaque, single-token provenance IDs; never journal paths."""
@@ -100,18 +224,28 @@ def _safe_origin(value: Any) -> str | None:
 
 
 class DevManagerOutcomesAdapter:
-    """Resolve current binding/authority before each journal read operation.
+    """Resolve current host binding for reads and grant-bound effects."""
 
-    The resolver is a trusted host boundary. This adapter is deliberately
-    read-only and does not expose dispatch, repository writes, or effects.
-    """
-
-    def __init__(self, store: Any, resolver: Any, *, expected: Mapping[str, str]):
+    def __init__(self, store: Any, resolver: Any = None, *,
+                 expected: Mapping[str, str] | None = None,
+                 effect_authority: HostEffectAuthority | None = None):
         self.store = store
         self.resolver = resolver
+        self.effect_authority = effect_authority
+        if expected is None:
+            if effect_authority is None:
+                raise AdapterConfigurationError(
+                    "a host authority or fixture binding is required")
+            self.expected = {}
+            return
         if not isinstance(expected, Mapping):
             raise AdapterConfigurationError("invalid Dev Manager adapter configuration")
         self.expected = dict(expected)
+        if effect_authority is not None:
+            if any(not isinstance(value, str) or not value
+                   for value in self.expected.values()):
+                raise AdapterConfigurationError("invalid host adapter configuration")
+            return
         if (self.expected.get("revision_hash")
                 != REGISTERED_OZAGIA_BINDING["revision_hash"]):
             raise AdapterConfigurationError("invalid Dev Manager adapter configuration")
@@ -128,6 +262,8 @@ class DevManagerOutcomesAdapter:
                 source_origin: str = "dev_manager",
                 source_timestamp: str | None = None) -> dict[str, Any]:
         timestamp = datetime.now(timezone.utc).isoformat()
+        if not self.expected or self.resolver is None:
+            raise BindingError("read-only fixture resolver is not configured")
         if intent_id != self.expected["intent_id"]:
             # Fail closed before invoking the resolver: the requested intent is
             # untrusted, so the denial is attributed to the trusted configured
@@ -242,8 +378,116 @@ class DevManagerOutcomesAdapter:
                             source_origin=source_origin,
                             source_timestamp=source_timestamp)
 
-    def apply(self, *_: Any, **__: Any) -> None:
-        raise BindingError("Dev Manager adapter has no effect or write operation")
+    def apply(self, request: Any, *, capability: HostEffectCapability) -> dict[str, Any]:
+        """Ask the trusted host to perform one grant-bound effect.
+
+        This method does not write the workspace. The host re-resolves and
+        atomically claims the grant, then runs EffectAdapter in its protected
+        process. Only a sanitized receipt returns to the task process.
+        """
+        from ozagia.core.outcomes.effects import EffectRequest, action_digest_for
+        from ozagia.core.outcomes.effects import EffectUncertainError
+
+        if not isinstance(request, EffectRequest):
+            raise BindingError("a typed effect request is required")
+        if not isinstance(capability, HostEffectCapability):
+            raise BindingError("a host effect capability is required")
+        if (not isinstance(capability.grant_id, str)
+                or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", capability.grant_id)
+                or isinstance(capability.grant_epoch, bool)
+                or not isinstance(capability.grant_epoch, int)
+                or capability.grant_epoch < 1):
+            raise BindingError("host effect capability is invalid")
+        if self.effect_authority is None or not callable(
+                getattr(self.effect_authority, "apply_effect", None)):
+            raise BindingError("host effect executor is not configured")
+        if not callable(getattr(self.store, "append_event", None)):
+            raise BindingError("Ozagia outcome journal is required for host effects")
+        target = _target_token(request.target)
+        action_digest = action_digest_for(target, request.expected_base,
+                                         request.new_text)
+        if request.action_digest not in (None, action_digest):
+            raise BindingError("effect action digest does not match the request")
+        try:
+            # Send only the exact proposed edit. Scope and authority fields
+            # stay in the host grant row; caller-provided copies are never
+            # sent as evidence or used by the host to authorize the write.
+            response = self.effect_authority.apply_effect(capability.grant_id, {
+                "schema": EFFECT_REQUEST_SCHEMA,
+                "intent_id": request.intent_id,
+                "attempt_id": request.attempt_id,
+                "target": target,
+                "expected_base": request.expected_base,
+                "new_text": request.new_text,
+                "action_digest": action_digest,
+                "grant_epoch": capability.grant_epoch,
+            })
+        except HostEffectRefusedError:
+            raise
+        except Exception:
+            # A lost response may follow a successful host claim/write. Never
+            # retry a one-shot grant when its outcome is not known.
+            raise EffectUncertainError(
+                "host effect outcome is unknown; reconcile before retry") from None
+        if not isinstance(response, Mapping):
+            raise EffectUncertainError(
+                "host effect receipt is missing; reconcile before retry")
+        effect = response.get("effect")
+        if (response.get("schema") != EFFECT_RESULT_SCHEMA
+                or response.get("grant_id") != capability.grant_id
+                or response.get("state") != "claimed"
+                or not isinstance(response.get("claim_id"), str)
+                or not response.get("claim_id")
+                or not isinstance(response.get("binding_digest"), str)
+                or not re.fullmatch(r"[0-9a-f]{64}", response["binding_digest"])
+                or not isinstance(effect, Mapping)):
+            raise EffectUncertainError(
+                "host effect receipt is invalid; reconcile before retry")
+        if (effect.get("intent_id") != request.intent_id
+                or effect.get("attempt_id") != request.attempt_id
+                or effect.get("target") != target
+                or effect.get("expected_base") != request.expected_base
+                or effect.get("effect_key") != capability.grant_id
+                or effect.get("action_digest") != action_digest
+                or effect.get("state") not in
+                ("applied", "failed", "uncertain", "reconciled")):
+            raise EffectUncertainError(
+                "host effect receipt does not match the grant; reconcile before retry")
+        # Do not return backup refs, workspace paths, or host exception detail.
+        effect_fields = (
+            "intent_id", "attempt_id", "effect_key", "state", "target",
+            "expected_base", "observed_base", "new_hash", "action_digest",
+            "diff_digest", "revision_hash", "effect_ref", "duplicate",
+            "current", "resolution", "applied", "needs_reconciliation",
+        )
+        result = {
+            "schema": EFFECT_RESULT_SCHEMA,
+            "grant_id": capability.grant_id,
+            "claim_id": response["claim_id"],
+            "binding_digest": response["binding_digest"],
+            "effect": {key: effect[key] for key in effect_fields if key in effect},
+        }
+        event_effect = {key: value for key, value in result["effect"].items()
+                        if key != "duplicate"}
+        try:
+            journal_event = self.store.append_event(
+                request.intent_id, "dev_manager.effect_receipt", {
+                    "schema": "ozagia.outcomes.dev_manager_effect_receipt.v1",
+                    "grant_id": capability.grant_id,
+                    "claim_id": response["claim_id"],
+                    "binding_digest": response["binding_digest"],
+                    "effect": event_effect,
+                }, actor="dev_manager_adapter",
+                idempotency_key=f"devmgr-effect:{capability.grant_id}")
+        except Exception:
+            # The host can have applied the effect even though the local
+            # outcome journal did not record its receipt. Retry only through
+            # the same host grant and reconcile this journal event.
+            raise EffectUncertainError(
+                "host effect receipt could not be journaled; reconcile before retry") from None
+        result["event_ref"] = journal_event["event_ref"]
+        result["event_duplicate"] = journal_event["duplicate"]
+        return result
 
 
 def _mapping(value: Any, name: str) -> Mapping[str, Any]:
@@ -264,7 +508,9 @@ def validate_binding(binding: Mapping[str, Any], *,
                      current_repository_revision: str,
                      expected_attempt_id: str,
                      expected_task_id: str,
-                     expected_component_id: str) -> dict[str, Any]:
+                     expected_component_id: str,
+                     required_operation: str = "outcomes.read",
+                     require_effect_fields: bool = False) -> dict[str, Any]:
     """Validate one read-only intent/work/project/workspace snapshot.
 
     The expected current revisions are supplied independently by the caller's
@@ -329,14 +575,51 @@ def validate_binding(binding: Mapping[str, Any], *,
         raise BindingError("read-only operation is not authorized")
     if authority.get("revoked") is not False:
         raise BindingError("authority is revoked or its status is unknown")
-    if authority.get("operation") != "outcomes.read":
-        raise BindingError("authority is not scoped to outcomes.read")
+    if required_operation not in ("outcomes.read", "outcomes.apply"):
+        raise BindingError("unsupported authority operation")
+    if authority.get("operation") != required_operation:
+        raise BindingError("authority is not scoped to the required operation")
     if authority.get("intent_revision_hash") != revision:
         raise BindingError("authority is bound to a different intent revision")
     if authority.get("project_id") != project_id:
         raise BindingError("authority is bound to a different project")
     if authority.get("workspace_id") != workspace_id:
         raise BindingError("authority is bound to a different workspace")
+
+    effect_values: dict[str, Any] = {}
+    if require_effect_fields:
+        checked_at = _safe_timestamp(authority.get("checked_at"))
+        expires_at = _safe_timestamp(authority.get("expires_at"))
+        policy_version = authority.get("policy_version")
+        dirty_state_digest = workspace.get("dirty_state_digest")
+        source_binding_digest = workspace.get("source_binding_digest")
+        root_path = workspace.get("root")
+        allowed_targets = authority.get("allowed_targets")
+        now = datetime.now(timezone.utc)
+        if (checked_at is None or expires_at is None
+                or not isinstance(policy_version, str) or not policy_version.strip()
+                or not isinstance(root_path, str) or not root_path
+                or not isinstance(dirty_state_digest, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", dirty_state_digest)
+                or not isinstance(source_binding_digest, str)
+                or not re.fullmatch(r"[0-9a-f]{64}", source_binding_digest)
+                or not isinstance(allowed_targets, list)):
+            raise BindingError("effect authority lacks current scope metadata")
+        checked = datetime.fromisoformat(checked_at)
+        expiry = datetime.fromisoformat(expires_at)
+        if checked > now or (now - checked).total_seconds() > 120:
+            raise BindingError("effect authority check is not current")
+        if expiry <= now:
+            raise BindingError("effect authority has expired")
+        safe_targets = [_target_token(item) for item in allowed_targets]
+        effect_values = {
+            "dirty_state_digest": dirty_state_digest,
+            "source_binding_digest": source_binding_digest,
+            "policy_version": policy_version,
+            "authority_expires_at": expires_at,
+            "workspace_root": str(Path(root_path).resolve()),
+            "allowed_targets": safe_targets,
+        }
 
     return {
         "schema": CONTRACT_SCHEMA,
@@ -351,4 +634,5 @@ def validate_binding(binding: Mapping[str, Any], *,
         "component_id": component_id,
         "repository_revision": repository_revision,
         "authority_decision_id": safe_decision_id,
+        **effect_values,
     }
