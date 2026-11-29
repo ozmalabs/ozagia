@@ -108,7 +108,13 @@ def test_cli_top_level_commands_are_declared():
     expected = {f"cli:ozagia.{name}" for name in sub.choices}
     declared = {surface for cap in K.catalogue() for surface in cap.surfaces
                 if surface.startswith("cli:")}
-    assert expected == declared
+    # A capability may describe a nested CLI action as well as top-level
+    # commands. Top-level command surfaces must still all be declared.
+    assert expected <= declared
+    outcomes_sub = next(action for action in sub.choices["outcomes"]._actions
+                        if hasattr(action, "choices") and action.choices)
+    assert "effect" in outcomes_sub.choices
+    assert "cli:ozagia.outcomes.effect" in declared
     assert "cli:ozagia.capabilities" in declared
     assert "cli:ozagia.replace" in declared
     assert "cli:ozagia.goal" in declared

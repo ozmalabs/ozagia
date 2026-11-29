@@ -368,6 +368,7 @@ _DOCS = {
     "status": "doc:docs/status.md",
     "federation": "doc:docs/federation.md",
     "outcomes": "doc:docs/outcomes.md",
+    "outcomes_host_effect": "doc:docs/outcomes_dev_manager_pilot.md",
     "research": "doc:docs/research.md",
     "runtime": "doc:docs/runtime.md",
     "secrets": "doc:docs/secrets.md",
@@ -438,6 +439,7 @@ _TESTS = {
     "api_relationships": "test:tests/test_api_relationships.py",
     "outcomes": "test:tests/test_outcomes.py",
     "outcomes_view": "test:tests/test_outcomes_view.py",
+    "outcomes_host_effect": "test:tests/test_outcomes_host_client.py",
     "repo_bridges": "test:tests/test_repo_bridges.py",
     "supergraph": "test:tests/test_supergraph.py",
     "family_ranking": "test:tests/test_family_ranking.py",
@@ -2078,6 +2080,27 @@ _BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
         authorization=_READ,
         tests=_tests("outcomes_view", "outcomes"),
         docs=_docs("outcomes"),
+    ),
+    _def(
+        id="cap:outcomes.host_effect",
+        domain="outcomes",
+        purpose=("Submit one exact file edit to the configured Dev Manager host, which "
+                 "validates and applies it under a one-shot grant."),
+        owner="ozagia.outcomes_cli",
+        side_effect="write",
+        exposure=["cli"],
+        impl=["impl:ozagia.outcomes_cli.effect",
+              "impl:ozagia.integrations.outcomes.host_client.apply_effect"],
+        surfaces=["cli:ozagia.outcomes.effect"],
+        prerequisites=["configured OZAGIA_OUTCOMES_HOST_URL",
+                       "host-issued OZAGIA_OUTCOMES_HOST_GRANT"],
+        limits=["one exact UTF-8 edit of at most 1 MiB per one-shot grant",
+                "host owns current-binding checks and the filesystem write",
+                "ambiguous responses require reconciliation; never retry with a new grant"],
+        authorization=("the host-issued one-shot grant binds intent, attempt, target, "
+                       "base digest, action digest and epoch"),
+        tests=_tests("outcomes_host_effect"),
+        docs=_docs("outcomes_host_effect"),
     ),
     # research -------------------------------------------------------------
     _def(

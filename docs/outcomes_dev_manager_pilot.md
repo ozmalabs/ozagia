@@ -81,6 +81,32 @@ writer and a task sandbox that cannot access host credentials or write the
 registered workspace directly. Current user services share one Unix UID, so
 file mode alone does not establish that boundary.
 
+## Ozagia CLI runtime entry point
+
+`ozagia outcomes effect` is the explicit runtime entry point for the concrete
+HTTP adapter. It loads an `OutcomeStore`, reads a bounded UTF-8 replacement
+file, obtains the capability from `OZAGIA_OUTCOMES_HOST_GRANT` (JSON containing
+only `grant_id` and `grant_epoch`), and composes `HostEffectHttpClient` from
+`OZAGIA_OUTCOMES_HOST_URL`. It then calls
+`DevManagerOutcomesAdapter.apply()`. The CLI never accepts host credentials or
+caller-supplied authority scope; the host grant binds the intent, attempt,
+target, base digest, action digest, and epoch.
+
+Example invocation after the host has issued a one-shot grant:
+
+```sh
+OZAGIA_OUTCOMES_HOST_URL=https://dev-manager.example \
+OZAGIA_OUTCOMES_HOST_GRANT='{"grant_id":"opaque-id","grant_epoch":3}' \
+ozagia outcomes effect --intent INTENT_ID --attempt ATTEMPT_ID \
+  --target docs/pilot.txt --expected-base SHA256 --new-text-file /tmp/new-text \
+  --root /path/to/repository --state-dir /path/to/outcome-state --json
+```
+
+An uncertain host response leaves the effect unresolved and exits with an
+error; callers must reconcile the same grant instead of issuing a new one.
+The local HTTP integration test covers this CLI composition with a disposable
+server and never uses a live grant or target.
+
 ## Scope and ownership
 
 Ozagia owns the intent, immutable intent revisions, local work/attempt records,

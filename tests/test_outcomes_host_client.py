@@ -216,6 +216,77 @@ def test_host_client_rejects_over_limit_text_before_network():
             })
 
 
+def test_top_level_cli_effect_action_uses_configured_host_adapter(tmp_path, monkeypatch, capsys):
+    from ozagia import cli
+
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "replacement from the configured CLI\n"
+    text_path = tmp_path / "replacement.txt"
+    text_path.write_text(new_text, encoding="utf-8")
+    grant_id, epoch = "cli-grant-opaque", 11
+
+    def response(path, _headers, request):
+        assert path == f"/api/outcomes-host/capabilities/{grant_id}/apply"
+        assert request == {
+            "schema": "ozagia.outcomes.effect_request.v1",
+            "intent_id": intent_id,
+            "attempt_id": attempt_id,
+            "target": "docs/pilot.txt",
+            "expected_base": expected_base,
+            "new_text": new_text,
+            "action_digest": action_digest_for("docs/pilot.txt", expected_base, new_text),
+            "grant_epoch": epoch,
+        }
+        digest = request["action_digest"]
+        effect = {
+            "intent_id": intent_id,
+            "attempt_id": attempt_id,
+            "effect_key": grant_id,
+            "state": "applied",
+            "target": "docs/pilot.txt",
+            "expected_base": expected_base,
+            "observed_base": expected_base,
+            "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
+            "action_digest": digest,
+        }
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA,
+            "grant_id": grant_id,
+            "state": "claimed",
+            "claim_id": "cli-claim-1",
+            "binding_digest": "c" * 64,
+            "effect": effect,
+        }
+
+    monkeypatch.setenv("OZAGIA_OUTCOMES_HOST_GRANT",
+                       json.dumps({"grant_id": grant_id, "grant_epoch": epoch}))
+    with _Server(response) as server:
+        monkeypatch.setenv("OZAGIA_OUTCOMES_HOST_URL", server.url)
+        status = cli.main([
+            "outcomes", "effect", "--intent", intent_id, "--attempt", attempt_id,
+            "--target", "docs/pilot.txt", "--expected-base", expected_base,
+            "--new-text-file", str(text_path), "--root", str(tmp_path), "--json",
+        ])
+        assert len(server.seen) == 1
+    assert status == 0
+    output = json.loads(capsys.readouterr().out)
+    assert output["effect"]["state"] == "applied"
+    assert output["event_ref"]
+    assert any(record.payload.get("kind") == "dev_manager.effect_receipt"
+               for record in store.materialize().records)
+
+
+def test_capability_catalogue_declares_host_effect_cli_runtime():
+    from ozagia.core.capabilities import catalogue
+
+    rows = {item.id: item for item in catalogue()}
+    host_effect = rows["cap:outcomes.host_effect"]
+    assert host_effect.side_effect == "write"
+    assert "cli:ozagia.outcomes.effect" in host_effect.surfaces
+    assert "host-issued OZAGIA_OUTCOMES_HOST_GRANT" in host_effect.prerequisites
+
+
 @pytest.mark.parametrize("url", [
     "http://example.com", "http://user:secret@127.0.0.1:8080",
     "https://host.invalid/path?token=x", "file:///tmp/host",

@@ -1,28 +1,28 @@
-"""Read-only ``ozagia outcomes`` CLI (Stage 1, S1-C).
+"""Durable ``ozagia outcomes`` views and host-authorized effects.
 
     ozagia outcomes show INTENT [--events-limit N]
     ozagia outcomes list [--limit N]
     ozagia outcomes events INTENT [--after SEQ] [--limit N]
+    ozagia outcomes effect --intent ID --attempt ID --target PATH \
+        --expected-base SHA256 --new-text-file FILE
 
-Every command takes ``--root R``, ``--state-dir DIR`` and ``--json``.  The
-commands only read the durable outcome journal through
-:mod:`ozagia.core.outcomes.view` and ``OutcomeStore.follow``.  They never
-append, recover, truncate or create the store.
+Every command takes ``--root R``, ``--state-dir DIR`` and ``--json``. Read
+commands only inspect the durable journal. The explicit ``effect`` command
+uses the configured host capability endpoint; only that host may perform the
+authorized write.
 
 Standalone use::
 
     python -m ozagia.outcomes_cli show INTENT --root R --state-dir DIR --json
 
-Top-level integration step (deliberately not applied in this slice because it
-also updates the command/capability inventory): register ``add_parser`` in
-``ozagia.cli.build_parser``, add ``outcomes`` to ``cli._COMMANDS``, and dispatch
-the parsed ``outcomes`` namespace to ``run`` in ``ozagia.cli.main``.
+The CLI command is registered in ``ozagia.cli``.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -35,6 +35,14 @@ from ozagia.core.outcomes.store import (
     DEFAULT_FOLLOW,
     OutcomeStore,
 )
+from ozagia.core.outcomes.effects import EffectRequest
+from ozagia.integrations.outcomes.dev_manager import (
+    HOST_EFFECT_MAX_BYTES,
+    AdapterConfigurationError,
+    BindingError,
+    HostEffectCapability,
+)
+from ozagia.integrations.outcomes.host_client import compose_host_backed_adapter
 from ozagia.core.outcomes.view import (
     KIND_LIST,
     VIEW_SCHEMA,
@@ -72,6 +80,14 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
                         help="exclusive sequence cursor (default 0)")
     events.add_argument("--limit", type=int, default=DEFAULT_FOLLOW,
                         help=f"maximum records (default {DEFAULT_FOLLOW})")
+    effect = _common(sub.add_parser(
+        "effect", help="apply one exact edit through a host-issued capability"))
+    effect.add_argument("--intent", required=True, help="bound outcome intent ID")
+    effect.add_argument("--attempt", required=True, help="bound attempt ID")
+    effect.add_argument("--target", required=True, help="workspace-relative target")
+    effect.add_argument("--expected-base", required=True, help="expected target SHA-256")
+    effect.add_argument("--new-text-file", required=True,
+                        help="file containing exact replacement text")
 
 
 def add_parser(sub: Any) -> None:
@@ -237,17 +253,48 @@ def run(args: argparse.Namespace) -> int:
             payload = list_view(store, limit=args.limit)
         elif args.action == "events":
             payload = _events(store, args.intent, args.after, args.limit)
+        elif args.action == "effect":
+            payload = _apply_host_effect(store, args)
         else:  # pragma: no cover - argparse enforces the choices
             print(f"{PROG}: unknown action {args.action!r}", file=sys.stderr)
             return 2
     except OutcomeError as exc:
         print(f"{PROG}: {exc.code}: {exc}", file=sys.stderr)
         return 2
+    except (AdapterConfigurationError, BindingError) as exc:
+        print(f"{PROG}: host_effect_refused: {exc}", file=sys.stderr)
+        return 2
     if args.json:
         print(json.dumps(payload, indent=2, sort_keys=True))
     else:
         print(render_text(payload))
     return 0
+
+
+def _apply_host_effect(store: OutcomeStore, args: argparse.Namespace) -> dict[str, Any]:
+    """Apply the CLI's explicit one-file operation through the host client."""
+    raw_capability = os.environ.get("OZAGIA_OUTCOMES_HOST_GRANT")
+    if not raw_capability or len(raw_capability) > 2048:
+        raise BindingError("OZAGIA_OUTCOMES_HOST_GRANT is required")
+    try:
+        capability_value = json.loads(raw_capability)
+    except (TypeError, ValueError):
+        raise BindingError("host effect capability is invalid") from None
+    capability = HostEffectCapability.from_host_response(capability_value)
+    try:
+        with Path(args.new_text_file).expanduser().open("rb") as handle:
+            encoded_text = handle.read(HOST_EFFECT_MAX_BYTES + 1)
+        if len(encoded_text) > HOST_EFFECT_MAX_BYTES:
+            raise BindingError("new text file exceeds the 1 MiB limit")
+        new_text = encoded_text.decode("utf-8")
+    except (OSError, UnicodeError):
+        raise BindingError("new text file is unavailable or invalid UTF-8") from None
+    request = EffectRequest(
+        intent_id=args.intent, attempt_id=args.attempt, target=args.target,
+        expected_base=args.expected_base, new_text=new_text,
+        grant_epoch=capability.grant_epoch)
+    adapter = compose_host_backed_adapter(store)
+    return adapter.apply(request, capability=capability)
 
 
 def main(argv: list[str] | None = None) -> int:
