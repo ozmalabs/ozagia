@@ -15,7 +15,8 @@ from typing import Any, Mapping
 from ozagia.core import contracts as C
 
 from . import records as R
-from .effects import EffectRevokedError, effect_records, pilot_revocation
+from .effects import (EffectRevokedError, EffectUncertainError, effect_records,
+                      pilot_revocation)
 from .errors import (OutcomeConflictError, OutcomeNotFoundError,
                      OutcomeStaleError, OutcomeTransitionError,
                      OutcomeValidationError)
@@ -102,6 +103,9 @@ def prepare_backend_effect(store: OutcomeStore,
         receipt = latest.get("observed_receipt", {})
         if receipt.get("request_digest") != request_digest:
             raise OutcomeConflictError("effect key is already used by another request")
+        if latest.get("state") in ("intended", "uncertain"):
+            raise EffectUncertainError(
+                "backend effect is unresolved; reconcile it before retrying")
         return {"intent_id": intent_id, "attempt_id": attempt_id,
                 "effect_key": effect_key, "state": latest["state"],
                 "effect_ref": latest["record_id"], "duplicate": True,
@@ -121,8 +125,13 @@ def prepare_backend_effect(store: OutcomeStore,
         observed_receipt=receipt, lease_generation=attempt.lease_generation,
         backend_mapping_id=mapping_id,
         expected_backend_mapping_revision=mapping_revision,
+        backend_request_digest=request_digest,
+        backend_grant_epoch=grant_epoch,
         revision_hash=attempt.revision_hash, detail="backend effect intended; adapter call may begin",
-        actor=actor, idempotency_key=request.idempotency_key, now_ms=now_ms)
+        actor=actor,
+        idempotency_key=(request.idempotency_key or
+                         f"backend-effect-{request_digest[:40]}"),
+        now_ms=now_ms)
     return {"intent_id": intent_id, "attempt_id": attempt_id,
             "effect_key": effect_key, "state": "intended",
             "effect_ref": result["effect_ref"], "duplicate": result["duplicate"],

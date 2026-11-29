@@ -1552,6 +1552,8 @@ class OutcomeStore:
             detail: Any = None, revision_hash: str | None = None,
             backend_mapping_id: Any = None,
             expected_backend_mapping_revision: Any = None,
+            backend_request_digest: Any = None,
+            backend_grant_epoch: Any = None,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1583,6 +1585,12 @@ class OutcomeStore:
         if (backend_mapping is None) != (expected_backend_revision is None):
             raise OutcomeValidationError(
                 "backend mapping fencing requires both mapping id and revision")
+        if (backend_mapping is None) != (backend_request_digest is None):
+            raise OutcomeValidationError(
+                "backend fencing requires a request digest")
+        grant_epoch = (None if backend_grant_epoch is None else
+                       R.integer(backend_grant_epoch, "backend_grant_epoch",
+                                minimum=1))
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1608,6 +1616,9 @@ class OutcomeStore:
             if attempt_state is None or attempt_state.intent_id != intent_value:
                 raise OutcomeNotFoundError(
                     f"attempt {attempt!r} does not exist")
+            if backend_mapping is not None and attempt_state.state != "running":
+                raise OutcomeTransitionError(
+                    "only a running attempt can prepare a backend effect")
             resolved = revision or attempt_state.revision_hash
             if resolved != attempt_state.revision_hash:
                 raise OutcomeStaleError(
@@ -1618,6 +1629,15 @@ class OutcomeStore:
                 raise OutcomeStaleError(
                     "the effect lease generation does not match its attempt")
             if backend_mapping is not None:
+                for prior in state.effects.values():
+                    if (prior.intent_id == intent_value and
+                            prior.payload.get("effect_key") == effect):
+                        prior_receipt = prior.payload.get("observed_receipt") or {}
+                        if prior_receipt.get("request_digest") == backend_request_digest:
+                            raise OutcomeConflictError(
+                                "backend effect already exists; reconcile it before retrying")
+                        raise OutcomeConflictError(
+                            "effect key is already used by another backend request")
                 mapping = state.backend_mappings.get(backend_mapping)
                 if mapping is None or mapping.intent_id != intent_value:
                     raise OutcomeNotFoundError(
@@ -1632,6 +1652,20 @@ class OutcomeStore:
                            link.payload.get("project_id") == mapping.payload.get("project_id")
                            for link in state.project_links.values()):
                     raise OutcomeStaleError("the project link is no longer active")
+                if grant_epoch is not None:
+                    for prior in state.records:
+                        if (prior.event == R.EVENT_APPENDED and
+                                prior.intent_id == intent_value and
+                                prior.payload.get("kind") == "grant.revoked"):
+                            data = prior.payload.get("data") or {}
+                            if isinstance(data, Mapping):
+                                revoked_epoch = data.get("epoch", 1)
+                                targets = data.get("targets") or []
+                                if (isinstance(revoked_epoch, int) and
+                                        revoked_epoch >= grant_epoch and
+                                        (not targets or target_value in targets)):
+                                    raise OutcomeStaleError(
+                                        "the pilot grant is revoked before the effect")
             payload = dict(request)
             payload.pop("intent_id")
             payload["revision_hash"] = resolved

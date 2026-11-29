@@ -22,6 +22,7 @@ from ozagia.core.outcomes import (
     OutcomeStore,
     OutcomeTransitionError,
     OutcomeValidationError,
+    EffectUncertainError,
     prepare_backend_effect,
     journal_path,
     recover,
@@ -1104,8 +1105,12 @@ def test_backend_effect_is_durably_fenced_before_adapter_call(
     assert receipt["mapping_revision"] == 1
     assert receipt["request_digest"]
 
-    replay = prepare_backend_effect(store, request)
-    assert replay["duplicate"] is True
+    with pytest.raises(EffectUncertainError):
+        prepare_backend_effect(store, request)
+    with pytest.raises(OutcomeConflictError):
+        prepare_backend_effect(store, BackendEffectRequest(
+            intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+            {"title": "different"}, "backend-effect-1"))
     with pytest.raises(OutcomeStaleError):
         prepare_backend_effect(store, BackendEffectRequest(
             intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 2,
