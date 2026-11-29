@@ -245,6 +245,7 @@ class OutcomeState:
         # delayed/stale unlink requests from targeting a later association.
         self.project_link_ids: set[str] = set()
         self.backend_mappings: dict[str, ReservedRecord] = {}
+        self.backend_conflicts: dict[str, ReservedRecord] = {}
         self.idempotency: dict[str, R.OutcomeRecord] = {}
         self.record_ids: set[str] = set()
         self.cursor = 0
@@ -307,6 +308,12 @@ class OutcomeState:
             (item for item in self.backend_mappings.values()
              if item.intent_id == intent_id
              and item.payload.get("project_id") in active_projects),
+            key=lambda item: (item.seq, item.record_id))
+
+    def backend_conflicts_for(self, intent_id: str) -> list[ReservedRecord]:
+        return sorted(
+            (item for item in self.backend_conflicts.values()
+             if item.intent_id == intent_id),
             key=lambda item: (item.seq, item.record_id))
 
     # -- apply -----------------------------------------------------------
@@ -886,6 +893,23 @@ def _apply_project_backend_mapped(state: OutcomeState,
     state.backend_mappings[mapping_id] = _reserved(record, payload)
 
 
+def _apply_project_backend_conflict(state: OutcomeState,
+                                    record: R.OutcomeRecord) -> None:
+    payload = _payload(record, R.PROJECT_BACKEND_SCHEMA)
+    intent = state.intent(record.intent_id)
+    mapping_id = R.identifier(payload.get("mapping_id"), "mapping_id")
+    mapping = state.backend_mappings.get(mapping_id)
+    if mapping is None or mapping.intent_id != intent.intent_id:
+        raise OutcomeNotFoundError("backend mapping does not exist")
+    R.ref(payload.get("expected_backend_revision"),
+          "expected_backend_revision")
+    R.ref(payload.get("observed_backend_revision"),
+          "observed_backend_revision")
+    R.ref(payload.get("observed_backend_ref"), "observed_backend_ref")
+    R.detail_text(payload.get("detail"), "detail")
+    state.backend_conflicts[record.record_id] = _reserved(record, payload)
+
+
 def _apply_gate_created(state: OutcomeState,
                         record: R.OutcomeRecord) -> None:
     payload = _payload(record, R.GATE_SCHEMA)
@@ -1052,6 +1076,7 @@ _HANDLERS = {
     R.PROJECT_LINKED: _apply_project_linked,
     R.PROJECT_UNLINKED: _apply_project_unlinked,
     R.PROJECT_BACKEND_MAPPED: _apply_project_backend_mapped,
+    R.PROJECT_BACKEND_CONFLICT: _apply_project_backend_conflict,
     R.GATE_CREATED: _apply_gate_created,
     R.DECISION_RECORDED: _apply_decision_recorded,
     R.EVIDENCE_RECORDED: _apply_evidence_recorded,

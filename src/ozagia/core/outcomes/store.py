@@ -1738,6 +1738,8 @@ class OutcomeStore:
                               for item in state.project_links_for(intent_value)],
             "backend_mappings": [item.to_dict()
                                  for item in state.backend_mappings_for(intent_value)],
+            "backend_conflicts": [item.to_dict()
+                                  for item in state.backend_conflicts_for(intent_value)],
             "attempts": attempts,
             "events": recent,
             "event_count": len(events),
@@ -2002,6 +2004,61 @@ class OutcomeStore:
         return {"intent_id": intent_value, "mapping_id": mapping_value,
                 "mapping_revision": record.payload["mapping_revision"],
                 "duplicate": result.duplicate, "record_id": record.record_id,
+                "record": record.to_dict()}
+
+    def record_project_backend_conflict(
+            self, intent_id: str, mapping_id: str,
+            expected_backend_revision: str, observed_backend_revision: str,
+            observed_backend_ref: str, *, detail: Any = None,
+            actor: Any = None, idempotency_key: str | None = None,
+            now_ms: int | None = None) -> dict[str, Any]:
+        intent_value = R.identifier(intent_id, "intent_id")
+        mapping_value = R.identifier(mapping_id, "mapping_id")
+        expected_value = R.ref(expected_backend_revision,
+                               "expected_backend_revision")
+        observed_revision = R.ref(observed_backend_revision,
+                                  "observed_backend_revision")
+        observed_ref = R.ref(observed_backend_ref, "observed_backend_ref")
+        detail_value = R.detail_text(detail, "detail")
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        request = {"intent_id": intent_value, "mapping_id": mapping_value,
+                   "expected_backend_revision": expected_value,
+                   "observed_backend_revision": observed_revision,
+                   "observed_backend_ref": observed_ref,
+                   "detail": detail_value}
+        fingerprint = _request_key(R.PROJECT_BACKEND_CONFLICT,
+                                   intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            state.intent(intent_value)
+            mapping = state.backend_mappings.get(mapping_value)
+            if mapping is None or mapping.intent_id != intent_value:
+                raise OutcomeNotFoundError("backend mapping does not exist")
+            project_id = mapping.payload.get("project_id")
+            if not any(item.intent_id == intent_value
+                       and item.payload.get("project_id") == project_id
+                       for item in state.project_links.values()):
+                raise OutcomeNotFoundError(
+                    "backend mapping project link is inactive")
+            payload = {"schema": R.PROJECT_BACKEND_SCHEMA,
+                       "mapping_id": mapping_value,
+                       "expected_backend_revision": expected_value,
+                       "observed_backend_revision": observed_revision,
+                       "observed_backend_ref": observed_ref,
+                       "detail": detail_value,
+                       "request_hash": fingerprint}
+            return _Pending(R.PROJECT_BACKEND_CONFLICT, intent_value, payload,
+                            actor_value, None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        record = result.records[0]
+        return {"intent_id": intent_value, "mapping_id": mapping_value,
+                "conflict_id": record.record_id,
+                "duplicate": result.duplicate,
                 "record": record.to_dict()}
 
     def project_backend_operation(self, intent_id: str, mapping_id: str,
@@ -2288,6 +2345,17 @@ def project_backend_operation(root: str | Path, intent_id: str, mapping_id: str,
                               operation: str) -> dict[str, Any]:
     return OutcomeStore(root).project_backend_operation(
         intent_id, mapping_id, operation)
+
+
+def record_project_backend_conflict(root: str | Path, intent_id: str,
+                                    mapping_id: str,
+                                    expected_backend_revision: str,
+                                    observed_backend_revision: str,
+                                    observed_backend_ref: str,
+                                    **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).record_project_backend_conflict(
+        intent_id, mapping_id, expected_backend_revision,
+        observed_backend_revision, observed_backend_ref, **kwargs)
 
 
 def unlink_project(root: str | Path, intent_id: str, link_id: str,

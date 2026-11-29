@@ -261,6 +261,18 @@ def test_project_backend_mapping_has_revision_precondition(
     assert mapping["backend_ref"] == "issue-2b"
     assert mapping["mapping_revision"] == 4
     assert mapping["sync_status"] == "conflict"
+    conflict = reloaded.record_project_backend_conflict(
+        intent, bound["mapping_id"], "etag-2b", "etag-remote",
+        "issue-remote", detail="external edit won")
+    assert conflict["duplicate"] is False
+    assert reloaded.record_project_backend_conflict(
+        intent, bound["mapping_id"], "etag-2b", "etag-remote",
+        "issue-remote", detail="external edit won",
+        idempotency_key=conflict["record"]["idempotency_key"])["duplicate"] is True
+    # The canonical mapping remains unchanged for reconciliation;
+    # the canonical mapping remains unchanged for reconciliation.
+    assert reloaded.inspect(intent)["backend_conflicts"][0][
+        "observed_backend_revision"] == "etag-remote"
     capability = reloaded.project_backend_operation(
         intent, bound["mapping_id"], "read")
     assert capability["recorded_sync_status"] == "conflict"
