@@ -1028,6 +1028,12 @@ class OutcomeStore:
                               else existing.lease_generation)
                 lease_value = (lease_ref_value if lease_ref_value is not None
                                else existing.lease_ref)
+                if any(other.attempt_id != attempt
+                       and other.work_id == work_value
+                       and other.state in ("queued", "running")
+                       for other in state.attempts.values()):
+                    raise OutcomeTransitionError(
+                        "another attempt is already active for this work item")
             else:
                 if any(other.work_id == work_value
                        and other.state in ("queued", "running")

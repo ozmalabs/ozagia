@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import multiprocessing
 import threading
+from copy import deepcopy
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -212,6 +213,47 @@ def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(
     items = {item["work_id"]: item for item in reloaded.inspect(intent)["work"]}
     assert items[dependent["work_id"]]["depends_on"] == [
         prerequisite["work_id"]]
+
+
+def test_replay_accepts_legacy_multiple_queued_attempts_before_start(
+        tmp_path: Path) -> None:
+    """Old journals may contain duplicate queued claims; preserve replay."""
+    store = _store(tmp_path)
+    intent = _intent(store)
+    work = store.add_work(intent, "prepare inputs")
+    first = store.queue_attempt(intent, work["work_id"],
+                                attempt_id="attempt-first")
+    store.start_attempt(intent, work["work_id"],
+                        attempt_id=first["attempt_id"])
+
+    records = _records(store)
+    duplicate = deepcopy(records[2])
+    duplicate["seq"] = 4
+    duplicate["record_id"] = "or-00000004-abcdef123456"
+    duplicate["idempotency_key"] = "legacy-queued-attempt"
+    duplicate["timestamp"] = records[2]["timestamp"] + 1
+    duplicate["payload"]["attempt_id"] = "attempt-second"
+    duplicate["payload"]["request_hash"] = "legacy-request-hash"
+    records.insert(3, duplicate)
+
+    previous = None
+    for seq, record in enumerate(records, start=1):
+        record["seq"] = seq
+        record["prev_hash"] = previous
+        record["record_hash"] = C.content_hash({
+            key: value for key, value in record.items()
+            if key != "record_hash"
+        })
+        previous = record["record_hash"]
+    store.journal.write_text(
+        "\n".join(C.canonical_json(record) for record in records) + "\n",
+        encoding="utf-8")
+
+    page = _store(tmp_path).inspect(intent)
+    assert {item["attempt_id"] for item in page["attempts"]} == {
+        "attempt-first", "attempt-second"}
+    assert next(item for item in page["attempts"]
+                if item["attempt_id"] == "attempt-first")["state"] == "running"
 
 
 def test_work_dependencies_reject_unknown_cross_intent_and_old_revision(

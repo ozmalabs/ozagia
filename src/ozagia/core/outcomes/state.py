@@ -663,11 +663,10 @@ def _apply_attempt_started(state: OutcomeState,
         if attempt is not None:
             raise OutcomeConflictError(
                 f"attempt {attempt_id!r} already exists")
-        if any(other.work_id == work_id
-               and other.state in ("queued", "running")
+        if any(other.work_id == work_id and other.state == "running"
                for other in state.attempts.values()):
             raise OutcomeTransitionError(
-                "another attempt is already active for this work item")
+                "another attempt is already running for this work item")
         attempt = Attempt(
             attempt_id=attempt_id, intent_id=intent.intent_id,
             work_id=work_id, revision=revision.revision,
@@ -694,10 +693,10 @@ def _apply_attempt_started(state: OutcomeState,
             raise OutcomeStaleError(
                 "the attempt revision does not match the work item")
         if any(other.attempt_id != attempt_id and other.work_id == work_id
-               and other.state in ("queued", "running")
+               and other.state == "running"
                for other in state.attempts.values()):
             raise OutcomeTransitionError(
-                "another attempt is already active for this work item")
+                "another attempt is already running for this work item")
     attempt.state = "running"
     attempt.worker_ref = R.ref(
         payload.get("worker_ref"), "worker_ref", required=False)
