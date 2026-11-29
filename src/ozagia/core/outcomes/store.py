@@ -1681,6 +1681,8 @@ class OutcomeStore:
             "intent": materialized.summary(),
             "revisions": [item.to_dict() for item in materialized.revisions],
             "work": work,
+            "project_links": [item.to_dict()
+                              for item in state.project_links_for(intent_value)],
             "attempts": attempts,
             "events": recent,
             "event_count": len(events),
@@ -1743,6 +1745,89 @@ class OutcomeStore:
             "count": len(selected),
             "truncated": len(eligible) > bound,
         }
+
+    def link_project(self, intent_id: str, project_id: Any, *,
+                     primary: Any = False, provenance: Any = "operator",
+                     access_scope: Any = None, link_id: Any = None,
+                     actor: Any = None, idempotency_key: str | None = None,
+                     now_ms: int | None = None) -> dict[str, Any]:
+        intent_value = R.identifier(intent_id, "intent_id")
+        project_value = R.identifier(project_id, "project_id")
+        primary_value = R.boolean(primary, "primary")
+        provenance_value = R.text(provenance, "provenance", limit=R.MAX_SHORT)
+        assert provenance_value is not None
+        scope_value = R.ref(access_scope, "access_scope", required=False)
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        link = _entity_id(link_id, "link", key)
+        request = {"intent_id": intent_value, "link_id": link,
+                   "project_id": project_value, "primary": primary_value,
+                   "provenance": provenance_value, "access_scope": scope_value}
+        fingerprint = _request_key(R.PROJECT_LINKED, intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            state.intent(intent_value)
+            if any(item.intent_id == intent_value
+                   and item.payload.get("project_id") == project_value
+                   for item in state.project_links.values()):
+                raise OutcomeConflictError("intent is already linked to this project")
+            payload = dict(request)
+            payload.update({"schema": R.PROJECT_LINK_SCHEMA,
+                            "state": "active", "request_hash": fingerprint})
+            return _Pending(R.PROJECT_LINKED, intent_value, payload, actor_value,
+                            None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        record = result.records[0]
+        return {"intent_id": intent_value, "link_id": link,
+                "project_id": project_value, "primary": primary_value,
+                "duplicate": result.duplicate, "record_id": record.record_id,
+                "record": record.to_dict()}
+
+    def unlink_project(self, intent_id: str, link_id: str, *,
+                       project_id: Any = None, provenance: Any = "operator",
+                       reason: Any = None, actor: Any = None,
+                       idempotency_key: str | None = None,
+                       now_ms: int | None = None) -> dict[str, Any]:
+        intent_value = R.identifier(intent_id, "intent_id")
+        link_value = R.identifier(link_id, "link_id")
+        project_value = (None if project_id is None
+                         else R.identifier(project_id, "project_id"))
+        provenance_value = R.text(provenance, "provenance", limit=R.MAX_SHORT)
+        reason_value = R.detail_text(reason, "reason")
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None and provenance_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        request = {"intent_id": intent_value, "link_id": link_value,
+                   "project_id": project_value, "provenance": provenance_value,
+                   "reason": reason_value}
+        fingerprint = _request_key(R.PROJECT_UNLINKED, intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            state.intent(intent_value)
+            link = state.project_links.get(link_value)
+            if link is None or link.intent_id != intent_value:
+                raise OutcomeNotFoundError(f"project link {link_value!r} does not exist")
+            resolved = link.payload.get("project_id") if project_value is None else project_value
+            if resolved != link.payload.get("project_id"):
+                raise OutcomeStaleError("project unlink project does not match link")
+            payload = {"schema": R.PROJECT_LINK_SCHEMA, "link_id": link_value,
+                       "project_id": resolved, "provenance": provenance_value,
+                       "reason": reason_value, "request_hash": fingerprint}
+            return _Pending(R.PROJECT_UNLINKED, intent_value, payload, actor_value,
+                            None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        record = result.records[0]
+        return {"intent_id": intent_value, "link_id": link_value,
+                "project_id": record.payload["project_id"],
+                "duplicate": result.duplicate, "record_id": record.record_id,
+                "record": record.to_dict()}
 
     def follow(self, after_seq: int = 0, *, intent_id: str | None = None,
                limit: int = DEFAULT_FOLLOW,
@@ -1958,6 +2043,16 @@ def list_active(root: str | Path, limit: int = DEFAULT_ACTIVE) -> dict[str, Any]
 def ready_work(root: str | Path, intent_id: str, *,
                limit: int = DEFAULT_ACTIVE) -> dict[str, Any]:
     return OutcomeStore(root).ready_work(intent_id, limit=limit)
+
+
+def link_project(root: str | Path, intent_id: str, project_id: Any,
+                 **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).link_project(intent_id, project_id, **kwargs)
+
+
+def unlink_project(root: str | Path, intent_id: str, link_id: str,
+                   **kwargs: Any) -> dict[str, Any]:
+    return OutcomeStore(root).unlink_project(intent_id, link_id, **kwargs)
 
 
 def recover(root: str | Path, *, state_dir: str | Path | None = None) -> dict[str, Any]:

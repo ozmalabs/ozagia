@@ -188,6 +188,31 @@ def test_revision_expected_state_is_checked(tmp_path: Path) -> None:
         store.revise_intent(intent, "again", expected_revision=1)
 
 
+def test_project_links_are_independent_reversible_and_primary_scoped(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    first = store.link_project(
+        intent, "project:one", primary=True, provenance="operator",
+        access_scope="scope:one", link_id="link-one")
+    second = store.link_project(intent, "project:two", primary=True,
+                                provenance="inferred", link_id="link-two")
+    links = store.inspect(intent)["project_links"]
+    assert [(item["link_id"], item["primary"]) for item in links] == [
+        (first["link_id"], False), (second["link_id"], True)]
+    assert links[0]["access_scope"] == "scope:one"
+
+    removed = store.unlink_project(intent, first["link_id"],
+                                   project_id="project:one")
+    assert removed["project_id"] == "project:one"
+    reloaded = _store(tmp_path)
+    assert [item["project_id"] for item in reloaded.inspect(intent)["project_links"]] == [
+        "project:two"]
+    assert reloaded.inspect(intent)["journal"]["state"] == "current"
+    with pytest.raises(OutcomeNotFoundError):
+        reloaded.unlink_project(intent, first["link_id"])
+
+
 def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(
         tmp_path: Path) -> None:
     store = _store(tmp_path)
@@ -221,8 +246,7 @@ def test_replay_accepts_legacy_multiple_queued_attempts_before_start(
     store = _store(tmp_path)
     intent = _intent(store)
     work = store.add_work(intent, "prepare inputs")
-    first = store.queue_attempt(intent, work["work_id"],
-                                attempt_id="attempt-first")
+    store.queue_attempt(intent, work["work_id"], attempt_id="attempt-first")
     records = _records(store)
     duplicate = deepcopy(records[2])
     duplicate["seq"] = 4

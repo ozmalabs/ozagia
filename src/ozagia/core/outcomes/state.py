@@ -240,6 +240,7 @@ class OutcomeState:
         self.evidence: dict[str, ReservedRecord] = {}
         self.effects: dict[str, ReservedRecord] = {}
         self.outcomes: dict[str, ReservedRecord] = {}
+        self.project_links: dict[str, ReservedRecord] = {}
         self.idempotency: dict[str, R.OutcomeRecord] = {}
         self.record_ids: set[str] = set()
         self.cursor = 0
@@ -285,6 +286,12 @@ class OutcomeState:
             and (status is None or item.payload.get("status") == status)
         ]
         return sorted(items, key=lambda item: item.seq)
+
+    def project_links_for(self, intent_id: str) -> list[ReservedRecord]:
+        return sorted(
+            (item for item in self.project_links.values()
+             if item.intent_id == intent_id),
+            key=lambda item: (item.seq, item.record_id))
 
     # -- apply -----------------------------------------------------------
 
@@ -784,6 +791,43 @@ def _apply_event_appended(state: OutcomeState,
     R.canonical_payload(payload.get("data") or {}, "data")
 
 
+def _apply_project_linked(state: OutcomeState,
+                          record: R.OutcomeRecord) -> None:
+    payload = _payload(record, R.PROJECT_LINK_SCHEMA)
+    intent = state.intent(record.intent_id)
+    link_id = R.identifier(payload.get("link_id"), "link_id")
+    if link_id in state.project_links:
+        raise OutcomeConflictError(f"project link {link_id!r} already exists")
+    project_id = R.identifier(payload.get("project_id"), "project_id")
+    primary = R.boolean(payload.get("primary"), "primary")
+    R.text(payload.get("provenance"), "provenance", limit=R.MAX_SHORT)
+    R.ref(payload.get("access_scope"), "access_scope", required=False)
+    if any(item.intent_id == intent.intent_id
+           and item.payload.get("project_id") == project_id
+           for item in state.project_links.values()):
+        raise OutcomeConflictError("intent is already linked to this project")
+    if primary:
+        for item in state.project_links.values():
+            if item.intent_id == intent.intent_id:
+                item.payload["primary"] = False
+    state.project_links[link_id] = _reserved(record, payload)
+
+
+def _apply_project_unlinked(state: OutcomeState,
+                            record: R.OutcomeRecord) -> None:
+    payload = _payload(record, R.PROJECT_LINK_SCHEMA)
+    intent = state.intent(record.intent_id)
+    link_id = R.identifier(payload.get("link_id"), "link_id")
+    link = state.project_links.get(link_id)
+    if link is None or link.intent_id != intent.intent_id:
+        raise OutcomeNotFoundError(f"project link {link_id!r} does not exist")
+    project_id = R.identifier(payload.get("project_id"), "project_id")
+    if project_id != link.payload.get("project_id"):
+        raise OutcomeStaleError("project unlink project does not match link")
+    R.text(payload.get("provenance"), "provenance", limit=R.MAX_SHORT)
+    state.project_links.pop(link_id)
+
+
 def _apply_gate_created(state: OutcomeState,
                         record: R.OutcomeRecord) -> None:
     payload = _payload(record, R.GATE_SCHEMA)
@@ -947,6 +991,8 @@ _HANDLERS = {
     R.ATTEMPT_STARTED: _apply_attempt_started,
     R.ATTEMPT_FINISHED: _apply_attempt_finished,
     R.EVENT_APPENDED: _apply_event_appended,
+    R.PROJECT_LINKED: _apply_project_linked,
+    R.PROJECT_UNLINKED: _apply_project_unlinked,
     R.GATE_CREATED: _apply_gate_created,
     R.DECISION_RECORDED: _apply_decision_recorded,
     R.EVIDENCE_RECORDED: _apply_evidence_recorded,
