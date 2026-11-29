@@ -2006,10 +2006,10 @@ class OutcomeStore:
 
     def project_backend_operation(self, intent_id: str, mapping_id: str,
                                   operation: str) -> dict[str, Any]:
-        """Report recorded backend capability metadata without invoking it.
+        """Report caller-recorded backend metadata without invoking it.
 
-        The capability flag is caller-recorded metadata, not proof that the
-        backend advertises, authorizes or can execute the operation.
+        Capability and sync flags are caller-recorded metadata, not proof that
+        the backend advertises, is synchronized, authorizes or can execute it.
         """
         intent_value = R.identifier(intent_id, "intent_id")
         mapping_value = R.identifier(mapping_id, "mapping_id")
@@ -2033,7 +2033,8 @@ class OutcomeStore:
             "backend_id": mapping.payload.get("backend_id"),
             "backend_revision": mapping.payload.get("backend_revision"),
             "mapping_revision": mapping.payload.get("mapping_revision"),
-            "sync_status": mapping.payload.get("sync_status"),
+            "recorded_sync_status": mapping.payload.get("sync_status"),
+            "sync_status_verified": False,
             "operation": operation_value,
             "recorded_as_supported": recorded,
             "authorization_established": False,

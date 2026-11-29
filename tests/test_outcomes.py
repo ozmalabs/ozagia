@@ -224,6 +224,10 @@ def test_project_backend_mapping_has_revision_precondition(
         intent, "project:one", "linear", "issue-1", "etag-1",
         capabilities={"read": True, "write": False}, sync_status="current")
     assert bound["mapping_revision"] == 1
+    with pytest.raises(OutcomeValidationError, match="sync_status"):
+        store.bind_project_backend(
+            intent, "project:one", "other", "x", "etag",
+            sync_status="verified")
     assert store.project_backend_operation(
         intent, bound["mapping_id"], "read")["recorded_as_supported"] is True
     assert store.project_backend_operation(
@@ -237,17 +241,30 @@ def test_project_backend_mapping_has_revision_precondition(
         expected_mapping_revision=1,
         capabilities={"read": True, "write": True}, sync_status="conflict")
     assert updated["mapping_revision"] == 2
+    preserved = store.update_project_backend(
+        intent, bound["mapping_id"], "issue-2a", "etag-2a",
+        expected_mapping_revision=2)
+    assert preserved["mapping_revision"] == 3
+    assert store.inspect(intent)["backend_mappings"][0]["sync_status"] == "conflict"
+    # The following update uses the current revision after the omitted-status
+    # update above, then records a fresh status.
+    updated = store.update_project_backend(
+        intent, bound["mapping_id"], "issue-2b", "etag-2b",
+        expected_mapping_revision=3, sync_status="conflict")
+    assert updated["mapping_revision"] == 4
     with pytest.raises(OutcomeStaleError, match="precondition"):
         store.update_project_backend(
             intent, bound["mapping_id"], "issue-3", "etag-3",
-            expected_mapping_revision=1)
+            expected_mapping_revision=3)
     reloaded = _store(tmp_path)
     mapping = reloaded.inspect(intent)["backend_mappings"][0]
-    assert mapping["backend_ref"] == "issue-2"
-    assert mapping["mapping_revision"] == 2
+    assert mapping["backend_ref"] == "issue-2b"
+    assert mapping["mapping_revision"] == 4
     assert mapping["sync_status"] == "conflict"
-    assert reloaded.project_backend_operation(
-        intent, bound["mapping_id"], "read")["sync_status"] == "conflict"
+    capability = reloaded.project_backend_operation(
+        intent, bound["mapping_id"], "read")
+    assert capability["recorded_sync_status"] == "conflict"
+    assert capability["sync_status_verified"] is False
     reloaded.unlink_project(intent, "link-one", project_id="project:one",
                             idempotency_key="unlink-backend-project")
     assert reloaded.inspect(intent)["backend_mappings"] == []
@@ -256,10 +273,10 @@ def test_project_backend_mapping_has_revision_precondition(
     with pytest.raises(OutcomeNotFoundError, match="inactive"):
         reloaded.update_project_backend(
             intent, bound["mapping_id"], "issue-3", "etag-3",
-            expected_mapping_revision=2)
+            expected_mapping_revision=4)
     relinked = reloaded.link_project(intent, "project:one", link_id="link-one-new")
     assert relinked["project_id"] == "project:one"
-    assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-2"
+    assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-2b"
     assert reloaded.unlink_project(
         intent, relinked["link_id"], project_id="project:one",
         idempotency_key="unlink-relink")["duplicate"] is False
@@ -269,6 +286,32 @@ def test_project_backend_mapping_has_revision_precondition(
     with pytest.raises(OutcomeNotFoundError):
         reloaded.bind_project_backend(
             intent, "project:missing", "linear", "x", "etag")
+
+
+def test_legacy_backend_mapping_without_sync_status_defaults_unknown(
+        tmp_path: Path) -> None:
+    (tmp_path / "legacy").mkdir()
+    store = _store(tmp_path / "legacy")
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    store.bind_project_backend(intent, "project:one", "linear", "issue-1",
+                               "etag-1")
+    records = _records(store)
+    records[-1]["payload"].pop("sync_status")
+    previous = None
+    for seq, record in enumerate(records, start=1):
+        record["seq"] = seq
+        record["prev_hash"] = previous
+        record["record_hash"] = C.content_hash({
+            key: value for key, value in record.items()
+            if key != "record_hash"
+        })
+        previous = record["record_hash"]
+    store.journal.write_text(
+        "\n".join(C.canonical_json(record) for record in records) + "\n",
+        encoding="utf-8")
+    assert _store(tmp_path / "legacy").inspect(intent)["backend_mappings"][0][
+        "sync_status"] == "unknown"
 
 
 def test_work_dependencies_gate_queue_and_start_until_prerequisite_completes(
