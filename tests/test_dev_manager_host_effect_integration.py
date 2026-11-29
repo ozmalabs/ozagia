@@ -135,3 +135,180 @@ def test_ozagia_client_applies_and_reconciles_through_staged_host_route(tmp_path
     events = [event for event in store.materialize().records
               if event.payload.get("kind") == "dev_manager.effect_receipt"]
     assert len(events) == 1
+
+
+def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
+    """Exercise the real host binding resolver without a callback or live DB."""
+    import asyncio
+    import sqlite3
+
+    execution_module = importlib.import_module("app.execution_store")
+    project_module = importlib.import_module("app.project_store")
+    project_model = importlib.import_module("app.project_model")
+    contract_module = importlib.import_module("app.task_contract_store")
+    queue_module = importlib.import_module("app.work_store")
+    review_module = importlib.import_module("app.attempt_review_store")
+    workspace_module = importlib.import_module("app.services.workspaces")
+    evidence_module = importlib.import_module("app.services.workspace_evidence")
+    decision_module = importlib.import_module("app.services.review_decision")
+    router_module = importlib.import_module("app.routers.outcomes_host")
+
+    repository = tmp_path / "repository"
+    repository.mkdir()
+    import subprocess
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=repository, check=True,
+                              capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Integration Test")
+    git("config", "user.email", "integration@example.invalid")
+    (repository / "outputs").mkdir()
+    (repository / "outputs" / "result.txt").write_text("before\n", encoding="utf-8")
+    git("add", "outputs/result.txt")
+    git("commit", "-qm", "fixture base")
+    base = git("rev-parse", "HEAD")
+
+    workspace_root = tmp_path / "managed"
+    workspace = asyncio.run(workspace_module.create_workspace(
+        str(repository), base, root=str(workspace_root), workspace_id="fixture-ws"))
+
+    review_db = str(tmp_path / "review.db")
+    legacy_db = str(tmp_path / "legacy.db")
+    with sqlite3.connect(legacy_db) as db:
+        db.execute("""CREATE TABLE task_queue (
+            id INTEGER PRIMARY KEY, title TEXT NOT NULL, description TEXT,
+            status TEXT NOT NULL, priority TEXT NOT NULL)""")
+        db.execute("INSERT INTO task_queue VALUES(42, 'Host binding fixture', '', 'done', 'normal')")
+
+    ExecutionStore = execution_module.ExecutionStore
+    ProjectStore = project_module.ProjectStore
+    TaskContractStore = contract_module.TaskContractStore
+    WorkStore = queue_module.WorkStore
+    AttemptReviewStore = review_module.AttemptReviewStore
+    execution = ExecutionStore(review_db)
+    execution.put_profile("Integration profile", {"provider": "test", "model": "test"},
+                          profile_id="integration-profile")
+    projects = ProjectStore(review_db)
+    reviews = AttemptReviewStore(review_db)
+    contracts = TaskContractStore(legacy_db)
+    work = WorkStore(legacy_db)
+
+    project_id, task_id = "pilot", 42
+    state_dir = tmp_path / "ozagia-state"
+    state_dir.mkdir()
+    outcome_store = OutcomeStore(state_dir)
+    intent_id = "real-store-binding-intent"
+    outcome_store.submit_intent(
+        "Apply one host-bound result", criteria=["host writes the registered result"],
+        context_refs=["integration"], project_ref=project_id,
+        interpretation="temporary cross-project fixture", intent_id=intent_id)
+    outcome_work = outcome_store.add_work(intent_id, "Apply result")
+    outcome_attempt = outcome_store.start_attempt(intent_id, outcome_work["work_id"])
+    attempt_id = outcome_attempt["attempt_id"]
+    config = project_model.ProjectConfig(
+        name="Temporary host binding project", privacy="internal",
+        repositories=[project_model.Repository(id="repo", path=str(repository))],
+        components=[project_model.Component(id="core", repository="repo",
+                                            paths=["outputs/"])],
+        profiles=["integration-profile"],
+    )
+    projects.create_project(project_id, config, actor="integration-test")
+    projects.assign_task(task_id, project_id, "repo", "core", actor="integration-test")
+    work_item, created = work.link_task(task_id, actor="integration-test",
+                                        project_id=project_id, component_id="core")
+    assert created and work_item["task_id"] == task_id
+
+    contract = {
+        "objective": "Bind one effect to the registered host task.",
+        "parent_design": "Temporary integration fixture.",
+        "base_revision": base,
+        "allowed_paths": ["outputs/"],
+        "acceptance_criteria": ["Host resolves the exact task and attempt."],
+        "validation_commands": ["python -m pytest -q"],
+    }
+    contracts.save_contract(task_id, contract, expected_revision=0)
+
+    current_evidence = evidence_module.review_with_hashes(
+        workspace, root=str(workspace_root), storage=None)
+    result = {
+        "workspace_id": workspace.id,
+        "workspace_path": workspace.path,
+        "repository": workspace.repository,
+        "commit": workspace.commit,
+        "contract_snapshot": {
+            "task_id": task_id,
+            "contract_revision": 1,
+            "base_revision": base,
+            "allowed_paths": ["outputs/"],
+            "review_policy": {"project_id": project_id},
+        },
+        "review_evidence": current_evidence,
+        "finalization": {"finalized_at_ms": 1_800_000_000_000},
+    }
+    execution.create_attempt(profile_id="integration-profile", attempt_id=attempt_id)
+    execution.update_attempt(attempt_id, status="succeeded", result=result)
+    binding = decision_module.binding_of(execution.get_attempt(attempt_id))
+    with reviews.transaction(attempt_id) as txn:
+        txn.add_decision(decision="accept", note="temporary fixture", binding=binding,
+                         verdict_id=None, reviewer="operator")
+
+    derived = router_module._derive_host_binding(
+        task_id=task_id, attempt_id=attempt_id, execution=execution, projects=projects,
+        contracts=contracts, work=work, review_db=review_db,
+        workspace_root=str(workspace_root), storage=None)
+    assert derived["task_id"] == str(task_id)
+    assert derived["attempt_id"] == attempt_id
+    assert derived["project_id"] == project_id
+    assert derived["repository_id"] == "repo"
+    assert derived["component_id"] == "core"
+    assert derived["work_id"] == str(work_item["id"])
+    assert derived["workspace_id"] == workspace.id
+    assert derived["repository_revision"] == base
+    assert derived["allowed_target_scopes"] == ["outputs/"]
+
+    with pytest.raises(router_module.HostAuthorityError, match="attempt task"):
+        router_module._derive_host_binding(
+            task_id=task_id + 1, attempt_id=attempt_id, execution=execution,
+            projects=projects, contracts=contracts, work=work, review_db=review_db,
+            workspace_root=str(workspace_root), storage=None)
+
+    authority_module = importlib.import_module("app.services.host_outcomes_authority")
+    HostAuthority = authority_module.HostOutcomesAuthority
+
+    def derive(registration):
+        return router_module._derive_host_binding(
+            task_id=registration["task_id"], attempt_id=registration["attempt_id"],
+            execution=execution, projects=projects, contracts=contracts, work=work,
+            review_db=review_db, workspace_root=str(workspace_root), storage=None)
+
+    host_authority = HostAuthority(
+        str(tmp_path / "host-authority.db"), b"h" * 32, derive,
+        fence_database=legacy_db)
+    host_authority.register_intent(
+        intent_id=intent_id, revision_hash="d" * 64, task_id=task_id,
+        attempt_id=attempt_id, principal="temporary-integration", policy_version="test-v1",
+        allowed_targets=["outputs/result.txt"])
+    target = Path(workspace.path) / "outputs" / "result.txt"
+    old_text, new_text = "before\n", "host-applied\n"
+    expected_base = hashlib.sha256(old_text.encode()).hexdigest()
+    action = action_digest_for("outputs/result.txt", expected_base, new_text)
+    grant = host_authority.issue_grant(
+        intent_id=intent_id, target="outputs/result.txt", expected_base=expected_base,
+        action_digest=action)
+    capability = HostEffectCapability.from_host_response(grant)
+    request = EffectRequest(
+        intent_id=intent_id, attempt_id=attempt_id, target="outputs/result.txt",
+        expected_base=expected_base, new_text=new_text,
+        grant_epoch=capability.grant_epoch)
+    FastAPI = importlib.import_module("fastapi").FastAPI
+    app = FastAPI()
+    app.state.outcomes_host_authority = host_authority
+    app.include_router(router_module.capability_router)
+    with _serve(app) as host_url:
+        adapter = compose_host_backed_adapter(outcome_store, base_url=host_url)
+        receipt = adapter.apply(request, capability=capability)
+    assert receipt["effect"]["state"] == "applied"
+    assert receipt["effect"]["new_hash"] == hashlib.sha256(new_text.encode()).hexdigest()
+    assert target.read_text(encoding="utf-8") == new_text
