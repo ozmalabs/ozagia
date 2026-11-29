@@ -430,6 +430,9 @@ class DevManagerOutcomesAdapter:
                                          request.new_text)
         if request.action_digest not in (None, action_digest):
             raise BindingError("effect action digest does not match the request")
+        self._require_no_competing_uncertain_effect(
+            request, target=target, effect_key=capability.grant_id,
+            action_digest=action_digest)
         try:
             # Send only the exact proposed edit. Scope and authority fields
             # stay in the host grant row; caller-provided copies are never
@@ -575,6 +578,45 @@ class DevManagerOutcomesAdapter:
         result["outcome_effect_ref"] = local_effect["effect_ref"]
         result["outcome_effect_duplicate"] = local_effect["duplicate"]
         return result
+
+    def _require_no_competing_uncertain_effect(self, request: Any, *, target: str,
+                                               effect_key: str,
+                                               action_digest: str) -> None:
+        """Fence a new grant while this attempt/target has an unresolved effect.
+
+        The same grant may be retried because the host endpoint is idempotent
+        and can return the durable result after a lost response. A different
+        grant must not race or silently supersede the unresolved operation.
+        """
+        from ozagia.core.outcomes.effects import EffectUncertainError
+
+        latest_by_key: dict[str, Any] = {}
+        for item in self.store.materialize().effects.values():
+            payload = item.payload
+            if (item.intent_id == request.intent_id
+                    and payload.get("attempt_id") == request.attempt_id
+                    and payload.get("target") == target):
+                key = payload.get("effect_key")
+                if isinstance(key, str):
+                    previous = latest_by_key.get(key)
+                    if previous is None or item.seq > previous.seq:
+                        latest_by_key[key] = item
+        for key, item in latest_by_key.items():
+            payload = item.payload
+            if payload.get("state") not in {"intended", "uncertain"}:
+                continue
+            if key != effect_key:
+                raise EffectUncertainError(
+                    "another grant has an unresolved effect for this target")
+            if payload.get("expected_base") != request.expected_base:
+                raise EffectUncertainError(
+                    "the same grant has an unresolved effect on a different base")
+            receipt = payload.get("observed_receipt")
+            recorded_digest = (receipt.get("action_digest")
+                               if isinstance(receipt, Mapping) else None)
+            if recorded_digest is not None and recorded_digest != action_digest:
+                raise EffectUncertainError(
+                    "the same grant has an unresolved effect for a different action")
 
     def _record_effect_uncertain(self, request: Any, capability: HostEffectCapability,
                                  action_digest: str, *, reason_code: str,

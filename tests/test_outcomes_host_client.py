@@ -340,6 +340,50 @@ def test_applied_receipt_accepts_hash_with_preserved_utf8_bom(tmp_path):
     assert result["effect"]["new_hash"] == bom_new_hash
 
 
+def test_unresolved_effect_blocks_new_grant_but_allows_same_grant_reconciliation(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "replacement\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+    seen = []
+
+    def response(_path, _headers, request):
+        seen.append(request)
+        if len(seen) == 1:
+            return 503, {"state": "uncertain"}
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base,
+                "new_hash": hashlib.sha256(new_text.encode("utf-8")).hexdigest(),
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        same = HostEffectCapability("grant-1", 1)
+        with pytest.raises(EffectUncertainError, match="outcome is unknown"):
+            adapter.apply(request, capability=same)
+        with pytest.raises(EffectUncertainError, match="another grant"):
+            adapter.apply(request, capability=HostEffectCapability("grant-2", 1))
+        result = adapter.apply(request, capability=same)
+
+    assert len(seen) == 2
+    assert [item["grant_epoch"] for item in seen] == [1, 1]
+    assert result["effect"]["state"] == "applied"
+    assert effect_status(store, intent_id, "grant-1")["state"] == "applied"
+
+
 def test_capability_parser_accepts_exact_host_issue_grant_shape():
     capability = HostEffectCapability.from_host_response({
         "grant_id": "opaque-grant_123", "grant_epoch": 9,
