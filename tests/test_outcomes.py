@@ -223,9 +223,6 @@ def test_replay_accepts_legacy_multiple_queued_attempts_before_start(
     work = store.add_work(intent, "prepare inputs")
     first = store.queue_attempt(intent, work["work_id"],
                                 attempt_id="attempt-first")
-    store.start_attempt(intent, work["work_id"],
-                        attempt_id=first["attempt_id"])
-
     records = _records(store)
     duplicate = deepcopy(records[2])
     duplicate["seq"] = 4
@@ -252,8 +249,13 @@ def test_replay_accepts_legacy_multiple_queued_attempts_before_start(
     page = _store(tmp_path).inspect(intent)
     assert {item["attempt_id"] for item in page["attempts"]} == {
         "attempt-first", "attempt-second"}
-    assert next(item for item in page["attempts"]
-                if item["attempt_id"] == "attempt-first")["state"] == "running"
+    reloaded = _store(tmp_path)
+    started = reloaded.start_attempt(intent, work["work_id"],
+                                     attempt_id="attempt-first")
+    assert started["state"] == "running"
+    with pytest.raises(OutcomeTransitionError, match="already running"):
+        reloaded.start_attempt(intent, work["work_id"],
+                               attempt_id="attempt-second")
 
 
 def test_work_dependencies_reject_unknown_cross_intent_and_old_revision(

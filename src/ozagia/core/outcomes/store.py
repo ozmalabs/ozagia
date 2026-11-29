@@ -1030,10 +1030,10 @@ class OutcomeStore:
                                else existing.lease_ref)
                 if any(other.attempt_id != attempt
                        and other.work_id == work_value
-                       and other.state in ("queued", "running")
+                       and other.state == "running"
                        for other in state.attempts.values()):
                     raise OutcomeTransitionError(
-                        "another attempt is already active for this work item")
+                        "another attempt is already running for this work item")
             else:
                 if any(other.work_id == work_value
                        and other.state in ("queued", "running")
