@@ -65,6 +65,16 @@ reference. A missing local journal is rejected before host dispatch; a journal
 failure after a host result is reported as uncertain and must be reconciled
 with the same grant.
 
+The adapter also records the host's terminal effect state through the canonical
+`OutcomeStore.record_effect()` path. This makes an applied, failed, uncertain,
+or reconciled host result visible to Ozagia's effect projections and gates;
+the `dev_manager.effect_receipt` event alone is only protocol audit and is not
+an effect-state transition. The canonical effect record carries the host claim
+ID and binding digest in its receipt. Its idempotency key is scoped to the
+opaque grant and returned state, so a same-grant retry can add a later terminal
+state after a previously recorded uncertain result without replaying the
+external write.
+
 The Ozagia branch now includes `HostEffectHttpClient` and
 `compose_host_backed_adapter()`. Composition reads only
 `OZAGIA_OUTCOMES_HOST_URL`; it accepts no host credential, signing key, resolver

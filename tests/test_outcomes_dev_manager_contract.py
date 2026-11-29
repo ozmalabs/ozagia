@@ -559,7 +559,18 @@ def _live_effect_fixture(tmp_path, binding_template):
         "schema": EFFECT_CAPABILITY_SCHEMA,
         "grant_id": "pilot-grant-1", "grant_epoch": 1})
     authority = _HostEffectAuthority(current)
-    authority.store = store
+    # Model the host's durable journal separately from the task-side OutcomeStore.
+    # In production these are different services; sharing the journal hides
+    # whether the client records the returned host receipt locally.
+    host_store = OutcomeStore(root, state_dir=tmp_path / "host-outcomes")
+    host_intent = host_store.submit_intent(
+        "Add a bounded pilot docstring", criteria=["base() remains unchanged"],
+        intent_id=intent["intent_id"])
+    host_work = host_store.add_work(
+        host_intent["intent_id"], "Apply approved docstring", work_id=work["work_id"])
+    host_store.start_attempt(
+        host_intent["intent_id"], host_work["work_id"], attempt_id=attempt["attempt_id"])
+    authority.store = host_store
     authority.root = root
     authority.grants[grant.grant_id] = {
         "intent_id": intent["intent_id"], "task_id": "pilot-task",

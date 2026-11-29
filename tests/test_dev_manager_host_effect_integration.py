@@ -20,7 +20,7 @@ from contextlib import contextmanager
 import pytest
 
 from ozagia.core.outcomes import EffectRequest, OutcomeStore
-from ozagia.core.outcomes.effects import action_digest_for
+from ozagia.core.outcomes.effects import action_digest_for, effect_records
 from ozagia.integrations.outcomes.dev_manager import HostEffectCapability
 from ozagia.integrations.outcomes.host_client import compose_host_backed_adapter
 
@@ -135,6 +135,10 @@ def test_ozagia_client_applies_and_reconciles_through_staged_host_route(tmp_path
     events = [event for event in store.materialize().records
               if event.payload.get("kind") == "dev_manager.effect_receipt"]
     assert len(events) == 1
+    canonical_effects = effect_records(restarted_store, intent_id, capability.grant_id)
+    assert len(canonical_effects) == 1
+    assert canonical_effects[0]["state"] == "applied"
+    assert canonical_effects[0]["observed_receipt"]["host_claim_id"]
 
 
 def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):

@@ -492,6 +492,33 @@ class DevManagerOutcomesAdapter:
         event_effect = {key: value for key, value in result["effect"].items()
                         if key != "duplicate"}
         try:
+            # Make the host result visible to Ozagia's canonical effect state
+            # machine as well as the protocol audit event. Without this record,
+            # views and gates would see no applied effect after the remote host
+            # had successfully written the target.
+            local_state = effect.get("state")
+            if local_state not in {"applied", "failed", "uncertain", "reconciled"}:
+                raise ValueError("unsupported host effect state")
+            observed_receipt = {
+                "grant_epoch": capability.grant_epoch,
+                "action_digest": action_digest,
+                "observed_base": effect.get("observed_base"),
+                "new_hash": effect.get("new_hash"),
+                "backup_ref": effect.get("backup_ref"),
+                "resolution": effect.get("resolution"),
+                "host_claim_id": response["claim_id"],
+                "host_binding_digest": response["binding_digest"],
+                "effect_ref": effect.get("effect_ref"),
+            }
+            local_effect = self.store.record_effect(
+                request.intent_id, request.attempt_id, capability.grant_id,
+                state_name=local_state, target=target,
+                expected_base=request.expected_base,
+                observed_receipt=observed_receipt,
+                detail="host-authorized effect receipt",
+                actor="dev_manager_adapter",
+                idempotency_key=f"devmgr-effect:{capability.grant_id}:{local_state}",
+            )
             journal_event = self.store.append_event(
                 request.intent_id, "dev_manager.effect_receipt", {
                     "schema": "ozagia.outcomes.dev_manager_effect_receipt.v1",
@@ -509,6 +536,8 @@ class DevManagerOutcomesAdapter:
                 "host effect receipt could not be journaled; reconcile before retry") from None
         result["event_ref"] = journal_event["event_ref"]
         result["event_duplicate"] = journal_event["duplicate"]
+        result["outcome_effect_ref"] = local_effect["effect_ref"]
+        result["outcome_effect_duplicate"] = local_effect["duplicate"]
         return result
 
 

@@ -8,7 +8,10 @@ from threading import Thread
 import pytest
 
 from ozagia.core.outcomes import EffectRequest, OutcomeStore
-from ozagia.core.outcomes.effects import action_digest_for, EffectUncertainError
+from ozagia.core.outcomes.view import view
+from ozagia.core.outcomes.effects import (
+    action_digest_for, EffectUncertainError, effect_records, effect_status,
+)
 from ozagia.integrations.outcomes.dev_manager import (
     BindingError,
     EFFECT_CAPABILITY_SCHEMA,
@@ -108,6 +111,15 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
             capability=capability)
 
     assert result["effect"]["state"] == "applied"
+    assert result["outcome_effect_ref"]
+    assert result["outcome_effect_duplicate"] is False
+    local_effect = effect_status(store, intent_id, grant_id)
+    assert local_effect["state"] == "applied"
+    assert local_effect["observed_receipt"]["host_claim_id"] == "claim-1"
+    assert local_effect["observed_receipt"]["host_binding_digest"] == "a" * 64
+    projection = view(intent_id, store)
+    assert any(item["effect_key"] == grant_id and item["state"] == "applied"
+               for item in projection["effects"])
     assert len(server.seen) == 1
     path, _headers, request = server.seen[0]
     assert path.endswith(f"/{grant_id}/apply")
@@ -117,6 +129,9 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
     receipt_events = [record for record in store.materialize().records
                       if record.payload.get("kind") == "dev_manager.effect_receipt"]
     assert len(receipt_events) == 1
+    canonical_effects = effect_records(store, intent_id, grant_id)
+    assert len(canonical_effects) == 1
+    assert canonical_effects[0]["state"] == "applied"
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 422])
