@@ -1550,6 +1550,8 @@ class OutcomeStore:
             observed_receipt: Mapping[str, Any] | None = None,
             lease_generation: Any = None, evidence_refs: Any = (),
             detail: Any = None, revision_hash: str | None = None,
+            backend_mapping_id: Any = None,
+            expected_backend_mapping_revision: Any = None,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1571,6 +1573,16 @@ class OutcomeStore:
         detail_value = R.detail_text(detail, "detail")
         revision = (None if revision_hash is None
                     else R._hash(revision_hash, "revision_hash"))
+        backend_mapping = (None if backend_mapping_id is None
+                           else R.identifier(backend_mapping_id,
+                                             "backend_mapping_id"))
+        expected_backend_revision = (None if expected_backend_mapping_revision is None
+                                     else R.integer(expected_backend_mapping_revision,
+                                                    "expected_backend_mapping_revision",
+                                                    minimum=1))
+        if (backend_mapping is None) != (expected_backend_revision is None):
+            raise OutcomeValidationError(
+                "backend mapping fencing requires both mapping id and revision")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1605,6 +1617,21 @@ class OutcomeStore:
             if generation != attempt_state.lease_generation:
                 raise OutcomeStaleError(
                     "the effect lease generation does not match its attempt")
+            if backend_mapping is not None:
+                mapping = state.backend_mappings.get(backend_mapping)
+                if mapping is None or mapping.intent_id != intent_value:
+                    raise OutcomeNotFoundError(
+                        f"backend mapping {backend_mapping!r} does not exist")
+                if mapping.payload.get("mapping_revision") != expected_backend_revision:
+                    raise OutcomeStaleError(
+                        "the backend mapping revision is no longer current")
+                if mapping.payload.get("backend_ref") != target_value:
+                    raise OutcomeConflictError(
+                        "the effect target does not match the backend mapping")
+                if not any(link.intent_id == intent_value and
+                           link.payload.get("project_id") == mapping.payload.get("project_id")
+                           for link in state.project_links.values()):
+                    raise OutcomeStaleError("the project link is no longer active")
             payload = dict(request)
             payload.pop("intent_id")
             payload["revision_hash"] = resolved

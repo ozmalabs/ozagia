@@ -45,7 +45,7 @@ def prepare_backend_effect(store: OutcomeStore,
     """Durably fence a backend write before an adapter is invoked.
 
     The mapping reference, mapping revision, intent revision and attempt lease
-    are checked again by ``record_effect`` while appending the intent.  This
+    are checked again inside ``record_effect`` while appending the intent.  This
     function does not perform any external I/O and does not imply backend
     authorization or capability; it only creates the durable pre-effect
     receipt.
@@ -119,6 +119,8 @@ def prepare_backend_effect(store: OutcomeStore,
         intent_id, attempt_id, effect_key, state_name="intended",
         target=backend_ref, expected_base=mapping.payload.get("backend_revision"),
         observed_receipt=receipt, lease_generation=attempt.lease_generation,
+        backend_mapping_id=mapping_id,
+        expected_backend_mapping_revision=mapping_revision,
         revision_hash=attempt.revision_hash, detail="backend effect intended; adapter call may begin",
         actor=actor, idempotency_key=request.idempotency_key, now_ms=now_ms)
     return {"intent_id": intent_id, "attempt_id": attempt_id,
