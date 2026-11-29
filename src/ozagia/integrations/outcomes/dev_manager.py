@@ -504,7 +504,6 @@ class DevManagerOutcomesAdapter:
                 "action_digest": action_digest,
                 "observed_base": effect.get("observed_base"),
                 "new_hash": effect.get("new_hash"),
-                "backup_ref": effect.get("backup_ref"),
                 "resolution": effect.get("resolution"),
                 "host_claim_id": response["claim_id"],
                 "host_binding_digest": response["binding_digest"],

@@ -95,6 +95,7 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
             "observed_base": expected_base,
             "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
             "action_digest": action_digest,
+            "backup_ref": "/host/private/backups/secret-path",
         }
         return 200, {
             "schema": EFFECT_RESULT_SCHEMA, "grant_id": grant_id,
@@ -117,6 +118,10 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
     assert local_effect["state"] == "applied"
     assert local_effect["observed_receipt"]["host_claim_id"] == "claim-1"
     assert local_effect["observed_receipt"]["host_binding_digest"] == "a" * 64
+    assert "backup_ref" not in local_effect["observed_receipt"]
+    assert "/host/private/backups/secret-path" not in json.dumps(result)
+    assert "/host/private/backups/secret-path" not in json.dumps(
+        [record.to_dict() for record in store.materialize().records])
     projection = view(intent_id, store)
     assert any(item["effect_key"] == grant_id and item["state"] == "applied"
                for item in projection["effects"])
