@@ -328,8 +328,11 @@ def test_failed_work_can_be_explicitly_retried_with_new_attempt(
     with pytest.raises(OutcomeTransitionError):
         store.start_attempt(intent, work["work_id"])
 
-    retried = store.retry_work(intent, work["work_id"], reason="transient failure")
+    retried = store.retry_work(intent, work["work_id"], reason="transient failure",
+                               idempotency_key="retry-1")
     assert retried["state"] == "queued"
+    assert store.retry_work(intent, work["work_id"], reason="transient failure",
+                            idempotency_key="retry-1")["duplicate"] is True
     second = store.start_attempt(intent, work["work_id"])
     assert second["attempt_id"] != first["attempt_id"]
     store.finish_attempt(intent, second["attempt_id"], "succeeded")
@@ -337,6 +340,19 @@ def test_failed_work_can_be_explicitly_retried_with_new_attempt(
     assert len(store.inspect(intent)["attempts"]) == 2
     with pytest.raises(OutcomeTransitionError, match="only failed"):
         store.retry_work(intent, work["work_id"])
+
+
+def test_failed_work_from_old_revision_cannot_be_retried(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    work = store.add_work(intent, "stale retry")
+    attempt = store.start_attempt(intent, work["work_id"])
+    store.finish_attempt(intent, attempt["attempt_id"], "failed")
+    store.revise_intent(intent, "changed objective")
+    with pytest.raises(OutcomeStaleError, match="superseded"):
+        store.retry_work(intent, work["work_id"], idempotency_key="stale-retry")
+    assert store.inspect(intent)["work"][0]["state"] == "failed"
 
 
 def test_ready_work_returns_stable_frontier_and_is_read_only(

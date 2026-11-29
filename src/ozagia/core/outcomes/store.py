@@ -1218,14 +1218,46 @@ class OutcomeStore:
         work_value = R.identifier(work_id, "work_id")
         reason_value = R.text(reason, "reason", limit=R.MAX_SHORT)
         assert reason_value is not None
-        state = self.materialize()
-        item = _work(state, intent_value, work_value)
-        if item.state != "failed":
-            raise OutcomeTransitionError(
-                f"work {work_value!r} is {item.state}; only failed work can retry")
-        return self.transition_work(
-            intent_value, work_value, "queued", reason=reason_value,
-            actor=actor, idempotency_key=idempotency_key, now_ms=now_ms)
+        actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
+        assert actor_value is not None
+        key = (R.idempotency_key(idempotency_key)
+               if idempotency_key is not None else None)
+        request = {"intent_id": intent_value, "work_id": work_value,
+                   "state": "queued", "reason": reason_value}
+        fingerprint = _request_key(R.WORK_TRANSITIONED, intent_value, request)
+
+        def build(state: S.OutcomeState) -> _Pending:
+            materialized = state.intent(intent_value)
+            item = _work(state, intent_value, work_value)
+            if item.state != "failed":
+                raise OutcomeTransitionError(
+                    f"work {work_value!r} is {item.state}; only failed work can retry")
+            if item.revision_hash != materialized.revision_hash:
+                raise OutcomeStaleError(
+                    "failed work is bound to a superseded intent revision")
+            payload = {
+                "schema": R.WORK_TRANSITION_SCHEMA,
+                "work_id": work_value,
+                "from_state": "failed",
+                "to_state": "queued",
+                "reason": reason_value,
+                "revision_ref": None,
+                "request_hash": fingerprint,
+            }
+            return _Pending(R.WORK_TRANSITIONED, intent_value, payload,
+                            actor_value, None, None, None, fingerprint)
+
+        result = self._execute(build, idempotency_key=key,
+                               request_hash=fingerprint, now_ms=now_ms)
+        item = result.state.work[work_value]
+        return {
+            "work_id": work_value,
+            "intent_id": intent_value,
+            "state": item.state,
+            "duplicate": result.duplicate,
+            "record_id": result.records[0].record_id,
+            "record": result.records[0].to_dict(),
+        }
 
     # -- generic events --------------------------------------------------
 
