@@ -560,7 +560,12 @@ class EffectAdapter:
                 raise OutcomeValidationError("before_write must be callable")
             try:
                 before_write(observed_base)
-            except Exception:
+            except EffectUncertainError:
+                # The host may have claimed the grant before its response was
+                # lost. Keep the durable intent unresolved so recovery cannot
+                # mistake an ambiguous authorization result for a refusal.
+                raise
+            except EffectRefusedError as exc:
                 self._record(
                     intent, attempt, effect_key, "failed", values, action,
                     receipt={"grant_epoch": values["grant_epoch"],
@@ -568,8 +573,13 @@ class EffectAdapter:
                              "reason": "host effect authorization refused"},
                     detail="effect refused by current host authorization",
                     idempotency_key=values["idempotency_key"], now_ms=now_ms)
-                raise EffectRefusedError(
-                    "effect refused by current host authorization") from None
+                raise exc
+            except Exception:
+                # An unexpected callback failure has an unknown host-side
+                # outcome. Do not write a terminal failure record or let a
+                # retry apply a one-shot effect blindly.
+                raise EffectUncertainError(
+                    "host effect authorization outcome is unknown; reconcile before retry") from None
 
         # Re-read the local revocation journal at the write boundary too. This
         # does not replace a host atomic grant claim; it closes the local

@@ -18,6 +18,7 @@ from ozagia.core import evidence_store as ES
 from ozagia.core.outcomes import (
     EffectAdapter,
     EffectRequest,
+    EffectRefusedError,
     EffectRevokedError,
     EffectUncertainError,
     OutcomeConflictError,
@@ -525,3 +526,55 @@ def test_revocation_after_preflight_blocks_at_write_boundary(tmp_path: Path) -> 
         EffectAdapter(store).apply(request, before_write=revoke_after_preflight)
     assert (root / TARGET).read_bytes() == original
     assert effect_records(store, intent, "effect-never-written") == []
+
+
+def test_before_write_uncertainty_stays_unresolved_and_does_not_write(tmp_path: Path) -> None:
+    root = _make_repo(tmp_path)
+    store = OutcomeStore(root)
+    intent, _, attempt = _setup(store)
+    request = _request(root, intent, attempt["attempt_id"], effect_key="uncertain-host-claim")
+    original = (root / TARGET).read_bytes()
+
+    def uncertain_host_claim(_observed_base: str) -> None:
+        raise EffectUncertainError("host claim response was lost")
+
+    with pytest.raises(EffectUncertainError, match="host claim response was lost"):
+        EffectAdapter(store).apply(request, before_write=uncertain_host_claim)
+
+    assert (root / TARGET).read_bytes() == original
+    assert [record["state"] for record in effect_records(
+        store, intent, "uncertain-host-claim")] == ["intended"]
+
+
+def test_before_write_unexpected_failure_is_uncertain_not_refused(tmp_path: Path) -> None:
+    root = _make_repo(tmp_path)
+    store = OutcomeStore(root)
+    intent, _, attempt = _setup(store)
+    request = _request(root, intent, attempt["attempt_id"], effect_key="unknown-host-result")
+    original = (root / TARGET).read_bytes()
+
+    def unknown_host_result(_observed_base: str) -> None:
+        raise TimeoutError("host response timed out")
+
+    with pytest.raises(EffectUncertainError, match="outcome is unknown"):
+        EffectAdapter(store).apply(request, before_write=unknown_host_result)
+
+    assert (root / TARGET).read_bytes() == original
+    assert [record["state"] for record in effect_records(
+        store, intent, "unknown-host-result")] == ["intended"]
+
+
+def test_before_write_explicit_refusal_records_terminal_failure(tmp_path: Path) -> None:
+    root = _make_repo(tmp_path)
+    store = OutcomeStore(root)
+    intent, _, attempt = _setup(store)
+    request = _request(root, intent, attempt["attempt_id"], effect_key="refused-host-claim")
+
+    def refused_host_claim(_observed_base: str) -> None:
+        raise EffectRefusedError("grant revoked")
+
+    with pytest.raises(EffectRefusedError, match="grant revoked"):
+        EffectAdapter(store).apply(request, before_write=refused_host_claim)
+
+    assert [record["state"] for record in effect_records(
+        store, intent, "refused-host-claim")] == ["intended", "failed"]
