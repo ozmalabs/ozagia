@@ -285,9 +285,14 @@ def test_project_backend_mapping_has_revision_precondition(
     assert reloaded.inspect(intent)["backend_conflicts"][0][
         "verification"] == "caller_reported_unverified"
     resolved = reloaded.update_project_backend(
-        intent, bound["mapping_id"], "issue-remote", "etag-remote",
+        intent, bound["mapping_id"], "wrong-ref", "etag-remote",
         expected_mapping_revision=4)
     assert resolved["mapping_revision"] == 5
+    assert "resolution" not in reloaded.inspect(intent)["backend_conflicts"][0]
+    resolved = reloaded.update_project_backend(
+        intent, bound["mapping_id"], "issue-remote", "etag-remote",
+        expected_mapping_revision=5)
+    assert resolved["mapping_revision"] == 6
     assert reloaded.inspect(intent)["backend_conflicts"][0][
         "resolution"] == "mapped_to_observed_revision"
     capability = reloaded.project_backend_operation(
@@ -303,7 +308,7 @@ def test_project_backend_mapping_has_revision_precondition(
     with pytest.raises(OutcomeNotFoundError, match="inactive"):
         reloaded.update_project_backend(
             intent, bound["mapping_id"], "issue-3", "etag-3",
-            expected_mapping_revision=5)
+            expected_mapping_revision=6)
     relinked = reloaded.link_project(intent, "project:one", link_id="link-one-new")
     assert relinked["project_id"] == "project:one"
     assert reloaded.inspect(intent)["backend_mappings"][0]["backend_ref"] == "issue-remote"

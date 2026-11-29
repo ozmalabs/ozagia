@@ -905,7 +905,9 @@ def _apply_project_backend_mapped(state: OutcomeState,
     for conflict in state.backend_conflicts.values():
         if (conflict.payload.get("mapping_id") == mapping_id
                 and conflict.payload.get("observed_backend_revision")
-                == payload.get("backend_revision")):
+                == payload.get("backend_revision")
+                and conflict.payload.get("observed_backend_ref")
+                == payload.get("backend_ref")):
             conflict.payload["resolution"] = "mapped_to_observed_revision"
     state.backend_mappings[mapping_id] = _reserved(record, payload)
 
