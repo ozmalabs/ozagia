@@ -1522,10 +1522,6 @@ class OutcomeStore:
             "revision_hash": revision,
         }
         fingerprint = _request_key(R.EVIDENCE_RECORDED, intent_value, request)
-        if require_current:
-            fingerprint = _request_key(
-                R.EVIDENCE_RECORDED, intent_value,
-                {**request, "require_current_revision": True})
 
         def ensure_current_revision(state: S.OutcomeState) -> None:
             current = state.intent(intent_value).current_revision

@@ -307,3 +307,48 @@ def test_validation_journal_append_rechecks_revision_after_checks(
     assert evidence["counts"]["total"] == 1
     assert evidence["records"][0]["validation"]["artifact_digest"] == (
         hashlib.sha256(new_text.encode()).hexdigest())
+
+
+def test_strict_validation_replays_prior_fingerprint_record(
+        tmp_path, capsys):
+    from ozagia.core.outcomes import EffectAdapter, EffectRequest, validate_effect
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.name", "Validation Test")
+    _git(root, "config", "user.email", "validation@example.invalid")
+    target = root / "module.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+    _git(root, "add", "module.py")
+    _git(root, "commit", "-qm", "validation base")
+
+    store = OutcomeStore(root)
+    intent_id = "validate-previous-fingerprint"
+    store.submit_intent("Update module", intent_id=intent_id)
+    work = store.add_work(intent_id, "Update module")
+    attempt = store.start_attempt(intent_id, work["work_id"])
+    expected = hashlib.sha256(target.read_bytes()).hexdigest()
+    new_text = "value = 2\n"
+    effect = EffectAdapter(store).apply(EffectRequest(
+        intent_id=intent_id, attempt_id=attempt["attempt_id"],
+        target="module.py", expected_base=expected, new_text=new_text))
+    first = validate_effect(
+        store, effect, require_current_revision=False,
+        idempotency_key="historical-validation-key",
+        observed_at=1_800_000_000_000)
+    existing_evidence = [
+        row["record_id"] for row in store.inspect(intent_id)["evidence"]]
+
+    exit_code = outcomes_cli.main([
+        "validate", "--intent", intent_id, "--effect-key", effect.effect_key,
+        "--root", str(root), "--idempotency-key", "historical-validation-key",
+        "--observed-at", "1800000000000", "--json",
+    ])
+    assert exit_code == 0
+    replay = json.loads(capsys.readouterr().out)
+    assert replay["duplicate"] is True
+    assert replay["evidence_ref"] == first.evidence_ref
+    assert [row["record_id"] for row in store.inspect(intent_id)["evidence"]] == (
+        existing_evidence)
+    assert read_evidence_store(root, kind="validation")["counts"]["total"] == 1
