@@ -68,10 +68,16 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
                             assignment_ref=assignment_ref)
     if attempt is None:
         return None
+    cancellation: BaseException | None = None
     try:
         result = executor(attempt)
-    except Exception as exc:
-        result = WorkerResult("failed", detail=f"worker failed: {str(exc)[:200]}")
+    except BaseException as exc:
+        # An exception is ambiguous: an adapter may have applied its effect
+        # before losing its response.  Only a typed, definitive pre-effect
+        # failure should be reported as failed by a higher-level worker.
+        result = WorkerResult("uncertain", detail=f"worker outcome uncertain: {str(exc)[:200]}")
+        if not isinstance(exc, Exception):
+            cancellation = exc
     if not isinstance(result, WorkerResult):
         result = WorkerResult("failed", detail="worker returned an invalid result")
     elif result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}:
@@ -80,6 +86,8 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
         intent_id, attempt["attempt_id"], result.outcome,
         evidence_refs=result.evidence_refs, detail=result.detail,
         lease_generation=attempt["lease_generation"])
+    if cancellation is not None:
+        raise cancellation
     return {"attempt": attempt, "finished": finished}
 
 
