@@ -51,6 +51,8 @@ def main() -> int:
             replay["effect"]["duplicate"] is not True or
             replay["event_duplicate"] is not True):
         raise SystemExit("pilot replay receipt did not meet duplicate invariants")
+    if first["effect"].get("revision_hash") != replay["effect"].get("revision_hash"):
+        raise SystemExit("pilot replay revision does not match first receipt")
     workspaces = list((evidence / "workspaces").glob("workspace-*/app/pilot.py"))
     if len(workspaces) != 1:
         raise SystemExit("pilot workspace target is not uniquely identified")
@@ -73,6 +75,7 @@ def main() -> int:
         "target_behavior": behavior.stdout.strip(),
         "first_receipt": str(evidence / "first.json"),
         "replay_receipt": str(evidence / "replay.json"),
+        "revision_hash": first["effect"].get("revision_hash"),
         "server_log": str(evidence / "server.log"),
         "server_restart_log": str(evidence / "server-restart.log"),
         "databases": [str(evidence / "live/legacy.sqlite"),

@@ -103,6 +103,8 @@ def main() -> None:
     state_root = evidence / "ozagia-root"; state_dir = evidence / "ozagia-state"; state_root.mkdir(); state_dir.mkdir()
     store = OutcomeStore(workspace.path, state_dir=state_dir); store.submit_intent("pilot", criteria=["changed"], intent_id=intent_id)
     store.add_work(intent_id, "edit", work_id="pilot-work"); store.start_attempt(intent_id, "pilot-work", attempt_id=attempt_id)
+    canonical_revision = store.inspect(intent_id)["intent"]["revision_hash"]
+    assert canonical_revision == store.materialize().intents[intent_id].current_revision.revision_hash
     (evidence / "replacement.py").write_text("def pilot_value():\n    return 'after'\n", encoding="utf-8")
     key = evidence / "host.key"; key.write_bytes(b"k" * 32); key.chmod(0o600)
     (evidence / "allowlist.json").write_text(json.dumps({"profiles": {"pilot": {"harness": "opencode", "provider": "test", "model": "test", "approved_repositories": [str(repo)], "allowed_privacy_classifications": ["internal"], "allowed_roles": ["implementer"]}}}))
@@ -128,7 +130,8 @@ def main() -> None:
                 if status.get("available"): break
             except Exception: time.sleep(.2)
         else: raise RuntimeError("full app host authority did not become available")
-        revision = "d" * 64; registration = post(f"http://127.0.0.1:{port}/api/outcomes-host/registrations", {"intent_id": intent_id, "revision_hash": revision, "task_id": task_id, "attempt_id": attempt_id, "allowed_targets": ["app/pilot.py"]}, token)
+        registration = post(f"http://127.0.0.1:{port}/api/outcomes-host/registrations", {"intent_id": intent_id, "revision_hash": canonical_revision, "task_id": task_id, "attempt_id": attempt_id, "allowed_targets": ["app/pilot.py"]}, token)
+        assert registration["registered"] is True
         old = hashlib.sha256(target.read_bytes()).hexdigest(); new = "def pilot_value():\n    return 'after'\n"; action = action_digest_for("app/pilot.py", old, new)
         grant = post(f"http://127.0.0.1:{port}/api/outcomes-host/grants", {"intent_id": intent_id, "target": "app/pilot.py", "expected_base": old, "action_digest": action}, token)
         (evidence / "registration.json").write_text(json.dumps(registration)); (evidence / "grant.json").write_text(json.dumps(grant))
@@ -136,6 +139,8 @@ def main() -> None:
         cli_env = dict(env, OZAGIA_OUTCOMES_HOST_URL=f"http://127.0.0.1:{port}",
                        OZAGIA_OUTCOMES_HOST_GRANT=json.dumps(grant))
         first = subprocess.run(cli, env=cli_env, capture_output=True, text=True, check=True); (evidence / "first.json").write_text(first.stdout)
+        first_payload = json.loads(first.stdout)
+        assert first_payload["effect"]["revision_hash"] == canonical_revision
     finally:
         server.terminate(); server.wait(timeout=10); server_log.close()
     restarted_log = (evidence / "server-restart.log").open("w")
@@ -151,6 +156,8 @@ def main() -> None:
         else: raise RuntimeError("full app host authority did not restart")
         replay = subprocess.run(cli, env=cli_env, capture_output=True, text=True, check=True)
         (evidence / "replay.json").write_text(replay.stdout)
+        replay_payload = json.loads(replay.stdout)
+        assert replay_payload["effect"]["revision_hash"] == canonical_revision
     finally:
         restarted.terminate(); restarted.wait(timeout=10); restarted_log.close()
     journal = OutcomeStore(workspace.path, state_dir=state_dir)
@@ -178,6 +185,7 @@ def main() -> None:
     (evidence / "final-outcome.json").write_text(json.dumps({
         "simulated": True,
         "actor": "simulated-operator",
+        "canonical_revision_hash": canonical_revision,
         "outcome": outcome,
     }, indent=2, sort_keys=True))
     (evidence / "simulated-operator-decision.json").write_text(json.dumps({
