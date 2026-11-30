@@ -8,7 +8,8 @@ from .dev_manager import (
     resolve_and_pin_host_work,
     validate_binding,
 )
-from .host_client import HostEffectHttpClient, compose_host_backed_adapter
+from .host_client import (HostBindingHttpResolver, HostEffectHttpClient,
+                           compose_host_backed_adapter)
 
 __all__ = [
     "CONTRACT_SCHEMA",
@@ -16,6 +17,7 @@ __all__ = [
     "DevManagerWorkPin",
     "HostEffectCapability",
     "HostEffectHttpClient",
+    "HostBindingHttpResolver",
     "compose_host_backed_adapter",
     "resolve_and_pin_host_work",
     "validate_binding",

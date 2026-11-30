@@ -34,6 +34,9 @@ from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.outcomes import approve_gate, create_gate, finalize_outcome
 from ozagia.core.outcomes import effect_status, EffectAdapter, validate_effect
 from ozagia.core.outcomes.effects import action_digest_for
+from ozagia.integrations.outcomes import (
+    HostBindingHttpResolver, resolve_and_pin_host_work)
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
 def post(url: str, body: dict, token: str | None = None) -> dict:
@@ -135,6 +138,19 @@ def main() -> None:
         old = hashlib.sha256(target.read_bytes()).hexdigest(); new = "def pilot_value():\n    return 'after'\n"; action = action_digest_for("app/pilot.py", old, new)
         grant = post(f"http://127.0.0.1:{port}/api/outcomes-host/grants", {"intent_id": intent_id, "target": "app/pilot.py", "expected_base": old, "action_digest": action}, token)
         (evidence / "registration.json").write_text(json.dumps(registration)); (evidence / "grant.json").write_text(json.dumps(grant))
+        private_key = Ed25519PrivateKey.from_private_bytes(key.read_bytes())
+        resolver = HostBindingHttpResolver(
+            f"http://127.0.0.1:{port}", task_id=str(task_id),
+            attempt_id=attempt_id, operator_token=token,
+            verification_key=private_key.public_key().public_bytes_raw())
+        binding = resolver(intent_id)
+        pin = resolve_and_pin_host_work(
+            store, resolver, intent_id, task_id=str(task_id),
+            attempt_id=attempt_id, component_id="core",
+            repository_revision=binding["workspace"]["repository_revision"])
+        (evidence / "work-pin.json").write_text(
+            json.dumps(pin.as_expected(), indent=2, sort_keys=True))
+        assert pin.revision_hash == canonical_revision
         cli = ["python3", "-m", "ozagia.outcomes_cli", "effect", "--intent", intent_id, "--attempt", attempt_id, "--target", "app/pilot.py", "--expected-base", old, "--new-text-file", str(evidence / "replacement.py"), "--root", str(workspace.path), "--state-dir", str(state_dir), "--json"]
         cli_env = dict(env, OZAGIA_OUTCOMES_HOST_URL=f"http://127.0.0.1:{port}",
                        OZAGIA_OUTCOMES_HOST_GRANT=json.dumps(grant))

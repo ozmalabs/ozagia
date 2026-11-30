@@ -1029,7 +1029,8 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
         binding, current_revision_hash=revision_hash,
         current_repository_revision=repository_revision,
         expected_attempt_id=attempt_id, expected_task_id=task_id,
-        expected_component_id=component_id)
+        expected_component_id=component_id,
+        required_operation="outcomes.apply")
     pin = DevManagerWorkPin(
         intent_id=validated["intent_id"], revision_hash=validated["revision_hash"],
         task_id=validated["task_id"], work_id=validated["work_id"],
