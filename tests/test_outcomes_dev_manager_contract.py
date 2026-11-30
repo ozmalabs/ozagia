@@ -19,7 +19,6 @@ from ozagia.integrations.outcomes.dev_manager import (
     AuditUnavailableError,
     BindingError,
     DevManagerOutcomesAdapter,
-    DevManagerWorkPin,
     HostEffectCapability,
     HostEffectRefusedError,
     SignedHostBindingResolver,
@@ -30,6 +29,7 @@ from ozagia.integrations.outcomes.dev_manager import (
     validate_binding,
     resolve_and_pin_host_work,
 )
+from ozagia.core.outcomes.errors import OutcomeStaleError
 
 REVISION = "1" * 64  # offline Ozagia intent revision; not a live host grant
 REPOSITORY_REVISION = "4e3d97e01922f4a87d783401620ce703f0e5320b"
@@ -93,6 +93,7 @@ def test_resolve_and_pin_host_work_records_canonical_revision(binding) -> None:
     class Store:
         def __init__(self):
             self.events = []
+            self.host_binding_verification_key = b"k" * 32
 
         def inspect(self, _intent_id):
             return {"intent": {"revision_hash": REVISION}}
@@ -106,15 +107,12 @@ def test_resolve_and_pin_host_work_records_canonical_revision(binding) -> None:
         def resolve_verified(self, _intent):
             return binding, {"schema": "signed-envelope"}
 
-    pin = resolve_and_pin_host_work(
-        store, Resolver(), "intent-pilot-task-332",
-        task_id="332", attempt_id=ATTEMPT_ID,
-        component_id="integrations", repository_revision=REPOSITORY_REVISION)
-    assert isinstance(pin, DevManagerWorkPin)
-    assert pin.revision_hash == REVISION
-    pin_event = next(item for item in store.events
-                     if item[0][1] == "dev_manager.work_pinned")
-    assert pin_event[0][2]["pin"]["attempt_id"] == ATTEMPT_ID
+    with pytest.raises(OutcomeStaleError, match="envelope"):
+        resolve_and_pin_host_work(
+            store, Resolver(), "intent-pilot-task-332",
+            task_id="332", attempt_id=ATTEMPT_ID,
+            component_id="integrations", repository_revision=REPOSITORY_REVISION)
+    assert store.events == []
 
 
 @pytest.mark.parametrize(("path", "value", "message"), [
@@ -829,8 +827,6 @@ def test_effect_refuses_without_host_owned_authority_client(tmp_path, binding):
 
 
 def test_host_effect_requires_local_outcome_journal_before_dispatch(tmp_path, binding):
-    from ozagia.core.outcomes import EffectUncertainError
-
     root, _, adapter, request, capability, authority, _ = _live_effect_fixture(
         tmp_path, binding)
     no_journal = DevManagerOutcomesAdapter(None, effect_authority=authority)

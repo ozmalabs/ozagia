@@ -1037,6 +1037,16 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
     binding, signed_envelope = verified(intent_id)
     if not isinstance(signed_envelope, Mapping):
         raise BindingError("host binding envelope is unavailable")
+    verification_key = getattr(store, "host_binding_verification_key", None)
+    if not isinstance(verification_key, bytes):
+        raise AdapterConfigurationError(
+            "trusted host binding verification key is required")
+    from ozagia.core.outcomes.store import _verify_pinned_envelope
+    signed_binding = _verify_pinned_envelope(
+        signed_envelope, intent_id, verification_key,
+        store._now(None) if callable(getattr(store, "_now", None)) else 0)
+    if binding != signed_binding:
+        raise BindingError("host binding does not match signed envelope")
     validated = validate_binding(
         binding, current_revision_hash=revision_hash,
         current_repository_revision=repository_revision,
