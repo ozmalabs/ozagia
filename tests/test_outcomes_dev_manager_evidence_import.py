@@ -12,7 +12,7 @@ import json
 import pytest
 
 from ozagia.core.outcomes import OutcomeStore
-from ozagia.core.outcomes.errors import OutcomeTransitionError
+from ozagia.core.outcomes.errors import OutcomeNotFoundError, OutcomeStaleError
 from ozagia.core.outcomes.gates import _validation_records
 from ozagia.integrations.outcomes.dev_manager import (
     BindingError,
@@ -161,7 +161,7 @@ def _signed_resolver(intent_id, attempt_id, task_id, binding, *,
         verification_key=public, opener=SignedOpener()), private, public
 
 
-def test_import_records_double_read_context_but_not_gate_validation(tmp_path):
+def test_import_records_single_descriptive_event_not_gate_evidence(tmp_path):
     store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     imported = import_dev_manager_context(
         store, pin, resolver=resolver, reader=reader)
@@ -173,12 +173,64 @@ def test_import_records_double_read_context_but_not_gate_validation(tmp_path):
     assert "operator" not in json.dumps(imported)
 
     state = store.materialize()
-    evidence = next(item for item in state.evidence.values()
-                    if item.record_id == imported["evidence_ref"])
+    assert not state.evidence
+    assert any(record.event == "event.appended"
+               and record.payload.get("kind") == "dev_manager.evidence_imported"
+               for record in state.records)
     intent = state.intent(pin.intent_id)
-    with pytest.raises(OutcomeTransitionError, match="not validation evidence"):
-        _validation_records(store, state, intent, (evidence.record_id,),
+    with pytest.raises(OutcomeNotFoundError, match="does not exist"):
+        _validation_records(store, state, intent, (imported["event_ref"],),
                             revision_hash=pin.revision_hash)
+
+
+def test_review_binding_allowlists_fields_and_pin_selection_is_work_scoped(tmp_path):
+    store, pin, _binding, reader, resolver, _private = _setup(tmp_path)
+    reader.items["review"]["binding"].update({
+        "private_note": "must not be imported",
+        "internal_path": "/not-for-journal",
+    })
+    other_work_pin = {**pin.as_expected(), "work_id": "other-work",
+                      "attempt_id": "other-attempt", "pin_ref": "other-ref"}
+    store.append_event(pin.intent_id, "dev_manager.work_pinned", {
+        "schema": "ozagia.outcomes.dev_manager_work_pin.v1",
+        "pin": other_work_pin,
+    }, actor="dev_manager_adapter")
+
+    imported = import_dev_manager_context(
+        store, pin, resolver=resolver, reader=reader)
+    assert imported["summary"]["review_context"]["binding"] == {
+        "diff_sha256": imported["summary"]["attempt"]["diff_sha256"],
+        "head_sha256": imported["summary"]["attempt"]["head_sha256"],
+        "base_commit": pin.repository_revision,
+        "finalized_at_ms": 1234,
+    }
+    serialized = json.dumps(imported["summary"])
+    assert "private_note" not in serialized
+    assert "internal_path" not in serialized
+    assert "/not-for-journal" not in serialized
+
+
+def test_revision_change_after_final_host_read_creates_no_partial_import(tmp_path):
+    store, pin, _binding, reader, resolver, _private = _setup(tmp_path)
+    append_event = store.append_event
+
+    def revise_immediately_before_append(intent_id, event_type, *args, **kwargs):
+        if event_type == "dev_manager.evidence_imported":
+            store.revise_intent(intent_id,
+                                requested_outcome="Changed after host read")
+        return append_event(intent_id, event_type, *args, **kwargs)
+
+    store.append_event = revise_immediately_before_append
+    with pytest.raises(OutcomeStaleError, match="revision is no longer current"):
+        import_dev_manager_context(
+            store, pin, resolver=resolver, reader=reader)
+    state = store.materialize()
+    assert not any(record.event == "dev_manager.evidence_imported"
+                   for record in state.records)
+    assert not any(record.event == "event.appended"
+                   and record.payload.get("kind") == "dev_manager.evidence_imported"
+                   for record in state.records)
+    assert not state.evidence
 
 
 def test_import_rejects_missing_or_stale_durable_pin_before_host_reads(tmp_path):

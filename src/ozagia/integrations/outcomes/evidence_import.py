@@ -54,7 +54,12 @@ def _pin_from_journal(store: Any, pin: DevManagerWorkPin) -> tuple[dict[str, Any
         payload = raw.get("payload")
         if not isinstance(payload, Mapping) or payload.get("kind") != PIN_EVENT:
             continue
-        matching.append(raw)
+        data = payload.get("data")
+        candidate = data.get("pin") if isinstance(data, Mapping) else None
+        if (isinstance(candidate, Mapping)
+                and candidate.get("intent_id") == pin.intent_id
+                and candidate.get("work_id") == pin.work_id):
+            matching.append(raw)
     if not matching:
         raise BindingError("the supplied work pin is not in the durable journal")
     latest = matching[-1]
@@ -215,9 +220,15 @@ def _review_context(value: Any, attempt: Mapping[str, Any]) -> dict[str, Any]:
             "verdict": latest_verdict.get("verdict"),
             "stale": latest_verdict.get("stale"),
         }
+    binding_summary = {
+        "diff_sha256": binding["diff_sha256"],
+        "head_sha256": binding["head_sha256"],
+        "base_commit": binding["base_commit"],
+        "finalized_at_ms": binding["finalized_at_ms"],
+    }
     return {
         "attempt_status": review.get("attempt_status"),
-        "binding": dict(binding),
+        "binding": binding_summary,
         "mechanical_can_pass": mechanical.get("can_pass"),
         "mechanical_finalization_state": mechanical.get("finalization_state"),
         "decision": decision_summary,
@@ -276,23 +287,14 @@ def import_dev_manager_context(store: Any, pin: DevManagerWorkPin, *,
     event_result = store.append_event(
         pin.intent_id, IMPORT_EVENT, summary,
         actor="dev_manager_evidence_importer",
-        idempotency_key="devmgr-evidence:" + evidence_digest)
-    evidence_result = store.record_evidence(
-        pin.intent_id, source="dev_manager.external_context.v1",
-        evidence_id="devmgr-" + evidence_digest,
-        artifact_digest=second[0]["diff_sha256"],
-        method="authenticated-host-double-read",
-        coverage="attempt-validation-review-context",
-        freshness="current", refs=["event:" + event_result["event_ref"]],
-        detail="External Dev Manager context only; never a local validation or verdict.",
-        revision_hash=pin.revision_hash, actor="dev_manager_evidence_importer",
-        idempotency_key="devmgr-context:" + evidence_digest)
+        idempotency_key="devmgr-evidence:" + evidence_digest,
+        expected_revision_hash=pin.revision_hash)
     return {"intent_id": pin.intent_id,
             "event_ref": event_result["event_ref"],
-            "evidence_ref": evidence_result["evidence_ref"],
-            "duplicate": event_result["duplicate"] and evidence_result["duplicate"],
+            "duplicate": event_result["duplicate"],
             "evidence_sha256": evidence_digest,
-            "gate_eligible": False, "summary": summary}
+            "gate_eligible": False,
+            "summary": summary}
 
 
 __all__ = ["IMPORT_EVENT", "IMPORT_SCHEMA", "import_dev_manager_context"]
