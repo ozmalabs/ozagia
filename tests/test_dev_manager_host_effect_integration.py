@@ -421,9 +421,22 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
     app = FastAPI()
     app.state.outcomes_host_authority = host_authority
     app.include_router(router_module.capability_router)
+    replacement_file = tmp_path / "replacement.txt"
+    replacement_file.write_text(new_text, encoding="utf-8")
+    cli_env = dict(os.environ)
+    cli_env["PYTHONPATH"] = str(Path(__file__).parents[1] / "src")
+    cli_env["OZAGIA_OUTCOMES_HOST_GRANT"] = json.dumps(grant)
     with _serve(app) as host_url:
-        adapter = compose_host_backed_adapter(outcome_store, base_url=host_url)
-        receipt = adapter.apply(request, capability=capability)
+        cli_env["OZAGIA_OUTCOMES_HOST_URL"] = host_url
+        command = [sys.executable, "-m", "ozagia.outcomes_cli", "effect",
+                   "--intent", intent_id, "--attempt", attempt_id,
+                   "--target", "outputs/result.txt", "--expected-base", expected_base,
+                   "--new-text-file", str(replacement_file), "--root", str(repository),
+                   "--state-dir", str(outcome_store.directory), "--json"]
+        completed = __import__("subprocess").run(
+            command, env=cli_env, capture_output=True, text=True, check=False)
+    assert completed.returncode == 0, completed.stderr
+    receipt = json.loads(completed.stdout)
     assert receipt["effect"]["state"] == "applied"
     assert receipt["effect"]["new_hash"] == hashlib.sha256(new_text.encode()).hexdigest()
     assert target.read_text(encoding="utf-8") == new_text
@@ -451,9 +464,11 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
     app.include_router(router_module.capability_router)
     restarted_outcome_store = OutcomeStore(state_dir)
     with _serve(app) as host_url:
-        restarted_adapter = compose_host_backed_adapter(
-            restarted_outcome_store, base_url=host_url)
-        replay = restarted_adapter.apply(request, capability=capability)
+        cli_env["OZAGIA_OUTCOMES_HOST_URL"] = host_url
+        replay_completed = __import__("subprocess").run(
+            command, env=cli_env, capture_output=True, text=True, check=False)
+    assert replay_completed.returncode == 0, replay_completed.stderr
+    replay = json.loads(replay_completed.stdout)
 
     assert replay["effect"].get("duplicate") is True
     assert replay["event_duplicate"] is True
