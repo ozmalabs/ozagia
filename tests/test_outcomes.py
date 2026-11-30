@@ -1214,6 +1214,7 @@ def test_run_once_records_cancellation_uncertain_then_reraises(
 
 
 @pytest.mark.parametrize("bad_result", [object(), WorkerResult("bogus"),
+                                         WorkerResult([]),
                                          WorkerResult("succeeded", (42,)),
                                          WorkerResult("succeeded", ("",)),
                                          WorkerResult("succeeded", tuple(

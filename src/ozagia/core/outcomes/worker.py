@@ -91,7 +91,9 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
         except Exception:
             malformed = True
     if (not malformed
-            and result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}):
+            and (not isinstance(result.outcome, str)
+                 or result.outcome not in {
+                     "succeeded", "failed", "cancelled", "uncertain"})):
         malformed = True
     if malformed:
         result = WorkerResult("uncertain", detail="worker returned an invalid result")
