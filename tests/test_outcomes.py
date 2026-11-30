@@ -1172,8 +1172,8 @@ def test_run_once_records_worker_exception_as_uncertain_attempt(
 
     assert result is not None
     assert result["finished"]["outcome"] == "uncertain"
-    assert "disposable worker error" in result["finished"]["record"][
-        "payload"]["detail"]
+    assert result["finished"]["record"]["payload"]["detail"] == (
+        "worker outcome uncertain")
 
 
 def test_run_once_marks_effect_before_exception_uncertain(
@@ -1211,6 +1211,20 @@ def test_run_once_records_cancellation_uncertain_then_reraises(
         run_once(store, intent, worker_ref="worker:pilot", executor=execute)
     attempt = store.inspect(intent)["attempts"][0]
     assert attempt["outcome"] == "uncertain"
+
+
+@pytest.mark.parametrize("bad_result", [object(), WorkerResult("bogus"),
+                                         WorkerResult("succeeded", (42,))])
+def test_run_once_records_malformed_worker_result_as_uncertain(
+        tmp_path: Path, bad_result: object) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-run-malformed")
+    store.add_work(intent, "Malformed worker", work_id="work-malformed")
+
+    result = run_once(store, intent, worker_ref="worker:pilot",
+                      executor=lambda _attempt: bad_result)  # type: ignore
+
+    assert result["finished"]["outcome"] == "uncertain"
 
 
 def test_backend_effect_is_durably_fenced_before_adapter_call(
