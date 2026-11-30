@@ -73,11 +73,10 @@ class HostBindingHttpResolver:
         self.operator_token = operator_token.strip()
         self.verification_key = verification_key
         self.verification_key_id = hashlib.sha256(verification_key).hexdigest()
-        self.last_envelope: Mapping[str, object] | None = None
         self.timeout = float(timeout)
         self._opener = opener or build_opener(_NoRedirect())
 
-    def __call__(self, intent_id: str) -> Mapping[str, object]:
+    def resolve_verified(self, intent_id: str) -> tuple[Mapping[str, object], Mapping[str, object]]:
         query = urlencode({"intent_id": intent_id, "task_id": self.task_id,
                            "attempt_id": self.attempt_id})
         request = Request(
@@ -136,8 +135,11 @@ class HostBindingHttpResolver:
                 raise ValueError
         except (TypeError, ValueError, KeyError):
             raise BindingError("host binding response timestamps are invalid") from None
-        self.last_envelope = value
-        return value["binding"]
+        return value["binding"], dict(value)
+
+    def __call__(self, intent_id: str) -> Mapping[str, object]:
+        binding, _envelope = self.resolve_verified(intent_id)
+        return binding
 
 
 class HostEffectHttpClient:

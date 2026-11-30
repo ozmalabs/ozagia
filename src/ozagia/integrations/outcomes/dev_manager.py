@@ -1029,7 +1029,12 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
         raise AdapterConfigurationError("host resolver and outcome store are required")
     local = store.inspect(intent_id)
     revision_hash = local["intent"]["revision_hash"]
-    binding = resolver(intent_id)
+    verified = getattr(resolver, "resolve_verified", None)
+    if callable(verified):
+        binding, signed_envelope = verified(intent_id)
+    else:
+        binding = resolver(intent_id)
+        signed_envelope = None
     validated = validate_binding(
         binding, current_revision_hash=revision_hash,
         current_repository_revision=repository_revision,
@@ -1047,7 +1052,7 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
         intent_id, "dev_manager.work_pinned",
         {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
          "pin": pin.as_expected(),
-         "signed_envelope": getattr(resolver, "last_envelope", None),
+         "signed_envelope": signed_envelope,
          "verification_key_id": getattr(resolver, "verification_key_id", None)},
         actor="dev_manager_adapter",
         expected_revision_hash=revision_hash)

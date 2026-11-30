@@ -1100,6 +1100,7 @@ class OutcomeStore:
                 record for record in state.records
                 if record.event == R.EVENT_APPENDED
                 and record.payload.get("kind") == "dev_manager.work_pinned"
+                and record.intent_id == intent_value
                 and record.payload.get("data", {}).get("pin", {}).get("work_id")
                 == work_value]
             pinned_work = bool(pin_records)
