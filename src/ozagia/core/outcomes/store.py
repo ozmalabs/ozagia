@@ -375,6 +375,7 @@ class OutcomeStore:
     def _execute(self, build: Callable[[S.OutcomeState], Any], *,
                  idempotency_key: str | None = None,
                  request_hash: str | None = None,
+                 precondition: Callable[[S.OutcomeState], None] | None = None,
                  now_ms: int | None = None) -> _WriteResult:
         moment = self._now(now_ms)
         key = (R.idempotency_key(idempotency_key)
@@ -382,6 +383,8 @@ class OutcomeStore:
         with _locked(self.directory):
             scan, truncated = self._load_complete_locked()
             state = S.replay_records(scan.records)
+            if precondition is not None:
+                precondition(state)
             if key is not None:
                 existing = state.idempotency.get(key)
                 if existing is not None:
@@ -1479,6 +1482,7 @@ class OutcomeStore:
             artifact_digest: Any = None, method: Any = None,
             coverage: Any = None, freshness: str = "current",
             refs: Any = (), detail: Any = None, revision_hash: str | None = None,
+            require_current_revision: bool = False,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1499,6 +1503,8 @@ class OutcomeStore:
         detail_value = R.detail_text(detail, "detail")
         revision = (None if revision_hash is None
                     else R._hash(revision_hash, "revision_hash"))
+        require_current = R.boolean(
+            require_current_revision, "require_current_revision")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1516,12 +1522,26 @@ class OutcomeStore:
             "revision_hash": revision,
         }
         fingerprint = _request_key(R.EVIDENCE_RECORDED, intent_value, request)
+        if require_current:
+            fingerprint = _request_key(
+                R.EVIDENCE_RECORDED, intent_value,
+                {**request, "require_current_revision": True})
+
+        def ensure_current_revision(state: S.OutcomeState) -> None:
+            current = state.intent(intent_value).current_revision
+            resolved = revision or current.revision_hash
+            if resolved != current.revision_hash:
+                raise OutcomeStaleError(
+                    "evidence revision is no longer current")
 
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
             current = materialized.current_revision
             resolved = revision or current.revision_hash
             state.revision(intent_value, resolved)
+            if require_current and resolved != current.revision_hash:
+                raise OutcomeStaleError(
+                    "evidence revision is no longer current")
             payload = dict(request)
             payload.pop("intent_id")
             payload["revision_hash"] = resolved
@@ -1533,6 +1553,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
+            precondition=(ensure_current_revision if require_current else None),
             now_ms=now_ms)
         record = result.records[0]
         return {

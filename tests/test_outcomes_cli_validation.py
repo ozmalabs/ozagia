@@ -249,3 +249,61 @@ def test_cli_accepts_reconciled_applied_and_rejects_stale_revision(
     assert stale_exit == 2
     assert "outcomes.stale" in capsys.readouterr().err
     assert read_evidence_store(root, kind="validation")["counts"]["total"] == 1
+
+
+def test_validation_journal_append_rechecks_revision_after_checks(
+        tmp_path, monkeypatch, capsys):
+    from ozagia.core.outcomes import EffectAdapter, EffectRequest
+    from ozagia.core.outcomes import validation as validation_module
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.name", "Validation Test")
+    _git(root, "config", "user.email", "validation@example.invalid")
+    target = root / "module.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+    _git(root, "add", "module.py")
+    _git(root, "commit", "-qm", "validation base")
+
+    store = OutcomeStore(root)
+    intent_id = "validate-revision-race"
+    store.submit_intent("Update module", intent_id=intent_id)
+    work = store.add_work(intent_id, "Update module")
+    attempt = store.start_attempt(intent_id, work["work_id"])
+    expected = hashlib.sha256(target.read_bytes()).hexdigest()
+    new_text = "value = 2\n"
+    effect = EffectAdapter(store).apply(EffectRequest(
+        intent_id=intent_id, attempt_id=attempt["attempt_id"],
+        target="module.py", expected_base=expected, new_text=new_text))
+
+    args = [
+        "validate", "--intent", intent_id, "--effect-key", effect.effect_key,
+        "--root", str(root), "--idempotency-key", "validation-race-retry",
+        "--observed-at", "1800000000000", "--json",
+    ]
+    assert outcomes_cli.main(args) == 0
+    first_result = json.loads(capsys.readouterr().out)
+    assert first_result["passed"] is True
+    prior_evidence_ids = [
+        row["record_id"] for row in store.inspect(intent_id)["evidence"]]
+    assert prior_evidence_ids
+
+    record_validation = validation_module.ES.record_validation
+
+    def record_then_steer(*args, **kwargs):
+        evidence = record_validation(*args, **kwargs)
+        store.revise_intent(intent_id, "A newer request during validation")
+        return evidence
+
+    monkeypatch.setattr(validation_module.ES, "record_validation", record_then_steer)
+    exit_code = outcomes_cli.main(args)
+    assert exit_code == 2
+    assert "outcomes.stale" in capsys.readouterr().err
+    assert [row["record_id"] for row in store.inspect(intent_id)["evidence"]] == (
+        prior_evidence_ids)
+    assert store.inspect(intent_id)["intent"]["revision"] == 2
+    evidence = read_evidence_store(root, kind="validation")
+    assert evidence["counts"]["total"] == 1
+    assert evidence["records"][0]["validation"]["artifact_digest"] == (
+        hashlib.sha256(new_text.encode()).hexdigest())

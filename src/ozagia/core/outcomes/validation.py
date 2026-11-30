@@ -31,7 +31,7 @@ from .effects import (
     sha256_bytes,
     sha256_file,
 )
-from .errors import OutcomeValidationError
+from .errors import OutcomeStaleError, OutcomeValidationError
 from .store import OutcomeStore
 
 VALIDATION_SOURCE = "ozagia.outcomes.validation"
@@ -202,13 +202,16 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
                     idempotency_key: str | None = None,
                     observed_at: int | str | None = None,
                     now_ms: int | None = None,
-                    timeout_s: float = DEFAULT_TIMEOUT_S) -> ValidationResult:
+                    timeout_s: float = DEFAULT_TIMEOUT_S,
+                    require_current_revision: bool = True) -> ValidationResult:
     """Run the Stage 1 checks and record durable evidence.
 
     The evidence record is appended to the evidence store first, then an
     ``EvidenceReference`` is appended to the outcome journal.  The outcome
     reference names the evidence-store record id and digest; it does not copy
-    the evidence payload into the work journal.
+    the evidence payload into the work journal. By default, the effect must
+    belong to the current intent revision both before checks and when the
+    outcome evidence reference is appended.
     """
     if not isinstance(store, OutcomeStore):
         raise OutcomeValidationError("store must be an OutcomeStore")
@@ -219,6 +222,10 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
     state = store.materialize()
     intent = state.intent(effect.intent_id)
     state.revision(intent.intent_id, effect.revision_hash)
+    if (require_current_revision
+            and effect.revision_hash != intent.current_revision.revision_hash):
+        raise OutcomeStaleError(
+            "the effect belongs to an older intent revision")
     if effect.target and target is not None and target != effect.target:
         raise OutcomeValidationError(
             "validation target does not match the effect target")
@@ -285,7 +292,8 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
         artifact_digest=artifact, method=VALIDATION_METHOD,
         coverage=coverage, freshness=freshness, refs=result_refs,
         detail=detail, revision_hash=effect.revision_hash, actor=actor,
-        idempotency_key=outcome_key, now_ms=moment)
+        idempotency_key=outcome_key, now_ms=moment,
+        require_current_revision=require_current_revision)
     return ValidationResult(
         intent_id=intent.intent_id,
         revision_hash=effect.revision_hash,

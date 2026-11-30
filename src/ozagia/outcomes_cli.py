@@ -340,7 +340,8 @@ def _validate_recorded_effect(store: OutcomeStore,
     result = validate_effect(
         store, effect, timeout_s=args.timeout,
         idempotency_key=args.idempotency_key,
-        observed_at=args.observed_at)
+        observed_at=args.observed_at,
+        require_current_revision=True)
     return {
         "schema": "ozagia.outcomes.validation_result.v1",
         **result.to_dict(),
