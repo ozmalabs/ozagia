@@ -1096,12 +1096,21 @@ class OutcomeStore:
             if S._has_unresolved_effect(state, intent_value, work_value):
                 raise OutcomeTransitionError(
                     "work has an unresolved effect; reconcile it before starting")
-            if baseline is not None and baseline.startswith("or-"):
+            pin_records = [
+                record for record in state.records
+                if record.event == R.EVENT_APPENDED
+                and record.payload.get("kind") == "dev_manager.work_pinned"
+                and record.payload.get("data", {}).get("pin", {}).get("work_id")
+                == work_value]
+            pinned_work = bool(pin_records)
+            if pinned_work:
+                latest_pin = max(pin_records, key=lambda record: record.seq)
+                if baseline != latest_pin.record_id:
+                    raise OutcomeStaleError(
+                        "the latest journaled host work pin is required")
                 pin_record = next(
-                    (record for record in state.records
-                     if record.record_id == baseline
-                     and record.event == R.EVENT_APPENDED
-                     and record.payload.get("kind") == "dev_manager.work_pinned"),
+                    (record for record in pin_records
+                     if record.record_id == baseline),
                     None)
                 pin_data = (pin_record.payload.get("data", {})
                             if pin_record is not None else {})
@@ -1137,12 +1146,6 @@ class OutcomeStore:
                     if pin.get(field) != value:
                         raise OutcomeStaleError(
                             "host work pin does not match signed binding")
-            pinned_work = any(
-                record.event == R.EVENT_APPENDED
-                and record.payload.get("kind") == "dev_manager.work_pinned"
-                and record.payload.get("data", {}).get("pin", {}).get("work_id")
-                == work_value
-                for record in state.records)
             if pinned_work and baseline is None:
                 raise OutcomeStaleError(
                     "a journaled host work pin is required to start this work")
