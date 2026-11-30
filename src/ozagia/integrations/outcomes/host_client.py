@@ -38,10 +38,13 @@ class HostBindingHttpResolver:
     """Fetch a host-owned binding for one selected task and attempt."""
 
     def __init__(self, base_url: str, *, task_id: str, attempt_id: str,
+                 operator_token: str,
                  timeout: float = 10.0, opener=None):
         if (not isinstance(task_id, str) or not task_id
                 or not isinstance(attempt_id, str) or not attempt_id):
             raise AdapterConfigurationError("host binding selection is invalid")
+        if not isinstance(operator_token, str) or not operator_token.strip():
+            raise AdapterConfigurationError("host operator token is required")
         try:
             parsed = urlsplit(base_url.strip())
             host = parsed.hostname
@@ -60,6 +63,7 @@ class HostBindingHttpResolver:
                                     parsed.path.rstrip("/"), "", ""))
         self.task_id = task_id
         self.attempt_id = attempt_id
+        self.operator_token = operator_token.strip()
         self.timeout = float(timeout)
         self._opener = opener or build_opener(_NoRedirect())
 
@@ -68,7 +72,8 @@ class HostBindingHttpResolver:
                            "attempt_id": self.attempt_id})
         request = Request(
             self.base_url + "/api/outcomes-host/resolve-binding?" + query,
-            headers={"Accept": "application/json"})
+            headers={"Accept": "application/json",
+                     "Authorization": f"Bearer {self.operator_token}"})
         try:
             response = self._opener.open(request, timeout=self.timeout)
             with response:
