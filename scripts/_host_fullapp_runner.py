@@ -156,7 +156,11 @@ def main() -> None:
     journal = OutcomeStore(workspace.path, state_dir=state_dir)
     effect_record = effect_status(journal, intent_id, grant["grant_id"])
     effect = EffectAdapter(journal)._result_from_record(effect_record)
-    validation = validate_effect(journal, effect, target="app/pilot.py")
+    validation = validate_effect(
+        journal, effect, target="app/pilot.py",
+        test_argv=[sys.executable, "-c",
+                   "import runpy; assert runpy.run_path('app/pilot.py')['pilot_value']() == 'after'"],
+    )
     gate = create_gate(journal, intent_id, "pilot-review-gate", action_digest=action,
                        target="app/pilot.py", expected_base=old,
                        policy_version="local-pilot-simulated-operator", hold=True,
