@@ -75,13 +75,23 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
         # An exception is ambiguous: an adapter may have applied its effect
         # before losing its response.  Only a typed, definitive pre-effect
         # failure should be reported as failed by a higher-level worker.
-        result = WorkerResult("uncertain", detail=f"worker outcome uncertain: {str(exc)[:200]}")
+        result = WorkerResult("uncertain", detail="worker outcome uncertain")
         if not isinstance(exc, Exception):
             cancellation = exc
-    if not isinstance(result, WorkerResult):
-        result = WorkerResult("failed", detail="worker returned an invalid result")
-    elif result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}:
-        result = WorkerResult("failed", detail="worker returned an invalid outcome")
+    malformed = (
+        not isinstance(result, WorkerResult)
+        or result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}
+        or not isinstance(result.evidence_refs, tuple)
+        or any(not isinstance(ref, str) for ref in result.evidence_refs)
+        or (result.detail is not None and not isinstance(result.detail, str))
+    )
+    if malformed:
+        result = WorkerResult("uncertain", detail="worker returned an invalid result")
+    elif result.detail is not None:
+        # Keep malformed/oversized worker metadata from making durable finish
+        # fail after the worker may already have performed an effect.
+        result = WorkerResult(result.outcome, result.evidence_refs,
+                              result.detail[:2000])
     finished = store.finish_attempt(
         intent_id, attempt["attempt_id"], result.outcome,
         evidence_refs=result.evidence_refs, detail=result.detail,
