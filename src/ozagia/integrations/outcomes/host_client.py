@@ -10,6 +10,8 @@ from collections.abc import Mapping
 import json
 import os
 import re
+import base64
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -38,13 +40,15 @@ class HostBindingHttpResolver:
     """Fetch a host-owned binding for one selected task and attempt."""
 
     def __init__(self, base_url: str, *, task_id: str, attempt_id: str,
-                 operator_token: str,
+                 operator_token: str, verification_key: bytes,
                  timeout: float = 10.0, opener=None):
         if (not isinstance(task_id, str) or not task_id
                 or not isinstance(attempt_id, str) or not attempt_id):
             raise AdapterConfigurationError("host binding selection is invalid")
         if not isinstance(operator_token, str) or not operator_token.strip():
             raise AdapterConfigurationError("host operator token is required")
+        if not isinstance(verification_key, bytes) or len(verification_key) != 32:
+            raise AdapterConfigurationError("host binding verification key is invalid")
         try:
             parsed = urlsplit(base_url.strip())
             host = parsed.hostname
@@ -64,6 +68,7 @@ class HostBindingHttpResolver:
         self.task_id = task_id
         self.attempt_id = attempt_id
         self.operator_token = operator_token.strip()
+        self.verification_key = verification_key
         self.timeout = float(timeout)
         self._opener = opener or build_opener(_NoRedirect())
 
@@ -88,7 +93,20 @@ class HostBindingHttpResolver:
             raise BindingError("host binding response is invalid") from None
         if not isinstance(value, Mapping):
             raise BindingError("host binding response is invalid")
-        return value
+        if (value.get("signature_algorithm") != "Ed25519"
+                or not isinstance(value.get("signature"), str)
+                or not isinstance(value.get("binding"), Mapping)):
+            raise BindingError("host binding response is unauthenticated")
+        signed = dict(value)
+        encoded = signed.pop("signature")
+        try:
+            signature = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+            Ed25519PublicKey.from_public_bytes(self.verification_key).verify(
+                signature, json.dumps(signed, sort_keys=True,
+                                     separators=(",", ":"), ensure_ascii=True).encode())
+        except (ValueError, TypeError):
+            raise BindingError("host binding response signature is invalid") from None
+        return value["binding"]
 
 
 class HostEffectHttpClient:
