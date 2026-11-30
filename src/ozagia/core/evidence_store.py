@@ -174,6 +174,7 @@ _VALIDATION_KEYS = frozenset({
 })
 _VALIDATION_CHECK_KEYS = frozenset({
     "name", "command", "exit_code", "state", "output_digest",
+    "output_bytes", "output_truncated",
 })
 _VERIFICATION_KEYS = frozenset({"state", "method", "checks", "reasons"})
 _CHECK_KEYS = frozenset({"name", "state"})
@@ -591,13 +592,26 @@ def _validation_check_ref(value: Any, where: str) -> dict[str, Any]:
     exit_code = row.get("exit_code")
     if exit_code is not None:
         exit_code = _nonneg_int(exit_code, f"{where}.exit_code")
-    return {
+    result = {
         "name": name,
         "command": command,
         "exit_code": exit_code,
         "state": state,
         "output_digest": _sha(row.get("output_digest")),
     }
+    if "output_bytes" in row:
+        result["output_bytes"] = _nonneg_int(
+            row.get("output_bytes"), f"{where}.output_bytes")
+    if "output_truncated" in row:
+        truncated = row.get("output_truncated")
+        if not isinstance(truncated, bool):
+            raise EvidenceStoreError(
+                f"{where}.output_truncated must be a boolean")
+        result["output_truncated"] = truncated
+    if ("output_bytes" in result) != ("output_truncated" in result):
+        raise EvidenceStoreError(
+            f"{where} needs both output_bytes and output_truncated")
+    return result
 
 
 def _validation_ref(value: Any) -> dict[str, Any]:

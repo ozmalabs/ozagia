@@ -58,15 +58,21 @@ class ValidationCheck:
     output_digest: str | None = None
     stdout: str = ""
     stderr: str = ""
+    output_bytes: int | None = None
+    output_truncated: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        result = {
             "name": self.name,
             "command": self.command,
             "exit_code": self.exit_code,
             "state": self.state,
             "output_digest": self.output_digest,
         }
+        if self.output_bytes is not None:
+            result["output_bytes"] = self.output_bytes
+            result["output_truncated"] = self.output_truncated
+        return result
 
 
 @dataclass(frozen=True)
@@ -284,6 +290,8 @@ def _test_argv_check(root: Path, argv: Sequence[str], *,
     return ValidationCheck(
         name="argv_test", command=display, exit_code=code, state=state,
         output_digest=digest.hexdigest(), stdout=(output + suffix)[:R.MAX_DETAIL],
+        output_bytes=output_size,
+        output_truncated=output_size > len(captured),
         stderr=("timed out" if timed_out else
                 "test output collection failed" if read_error else ""))
 
@@ -370,7 +378,8 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
             freshness = "stale"
     checks = tuple(check_list)
     passed = bool(
-        all(check.exit_code == 0 for check in checks)
+        all(check.state == "passed" and check.exit_code == 0
+            for check in checks)
         and freshness == "current")
     command = diff_check.command
     overall_exit = 0 if passed else 1

@@ -19,6 +19,8 @@ from ozagia.core.outcomes import (
     finalize_outcome,
 )
 from ozagia.core.evidence_store import read_store
+from ozagia.core.outcomes import validation as validation_module
+from ozagia.core.outcomes.validation import ValidationCheck
 
 
 def _git(root: Path, *args: str) -> str:
@@ -127,6 +129,39 @@ def test_cli_times_out_argv_test_and_caps_timeout(
     assert code == 0 and err == ""
     check = next(row for row in result["checks"] if row["name"] == "argv_test")
     assert check["exit_code"] == 124 and check["state"] == "failed"
+
+
+def test_cli_hashes_full_test_output_but_only_records_bounded_size(
+        tmp_path: Path, capsys) -> None:
+    root, _, _, intent, effect = _applied_fixture(tmp_path)
+    code, result, err = _validate(
+        root, intent, effect.effect_key,
+        [sys.executable, "-c", "print('x' * (2 * 1024 * 1024))"],
+        capsys=capsys)
+    assert code == 0 and err == ""
+    check = next(row for row in result["checks"] if row["name"] == "argv_test")
+    assert check["state"] == "passed"
+    assert check["output_bytes"] > 1_048_576
+    assert check["output_truncated"] is True
+    assert len(check["output_digest"]) == 64
+
+
+def test_validation_reader_failure_cannot_pass_with_zero_exit_code(
+        tmp_path: Path, monkeypatch) -> None:
+    root, _, store, intent, effect = _applied_fixture(tmp_path)
+    monkeypatch.setattr(
+        validation_module, "_test_argv_check",
+        lambda *_args, **_kwargs: ValidationCheck(
+            name="argv_test", command="pytest -q", exit_code=0,
+            state="failed", stderr="test output collection failed"))
+    result = validation_module.validate_effect(
+        store, effect, test_argv=["pytest", "-q"])
+    assert result.passed is False
+    assert next(check for check in result.checks
+                if check.name == "argv_test").state == "failed"
+    with pytest.raises(OutcomeTransitionError):
+        create_gate(store, intent, "reader-error-gate", effect=effect,
+                    evidence_refs=[result.evidence_ref])
 
 
 def test_cli_detects_target_mutation_by_test_and_stale_revision(
