@@ -655,13 +655,14 @@ def _has_unresolved_effect(state: OutcomeState, intent_id: str,
 
 
 def _has_any_unresolved_effect(state: OutcomeState, intent_id: str) -> bool:
-    latest: dict[tuple[str, str], ReservedRecord] = {}
+    latest: dict[tuple[str, str, str], ReservedRecord] = {}
     for record in state.effects.values():
         if record.intent_id != intent_id:
             continue
         effect_key = record.payload.get("effect_key")
-        if isinstance(effect_key, str):
-            key = (record.intent_id, effect_key)
+        attempt = state.attempts.get(record.payload.get("attempt_id"))
+        if isinstance(effect_key, str) and attempt is not None:
+            key = (record.intent_id, attempt.work_id, effect_key)
             previous = latest.get(key)
             if previous is None or record.seq > previous.seq:
                 latest[key] = record
