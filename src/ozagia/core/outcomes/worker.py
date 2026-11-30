@@ -15,7 +15,8 @@ from .store import OutcomeStore
 
 
 def dispatch_once(store: OutcomeStore, intent_id: str, *,
-                  worker_ref: str, assignment_ref: str | None = None) -> dict[str, Any] | None:
+                  worker_ref: str, assignment_ref: str | None = None,
+                  baseline_ref: str | None = None) -> dict[str, Any] | None:
     """Start one eligible work item, or return ``None`` when the frontier is empty.
 
     This is admission/orchestration only. It does not execute an effect or
@@ -40,6 +41,7 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
         return store.start_attempt(
             intent_id, item["work_id"], worker_ref=worker_ref,
             assignment_ref=assignment_ref,
+            baseline_ref=baseline_ref,
             idempotency_key=f"dispatch:{dispatch_key}")
     except (OutcomeConflictError, OutcomeStaleError, OutcomeTransitionError):
         # A peer won the frontier race after our read-only poll.  Dispatch is
@@ -58,7 +60,8 @@ class WorkerResult:
 
 def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
              executor: Callable[[dict[str, Any]], WorkerResult],
-             assignment_ref: str | None = None) -> dict[str, Any] | None:
+             assignment_ref: str | None = None,
+             baseline_ref: str | None = None) -> dict[str, Any] | None:
     """Dispatch one attempt, run an explicit worker, and durably finish it.
 
     The explicit executor may perform an authorized effect; this wrapper does
@@ -68,7 +71,8 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
     if not callable(executor):
         raise OutcomeValidationError("executor must be callable")
     attempt = dispatch_once(store, intent_id, worker_ref=worker_ref,
-                            assignment_ref=assignment_ref)
+                            assignment_ref=assignment_ref,
+                            baseline_ref=baseline_ref)
     if attempt is None:
         return None
     cancellation: BaseException | None = None
