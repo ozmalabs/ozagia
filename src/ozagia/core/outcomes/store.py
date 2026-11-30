@@ -61,9 +61,11 @@ _THREAD_LOCK = threading.Lock()
 
 
 def _unresolved_effects(state: S.OutcomeState, intent_id: str, *,
-                        attempt_id: str | None = None) -> list[S.ReservedRecord]:
+                        attempt_id: str | None = None,
+                        actor: str | None = None) -> list[S.ReservedRecord]:
     """Return latest effect rows that still require apply/reconciliation."""
     latest: dict[str, S.ReservedRecord] = {}
+    matching_actor_keys: set[str] = set()
     for item in sorted(state.effects.values(), key=lambda row: row.seq):
         payload = item.payload
         if item.intent_id != intent_id:
@@ -73,8 +75,12 @@ def _unresolved_effects(state: S.OutcomeState, intent_id: str, *,
         key = payload.get("effect_key")
         if isinstance(key, str):
             latest[key] = item
+            if actor is not None and item.actor == actor:
+                matching_actor_keys.add(key)
     return [item for item in latest.values()
-            if item.payload.get("state") in {"intended", "uncertain"}]
+            if item.payload.get("state") in {"intended", "uncertain"}
+            and (actor is None
+                 or item.payload.get("effect_key") in matching_actor_keys)]
 
 
 # ---------------------------------------------------------------------------
@@ -1329,6 +1335,25 @@ class OutcomeStore:
 
         def build(state: S.OutcomeState) -> _Pending:
             state.intent(intent_value)
+            if kind == "grant.revoked":
+                revocation = data.get("epoch", 1)
+                targets = data.get("targets") or []
+                pending = _unresolved_effects(
+                    state, intent_value, actor="dev_manager_adapter")
+                for item in pending:
+                    observed = item.payload.get("observed_receipt") or {}
+                    effect_epoch = observed.get("grant_epoch", 1)
+                    effect_target = item.payload.get("target")
+                    if (isinstance(revocation, int)
+                            and not isinstance(revocation, bool)
+                            and isinstance(effect_epoch, int)
+                            and not isinstance(effect_epoch, bool)
+                            and revocation >= effect_epoch
+                            and (not targets or effect_target in targets)):
+                        raise OutcomeTransitionError(
+                            "a host effect grant is in flight; revoke it at the "
+                            "host authority and reconcile before recording the "
+                            "local revocation")
             body = {
                 "schema": R.EVENT_SCHEMA,
                 "kind": kind,

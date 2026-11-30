@@ -409,6 +409,9 @@ def revoke_pilot(store: OutcomeStore, intent_id: str, *,
 
     A later effect using ``grant_epoch`` <= ``epoch`` (and a matching target
     when ``targets`` is non-empty) is refused before its ``intended`` record.
+    If a host-backed effect at a covered target is already unresolved, the
+    local journal refuses to append this event: the caller must first revoke
+    the opaque grant through host authority and reconcile the in-flight effect.
     """
     intent = R.identifier(intent_id, "intent_id")
     value = R.integer(epoch, "epoch", minimum=1)

@@ -7,7 +7,7 @@ from threading import Thread
 
 import pytest
 
-from ozagia.core.outcomes import EffectRequest, OutcomeStore
+from ozagia.core.outcomes import EffectRequest, OutcomeStore, revoke_pilot
 from ozagia.core.outcomes.view import view
 from ozagia.core.outcomes.effects import (
     action_digest_for, EffectUncertainError, effect_records, effect_status,
@@ -249,6 +249,26 @@ def test_cancelled_intent_is_refused_before_host_request(tmp_path):
     assert calls == []
 
 
+def test_prior_local_revocation_blocks_host_request(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    revoke_pilot(store, intent_id, epoch=1,
+                 targets=["docs/note.txt"], reason="revoke before apply")
+    calls = []
+
+    def response(*args):
+        calls.append(args)
+        return 200, {}
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base="a" * 64, new_text="replacement\n", grant_epoch=1)
+        with pytest.raises(BindingError, match="revoked"):
+            adapter.apply(request, capability=HostEffectCapability("g", 1))
+    assert calls == []
+
+
 def test_adapter_reservation_atomically_fences_local_changes_during_host_call(tmp_path):
     from ozagia.core.outcomes import OutcomeTransitionError
 
@@ -268,6 +288,9 @@ def test_adapter_reservation_atomically_fences_local_changes_during_host_call(tm
             lambda: store.transition_work(intent_id, work_id, "failed",
                                           reason="racing close"),
             lambda: store.finish_attempt(intent_id, attempt_id, "failed"),
+            lambda: revoke_pilot(
+                store, intent_id, epoch=1,
+                targets=["docs/note.txt"], reason="racing revoke"),
         ]
         for operation in operations:
             with pytest.raises(OutcomeTransitionError):
@@ -296,8 +319,12 @@ def test_adapter_reservation_atomically_fences_local_changes_during_host_call(tm
             expected_base=expected_base, new_text=new_text, grant_epoch=1)
         result = adapter.apply(request, capability=HostEffectCapability("fenced-grant", 1))
 
-    assert len(blocked) == 4
+    assert len(blocked) == 5
     assert result["effect"]["state"] == "applied"
+    # Once the host receipt resolves the reservation, the local revocation can
+    # be committed; a later application at this grant epoch will see it.
+    revoke_pilot(store, intent_id, epoch=1,
+                 targets=["docs/note.txt"], reason="revoke after receipt")
     store.revise_intent(intent_id, "revision after receipt is resolved")
 
 
