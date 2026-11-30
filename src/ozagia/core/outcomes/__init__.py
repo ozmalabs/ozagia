@@ -121,7 +121,7 @@ from .gates import (
     reject_gate,
     set_outcome,
 )
-from .worker import dispatch_once
+from .worker import WorkerResult, dispatch_once, run_once
 from .state import Attempt, IntentState, OutcomeState, ReservedRecord, WorkItem, replay_records
 from .store import (
     DEFAULT_ACTIVE,
@@ -274,6 +274,8 @@ __all__ = [
     "create_gate",
     "decide_gate",
     "dispatch_once",
+    "run_once",
+    "WorkerResult",
     "effect_records",
     "effect_status",
     "finalize_outcome",

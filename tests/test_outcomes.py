@@ -22,12 +22,14 @@ from ozagia.core.outcomes import (
     OutcomeStore,
     OutcomeTransitionError,
     OutcomeValidationError,
+    WorkerResult,
     dispatch_once,
     EffectUncertainError,
     prepare_backend_effect,
     reconcile_backend_effect,
     journal_path,
     recover,
+    run_once,
 )
 from ozagia.core.outcomes import records as R
 
@@ -1128,6 +1130,50 @@ def test_dispatch_once_same_worker_gets_new_attempt_after_retry(
     assert second is not None
     assert second["attempt_id"] != first["attempt_id"]
     assert second["record"]["payload"]["assignment_ref"] == "assignment:two"
+
+
+def test_run_once_executes_explicit_worker_and_finishes_attempt(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-run-once")
+    work = store.add_work(intent, "Run bounded worker", work_id="work-run")
+
+    seen: list[str] = []
+
+    def execute(attempt: dict) -> WorkerResult:
+        seen.append(attempt["attempt_id"])
+        return WorkerResult("succeeded", detail="worker completed")
+
+    result = run_once(store, intent, worker_ref="worker:pilot",
+                      assignment_ref="assignment:pilot", executor=execute)
+
+    assert result is not None
+    assert seen == [result["attempt"]["attempt_id"]]
+    assert result["attempt"]["work_id"] == work["work_id"]
+    assert result["finished"]["state"] == "terminal"
+    assert result["finished"]["outcome"] == "succeeded"
+    assert result["finished"]["record"]["payload"]["detail"] == (
+        "worker completed")
+    assert run_once(store, intent, worker_ref="worker:pilot",
+                    executor=execute) is None
+
+
+def test_run_once_records_worker_exception_as_failed_attempt(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-run-failure")
+    store.add_work(intent, "Fail bounded worker", work_id="work-failure")
+
+    def execute(_attempt: dict) -> WorkerResult:
+        raise RuntimeError("disposable worker error")
+
+    result = run_once(store, intent, worker_ref="worker:pilot",
+                      executor=execute)
+
+    assert result is not None
+    assert result["finished"]["outcome"] == "failed"
+    assert "disposable worker error" in result["finished"]["record"][
+        "payload"]["detail"]
 
 
 def test_backend_effect_is_durably_fenced_before_adapter_call(

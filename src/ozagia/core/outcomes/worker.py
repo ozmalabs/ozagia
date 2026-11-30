@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import hashlib
-from typing import Any
+from dataclasses import dataclass
+from typing import Any, Callable
 
 from .errors import (OutcomeConflictError, OutcomeStaleError,
                      OutcomeTransitionError, OutcomeValidationError)
@@ -43,4 +44,43 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
         return None
 
 
-__all__ = ["dispatch_once"]
+@dataclass(frozen=True)
+class WorkerResult:
+    """Bounded worker response; it is not validation evidence."""
+
+    outcome: str
+    evidence_refs: tuple[str, ...] = ()
+    detail: str | None = None
+
+
+def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
+             executor: Callable[[dict[str, Any]], WorkerResult],
+             assignment_ref: str | None = None) -> dict[str, Any] | None:
+    """Dispatch one attempt, run an explicit worker, and durably finish it.
+
+    No network, model, or workspace effect is performed here. Success means
+    only that the worker returned ``succeeded``; independent validation remains
+    a later gate.
+    """
+    if not callable(executor):
+        raise OutcomeValidationError("executor must be callable")
+    attempt = dispatch_once(store, intent_id, worker_ref=worker_ref,
+                            assignment_ref=assignment_ref)
+    if attempt is None:
+        return None
+    try:
+        result = executor(attempt)
+    except Exception as exc:
+        result = WorkerResult("failed", detail=f"worker failed: {str(exc)[:200]}")
+    if not isinstance(result, WorkerResult):
+        result = WorkerResult("failed", detail="worker returned an invalid result")
+    elif result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}:
+        result = WorkerResult("failed", detail="worker returned an invalid outcome")
+    finished = store.finish_attempt(
+        intent_id, attempt["attempt_id"], result.outcome,
+        evidence_refs=result.evidence_refs, detail=result.detail,
+        lease_generation=attempt["lease_generation"])
+    return {"attempt": attempt, "finished": finished}
+
+
+__all__ = ["WorkerResult", "dispatch_once", "run_once"]
