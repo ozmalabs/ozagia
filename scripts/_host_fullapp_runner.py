@@ -30,7 +30,7 @@ from app.services.review_decision import binding_of
 from app.task_contract_store import TaskContractStore
 from app.work_store import WorkStore
 
-from ozagia.core.outcomes import OutcomeStore
+from ozagia.core.outcomes import OutcomeStore, dispatch_once
 from ozagia.core.outcomes import approve_gate, create_gate, finalize_outcome
 from ozagia.core.outcomes import effect_status, EffectAdapter, validate_effect
 from ozagia.core.outcomes.effects import action_digest_for
@@ -105,7 +105,6 @@ def main() -> None:
         tx.add_decision(decision="accept", note="pilot", binding=binding, verdict_id=None, reviewer="operator")
     state_root = evidence / "ozagia-root"; state_dir = evidence / "ozagia-state"; state_root.mkdir(); state_dir.mkdir()
     store = OutcomeStore(workspace.path, state_dir=state_dir); store.submit_intent("pilot", criteria=["changed"], intent_id=intent_id)
-    store.add_work(intent_id, "edit", work_id="pilot-work"); store.start_attempt(intent_id, "pilot-work", attempt_id=attempt_id)
     canonical_revision = store.inspect(intent_id)["intent"]["revision_hash"]
     assert canonical_revision == store.materialize().intents[intent_id].current_revision.revision_hash
     (evidence / "replacement.py").write_text("def pilot_value():\n    return 'after'\n", encoding="utf-8")
@@ -151,6 +150,19 @@ def main() -> None:
         (evidence / "work-pin.json").write_text(
             json.dumps(pin.as_expected(), indent=2, sort_keys=True))
         assert pin.revision_hash == canonical_revision
+        store.add_work(intent_id, "edit", work_id=pin.work_id)
+        started = dispatch_once(
+            store, intent_id, worker_ref="worker:host-pilot",
+            binding_pin=pin.as_expected())
+        assert started is not None and started["attempt_id"] == attempt_id
+        journal_events = store.inspect(intent_id)["events"]
+        pin_seq = next(event["seq"] for event in journal_events
+                       if event["event"] == "event.appended"
+                       and event["payload"].get("kind") == "dev_manager.work_pinned")
+        started_seq = next(event["seq"] for event in journal_events
+                           if event["event"] == "attempt.started"
+                           and event["payload"].get("attempt_id") == attempt_id)
+        assert pin_seq < started_seq
         cli = ["python3", "-m", "ozagia.outcomes_cli", "effect", "--intent", intent_id, "--attempt", attempt_id, "--target", "app/pilot.py", "--expected-base", old, "--new-text-file", str(evidence / "replacement.py"), "--root", str(workspace.path), "--state-dir", str(state_dir), "--json"]
         cli_env = dict(env, OZAGIA_OUTCOMES_HOST_URL=f"http://127.0.0.1:{port}",
                        OZAGIA_OUTCOMES_HOST_GRANT=json.dumps(grant))

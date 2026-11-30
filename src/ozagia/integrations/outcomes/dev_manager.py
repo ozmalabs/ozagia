@@ -1048,4 +1048,6 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
         {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
          "pin": pin.as_expected()}, actor="dev_manager_adapter",
         expected_revision_hash=revision_hash)
-    return DevManagerWorkPin(**{**pin.__dict__, "pin_ref": event["record_id"]})
+    return DevManagerWorkPin(**{**pin.__dict__,
+                                "pin_ref": event.get("event_ref")
+                                or event.get("record_id")})

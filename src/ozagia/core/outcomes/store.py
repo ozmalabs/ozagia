@@ -1060,8 +1060,9 @@ class OutcomeStore:
                     "work has an unresolved effect; reconcile it before starting")
             if baseline is not None and baseline.startswith("or-"):
                 pin_record = next(
-                    (record for record in state.events.values()
+                    (record for record in state.records
                      if record.record_id == baseline
+                     and record.event == R.EVENT_APPENDED
                      and record.payload.get("kind") == "dev_manager.work_pinned"),
                     None)
                 pin_data = (pin_record.payload.get("data", {})
