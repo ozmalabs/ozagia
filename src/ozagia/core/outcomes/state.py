@@ -629,6 +629,19 @@ def _check_claimable(state: OutcomeState, intent: IntentState,
             + ", ".join(unresolved))
 
 
+def _has_unresolved_effect(state: OutcomeState, intent_id: str,
+                           work_id: str) -> bool:
+    """Return whether a prior effect fence still requires reconciliation."""
+    for record in state.effects.values():
+        payload = record.payload
+        if (record.intent_id == intent_id
+                and payload.get("state") in ("intended", "uncertain")):
+            attempt = state.attempts.get(payload.get("attempt_id"))
+            if attempt is not None and attempt.work_id == work_id:
+                return True
+    return False
+
+
 def _attempt_payload(record: R.OutcomeRecord) -> dict[str, Any]:
     return _payload(record, R.ATTEMPT_SCHEMA)
 

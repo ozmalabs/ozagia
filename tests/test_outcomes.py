@@ -1134,6 +1134,27 @@ def test_dispatch_once_same_worker_gets_new_attempt_after_retry(
     assert second["record"]["payload"]["assignment_ref"] == "assignment:two"
 
 
+def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-effect-fence")
+    item = store.add_work(intent, "Fenced work", work_id="work-fence")
+    first = store.start_attempt(intent, item["work_id"], attempt_id="attempt-one")
+    store.record_effect(
+        intent, first["attempt_id"], "effect-fence", state_name="intended",
+        target="app.py", expected_base="a" * 64,
+        observed_receipt={}, lease_generation=first["lease_generation"])
+    store.finish_attempt(intent, first["attempt_id"], "uncertain",
+                        lease_generation=first["lease_generation"])
+    store.transition_work(intent, item["work_id"], "failed", reason="effect uncertain")
+    store.retry_work(intent, item["work_id"], reason="reconcile first")
+
+    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+        store.start_attempt(intent, item["work_id"], attempt_id="attempt-two")
+    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+        store.transition_work(intent, item["work_id"], "running")
+
+
 def test_run_once_executes_explicit_worker_and_finishes_attempt(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

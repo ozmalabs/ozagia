@@ -1044,6 +1044,9 @@ class OutcomeStore:
             materialized = state.intent(intent_value)
             item = _work(state, intent_value, work_value)
             S._check_claimable(state, materialized, item)
+            if S._has_unresolved_effect(state, intent_value, work_value):
+                raise OutcomeTransitionError(
+                    "work has an unresolved effect; reconcile it before starting")
             existing = state.attempts.get(attempt)
             if existing is not None:
                 if existing.state != "queued":
@@ -1229,6 +1232,10 @@ class OutcomeStore:
                     f"work cannot move from {item.state} to {target}")
             if target == "stale" and not reason_value:
                 raise OutcomeValidationError("stale work requires a reason")
+            if target == "running" and S._has_unresolved_effect(
+                    state, intent_value, work_value):
+                raise OutcomeTransitionError(
+                    "work has an unresolved effect; reconcile it before running")
             payload = {
                 "schema": R.WORK_TRANSITION_SCHEMA,
                 "work_id": work_value,
