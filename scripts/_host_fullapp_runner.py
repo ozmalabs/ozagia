@@ -104,11 +104,15 @@ def main() -> None:
     with reviews.transaction(attempt_id) as tx:
         tx.add_decision(decision="accept", note="pilot", binding=binding, verdict_id=None, reviewer="operator")
     state_root = evidence / "ozagia-root"; state_dir = evidence / "ozagia-state"; state_root.mkdir(); state_dir.mkdir()
-    store = OutcomeStore(workspace.path, state_dir=state_dir); store.submit_intent("pilot", criteria=["changed"], intent_id=intent_id)
+    key = evidence / "host.key"; key.write_bytes(b"k" * 32); key.chmod(0o600)
+    store = OutcomeStore(
+        workspace.path, state_dir=state_dir,
+        host_binding_verification_key=Ed25519PrivateKey.from_private_bytes(
+            key.read_bytes()).public_key().public_bytes_raw())
+    store.submit_intent("pilot", criteria=["changed"], intent_id=intent_id)
     canonical_revision = store.inspect(intent_id)["intent"]["revision_hash"]
     assert canonical_revision == store.materialize().intents[intent_id].current_revision.revision_hash
     (evidence / "replacement.py").write_text("def pilot_value():\n    return 'after'\n", encoding="utf-8")
-    key = evidence / "host.key"; key.write_bytes(b"k" * 32); key.chmod(0o600)
     (evidence / "allowlist.json").write_text(json.dumps({"profiles": {"pilot": {"harness": "opencode", "provider": "test", "model": "test", "approved_repositories": [str(repo)], "allowed_privacy_classifications": ["internal"], "allowed_roles": ["implementer"]}}}))
     token, digest = "pilot-operator", hashlib.sha256(b"pilot-operator").hexdigest()
     with socket.socket() as probe:

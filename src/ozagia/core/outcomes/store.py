@@ -17,11 +17,15 @@ evaluation and the versioned view are S1-B/C.
 from __future__ import annotations
 
 import contextlib
+import base64
 import json
 import os
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -326,11 +330,40 @@ def _request_key(event: str, intent_id: str,
     return R.request_hash(event, intent_id, fields)
 
 
+def _verify_pinned_envelope(envelope: Any, intent_id: str,
+                           key: bytes, now_ms: int) -> Mapping[str, Any]:
+    if not isinstance(envelope, Mapping):
+        raise OutcomeStaleError("host work pin envelope is missing")
+    signature = envelope.get("signature")
+    if (envelope.get("signature_algorithm") != "Ed25519"
+            or envelope.get("schema") != "ozagia.outcomes.dev_manager_binding.v1"
+            or envelope.get("intent_id") != intent_id
+            or not isinstance(signature, str)):
+        raise OutcomeStaleError("host work pin envelope is invalid")
+    signed = dict(envelope)
+    signed.pop("signature", None)
+    try:
+        encoded = base64.urlsafe_b64decode(signature + "=" * (-len(signature) % 4))
+        Ed25519PublicKey.from_public_bytes(key).verify(
+            encoded, json.dumps(signed, sort_keys=True, separators=(",", ":"),
+                                ensure_ascii=True).encode())
+        issued = datetime.fromisoformat(envelope["issued_at"])
+        expires = datetime.fromisoformat(envelope["expires_at"])
+        now = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+        if issued.tzinfo is None or expires.tzinfo is None \
+                or issued > now or expires <= now:
+            raise ValueError
+    except (InvalidSignature, KeyError, TypeError, ValueError):
+        raise OutcomeStaleError("host work pin envelope is invalid or expired") from None
+    return envelope["binding"]
+
+
 class OutcomeStore:
     """One logical store over the canonical outcome journal."""
 
     def __init__(self, root: str | Path, *, state_dir: str | Path | None = None,
                  actor: str = "operator",
+                 host_binding_verification_key: bytes | None = None,
                  clock: Callable[[], int] | None = None) -> None:
         self.root = _resolve_root(root)
         if state_dir is None:
@@ -341,6 +374,11 @@ class OutcomeStore:
         self.directory = Path(directory).resolve()
         self.actor = R.text(actor, "actor", limit=R.MAX_ACTOR)
         assert self.actor is not None
+        if (host_binding_verification_key is not None
+                and (not isinstance(host_binding_verification_key, bytes)
+                     or len(host_binding_verification_key) != 32)):
+            raise OutcomeValidationError("host binding verification key is invalid")
+        self.host_binding_verification_key = host_binding_verification_key
         self._clock = clock or (lambda: time.time_ns() // 1_000_000)
 
     # -- paths and low-level reads --------------------------------------
@@ -1075,6 +1113,30 @@ class OutcomeStore:
                         or pin.get("attempt_id") != attempt):
                     raise OutcomeStaleError(
                         "host work pin is missing or no longer current")
+                if self.host_binding_verification_key is None:
+                    raise OutcomeStaleError(
+                        "host work pin verifier is not configured")
+                signed_binding = _verify_pinned_envelope(
+                    pin_data.get("signed_envelope"), intent_value,
+                    self.host_binding_verification_key, self._now(now_ms))
+                inner = signed_binding.get("work_item", {})
+                workspace = signed_binding.get("workspace", {})
+                project = signed_binding.get("project", {})
+                signed_fields = {
+                    "task_id": inner.get("task_id"),
+                    "work_id": inner.get("work_id"),
+                    "attempt_id": inner.get("attempt_id"),
+                    "revision_hash": inner.get("revision_hash"),
+                    "project_id": project.get("project_id"),
+                    "workspace_id": workspace.get("workspace_id"),
+                    "component_id": workspace.get("component_id"),
+                    "repository_id": workspace.get("repository_id"),
+                    "repository_revision": workspace.get("repository_revision"),
+                }
+                for field, value in signed_fields.items():
+                    if pin.get(field) != value:
+                        raise OutcomeStaleError(
+                            "host work pin does not match signed binding")
             pinned_work = any(
                 record.event == R.EVENT_APPENDED
                 and record.payload.get("kind") == "dev_manager.work_pinned"
