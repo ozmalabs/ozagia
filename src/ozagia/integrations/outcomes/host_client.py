@@ -11,6 +11,7 @@ import json
 import os
 import re
 import base64
+import hashlib
 from datetime import datetime, timezone
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
@@ -71,6 +72,8 @@ class HostBindingHttpResolver:
         self.attempt_id = attempt_id
         self.operator_token = operator_token.strip()
         self.verification_key = verification_key
+        self.verification_key_id = hashlib.sha256(verification_key).hexdigest()
+        self.last_envelope: Mapping[str, object] | None = None
         self.timeout = float(timeout)
         self._opener = opener or build_opener(_NoRedirect())
 
@@ -133,6 +136,7 @@ class HostBindingHttpResolver:
                 raise ValueError
         except (TypeError, ValueError, KeyError):
             raise BindingError("host binding response timestamps are invalid") from None
+        self.last_envelope = value
         return value["binding"]
 
 
