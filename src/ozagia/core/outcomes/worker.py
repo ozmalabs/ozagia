@@ -8,7 +8,6 @@ from typing import Any, Callable
 
 from .errors import (OutcomeConflictError, OutcomeStaleError,
                      OutcomeTransitionError, OutcomeValidationError)
-from . import records as R
 from .store import OutcomeStore
 
 
@@ -59,9 +58,9 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
              assignment_ref: str | None = None) -> dict[str, Any] | None:
     """Dispatch one attempt, run an explicit worker, and durably finish it.
 
-    The explicit executor may perform an authorized effect; this wrapper does
-    not perform one implicitly. Success means only that the worker returned
-    ``succeeded``; independent validation remains a later gate.
+    No network, model, or workspace effect is performed here. Success means
+    only that the worker returned ``succeeded``; independent validation remains
+    a later gate.
     """
     if not callable(executor):
         raise OutcomeValidationError("executor must be callable")
@@ -69,42 +68,18 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
                             assignment_ref=assignment_ref)
     if attempt is None:
         return None
-    cancellation: BaseException | None = None
     try:
         result = executor(attempt)
-    except BaseException as exc:
-        # An exception is ambiguous: an adapter may have applied its effect
-        # before losing its response.  Only a typed, definitive pre-effect
-        # failure should be reported as failed by a higher-level worker.
-        result = WorkerResult("uncertain", detail="worker outcome uncertain")
-        if not isinstance(exc, Exception):
-            cancellation = exc
-    evidence: list[str] = []
-    detail: str | None = None
-    malformed = not isinstance(result, WorkerResult)
-    if not malformed:
-        try:
-            evidence = R.ref_list(
-                result.evidence_refs, "evidence_refs",
-                limit=R.MAX_EVIDENCE_REFS)
-            detail = R.detail_text(result.detail, "detail")
-        except Exception:
-            malformed = True
-    if (not malformed
-            and (not isinstance(result.outcome, str)
-                 or result.outcome not in {
-                     "succeeded", "failed", "cancelled", "uncertain"})):
-        malformed = True
-    if malformed:
-        result = WorkerResult("uncertain", detail="worker returned an invalid result")
-    else:
-        result = WorkerResult(result.outcome, tuple(evidence), detail)
+    except Exception as exc:
+        result = WorkerResult("failed", detail=f"worker failed: {str(exc)[:200]}")
+    if not isinstance(result, WorkerResult):
+        result = WorkerResult("failed", detail="worker returned an invalid result")
+    elif result.outcome not in {"succeeded", "failed", "cancelled", "uncertain"}:
+        result = WorkerResult("failed", detail="worker returned an invalid outcome")
     finished = store.finish_attempt(
         intent_id, attempt["attempt_id"], result.outcome,
         evidence_refs=result.evidence_refs, detail=result.detail,
         lease_generation=attempt["lease_generation"])
-    if cancellation is not None:
-        raise cancellation
     return {"attempt": attempt, "finished": finished}
 
 

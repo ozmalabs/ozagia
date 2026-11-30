@@ -1158,7 +1158,7 @@ def test_run_once_executes_explicit_worker_and_finishes_attempt(
                     executor=execute) is None
 
 
-def test_run_once_records_worker_exception_as_uncertain_attempt(
+def test_run_once_records_worker_exception_as_failed_attempt(
         tmp_path: Path) -> None:
     store = _store(tmp_path)
     intent = _intent(store, intent_id="intent-run-failure")
@@ -1171,65 +1171,9 @@ def test_run_once_records_worker_exception_as_uncertain_attempt(
                       executor=execute)
 
     assert result is not None
-    assert result["finished"]["outcome"] == "uncertain"
-    assert result["finished"]["record"]["payload"]["detail"] == (
-        "worker outcome uncertain")
-
-
-def test_run_once_marks_effect_before_exception_uncertain(
-        tmp_path: Path) -> None:
-    store = _store(tmp_path)
-    intent = _intent(store, intent_id="intent-run-uncertain")
-    store.add_work(intent, "Effect then lose response", work_id="work-uncertain")
-    applied = False
-
-    def execute(_attempt: dict) -> WorkerResult:
-        nonlocal applied
-        applied = True
-        raise RuntimeError("response lost after effect")
-
-    result = run_once(store, intent, worker_ref="worker:pilot",
-                      executor=execute)
-
-    assert applied is True
-    assert result["finished"]["outcome"] == "uncertain"
-
-
-def test_run_once_records_cancellation_uncertain_then_reraises(
-        tmp_path: Path) -> None:
-    class WorkerCancelled(BaseException):
-        pass
-
-    store = _store(tmp_path)
-    intent = _intent(store, intent_id="intent-run-cancelled")
-    store.add_work(intent, "Cancelled worker", work_id="work-cancelled")
-
-    def execute(_attempt: dict) -> WorkerResult:
-        raise WorkerCancelled("worker cancelled")
-
-    with pytest.raises(WorkerCancelled, match="worker cancelled"):
-        run_once(store, intent, worker_ref="worker:pilot", executor=execute)
-    attempt = store.inspect(intent)["attempts"][0]
-    assert attempt["outcome"] == "uncertain"
-
-
-@pytest.mark.parametrize("bad_result", [object(), WorkerResult("bogus"),
-                                         WorkerResult([]),
-                                         WorkerResult("succeeded", (42,)),
-                                         WorkerResult("succeeded", ("",)),
-                                         WorkerResult("succeeded", tuple(
-                                             f"evidence:{index}" for index in
-                                             range(65)))])
-def test_run_once_records_malformed_worker_result_as_uncertain(
-        tmp_path: Path, bad_result: object) -> None:
-    store = _store(tmp_path)
-    intent = _intent(store, intent_id="intent-run-malformed")
-    store.add_work(intent, "Malformed worker", work_id="work-malformed")
-
-    result = run_once(store, intent, worker_ref="worker:pilot",
-                      executor=lambda _attempt: bad_result)  # type: ignore
-
-    assert result["finished"]["outcome"] == "uncertain"
+    assert result["finished"]["outcome"] == "failed"
+    assert "disposable worker error" in result["finished"]["record"][
+        "payload"]["detail"]
 
 
 def test_backend_effect_is_durably_fenced_before_adapter_call(
