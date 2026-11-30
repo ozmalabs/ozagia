@@ -1214,7 +1214,12 @@ def test_run_once_records_cancellation_uncertain_then_reraises(
 
 
 @pytest.mark.parametrize("bad_result", [object(), WorkerResult("bogus"),
-                                         WorkerResult("succeeded", (42,))])
+                                         WorkerResult([]),
+                                         WorkerResult("succeeded", (42,)),
+                                         WorkerResult("succeeded", ("",)),
+                                         WorkerResult("succeeded", tuple(
+                                             f"evidence:{index}" for index in
+                                             range(65)))])
 def test_run_once_records_malformed_worker_result_as_uncertain(
         tmp_path: Path, bad_result: object) -> None:
     store = _store(tmp_path)
