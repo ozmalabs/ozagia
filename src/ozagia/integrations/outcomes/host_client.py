@@ -11,7 +11,7 @@ import json
 import os
 import re
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote, urlsplit, urlunsplit
+from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from .dev_manager import (
@@ -34,6 +34,58 @@ class _NoRedirect(HTTPRedirectHandler):
         return None
 
 
+class HostBindingHttpResolver:
+    """Fetch a host-owned binding for one selected task and attempt."""
+
+    def __init__(self, base_url: str, *, task_id: str, attempt_id: str,
+                 timeout: float = 10.0, opener=None):
+        if (not isinstance(task_id, str) or not task_id
+                or not isinstance(attempt_id, str) or not attempt_id):
+            raise AdapterConfigurationError("host binding selection is invalid")
+        try:
+            parsed = urlsplit(base_url.strip())
+            host = parsed.hostname
+            _ = parsed.port
+        except (AttributeError, ValueError):
+            raise AdapterConfigurationError("host outcomes URL is invalid") from None
+        if (parsed.scheme not in {"http", "https"} or not host
+                or (parsed.scheme != "https"
+                    and host not in {"localhost", "127.0.0.1", "::1"})
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment
+                or not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+                or not 0 < timeout <= 60):
+            raise AdapterConfigurationError("host outcomes URL or timeout is invalid")
+        self.base_url = urlunsplit((parsed.scheme, parsed.netloc,
+                                    parsed.path.rstrip("/"), "", ""))
+        self.task_id = task_id
+        self.attempt_id = attempt_id
+        self.timeout = float(timeout)
+        self._opener = opener or build_opener(_NoRedirect())
+
+    def __call__(self, intent_id: str) -> Mapping[str, object]:
+        query = urlencode({"intent_id": intent_id, "task_id": self.task_id,
+                           "attempt_id": self.attempt_id})
+        request = Request(
+            self.base_url + "/api/outcomes-host/resolve-binding?" + query,
+            headers={"Accept": "application/json"})
+        try:
+            response = self._opener.open(request, timeout=self.timeout)
+            with response:
+                raw = response.read(_MAX_RESPONSE_BYTES + 1)
+        except Exception:
+            raise BindingError("host binding response is unavailable") from None
+        if len(raw) > _MAX_RESPONSE_BYTES:
+            raise BindingError("host binding response is unavailable")
+        try:
+            value = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise BindingError("host binding response is invalid") from None
+        if not isinstance(value, Mapping):
+            raise BindingError("host binding response is invalid")
+        return value
+
+
 class HostEffectHttpClient:
     """Call the host capability endpoint using stdlib TLS-verified HTTP."""
 
@@ -44,7 +96,7 @@ class HostEffectHttpClient:
         try:
             parsed = urlsplit(base_url.strip())
             host = parsed.hostname
-            port = parsed.port
+            parsed.port
         except ValueError:
             raise AdapterConfigurationError("host outcomes URL is invalid") from None
         loopback = host in {"localhost", "127.0.0.1", "::1"}
