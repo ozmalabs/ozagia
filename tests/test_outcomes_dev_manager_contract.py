@@ -19,6 +19,7 @@ from ozagia.integrations.outcomes.dev_manager import (
     AuditUnavailableError,
     BindingError,
     DevManagerOutcomesAdapter,
+    DevManagerWorkPin,
     HostEffectCapability,
     HostEffectRefusedError,
     SignedHostBindingResolver,
@@ -27,6 +28,7 @@ from ozagia.integrations.outcomes.dev_manager import (
     EFFECT_REQUEST_SCHEMA,
     EFFECT_RESULT_SCHEMA,
     validate_binding,
+    resolve_and_pin_host_work,
 )
 
 REVISION = "1" * 64  # offline Ozagia intent revision; not a live host grant
@@ -83,6 +85,28 @@ def test_accepts_one_registered_read_only_mapping(binding) -> None:
     assert result["component_id"] == "integrations"
     assert result["repository_revision"] == REPOSITORY_REVISION
     assert result["authority_decision_id"] == "aperture-1"
+
+
+def test_resolve_and_pin_host_work_records_canonical_revision(binding) -> None:
+    class Store:
+        def __init__(self):
+            self.events = []
+
+        def inspect(self, _intent_id):
+            return {"intent": {"revision_hash": REVISION}}
+
+        def append_event(self, *args, **kwargs):
+            self.events.append((args, kwargs))
+
+    store = Store()
+    pin = resolve_and_pin_host_work(
+        store, lambda _intent: binding, "intent-pilot-task-332",
+        task_id="332", attempt_id=ATTEMPT_ID,
+        component_id="integrations", repository_revision=REPOSITORY_REVISION)
+    assert isinstance(pin, DevManagerWorkPin)
+    assert pin.revision_hash == REVISION
+    assert store.events[0][0][1] == "dev_manager.work_pinned"
+    assert store.events[0][0][2]["pin"]["attempt_id"] == ATTEMPT_ID
 
 
 @pytest.mark.parametrize(("path", "value", "message"), [

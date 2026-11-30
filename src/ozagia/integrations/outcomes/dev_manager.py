@@ -59,6 +59,25 @@ class HostEffectRefusedError(BindingError):
 
 
 @dataclass(frozen=True)
+class DevManagerWorkPin:
+    """Validated host task/workspace/attempt identity for one dispatch."""
+
+    intent_id: str
+    revision_hash: str
+    task_id: str
+    work_id: str
+    attempt_id: str
+    project_id: str
+    repository_id: str
+    workspace_id: str
+    component_id: str
+    repository_revision: str
+
+    def as_expected(self) -> dict[str, str]:
+        return {name: getattr(self, name) for name in self.__dataclass_fields__}
+
+
+@dataclass(frozen=True)
 class HostEffectCapability:
     """Task-visible one-shot capability; authoritative scope stays host-side."""
 
@@ -988,3 +1007,38 @@ def validate_binding(binding: Mapping[str, Any], *,
         "authority_decision_id": safe_decision_id,
         **effect_values,
     }
+
+
+def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
+                              task_id: str, attempt_id: str,
+                              component_id: str,
+                              repository_revision: str) -> DevManagerWorkPin:
+    """Resolve host context against the canonical local revision and journal a pin.
+
+    The host snapshot is validated before the pin event is appended. The event
+    is durable before a caller dispatches work; it is not an authorization or
+    approval verdict and cannot be supplied by task code as a substitute for
+    host authority.
+    """
+    if not callable(resolver) or not callable(getattr(store, "inspect", None)):
+        raise AdapterConfigurationError("host resolver and outcome store are required")
+    local = store.inspect(intent_id)
+    revision_hash = local["intent"]["revision_hash"]
+    binding = resolver(intent_id)
+    validated = validate_binding(
+        binding, current_revision_hash=revision_hash,
+        current_repository_revision=repository_revision,
+        expected_attempt_id=attempt_id, expected_task_id=task_id,
+        expected_component_id=component_id)
+    pin = DevManagerWorkPin(
+        intent_id=validated["intent_id"], revision_hash=validated["revision_hash"],
+        task_id=validated["task_id"], work_id=validated["work_id"],
+        attempt_id=validated["attempt_id"], project_id=validated["project_id"],
+        repository_id=validated["repository_id"], workspace_id=validated["workspace_id"],
+        component_id=validated["component_id"],
+        repository_revision=validated["repository_revision"])
+    store.append_event(
+        intent_id, "dev_manager.work_pinned",
+        {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
+         "pin": pin.as_expected()}, actor="dev_manager_adapter")
+    return pin
