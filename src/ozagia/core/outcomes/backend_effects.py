@@ -171,10 +171,13 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
                          R.ref(observed_backend_revision,
                                "observed_backend_revision"))
     note_value = R.detail_text(note, "note")
-    status = next((item for item in effect_records(store, intent_value, key_value)
+    all_records = effect_records(store, intent_value, key_value)
+    if all_records and all_records[-1].get("attempt_id") != attempt_value:
+        raise OutcomeConflictError("the backend effect belongs to another attempt")
+    status = next((item for item in all_records
                    if item.get("state") in ("intended", "uncertain")), None)
     if status is None:
-        latest = effect_records(store, intent_value, key_value)
+        latest = all_records
         if latest and latest[-1].get("state") == "reconciled":
             latest_resolution = ((latest[-1].get("observed_receipt") or {})
                                  .get("resolution"))

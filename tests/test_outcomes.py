@@ -1162,6 +1162,13 @@ def test_backend_effect_reconciliation_survives_mapping_change(
         intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
         {"title": "updated"}, "backend-effect-reconcile")
     prepare_backend_effect(store, request)
+    with pytest.raises(OutcomeValidationError):
+        store.record_effect(
+            intent, attempt["attempt_id"], request.effect_key,
+            state_name="reconciled", target="issue-1",
+            expected_base="etag-1", observed_receipt={"resolution": "failed"},
+            revision_hash=attempt["revision_hash"],
+            backend_reconcile_resolution="failed")
     store.update_project_backend(
         intent, mapping["mapping_id"], "issue-2", "etag-2",
         expected_mapping_revision=1)

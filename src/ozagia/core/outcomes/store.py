@@ -1599,6 +1599,9 @@ class OutcomeStore:
         reconcile_attempt = (None if backend_reconcile_attempt_id is None else
                              R.identifier(backend_reconcile_attempt_id,
                                           "backend_reconcile_attempt_id"))
+        if reconcile_resolution is not None and reconcile_attempt is None:
+            raise OutcomeValidationError(
+                "backend reconciliation requires the recorded attempt id")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
