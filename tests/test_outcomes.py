@@ -1202,6 +1202,39 @@ def test_run_local_effect_once_records_stale_refusal_as_failed(
     assert target.read_text(encoding="utf-8") == "before\n"
 
 
+def test_run_local_effect_once_preserves_uncertain_effect_state(
+        tmp_path: Path, monkeypatch) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / "app.py").write_text("before\n", encoding="utf-8")
+    store = OutcomeStore(root, state_dir=tmp_path / "state")
+    intent = _intent(store, intent_id="intent-local-uncertain")
+    store.add_work(intent, "Reconcile uncertain edit", work_id="work-uncertain")
+
+    class UncertainAdapter:
+        def __init__(self, _store):
+            pass
+
+        def apply(self, _request):
+            class UncertainEffect:
+                effect_ref = "effect-uncertain"
+                applied = False
+
+            return UncertainEffect()
+
+    monkeypatch.setattr(
+        "ozagia.core.outcomes.worker.EffectAdapter", UncertainAdapter)
+    result = run_local_effect_once(
+        store, intent, worker_ref="worker:local", target="app.py",
+        expected_base=sha256_bytes(b"before\n"), new_text="after\n")
+
+    assert result is not None
+    assert result["finished"]["outcome"] == "uncertain"
+    assert result["finished"]["state"] == "terminal"
+    assert result["finished"]["record"]["payload"]["evidence_refs"] == [
+        "effect-uncertain"]
+
+
 def test_run_once_records_worker_exception_as_uncertain_attempt(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

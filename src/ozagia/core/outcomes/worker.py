@@ -133,6 +133,10 @@ def run_local_effect_once(
         except (EffectRefusedError, EffectStaleBaseError):
             return WorkerResult("failed", detail="local effect was refused")
         evidence = ((effect.effect_ref,) if effect.effect_ref else ())
+        if not effect.applied:
+            return WorkerResult(
+                "uncertain", evidence_refs=evidence,
+                detail="local effect requires reconciliation")
         return WorkerResult("succeeded", evidence_refs=evidence,
                             detail="local effect applied")
 
