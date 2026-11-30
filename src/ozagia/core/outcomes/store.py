@@ -1555,6 +1555,7 @@ class OutcomeStore:
             backend_request_digest: Any = None,
             backend_grant_epoch: Any = None,
             backend_reconcile_resolution: Any = None,
+            backend_reconcile_attempt_id: Any = None,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1595,6 +1596,9 @@ class OutcomeStore:
         reconcile_resolution = (None if backend_reconcile_resolution is None else
                                R.text(backend_reconcile_resolution,
                                       "backend_reconcile_resolution", limit=32))
+        reconcile_attempt = (None if backend_reconcile_attempt_id is None else
+                             R.identifier(backend_reconcile_attempt_id,
+                                          "backend_reconcile_attempt_id"))
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1679,6 +1683,10 @@ class OutcomeStore:
                 if not prior:
                     raise OutcomeNotFoundError("the backend effect does not exist")
                 latest = prior[-1]
+                if (reconcile_attempt is not None and
+                        latest.payload.get("attempt_id") != reconcile_attempt):
+                    raise OutcomeConflictError(
+                        "the backend effect belongs to another attempt")
                 latest_state = latest.payload.get("state")
                 if latest_state == "reconciled":
                     latest_receipt = latest.payload.get("observed_receipt") or {}

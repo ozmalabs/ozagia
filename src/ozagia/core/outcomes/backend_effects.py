@@ -186,6 +186,8 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
                     "verification": "caller_reported_unverified"}
         raise OutcomeNotFoundError("no unresolved backend effect exists")
     payload = status
+    if payload.get("attempt_id") != attempt_value:
+        raise OutcomeConflictError("the backend effect belongs to another attempt")
     receipt = payload.get("observed_receipt") or {}
     if receipt.get("effect_kind") != "project_backend":
         raise OutcomeConflictError("effect key does not identify a backend effect")
@@ -211,6 +213,7 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
         revision_hash=payload.get("revision_hash"), detail=
         f"backend effect reconciled as {resolution}", actor=actor,
         backend_reconcile_resolution=resolution,
+        backend_reconcile_attempt_id=attempt_value,
         idempotency_key=f"backend-reconcile-{key_value}-{resolution}",
         now_ms=now_ms)
     return {"intent_id": intent_value, "attempt_id": attempt_value,

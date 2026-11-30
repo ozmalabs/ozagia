@@ -1165,6 +1165,13 @@ def test_backend_effect_reconciliation_survives_mapping_change(
     store.update_project_backend(
         intent, mapping["mapping_id"], "issue-2", "etag-2",
         expected_mapping_revision=1)
+    other_work = store.add_work(intent, "Independent update")
+    other_attempt = store.start_attempt(intent, other_work["work_id"])
+    with pytest.raises(OutcomeConflictError):
+        reconcile_backend_effect(
+            store, intent, other_attempt["attempt_id"], request.effect_key,
+            "applied", observed_backend_ref="issue-1",
+            observed_backend_revision="etag-1")
     with pytest.raises(OutcomeStaleError):
         reconcile_backend_effect(
             store, intent, attempt["attempt_id"], "backend-effect-reconcile",
