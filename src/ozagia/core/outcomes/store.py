@@ -1058,6 +1058,22 @@ class OutcomeStore:
             if S._has_unresolved_effect(state, intent_value, work_value):
                 raise OutcomeTransitionError(
                     "work has an unresolved effect; reconcile it before starting")
+            if baseline is not None and baseline.startswith("or-"):
+                pin_record = next(
+                    (record for record in state.events.values()
+                     if record.record_id == baseline
+                     and record.payload.get("kind") == "dev_manager.work_pinned"),
+                    None)
+                pin_data = (pin_record.payload.get("data", {})
+                            if pin_record is not None else {})
+                pin = pin_data.get("pin", {})
+                if (pin_record is None
+                        or pin.get("intent_id") != intent_value
+                        or pin.get("revision_hash") != materialized.revision_hash
+                        or pin.get("work_id") != work_value
+                        or pin.get("attempt_id") != attempt):
+                    raise OutcomeStaleError(
+                        "host work pin is missing or no longer current")
             existing = state.attempts.get(attempt)
             if existing is not None:
                 if existing.state != "queued":

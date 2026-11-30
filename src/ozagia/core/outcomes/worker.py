@@ -40,6 +40,8 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
                 or binding_pin["revision_hash"] != frontier["revision_hash"]
                 or binding_pin["work_id"] != item["work_id"]):
             raise OutcomeStaleError("host work pin does not match current frontier")
+        if not isinstance(binding_pin.get("pin_ref"), str):
+            raise OutcomeStaleError("host work pin is not durably recorded")
         attempt_id = binding_pin["attempt_id"]
     # ``last_seq`` advances on retry, so a worker's idempotency identity is
     # stable within one work generation but cannot resurrect a terminal
@@ -53,7 +55,9 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
             intent_id, item["work_id"], attempt_id=attempt_id,
             worker_ref=worker_ref,
             assignment_ref=assignment_ref,
-            baseline_ref=baseline_ref,
+            baseline_ref=(baseline_ref
+                          or (binding_pin.get("pin_ref")
+                              if binding_pin is not None else None)),
             idempotency_key=f"dispatch:{dispatch_key}")
     except (OutcomeConflictError, OutcomeStaleError, OutcomeTransitionError):
         # A peer won the frontier race after our read-only poll.  Dispatch is

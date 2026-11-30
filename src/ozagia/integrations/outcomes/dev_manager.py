@@ -72,9 +72,14 @@ class DevManagerWorkPin:
     workspace_id: str
     component_id: str
     repository_revision: str
+    pin_ref: str | None = None
 
     def as_expected(self) -> dict[str, str]:
-        return {name: getattr(self, name) for name in self.__dataclass_fields__}
+        result = {name: getattr(self, name)
+                  for name in self.__dataclass_fields__ if name != "pin_ref"}
+        if self.pin_ref is not None:
+            result["pin_ref"] = self.pin_ref
+        return result
 
 
 @dataclass(frozen=True)
@@ -1038,9 +1043,9 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
         repository_id=validated["repository_id"], workspace_id=validated["workspace_id"],
         component_id=validated["component_id"],
         repository_revision=validated["repository_revision"])
-    store.append_event(
+    event = store.append_event(
         intent_id, "dev_manager.work_pinned",
         {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
          "pin": pin.as_expected()}, actor="dev_manager_adapter",
         expected_revision_hash=revision_hash)
-    return pin
+    return DevManagerWorkPin(**{**pin.__dict__, "pin_ref": event["record_id"]})
