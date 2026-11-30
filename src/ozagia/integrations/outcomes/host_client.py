@@ -103,6 +103,8 @@ class HostBindingHttpResolver:
                 or not isinstance(value.get("issued_at"), str)
                 or not isinstance(value.get("expires_at"), str)):
             raise BindingError("host binding response is unauthenticated")
+        if value.get("intent_id") != intent_id:
+            raise BindingError("host binding response is for another intent")
         signed = dict(value)
         encoded = signed.pop("signature")
         try:

@@ -1353,8 +1353,9 @@ class OutcomeStore:
             "data": data,
             "correlation_id": correlation,
             "causation_id": causation,
-            "expected_revision_hash": expected_revision,
         }
+        if expected_revision is not None:
+            request["expected_revision_hash"] = expected_revision
         fingerprint = _request_key(R.EVENT_APPENDED, intent_value, request)
 
         def build(state: S.OutcomeState) -> _Pending:
