@@ -245,6 +245,7 @@ def _test_argv_check(root: Path, argv: Sequence[str], *,
     reader = threading.Thread(target=drain, name="outcomes-test-output",
                               daemon=True)
     reader.start()
+    deadline = time.monotonic() + timeout_s
     timed_out = False
     try:
         return_code = process.wait(timeout=timeout_s)
@@ -258,10 +259,21 @@ def _test_argv_check(root: Path, argv: Sequence[str], *,
         except ProcessLookupError:
             pass
         return_code = process.wait()
-    reader.join(timeout=5)
+    reader.join(timeout=max(0.0, deadline - time.monotonic()))
     if reader.is_alive():
-        process.stdout.close()  # type: ignore[union-attr]
+        # The direct command may have exited while a descendant still holds
+        # the captured pipe. Tear down the command's process group as well.
+        try:
+            if os.name == "posix" and hasattr(os, "killpg"):
+                os.killpg(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+            elif process.poll() is None:  # pragma: no cover - Windows fallback
+                process.kill()
+        except ProcessLookupError:
+            pass
         reader.join(timeout=1)
+        if reader.is_alive():
+            process.stdout.close()  # type: ignore[union-attr]
+            reader.join(timeout=1)
         read_error.append(RuntimeError("test output reader did not finish"))
     output = bytes(captured).decode("utf-8", errors="replace")
     suffix = (f" [output truncated; {output_size} bytes total]"
