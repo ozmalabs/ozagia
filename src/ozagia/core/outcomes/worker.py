@@ -9,6 +9,8 @@ from typing import Any, Callable
 from .errors import (OutcomeConflictError, OutcomeStaleError,
                      OutcomeTransitionError, OutcomeValidationError)
 from . import records as R
+from .effects import (EffectAdapter, EffectRefusedError,
+                      EffectStaleBaseError, EffectRequest)
 from .store import OutcomeStore
 
 
@@ -108,4 +110,34 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
     return {"attempt": attempt, "finished": finished}
 
 
-__all__ = ["WorkerResult", "dispatch_once", "run_once"]
+def run_local_effect_once(
+        store: OutcomeStore, intent_id: str, *, worker_ref: str,
+        target: str, expected_base: str, new_text: str,
+        effect_key: str | None = None, grant_epoch: int = 1,
+        assignment_ref: str | None = None) -> dict[str, Any] | None:
+    """Run one bounded local one-file effect through the durable adapter.
+
+    This is the first supported concrete worker: it can only use the existing
+    atomic local edit adapter.  Refusals before replacement are definitive
+    failures; uncertainty from the adapter remains uncertainty for recovery.
+    It does not imply validation or user approval.
+    """
+    def execute(attempt: dict[str, Any]) -> WorkerResult:
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt["attempt_id"],
+            target=target, expected_base=expected_base, new_text=new_text,
+            effect_key=effect_key, grant_epoch=grant_epoch,
+            lease_generation=attempt["lease_generation"])
+        try:
+            effect = EffectAdapter(store).apply(request)
+        except (EffectRefusedError, EffectStaleBaseError):
+            return WorkerResult("failed", detail="local effect was refused")
+        evidence = ((effect.effect_ref,) if effect.effect_ref else ())
+        return WorkerResult("succeeded", evidence_refs=evidence,
+                            detail="local effect applied")
+
+    return run_once(store, intent_id, worker_ref=worker_ref,
+                    assignment_ref=assignment_ref, executor=execute)
+
+
+__all__ = ["WorkerResult", "dispatch_once", "run_local_effect_once", "run_once"]

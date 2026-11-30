@@ -24,12 +24,14 @@ from ozagia.core.outcomes import (
     OutcomeValidationError,
     WorkerResult,
     dispatch_once,
+    run_local_effect_once,
     EffectUncertainError,
     prepare_backend_effect,
     reconcile_backend_effect,
     journal_path,
     recover,
     run_once,
+    sha256_bytes,
 )
 from ozagia.core.outcomes import records as R
 
@@ -1156,6 +1158,48 @@ def test_run_once_executes_explicit_worker_and_finishes_attempt(
         "worker completed")
     assert run_once(store, intent, worker_ref="worker:pilot",
                     executor=execute) is None
+
+
+def test_run_local_effect_once_applies_one_file_and_records_effect(
+        tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    target = root / "app.py"
+    target.write_text("before\n", encoding="utf-8")
+    store = OutcomeStore(root, state_dir=tmp_path / "state")
+    intent = _intent(store, intent_id="intent-local-effect")
+    store.add_work(intent, "Apply local edit", work_id="work-local")
+
+    result = run_local_effect_once(
+        store, intent, worker_ref="worker:local", target="app.py",
+        expected_base=sha256_bytes(b"before\n"), new_text="after\n")
+
+    assert result is not None
+    assert result["finished"]["outcome"] == "succeeded"
+    assert target.read_text(encoding="utf-8") == "after\n"
+    effect = store.inspect(intent)["effects"][-1]
+    assert effect["state"] == "applied"
+    assert result["finished"]["record"]["payload"]["evidence_refs"] == [
+        effect["record_id"]]
+
+
+def test_run_local_effect_once_records_stale_refusal_as_failed(
+        tmp_path: Path) -> None:
+    root = tmp_path / "repo"
+    root.mkdir()
+    target = root / "app.py"
+    target.write_text("before\n", encoding="utf-8")
+    store = OutcomeStore(root, state_dir=tmp_path / "state")
+    intent = _intent(store, intent_id="intent-local-stale")
+    store.add_work(intent, "Reject stale edit", work_id="work-stale")
+
+    result = run_local_effect_once(
+        store, intent, worker_ref="worker:local", target="app.py",
+        expected_base="0" * 64, new_text="after\n")
+
+    assert result is not None
+    assert result["finished"]["outcome"] == "failed"
+    assert target.read_text(encoding="utf-8") == "before\n"
 
 
 def test_run_once_records_worker_exception_as_uncertain_attempt(
