@@ -108,8 +108,9 @@ def test_resolve_and_pin_host_work_records_canonical_revision(binding) -> None:
         component_id="integrations", repository_revision=REPOSITORY_REVISION)
     assert isinstance(pin, DevManagerWorkPin)
     assert pin.revision_hash == REVISION
-    assert store.events[0][0][1] == "dev_manager.work_pinned"
-    assert store.events[0][0][2]["pin"]["attempt_id"] == ATTEMPT_ID
+    pin_event = next(item for item in store.events
+                     if item[0][1] == "dev_manager.work_pinned")
+    assert pin_event[0][2]["pin"]["attempt_id"] == ATTEMPT_ID
 
 
 @pytest.mark.parametrize(("path", "value", "message"), [
