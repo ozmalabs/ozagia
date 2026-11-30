@@ -142,3 +142,73 @@ def prepare_backend_effect(store: OutcomeStore,
 
 
 __all__ = ["BackendEffectRequest", "prepare_backend_effect"]
+
+
+def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
+                             attempt_id: str, effect_key: str,
+                             resolution: str, *,
+                             observed_backend_ref: Any = None,
+                             observed_backend_revision: Any = None,
+                             note: Any = None, actor: str | None = None,
+                             now_ms: int | None = None) -> dict[str, Any]:
+    """Resolve a backend intent using an operator/provider observation.
+
+    Reconciliation appends only a journal receipt.  It deliberately does not
+    require the mapping to remain active: an in-flight remote effect can be
+    resolved after a mapping update or unlink.  An ``applied`` resolution is
+    accepted only when both the backend reference and revision match the
+    values captured before the external call.
+    """
+    intent_value = R.identifier(intent_id, "intent_id")
+    attempt_value = R.identifier(attempt_id, "attempt_id")
+    key_value = R.text(effect_key, "effect_key", limit=R.MAX_REF)
+    assert key_value is not None
+    if resolution not in ("applied", "failed"):
+        raise OutcomeValidationError("resolution must be 'applied' or 'failed'")
+    observed_ref = (None if observed_backend_ref is None else
+                    R.ref(observed_backend_ref, "observed_backend_ref"))
+    observed_revision = (None if observed_backend_revision is None else
+                         R.ref(observed_backend_revision,
+                               "observed_backend_revision"))
+    note_value = R.detail_text(note, "note")
+    status = next((item for item in effect_records(store, intent_value, key_value)
+                   if item.get("state") in ("intended", "uncertain")), None)
+    if status is None:
+        latest = effect_records(store, intent_value, key_value)
+        if latest and latest[-1].get("state") == "reconciled":
+            return {"duplicate": True, "record": latest[-1],
+                    "state": "reconciled"}
+        raise OutcomeNotFoundError("no unresolved backend effect exists")
+    payload = status
+    receipt = payload.get("observed_receipt") or {}
+    if receipt.get("effect_kind") != "project_backend":
+        raise OutcomeConflictError("effect key does not identify a backend effect")
+    expected_ref = receipt.get("backend_ref")
+    expected_revision = payload.get("expected_base")
+    if resolution == "applied" and (observed_ref != expected_ref or
+                                     observed_revision != expected_revision):
+        raise OutcomeStaleError(
+            "applied reconciliation must match the intended backend reference and revision")
+    state = store.materialize()
+    attempt = state.attempts.get(attempt_value)
+    if attempt is None or attempt.intent_id != intent_value:
+        raise OutcomeNotFoundError(f"attempt {attempt_value!r} does not exist")
+    result = store.record_effect(
+        intent_value, attempt_value, key_value, state_name="reconciled",
+        target=payload.get("target"), expected_base=expected_revision,
+        observed_receipt={**receipt, "resolution": resolution,
+                          "observed_backend_ref": observed_ref,
+                          "observed_backend_revision": observed_revision,
+                          "note": note_value},
+        lease_generation=payload.get("lease_generation"),
+        revision_hash=payload.get("revision_hash"), detail=
+        f"backend effect reconciled as {resolution}", actor=actor,
+        idempotency_key=f"backend-reconcile-{key_value}-{resolution}",
+        now_ms=now_ms)
+    return {"intent_id": intent_value, "attempt_id": attempt_value,
+            "effect_key": key_value, "state": "reconciled",
+            "resolution": resolution, "duplicate": result["duplicate"],
+            "record": result["record"]}
+
+
+__all__.append("reconcile_backend_effect")

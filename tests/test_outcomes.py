@@ -24,6 +24,7 @@ from ozagia.core.outcomes import (
     OutcomeValidationError,
     EffectUncertainError,
     prepare_backend_effect,
+    reconcile_backend_effect,
     journal_path,
     recover,
 )
@@ -1145,3 +1146,31 @@ def test_backend_effect_same_key_race_has_one_unresolved_owner(
     assert results.count("prepared") == 1
     assert results.count("uncertain") + results.count("conflict") == 1
     assert len(store.inspect(intent)["effects"]) == 1
+
+
+def test_backend_effect_reconciliation_survives_mapping_change(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    mapping = store.bind_project_backend(
+        intent, "project:one", "linear", "issue-1", "etag-1",
+        capabilities={"write": True})
+    work = store.add_work(intent, "Update issue")
+    attempt = store.start_attempt(intent, work["work_id"])
+    request = BackendEffectRequest(
+        intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+        {"title": "updated"}, "backend-effect-reconcile")
+    prepare_backend_effect(store, request)
+    store.update_project_backend(
+        intent, mapping["mapping_id"], "issue-2", "etag-2",
+        expected_mapping_revision=1)
+    with pytest.raises(OutcomeStaleError):
+        reconcile_backend_effect(
+            store, intent, attempt["attempt_id"], "backend-effect-reconcile",
+            "applied", observed_backend_ref="issue-2",
+            observed_backend_revision="etag-2")
+    resolved = reconcile_backend_effect(
+        store, intent, attempt["attempt_id"], request.effect_key, "applied",
+        observed_backend_ref="issue-1", observed_backend_revision="etag-1")
+    assert resolved["resolution"] == "applied"
