@@ -1134,6 +1134,22 @@ def test_dispatch_once_same_worker_gets_new_attempt_after_retry(
     assert second["record"]["payload"]["assignment_ref"] == "assignment:two"
 
 
+def test_host_bound_marker_cannot_be_started_before_pin(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-bound-marker")
+    item = store.add_work(intent, "Host-bound work", work_id="work-bound")
+    revision = store.inspect(intent)["intent"]["revision_hash"]
+    store.append_event(
+        intent, "dev_manager.work_bound",
+        {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
+         "pin": {"intent_id": intent, "work_id": item["work_id"],
+                 "attempt_id": "attempt-bound", "revision_hash": revision}},
+        actor="dev_manager_adapter")
+
+    with pytest.raises(OutcomeStaleError, match="latest journaled host work pin"):
+        store.start_attempt(intent, item["work_id"], attempt_id="attempt-bound")
+
+
 def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

@@ -1051,8 +1051,9 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
     store.append_event(
         intent_id, "dev_manager.work_bound",
         {"schema": "ozagia.outcomes.dev_manager_work_pin.v1",
-         "intent_id": pin.intent_id, "work_id": pin.work_id,
-         "attempt_id": pin.attempt_id, "revision_hash": pin.revision_hash},
+         "pin": {"intent_id": pin.intent_id, "work_id": pin.work_id,
+                 "attempt_id": pin.attempt_id,
+                 "revision_hash": pin.revision_hash}},
         actor="dev_manager_adapter", expected_revision_hash=revision_hash)
     event = store.append_event(
         intent_id, "dev_manager.work_pinned",
