@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 import time
 import uuid
 
@@ -23,11 +24,17 @@ def main() -> int:
     runner = Path(__file__).with_name("_host_fullapp_runner.py")
     if not runner.is_file():
         raise SystemExit("staged Dev Manager pilot runner is unavailable")
-    base = Path(os.environ.get("OZAGIA_PILOT_ARTIFACT_ROOT", ".pilot-artifacts"))
+    base = Path(os.environ.get(
+        "OZAGIA_PILOT_ARTIFACT_ROOT",
+        str(Path(tempfile.gettempdir()) / "ozagia-pilot-artifacts")))
     base.mkdir(parents=True, exist_ok=True)
     evidence = base / f"fullapp-{time.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex[:8]}"
-    env = dict(os.environ)
-    env["OZAGIA_FULLAPP_PILOT_EVIDENCE"] = str(evidence.resolve())
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": os.environ.get("HOME", str(Path(tempfile.gettempdir()))),
+        "DEV_MANAGER_APP_SRC": str(source_path),
+        "OZAGIA_FULLAPP_PILOT_EVIDENCE": str(evidence.resolve()),
+    }
     env["PYTHONPATH"] = os.pathsep.join(
         [str(source_path), str(Path(__file__).resolve().parents[1] / "src")])
     completed = subprocess.run(
@@ -48,9 +55,14 @@ def main() -> int:
     if len(workspaces) != 1:
         raise SystemExit("pilot workspace target is not uniquely identified")
     target = workspaces[0]
+    behavior_env = {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "PYTHONPATH": str(target.parent),
+    }
     behavior = subprocess.run(
         [sys.executable, "-c", "from pilot import pilot_value; print(pilot_value())"],
-        cwd=target.parent, capture_output=True, text=True, check=True)
+        cwd=target.parent, env=behavior_env,
+        capture_output=True, text=True, check=True)
     if behavior.stdout.strip() != "after":
         raise SystemExit("pilot behavioral acceptance failed")
     manifest = {
