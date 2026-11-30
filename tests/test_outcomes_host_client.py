@@ -36,6 +36,10 @@ def _outcome(tmp_path):
     return store, intent["intent_id"], attempt["attempt_id"]
 
 
+def _revision_hash(store, intent_id):
+    return store.materialize().intent(intent_id).current_revision.revision_hash
+
+
 class _Server:
     def __init__(self, handler):
         self.seen = []
@@ -85,12 +89,14 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
         assert path == f"/api/outcomes-host/capabilities/{grant_id}/apply"
         assert "Authorization" not in headers
         assert set(request) == {
-            "schema", "intent_id", "attempt_id", "target", "expected_base",
+            "schema", "intent_id", "attempt_id", "intent_revision_hash", "target", "expected_base",
             "new_text", "action_digest", "grant_epoch",
         }
+        assert request["intent_revision_hash"] == _revision_hash(store, intent_id)
         effect = {
             "intent_id": intent_id, "attempt_id": attempt_id,
             "effect_key": grant_id, "state": "applied",
+            "revision_hash": _revision_hash(store, intent_id),
             "target": "docs/note.txt", "expected_base": expected_base,
             "observed_base": expected_base,
             "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
@@ -136,8 +142,7 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
                       if record.payload.get("kind") == "dev_manager.effect_receipt"]
     assert len(receipt_events) == 1
     canonical_effects = effect_records(store, intent_id, grant_id)
-    assert len(canonical_effects) == 1
-    assert canonical_effects[0]["state"] == "applied"
+    assert [item["state"] for item in canonical_effects] == ["intended", "applied"]
 
 
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 422])
@@ -150,8 +155,9 @@ def test_only_typed_host_refusal_is_definitive(tmp_path, status):
         client = HostEffectHttpClient(server.url)
         with pytest.raises(HostEffectRefusedError):
             client.apply_effect("grant-1", {
-                "schema": "ozagia.outcomes.effect_request.v1",
-                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "schema": "ozagia.outcomes.effect_request.v2",
+                "intent_id": "i", "attempt_id": "a",
+                "intent_revision_hash": "c" * 64, "target": "x",
                 "expected_base": "a" * 64, "new_text": "x",
                 "action_digest": "b" * 64, "grant_epoch": 1,
             })
@@ -159,14 +165,16 @@ def test_only_typed_host_refusal_is_definitive(tmp_path, status):
 
 def test_current_host_http_409_refusal_shape_is_definitive():
     def response(_path, _headers, _request):
-        return 409, {"detail": "effect request differs from the exact grant"}
+        return 409, {"schema": "ozagia.outcomes.host_error.v1",
+                     "state": "refused", "code": "effect_not_claimed"}
 
     with _Server(response) as server:
         client = HostEffectHttpClient(server.url)
         with pytest.raises(HostEffectRefusedError, match="host refused"):
             client.apply_effect("grant-1", {
-                "schema": "ozagia.outcomes.effect_request.v1",
-                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "schema": "ozagia.outcomes.effect_request.v2",
+                "intent_id": "i", "attempt_id": "a",
+                "intent_revision_hash": "c" * 64, "target": "x",
                 "expected_base": "a" * 64, "new_text": "x",
                 "action_digest": "b" * 64, "grant_epoch": 1,
             })
@@ -177,7 +185,8 @@ def test_typed_host_refusal_is_durably_journaled_without_host_detail(tmp_path):
     expected_base = hashlib.sha256(b"old contents\n").hexdigest()
 
     def response(_path, _headers, _request):
-        return 409, {"detail": "private host detail that must not be persisted"}
+        return 409, {"schema": "ozagia.outcomes.host_error.v1",
+                     "state": "refused", "code": "effect_not_claimed"}
 
     with _Server(response) as server:
         adapter = compose_host_backed_adapter(store, base_url=server.url)
@@ -195,6 +204,101 @@ def test_typed_host_refusal_is_durably_journaled_without_host_detail(tmp_path):
     assert event["effect"]["state"] == "refused"
     assert event["effect"]["reason_code"] == "host_refused_before_effect"
     assert "private host detail" not in json.dumps(event)
+
+
+def test_unresolved_host_effect_fences_revision_and_terminal_transitions(tmp_path):
+    from ozagia.core.outcomes import OutcomeTransitionError
+
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    revision = _revision_hash(store, intent_id)
+    work_id = next(iter(store.materialize().work))
+    store.record_effect(
+        intent_id, attempt_id, "grant-pending", state_name="intended",
+        target="docs/note.txt", expected_base="a" * 64,
+        revision_hash=revision, require_current_revision=True,
+        require_running_attempt=True, grant_epoch=1,
+        actor="dev_manager_adapter", detail="test reservation")
+    with pytest.raises(OutcomeTransitionError, match="effect is in flight"):
+        store.revise_intent(intent_id, "revise during host request")
+    with pytest.raises(OutcomeTransitionError, match="cannot be terminalized"):
+        store.transition_intent(intent_id, "failed", reason="cancel pending effect")
+    with pytest.raises(OutcomeTransitionError, match="cannot be terminalized"):
+        store.transition_work(intent_id, work_id, "failed", reason="close pending effect")
+    with pytest.raises(OutcomeTransitionError, match="effect is in flight"):
+        store.finish_attempt(intent_id, attempt_id, "failed")
+
+
+def test_cancelled_intent_is_refused_before_host_request(tmp_path):
+    from ozagia.core.outcomes import OutcomeTransitionError
+
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    store.cancel_intent(intent_id, reason="operator cancelled")
+    calls = []
+
+    def response(*args):
+        calls.append(args)
+        return 200, {}
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base="a" * 64, new_text="replacement\n", grant_epoch=1)
+        with pytest.raises(Exception, match="effect intent is not active"):
+            adapter.apply(request, capability=HostEffectCapability("g", 1))
+    assert calls == []
+
+
+def test_adapter_reservation_atomically_fences_local_changes_during_host_call(tmp_path):
+    from ozagia.core.outcomes import OutcomeTransitionError
+
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    work_id = next(iter(store.materialize().work))
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "host edit\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+    blocked = []
+
+    def response(_path, _headers, request):
+        # Revisions and terminal transitions are attempted after the client
+        # has posted, which proves it reserved under the journal lock first.
+        operations = [
+            lambda: store.revise_intent(intent_id, "racing revision"),
+            lambda: store.cancel_intent(intent_id, reason="racing cancel"),
+            lambda: store.transition_work(intent_id, work_id, "failed",
+                                          reason="racing close"),
+            lambda: store.finish_attempt(intent_id, attempt_id, "failed"),
+        ]
+        for operation in operations:
+            with pytest.raises(OutcomeTransitionError):
+                operation()
+            blocked.append(True)
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "fenced-grant",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": request["intent_revision_hash"],
+                "effect_key": "fenced-grant", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base,
+                "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        result = adapter.apply(request, capability=HostEffectCapability("fenced-grant", 1))
+
+    assert len(blocked) == 4
+    assert result["effect"]["state"] == "applied"
+    store.revise_intent(intent_id, "revision after receipt is resolved")
 
 
 def test_uncertain_http_status_becomes_adapter_uncertain(tmp_path):
@@ -236,6 +340,7 @@ def test_incomplete_applied_receipt_is_uncertain_and_durably_recorded(tmp_path):
             "binding_digest": "a" * 64,
             "effect": {
                 "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
                 "effect_key": "grant-1", "state": "applied",
                 "target": "docs/note.txt", "expected_base": expected_base,
                 "action_digest": action_digest,
@@ -276,6 +381,7 @@ def test_applied_receipt_with_wrong_new_hash_is_uncertain(tmp_path):
             "binding_digest": "a" * 64,
             "effect": {
                 "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
                 "effect_key": "grant-1", "state": "applied",
                 "target": "docs/note.txt", "expected_base": expected_base,
                 "observed_base": expected_base, "new_hash": "b" * 64,
@@ -307,6 +413,60 @@ def test_applied_receipt_with_wrong_new_hash_is_uncertain(tmp_path):
     assert canonical["observed_receipt"]["new_hash"] == "b" * 64
 
 
+def test_applied_receipt_with_wrong_intent_revision_is_uncertain(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    expected_base = hashlib.sha256(b"old contents\n").hexdigest()
+    new_text = "replacement\n"
+    action_digest = action_digest_for("docs/note.txt", expected_base, new_text)
+
+    def response(_path, _headers, _request):
+        return 200, {
+            "schema": EFFECT_RESULT_SCHEMA, "grant_id": "grant-1",
+            "state": "claimed", "claim_id": "claim-1",
+            "binding_digest": "a" * 64,
+            "effect": {
+                "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": "0" * 64,
+                "effect_key": "grant-1", "state": "applied",
+                "target": "docs/note.txt", "expected_base": expected_base,
+                "observed_base": expected_base,
+                "new_hash": hashlib.sha256(new_text.encode()).hexdigest(),
+                "action_digest": action_digest, "applied": True,
+                "needs_reconciliation": False,
+            },
+        }
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base=expected_base, new_text=new_text, grant_epoch=1)
+        with pytest.raises(EffectUncertainError, match="does not match the grant"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+
+    assert effect_status(store, intent_id, "grant-1")["state"] == "uncertain"
+
+
+def test_stale_attempt_revision_is_refused_before_host_request(tmp_path):
+    store, intent_id, attempt_id = _outcome(tmp_path)
+    store.revise_intent(intent_id, "new revision after attempt start")
+    requests = []
+
+    def response(*args):
+        requests.append(args)
+        return 409, {"schema": "ozagia.outcomes.host_error.v1",
+                     "state": "refused", "code": "unused"}
+
+    with _Server(response) as server:
+        adapter = compose_host_backed_adapter(store, base_url=server.url)
+        request = EffectRequest(
+            intent_id=intent_id, attempt_id=attempt_id, target="docs/note.txt",
+            expected_base="a" * 64, new_text="replacement\n", grant_epoch=1)
+        with pytest.raises(BindingError, match="stale intent revision"):
+            adapter.apply(request, capability=HostEffectCapability("grant-1", 1))
+    assert requests == []
+
+
 def test_applied_receipt_accepts_hash_with_preserved_utf8_bom(tmp_path):
     store, intent_id, attempt_id = _outcome(tmp_path)
     expected_base = hashlib.sha256(b"\xef\xbb\xbfold contents\n").hexdigest()
@@ -321,6 +481,7 @@ def test_applied_receipt_accepts_hash_with_preserved_utf8_bom(tmp_path):
             "binding_digest": "a" * 64,
             "effect": {
                 "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
                 "effect_key": "grant-1", "state": "applied",
                 "target": "docs/note.txt", "expected_base": expected_base,
                 "observed_base": expected_base, "new_hash": bom_new_hash,
@@ -357,6 +518,7 @@ def test_unresolved_effect_blocks_new_grant_but_allows_same_grant_reconciliation
             "binding_digest": "a" * 64,
             "effect": {
                 "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
                 "effect_key": "grant-1", "state": "applied",
                 "target": "docs/note.txt", "expected_base": expected_base,
                 "observed_base": expected_base,
@@ -402,6 +564,7 @@ def test_uncertain_audit_event_fences_new_grant_when_effect_projection_write_fai
             "binding_digest": "a" * 64,
             "effect": {
                 "intent_id": intent_id, "attempt_id": attempt_id,
+                "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
                 "effect_key": "grant-1", "state": "applied",
                 "target": "docs/note.txt", "expected_base": expected_base,
                 "observed_base": expected_base,
@@ -431,7 +594,7 @@ def test_uncertain_audit_event_fences_new_grant_when_effect_projection_write_fai
         uncertain = [record for record in store.materialize().records
                      if record.payload.get("kind") == "dev_manager.effect_uncertain"]
         assert len(uncertain) == 1
-        assert effect_status(store, intent_id, "grant-1") is None
+        assert effect_status(store, intent_id, "grant-1")["state"] == "intended"
 
         with pytest.raises(EffectUncertainError, match="another grant"):
             adapter.apply(request, capability=HostEffectCapability("grant-2", 1))
@@ -472,8 +635,9 @@ def test_fastapi_body_validation_422_is_definitive_pre_route_refusal():
         client = HostEffectHttpClient(server.url)
         with pytest.raises(HostEffectRefusedError):
             client.apply_effect("grant-1", {
-                "schema": "ozagia.outcomes.effect_request.v1",
-                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "schema": "ozagia.outcomes.effect_request.v2",
+                "intent_id": "i", "attempt_id": "a",
+                "intent_revision_hash": "c" * 64, "target": "x",
                 "expected_base": "a" * 64, "new_text": "x",
                 "action_digest": "b" * 64, "grant_epoch": 1,
             })
@@ -487,8 +651,9 @@ def test_host_client_rejects_over_limit_text_before_network():
         client = HostEffectHttpClient(server.url)
         with pytest.raises(BindingError, match="1 MiB limit"):
             client.apply_effect("grant-1", {
-                "schema": "ozagia.outcomes.effect_request.v1",
-                "intent_id": "i", "attempt_id": "a", "target": "x",
+                "schema": "ozagia.outcomes.effect_request.v2",
+                "intent_id": "i", "attempt_id": "a",
+                "intent_revision_hash": "c" * 64, "target": "x",
                 "expected_base": "a" * 64, "new_text": "x" * (1_048_577),
                 "action_digest": "b" * 64, "grant_epoch": 1,
             })
@@ -507,9 +672,10 @@ def test_top_level_cli_effect_action_uses_configured_host_adapter(tmp_path, monk
     def response(path, _headers, request):
         assert path == f"/api/outcomes-host/capabilities/{grant_id}/apply"
         assert request == {
-            "schema": "ozagia.outcomes.effect_request.v1",
+            "schema": "ozagia.outcomes.effect_request.v2",
             "intent_id": intent_id,
             "attempt_id": attempt_id,
+            "intent_revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
             "target": "docs/pilot.txt",
             "expected_base": expected_base,
             "new_text": new_text,
@@ -520,6 +686,7 @@ def test_top_level_cli_effect_action_uses_configured_host_adapter(tmp_path, monk
         effect = {
             "intent_id": intent_id,
             "attempt_id": attempt_id,
+            "revision_hash": store.materialize().intent(intent_id).current_revision.revision_hash,
             "effect_key": grant_id,
             "state": "applied",
             "target": "docs/pilot.txt",

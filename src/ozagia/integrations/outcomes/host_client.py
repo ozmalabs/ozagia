@@ -68,8 +68,8 @@ class HostEffectHttpClient:
                 or not re.fullmatch(r"[A-Za-z0-9_-]{1,256}", grant_id)
                 or not isinstance(request, Mapping)
                 or set(request) != {"schema", "intent_id", "attempt_id", "target",
-                                    "expected_base", "new_text", "action_digest",
-                                    "grant_epoch"}
+                                    "intent_revision_hash", "expected_base",
+                                    "new_text", "action_digest", "grant_epoch"}
                 or request.get("schema") != EFFECT_REQUEST_SCHEMA):
             raise BindingError("host effect request is invalid")
         new_text = request.get("new_text")
@@ -129,14 +129,8 @@ class HostEffectHttpClient:
             value = json.loads(raw)
         except (UnicodeDecodeError, json.JSONDecodeError):
             return False
-        # The current host route maps HostAuthorityError (definitive refusal)
-        # to HTTP 409 with FastAPI's {"detail": ...} response. Uncertain
-        # outcomes use 503 and must never be reclassified as a refusal. Keep
-        # the versioned response form for future host implementations too.
-        current_host_refusal = (status == 409 and isinstance(value, dict)
-                                and set(value) == {"detail"}
-                                and isinstance(value.get("detail"), str)
-                                and bool(value["detail"]))
+        # Host effect refusals use a dedicated typed body. Generic 409 detail
+        # responses can arise after a claim/write and are therefore uncertain.
         # FastAPI request-model failures happen before the capability route
         # executes. Accept only its standard structured validation body, not
         # an arbitrary 422 response that might have been produced downstream.
@@ -152,7 +146,7 @@ class HostEffectHttpClient:
                              and value.get("state") == "refused"
                              and isinstance(value.get("code"), str)
                              and bool(value["code"]))
-        return current_host_refusal or fastapi_validation_refusal or versioned_refusal
+        return fastapi_validation_refusal or versioned_refusal
 
 
 def compose_host_backed_adapter(store, *, base_url: str | None = None,

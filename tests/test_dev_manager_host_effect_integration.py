@@ -98,7 +98,8 @@ def test_ozagia_client_applies_and_reconciles_through_staged_host_route(tmp_path
     derive = lambda _registration: dict(current)
     authority = HostAuthority(host_db, host_key, derive)
     authority.register_intent(
-        intent_id=intent_id, revision_hash="d" * 64, task_id=42,
+        intent_id=intent_id,
+        revision_hash=store.inspect(intent_id)["intent"]["revision_hash"], task_id=42,
         attempt_id=attempt_id, principal="integration-test",
         policy_version="test-v1", allowed_targets=["outputs/result.txt"])
     action = action_digest_for("outputs/result.txt", base, new_text)
@@ -140,9 +141,9 @@ def test_ozagia_client_applies_and_reconciles_through_staged_host_route(tmp_path
               if event.payload.get("kind") == "dev_manager.effect_receipt"]
     assert len(events) == 1
     canonical_effects = effect_records(restarted_store, intent_id, capability.grant_id)
-    assert len(canonical_effects) == 1
-    assert canonical_effects[0]["state"] == "applied"
-    assert canonical_effects[0]["observed_receipt"]["host_claim_id"]
+    assert [item["state"] for item in canonical_effects] == ["intended", "applied"]
+    assert canonical_effects[-1]["state"] == "applied"
+    assert canonical_effects[-1]["observed_receipt"]["host_claim_id"]
 
 
 def test_concurrent_distinct_grants_for_same_target_have_one_winner(tmp_path, monkeypatch):
@@ -201,7 +202,8 @@ def test_concurrent_distinct_grants_for_same_target_have_one_winner(tmp_path, mo
         task_id = 41 + index
         assert submitted["intent_id"] == intent_id
         authority.register_intent(
-            intent_id=intent_id, revision_hash=f"{index}" * 64,
+            intent_id=intent_id,
+            revision_hash=store.inspect(intent_id)["intent"]["revision_hash"],
             task_id=task_id, attempt_id=attempt_id,
             principal="concurrency-test", policy_version="test-v1",
             allowed_targets=["outputs/result.txt"])
@@ -245,7 +247,7 @@ def test_concurrent_distinct_grants_for_same_target_have_one_winner(tmp_path, mo
     refused = [row for row in results if row[2] == "refused"]
     assert len(applied) == len(refused) == 1
     assert target.read_text(encoding="utf-8") == applied[0][1]
-    assert effect_records(store, applied[0][0], applied[0][3]["grant_id"])[0]["state"] == "applied"
+    assert effect_records(store, applied[0][0], applied[0][3]["grant_id"])[-1]["state"] == "applied"
     refusal_records = [record for record in store.materialize().records
                        if record.payload.get("kind") == "dev_manager.effect_refused"]
     assert len(refusal_records) == 1
@@ -402,7 +404,9 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
         str(tmp_path / "host-authority.db"), b"h" * 32, derive,
         fence_database=legacy_db)
     host_authority.register_intent(
-        intent_id=intent_id, revision_hash="d" * 64, task_id=task_id,
+        intent_id=intent_id,
+        revision_hash=outcome_store.inspect(intent_id)["intent"]["revision_hash"],
+        task_id=task_id,
         attempt_id=attempt_id, principal="temporary-integration", policy_version="test-v1",
         allowed_targets=["outputs/result.txt"])
     target = Path(workspace.path) / "outputs" / "result.txt"
@@ -475,5 +479,5 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
     assert target.read_text(encoding="utf-8") == new_text
     canonical_effects = effect_records(
         restarted_outcome_store, intent_id, capability.grant_id)
-    assert len(canonical_effects) == 1
-    assert canonical_effects[0]["state"] == "applied"
+    assert [item["state"] for item in canonical_effects] == ["intended", "applied"]
+    assert canonical_effects[-1]["state"] == "applied"

@@ -20,7 +20,7 @@ from typing import Any, Protocol
 
 CONTRACT_SCHEMA = "ozagia.outcomes.dev_manager_binding.v1"
 EFFECT_CAPABILITY_SCHEMA = "ozagia.outcomes.effect_capability.v1"
-EFFECT_REQUEST_SCHEMA = "ozagia.outcomes.effect_request.v1"
+EFFECT_REQUEST_SCHEMA = "ozagia.outcomes.effect_request.v2"
 EFFECT_RESULT_SCHEMA = "ozagia.outcomes.dev_manager_effect_result.v1"
 HOST_EFFECT_MAX_BYTES = 1_048_576
 
@@ -394,7 +394,8 @@ class DevManagerOutcomesAdapter:
         atomically claims the grant, then runs EffectAdapter in its protected
         process. Only a sanitized receipt returns to the task process.
         """
-        from ozagia.core.outcomes.effects import EffectRequest, action_digest_for
+        from ozagia.core.outcomes.effects import (
+            EffectRequest, action_digest_for, pilot_revocation)
         from ozagia.core.outcomes.effects import EffectUncertainError
 
         if not isinstance(request, EffectRequest):
@@ -430,9 +431,52 @@ class DevManagerOutcomesAdapter:
                                          request.new_text)
         if request.action_digest not in (None, action_digest):
             raise BindingError("effect action digest does not match the request")
+        state = self.store.materialize()
+        intent = state.intent(request.intent_id)
+        attempt = state.attempts.get(request.attempt_id)
+        if attempt is None or attempt.intent_id != intent.intent_id:
+            raise BindingError("effect attempt does not belong to the intent")
+        if intent.state not in {"accepted", "running", "waiting_decision"}:
+            raise BindingError("effect intent is not active")
+        if attempt.state != "running":
+            raise BindingError("effect attempt is not running")
+        revision_hash = intent.current_revision.revision_hash
+        if attempt.revision_hash != revision_hash:
+            raise BindingError("effect attempt is bound to a stale intent revision")
+        if (request.lease_generation is not None
+                and request.lease_generation != attempt.lease_generation):
+            raise BindingError("effect lease does not match the current attempt")
+        if pilot_revocation(
+                state, intent.intent_id, grant_epoch=capability.grant_epoch,
+                target=target) is not None:
+            raise BindingError("effect grant is revoked in the outcome journal")
         self._require_no_competing_uncertain_effect(
             request, target=target, effect_key=capability.grant_id,
             action_digest=action_digest)
+        prior_for_grant = sorted(
+            (item for item in state.effects.values()
+             if item.intent_id == intent.intent_id
+             and item.payload.get("effect_key") == capability.grant_id),
+            key=lambda item: item.seq)
+        if not prior_for_grant:
+            # Persist the exact attempt/revision/lease under the journal lock
+            # before crossing the host boundary. This unresolved record fences
+            # concurrent local revisions and competing grants until a receipt
+            # or reconciliation resolves it.
+            self.store.record_effect(
+                intent.intent_id, attempt.attempt_id, capability.grant_id,
+                state_name="intended", target=target,
+                expected_base=request.expected_base,
+                observed_receipt={
+                    "grant_epoch": capability.grant_epoch,
+                    "action_digest": action_digest,
+                }, lease_generation=attempt.lease_generation,
+                revision_hash=revision_hash, require_current_revision=True,
+                require_running_attempt=True, grant_epoch=capability.grant_epoch,
+                detail="host effect requested",
+                actor="dev_manager_adapter",
+                idempotency_key=f"devmgr-effect:{capability.grant_id}:intended",
+            )
         try:
             # Send only the exact proposed edit. Scope and authority fields
             # stay in the host grant row; caller-provided copies are never
@@ -441,6 +485,7 @@ class DevManagerOutcomesAdapter:
                 "schema": EFFECT_REQUEST_SCHEMA,
                 "intent_id": request.intent_id,
                 "attempt_id": request.attempt_id,
+                "intent_revision_hash": revision_hash,
                 "target": target,
                 "expected_base": request.expected_base,
                 "new_text": request.new_text,
@@ -481,6 +526,7 @@ class DevManagerOutcomesAdapter:
                 "host effect receipt is invalid; reconcile before retry")
         if (effect.get("intent_id") != request.intent_id
                 or effect.get("attempt_id") != request.attempt_id
+                or effect.get("revision_hash") != revision_hash
                 or effect.get("target") != target
                 or effect.get("expected_base") != request.expected_base
                 or effect.get("effect_key") != capability.grant_id
@@ -554,6 +600,10 @@ class DevManagerOutcomesAdapter:
                 state_name=local_state, target=target,
                 expected_base=request.expected_base,
                 observed_receipt=observed_receipt,
+                lease_generation=attempt.lease_generation,
+                revision_hash=revision_hash,
+                require_current_revision=True,
+                require_running_attempt=True,
                 detail="host-authorized effect receipt",
                 actor="dev_manager_adapter",
                 idempotency_key=f"devmgr-effect:{capability.grant_id}:{local_state}",
@@ -735,6 +785,36 @@ class DevManagerOutcomesAdapter:
     def _record_effect_refused(self, request: Any, capability: HostEffectCapability,
                                action_digest: str) -> None:
         """Persist a typed pre-effect host refusal without exposing host detail."""
+        state = self.store.materialize()
+        prior = sorted(
+            (item for item in state.effects.values()
+             if item.intent_id == request.intent_id
+             and item.payload.get("effect_key") == capability.grant_id),
+            key=lambda item: item.seq)
+        if prior and prior[-1].payload.get("state") == "intended":
+            record = prior[-1]
+            payload = record.payload
+            try:
+                self.store.record_effect(
+                    request.intent_id, request.attempt_id, capability.grant_id,
+                    state_name="failed", target=request.target,
+                    expected_base=request.expected_base,
+                    observed_receipt={
+                        "grant_epoch": capability.grant_epoch,
+                        "action_digest": action_digest,
+                        "reason_code": "host_refused_before_effect",
+                    },
+                    lease_generation=payload.get("lease_generation"),
+                    revision_hash=payload.get("revision_hash"),
+                    detail="host refused before applying the effect",
+                    actor="dev_manager_adapter",
+                    idempotency_key=(
+                        f"devmgr-effect:{capability.grant_id}:failed"),
+                )
+            except Exception:
+                # Keep the unresolved intended fence if we cannot durably
+                # record a definitive failure.
+                pass
         payload = {
             "schema": "ozagia.outcomes.dev_manager_effect_refusal.v1",
             "grant_id": capability.grant_id,
