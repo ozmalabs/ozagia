@@ -38,7 +38,8 @@ def _mapping(value: Any, name: str) -> Mapping[str, Any]:
     return value
 
 
-def _pin_from_journal(store: Any, pin: DevManagerWorkPin) -> tuple[dict[str, Any], str]:
+def _pin_from_journal(store: Any, pin: DevManagerWorkPin
+                      ) -> tuple[dict[str, Any], str, str]:
     if not isinstance(pin, DevManagerWorkPin):
         raise BindingError("a validated Dev Manager work pin is required")
     inspected = store.inspect(pin.intent_id, events_limit=500)
@@ -76,6 +77,12 @@ def _pin_from_journal(store: Any, pin: DevManagerWorkPin) -> tuple[dict[str, Any
             or pin.pin_ref != pin_record_ref
             or dict(recorded) != expected):
         raise BindingError("the supplied work pin does not match the durable journal")
+    trusted_key = getattr(store, "host_binding_verification_key", None)
+    if not isinstance(trusted_key, bytes) or len(trusted_key) != 32:
+        raise BindingError("the trusted host verification key is unavailable")
+    key_id = hashlib.sha256(trusted_key).hexdigest()
+    if data.get("verification_key_id") != key_id:
+        raise BindingError("the durable work pin uses another host verification key")
     if not isinstance(pin_record_ref, str) or not pin_record_ref:
         raise BindingError("the durable work pin reference is invalid")
     local_attempt = next((item for item in inspected.get("attempts", ())
@@ -86,16 +93,26 @@ def _pin_from_journal(store: Any, pin: DevManagerWorkPin) -> tuple[dict[str, Any
             or local_attempt.get("revision_hash") != pin.revision_hash
             or local_attempt.get("baseline_ref") != pin_record_ref):
         raise BindingError("the selected local attempt did not consume this durable pin")
-    return dict(recorded), pin_record_ref
+    return dict(recorded), pin_record_ref, key_id
 
 
-def _current_binding(resolver: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
+def _current_binding(store: Any, resolver: Any, pin: DevManagerWorkPin
+                     ) -> tuple[dict[str, Any], str]:
     if (not isinstance(resolver, HostBindingHttpResolver)
             or resolver.task_id != pin.task_id
             or resolver.attempt_id != pin.attempt_id):
         raise BindingError("a signed host binding resolver is required")
+    trusted_key = getattr(store, "host_binding_verification_key", None)
+    if (not isinstance(trusted_key, bytes) or len(trusted_key) != 32
+            or resolver.verification_key != trusted_key):
+        raise BindingError("host resolver does not use the trusted verification key")
     try:
-        snapshot = resolver(pin.intent_id)
+        snapshot, envelope = resolver.resolve_verified(pin.intent_id)
+        if (not isinstance(snapshot, Mapping)
+                or not isinstance(envelope, Mapping)
+                or envelope.get("intent_id") != pin.intent_id
+                or envelope.get("binding") != snapshot):
+            raise BindingError("verified host envelope is inconsistent")
         current = validate_binding(
             snapshot, current_revision_hash=pin.revision_hash,
             current_repository_revision=pin.repository_revision,
@@ -108,7 +125,7 @@ def _current_binding(resolver: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
     for key in ("work_id", "project_id", "repository_id", "workspace_id"):
         if current.get(key) != getattr(pin, key):
             raise BindingError("current signed host binding no longer matches the pin")
-    return current
+    return current, _json_digest(envelope)
 
 
 def _attempt_context(value: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
@@ -248,8 +265,8 @@ def import_dev_manager_context(store: Any, pin: DevManagerWorkPin, *,
             getattr(reader, "get_validation", None)) or not callable(
             getattr(reader, "get_review", None)):
         raise BindingError("an authenticated Dev Manager evidence client is required")
-    recorded_pin, pin_record_ref = _pin_from_journal(store, pin)
-    _current_binding(resolver, pin)
+    recorded_pin, pin_record_ref, verification_key_id = _pin_from_journal(store, pin)
+    first_binding, first_envelope_sha256 = _current_binding(store, resolver, pin)
 
     def read_triplet() -> tuple[dict[str, Any], ...]:
         raw_attempt = reader.get_attempt(pin.attempt_id)
@@ -267,9 +284,11 @@ def import_dev_manager_context(store: Any, pin: DevManagerWorkPin, *,
 
     first = read_triplet()
     second = read_triplet()
-    _current_binding(resolver, pin)
+    second_binding, second_envelope_sha256 = _current_binding(store, resolver, pin)
     if first != second:
         raise BindingError("host evidence changed during the read")
+    if first_binding != second_binding:
+        raise BindingError("host binding changed during the read")
     summary = {
         "schema": IMPORT_SCHEMA,
         "pin": recorded_pin,
@@ -278,6 +297,11 @@ def import_dev_manager_context(store: Any, pin: DevManagerWorkPin, *,
         "recipe_validation": second[1],
         "review_context": second[2],
         "source_response_sha256": second[3],
+        "host_binding_provenance": {
+            "verification_key_id": verification_key_id,
+            "before_read_envelope_sha256": first_envelope_sha256,
+            "after_read_envelope_sha256": second_envelope_sha256,
+        },
         "source": "authenticated_dev_manager_api",
         "consistency": "stable_double_read_non_atomic",
         "gate_eligible": False,

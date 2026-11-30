@@ -140,7 +140,7 @@ def _signed_resolver(intent_id, attempt_id, task_id, binding, *,
                 selected = bindings[min(self.calls, len(bindings) - 1)]
             self.calls += 1
             now = datetime.now(timezone.utc)
-            issued = now - timedelta(minutes=3) if expired else now
+            issued = now - timedelta(minutes=3) if expired else now - timedelta(seconds=1)
             value = {
                 "schema": "ozagia.outcomes.dev_manager_binding.v1",
                 "signature_algorithm": "Ed25519",
@@ -171,6 +171,10 @@ def test_import_records_single_descriptive_event_not_gate_evidence(tmp_path):
     assert imported["summary"]["recipe_validation"]["state"] == "passed"
     assert imported["summary"]["review_context"]["decision"]["decision"] == "accept"
     assert "operator" not in json.dumps(imported)
+    host_binding = imported["summary"]["host_binding_provenance"]
+    assert host_binding["verification_key_id"] == resolver.verification_key_id
+    assert len(host_binding["before_read_envelope_sha256"]) == 64
+    assert len(host_binding["after_read_envelope_sha256"]) == 64
 
     state = store.materialize()
     assert not state.evidence
@@ -269,6 +273,14 @@ def test_import_requires_latest_exact_pin_ref_and_fresh_signed_binding(tmp_path)
     with pytest.raises(BindingError, match="signed host binding"):
         import_dev_manager_context(
             store, pin, resolver=expired, reader=reader)
+    assert reader.calls == []
+
+    store, pin, binding, reader, _resolver, _private = _setup(tmp_path / "fourth")
+    untrusted, _private, _public = _signed_resolver(
+        pin.intent_id, pin.attempt_id, pin.task_id, binding)
+    with pytest.raises(BindingError, match="trusted verification key"):
+        import_dev_manager_context(
+            store, pin, resolver=untrusted, reader=reader)
     assert reader.calls == []
 
 
