@@ -32,6 +32,7 @@ from ozagia.config import repo_root
 from ozagia.core.outcomes.errors import (
     OutcomeError,
     OutcomeNotFoundError,
+    OutcomeStaleError,
     OutcomeTransitionError,
     OutcomeValidationError,
 )
@@ -332,6 +333,10 @@ def _validate_recorded_effect(store: OutcomeStore,
     if not effect.applied:
         raise OutcomeTransitionError(
             "validation requires an applied or reconciled-applied effect")
+    current_intent = store.materialize().intent(args.intent)
+    if effect.revision_hash != current_intent.current_revision.revision_hash:
+        raise OutcomeStaleError(
+            "the effect receipt belongs to an older intent revision")
     result = validate_effect(
         store, effect, timeout_s=args.timeout,
         idempotency_key=args.idempotency_key,

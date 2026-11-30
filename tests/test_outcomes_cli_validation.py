@@ -9,6 +9,7 @@ from threading import Thread
 from ozagia import outcomes_cli
 from ozagia.core.evidence_store import read_store as read_evidence_store
 from ozagia.core.outcomes import OutcomeStore
+from ozagia.core.outcomes.effects import action_digest_for
 from ozagia.integrations.outcomes.dev_manager import EFFECT_RESULT_SCHEMA
 
 
@@ -196,3 +197,55 @@ def test_cli_validation_refuses_missing_or_unapplied_receipt(
     assert exit_code == 2
     assert "outcomes.invalid_state" in capsys.readouterr().err
     assert read_evidence_store(root, kind="validation")["counts"]["total"] == 0
+
+
+def test_cli_accepts_reconciled_applied_and_rejects_stale_revision(
+        tmp_path, capsys):
+    root = tmp_path / "repo"
+    root.mkdir()
+    _git(root, "init", "-q", "-b", "main")
+    _git(root, "config", "user.name", "Validation Test")
+    _git(root, "config", "user.email", "validation@example.invalid")
+    target = root / "module.py"
+    target.write_text("value = 1\n", encoding="utf-8")
+    _git(root, "add", "module.py")
+    _git(root, "commit", "-qm", "validation base")
+
+    store = OutcomeStore(root)
+    intent_id = "validate-reconciled-effect"
+    store.submit_intent("Update module", intent_id=intent_id)
+    work = store.add_work(intent_id, "Update module")
+    attempt = store.start_attempt(intent_id, work["work_id"])
+    base = hashlib.sha256(target.read_bytes()).hexdigest()
+    new_text = "value = 2\n"
+    target.write_text(new_text, encoding="utf-8")
+    new_hash = hashlib.sha256(new_text.encode()).hexdigest()
+    store.record_effect(
+        intent_id, attempt["attempt_id"], "reconciled-grant",
+        state_name="reconciled", target="module.py", expected_base=base,
+        observed_receipt={
+            "action_digest": action_digest_for("module.py", base, new_text),
+            "observed_base": base, "new_hash": new_hash,
+            "resolution": "applied",
+        },
+        lease_generation=attempt["lease_generation"],
+        revision_hash=attempt["revision_hash"],
+    )
+
+    validation_exit = outcomes_cli.main([
+        "validate", "--intent", intent_id, "--effect-key", "reconciled-grant",
+        "--root", str(root), "--json",
+    ])
+    assert validation_exit == 0
+    validation = json.loads(capsys.readouterr().out)
+    assert validation["passed"] is True
+    assert validation["revision_hash"] == attempt["revision_hash"]
+
+    store.revise_intent(intent_id, "A different request")
+    stale_exit = outcomes_cli.main([
+        "validate", "--intent", intent_id, "--effect-key", "reconciled-grant",
+        "--root", str(root), "--json",
+    ])
+    assert stale_exit == 2
+    assert "outcomes.stale" in capsys.readouterr().err
+    assert read_evidence_store(root, kind="validation")["counts"]["total"] == 1
