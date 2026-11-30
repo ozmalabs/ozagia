@@ -1189,6 +1189,15 @@ def test_backend_effect_reconciliation_survives_mapping_change(
         observed_backend_ref="issue-1", observed_backend_revision="etag-1")
     assert resolved["resolution"] == "applied"
     assert resolved["verification"] == "caller_reported_unverified"
+    replay = reconcile_backend_effect(
+        store, intent, attempt["attempt_id"], request.effect_key, "applied",
+        observed_backend_ref="issue-1", observed_backend_revision="etag-1")
+    assert replay["duplicate"] is True
+    with pytest.raises(OutcomeConflictError):
+        reconcile_backend_effect(
+            store, intent, other_attempt["attempt_id"], request.effect_key,
+            "applied", observed_backend_ref="issue-1",
+            observed_backend_revision="etag-1")
     with pytest.raises(OutcomeConflictError):
         reconcile_backend_effect(
             store, intent, attempt["attempt_id"], request.effect_key, "failed",
