@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import hashlib
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any, Callable, Mapping
 
 from .errors import (OutcomeConflictError, OutcomeStaleError,
                      OutcomeTransitionError, OutcomeValidationError)
@@ -16,7 +16,8 @@ from .store import OutcomeStore
 
 def dispatch_once(store: OutcomeStore, intent_id: str, *,
                   worker_ref: str, assignment_ref: str | None = None,
-                  baseline_ref: str | None = None) -> dict[str, Any] | None:
+                  baseline_ref: str | None = None,
+                  binding_pin: Mapping[str, str] | None = None) -> dict[str, Any] | None:
     """Start one eligible work item, or return ``None`` when the frontier is empty.
 
     This is admission/orchestration only. It does not execute an effect or
@@ -30,6 +31,16 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
     if not frontier["items"]:
         return None
     item = frontier["items"][0]
+    attempt_id = None
+    if binding_pin is not None:
+        required = ("intent_id", "revision_hash", "work_id", "attempt_id")
+        if (any(not isinstance(binding_pin.get(key), str)
+                or not binding_pin[key] for key in required)
+                or binding_pin["intent_id"] != intent_id
+                or binding_pin["revision_hash"] != frontier["revision_hash"]
+                or binding_pin["work_id"] != item["work_id"]):
+            raise OutcomeStaleError("host work pin does not match current frontier")
+        attempt_id = binding_pin["attempt_id"]
     # ``last_seq`` advances on retry, so a worker's idempotency identity is
     # stable within one work generation but cannot resurrect a terminal
     # attempt after ``retry_work``. Assignment is included to avoid masking a
@@ -39,7 +50,8 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
         f"{worker_ref}\0{assignment_ref or ''}".encode()).hexdigest()
     try:
         return store.start_attempt(
-            intent_id, item["work_id"], worker_ref=worker_ref,
+            intent_id, item["work_id"], attempt_id=attempt_id,
+            worker_ref=worker_ref,
             assignment_ref=assignment_ref,
             baseline_ref=baseline_ref,
             idempotency_key=f"dispatch:{dispatch_key}")
@@ -61,7 +73,8 @@ class WorkerResult:
 def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
              executor: Callable[[dict[str, Any]], WorkerResult],
              assignment_ref: str | None = None,
-             baseline_ref: str | None = None) -> dict[str, Any] | None:
+             baseline_ref: str | None = None,
+             binding_pin: Mapping[str, str] | None = None) -> dict[str, Any] | None:
     """Dispatch one attempt, run an explicit worker, and durably finish it.
 
     The explicit executor may perform an authorized effect; this wrapper does
@@ -72,7 +85,8 @@ def run_once(store: OutcomeStore, intent_id: str, *, worker_ref: str,
         raise OutcomeValidationError("executor must be callable")
     attempt = dispatch_once(store, intent_id, worker_ref=worker_ref,
                             assignment_ref=assignment_ref,
-                            baseline_ref=baseline_ref)
+                            baseline_ref=baseline_ref,
+                            binding_pin=binding_pin)
     if attempt is None:
         return None
     cancellation: BaseException | None = None
