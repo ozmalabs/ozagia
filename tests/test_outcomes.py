@@ -1114,6 +1114,22 @@ def test_dispatch_once_bounds_worker_key_and_loses_concurrent_race_cleanly(
     assert len(store.inspect(intent)["attempts"]) == 1
 
 
+def test_dispatch_once_same_worker_gets_new_attempt_after_retry(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-dispatch-retry")
+    item = store.add_work(intent, "Retry dispatch", work_id="work-retry")
+    first = dispatch_once(store, intent, worker_ref="worker:pilot",
+                          assignment_ref="assignment:one")
+    store.finish_attempt(intent, first["attempt_id"], "failed")
+    store.retry_work(intent, item["work_id"], reason="pilot retry")
+    second = dispatch_once(store, intent, worker_ref="worker:pilot",
+                           assignment_ref="assignment:two")
+    assert second is not None
+    assert second["attempt_id"] != first["attempt_id"]
+    assert second["record"]["payload"]["assignment_ref"] == "assignment:two"
+
+
 def test_backend_effect_is_durably_fenced_before_adapter_call(
         tmp_path: Path) -> None:
     store = _store(tmp_path)

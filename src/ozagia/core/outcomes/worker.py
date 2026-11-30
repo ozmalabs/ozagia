@@ -25,8 +25,13 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
     if not frontier["items"]:
         return None
     item = frontier["items"][0]
+    # ``last_seq`` advances on retry, so a worker's idempotency identity is
+    # stable within one work generation but cannot resurrect a terminal
+    # attempt after ``retry_work``. Assignment is included to avoid masking a
+    # changed dispatch context behind the same worker identity.
     dispatch_key = hashlib.sha256(
-        f"{intent_id}\0{item['work_id']}\0{worker_ref}".encode()).hexdigest()
+        f"{intent_id}\0{item['work_id']}\0{item['last_seq']}\0"
+        f"{worker_ref}\0{assignment_ref or ''}".encode()).hexdigest()
     try:
         return store.start_attempt(
             intent_id, item["work_id"], worker_ref=worker_ref,
