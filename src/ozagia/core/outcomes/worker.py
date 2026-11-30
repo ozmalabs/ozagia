@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 from typing import Any
 
-from .errors import OutcomeValidationError
+from .errors import (OutcomeConflictError, OutcomeStaleError,
+                     OutcomeTransitionError, OutcomeValidationError)
 from .store import OutcomeStore
 
 
@@ -23,10 +25,17 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
     if not frontier["items"]:
         return None
     item = frontier["items"][0]
-    return store.start_attempt(
-        intent_id, item["work_id"], worker_ref=worker_ref,
-        assignment_ref=assignment_ref,
-        idempotency_key=f"dispatch:{intent_id}:{item['work_id']}:{worker_ref}")
+    dispatch_key = hashlib.sha256(
+        f"{intent_id}\0{item['work_id']}\0{worker_ref}".encode()).hexdigest()
+    try:
+        return store.start_attempt(
+            intent_id, item["work_id"], worker_ref=worker_ref,
+            assignment_ref=assignment_ref,
+            idempotency_key=f"dispatch:{dispatch_key}")
+    except (OutcomeConflictError, OutcomeStaleError, OutcomeTransitionError):
+        # A peer won the frontier race after our read-only poll.  Dispatch is
+        # a best-effort admission tick; the next tick will observe the claim.
+        return None
 
 
 __all__ = ["dispatch_once"]

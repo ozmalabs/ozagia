@@ -1099,6 +1099,21 @@ def test_dispatch_once_starts_one_frontier_item_and_is_empty_on_repoll(
     assert dispatch_once(store, intent, worker_ref="worker:pilot") is None
 
 
+def test_dispatch_once_bounds_worker_key_and_loses_concurrent_race_cleanly(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-dispatch-race")
+    store.add_work(intent, "Dispatch race", work_id="work-race")
+    workers = ["worker/" + ("x" * 500), "worker with spaces"]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda worker: dispatch_once(store, intent, worker_ref=worker),
+            workers))
+    assert sum(result is not None for result in results) == 1
+    assert sum(result is None for result in results) == 1
+    assert len(store.inspect(intent)["attempts"]) == 1
+
+
 def test_backend_effect_is_durably_fenced_before_adapter_call(
         tmp_path: Path) -> None:
     store = _store(tmp_path)
