@@ -237,6 +237,44 @@ def test_revision_change_after_final_host_read_creates_no_partial_import(tmp_pat
     assert not state.evidence
 
 
+@pytest.mark.parametrize(("future_us", "accepted"), [(999, True), (1001, False)])
+def test_pinned_envelope_allows_only_millisecond_clock_truncation(
+        future_us, accepted):
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    from ozagia.core.outcomes.errors import OutcomeStaleError
+    from ozagia.core.outcomes.store import _verify_pinned_envelope
+
+    private = Ed25519PrivateKey.generate()
+    public = private.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw)
+    now_ms = 1_800_000_000_000
+    now = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+    issued = now + timedelta(microseconds=future_us)
+    expires = issued + timedelta(seconds=60)
+    envelope = {
+        "schema": "ozagia.outcomes.dev_manager_binding.v1",
+        "signature_algorithm": "Ed25519",
+        "intent_id": "intent-clock-boundary",
+        "issued_at": issued.isoformat(),
+        "expires_at": expires.isoformat(),
+        "binding": {"intent": {"intent_id": "intent-clock-boundary"}},
+    }
+    canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"),
+                           ensure_ascii=True).encode()
+    envelope["signature"] = base64.urlsafe_b64encode(
+        private.sign(canonical)).decode().rstrip("=")
+
+    if accepted:
+        assert _verify_pinned_envelope(
+            envelope, "intent-clock-boundary", public, now_ms) == envelope["binding"]
+    else:
+        with pytest.raises(OutcomeStaleError, match="invalid or expired"):
+            _verify_pinned_envelope(
+                envelope, "intent-clock-boundary", public, now_ms)
+
+
 def test_import_rejects_missing_or_stale_durable_pin_before_host_reads(tmp_path):
     store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     store.revise_intent(pin.intent_id, requested_outcome="Updated scope")

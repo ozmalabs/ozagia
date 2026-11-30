@@ -23,7 +23,7 @@ import os
 import secrets
 import threading
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from dataclasses import dataclass
@@ -350,8 +350,11 @@ def _verify_pinned_envelope(envelope: Any, intent_id: str,
         issued = datetime.fromisoformat(envelope["issued_at"])
         expires = datetime.fromisoformat(envelope["expires_at"])
         now = datetime.fromtimestamp(now_ms / 1000, timezone.utc)
+        # The durable store clock is millisecond precision, while a host
+        # envelope may carry microseconds. Permit only the sub-millisecond
+        # truncation interval; larger future issue times remain invalid.
         if issued.tzinfo is None or expires.tzinfo is None \
-                or issued > now or expires <= now:
+                or issued > now + timedelta(milliseconds=1) or expires <= now:
             raise ValueError
     except (InvalidSignature, KeyError, TypeError, ValueError):
         raise OutcomeStaleError("host work pin envelope is invalid or expired") from None
