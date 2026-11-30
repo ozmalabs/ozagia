@@ -55,9 +55,8 @@ def dispatch_once(store: OutcomeStore, intent_id: str, *,
             intent_id, item["work_id"], attempt_id=attempt_id,
             worker_ref=worker_ref,
             assignment_ref=assignment_ref,
-            baseline_ref=(baseline_ref
-                          or (binding_pin.get("pin_ref")
-                              if binding_pin is not None else None)),
+            baseline_ref=(binding_pin.get("pin_ref")
+                          if binding_pin is not None else baseline_ref),
             idempotency_key=f"dispatch:{dispatch_key}")
     except (OutcomeConflictError, OutcomeStaleError, OutcomeTransitionError):
         # A peer won the frontier race after our read-only poll.  Dispatch is

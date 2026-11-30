@@ -1075,6 +1075,15 @@ class OutcomeStore:
                         or pin.get("attempt_id") != attempt):
                     raise OutcomeStaleError(
                         "host work pin is missing or no longer current")
+            pinned_work = any(
+                record.event == R.EVENT_APPENDED
+                and record.payload.get("kind") == "dev_manager.work_pinned"
+                and record.payload.get("data", {}).get("pin", {}).get("work_id")
+                == work_value
+                for record in state.records)
+            if pinned_work and baseline is None:
+                raise OutcomeStaleError(
+                    "a journaled host work pin is required to start this work")
             existing = state.attempts.get(attempt)
             if existing is not None:
                 if existing.state != "queued":
