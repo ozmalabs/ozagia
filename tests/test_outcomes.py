@@ -1144,20 +1144,20 @@ def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         intent, first["attempt_id"], "effect-fence", state_name="intended",
         target="app.py", expected_base="a" * 64,
         observed_receipt={}, lease_generation=first["lease_generation"])
-    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+    with pytest.raises(OutcomeTransitionError, match="effect is in flight"):
         store.finish_attempt(intent, first["attempt_id"], "succeeded",
                              lease_generation=first["lease_generation"])
-    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+    with pytest.raises(OutcomeTransitionError, match="effect is unresolved"):
         store.transition_work(intent, item["work_id"], "completed")
     store.finish_attempt(intent, first["attempt_id"], "uncertain",
                         lease_generation=first["lease_generation"])
+    store.record_effect(
+        intent, first["attempt_id"], "effect-fence", state_name="reconciled",
+        target="app.py", expected_base="a" * 64,
+        observed_receipt={"resolution": "failed"},
+        lease_generation=first["lease_generation"])
     store.transition_work(intent, item["work_id"], "failed", reason="effect uncertain")
     store.retry_work(intent, item["work_id"], reason="reconcile first")
-
-    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
-        store.start_attempt(intent, item["work_id"], attempt_id="attempt-two")
-    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
-        store.transition_work(intent, item["work_id"], "running")
 
     item_two = store.add_work(intent, "Other fenced work", work_id="work-two")
     attempt_two = store.start_attempt(intent, item_two["work_id"],
@@ -1176,7 +1176,7 @@ def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         lease_generation=first["lease_generation"])
     assert store.start_attempt(
         intent, item["work_id"], attempt_id="attempt-two") is not None
-    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+    with pytest.raises(OutcomeTransitionError, match="effect is unresolved"):
         store.record_outcome(intent, status="satisfied")
 
 

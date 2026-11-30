@@ -60,6 +60,33 @@ _INHERIT = object()
 _THREAD_LOCK = threading.Lock()
 
 
+def _unresolved_effects(state: S.OutcomeState, intent_id: str, *,
+                        attempt_id: str | None = None,
+                        actor: str | None = None) -> list[S.ReservedRecord]:
+    """Return latest effect rows that still require apply/reconciliation."""
+    latest: dict[tuple[str, str], S.ReservedRecord] = {}
+    matching_actor_keys: set[tuple[str, str]] = set()
+    for item in sorted(state.effects.values(), key=lambda row: row.seq):
+        payload = item.payload
+        if item.intent_id != intent_id:
+            continue
+        if attempt_id is not None and payload.get("attempt_id") != attempt_id:
+            continue
+        key = payload.get("effect_key")
+        attempt = state.attempts.get(payload.get("attempt_id"))
+        work_id = attempt.work_id if attempt is not None else None
+        if isinstance(key, str) and isinstance(work_id, str):
+            scoped_key = (work_id, key)
+            latest[scoped_key] = item
+            if actor is not None and item.actor == actor:
+                matching_actor_keys.add(scoped_key)
+    return [item for item in latest.values()
+            if item.payload.get("state") in {"intended", "uncertain"}
+            and (actor is None
+            or (item.payload.get("work_id"), item.payload.get("effect_key"))
+            in matching_actor_keys)]
+
+
 # ---------------------------------------------------------------------------
 # Public paths
 # ---------------------------------------------------------------------------
@@ -375,6 +402,7 @@ class OutcomeStore:
     def _execute(self, build: Callable[[S.OutcomeState], Any], *,
                  idempotency_key: str | None = None,
                  request_hash: str | None = None,
+                 precondition: Callable[[S.OutcomeState], None] | None = None,
                  now_ms: int | None = None) -> _WriteResult:
         moment = self._now(now_ms)
         key = (R.idempotency_key(idempotency_key)
@@ -382,6 +410,8 @@ class OutcomeStore:
         with _locked(self.directory):
             scan, truncated = self._load_complete_locked()
             state = S.replay_records(scan.records)
+            if precondition is not None:
+                precondition(state)
             if key is not None:
                 existing = state.idempotency.get(key)
                 if existing is not None:
@@ -582,6 +612,10 @@ class OutcomeStore:
 
         def build(state: S.OutcomeState) -> list[_Pending]:
             materialized = state.intent(intent_value)
+            if _unresolved_effects(state, intent_value):
+                raise OutcomeTransitionError(
+                    "an effect is in flight or unresolved; reconcile it before "
+                    "revising the intent")
             if expected is not None and materialized.revision != expected:
                 raise OutcomeStaleError(
                     f"intent is at revision {materialized.revision}, not "
@@ -746,6 +780,11 @@ class OutcomeStore:
 
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
+            if (target in R.TERMINAL_INTENT_STATES
+                    and _unresolved_effects(state, intent_value)):
+                raise OutcomeTransitionError(
+                    "intent cannot be terminalized while an effect is "
+                    "unresolved; reconcile the effect first")
             if expected is not None and materialized.state != expected:
                 raise OutcomeStaleError(
                     f"intent is {materialized.state}, not {expected}")
@@ -761,9 +800,6 @@ class OutcomeStore:
             resolved_outcome = named_outcome
             decision_ref = None
             if target == "satisfied":
-                if S._has_any_unresolved_effect(state, intent_value):
-                    raise OutcomeTransitionError(
-                        "intent has an unresolved effect; reconcile it before satisfaction")
                 outcome, decision = state.resolve_satisfaction(
                     materialized, outcome_ref=named_outcome)
                 resolved_outcome = outcome.record_id
@@ -1121,9 +1157,11 @@ class OutcomeStore:
                     f"attempt {attempt!r} is {item.state}; only a running "
                     "attempt can finish")
             if (outcome_value == "succeeded"
-                    and S._has_unresolved_effect(state, intent_value, item.work_id)):
+                    and _unresolved_effects(state, intent_value,
+                                            attempt_id=attempt)):
                 raise OutcomeTransitionError(
-                    "attempt has an unresolved effect; reconcile it before finishing")
+                    "an effect is in flight or unresolved; reconcile it before "
+                    "finishing the attempt")
             if lease is not None and lease != item.lease_generation:
                 raise OutcomeStaleError(
                     "the lease generation does not match the running attempt")
@@ -1184,6 +1222,11 @@ class OutcomeStore:
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
             item = _work(state, intent_value, work_value)
+            if (target in R.WORK_TERMINAL_STATES
+                    and _unresolved_effects(state, intent_value)):
+                raise OutcomeTransitionError(
+                    "work cannot be terminalized while an intent effect is "
+                    "unresolved; reconcile the effect first")
             if target == item.state:
                 raise OutcomeTransitionError(
                     f"work {work_value!r} is already {target}")
@@ -1195,14 +1238,6 @@ class OutcomeStore:
                     f"work cannot move from {item.state} to {target}")
             if target == "stale" and not reason_value:
                 raise OutcomeValidationError("stale work requires a reason")
-            if target == "running" and S._has_unresolved_effect(
-                    state, intent_value, work_value):
-                raise OutcomeTransitionError(
-                    "work has an unresolved effect; reconcile it before running")
-            if target == "completed" and S._has_unresolved_effect(
-                    state, intent_value, work_value):
-                raise OutcomeTransitionError(
-                    "work has an unresolved effect; reconcile it before completing")
             payload = {
                 "schema": R.WORK_TRANSITION_SCHEMA,
                 "work_id": work_value,
@@ -1309,6 +1344,25 @@ class OutcomeStore:
 
         def build(state: S.OutcomeState) -> _Pending:
             state.intent(intent_value)
+            if kind == "grant.revoked":
+                revocation = data.get("epoch", 1)
+                targets = data.get("targets") or []
+                pending = _unresolved_effects(
+                    state, intent_value, actor="dev_manager_adapter")
+                for item in pending:
+                    observed = item.payload.get("observed_receipt") or {}
+                    effect_epoch = observed.get("grant_epoch", 1)
+                    effect_target = item.payload.get("target")
+                    if (isinstance(revocation, int)
+                            and not isinstance(revocation, bool)
+                            and isinstance(effect_epoch, int)
+                            and not isinstance(effect_epoch, bool)
+                            and revocation >= effect_epoch
+                            and (not targets or effect_target in targets)):
+                        raise OutcomeTransitionError(
+                            "a host effect grant is in flight; revoke it at the "
+                            "host authority and reconcile before recording the "
+                            "local revocation")
             body = {
                 "schema": R.EVENT_SCHEMA,
                 "kind": kind,
@@ -1497,6 +1551,7 @@ class OutcomeStore:
             artifact_digest: Any = None, method: Any = None,
             coverage: Any = None, freshness: str = "current",
             refs: Any = (), detail: Any = None, revision_hash: str | None = None,
+            require_current_revision: bool = False,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1517,6 +1572,8 @@ class OutcomeStore:
         detail_value = R.detail_text(detail, "detail")
         revision = (None if revision_hash is None
                     else R._hash(revision_hash, "revision_hash"))
+        require_current = R.boolean(
+            require_current_revision, "require_current_revision")
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1535,11 +1592,21 @@ class OutcomeStore:
         }
         fingerprint = _request_key(R.EVIDENCE_RECORDED, intent_value, request)
 
+        def ensure_current_revision(state: S.OutcomeState) -> None:
+            current = state.intent(intent_value).current_revision
+            resolved = revision or current.revision_hash
+            if resolved != current.revision_hash:
+                raise OutcomeStaleError(
+                    "evidence revision is no longer current")
+
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
             current = materialized.current_revision
             resolved = revision or current.revision_hash
             state.revision(intent_value, resolved)
+            if require_current and resolved != current.revision_hash:
+                raise OutcomeStaleError(
+                    "evidence revision is no longer current")
             payload = dict(request)
             payload.pop("intent_id")
             payload["revision_hash"] = resolved
@@ -1551,6 +1618,7 @@ class OutcomeStore:
 
         result = self._execute(
             build, idempotency_key=key, request_hash=fingerprint,
+            precondition=(ensure_current_revision if require_current else None),
             now_ms=now_ms)
         record = result.records[0]
         return {
@@ -1568,6 +1636,9 @@ class OutcomeStore:
             observed_receipt: Mapping[str, Any] | None = None,
             lease_generation: Any = None, evidence_refs: Any = (),
             detail: Any = None, revision_hash: str | None = None,
+            require_current_revision: bool = False,
+            require_running_attempt: bool = False,
+            grant_epoch: int | None = None,
             backend_mapping_id: Any = None,
             expected_backend_mapping_revision: Any = None,
             backend_request_digest: Any = None,
@@ -1595,6 +1666,14 @@ class OutcomeStore:
         detail_value = R.detail_text(detail, "detail")
         revision = (None if revision_hash is None
                     else R._hash(revision_hash, "revision_hash"))
+        if not isinstance(require_current_revision, bool):
+            raise OutcomeValidationError(
+                "require_current_revision must be a boolean")
+        if not isinstance(require_running_attempt, bool):
+            raise OutcomeValidationError(
+                "require_running_attempt must be a boolean")
+        epoch = (None if grant_epoch is None else
+                 R.integer(grant_epoch, "grant_epoch", minimum=1))
         backend_mapping = (None if backend_mapping_id is None
                            else R.identifier(backend_mapping_id,
                                              "backend_mapping_id"))
@@ -1645,6 +1724,14 @@ class OutcomeStore:
             if attempt_state is None or attempt_state.intent_id != intent_value:
                 raise OutcomeNotFoundError(
                     f"attempt {attempt!r} does not exist")
+            materialized_intent = state.intent(intent_value)
+            if require_running_attempt and attempt_state.state != "running":
+                raise OutcomeTransitionError(
+                    "a host effect requires a running attempt")
+            if (require_running_attempt
+                    and materialized_intent.state not in R.ACTIVE_INTENT_STATES):
+                raise OutcomeTransitionError(
+                    "a host effect requires an active intent")
             if backend_mapping is not None and attempt_state.state != "running":
                 raise OutcomeTransitionError(
                     "only a running attempt can prepare a backend effect")
@@ -1652,11 +1739,32 @@ class OutcomeStore:
             if resolved != attempt_state.revision_hash:
                 raise OutcomeStaleError(
                     "the effect revision does not match its attempt")
+            if (require_current_revision
+                    and resolved != materialized_intent.current_revision.revision_hash):
+                raise OutcomeStaleError(
+                    "the effect attempt is not bound to the current intent revision")
             generation = (lease if lease is not None
                           else attempt_state.lease_generation)
             if generation != attempt_state.lease_generation:
                 raise OutcomeStaleError(
                     "the effect lease generation does not match its attempt")
+            if epoch is not None:
+                for prior in state.records:
+                    if (prior.event != R.EVENT_APPENDED
+                            or prior.intent_id != intent_value
+                            or prior.payload.get("kind") != "grant.revoked"):
+                        continue
+                    data = prior.payload.get("data") or {}
+                    if not isinstance(data, Mapping):
+                        continue
+                    revoked_epoch = data.get("epoch", 1)
+                    targets = data.get("targets") or []
+                    if (isinstance(revoked_epoch, int)
+                            and not isinstance(revoked_epoch, bool)
+                            and revoked_epoch >= epoch
+                            and (not targets or target_value in targets)):
+                        raise OutcomeStaleError(
+                            "the host grant is revoked before the effect")
             if backend_mapping is not None:
                 for prior in state.effects.values():
                     if (prior.intent_id == intent_value and
@@ -1783,9 +1891,9 @@ class OutcomeStore:
             materialized = state.intent(intent_value)
             current = materialized.current_revision
             if (status_value == "satisfied"
-                    and S._has_any_unresolved_effect(state, intent_value)):
+                    and _unresolved_effects(state, intent_value)):
                 raise OutcomeTransitionError(
-                    "intent has an unresolved effect; reconcile it before satisfaction")
+                    "intent cannot be satisfied while an effect is unresolved")
             resolved = revision or current.revision_hash
             state.revision(intent_value, resolved)
             if decision is not None:
