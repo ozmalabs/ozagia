@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -162,6 +164,33 @@ def test_validation_reader_failure_cannot_pass_with_zero_exit_code(
     with pytest.raises(OutcomeTransitionError):
         create_gate(store, intent, "reader-error-gate", effect=effect,
                     evidence_refs=[result.evidence_ref])
+
+
+@pytest.mark.skipif(os.name != "posix", reason="process-group behavior is POSIX")
+def test_argv_test_kills_descendant_that_keeps_output_pipe_open(
+        tmp_path: Path, capsys) -> None:
+    root, _, _, intent, effect = _applied_fixture(tmp_path)
+    pid_file = root / "child.pid"
+    child_code = (
+        "import pathlib,time; pathlib.Path(" + repr(str(pid_file))
+        + ").write_text(str(__import__('os').getpid())); time.sleep(30)")
+    parent_code = (
+        "import subprocess,sys; subprocess.Popen([sys.executable, '-c', "
+        + repr(child_code) + "])"
+    )
+    started = time.monotonic()
+    code, result, err = _validate(
+        root, intent, effect.effect_key,
+        [sys.executable, "-c", parent_code], timeout=0.5, capsys=capsys)
+    assert code == 0 and err == ""
+    assert time.monotonic() - started < 3
+    check = next(row for row in result["checks"] if row["name"] == "argv_test")
+    assert check["state"] == "failed"
+    child_pid = int(pid_file.read_text(encoding="utf-8"))
+    proc_stat = Path(f"/proc/{child_pid}/stat")
+    if proc_stat.exists():
+        # A killed but not-yet-reaped child can briefly remain as a zombie.
+        assert proc_stat.read_text(encoding="utf-8").split()[2] == "Z"
 
 
 def test_cli_detects_target_mutation_by_test_and_stale_revision(

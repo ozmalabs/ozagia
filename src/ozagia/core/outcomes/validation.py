@@ -320,6 +320,13 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
                     test_argv: Sequence[str] | None = None) -> ValidationResult:
     """Run the Stage 1 checks and record durable evidence.
 
+    ``test_argv`` is one explicit command vector, never a shell string. It
+    executes with the caller's privileges in the repository root; it is not
+    a sandbox. The command is time/output bounded, and its output digest and
+    observed byte count are recorded. When supplied, the effect target hash
+    is checked again after the command so a test that mutates its target
+    cannot pass validation.
+
     The evidence record is appended to the evidence store first, then an
     ``EvidenceReference`` is appended to the outcome journal.  The outcome
     reference names the evidence-store record id and digest; it does not copy

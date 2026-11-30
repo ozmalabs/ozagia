@@ -110,7 +110,10 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
         "--test-argv-json", default=None,
         help=("optional JSON array of argv tokens for one acceptance test; "
               "executed without a shell in the repository root, with bounded "
-              "time/output, and recorded in the validation evidence"))
+              "time/output, and recorded in the validation evidence. The "
+              "command runs with this user's privileges and is not sandboxed; "
+              "the effect target hash is checked after it runs, but other "
+              "workspace changes are not covered by that hash check."))
     validation.add_argument("--idempotency-key", default=None,
                             help="stable key for retrying the same validation run")
     validation.add_argument(
