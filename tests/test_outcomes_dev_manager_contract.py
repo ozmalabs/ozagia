@@ -102,8 +102,12 @@ def test_resolve_and_pin_host_work_records_canonical_revision(binding) -> None:
             return {"record_id": "or-pin-test"}
 
     store = Store()
+    class Resolver:
+        def resolve_verified(self, _intent):
+            return binding, {"schema": "signed-envelope"}
+
     pin = resolve_and_pin_host_work(
-        store, lambda _intent: binding, "intent-pilot-task-332",
+        store, Resolver(), "intent-pilot-task-332",
         task_id="332", attempt_id=ATTEMPT_ID,
         component_id="integrations", repository_revision=REPOSITORY_REVISION)
     assert isinstance(pin, DevManagerWorkPin)

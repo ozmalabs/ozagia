@@ -1025,16 +1025,18 @@ def resolve_and_pin_host_work(store: Any, resolver: Any, intent_id: str, *,
     approval verdict and cannot be supplied by task code as a substitute for
     host authority.
     """
-    if not callable(resolver) or not callable(getattr(store, "inspect", None)):
+    if not callable(getattr(resolver, "resolve_verified", None)) \
+            or not callable(getattr(store, "inspect", None)):
         raise AdapterConfigurationError("host resolver and outcome store are required")
     local = store.inspect(intent_id)
     revision_hash = local["intent"]["revision_hash"]
     verified = getattr(resolver, "resolve_verified", None)
-    if callable(verified):
-        binding, signed_envelope = verified(intent_id)
-    else:
-        binding = resolver(intent_id)
-        signed_envelope = None
+    if not callable(verified):
+        raise AdapterConfigurationError(
+            "an authenticated signed host resolver is required")
+    binding, signed_envelope = verified(intent_id)
+    if not isinstance(signed_envelope, Mapping):
+        raise BindingError("host binding envelope is unavailable")
     validated = validate_binding(
         binding, current_revision_hash=revision_hash,
         current_repository_revision=repository_revision,
