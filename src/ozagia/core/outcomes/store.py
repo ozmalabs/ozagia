@@ -80,11 +80,18 @@ def _unresolved_effects(state: S.OutcomeState, intent_id: str, *,
             latest[scoped_key] = item
             if actor is not None and item.actor == actor:
                 matching_actor_keys.add(scoped_key)
-    return [item for item in latest.values()
-            if item.payload.get("state") in {"intended", "uncertain"}
-            and (actor is None
-            or (item.payload.get("work_id"), item.payload.get("effect_key"))
-            in matching_actor_keys)]
+    result: list[S.ReservedRecord] = []
+    for item in latest.values():
+        if item.payload.get("state") not in {"intended", "uncertain"}:
+            continue
+        attempt = state.attempts.get(item.payload.get("attempt_id"))
+        scoped_key = (
+            (attempt.work_id if attempt is not None else None),
+            item.payload.get("effect_key"),
+        )
+        if actor is None or scoped_key in matching_actor_keys:
+            result.append(item)
+    return result
 
 
 # ---------------------------------------------------------------------------
