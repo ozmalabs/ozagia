@@ -632,7 +632,19 @@ def _check_claimable(state: OutcomeState, intent: IntentState,
 def _has_unresolved_effect(state: OutcomeState, intent_id: str,
                            work_id: str) -> bool:
     """Return whether a prior effect fence still requires reconciliation."""
+    latest: dict[tuple[str, str, str], ReservedRecord] = {}
     for record in state.effects.values():
+        if record.intent_id != intent_id:
+            continue
+        effect_key = record.payload.get("effect_key")
+        attempt = state.attempts.get(record.payload.get("attempt_id"))
+        if isinstance(effect_key, str) and attempt is not None \
+                and attempt.work_id == work_id:
+            key = (record.intent_id, attempt.work_id, effect_key)
+            previous = latest.get(key)
+            if previous is None or record.seq > previous.seq:
+                latest[key] = record
+    for record in latest.values():
         payload = record.payload
         if (record.intent_id == intent_id
                 and payload.get("state") in ("intended", "uncertain")):
@@ -643,15 +655,17 @@ def _has_unresolved_effect(state: OutcomeState, intent_id: str,
 
 
 def _has_any_unresolved_effect(state: OutcomeState, intent_id: str) -> bool:
-    latest: dict[str, ReservedRecord] = {}
+    latest: dict[tuple[str, str], ReservedRecord] = {}
     for record in state.effects.values():
+        if record.intent_id != intent_id:
+            continue
         effect_key = record.payload.get("effect_key")
         if isinstance(effect_key, str):
-            previous = latest.get(effect_key)
+            key = (record.intent_id, effect_key)
+            previous = latest.get(key)
             if previous is None or record.seq > previous.seq:
-                latest[effect_key] = record
-    return any(record.intent_id == intent_id
-               and record.payload.get("state") in ("intended", "uncertain")
+                latest[key] = record
+    return any(record.payload.get("state") in ("intended", "uncertain")
                for record in latest.values())
 
 

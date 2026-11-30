@@ -1145,6 +1145,9 @@ def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         target="app.py", expected_base="a" * 64,
         observed_receipt={}, lease_generation=first["lease_generation"])
     with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+        store.finish_attempt(intent, first["attempt_id"], "succeeded",
+                             lease_generation=first["lease_generation"])
+    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
         store.transition_work(intent, item["work_id"], "completed")
     store.finish_attempt(intent, first["attempt_id"], "uncertain",
                         lease_generation=first["lease_generation"])
@@ -1155,6 +1158,25 @@ def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         store.start_attempt(intent, item["work_id"], attempt_id="attempt-two")
     with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
         store.transition_work(intent, item["work_id"], "running")
+
+    intent_two = _intent(store, intent_id="intent-effect-fence-two")
+    item_two = store.add_work(intent_two, "Other fenced work", work_id="work-two")
+    attempt_two = store.start_attempt(intent_two, item_two["work_id"],
+                                      attempt_id="attempt-two-source")
+    store.record_effect(
+        intent_two, attempt_two["attempt_id"], "effect-fence",
+        state_name="intended", target="other.py", expected_base="b" * 64,
+        observed_receipt={}, lease_generation=attempt_two["lease_generation"])
+    store.finish_attempt(intent_two, attempt_two["attempt_id"], "uncertain",
+                         lease_generation=attempt_two["lease_generation"])
+
+    store.record_effect(
+        intent, first["attempt_id"], "effect-fence", state_name="reconciled",
+        target="app.py", expected_base="a" * 64,
+        observed_receipt={"resolution": "failed"},
+        lease_generation=first["lease_generation"])
+    assert store.start_attempt(
+        intent, item["work_id"], attempt_id="attempt-two") is not None
 
 
 def test_run_once_executes_explicit_worker_and_finishes_attempt(
