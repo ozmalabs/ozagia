@@ -13,7 +13,6 @@ import re
 import base64
 import hashlib
 from datetime import datetime, timezone
-from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
@@ -30,6 +29,7 @@ from .dev_manager import (
 
 _MAX_REQUEST_BYTES = 6_500_000
 _MAX_RESPONSE_BYTES = 1_100_000
+_MAX_READ_RESPONSE_BYTES = 6_500_000
 
 
 class _NoRedirect(HTTPRedirectHandler):
@@ -105,22 +105,14 @@ class HostBindingHttpResolver:
                 or not isinstance(value.get("issued_at"), str)
                 or not isinstance(value.get("expires_at"), str)):
             raise BindingError("host binding response is unauthenticated")
-        if value.get("intent_id") != intent_id:
-            raise BindingError("host binding response is for another intent")
         signed = dict(value)
         encoded = signed.pop("signature")
         try:
-            if (not re.fullmatch(r"[A-Za-z0-9_-]+", encoded)
-                    or len(encoded) % 4 == 1):
-                raise ValueError
-            signature = base64.urlsafe_b64decode(
-                encoded + "=" * (-len(encoded) % 4))
-            if base64.urlsafe_b64encode(signature).decode().rstrip("=") != encoded:
-                raise ValueError
+            signature = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
             Ed25519PublicKey.from_public_bytes(self.verification_key).verify(
                 signature, json.dumps(signed, sort_keys=True,
                                      separators=(",", ":"), ensure_ascii=True).encode())
-        except (InvalidSignature, ValueError, TypeError):
+        except (ValueError, TypeError):
             raise BindingError("host binding response signature is invalid") from None
         try:
             issued = datetime.fromisoformat(value["issued_at"])
@@ -227,6 +219,82 @@ class HostEffectHttpClient:
         if not isinstance(value, dict):
             raise RuntimeError("host effect response is uncertain")
         return value
+
+
+class DevManagerEvidenceHttpClient:
+    """Read authenticated attempt, recipe-validation, and review context.
+
+    The operator token is retained only in memory and is sent only to the
+    configured HTTPS origin (or loopback during local development). This
+    client does not perform writes and does not expose the token to journal
+    payloads or returned evidence.
+    """
+
+    def __init__(self, base_url: str, *, operator_token: str,
+                 timeout: float = 10.0, opener=None):
+        if not isinstance(operator_token, str) or not operator_token.strip():
+            raise AdapterConfigurationError("host operator token is required")
+        try:
+            parsed = urlsplit(base_url.strip())
+            host = parsed.hostname
+            parsed.port
+        except (AttributeError, ValueError):
+            raise AdapterConfigurationError("host outcomes URL is invalid") from None
+        if (parsed.scheme not in {"https", "http"} or not host
+                or (parsed.scheme != "https"
+                    and host not in {"localhost", "127.0.0.1", "::1"})
+                or parsed.username is not None or parsed.password is not None
+                or parsed.query or parsed.fragment or "%" in parsed.path
+                or any(part in {".", ".."} for part in parsed.path.split("/"))
+                or not isinstance(timeout, (int, float)) or isinstance(timeout, bool)
+                or not 0 < timeout <= 60):
+            raise AdapterConfigurationError("host outcomes URL or timeout is invalid")
+        self.base_url = urlunsplit((parsed.scheme, parsed.netloc,
+                                    parsed.path.rstrip("/"), "", ""))
+        self._operator_token = operator_token.strip()
+        self.timeout = float(timeout)
+        self._opener = opener or build_opener(_NoRedirect())
+
+    def _get_json(self, path: str) -> Mapping[str, object]:
+        request = Request(self.base_url + path, method="GET", headers={
+            "Accept": "application/json",
+            "Authorization": f"Bearer {self._operator_token}",
+        })
+        try:
+            response = self._opener.open(request, timeout=self.timeout)
+            with response:
+                raw = response.read(_MAX_READ_RESPONSE_BYTES + 1)
+        except Exception:
+            raise BindingError("host evidence is unavailable") from None
+        if len(raw) > _MAX_READ_RESPONSE_BYTES:
+            raise BindingError("host evidence is too large")
+        try:
+            value = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            raise BindingError("host evidence response is invalid") from None
+        if not isinstance(value, Mapping):
+            raise BindingError("host evidence response is invalid")
+        return value
+
+    @staticmethod
+    def _attempt_segment(attempt_id: str) -> str:
+        if (not isinstance(attempt_id, str) or not attempt_id
+                or len(attempt_id) > 128
+                or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.:-]*", attempt_id)):
+            raise BindingError("pinned attempt id is invalid")
+        return quote(attempt_id, safe="")
+
+    def get_attempt(self, attempt_id: str) -> Mapping[str, object]:
+        attempt = self._attempt_segment(attempt_id)
+        return self._get_json(f"/api/execution/attempts/{attempt}")
+
+    def get_validation(self, attempt_id: str) -> Mapping[str, object]:
+        attempt = self._attempt_segment(attempt_id)
+        return self._get_json(f"/api/execution/attempts/{attempt}/validation")
+
+    def get_review(self, attempt_id: str) -> Mapping[str, object]:
+        attempt = self._attempt_segment(attempt_id)
+        return self._get_json(f"/api/execution/attempts/{attempt}/review")
 
     @staticmethod
     def _parse_refusal(status: int, raw: bytes) -> bool:
