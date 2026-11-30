@@ -1331,6 +1331,7 @@ class OutcomeStore:
             self, intent_id: str, event_type: str, payload: Any = None, *,
             correlation_id: str | None = None,
             causation_id: str | None = None, actor: Any = None,
+            expected_revision_hash: str | None = None,
             idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1341,6 +1342,9 @@ class OutcomeStore:
         correlation = R.ref(
             correlation_id, "correlation_id", required=False)
         causation = R.ref(causation_id, "causation_id", required=False)
+        expected_revision = (None if expected_revision_hash is None
+                             else R._hash(expected_revision_hash,
+                                         "expected_revision_hash"))
         key = (R.idempotency_key(idempotency_key)
                if idempotency_key is not None else None)
         request = {
@@ -1349,11 +1353,17 @@ class OutcomeStore:
             "data": data,
             "correlation_id": correlation,
             "causation_id": causation,
+            "expected_revision_hash": expected_revision,
         }
         fingerprint = _request_key(R.EVENT_APPENDED, intent_value, request)
 
         def build(state: S.OutcomeState) -> _Pending:
-            state.intent(intent_value)
+            materialized = state.intent(intent_value)
+            if (expected_revision is not None
+                    and materialized.current_revision.revision_hash
+                    != expected_revision):
+                raise OutcomeStaleError(
+                    "event pin revision is no longer current")
             if kind == "grant.revoked":
                 revocation = data.get("epoch", 1)
                 targets = data.get("targets") or []

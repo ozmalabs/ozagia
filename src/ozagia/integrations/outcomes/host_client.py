@@ -12,6 +12,7 @@ import os
 import re
 import base64
 from datetime import datetime, timezone
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
@@ -105,11 +106,17 @@ class HostBindingHttpResolver:
         signed = dict(value)
         encoded = signed.pop("signature")
         try:
-            signature = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
+            if (not re.fullmatch(r"[A-Za-z0-9_-]+", encoded)
+                    or len(encoded) % 4 == 1):
+                raise ValueError
+            signature = base64.urlsafe_b64decode(
+                encoded + "=" * (-len(encoded) % 4))
+            if base64.urlsafe_b64encode(signature).decode().rstrip("=") != encoded:
+                raise ValueError
             Ed25519PublicKey.from_public_bytes(self.verification_key).verify(
                 signature, json.dumps(signed, sort_keys=True,
                                      separators=(",", ":"), ensure_ascii=True).encode())
-        except (ValueError, TypeError):
+        except (InvalidSignature, ValueError, TypeError):
             raise BindingError("host binding response signature is invalid") from None
         try:
             issued = datetime.fromisoformat(value["issued_at"])
