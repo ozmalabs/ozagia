@@ -287,7 +287,7 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
 
     workspace_root = tmp_path / "managed"
     workspace = asyncio.run(workspace_module.create_workspace(
-        str(repository), base, root=str(workspace_root), workspace_id="fixture-ws"))
+        str(repository), base, root=str(workspace_root)))
 
     review_db = str(tmp_path / "review.db")
     legacy_db = str(tmp_path / "legacy.db")
@@ -427,3 +427,38 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
     assert receipt["effect"]["state"] == "applied"
     assert receipt["effect"]["new_hash"] == hashlib.sha256(new_text.encode()).hexdigest()
     assert target.read_text(encoding="utf-8") == new_text
+
+    # Reopen the actual Dev Manager SQLite stores as a restarted host would,
+    # then replay the same capability through the real binding resolver. The
+    # host must return its durable receipt without repeating the file write;
+    # Ozagia must also retain a single canonical effect event.
+    execution = ExecutionStore(review_db)
+    projects = ProjectStore(review_db)
+    contracts = TaskContractStore(legacy_db)
+    work = WorkStore(legacy_db)
+
+    def derive_after_restart(registration):
+        return router_module._derive_host_binding(
+            task_id=registration["task_id"], attempt_id=registration["attempt_id"],
+            execution=execution, projects=projects, contracts=contracts, work=work,
+            review_db=review_db, workspace_root=str(workspace_root), storage=None)
+
+    restarted_authority = HostAuthority(
+        str(tmp_path / "host-authority.db"), b"h" * 32, derive_after_restart,
+        fence_database=legacy_db)
+    app = FastAPI()
+    app.state.outcomes_host_authority = restarted_authority
+    app.include_router(router_module.capability_router)
+    restarted_outcome_store = OutcomeStore(state_dir)
+    with _serve(app) as host_url:
+        restarted_adapter = compose_host_backed_adapter(
+            restarted_outcome_store, base_url=host_url)
+        replay = restarted_adapter.apply(request, capability=capability)
+
+    assert replay["effect"].get("duplicate") is True
+    assert replay["event_duplicate"] is True
+    assert target.read_text(encoding="utf-8") == new_text
+    canonical_effects = effect_records(
+        restarted_outcome_store, intent_id, capability.grant_id)
+    assert len(canonical_effects) == 1
+    assert canonical_effects[0]["state"] == "applied"
