@@ -32,6 +32,7 @@ class _HostServer:
                     "intent_id": intent_id,
                     "attempt_id": attempt_id,
                     "effect_key": grant_id,
+                    "revision_hash": body["intent_revision_hash"],
                     "state": "applied",
                     "target": "src/module.py",
                     "expected_base": base,
