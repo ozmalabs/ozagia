@@ -6,6 +6,8 @@
     ozagia outcomes effect --intent ID --attempt ID --target PATH \
         --expected-base SHA256 --new-text-file FILE
     ozagia outcomes validate --intent ID --effect-key KEY
+    ozagia outcomes validate --intent ID --effect-key KEY \
+        --test-argv-json '["python", "-m", "pytest", "-q"]'
 
 Every command takes ``--root R``, ``--state-dir DIR`` and ``--json``. Read
 commands only inspect the durable journal. The explicit ``effect`` command
@@ -103,7 +105,12 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
     validation.add_argument("--effect-key", required=True,
                             help="effect key from the canonical journal receipt")
     validation.add_argument("--timeout", type=float, default=30.0,
-                            help="per-command validation timeout in seconds")
+                            help="per-check validation timeout in seconds (max 600)")
+    validation.add_argument(
+        "--test-argv-json", default=None,
+        help=("optional JSON array of argv tokens for one acceptance test; "
+              "executed without a shell in the repository root, with bounded "
+              "time/output, and recorded in the validation evidence"))
     validation.add_argument("--idempotency-key", default=None,
                             help="stable key for retrying the same validation run")
     validation.add_argument(
@@ -337,11 +344,24 @@ def _validate_recorded_effect(store: OutcomeStore,
     if effect.revision_hash != current_intent.current_revision.revision_hash:
         raise OutcomeStaleError(
             "the effect receipt belongs to an older intent revision")
+    test_argv = None
+    if args.test_argv_json is not None:
+        try:
+            parsed_argv = json.loads(args.test_argv_json)
+        except (TypeError, ValueError):
+            raise OutcomeValidationError(
+                "--test-argv-json must be a JSON array of strings") from None
+        if (not isinstance(parsed_argv, list)
+                or any(not isinstance(part, str) for part in parsed_argv)):
+            raise OutcomeValidationError(
+                "--test-argv-json must be a JSON array of strings")
+        test_argv = parsed_argv
     result = validate_effect(
         store, effect, timeout_s=args.timeout,
         idempotency_key=args.idempotency_key,
         observed_at=args.observed_at,
-        require_current_revision=True)
+        require_current_revision=True,
+        test_argv=test_argv)
     return {
         "schema": "ozagia.outcomes.validation_result.v1",
         **result.to_dict(),

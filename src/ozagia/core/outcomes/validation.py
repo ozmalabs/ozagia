@@ -11,9 +11,14 @@ intent revision.
 from __future__ import annotations
 
 import ast
+import hashlib
+import math
+import os
 import shlex
+import signal
 import subprocess
 import sys
+import threading
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,6 +44,9 @@ VALIDATION_METHOD = "git_diff_check+python_ast_parse"
 VALIDATION_COVERAGE = "diff_whitespace+syntax"
 DEFAULT_TIMEOUT_S = 30.0
 MAX_OUTPUT_BYTES = 1_048_576
+MAX_TEST_ARGC = 128
+MAX_TEST_ARG_BYTES = 16_384
+MAX_TEST_TIMEOUT_S = 600.0
 
 
 @dataclass(frozen=True)
@@ -183,6 +191,91 @@ def _python_ast_check(root: Path, target: str, *,
         state="passed", output_digest=None)
 
 
+def _test_argv_check(root: Path, argv: Sequence[str], *,
+                     timeout_s: float) -> ValidationCheck:
+    """Run one explicit argv vector without a shell and bound runtime/output."""
+    if (not isinstance(argv, (list, tuple)) or not argv
+            or len(argv) > MAX_TEST_ARGC
+            or any(not isinstance(part, str) or not part or "\x00" in part
+                   for part in argv)):
+        raise OutcomeValidationError(
+            "test_argv must be a bounded non-empty argv vector")
+    try:
+        arg_bytes = sum(len(part.encode("utf-8")) for part in argv)
+    except UnicodeEncodeError:
+        raise OutcomeValidationError("test_argv contains invalid Unicode") from None
+    if arg_bytes > MAX_TEST_ARG_BYTES:
+        raise OutcomeValidationError(
+            f"test_argv exceeds {MAX_TEST_ARG_BYTES} UTF-8 bytes")
+    if (not math.isfinite(timeout_s) or timeout_s <= 0
+            or timeout_s > MAX_TEST_TIMEOUT_S):
+        raise OutcomeValidationError(
+            f"test timeout must be in (0, {MAX_TEST_TIMEOUT_S:g}] seconds")
+    display = " ".join(shlex.quote(part) for part in argv)
+    digest = hashlib.sha256()
+    captured = bytearray()
+    output_size = 0
+    read_error: list[BaseException] = []
+    try:
+        process = subprocess.Popen(
+            list(argv), cwd=str(root), stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, shell=False, start_new_session=True)
+    except OSError as exc:
+        return ValidationCheck(
+            name="argv_test", command=display, exit_code=127,
+            state="failed", stderr=str(exc)[:R.MAX_DETAIL])
+
+    def drain() -> None:
+        nonlocal output_size
+        assert process.stdout is not None
+        try:
+            while True:
+                chunk = process.stdout.read(64 * 1024)
+                if not chunk:
+                    return
+                digest.update(chunk)
+                output_size += len(chunk)
+                room = MAX_OUTPUT_BYTES - len(captured)
+                if room > 0:
+                    captured.extend(chunk[:room])
+        except BaseException as exc:  # preserve reader failure as failed check
+            read_error.append(exc)
+
+    reader = threading.Thread(target=drain, name="outcomes-test-output",
+                              daemon=True)
+    reader.start()
+    timed_out = False
+    try:
+        return_code = process.wait(timeout=timeout_s)
+    except subprocess.TimeoutExpired:
+        timed_out = True
+        try:
+            if os.name == "posix" and hasattr(os, "killpg"):
+                os.killpg(process.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+            else:  # pragma: no cover - Windows fallback
+                process.kill()
+        except ProcessLookupError:
+            pass
+        return_code = process.wait()
+    reader.join(timeout=5)
+    if reader.is_alive():
+        process.stdout.close()  # type: ignore[union-attr]
+        reader.join(timeout=1)
+        read_error.append(RuntimeError("test output reader did not finish"))
+    output = bytes(captured).decode("utf-8", errors="replace")
+    suffix = (f" [output truncated; {output_size} bytes total]"
+              if output_size > len(captured) else "")
+    state = "passed" if return_code == 0 and not timed_out and not read_error \
+        else "failed"
+    code = 124 if timed_out else (return_code if return_code >= 0 else 128 - return_code)
+    return ValidationCheck(
+        name="argv_test", command=display, exit_code=code, state=state,
+        output_digest=digest.hexdigest(), stdout=(output + suffix)[:R.MAX_DETAIL],
+        stderr=("timed out" if timed_out else
+                "test output collection failed" if read_error else ""))
+
+
 def _evidence_key(effect: EffectResult, artifact_digest: str | None,
                   passed: bool, observed_at: int | str) -> str:
     digest = C.content_hash({
@@ -203,7 +296,8 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
                     observed_at: int | str | None = None,
                     now_ms: int | None = None,
                     timeout_s: float = DEFAULT_TIMEOUT_S,
-                    require_current_revision: bool = True) -> ValidationResult:
+                    require_current_revision: bool = True,
+                    test_argv: Sequence[str] | None = None) -> ValidationResult:
     """Run the Stage 1 checks and record durable evidence.
 
     The evidence record is appended to the evidence store first, then an
@@ -217,8 +311,11 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
         raise OutcomeValidationError("store must be an OutcomeStore")
     if not isinstance(effect, EffectResult):
         raise OutcomeValidationError("effect must be an EffectResult")
-    if timeout_s <= 0:
-        raise OutcomeValidationError("timeout_s must be positive")
+    if (not math.isfinite(timeout_s) or timeout_s <= 0
+            or (test_argv is not None and timeout_s > MAX_TEST_TIMEOUT_S)):
+        raise OutcomeValidationError(
+            f"timeout_s must be positive and finite; argv tests are capped at "
+            f"{MAX_TEST_TIMEOUT_S:g} seconds")
     state = store.materialize()
     intent = state.intent(effect.intent_id)
     state.revision(intent.intent_id, effect.revision_hash)
@@ -245,14 +342,32 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
                                  timeout_s=timeout_s)
     ast_check = _python_ast_check(store.root, target_value,
                                   timeout_s=timeout_s)
-    checks = (diff_check, ast_check)
+    check_list = [diff_check, ast_check]
+    if test_argv is not None:
+        check_list.append(_test_argv_check(
+            store.root, test_argv, timeout_s=timeout_s))
+        after_test_artifact = sha256_file(path)
+        unchanged = after_test_artifact == artifact
+        check_list.append(ValidationCheck(
+            name="target_unchanged_after_test",
+            command="sha256(target) before/after argv_test",
+            exit_code=0 if unchanged else 1,
+            state="passed" if unchanged else "failed",
+            output_digest=after_test_artifact))
+        if not unchanged:
+            freshness = "stale"
+    checks = tuple(check_list)
     passed = bool(
         all(check.exit_code == 0 for check in checks)
         and freshness == "current")
     command = diff_check.command
     overall_exit = 0 if passed else 1
-    coverage = VALIDATION_COVERAGE if freshness == "current" \
-        else "diff_whitespace+syntax+drifted_artifact"
+    method = (VALIDATION_METHOD + "+argv_test"
+              if test_argv is not None else VALIDATION_METHOD)
+    coverage = (VALIDATION_COVERAGE + "+test_command"
+                if test_argv is not None else VALIDATION_COVERAGE)
+    if freshness != "current":
+        coverage = "diff_whitespace+syntax+drifted_artifact"
     notes = "; ".join(
         f"{check.name}={check.state}:{check.exit_code}" for check in checks)
     detail = f"{notes}; artifact={artifact or 'absent'}; " \
@@ -268,7 +383,7 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
     evidence = ES.record_validation(
         store.root, source=VALIDATION_SOURCE, command=command,
         exit_code=overall_exit, target=target_value,
-        method=VALIDATION_METHOD, passed=passed, observed_at=observed,
+        method=method, passed=passed, observed_at=observed,
         expected_base=effect.expected_base, observed_base=effect.observed_base,
         artifact_digest=artifact, coverage=coverage,
         checks=[check.to_dict() for check in checks], refs=refs,
@@ -304,7 +419,7 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
         evidence_record_hash=evidence_record_hash,
         evidence_id=outcome.get("evidence_id"),
         passed=passed,
-        method=VALIDATION_METHOD,
+        method=method,
         coverage=coverage,
         freshness=freshness,
         checks=checks,
