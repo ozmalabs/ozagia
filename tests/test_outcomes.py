@@ -1144,6 +1144,8 @@ def test_unresolved_effect_blocks_new_start_and_direct_running_transition(
         intent, first["attempt_id"], "effect-fence", state_name="intended",
         target="app.py", expected_base="a" * 64,
         observed_receipt={}, lease_generation=first["lease_generation"])
+    with pytest.raises(OutcomeTransitionError, match="unresolved effect"):
+        store.transition_work(intent, item["work_id"], "completed")
     store.finish_attempt(intent, first["attempt_id"], "uncertain",
                         lease_generation=first["lease_generation"])
     store.transition_work(intent, item["work_id"], "failed", reason="effect uncertain")

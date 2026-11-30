@@ -642,6 +642,19 @@ def _has_unresolved_effect(state: OutcomeState, intent_id: str,
     return False
 
 
+def _has_any_unresolved_effect(state: OutcomeState, intent_id: str) -> bool:
+    latest: dict[str, ReservedRecord] = {}
+    for record in state.effects.values():
+        effect_key = record.payload.get("effect_key")
+        if isinstance(effect_key, str):
+            previous = latest.get(effect_key)
+            if previous is None or record.seq > previous.seq:
+                latest[effect_key] = record
+    return any(record.intent_id == intent_id
+               and record.payload.get("state") in ("intended", "uncertain")
+               for record in latest.values())
+
+
 def _attempt_payload(record: R.OutcomeRecord) -> dict[str, Any]:
     return _payload(record, R.ATTEMPT_SCHEMA)
 

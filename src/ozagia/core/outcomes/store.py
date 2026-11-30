@@ -796,6 +796,9 @@ class OutcomeStore:
             resolved_outcome = named_outcome
             decision_ref = None
             if target == "satisfied":
+                if S._has_any_unresolved_effect(state, intent_value):
+                    raise OutcomeTransitionError(
+                        "intent has an unresolved effect; reconcile it before satisfaction")
                 outcome, decision = state.resolve_satisfaction(
                     materialized, outcome_ref=named_outcome)
                 resolved_outcome = outcome.record_id
@@ -1236,6 +1239,10 @@ class OutcomeStore:
                     state, intent_value, work_value):
                 raise OutcomeTransitionError(
                     "work has an unresolved effect; reconcile it before running")
+            if target == "completed" and S._has_unresolved_effect(
+                    state, intent_value, work_value):
+                raise OutcomeTransitionError(
+                    "work has an unresolved effect; reconcile it before completing")
             payload = {
                 "schema": R.WORK_TRANSITION_SCHEMA,
                 "work_id": work_value,
@@ -1888,6 +1895,10 @@ class OutcomeStore:
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
             current = materialized.current_revision
+            if (status_value == "satisfied"
+                    and S._has_any_unresolved_effect(state, intent_value)):
+                raise OutcomeTransitionError(
+                    "intent has an unresolved effect; reconcile it before satisfaction")
             resolved = revision or current.revision_hash
             state.revision(intent_value, resolved)
             if decision is not None:
