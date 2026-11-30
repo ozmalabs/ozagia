@@ -22,6 +22,7 @@ from ozagia.core.outcomes import (
     OutcomeStore,
     OutcomeTransitionError,
     OutcomeValidationError,
+    dispatch_once,
     EffectUncertainError,
     prepare_backend_effect,
     reconcile_backend_effect,
@@ -1083,6 +1084,19 @@ def test_concurrent_process_writers_serialize(tmp_path: Path) -> None:
     assert [record["seq"] for record in records] == list(
         range(1, count + 1))
     assert store.materialize().cursor == count
+
+
+def test_dispatch_once_starts_one_frontier_item_and_is_empty_on_repoll(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    work = store.add_work(intent, "Dispatch one item", work_id="work-dispatch")
+    started = dispatch_once(store, intent, worker_ref="worker:pilot",
+                            assignment_ref="assignment:pilot")
+    assert started["work_id"] == work["work_id"]
+    assert started["state"] == "running"
+    assert started["record"]["payload"]["worker_ref"] == "worker:pilot"
+    assert dispatch_once(store, intent, worker_ref="worker:pilot") is None
 
 
 def test_backend_effect_is_durably_fenced_before_adapter_call(
