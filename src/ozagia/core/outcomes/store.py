@@ -1163,9 +1163,12 @@ class OutcomeStore:
                 raise OutcomeTransitionError(
                     f"attempt {attempt!r} is {item.state}; only a running "
                     "attempt can finish")
-            if (outcome_value == "succeeded"
-                    and _unresolved_effects(state, intent_value,
-                                            attempt_id=attempt)):
+            unresolved = _unresolved_effects(
+                state, intent_value, attempt_id=attempt)
+            host_unresolved = _unresolved_effects(
+                state, intent_value, attempt_id=attempt,
+                actor="dev_manager_adapter")
+            if outcome_value == "succeeded" and unresolved or host_unresolved:
                 raise OutcomeTransitionError(
                     "an effect is in flight or unresolved; reconcile it before "
                     "finishing the attempt")
