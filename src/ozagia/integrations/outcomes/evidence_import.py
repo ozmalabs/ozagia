@@ -135,7 +135,11 @@ def _attempt_context(value: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
         raise BindingError("host attempt identity does not match the pin")
     result = _mapping(attempt.get("result"), "attempt")
     if (result.get("workspace_id") != pin.workspace_id
-            or result.get("repository") != pin.repository_id
+            # The execution API exposes a repository checkout path here;
+            # repository_id is the host registry's canonical identifier and
+            # is already bound by the fresh signed snapshot above.
+            or not isinstance(result.get("repository"), str)
+            or not result.get("repository")
             or result.get("commit") != pin.repository_revision):
         raise BindingError("host attempt workspace does not match the pin")
     review_evidence = _mapping(result.get("review_evidence"), "review evidence")

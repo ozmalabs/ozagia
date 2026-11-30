@@ -47,10 +47,17 @@ def main() -> int:
         raise SystemExit(f"pilot failed with exit {completed.returncode}: {evidence}")
     first = json.loads((evidence / "first.json").read_text(encoding="utf-8"))
     replay = json.loads((evidence / "replay.json").read_text(encoding="utf-8"))
+    imported = json.loads(
+        (evidence / "imported-context.json").read_text(encoding="utf-8"))
     if (first["effect"]["state"] != "applied" or
             replay["effect"]["duplicate"] is not True or
             replay["event_duplicate"] is not True):
         raise SystemExit("pilot replay receipt did not meet duplicate invariants")
+    if (imported.get("gate_eligible") is not False
+            or imported.get("summary", {}).get("gate_eligible") is not False
+            or imported.get("summary", {}).get("consistency")
+            != "stable_double_read_non_atomic"):
+        raise SystemExit("host context import was not provenance-only")
     if first["effect"].get("revision_hash") != replay["effect"].get("revision_hash"):
         raise SystemExit("pilot replay revision does not match first receipt")
     workspaces = list((evidence / "workspaces").glob("workspace-*/app/pilot.py"))
@@ -75,6 +82,7 @@ def main() -> int:
         "target_behavior": behavior.stdout.strip(),
         "first_receipt": str(evidence / "first.json"),
         "replay_receipt": str(evidence / "replay.json"),
+        "imported_context": str(evidence / "imported-context.json"),
         "revision_hash": first["effect"].get("revision_hash"),
         "server_log": str(evidence / "server.log"),
         "server_restart_log": str(evidence / "server-restart.log"),

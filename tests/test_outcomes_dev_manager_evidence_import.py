@@ -163,6 +163,9 @@ def _signed_resolver(intent_id, attempt_id, task_id, binding, *,
 
 def test_import_records_single_descriptive_event_not_gate_evidence(tmp_path):
     store, pin, binding, reader, resolver, _private = _setup(tmp_path)
+    # Dev Manager's execution DTO exposes the checkout path, whereas the pin
+    # carries the canonical repository ID from ProjectStore.
+    reader.items["attempt"]["result"]["repository"] = "/managed/workspace/repo"
     imported = import_dev_manager_context(
         store, pin, resolver=resolver, reader=reader)
     assert imported["gate_eligible"] is False

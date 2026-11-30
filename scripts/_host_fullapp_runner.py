@@ -35,7 +35,9 @@ from ozagia.core.outcomes import approve_gate, create_gate, finalize_outcome
 from ozagia.core.outcomes import effect_status, EffectAdapter, validate_effect
 from ozagia.core.outcomes.effects import action_digest_for
 from ozagia.integrations.outcomes import (
-    HostBindingHttpResolver, resolve_and_pin_host_work)
+    DevManagerEvidenceHttpClient, import_dev_manager_context,
+    resolve_and_pin_host_work)
+from ozagia.integrations.outcomes.host_client import HostBindingHttpResolver
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 
@@ -95,11 +97,19 @@ def main() -> None:
     execution = ExecutionStore(str(review)); execution.put_profile("Pilot", {"provider": "test", "model": "test"}, profile_id="pilot")
     evidence_snapshot = workspace_evidence.review_with_hashes(workspace, root=str(workspace_root), storage=None)
     execution.create_attempt(profile_id="pilot", attempt_id=attempt_id)
+    finalized_at = int(time.time() * 1000)
     execution.update_attempt(attempt_id, status="succeeded", result={"workspace_id": workspace.id,
         "workspace_path": workspace.path, "repository": workspace.repository, "commit": workspace.commit,
         "contract_snapshot": {"task_id": task_id, "contract_revision": 1, "base_revision": base,
                                "allowed_paths": ["app/"], "review_policy": {"project_id": "pilot"}},
-        "review_evidence": evidence_snapshot, "finalization": {"finalized_at_ms": 1800000000000}})
+        "review_evidence": evidence_snapshot,
+        "finalization": {"state": "passed", "finalized_at_ms": finalized_at},
+        "validation": {"status": "passed"},
+        "recipe_validation": {"state": "passed", "started_at": "pilot-start",
+            "finished_at": "pilot-finish",
+            "diff_sha256": evidence_snapshot["diff_sha256"],
+            "head_sha256": evidence_snapshot["head_sha256"],
+            "results": [{"id": "pilot-check", "status": "passed"}]}})
     reviews = AttemptReviewStore(str(review)); binding = binding_of(execution.get_attempt(attempt_id))
     with reviews.transaction(attempt_id) as tx:
         tx.add_decision(decision="accept", note="pilot", binding=binding, verdict_id=None, reviewer="operator")
@@ -159,6 +169,20 @@ def main() -> None:
             store, intent_id, worker_ref="worker:host-pilot",
             binding_pin=pin.as_expected())
         assert started is not None and started["attempt_id"] == attempt_id
+        evidence_reader = DevManagerEvidenceHttpClient(
+            f"http://127.0.0.1:{port}", operator_token=token)
+        imported_context = import_dev_manager_context(
+            store, pin, resolver=resolver, reader=evidence_reader)
+        assert imported_context["gate_eligible"] is False
+        assert imported_context["summary"]["attempt"]["attempt_id"] == attempt_id
+        assert imported_context["summary"]["recipe_validation"]["state"] == "passed"
+        assert imported_context["summary"]["review_context"]["decision"]["decision"] == "accept"
+        assert not store.materialize().evidence
+        (evidence / "imported-context.json").write_text(json.dumps({
+            "event_ref": imported_context["event_ref"],
+            "summary": imported_context["summary"],
+            "gate_eligible": imported_context["gate_eligible"],
+        }, indent=2, sort_keys=True))
         journal_events = store.inspect(intent_id)["events"]
         pin_seq = next(event["seq"] for event in journal_events
                        if event["event"] == "event.appended"
@@ -167,10 +191,17 @@ def main() -> None:
                            if event["event"] == "attempt.started"
                            and event["payload"].get("attempt_id") == attempt_id)
         assert pin_seq < started_seq
+        imported_seq = next(event["seq"] for event in journal_events
+                            if event["event"] == "event.appended"
+                            and event["payload"].get("kind") == "dev_manager.evidence_imported")
+        assert started_seq < imported_seq
         cli = ["python3", "-m", "ozagia.outcomes_cli", "effect", "--intent", intent_id, "--attempt", attempt_id, "--target", "app/pilot.py", "--expected-base", old, "--new-text-file", str(evidence / "replacement.py"), "--root", str(workspace.path), "--state-dir", str(state_dir), "--json"]
         cli_env = dict(env, OZAGIA_OUTCOMES_HOST_URL=f"http://127.0.0.1:{port}",
                        OZAGIA_OUTCOMES_HOST_GRANT=json.dumps(grant))
-        first = subprocess.run(cli, env=cli_env, capture_output=True, text=True, check=True); (evidence / "first.json").write_text(first.stdout)
+        first = subprocess.run(cli, env=cli_env, capture_output=True, text=True, check=False)
+        if first.returncode != 0:
+            raise RuntimeError(f"pilot effect CLI failed: {first.stderr[-2000:]}")
+        (evidence / "first.json").write_text(first.stdout)
         first_payload = json.loads(first.stdout)
         assert first_payload["effect"]["revision_hash"] == canonical_revision
     finally:
