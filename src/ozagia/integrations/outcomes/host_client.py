@@ -220,6 +220,34 @@ class HostEffectHttpClient:
             raise RuntimeError("host effect response is uncertain")
         return value
 
+    @staticmethod
+    def _parse_refusal(status: int, raw: bytes) -> bool:
+        """Only a typed pre-effect refusal is definitive; other errors are uncertain."""
+        if status not in {400, 403, 404, 409, 422} or len(raw) > _MAX_RESPONSE_BYTES:
+            return False
+        try:
+            value = json.loads(raw)
+        except (UnicodeDecodeError, json.JSONDecodeError):
+            return False
+        # Host effect refusals use a dedicated typed body. Generic 409 detail
+        # responses can arise after a claim/write and are therefore uncertain.
+        # FastAPI request-model failures happen before the capability route
+        # executes. Accept only its standard structured validation body, not
+        # an arbitrary 422 response that might have been produced downstream.
+        fastapi_validation_refusal = (
+            status == 422 and isinstance(value, dict) and set(value) == {"detail"}
+            and isinstance(value.get("detail"), list) and bool(value["detail"])
+            and all(isinstance(item, dict) and isinstance(item.get("loc"), list)
+                    and item["loc"] and item["loc"][0] == "body"
+                    and isinstance(item.get("type"), str)
+                    for item in value["detail"]))
+        versioned_refusal = (isinstance(value, dict)
+                             and value.get("schema") == "ozagia.outcomes.host_error.v1"
+                             and value.get("state") == "refused"
+                             and isinstance(value.get("code"), str)
+                             and bool(value["code"]))
+        return fastapi_validation_refusal or versioned_refusal
+
 
 class DevManagerEvidenceHttpClient:
     """Read authenticated attempt, recipe-validation, and review context.
@@ -295,35 +323,6 @@ class DevManagerEvidenceHttpClient:
     def get_review(self, attempt_id: str) -> Mapping[str, object]:
         attempt = self._attempt_segment(attempt_id)
         return self._get_json(f"/api/execution/attempts/{attempt}/review")
-
-    @staticmethod
-    def _parse_refusal(status: int, raw: bytes) -> bool:
-        """Only a typed pre-effect refusal is definitive; other errors are uncertain."""
-        if status not in {400, 403, 404, 409, 422} or len(raw) > _MAX_RESPONSE_BYTES:
-            return False
-        try:
-            value = json.loads(raw)
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            return False
-        # Host effect refusals use a dedicated typed body. Generic 409 detail
-        # responses can arise after a claim/write and are therefore uncertain.
-        # FastAPI request-model failures happen before the capability route
-        # executes. Accept only its standard structured validation body, not
-        # an arbitrary 422 response that might have been produced downstream.
-        fastapi_validation_refusal = (
-            status == 422 and isinstance(value, dict) and set(value) == {"detail"}
-            and isinstance(value.get("detail"), list) and bool(value["detail"])
-            and all(isinstance(item, dict) and isinstance(item.get("loc"), list)
-                    and item["loc"] and item["loc"][0] == "body"
-                    and isinstance(item.get("type"), str)
-                    for item in value["detail"]))
-        versioned_refusal = (isinstance(value, dict)
-                             and value.get("schema") == "ozagia.outcomes.host_error.v1"
-                             and value.get("state") == "refused"
-                             and isinstance(value.get("code"), str)
-                             and bool(value["code"]))
-        return fastapi_validation_refusal or versioned_refusal
-
 
 def compose_host_backed_adapter(store, *, base_url: str | None = None,
                                 timeout: float = 10.0) -> DevManagerOutcomesAdapter:
