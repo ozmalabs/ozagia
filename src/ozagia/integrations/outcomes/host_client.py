@@ -11,6 +11,7 @@ import json
 import os
 import re
 import base64
+from datetime import datetime, timezone
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
@@ -95,7 +96,11 @@ class HostBindingHttpResolver:
             raise BindingError("host binding response is invalid")
         if (value.get("signature_algorithm") != "Ed25519"
                 or not isinstance(value.get("signature"), str)
-                or not isinstance(value.get("binding"), Mapping)):
+                or not isinstance(value.get("binding"), Mapping)
+                or value.get("schema") != "ozagia.outcomes.dev_manager_binding.v1"
+                or not isinstance(value.get("intent_id"), str)
+                or not isinstance(value.get("issued_at"), str)
+                or not isinstance(value.get("expires_at"), str)):
             raise BindingError("host binding response is unauthenticated")
         signed = dict(value)
         encoded = signed.pop("signature")
@@ -106,6 +111,19 @@ class HostBindingHttpResolver:
                                      separators=(",", ":"), ensure_ascii=True).encode())
         except (ValueError, TypeError):
             raise BindingError("host binding response signature is invalid") from None
+        try:
+            issued = datetime.fromisoformat(value["issued_at"])
+            expires = datetime.fromisoformat(value["expires_at"])
+            now = datetime.now(timezone.utc)
+            if (issued.tzinfo is None or expires.tzinfo is None
+                    or issued > now or expires <= now
+                    or (now - issued).total_seconds() > 120
+                    or (expires - now).total_seconds() > 120
+                    or value["binding"].get("intent", {}).get("intent_id")
+                    != value["intent_id"]):
+                raise ValueError
+        except (TypeError, ValueError, KeyError):
+            raise BindingError("host binding response timestamps are invalid") from None
         return value["binding"]
 
 
