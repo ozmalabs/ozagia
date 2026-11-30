@@ -5,6 +5,7 @@
     ozagia outcomes events INTENT [--after SEQ] [--limit N]
     ozagia outcomes effect --intent ID --attempt ID --target PATH \
         --expected-base SHA256 --new-text-file FILE
+    ozagia outcomes validate --intent ID --effect-key KEY
 
 Every command takes ``--root R``, ``--state-dir DIR`` and ``--json``. Read
 commands only inspect the durable journal. The explicit ``effect`` command
@@ -28,14 +29,19 @@ from pathlib import Path
 from typing import Any
 
 from ozagia.config import repo_root
-from ozagia.core.outcomes.errors import OutcomeError
+from ozagia.core.outcomes.errors import (
+    OutcomeError,
+    OutcomeNotFoundError,
+    OutcomeTransitionError,
+    OutcomeValidationError,
+)
 from ozagia.core.outcomes.store import (
     DEFAULT_ACTIVE,
     DEFAULT_EVENTS,
     DEFAULT_FOLLOW,
     OutcomeStore,
 )
-from ozagia.core.outcomes.effects import EffectRequest
+from ozagia.core.outcomes.effects import EffectRequest, recorded_effect_result
 from ozagia.integrations.outcomes.dev_manager import (
     HOST_EFFECT_MAX_BYTES,
     AdapterConfigurationError,
@@ -49,6 +55,7 @@ from ozagia.core.outcomes.view import (
     list_view,
     view,
 )
+from ozagia.core.outcomes.validation import validate_effect
 
 PROG = "ozagia outcomes"
 
@@ -88,15 +95,28 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
     effect.add_argument("--expected-base", required=True, help="expected target SHA-256")
     effect.add_argument("--new-text-file", required=True,
                         help="file containing exact replacement text")
+    validation = _common(sub.add_parser(
+        "validate", help="validate an applied Python effect"))
+    validation.add_argument("--intent", required=True,
+                            help="bound outcome intent ID")
+    validation.add_argument("--effect-key", required=True,
+                            help="effect key from the canonical journal receipt")
+    validation.add_argument("--timeout", type=float, default=30.0,
+                            help="per-command validation timeout in seconds")
+    validation.add_argument("--idempotency-key", default=None,
+                            help="stable key for retrying the same validation run")
+    validation.add_argument(
+        "--observed-at", type=int, default=None,
+        help="observation time in epoch milliseconds; pair with --idempotency-key")
 
 
 def add_parser(sub: Any) -> None:
     """Register ``ozagia outcomes`` on a top-level subparser collection."""
     parser = sub.add_parser(
         "outcomes",
-        help="inspect durable outcomes or submit a host-authorized effect",
-        description=("Inspect the durable outcome journal. The explicit effect "
-                     "action submits one host-authorized file edit."))
+        help="inspect, validate or submit a host-authorized outcome",
+        description=("Inspect the durable outcome journal, validate an applied "
+                     "Python effect or submit one host-authorized edit."))
     _add_commands(parser)
 
 
@@ -256,6 +276,8 @@ def run(args: argparse.Namespace) -> int:
             payload = _events(store, args.intent, args.after, args.limit)
         elif args.action == "effect":
             payload = _apply_host_effect(store, args)
+        elif args.action == "validate":
+            payload = _validate_recorded_effect(store, args)
         else:  # pragma: no cover - argparse enforces the choices
             print(f"{PROG}: unknown action {args.action!r}", file=sys.stderr)
             return 2
@@ -298,11 +320,33 @@ def _apply_host_effect(store: OutcomeStore, args: argparse.Namespace) -> dict[st
     return adapter.apply(request, capability=capability)
 
 
+def _validate_recorded_effect(store: OutcomeStore,
+                              args: argparse.Namespace) -> dict[str, Any]:
+    """Validate only the exact applied effect named by the journal key."""
+    if args.idempotency_key and args.observed_at is None:
+        raise OutcomeValidationError(
+            "--observed-at is required with --idempotency-key")
+    effect = recorded_effect_result(store, args.intent, args.effect_key)
+    if effect is None:
+        raise OutcomeNotFoundError("applied effect receipt was not found")
+    if not effect.applied:
+        raise OutcomeTransitionError(
+            "validation requires an applied or reconciled-applied effect")
+    result = validate_effect(
+        store, effect, timeout_s=args.timeout,
+        idempotency_key=args.idempotency_key,
+        observed_at=args.observed_at)
+    return {
+        "schema": "ozagia.outcomes.validation_result.v1",
+        **result.to_dict(),
+    }
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog=PROG,
-        description=("Inspect durable outcomes or submit one explicit "
-                     "host-authorized effect."))
+        description=("Inspect durable outcomes, validate an applied Python "
+                     "effect or submit one explicit host-authorized effect."))
     _add_commands(parser)
     return run(parser.parse_args(argv))
 

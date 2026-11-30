@@ -336,6 +336,20 @@ def effect_status(store: OutcomeStore, intent_id: str,
     return records[-1] if records else None
 
 
+def recorded_effect_result(store: OutcomeStore, intent_id: str,
+                           effect_key: str) -> EffectResult | None:
+    """Decode the latest journaled effect as a typed result.
+
+    This is a read-only bridge for consumers such as deterministic validation:
+    it derives the target, hashes and revision from the canonical journal row,
+    never from caller-provided effect metadata.
+    """
+    record = effect_status(store, intent_id, effect_key)
+    if record is None:
+        return None
+    return EffectAdapter(store)._result_from_record(record, duplicate=True)
+
+
 # ---------------------------------------------------------------------------
 # Pilot revocation epoch
 # ---------------------------------------------------------------------------
@@ -897,6 +911,7 @@ __all__ = [
     "action_digest_for",
     "apply_effect",
     "effect_records",
+    "recorded_effect_result",
     "effect_status",
     "pilot_revocation",
     "reconcile_effect",
