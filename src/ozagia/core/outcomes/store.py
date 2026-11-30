@@ -1554,6 +1554,7 @@ class OutcomeStore:
             expected_backend_mapping_revision: Any = None,
             backend_request_digest: Any = None,
             backend_grant_epoch: Any = None,
+            backend_reconcile_resolution: Any = None,
             actor: Any = None, idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
@@ -1591,6 +1592,9 @@ class OutcomeStore:
         grant_epoch = (None if backend_grant_epoch is None else
                        R.integer(backend_grant_epoch, "backend_grant_epoch",
                                 minimum=1))
+        reconcile_resolution = (None if backend_reconcile_resolution is None else
+                               R.text(backend_reconcile_resolution,
+                                      "backend_reconcile_resolution", limit=32))
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         key = (R.idempotency_key(idempotency_key)
@@ -1666,6 +1670,24 @@ class OutcomeStore:
                                         (not targets or target_value in targets)):
                                     raise OutcomeStaleError(
                                         "the pilot grant is revoked before the effect")
+            if reconcile_resolution is not None:
+                prior = sorted(
+                    (item for item in state.effects.values()
+                     if item.intent_id == intent_value and
+                     item.payload.get("effect_key") == effect),
+                    key=lambda item: item.seq)
+                if not prior:
+                    raise OutcomeNotFoundError("the backend effect does not exist")
+                latest = prior[-1]
+                latest_state = latest.payload.get("state")
+                if latest_state == "reconciled":
+                    latest_receipt = latest.payload.get("observed_receipt") or {}
+                    if latest_receipt.get("resolution") != reconcile_resolution:
+                        raise OutcomeConflictError(
+                            "the backend effect already has the opposite resolution")
+                elif latest_state not in ("intended", "uncertain"):
+                    raise OutcomeTransitionError(
+                        "the backend effect is not unresolved")
             payload = dict(request)
             payload.pop("intent_id")
             payload["revision_hash"] = resolved

@@ -176,8 +176,14 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
     if status is None:
         latest = effect_records(store, intent_value, key_value)
         if latest and latest[-1].get("state") == "reconciled":
+            latest_resolution = ((latest[-1].get("observed_receipt") or {})
+                                 .get("resolution"))
+            if latest_resolution != resolution:
+                raise OutcomeConflictError(
+                    "the backend effect already has the opposite resolution")
             return {"duplicate": True, "record": latest[-1],
-                    "state": "reconciled"}
+                    "state": "reconciled", "resolution": resolution,
+                    "verification": "caller_reported_unverified"}
         raise OutcomeNotFoundError("no unresolved backend effect exists")
     payload = status
     receipt = payload.get("observed_receipt") or {}
@@ -199,15 +205,18 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
         observed_receipt={**receipt, "resolution": resolution,
                           "observed_backend_ref": observed_ref,
                           "observed_backend_revision": observed_revision,
+                          "verification": "caller_reported_unverified",
                           "note": note_value},
         lease_generation=payload.get("lease_generation"),
         revision_hash=payload.get("revision_hash"), detail=
         f"backend effect reconciled as {resolution}", actor=actor,
+        backend_reconcile_resolution=resolution,
         idempotency_key=f"backend-reconcile-{key_value}-{resolution}",
         now_ms=now_ms)
     return {"intent_id": intent_value, "attempt_id": attempt_value,
             "effect_key": key_value, "state": "reconciled",
             "resolution": resolution, "duplicate": result["duplicate"],
+            "verification": "caller_reported_unverified",
             "record": result["record"]}
 
 
