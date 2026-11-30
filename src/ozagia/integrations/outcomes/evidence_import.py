@@ -73,6 +73,14 @@ def _pin_from_journal(store: Any, pin: DevManagerWorkPin) -> tuple[dict[str, Any
         raise BindingError("the supplied work pin does not match the durable journal")
     if not isinstance(pin_record_ref, str) or not pin_record_ref:
         raise BindingError("the durable work pin reference is invalid")
+    local_attempt = next((item for item in inspected.get("attempts", ())
+                          if isinstance(item, Mapping)
+                          and item.get("attempt_id") == pin.attempt_id), None)
+    if (not isinstance(local_attempt, Mapping)
+            or local_attempt.get("work_id") != pin.work_id
+            or local_attempt.get("revision_hash") != pin.revision_hash
+            or local_attempt.get("baseline_ref") != pin_record_ref):
+        raise BindingError("the selected local attempt did not consume this durable pin")
     return dict(recorded), pin_record_ref
 
 
@@ -114,7 +122,9 @@ def _attempt_context(value: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
     head = review_evidence.get("head_sha256")
     base = review_evidence.get("base_commit")
     finalized = finalization.get("finalized_at_ms")
-    if (not isinstance(diff, str) or not _HASH_RE.fullmatch(diff)
+    status = attempt.get("status")
+    if (not isinstance(status, str) or len(status) > 64
+            or not isinstance(diff, str) or not _HASH_RE.fullmatch(diff)
             or not isinstance(head, str) or not _HASH_RE.fullmatch(head)
             or base != pin.repository_revision
             or finalization.get("state") != "passed"
@@ -123,7 +133,7 @@ def _attempt_context(value: Any, pin: DevManagerWorkPin) -> dict[str, Any]:
     return {
         "attempt_id": pin.attempt_id,
         "task_id": pin.task_id,
-        "status": attempt.get("status"),
+        "status": status,
         "workspace_id": pin.workspace_id,
         "repository_id": pin.repository_id,
         "repository_revision": pin.repository_revision,
@@ -166,6 +176,8 @@ def _validation_context(value: Any, attempt: Mapping[str, Any]) -> dict[str, Any
 
 def _review_context(value: Any, attempt: Mapping[str, Any]) -> dict[str, Any]:
     review = _mapping(value, "review")
+    if review.get("attempt_status") != attempt["status"]:
+        raise BindingError("host review status does not match the attempt")
     binding = _mapping(review.get("binding"), "review binding")
     for key in ("diff_sha256", "head_sha256", "base_commit", "finalized_at_ms"):
         expected = (attempt["repository_revision"] if key == "base_commit"
@@ -173,9 +185,15 @@ def _review_context(value: Any, attempt: Mapping[str, Any]) -> dict[str, Any]:
         if binding.get(key) != expected:
             raise BindingError("host review is bound to another attempt state")
     mechanical = _mapping(review.get("mechanical"), "mechanical review")
+    if not isinstance(mechanical.get("can_pass"), bool):
+        raise BindingError("host mechanical review state is invalid")
     decision = review.get("decision")
     if decision is not None:
         decision = _mapping(decision, "review decision")
+        if (not isinstance(decision.get("id"), str) or not decision.get("id")
+                or decision.get("decision") not in {"accept", "reject"}
+                or not isinstance(decision.get("stale"), bool)):
+            raise BindingError("host review decision is invalid")
         decision_summary = {
             "id": decision.get("id"),
             "decision": decision.get("decision"),
@@ -187,6 +205,11 @@ def _review_context(value: Any, attempt: Mapping[str, Any]) -> dict[str, Any]:
     verdict_summary = None
     if latest_verdict is not None:
         latest_verdict = _mapping(latest_verdict, "review verdict")
+        if (not isinstance(latest_verdict.get("id"), str)
+                or not latest_verdict.get("id")
+                or not isinstance(latest_verdict.get("verdict"), str)
+                or not isinstance(latest_verdict.get("stale"), bool)):
+            raise BindingError("host review verdict is invalid")
         verdict_summary = {
             "id": latest_verdict.get("id"),
             "verdict": latest_verdict.get("verdict"),

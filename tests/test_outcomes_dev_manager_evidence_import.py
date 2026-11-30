@@ -27,19 +27,26 @@ from ozagia.integrations.outcomes.host_client import (
 
 def _setup(tmp_path):
     tmp_path.mkdir(parents=True, exist_ok=True)
-    store = OutcomeStore(tmp_path)
+    from cryptography.hazmat.primitives import serialization
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+    private_key = Ed25519PrivateKey.generate()
+    public_key = private_key.public_key().public_bytes(
+        encoding=serialization.Encoding.Raw,
+        format=serialization.PublicFormat.Raw)
+    store = OutcomeStore(tmp_path, host_binding_verification_key=public_key)
     intent_id = "external-context-intent"
     intent = store.submit_intent("Review external attempt context",
         criteria=["External reports remain descriptive"], intent_id=intent_id)
     work = store.add_work(intent_id, "Host-reviewed work", work_id="work-1")
-    attempt = store.start_attempt(intent_id, work["work_id"], attempt_id="attempt-1")
+    attempt_id = "attempt-1"
     revision = intent["revision_hash"]
     pin_values = {
         "intent_id": intent_id,
         "revision_hash": revision,
         "task_id": "332",
         "work_id": work["work_id"],
-        "attempt_id": attempt["attempt_id"],
+        "attempt_id": attempt_id,
         "project_id": "ozagia",
         "repository_id": "ozagia",
         "workspace_id": "workspace-1",
@@ -62,10 +69,14 @@ def _setup(tmp_path):
             "intent_revision_hash": revision, "project_id": "ozagia",
             "workspace_id": "workspace-1"},
     }
+    resolver, _private, _public = _signed_resolver(
+        intent_id, attempt_id, "332", binding, private_key=private_key)
     pin = resolve_and_pin_host_work(
-        store, lambda _: copy.deepcopy(binding), intent_id,
-        task_id="332", attempt_id=attempt["attempt_id"],
+        store, resolver, intent_id, task_id="332", attempt_id=attempt_id,
         component_id="integrations", repository_revision="a" * 40)
+    attempt = store.start_attempt(
+        intent_id, work["work_id"], attempt_id=attempt_id,
+        baseline_ref=pin.pin_ref)
     diff = hashlib.sha256(b"frozen diff").hexdigest()
     head = hashlib.sha256(b"frozen head").hexdigest()
     attempt_response = {
@@ -106,14 +117,15 @@ def _setup(tmp_path):
         def get_review(self, requested):
             return self._get("review", requested)
 
-    return store, pin, binding, Reader()
+    return store, pin, binding, Reader(), resolver, private_key
 
 
-def _signed_resolver(pin, binding, *, bindings=None, expired=False):
+def _signed_resolver(intent_id, attempt_id, task_id, binding, *,
+                     bindings=None, expired=False, private_key=None):
     from cryptography.hazmat.primitives import serialization
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
-    private = Ed25519PrivateKey.generate()
+    private = private_key or Ed25519PrivateKey.generate()
     public = private.public_key().public_bytes(
         encoding=serialization.Encoding.Raw,
         format=serialization.PublicFormat.Raw)
@@ -132,7 +144,7 @@ def _signed_resolver(pin, binding, *, bindings=None, expired=False):
             value = {
                 "schema": "ozagia.outcomes.dev_manager_binding.v1",
                 "signature_algorithm": "Ed25519",
-                "intent_id": pin.intent_id,
+                "intent_id": intent_id,
                 "issued_at": issued.isoformat(),
                 "expires_at": (issued + timedelta(seconds=60)).isoformat(),
                 "binding": copy.deepcopy(selected),
@@ -144,15 +156,15 @@ def _signed_resolver(pin, binding, *, bindings=None, expired=False):
             return _Response(json.dumps(value).encode())
 
     return HostBindingHttpResolver(
-        "https://review.example", task_id=pin.task_id,
-        attempt_id=pin.attempt_id, operator_token="secret-token",
-        verification_key=public, opener=SignedOpener())
+        "https://review.example", task_id=task_id,
+        attempt_id=attempt_id, operator_token="secret-token",
+        verification_key=public, opener=SignedOpener()), private, public
 
 
 def test_import_records_double_read_context_but_not_gate_validation(tmp_path):
-    store, pin, binding, reader = _setup(tmp_path)
+    store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     imported = import_dev_manager_context(
-        store, pin, resolver=_signed_resolver(pin, binding), reader=reader)
+        store, pin, resolver=resolver, reader=reader)
     assert imported["gate_eligible"] is False
     assert len(reader.calls) == 6
     assert imported["summary"]["consistency"] == "stable_double_read_non_atomic"
@@ -170,66 +182,68 @@ def test_import_records_double_read_context_but_not_gate_validation(tmp_path):
 
 
 def test_import_rejects_missing_or_stale_durable_pin_before_host_reads(tmp_path):
-    store, pin, binding, reader = _setup(tmp_path)
+    store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     store.revise_intent(pin.intent_id, requested_outcome="Updated scope")
     with pytest.raises(BindingError, match="revision changed"):
         import_dev_manager_context(
-            store, pin, resolver=_signed_resolver(pin, binding), reader=reader)
+            store, pin, resolver=resolver, reader=reader)
     assert reader.calls == []
 
 
 def test_import_requires_latest_exact_pin_ref_and_fresh_signed_binding(tmp_path):
     from dataclasses import replace
 
-    store, pin, binding, reader = _setup(tmp_path)
+    store, pin, binding, reader, resolver, private = _setup(tmp_path)
     forged = replace(pin, pin_ref="or-forged")
     with pytest.raises(BindingError, match="durable journal"):
         import_dev_manager_context(
-            store, forged, resolver=_signed_resolver(pin, binding), reader=reader)
+            store, forged, resolver=resolver, reader=reader)
     assert reader.calls == []
 
-    store, pin, binding, reader = _setup(tmp_path / "second")
+    store, pin, binding, reader, resolver, _private = _setup(tmp_path / "second")
     store.append_event(pin.intent_id, "dev_manager.work_pinned", {
         "schema": "ozagia.outcomes.dev_manager_work_pin.v1",
         "pin": {**pin.as_expected(), "attempt_id": "newer-attempt"},
     }, actor="untrusted-caller")
     with pytest.raises(BindingError, match="does not match the durable journal"):
         import_dev_manager_context(
-            store, pin, resolver=_signed_resolver(pin, binding), reader=reader)
+            store, pin, resolver=resolver, reader=reader)
     assert reader.calls == []
 
-    store, pin, binding, reader = _setup(tmp_path / "third")
+    store, pin, binding, reader, _resolver, private = _setup(tmp_path / "third")
+    expired, _private, _public = _signed_resolver(
+        pin.intent_id, pin.attempt_id, pin.task_id, binding,
+        expired=True, private_key=private)
     with pytest.raises(BindingError, match="signed host binding"):
         import_dev_manager_context(
-            store, pin, resolver=_signed_resolver(pin, binding, expired=True),
-            reader=reader)
+            store, pin, resolver=expired, reader=reader)
     assert reader.calls == []
 
 
 def test_import_rejects_mixed_attempt_binding_and_host_change(tmp_path):
-    store, pin, binding, reader = _setup(tmp_path)
+    store, pin, binding, reader, resolver, _private = _setup(tmp_path)
     reader.items["review"]["binding"]["diff_sha256"] = "f" * 64
     with pytest.raises(BindingError, match="another attempt state"):
         import_dev_manager_context(
-            store, pin, resolver=_signed_resolver(pin, binding), reader=reader)
+            store, pin, resolver=resolver, reader=reader)
     assert not any(record.event == "event.appended"
                    and record.payload.get("kind") == "dev_manager.evidence_imported"
                    for record in store.materialize().records)
 
     second_root = tmp_path / "second"
     second_root.mkdir()
-    store, pin, binding, reader = _setup(second_root)
-    get_attempt = reader.get_attempt
+    store, pin, binding, reader, resolver, _private = _setup(second_root)
+    get_validation = reader.get_validation
 
-    def changed_second_attempt(attempt_id):
-        if sum(name == "attempt" for name, _ in reader.calls) == 1:
-            reader.items["attempt"]["status"] = "failed"
-        return get_attempt(attempt_id)
+    def changed_second_validation(attempt_id):
+        if sum(name == "validation" for name, _ in reader.calls) == 1:
+            reader.items["validation"]["state"] = "failed"
+        return get_validation(attempt_id)
 
-    reader.get_attempt = changed_second_attempt
+    reader.get_validation = changed_second_validation
     with pytest.raises(BindingError, match="changed during the read"):
         import_dev_manager_context(
-            store, pin, resolver=_signed_resolver(pin, binding), reader=reader)
+            store, pin, resolver=resolver, reader=reader)
     assert not any(record.event == "event.appended"
                    and record.payload.get("kind") == "dev_manager.evidence_imported"
                    for record in store.materialize().records)
