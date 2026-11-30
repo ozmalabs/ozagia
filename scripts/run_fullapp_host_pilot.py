@@ -20,7 +20,7 @@ def main() -> int:
     if not source:
         raise SystemExit("DEV_MANAGER_APP_SRC is required")
     source_path = Path(source).expanduser().resolve(strict=True)
-    runner = source_path / "scripts" / "run_fullapp_ozagia_pilot.py"
+    runner = Path(__file__).with_name("_host_fullapp_runner.py")
     if not runner.is_file():
         raise SystemExit("staged Dev Manager pilot runner is unavailable")
     base = Path(os.environ.get("OZAGIA_PILOT_ARTIFACT_ROOT", ".pilot-artifacts"))
@@ -31,7 +31,7 @@ def main() -> int:
     env["PYTHONPATH"] = os.pathsep.join(
         [str(source_path), str(Path(__file__).resolve().parents[1] / "src")])
     completed = subprocess.run(
-        [sys.executable, str(runner)], cwd=source_path,
+        [sys.executable, str(runner)], cwd=source_path.parent,
         env=env, capture_output=True, text=True, check=False)
     evidence.mkdir(parents=True, exist_ok=True)
     (evidence / "runner.stdout").write_text(completed.stdout, encoding="utf-8")
