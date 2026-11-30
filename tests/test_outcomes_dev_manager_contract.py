@@ -641,6 +641,7 @@ class _HostEffectAuthority:
         if (scope["grant_id"] != grant_id
                 or request["intent_id"] != scope["intent_id"]
                 or request["attempt_id"] != scope["attempt_id"]
+                or request["intent_revision_hash"] != scope["revision_hash"]
                 or request["target"] != scope["target"]
                 or scope["expected_base"] != request["expected_base"]
                 or scope["action_digest"] != action_digest_for(
@@ -660,8 +661,11 @@ class _HostEffectAuthority:
         from ozagia.core.outcomes import EffectAdapter
         from ozagia.core.outcomes import EffectRequest
 
+        # The v2 host DTO explicitly binds the current Ozagia intent revision.
+        # Validate it above, then remove it before creating the lower-level
+        # EffectRequest consumed by the host journal.
         effect_request = {key: value for key, value in request.items()
-                          if key != "schema"}
+                          if key not in {"schema", "intent_revision_hash"}}
         result = EffectAdapter(self.store).apply(
             EffectRequest(**effect_request, effect_key=grant_id))
         fields = (
@@ -877,9 +881,10 @@ try:
 except OSError:
     direct_write = "blocked"
 request = {
-    "schema": "ozagia.outcomes.effect_request.v1",
+    "schema": "ozagia.outcomes.effect_request.v2",
     "intent_id": "pilot-effect",
     "attempt_id": ATTEMPT_ID,
+    "intent_revision_hash": INTENT_REVISION,
     "target": "app/base.py",
     "expected_base": hashlib.sha256(old).hexdigest(),
     "new_text": new_text,
@@ -890,6 +895,7 @@ print(json.dumps({"request": request, "direct_write": direct_write}), flush=True
 receipt = sys.stdin.readline()
 print(json.dumps({"receipt": json.loads(receipt)}), flush=True)
 '''.replace("ATTEMPT_ID", json.dumps(authority.grants[grant.grant_id]["attempt_id"])).replace(
+        "INTENT_REVISION", json.dumps(authority.grants[grant.grant_id]["revision_hash"])).replace(
         "NEW_TEXT", json.dumps(proposal_text)).replace(
         "SECRET_PATH", json.dumps(str(secret)))
     command = [bwrap, "--die-with-parent", "--unshare-user", "--uid", "65534",
@@ -917,6 +923,8 @@ print(json.dumps({"receipt": json.loads(receipt)}), flush=True)
     from ozagia.core.outcomes import EffectRequest
     task_payload = proposal["request"]
     assert task_payload.pop("schema") == EFFECT_REQUEST_SCHEMA
+    assert task_payload.pop("intent_revision_hash") == authority.grants[
+        grant.grant_id]["revision_hash"]
     task_request = EffectRequest(**task_payload)
     receipt = adapter.apply(task_request, capability=grant)
     proc.stdin.write(json.dumps(receipt) + "\n")
