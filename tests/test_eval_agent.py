@@ -1407,6 +1407,38 @@ def test_native_custom_system_preserves_raw_output_only_in_memory(native_env, tm
     assert NATIVE_KEY not in (log / "transcript.jsonl").read_text(encoding="utf-8")
 
 
+@pytest.mark.parametrize(
+    ("finish_reason", "expected_summary"),
+    [
+        (None, None),
+        ("cancelled", "other"),
+        ("tool_calls", "tool_calls"),
+        ("length", "length"),
+        ("content_filter", "content_filter"),
+        ("provider-specific", "other"),
+    ],
+)
+def test_native_custom_system_requires_explicit_stop_finish_reason(
+        native_env, tmp_path, finish_reason, expected_summary):
+    response = final("Plausible answer without a confirmed successful finish.")
+    if finish_reason is None:
+        response["choices"][0].pop("finish_reason")
+    else:
+        response["choices"][0]["finish_reason"] = finish_reason
+
+    with StubLLM([response]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True, model="stub").run_text(
+            "Pinned task", timeout_s=5, log_dir=tmp_path,
+            system_prompt="Pinned study system.", allow_proxies=False)
+
+    assert result["exit_code"] == 1 and result["stopped"] == "error"
+    assert result["driver_error"] == (
+        "text study response requires an explicit stop finish reason")
+    assert result["finish_reason"] == expected_summary
+    assert result["transcript"] == "" and "raw_transcript" not in result
+
+
 def test_native_custom_system_rejects_raw_output_containing_configured_secret(
         native_env, tmp_path):
     with StubLLM([final(f"leak {NATIVE_KEY}")]) as stub:

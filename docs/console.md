@@ -1,13 +1,48 @@
-# Standalone read-only console
+# Local project console
 
-`python -m ozagia.console` serves a small local web console over the reports
-that already exist in ozagia. It is a thin shell, not a second agent: it does
-not edit files, run tests, apply actions, build the graph, call a model or make
-network requests.
+`python -m ozagia.console` serves a local project workspace over registered
+repositories and their canonical outcomes journals. It can append a reviewed
+project work item through the outcomes store. Other views are read-only: the
+console does not edit repository files, run tests, apply host actions, build
+the graph, call a model or make network requests.
 
 ```sh
 PYTHONPATH=src python -m ozagia.console --root . --port 0 --open
 ```
+
+Persist repositories for the project workspace with the owner-local
+registry, then start the console normally:
+
+```sh
+PYTHONPATH=src python -m ozagia project add ozagia --name Ozagia --repository .
+PYTHONPATH=src python -m ozagia project add ocelot --name Ocelot --repository ../ocelot
+PYTHONPATH=src python -m ozagia.console --root . --port 0 --open
+```
+
+The registry lives under the owner's configured Ozagia state directory at
+`projects/registry.json`. It stores project metadata only; project work remains
+in each repository's outcomes journal. Use repeatable `--project` arguments
+as a process-local override when needed. Each value is `ID|NAME|ROOT` with an optional
+`|STATE_DIR`; relative roots are relative to the current working directory,
+and relative state directories are relative to that repository:
+
+```sh
+PYTHONPATH=src python -m ozagia.console --root . --port 0 --open \
+  --project 'ozagia|Ozagia|.' \
+  --project 'ocelot|Ocelot|../ocelot'
+```
+
+The project ID must match the ID used by canonical outcomes project links.
+If a registry exists, the console uses its active registrations, including an
+empty set; if no registry exists, `--root` is shown as project `local` for a
+first-run view. The console supports local project registration, metadata
+updates, archive and restore; `--project` overrides disable registry controls.
+The CLI supports `project list|history|add|update|archive|restore|export|import`;
+metadata changes have a bounded local audit history. Exports omit workflow
+history. Import prints a validation preview and writes only with `--apply`.
+Imported repository paths must exist on the receiving host, so review and edit
+paths in the JSON before applying a cross-machine import. Membership,
+organization login, and multi-user authorization are not implemented.
 
 The command prints a URL of the form:
 
@@ -23,6 +58,7 @@ that exact URL. `--port 0` chooses an ephemeral port.
 ```text
 python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
                          [--token TOKEN] [--open] [--allow-remote]
+                         [--project ID|NAME|ROOT[|STATE_DIR]]...
 ```
 
 | Option | Meaning |
@@ -33,9 +69,30 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
 | `--token` | Explicit token. The default is `secrets.token_urlsafe(32)`. |
 | `--open` | Open the token URL in the default browser. |
 | `--allow-remote` | Allow a non-loopback bind. It requires an explicit `--token`. |
+| `--project` | Override the registry with one project for this process; repeat to show several repositories. An optional state directory overrides the repository's default outcomes location. |
 
-Only `GET` and `HEAD` are accepted. `POST`, `PUT`, `PATCH`, `DELETE` and
-`OPTIONS` get `405`; there is no apply or write endpoint at all.
+Project registry commands:
+
+```text
+ozagia project list [--root OWNER_ROOT] [--include-archived]
+ozagia project history [--root OWNER_ROOT] [--limit 50]
+ozagia project add ID --name NAME --repository PATH [--state-dir PATH]
+ozagia project update ID [--name NAME] [--repository PATH] [--state-dir PATH]
+ozagia project archive ID
+ozagia project restore ID
+ozagia project export [--root OWNER_ROOT] > projects.json
+ozagia project import --input projects.json [--apply] [--root OWNER_ROOT]
+```
+
+`GET` and `HEAD` are read-only. The `POST` routes are `/api/work/add` and
+`/api/project-registry`; both require the token or cookie, a same-origin
+`Origin`, and a loopback listener. The work operation appends one work item through
+`OutcomeStore.add_work` with the exact current intent revision, active project
+link and idempotency key. Stale revisions and invalid project links fail
+closed. Registry operations edit owner-local project metadata and are recorded
+in its bounded audit history. The registry actor label is local-operator
+metadata, not an authenticated user identity. `PUT`, `PATCH`, `DELETE` and
+`OPTIONS` get `405`.
 
 ## Token and cookie authentication
 
@@ -73,6 +130,9 @@ rewrite core reports.
 
 | Endpoint | Source | Notes |
 | --- | --- | --- |
+| `/api/projects?project_id=ID&limit=N` | `core.outcomes.project_workspace.project_workspace` | Journal-backed linked and standalone intent rows for registered repositories. Bounded to 100 intents per project by default; each source reports its own journal state, cursor and read time. |
+| `/api/project-registry` | `core.project_registry` | Owner-local project metadata, recent audit history and presence/revision. `POST` accepts add, update, archive and restore operations in local single-operator mode. |
+| `POST /api/work/add` | `OutcomeStore.add_work` | Appends one queued work item with an exact intent revision, active project-link ID and idempotency key. |
 | `/api/status?top=N` | `core.status.status` | `N` is 0-50. |
 | `/api/apertures` | `core.apertures.available_apertures` | Built-ins plus repository overrides. |
 | `/api/view?aperture=ID&depth=N&node=ID` | `core.apertures.get_aperture`, `core.view.build_view` | Reads `<state>/graph.json`; a missing graph is `404`, not an empty view. |
@@ -98,7 +158,17 @@ explaining that applying is unavailable.
 ## UI
 
 The one HTML document at `/` is self-contained: inline CSS, inline JavaScript
-and no external stylesheet, font, image, script or CDN. It has six tabs:
+and no external stylesheet, font, image, script or CDN. It has seven tabs:
+
+- **Projects**: registered project summary, source journal state and cursor,
+  project-linked and standalone intents, work and dependencies, attempts,
+  blockers, decisions, and verified or pending evidence. Linked intents have
+  a reviewed queued-work form that shows the exact revision and project link
+  before appending to the journal. Project administration can add, edit,
+  archive and restore local registrations. Each repository is
+  read independently; cursors are not globally ordered. Project metadata is
+  loaded from the owner-local registry, with a command-line override; the
+  work-add form is the only workflow mutation currently exposed by the web UI.
 
 - **Graph**: aperture, optional depth and node scope; deterministic grid SVG
   (up to 250 nodes) and complete node/edge tables; snapshot freshness,
@@ -118,21 +188,23 @@ Freshness, provenance, omissions and truncation are only ever what the source
 reports. The console does not compute freshness, infer missing data or turn a
 projection into a truth claim.
 
-## Read-only scope
+## Write boundary
 
 The console never:
 
-- writes to the repository or its state directory;
-- creates `.ozagia/` when it is missing;
+- writes to repository files;
+- writes workflow state except through the explicitly reviewed outcomes work-add operation;
+- creates state as a side effect of a read (work-add may initialize the journal);
 - builds, refreshes or edits the graph;
 - starts, stops or signals a daemon, service, tunnel or job;
 - runs tests or applies an action;
 - calls a model, installs packages or makes a network request;
 - serves arbitrary files from the repository or filesystem.
 
-It reads existing graph, status, worktree, resource, ledger, research and action
-state. The tests assert that representative endpoints do not create
-`.ozagia/`.
+It reads existing graph, status, worktree, resource, ledger, research, action
+and outcomes state. The project workspace uses canonical journal views and
+does not create missing journals. Read endpoints do not create `.ozagia/`; the
+explicit work-add operation creates or appends only through `OutcomeStore`.
 
 ## Loopback and remote warning
 
@@ -144,10 +216,10 @@ python -m ozagia.console --root . --port 0
 
 A non-loopback host such as `0.0.0.0` is refused unless both
 `--allow-remote` and an explicit `--token` are supplied. Remote mode is not a
-supported secure deployment: the console has no TLS, no user accounts, no
-multi-user authorization and no CSRF-protected mutation surface (there are no
-mutations). Do not expose it to an untrusted network. Use an SSH tunnel if a
-remote browser is needed.
+supported secure deployment: the console has no TLS, user accounts or
+multi-user authorization. Work mutations are disabled in remote mode and
+require a same-origin request in loopback mode. Do not expose it to an
+untrusted network. Use an SSH tunnel if a remote browser is needed.
 
 Even on loopback, the token is a bearer credential. Treat the URL like a
 password.
@@ -158,7 +230,7 @@ password.
 | --- | --- |
 | Query string | 4 KiB; at most 32 parameters; names 64 characters; values 1 KiB. |
 | Request target | 8 KiB. |
-| Request body | Rejected with `413`; GET/HEAD only. |
+| Request body | Mutation JSON is capped at 16 KiB; other routes reject bodies. |
 | Rate limit | 240 requests per 10 seconds per client, then `429` with `Retry-After`. |
 | View depth | 0-32; aperture caps still apply (typically 250-500 nodes and 900-1500 edges). |
 | Status top process groups | 0-50. |
@@ -178,20 +250,22 @@ PYTHONPATH=src /home/matt/ozmadev/ozagia/.venv/bin/python -m pytest -q tests/tes
 /home/matt/ozmadev/ozagia/.venv/bin/ruff check src tests
 ```
 
-The tests cover token and cookie authentication, unauthorized and traversal
-responses, every API happy path with fixtures or monkeypatches, missing graph
-and investigation errors, CORS absence, request/query limits, shutdown, the CLI,
-and the no-write guarantee.
+Existing tests cover token and cookie authentication, unauthorized and
+traversal responses, read API paths, missing graph and investigation errors,
+CORS absence, request/query limits, shutdown, and the CLI. The work-add web
+operation is a newer surface and still needs dedicated security and journal
+integration verification.
 
 ## Deliberately absent
 
-- Apply buttons or any mutation endpoint. Action preview shows the exact
-  operation and risks, then says to use the action CLI when a person decides.
+- Mutations beyond reviewed project work addition. Decision recording remains
+  on the existing gate-specific CLI path, which requires an interactive typed
+  confirmation. Action preview does not apply host actions.
 - A bounded task launcher, settings editing, graph building, index refresh,
   test execution, file cleanup and "Open in OpenCode" integration.
-- Multi-user accounts, TLS, remote deployment hardening, static-file serving
-  and a plugin API.
+- Web-based project administration, membership, multi-user accounts, TLS,
+  remote deployment hardening, static-file serving and a plugin API.
 - A live-reloading or WebSocket transport; tabs fetch on demand.
 
-These are gaps, not hidden behavior. The console is a read-only shell over the
-landed reports.
+These are gaps, not hidden behavior. The console is a local project workspace
+over journal-backed reports with one deliberately narrow work mutation.

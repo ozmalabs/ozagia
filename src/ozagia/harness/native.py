@@ -37,6 +37,7 @@ import socket
 import stat
 import sys
 import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -52,6 +53,7 @@ DEFAULT_TIMEOUT_S = 900
 MAX_TEXT_PROMPT_BYTES = 256 * 1024
 MAX_HTTP_RESPONSE_BYTES = 8 * 1024 * 1024
 MAX_HTTP_ERROR_BYTES = 500
+HTTP_READ_CHUNK_BYTES = 64 * 1024
 # Allow for JSON escaping, redaction, request text and log metadata.
 MAX_TEXT_ARTIFACT_BYTES = 32 * 1024 * 1024
 # Default lifetime of the managed log directory (7 days).
@@ -142,6 +144,93 @@ class _ModelResponseTooLarge(ModelError):
     """The endpoint response exceeds the transport's byte limit."""
 
 
+def _response_socket(response: Any) -> Any | None:
+    """Find urllib/http.client's socket without assuming one wrapper depth."""
+    current = response
+    seen: set[int] = set()
+    for _ in range(6):
+        if current is None or id(current) in seen:
+            break
+        seen.add(id(current))
+        sock = getattr(current, "_sock", None)
+        if callable(getattr(sock, "shutdown", None)):
+            return sock
+        next_value = getattr(current, "fp", None)
+        if next_value is None:
+            next_value = getattr(current, "raw", None)
+        current = next_value
+    return None
+
+
+def _interrupt_http_read(response: Any, sock: Any | None,
+                         expired: threading.Event) -> None:
+    """Break a response read at the absolute deadline, even while paced."""
+    expired.set()
+    if sock is not None:
+        try:
+            sock.shutdown(socket.SHUT_RD)
+        except OSError:
+            pass
+        return
+    # urllib responses always expose their socket. This fallback also makes
+    # file-like transports and test doubles cancellable without an unbounded
+    # worker thread.
+    close = getattr(response, "close", None)
+    if callable(close):
+        try:
+            close()
+        except OSError:
+            pass
+
+
+def _read_bounded_http_body(response: Any, limit: int, *,
+                            deadline: float | None,
+                            probe_overflow: bool = True) -> bytes:
+    """Read a bounded body and interrupt paced reads at its deadline."""
+    maximum = limit + 1 if probe_overflow else limit
+    if deadline is None:
+        return response.read(maximum)
+
+    expired = threading.Event()
+    timer: threading.Timer | None = None
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ModelTimeout("run timed out before the model response arrived")
+    timer = threading.Timer(
+        remaining, _interrupt_http_read,
+        args=(response, _response_socket(response), expired))
+    timer.daemon = True
+    timer.start()
+
+    chunks = bytearray()
+    try:
+        while len(chunks) < maximum:
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ModelTimeout("run timed out while reading the model response")
+            size = min(HTTP_READ_CHUNK_BYTES, maximum - len(chunks))
+            try:
+                part = response.read(size)
+            except (OSError, http.client.HTTPException):
+                if expired.is_set() or time.monotonic() >= deadline:
+                    raise ModelTimeout(
+                        "run timed out while reading the model response") from None
+                raise
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ModelTimeout("run timed out while reading the model response")
+            if not part:
+                break
+            chunks.extend(part)
+            if len(chunks) > limit:
+                break
+        return bytes(chunks)
+    finally:
+        if timer is not None:
+            timer.cancel()
+            if expired.is_set() or time.monotonic() >= deadline:
+                raise ModelTimeout(
+                    "run timed out while reading the model response")
+
+
 def _headers(api_key: str | None) -> dict[str, str]:
     h = {"Content-Type": "application/json", "Accept": "application/json"}
     if api_key:
@@ -183,7 +272,8 @@ def http_json(method: str, url: str, *, body: Any = None,
                                      headers=_headers(api_key))
         try:
             with open_url(req, timeout=remaining) as resp:
-                raw = resp.read(MAX_HTTP_RESPONSE_BYTES + 1)
+                raw = _read_bounded_http_body(
+                    resp, MAX_HTTP_RESPONSE_BYTES, deadline=deadline)
                 if len(raw) > MAX_HTTP_RESPONSE_BYTES:
                     raise _ModelResponseTooLarge(
                         f"response exceeds {MAX_HTTP_RESPONSE_BYTES} bytes")
@@ -196,12 +286,17 @@ def http_json(method: str, url: str, *, body: Any = None,
                 raise ModelError(f"response is not JSON: {raw[:200]!r}") from None
         except urllib.error.HTTPError as e:
             with e:
-                detail = e.read(MAX_HTTP_ERROR_BYTES).decode("utf-8", errors="replace")
+                detail = _read_bounded_http_body(
+                    e, MAX_HTTP_ERROR_BYTES, deadline=deadline,
+                    probe_overflow=False,
+                ).decode("utf-8", errors="replace")
             last = f"HTTP {e.code}: {detail}"
             if e.code in (401, 403):
                 raise ModelError(f"authentication failed ({last})") from None
             if e.code != 429 and e.code < 500:
                 raise ModelError(last) from None
+        except ModelTimeout:
+            raise
         except (TimeoutError, socket.timeout):
             if deadline is not None and time.monotonic() >= deadline - 0.05:
                 raise ModelTimeout("run timed out waiting for the model") from None
@@ -213,6 +308,10 @@ def http_json(method: str, url: str, *, body: Any = None,
                 last = "request timed out"
             else:
                 raise ModelError(f"cannot reach {url}: {e.reason}") from None
+        except OSError:
+            if deadline is not None and time.monotonic() >= deadline - 0.05:
+                raise ModelTimeout("run timed out waiting for the model") from None
+            raise
         if attempt < attempts:
             if deadline is not None and time.monotonic() + wait >= deadline:
                 raise ModelTimeout(f"run timed out while retrying ({last})")
@@ -717,6 +816,9 @@ def _text_session(prompt: str, *, base_url: str, model: str, api_key: str | None
             count = usage.get(usage_key)
             if type(count) is int and count >= 0:
                 summary[summary_key] = count
+        if custom_system_prompt and summary["finish_reason"] != "stop":
+            raise ModelError(
+                "text study response requires an explicit stop finish reason")
         raw_final_text = _text_answer(response)
         if custom_system_prompt and api_key and api_key in raw_final_text:
             raw_final_text = None

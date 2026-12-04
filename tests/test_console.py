@@ -151,10 +151,10 @@ def test_html_is_self_contained_and_has_every_tab(server: console.ConsoleServer)
     status, headers, body = _request(server, "/")
     assert status == 200
     assert "text/html" in headers["Content-Type"]
-    assert headers["X-Ozagia-Read-Only"] == "true"
+    assert headers["X-Ozagia-Workflow-Mutation"] == "reviewed-project-work-add-only"
     text = body.decode("utf-8")
     assert text.lower().startswith("<!doctype html>")
-    for tab in ("Graph", "Status", "Worktree", "Testing", "Research", "Actions"):
+    for tab in ("Projects", "Graph", "Status", "Worktree", "Testing", "Research", "Actions"):
         assert f">{tab}<" in text or tab in text
     assert "<script src" not in text.lower()
     assert "<link " not in text.lower()
@@ -163,7 +163,7 @@ def test_html_is_self_contained_and_has_every_tab(server: console.ConsoleServer)
     assert "@import" not in text
     assert "url(" not in text
     assert "cdn." not in text.lower()
-    assert "Read-only" in text
+    assert "Other views are read-only" in text
     assert "No external assets" in text
 
 
@@ -569,7 +569,7 @@ def test_actual_preview_does_not_issue_a_token_or_write(server: console.ConsoleS
     assert payload["mode"] == "preview"
     assert payload["confirmation"] is None
     assert payload["apply_available"] is False
-    assert "no apply endpoint" in payload["note"]
+    assert "no host-action apply endpoint" in payload["note"]
     assert not (server.state.root / ".ozagia").exists()
 
 
@@ -622,8 +622,8 @@ def test_cli_forwards_options_and_exits_zero(repo: Path, monkeypatch,
     assert seen["open_browser"] is False
     assert seen["allow_remote"] is False
     output = capsys.readouterr().out
-    assert "read-only" in output.lower()
-    assert "no writes" in output.lower()
+    assert "append to outcomes journals" in output.lower()
+    assert "no repository-file writes" in output.lower()
 
 
 def test_cli_rejects_non_loopback_without_override(repo: Path):

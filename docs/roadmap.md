@@ -1549,8 +1549,10 @@ Both streams use the outcomes journal as the sole canonical workflow store.
 Project metadata and membership can be persisted separately, but workflow
 status, attempts, decisions, approvals and evidence remain journal-backed;
 website operations use Ozagia's authorized APIs and existing approval gates.
-Stream B's status is **planned; B0 discovery and B1 read-only workspace are
-the first increments**, not delivered features. Stream A's status and open
+Stream B's status is **in progress**: its B0 interface map is recorded and a
+local, read-only B1 workspace is being implemented in the console. B1 exit is
+not yet verified; project registration is process-local and no membership or
+organization authentication is provided. Stream A's status and open
 Stages 3, 4, 6 and 7 are unchanged.
 
 This refresh supersedes the earlier same-day proposal and no-dispatch

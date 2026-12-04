@@ -21,6 +21,8 @@ A detail view (``kind == "intent"``) carries:
   and ``pending`` (stale freshness, superseded revision, or referenced but
   not recorded) rows;
 - ``current_work`` / ``current_attempt``: deterministic current selections;
+- ``project_links``: active stable project associations without opaque
+  access-scope references;
 - ``pending_decision``: the latest undecided gate bound to the current
   revision;
 - ``blocker``: the derived blocking condition, if any;
@@ -32,6 +34,7 @@ A detail view (``kind == "intent"``) carries:
 A list view (``kind == "list"``) has bounded, deterministic rows ordered by
 last sequence (descending) then intent id.  Each row has the intent state,
 revision, current work/attempt, pending decision, blocker, evidence references,
+active project links, recorded decisions, current-work dependency facts,
 available operation proposals, last event and sequence, criteria counts and
 an outcome summary.  The list includes terminal intents so a verified outcome
 stays visible; ``total`` and ``truncated`` describe the bound.
@@ -813,7 +816,8 @@ def _unknown_collections(page: Mapping[str, Any]) -> list[dict[str, Any]]:
     known = {
         "intent", "revisions", "work", "attempts", "events", "event_count",
         "events_truncated", "gates", "decisions", "evidence", "effects",
-        "outcomes", "outcome", "latest_outcome", "cursor", "journal",
+        "outcomes", "outcome", "latest_outcome", "project_links",
+        "cursor", "journal",
         "operations",
     }
     rows: list[dict[str, Any]] = []
@@ -912,6 +916,7 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
     latest_outcome = (
         _render_reserved(latest_outcome_raw, "outcome")
         if latest_outcome_raw else None)
+    project_links = _project_link_rows(page.get("project_links"))
 
     evidence_raw = _mappings(page.get("evidence"))
     verified, pending, evidence_other, evidence_ids = _evidence_rows(
@@ -1018,6 +1023,7 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
         "decisions": decisions,
         "effects": effects,
         "outcomes": outcomes,
+        "project_links": project_links,
         "records": records,
         "other": other,
         "references": references,
@@ -1134,7 +1140,42 @@ def _compact_work(work: Mapping[str, Any] | None) -> dict[str, Any] | None:
         "revision": work.get("revision"),
         "revision_current": work.get("revision_current"),
         "stale_reason": work.get("stale_reason"),
+        "depends_on": list(work.get("depends_on") or []),
+        "dependencies_ready": work.get("dependencies_ready"),
+        "blocked_by": list(work.get("blocked_by") or []),
     }
+
+
+def _project_link_rows(values: Any) -> list[dict[str, Any]]:
+    """Expose active project associations without access-scope credentials."""
+    rows: list[dict[str, Any]] = []
+    for item in _mappings(values):
+        # OutcomeStore.inspect exposes reserved records as flattened mappings,
+        # while callers may also supply the journal record representation with
+        # a nested ``payload``. Accept both shapes so active links survive the
+        # read-only view projection.
+        payload = _mapping(item.get("payload")) or item
+        if payload.get("state") != "active":
+            continue
+        rows.append({
+            "project_id": payload.get("project_id"),
+            "link_id": payload.get("link_id"),
+            "primary": bool(payload.get("primary")),
+            "provenance": payload.get("provenance"),
+            "record_id": item.get("record_id"),
+            "seq": item.get("seq"),
+        })
+    rows.sort(key=lambda row: (_seq(row.get("seq")),
+                               _text(row.get("project_id")),
+                               _text(row.get("link_id"))))
+    return rows
+
+
+def _compact_decisions(values: Any) -> list[dict[str, Any]]:
+    return [{key: item.get(key) for key in (
+        "decision", "gate_id", "record_id", "seq", "revision_hash",
+        "actor", "reason")}
+        for item in _mappings(values)]
 
 
 def _compact_attempt(attempt: Mapping[str, Any] | None) -> dict[str, Any] | None:
@@ -1221,6 +1262,10 @@ def _list_row(detail: Mapping[str, Any],
         "current_work": _compact_work(_mapping(detail.get("current_work"))),
         "current_attempt": _compact_attempt(
             _mapping(detail.get("current_attempt"))),
+        "work": ([_compact_work(_mapping(detail.get("current_work")))]
+                 if detail.get("current_work") else []),
+        "decisions": _compact_decisions(detail.get("decisions")),
+        "project_links": _mappings(detail.get("project_links")),
         "active_attempts": [
             _compact_attempt(attempt)
             for attempt in _mappings(detail.get("active_attempts"))
@@ -1236,6 +1281,9 @@ def _list_row(detail: Mapping[str, Any],
         "last_event": last_event or None,
         "last_seq": last_seq,
         "last_updated_seq": last_seq,
+        "cursor": detail.get("cursor"),
+        "events_truncated": bool(
+            _mapping(detail.get("omitted")).get("events_truncated")),
         "operations": operations,
         "operation_proposals": operation_proposals,
         "available_operations": available_operations,

@@ -2,6 +2,8 @@ import hashlib
 import json
 from pathlib import Path
 
+import pytest
+
 from ozagia.core.outcomes.study_protocol_v4 import study_protocol, validate_static_package
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -10,7 +12,7 @@ PACKAGE = ROOT / PROTOCOL.package_relative
 
 
 def test_v5_manifest_exact_pin_and_full_package():
-    expected_pin = "e07129ba68abf736272f6eb650b6c5b3e3450ef90844fcd7f21c074b7dc6ec0d"
+    expected_pin = "bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b"
     assert PROTOCOL.manifest_sha256 == expected_pin
     assert not PROTOCOL.live_dispatch_allowed
     package, _ = validate_static_package(
@@ -53,8 +55,42 @@ def test_case_b_phase2_requests_every_scored_output():
         "b2_initial_triangle": "initial triangle",
         "b2_plateau_rectangle": "plateau rectangle",
         "b2_braking_triangle": "braking triangle",
+        "b2_height_equation": "sum the three areas to express the total height h",
         "b2_solved_acceleration": "solve for the common acceleration magnitude a",
     }
     scored = {criterion["criterion_id"] for criterion in rubric["criteria"]}
     assert scored == expected_outputs.keys()
     assert all(output in prompt for output in expected_outputs.values())
+    height = next(row for row in rubric["criteria"]
+                  if row["criterion_id"] == "b2_height_equation")
+    assert height["expected"] == "h=(1/2+4+1/2)*a*T^2=5*a*T^2"
+    assert "explicitly sum" in height["scoring_rule"]
+
+
+def test_case_b_score_cannot_pass_without_height_equation():
+    from ozagia.eval.resumption import validate_v4_score
+
+    _, rubric = _case_b_material(2)
+    rubric_bytes = (PACKAGE / "case-b-phase2-rubric.json").read_bytes()
+    answer = b"All segment areas and acceleration, but no sum for h."
+    report = b"The height equation criterion was not satisfied.\n"
+    criteria = [{"criterion_id": row["criterion_id"],
+                 "points_awarded": 1, "finding": "satisfied"}
+                for row in rubric["criteria"]
+                if row["criterion_id"] != "b2_height_equation"]
+    score = {
+        "schema_version": "1.0", "case_token": "CASE_B", "blinded_label": "X",
+        "answer_sha256": hashlib.sha256(answer).hexdigest(),
+        "rubric_sha256": hashlib.sha256(rubric_bytes).hexdigest(),
+        "criteria": criteria,
+        "continuation_use": {"finding": "supported", "evidence": "used the continuation",
+                             "excluded_from_numeric_total": True},
+        "total_awarded": 4, "max_points": rubric["total_points"],
+        "passed": False, "mandatory_completeness_gate_passed": True,
+        "treatment_inference_limits": "one synthetic answer",
+        "scorer": "fixture reviewer",
+        "report_sha256": hashlib.sha256(report).hexdigest(),
+    }
+    with pytest.raises(ValueError, match="every rubric criterion exactly once"):
+        validate_v4_score(score, answer_bytes=answer, rubric_bytes=rubric_bytes,
+                          report_bytes=report)

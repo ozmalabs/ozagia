@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 V4_MANIFEST_SHA256 = "7a6c893eb6661daee234f7b56c6050cc9facf502603cb3d370cc4da6ae75cc80"
 V4_PACKAGE_RELATIVE = Path("docs/results/intent_to_outcomes_stage3_v4")
-V5_MANIFEST_SHA256 = "e07129ba68abf736272f6eb650b6c5b3e3450ef90844fcd7f21c074b7dc6ec0d"
+V5_MANIFEST_SHA256 = "bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b"
 V5_PACKAGE_FILE_MAX_BYTES = 64 * 1024
 V4_PROCEDURE_SHA256 = "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590"
 V4_EXPERTISE_ID = "resume-canonical-state"
@@ -349,11 +349,15 @@ def validate_registration(registration: dict[str, object],
 
 def validate_registration_for_replay(registration: dict[str, object]
                                      ) -> dict[str, object]:
-    """Validate the frozen registration pins from the checked-in package."""
+    """Validate the historical registration contract during journal replay.
+
+    Registration fields are bound to the content-addressed registration
+    artifact in the journal event. Do not compare its prompt pins with mutable
+    working-tree prompt bytes here: replay must remain possible so dispatch can
+    record a preclaim failure when those bytes changed after registration.
+    """
     root = Path(__file__).resolve().parents[4]
     protocol = study_protocol(registration.get("protocol_version"))
-    # v5 replays the immutable manifest's recorded pins and lets the atomic
-    # claim or preclaim closure check the current prompt files.
     return validate_registration(
         registration, root / protocol.package_relative,
         verify_prompt_bytes=protocol.version == 4)

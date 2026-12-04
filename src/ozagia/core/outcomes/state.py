@@ -3411,6 +3411,11 @@ def _apply_evidence(state: OutcomeState, record: R.OutcomeRecord,
            required=False)
     R.ref_list(payload.get("refs"), "refs")
     R.detail_text(payload.get("detail"), "detail")
+    if payload.get("source") in {
+            "expertise.held_out_source",
+            "expertise.held_out_comparison"}:
+        from .expertise_eval import validate_expertise_evidence_record
+        validate_expertise_evidence_record(state, record, payload)
     state.evidence[record.record_id] = _reserved(record, payload)
 
 

@@ -490,6 +490,76 @@ def test_direct_http_mode_disables_redirects_and_environment_proxies(monkeypatch
     }
 
 
+def test_http_json_enforces_absolute_deadline_during_paced_response(
+        monkeypatch):
+    timers = []
+
+    class FakeTimer:
+        def __init__(self, interval, function, *, args):
+            self.interval = interval
+            self.function = function
+            self.args = args
+            self.daemon = False
+            self.cancelled = False
+            timers.append(self)
+
+        def start(self):
+            pass
+
+        def cancel(self):
+            self.cancelled = True
+
+        def fire(self):
+            self.function(*self.args)
+
+    class FakeSocket:
+        def __init__(self):
+            self.shutdown_calls = []
+
+        def shutdown(self, how):
+            self.shutdown_calls.append(how)
+
+    sock = FakeSocket()
+
+    class PacedResponse:
+        fp = SimpleNamespace(raw=SimpleNamespace(_sock=sock))
+
+        def __init__(self):
+            self.reads = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+        def read(self, _size):
+            self.reads += 1
+            if self.reads == 1:
+                return b'{"choices":'
+            # Model a server that continues making progress inside each
+            # socket-inactivity window but crosses the overall deadline.
+            timers[0].fire()
+            raise OSError("read interrupted at absolute deadline")
+
+    response = PacedResponse()
+    opener = SimpleNamespace(open=lambda _request, timeout: response)
+    monkeypatch.setattr(native.threading, "Timer", FakeTimer)
+    monkeypatch.setattr(native.urllib.request, "build_opener",
+                        lambda *_handlers: opener)
+
+    with pytest.raises(ModelError, match="timed out while reading"):
+        native.http_json(
+            "GET", "http://127.0.0.1:18020/v1/models", timeout_s=5,
+            attempts=1, deadline=time.monotonic() + 5,
+            allow_proxies=False)
+
+    assert response.reads == 2
+    assert sock.shutdown_calls == [native.socket.SHUT_RD]
+    assert timers[0].interval <= 5
+    assert timers[0].cancelled
+
+
 def test_native_text_rejects_oversized_http_response_before_logging(monkeypatch, tmp_path):
     payload = json.dumps(final("endpoint text that should never be logged")).encode()
     limit = len(payload) - 1

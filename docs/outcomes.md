@@ -457,12 +457,14 @@ lock and idempotency behavior.
 canonical journal. A detail view (`kind: intent`) carries intent and current
 revision, status, the current and latest outcome, criteria rows,
 verified/pending evidence, current work and attempt, pending decision, blocker,
-operations, gates/decisions/effects/outcomes, event records, `other`,
-references, the last sequence/cursor, a journal summary and bounded-event
-omission information. A list view (`kind: list`) has bounded rows ordered by
-last sequence descending then intent id; terminal intents stay visible so a
-verified outcome does not disappear. Neither view appends, recovers, truncates
-or creates state.
+active project links (without access-scope references), operations,
+gates/decisions/effects/outcomes, event records, `other`, references, the last
+sequence/cursor, a journal summary and bounded-event omission information. A
+list view (`kind: list`) has bounded rows ordered by last sequence descending
+then intent id; it includes active project links, recorded decisions and
+dependency facts for current work. Terminal intents stay visible so a verified
+outcome does not disappear. Neither view appends, recovers, truncates or
+creates state.
 
 Known event, record and operation types render typed rows. Unknown event types,
 unfamiliar payload schemas, unknown record types, unknown operations and extra

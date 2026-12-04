@@ -186,6 +186,140 @@ def test_ics_notification_supervisor_restarts_pages_and_reschedules(tmp_path):
         thread.join(timeout=2)
 
 
+def test_reschedule_reevaluates_routed_work_holds_gate_and_notifies_once(
+        tmp_path):
+    calls: list[tuple[str, str | None]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            topic = self.path.split("?")[0].lstrip("/")
+            calls.append((topic, self.headers.get("X-Sequence-ID")))
+            body = json.dumps({
+                "event": "message", "topic": topic,
+                "id": f"revision-receipt-{len(calls)}", "time": 123,
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    root = tmp_path / "revision-gate-repo"
+    root.mkdir()
+    store = OutcomeStore(root)
+    intent_id = store.submit_intent(
+        "Review a rescheduled item", intent_id="intent-revision-gate")[
+            "intent_id"]
+    work = store.add_work(
+        intent_id, "Review the rescheduled item", work_id="review-rescheduled")
+    revision_hash = store.materialize().intent(intent_id).revision_hash
+    store.record_gate(
+        intent_id, "review-required", required=True,
+        revision_hash=revision_hash, action_digest="review-rescheduled",
+        target=f"work:{work['work_id']}", idempotency_key="review-required")
+
+    source_id = "revision-gate-calendar"
+    source_path = tmp_path / "revision-gate.ics"
+    source_path.write_bytes(_calendar(
+        _event("event-rescheduled", "19700101T000100Z", 1)))
+    source = ICSFileSource(source_path, source_id=source_id, policy="notify")
+    occurrence_id = _occurrence_id(source_id, "event-rescheduled")
+    route = {
+        occurrence_id: {
+            "work_id": work["work_id"], "topic": "review_rescheduled",
+            "title": "Review rescheduled item",
+            "message": "The schedule changed; review remains gated.",
+        },
+    }
+
+    def journaled_receipt_message_id(replay, notice):
+        result = next(
+            record for record in replay.materialize().records
+            if record.record_id == notice["result_ref"])
+        assert result.payload["kind"] == "calendar.notification_result"
+        return result.payload["data"]["message_id"]
+
+    server = _Server(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        first = supervise_ics_notifications(
+            source, store, intent_id, routes=route, base_url=base_url)
+        assert first["results"][0]["status"] == "sent"
+        assert first["results"][0]["schedule_revision"] == 1
+        assert first["results"][0]["attempts_created"] == 0
+        first_receipt = first["results"][0]["receipt"]
+        assert first_receipt["message_id"] == "revision-receipt-1"
+
+        # A fresh store replays the revision, routed hold and send receipt.
+        replay = OutcomeStore(root)
+        assert project_occurrences(replay, intent_id)[occurrence_id][
+            "revision"] == 1
+        first_reeval = project_reevaluations(replay, intent_id)[
+            (occurrence_id, 1)]
+        assert first_reeval["work_id"] == work["work_id"]
+        assert first_reeval["decision"] == "hold"
+        first_notice = next(iter(project_notifications(replay, intent_id).values()))
+        assert first_notice["state"] == "sent"
+        assert journaled_receipt_message_id(replay, first_notice) == (
+            first_receipt["message_id"])
+        assert replay.materialize().gates["review-required"].payload[
+            "required"] is True
+
+        duplicate = supervise_ics_notifications(
+            source, OutcomeStore(root), intent_id, routes=route,
+            base_url=base_url)
+        assert duplicate["results"] == []
+        assert len(calls) == 1
+
+        # A higher source sequence is a new schedule revision and gets a new
+        # revision-bound hold and notification, still without starting work.
+        source_path.write_bytes(_calendar(
+            _event("event-rescheduled", "19700102T000100Z", 2)))
+        rescheduled = supervise_ics_notifications(
+            source, OutcomeStore(root), intent_id, routes=route,
+            base_url=base_url)
+        assert [(row["schedule_revision"], row["status"])
+                for row in rescheduled["results"]] == [(2, "sent")]
+        assert rescheduled["results"][0]["attempts_created"] == 0
+        second_receipt = rescheduled["results"][0]["receipt"]
+        assert second_receipt["message_id"] == "revision-receipt-2"
+        assert [topic for topic, _sequence in calls] == [
+            "review_rescheduled", "review_rescheduled"]
+        assert all(sequence for _topic, sequence in calls)
+
+        after_revision = OutcomeStore(root)
+        final = supervise_ics_notifications(
+            source, after_revision, intent_id, routes=route,
+            base_url=base_url)
+        assert final["results"] == []
+        assert len(calls) == 2
+
+        replay = OutcomeStore(root)
+        state = replay.materialize()
+        schedules = project_occurrences(replay, intent_id)
+        reevaluations = project_reevaluations(replay, intent_id)
+        notices = project_notifications(replay, intent_id)
+        assert schedules[occurrence_id]["revision"] == 2
+        assert reevaluations[(occurrence_id, 1)]["decision"] == "hold"
+        assert reevaluations[(occurrence_id, 2)]["decision"] == "hold"
+        assert {journaled_receipt_message_id(replay, item)
+                for item in notices.values()} == {
+            "revision-receipt-1", "revision-receipt-2"}
+        assert state.gates["review-required"].payload["required"] is True
+        assert state.work[work["work_id"]].state == "queued"
+        assert state.attempts == {}
+        assert state.effects == {}
+        assert not state.decisions
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
 def test_ics_notification_supervisor_marks_uncertain_and_never_retries(
         tmp_path):
     calls: list[str] = []

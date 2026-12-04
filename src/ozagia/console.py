@@ -1,4 +1,4 @@
-"""A loopback-only, read-only web console over existing ozagia reports.
+"""A loopback-first project console over Ozagia reports and journal operations.
 
 The console is a thin local shell.  It composes:
 
@@ -11,9 +11,10 @@ The console is a thin local shell.  It composes:
 * ``core.files`` for the created-file ledger;
 * ``core.actions`` for a list and preview of process actions.
 
-It never applies an action, writes to the repository or its state directory,
-builds or refreshes the graph, calls a model or makes a network request.  By
-default the only listener is a loopback HTTP server.  A token (or the cookie
+It can append a reviewed project-scoped work item through the canonical
+outcomes journal. It never edits repository files, applies host actions, builds
+or refreshes the graph, calls a model or makes a network request. By default
+the only listener is a loopback HTTP server. A token (or the cookie
 set after a token-authenticated request) is required for every ``/api/*``
 endpoint.
 
@@ -40,7 +41,7 @@ import time
 import urllib.parse
 import webbrowser
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime
 from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
@@ -58,6 +59,21 @@ from ozagia.core import status as core_status
 from ozagia.core import testing as core_testing
 from ozagia.core import view as core_view
 from ozagia.core import worktree as core_worktree
+from ozagia.core.outcomes.errors import (
+    OutcomeConflictError,
+    OutcomeError,
+    OutcomeIntegrityError,
+    OutcomeNotFoundError,
+    OutcomeStaleError,
+    OutcomeTransitionError,
+    OutcomeValidationError,
+)
+from ozagia.core.outcomes.project_workspace import (
+    MAX_INTENTS_PER_PROJECT,
+    ProjectRegistration,
+    project_workspace,
+)
+from ozagia.core.outcomes.store import OutcomeStore
 
 LOGGER = logging.getLogger("ozagia.console")
 
@@ -75,6 +91,7 @@ MAX_QUERY_PARAMS = 32
 MAX_PARAM_KEY = 64
 MAX_PARAM_VALUE = 1_024
 MAX_REQUEST_TARGET = 8_192
+MAX_MUTATION_BODY = 16_384
 MAX_VIEW_DEPTH = 32
 MAX_TOP = 50
 RATE_LIMIT_REQUESTS = 240
@@ -87,6 +104,9 @@ _REF_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@{}~^-]{0,127}$")
 _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _APERTURE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")
 _NAME_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,128}$")
+_PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+_HASH_RE = re.compile(r"^[0-9a-f]{64}$")
+_IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _CLASSIFICATION_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 _STATUS_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 _TOKEN_QUERY_RE = re.compile(r"(token=)[^&\s\"']+")
@@ -145,6 +165,8 @@ class ConsoleState:
     host: str
     display_host: str
     remote: bool
+    projects: tuple[ProjectRegistration, ...] = ()
+    manage_registry: bool = True
     limiter: _RateLimiter = field(default_factory=_RateLimiter)
 
 
@@ -236,7 +258,9 @@ def _port(value: int) -> int:
 
 def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   port: int = DEFAULT_PORT, token: str | None = None,
-                  allow_remote: bool = False) -> ConsoleServer:
+                  allow_remote: bool = False,
+                  projects: Iterable[ProjectRegistration] | None = None,
+                  manage_registry: bool = True) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
 
     Binding a non-loopback address is refused unless ``allow_remote=True`` and
@@ -246,6 +270,11 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
     root_path = Path(root).expanduser().resolve()
     if not root_path.is_dir():
         raise ConsoleError(f"repository root does not exist: {root_path}")
+    project_rows = tuple(projects or ())
+    if projects is None:
+        project_rows = (ProjectRegistration(
+            project_id="local", name=root_path.name or "Local project",
+            root=root_path),)
     if not isinstance(host, str) or not host.strip():
         raise ConsoleError("host must be a non-empty string")
     if not _loopback_host(host) and not allow_remote:
@@ -261,6 +290,8 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
     state = ConsoleState(
         root=root_path, token=token_value, host=bind_host,
         display_host=_display_host(host), remote=not _loopback_host(host),
+        projects=project_rows,
+        manage_registry=manage_registry,
         limiter=limiter,
     )
 
@@ -276,16 +307,19 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
 def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           port: int = DEFAULT_PORT, token: str | None = None,
           open_browser: bool = False,
-          allow_remote: bool = False) -> None:
-    """Serve the read-only console until Ctrl-C or ``shutdown()``.
+          allow_remote: bool = False,
+          projects: Iterable[ProjectRegistration] | None = None,
+          manage_registry: bool = True) -> None:
+    """Serve the project console until Ctrl-C or ``shutdown()``.
 
     The URL is printed with its token.  With ``open_browser`` the default
     browser is asked to open that exact loopback URL.
     """
     server = create_server(root, host=host, port=port, token=token,
-                           allow_remote=allow_remote)
+                           allow_remote=allow_remote, projects=projects,
+                           manage_registry=manage_registry)
     url = server.url
-    print(f"ozagia console (read-only): {url}", flush=True)
+    print(f"ozagia project console: {url}", flush=True)
     print("Security: the URL and cookie are bearer credentials. Do not share "
           "them.", flush=True)
     if server.state.remote:
@@ -569,7 +603,7 @@ def _action_preview(root: Path, action: str, args: Mapping[str, Any]) -> dict[st
     ``core.actions.preview`` is deliberately not called: it writes a pending
     token under the state directory.  The console is read-only, so it uses the
     same canonical argument validation and preview dispatch but skips token
-    issuance entirely.  Apply is not exposed anywhere in this server.
+    issuance entirely. Host-action apply is not exposed by this server.
     """
     canonical = core_actions._canonical(action, args)  # noqa: SLF001
     result = core_actions._dispatch_preview(  # noqa: SLF001
@@ -581,7 +615,7 @@ def _action_preview(root: Path, action: str, args: Mapping[str, Any]) -> dict[st
     payload["read_only"] = True
     payload["note"] = (
         "Console preview only. No confirmation token was issued and this "
-        "server has no apply endpoint.")
+        "server has no host-action apply endpoint.")
     return payload
 
 
@@ -593,7 +627,7 @@ def _actions_payload(root: Path, params: Mapping[str, str]) -> Any:
     action = _text_param(params, "action", default=None)
     if action is None:
         # The list mode mirrors ``core.actions.list_actions`` directly. This
-        # server has no apply endpoint; a preview is requested separately.
+        # server has no host-action apply endpoint; preview is requested separately.
         return core_actions.list_actions()
     name = _text_param(params, "name", default=None, pattern=_NAME_RE,
                        label="name")
@@ -620,6 +654,160 @@ def _actions_payload(root: Path, params: Mapping[str, str]) -> Any:
     if "network" in params:
         args["network"] = _bool_param(params, "network")
     return _action_preview(root, action, args)
+
+
+def _projects_payload(projects: tuple[ProjectRegistration, ...],
+                      params: Mapping[str, str]) -> dict[str, Any]:
+    _only(params, {"project_id", "limit"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    limit = _int_param(params, "limit", default=MAX_INTENTS_PER_PROJECT,
+                       minimum=1, maximum=MAX_INTENTS_PER_PROJECT)
+    try:
+        return project_workspace(projects, project_id=project_id, limit=limit)
+    except KeyError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           str(exc).strip("'")) from None
+    except ValueError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_request",
+                           str(exc)) from None
+
+
+def _project_registry_payload(root: Path) -> dict[str, Any]:
+    from ozagia.core.project_registry import read_registry
+    data = read_registry(root)
+    return {"schema": "ozagia.project_registry_view.v1",
+            "managed": True, "present": data["present"],
+            "revision": data["revision"],
+            "projects": data["projects"],
+            "history": data["history"][-50:]}
+
+
+def _mutate_project_registry(root: Path, payload: Any) -> dict[str, Any]:
+    from ozagia.core.project_registry import (
+        ProjectRegistryError,
+        add_project,
+        archive_project,
+        restore_project,
+        update_project,
+    )
+    if not isinstance(payload, dict) or not isinstance(payload.get("action"), str):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_request",
+                           "project registry request requires an action")
+    action = payload["action"]
+    project_id = payload.get("project_id")
+
+    def repository_path(value: Any) -> Path:
+        if not isinstance(value, str) or not value.strip():
+            raise ProjectRegistryError("repository must be a non-empty path")
+        path = Path(value).expanduser()
+        return path if path.is_absolute() else root / path
+
+    try:
+        if action == "add":
+            if set(payload) != {"action", "project_id", "name", "repository",
+                                "state_dir"}:
+                raise ProjectRegistryError("add requires project_id, name, repository and state_dir")
+            result = add_project(root, project_id, payload["name"],
+                                 repository_path(payload["repository"]),
+                                 state_dir=payload["state_dir"])
+        elif action == "update":
+            if set(payload) != {"action", "project_id", "name", "repository",
+                                "state_dir", "use_default_state_dir"}:
+                raise ProjectRegistryError("update requires the complete project metadata fields")
+            if not isinstance(payload["use_default_state_dir"], bool):
+                raise ProjectRegistryError("use_default_state_dir must be boolean")
+            result = update_project(
+                root, project_id, name=payload["name"],
+                repository=repository_path(payload["repository"]),
+                state_dir=payload["state_dir"],
+                use_default_state_dir=payload["use_default_state_dir"])
+        elif action in {"archive", "restore"}:
+            if set(payload) != {"action", "project_id"}:
+                raise ProjectRegistryError(f"{action} requires only project_id")
+            operation = archive_project if action == "archive" else restore_project
+            result = operation(root, project_id)
+        else:
+            raise ProjectRegistryError("unsupported project registry action")
+    except ProjectRegistryError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_request",
+                           str(exc)) from None
+    return {"schema": "ozagia.project_registry_mutation.v1",
+            "action": action, "project": result}
+
+
+def _add_project_work(projects: tuple[ProjectRegistration, ...],
+                      payload: Any) -> dict[str, Any]:
+    """Append one explicitly scoped work item using the journal operation."""
+    allowed = {"project_id", "intent_id", "project_link_id", "title",
+               "kind", "revision_hash", "depends_on", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != allowed:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "work request must contain exactly the documented fields")
+    project_id = payload.get("project_id")
+    intent_id = payload.get("intent_id")
+    project_link_id = payload.get("project_link_id")
+    title = payload.get("title")
+    kind = payload.get("kind")
+    revision_hash = payload.get("revision_hash")
+    idempotency_key = payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "intent_id is invalid")
+    if not isinstance(project_link_id, str) or not _REF_RE.fullmatch(project_link_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "project_link_id is required and invalid")
+    if not isinstance(title, str) or not title.strip() or len(title) > 256:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "title must contain 1-256 characters")
+    if not isinstance(kind, str) or not kind.strip() or len(kind) > 128:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "kind must contain 1-128 characters")
+    if not isinstance(revision_hash, str) or not _HASH_RE.fullmatch(revision_hash):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "revision_hash must be a SHA-256 hex digest")
+    if (not isinstance(idempotency_key, str)
+            or not _IDEMPOTENCY_RE.fullmatch(idempotency_key)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "idempotency_key is invalid")
+    dependencies = payload.get("depends_on")
+    if (not isinstance(dependencies, list) or len(dependencies) > 64
+            or any(not isinstance(item, str) or not _REF_RE.fullmatch(item)
+                   for item in dependencies)
+            or len(set(dependencies)) != len(dependencies)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "depends_on must be a unique list of at most 64 work IDs")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        result = store.add_work(
+            intent_id, title.strip(), kind=kind.strip(),
+            revision_hash=revision_hash, project_ref=project_id,
+            project_link_id=project_link_id, depends_on=dependencies,
+            actor="local-console-operator", idempotency_key=idempotency_key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_revision", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "work_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "work_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "outcome_operation_failed",
+                           str(exc)) from None
+    return {"schema": "ozagia.console.work_add_result.v1",
+            "project_id": project_id, "read_only": False, **result}
 
 
 _ROUTES = {
@@ -684,7 +872,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         self._handle()
 
     def do_POST(self) -> None:  # noqa: N802
-        self._method_not_allowed()
+        self._handle_mutation_post()
 
     def do_PUT(self) -> None:  # noqa: N802
         self._method_not_allowed()
@@ -708,8 +896,109 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         self.close_connection = True
         self._send_error(
             HTTPStatus.METHOD_NOT_ALLOWED, "method_not_allowed",
-            "this read-only console accepts GET and HEAD only",
+            "this route does not support the requested method",
             headers={"Allow": "GET, HEAD"})
+
+    def _handle_mutation_post(self) -> None:
+        if len(self.requestline) > MAX_REQUEST_TARGET:
+            self.close_connection = True
+            self._send_error(HTTPStatus.REQUEST_URI_TOO_LONG,
+                             "uri_too_long", "request target is too long")
+            return
+        client = str(self.client_address[0]) if self.client_address else "unknown"
+        if not self.server.state.limiter.allow(client):
+            self.close_connection = True
+            self._send_error(HTTPStatus.TOO_MANY_REQUESTS, "rate_limited",
+                             "too many requests; retry shortly",
+                             headers={"Retry-After": "1"})
+            return
+        try:
+            split = urllib.parse.urlsplit(self.path)
+            params = _parse_query(split.query)
+            if split.path not in ("/api/work/add", "/api/project-registry"):
+                self._method_not_allowed()
+                return
+            if set(params) - {"token"}:
+                raise RequestError(HTTPStatus.BAD_REQUEST,
+                                   "unsupported_parameter",
+                                   "mutations accept no query parameters except token")
+            if self.server.state.remote:
+                raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
+                                   "project work writes are available only on loopback")
+            token = params.get("token")
+            cookie = self._cookie()
+            token_ok = ((token is not None and self._token_ok(token))
+                        or (cookie is not None and self._token_ok(cookie)))
+            if not token_ok:
+                raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
+                                   "missing or invalid token")
+            origin = self.headers.get("Origin")
+            host = self.headers.get("Host")
+            try:
+                parsed_origin = urllib.parse.urlsplit(origin or "")
+            except ValueError:
+                parsed_origin = urllib.parse.SplitResult("", "", "", "", "")
+            if (not host or parsed_origin.scheme != "http"
+                    or parsed_origin.netloc.lower() != host.lower()
+                    or parsed_origin.path not in ("", "/")
+                    or parsed_origin.query or parsed_origin.fragment
+                    or parsed_origin.username or parsed_origin.password):
+                raise RequestError(HTTPStatus.FORBIDDEN, "cross_origin_write",
+                                   "work writes require a same-origin browser request")
+            if self.headers.get("Transfer-Encoding"):
+                raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                                   "invalid_request_body",
+                                   "chunked request bodies are not accepted")
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_content_length",
+                                   "a valid Content-Length is required") from None
+            if length < 1 or length > MAX_MUTATION_BODY:
+                raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                                   "invalid_request_body",
+                                   f"request body must be 1-{MAX_MUTATION_BODY} bytes")
+            if self.headers.get_content_type() != "application/json":
+                raise RequestError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
+                                   "invalid_content_type",
+                                   "Content-Type must be application/json")
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                self.close_connection = True
+                raise RequestError(HTTPStatus.BAD_REQUEST, "incomplete_request_body",
+                                   "request body ended early")
+            try:
+                payload = json.loads(raw.decode("utf-8"))
+            except (UnicodeError, json.JSONDecodeError):
+                raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_json",
+                                   "request body must be UTF-8 JSON") from None
+            if split.path == "/api/work/add":
+                result = _add_project_work(self.server.state.projects, payload)
+            else:
+                state = self.server.state
+                if not state.manage_registry:
+                    raise RequestError(HTTPStatus.FORBIDDEN,
+                                       "project_override_active",
+                                       "project registry changes are disabled while --project overrides are active")
+                result = _mutate_project_registry(state.root, payload)
+                from ozagia.core.project_registry import active_registrations
+                self.server.state = replace(
+                    state, projects=active_registrations(state.root))
+            self._send_json(HTTPStatus.CREATED, result)
+        except RequestError as exc:
+            if exc.status >= 500 or exc.status in {
+                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                    HTTPStatus.TOO_MANY_REQUESTS}:
+                self.close_connection = True
+            self._send_error(exc.status, exc.code, exc.message,
+                             headers=exc.headers)
+        except (BrokenPipeError, ConnectionResetError):
+            self.close_connection = True
+        except Exception:  # pragma: no cover - defensive boundary
+            LOGGER.exception("unhandled project mutation error")
+            self.close_connection = True
+            self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error",
+                             "the work item could not be added")
 
     def _handle(self) -> None:
         if len(self.requestline) > MAX_REQUEST_TARGET:
@@ -749,6 +1038,21 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if path == "/":
                 self._send_html(_HTML_APP, headers=(
                     {"Set-Cookie": cookie_header} if cookie_header else None))
+                return
+            if path == "/api/projects":
+                payload = _projects_payload(self.server.state.projects, params)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/project-registry":
+                if not self.server.state.manage_registry:
+                    raise RequestError(HTTPStatus.FORBIDDEN,
+                                       "project_override_active",
+                                       "project registry is unavailable while --project overrides are active")
+                _only(params, set())
+                payload = _project_registry_payload(self.server.state.root)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             handler = _ROUTES.get(path)
             if handler is None:
@@ -872,7 +1176,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
-        self.send_header("X-Ozagia-Read-Only", "true")
+        self.send_header("X-Ozagia-Workflow-Mutation",
+                         "reviewed-project-work-add-only")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'unsafe-inline'; "
@@ -908,7 +1213,7 @@ _HTML_APP = r"""<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'">
-<title>ozagia console - read-only</title>
+<title>ozagia project console</title>
 <style>
 :root {
   color-scheme: light;
@@ -1071,11 +1376,12 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 <body>
 <header>
   <h1>ozagia console</h1>
-  <p class="lead">A local, read-only shell over ozagia's graph, status, worktree, testing, research and action previews.</p>
-  <p class="banner"><strong>Read-only:</strong> this console does not edit files, write the graph or state directory, run tests, apply actions, call a model or make network requests. Freshness, provenance, omissions and truncation are shown when the source reports them.</p>
+  <p class="lead">A local project workspace over Ozagia's canonical outcomes journals and repository reports.</p>
+  <p class="banner"><strong>Operator boundary:</strong> project work additions require an exact revision review and append to the canonical outcomes journal. Other views are read-only. This console does not edit repository files, apply host actions, call a model or make network requests. Freshness, provenance, omissions and truncation are shown when the source reports them.</p>
 </header>
 
 <nav class="tabs" role="tablist" aria-label="Console sections">
+  <button class="tab" id="tab-projects" data-tab="projects" role="tab" aria-selected="false" aria-controls="panel-projects">Projects</button>
   <button class="tab" id="tab-graph" data-tab="graph" role="tab" aria-selected="true" aria-controls="panel-graph">Graph</button>
   <button class="tab" id="tab-status" data-tab="status" role="tab" aria-selected="false" aria-controls="panel-status">Status</button>
   <button class="tab" id="tab-worktree" data-tab="worktree" role="tab" aria-selected="false" aria-controls="panel-worktree">Worktree</button>
@@ -1085,6 +1391,17 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </nav>
 
 <main>
+  <section class="panel" id="panel-projects" role="tabpanel" aria-labelledby="tab-projects">
+    <div class="card">
+      <h2>Project workspace</h2>
+      <p class="muted">Project and standalone work from registered repositories. Workflow status and evidence come from each repository's canonical outcomes journal; source state and cursor are shown per repository.</p>
+      <div class="toolbar"><button id="projects-refresh" class="secondary">Refresh projects</button></div>
+      <div id="projects-notice"></div>
+      <div id="project-admin"></div>
+      <div id="projects-content"></div>
+    </div>
+  </section>
+
   <section class="panel active" id="panel-graph" role="tabpanel" aria-labelledby="tab-graph">
     <div class="card">
       <h2>Graph</h2>
@@ -1177,7 +1494,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
   <section class="panel" id="panel-actions" role="tabpanel" aria-labelledby="tab-actions">
     <div class="card">
       <h2>Actions</h2>
-      <p class="muted">List and preview only. <strong>The console cannot apply an action:</strong> no confirmation token is issued and no apply endpoint exists.</p>
+      <p class="muted">List and preview only. <strong>The console cannot apply a host action:</strong> no confirmation token is issued and no action-apply endpoint exists.</p>
       <div id="actions-notice"></div>
       <div id="actions-list"></div>
     </div>
@@ -1200,7 +1517,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </main>
 
 <footer>
-  <p>Endpoints: <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD only.</p>
+  <p>Endpoints: <code>/api/projects</code>, <code>/api/project-registry</code>, <code>/api/work/add</code>, <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD are read-only; POST is limited to project metadata and reviewed work-add operations.</p>
   <p>No external assets, fonts, scripts or network calls. The token is a bearer credential; keep it local.</p>
 </footer>
 
@@ -1289,7 +1606,7 @@ function setBusy(button, busy, label) {
   }
 }
 
-async function api(path, params) {
+async function api(path, params, options = {}) {
   const url = new URL(path, window.location.origin);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
@@ -1298,11 +1615,14 @@ async function api(path, params) {
       }
     }
   }
+  const headers = {"Accept": "application/json"};
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
   const response = await fetch(url, {
-    method: "GET",
+    method: options.method || "GET",
     credentials: "same-origin",
     cache: "no-store",
-    headers: {"Accept": "application/json"}
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
   });
   const raw = await response.text();
   let data = null;
@@ -1815,7 +2135,7 @@ async function loadActions() {
     for (const row of actions) {
       select.append(make("option", {value: row.name, text: row.name}));
     }
-    notice($("actions-notice"), "Preview only. No apply endpoint exists and no confirmation token is issued by this console.", "warn");
+    notice($("actions-notice"), "Preview only. No host-action apply endpoint exists and no confirmation token is issued by this console.", "warn");
   } catch (error) {
     notice($("actions-notice"), "Actions could not be listed: " + errorText(error), "error");
   }
@@ -1862,7 +2182,7 @@ async function previewAction() {
       ["applicable", data.applicable],
       ["live", data.live],
       ["gated", data.gated],
-      ["confirmation", "not issued (read-only console)"],
+      ["confirmation", "not issued (host-action preview only)"],
       ["apply available", data.apply_available],
       ["note", data.note],
     ];
@@ -1873,7 +2193,7 @@ async function previewAction() {
     }
     target.append(detailsJson("Current observation", data.current));
     target.append(detailsJson("Raw preview JSON", data));
-    notice($("actions-notice"), "Preview only. Applying an action is intentionally unavailable in this console.", "warn");
+    notice($("actions-notice"), "Host-action apply is intentionally unavailable in this console.", "warn");
   } catch (error) {
     notice($("actions-notice"), "Preview failed: " + errorText(error), "error");
     clear($("actions-preview-result"));
@@ -1882,8 +2202,313 @@ async function previewAction() {
   }
 }
 
+function projectIntentTable(rows) {
+  const headers = ["Intent", "State", "Current work", "Attempt", "Blocker", "Decision", "Evidence", "Updated", "Journal seq"];
+  const body = rows.map((row) => {
+    const evidence = row.evidence || {};
+    const verified = (evidence.verified || []).length;
+    const pending = (evidence.pending || []).length;
+    return [
+      row.requested_outcome || row.intent_id,
+      row.state,
+      row.current_work && row.current_work.title,
+      row.current_attempt && (row.current_attempt.outcome || row.current_attempt.state),
+      row.blocker && (row.blocker.summary || row.blocker.reason || row.blocker.kind),
+      row.pending_decision && (row.pending_decision.label || row.pending_decision.gate_id),
+      verified + " verified / " + pending + " pending",
+      row.updated_at,
+      row.source_cursor,
+    ];
+  });
+  return table(headers, body);
+}
+
+function projectIntentDetails(rows, project = null) {
+  const target = document.createElement("div");
+  for (const row of rows) {
+    const details = make("details", {class: "card"});
+    details.append(make("summary", {text: (row.requested_outcome || row.intent_id) + " [" + row.state + "]"}));
+    const facts = document.createElement("div");
+    factGrid(facts, [
+      ["Intent ID", row.intent_id], ["Revision", row.revision],
+      ["Current work", row.current_work && row.current_work.title],
+      ["Current attempt", row.current_attempt && row.current_attempt.attempt_id],
+      ["Blocker", row.blocker], ["Pending decision", row.pending_decision],
+      ["Project links", row.project_links], ["Source journal", row.source_journal],
+      ["Journal cursor", row.source_cursor], ["Source state", row.source_state],
+    ]);
+    details.append(facts);
+    details.append(make("h3", {text: "Work and dependencies"}));
+    details.append(table(["Work", "State", "Dependencies", "Blocked by", "Current revision"],
+      (row.work || []).map((item) => [item.title || item.work_id, item.state,
+        item.depends_on, item.blocked_by, item.revision_current])));
+    details.append(make("h3", {text: "Decisions"}));
+    details.append(table(["Decision", "Gate", "Recorded", "Revision"],
+      (row.decisions || []).map((item) => [item.decision, item.gate_id,
+        item.record_id, item.revision_hash])));
+    details.append(make("h3", {text: "Evidence"}));
+    const evidence = row.evidence || {};
+    details.append(table(["Class", "Reference", "Status", "Freshness"],
+      [...(evidence.verified || []).map((item) => ["Verified", item.reference,
+        item.status, item.freshness]), ...(evidence.pending || []).map((item) => ["Pending", item.reference,
+        item.status, item.freshness])]));
+    if (project && (row.project_links || []).some(
+      (link) => link.project_id === project.project_id)) {
+      details.append(projectWorkForm(project, row));
+    }
+    details.append(detailsJson("Journal references", row));
+    target.append(details);
+  }
+  return target;
+}
+
+function projectWorkForm(project, intent) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Add planned work"}));
+  section.append(make("p", {class: "muted", text: "This appends a queued work item to the canonical outcomes journal. The current intent revision and this project's active link are required."}));
+  const form = make("div", {class: "form-grid"});
+  const titleId = "work-title-" + crypto.randomUUID();
+  const titleLabel = make("label", {for: titleId, text: "Work title"});
+  const title = make("input", {id: titleId, type: "text", maxlength: "256", required: "required"});
+  const kindId = "work-kind-" + crypto.randomUUID();
+  const kindLabel = make("label", {for: kindId, text: "Work kind"});
+  const kind = make("select", {id: kindId});
+  for (const value of ["task", "review", "testing", "planning"]) {
+    kind.append(make("option", {value, text: value}));
+  }
+  const links = (intent.project_links || []).filter(
+    (link) => link.project_id === project.project_id && link.link_id);
+  const linkId = "work-link-" + crypto.randomUUID();
+  const linkLabel = make("label", {for: linkId, text: "Project link"});
+  const linkSelect = make("select", {id: linkId, required: "required"});
+  for (const link of links) {
+    linkSelect.append(make("option", {value: link.link_id,
+      text: link.link_id + (link.scope ? " (" + link.scope + ")" : "")}));
+  }
+  const review = make("button", {type: "button", class: "secondary", text: "Review work item"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  form.append(titleLabel, title, kindLabel, kind, linkLabel, linkSelect,
+    review, status, preview);
+  section.append(form);
+  if (!intent.revision_hash || !links.length) {
+    review.disabled = true;
+    notice(status, "Cannot add work: this intent has no current revision hash or active project link.", "warn");
+    return section;
+  }
+  review.addEventListener("click", () => {
+    if (!title.reportValidity() || !linkSelect.reportValidity()) return;
+    const request = {
+      project_id: project.project_id,
+      intent_id: intent.intent_id,
+      project_link_id: linkSelect.value,
+      title: title.value.trim(),
+      kind: kind.value,
+      revision_hash: intent.revision_hash,
+      depends_on: [],
+      idempotency_key: "console-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const reviewFacts = document.createElement("div");
+    factGrid(reviewFacts, [
+      ["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent", intent.requested_outcome || intent.intent_id],
+      ["Work title", request.title], ["Kind", request.kind],
+      ["Project link", request.project_link_id],
+      ["Intent revision", request.revision_hash],
+      ["Dependencies", "none"],
+    ]);
+    const confirm = make("button", {type: "button", text: "Confirm and add work"});
+    preview.append(reviewFacts, make("p", {class: "muted",
+      text: "The journal will reject this request if the intent revision or project link has changed."}), confirm);
+    notice(status, "Review the exact journal operation before confirming.", "info");
+    confirm.addEventListener("click", async () => {
+      setBusy(confirm, true, "Adding work…");
+      try {
+        const result = await api("/api/work/add", null,
+          {method: "POST", body: request});
+        notice(status, "Added " + result.work_id + " at journal record " + result.record_id + ".", "ok");
+        clear(preview);
+        title.value = "";
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Work was not confirmed: " + errorText(error) +
+          (error.status === 409 ? " Refresh the project view and review again." : " Retry uses the same idempotency key."), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
+}
+
+function registryRequest(payload) {
+  return api("/api/project-registry", null, {method: "POST", body: payload});
+}
+
+function projectAdminForm(registry) {
+  const root = $("project-admin");
+  clear(root);
+  const section = make("section", {class: "card"});
+  section.append(make("h2", {text: "Project administration"}));
+  section.append(make("p", {class: "muted", text: "Registrations are local operator metadata. Workflow state remains in each project's outcomes journal."}));
+  const form = make("div", {class: "toolbar"});
+  const fields = [
+    ["Project ID", "project-id", "text"],
+    ["Name", "project-name", "text"],
+    ["Repository path", "project-root", "text"],
+    ["Outcomes state directory (optional)", "project-state-dir", "text"],
+  ];
+  const inputs = {};
+  for (const [labelText, key, type] of fields) {
+    const id = "registry-" + key;
+    const label = make("label", {for: id, text: labelText});
+    const input = make("input", {id, type});
+    if (key !== "project-state-dir") input.required = true;
+    inputs[key] = input;
+    form.append(label, input);
+  }
+  const addButton = make("button", {type: "button", text: "Register project"});
+  const adminNotice = make("div", {class: "notice", "aria-live": "polite"});
+  form.append(addButton);
+  section.append(form, adminNotice);
+  addButton.addEventListener("click", async () => {
+    if (!inputs["project-id"].reportValidity() || !inputs["project-name"].reportValidity()
+        || !inputs["project-root"].reportValidity()) return;
+    const payload = {
+      action: "add", project_id: inputs["project-id"].value.trim(),
+      name: inputs["project-name"].value.trim(),
+      repository: inputs["project-root"].value.trim(),
+      state_dir: inputs["project-state-dir"].value.trim() || null,
+    };
+    if (!window.confirm("Register " + payload.name + " (" + payload.project_id + ") at " + payload.repository + "?")) return;
+    setBusy(addButton, true, "Registering…");
+    try {
+      await registryRequest(payload);
+      await loadProjects();
+    } catch (error) {
+      notice(adminNotice, "Project was not registered: " + errorText(error), "error");
+      setBusy(addButton, false);
+    }
+  });
+  const rows = registry.projects || [];
+  if (rows.length) {
+    section.append(make("h3", {text: "Registered projects"}));
+    for (const row of rows) {
+      const details = make("details", {class: "card"});
+      details.append(make("summary", {text: row.name + " [" + row.state + "]"}));
+      const info = document.createElement("div");
+      factGrid(info, [["Project ID", row.project_id], ["Repository", row.root],
+        ["Outcomes state directory", row.state_dir || "repository default"]]);
+      const actions = make("div", {class: "toolbar"});
+      const stateAction = make("button", {type: "button",
+        text: row.state === "active" ? "Archive" : "Restore"});
+      stateAction.addEventListener("click", async () => {
+        const action = row.state === "active" ? "archive" : "restore";
+        if (!window.confirm(action + " project " + row.project_id + " (" + row.name + ")?")) return;
+        setBusy(stateAction, true, action === "archive" ? "Archiving…" : "Restoring…");
+        try { await registryRequest({action, project_id: row.project_id}); await loadProjects(); }
+        catch (error) { notice(adminNotice, "Project update failed: " + errorText(error), "error"); setBusy(stateAction, false); }
+      });
+      const edit = make("details", {class: "card"});
+      edit.append(make("summary", {text: "Edit metadata"}));
+      const name = make("input", {type: "text", maxlength: "128", value: row.name});
+      const repository = make("input", {type: "text", value: row.root});
+      const stateDir = make("input", {type: "text", value: row.state_dir || ""});
+      const useDefault = make("input", {type: "checkbox"});
+      const save = make("button", {type: "button", text: "Save metadata"});
+      const nameLabel = make("label", {text: "Name"}); nameLabel.append(name);
+      const repositoryLabel = make("label", {text: "Repository path"}); repositoryLabel.append(repository);
+      const stateDirLabel = make("label", {text: "Outcomes state directory"}); stateDirLabel.append(stateDir);
+      const defaultLabel = make("label", {text: "Use repository default state directory"}); defaultLabel.append(useDefault);
+      edit.append(nameLabel, repositoryLabel, stateDirLabel, defaultLabel, save);
+      save.addEventListener("click", async () => {
+        const payload = {action: "update", project_id: row.project_id,
+          name: name.value.trim(), repository: repository.value.trim(),
+          state_dir: stateDir.value.trim() || null,
+          use_default_state_dir: useDefault.checked};
+        if (!payload.name || !payload.repository) {
+          notice(adminNotice, "Name and repository path are required.", "warn"); return;
+        }
+        if (!window.confirm("Save metadata for " + row.project_id + "?")) return;
+        setBusy(save, true, "Saving…");
+        try { await registryRequest(payload); await loadProjects(); }
+        catch (error) { notice(adminNotice, "Metadata was not saved: " + errorText(error), "error"); setBusy(save, false); }
+      });
+      actions.append(stateAction, edit);
+      details.append(info, actions);
+      section.append(details);
+    }
+  }
+  if (registry.history && registry.history.length) {
+    section.append(detailsJson("Recent registry audit history", registry.history));
+  }
+  root.append(section);
+}
+
+async function loadProjects() {
+  const button = $("projects-refresh");
+  setBusy(button, true);
+  notice($("projects-notice"), "Reading registered project journals…", "info");
+  clear($("projects-content"));
+  try {
+    const data = await api("/api/projects");
+    try {
+      projectAdminForm(await api("/api/project-registry"));
+    } catch (adminError) {
+      clear($("project-admin"));
+      if (adminError.status !== 403) throw adminError;
+    }
+    const target = $("projects-content");
+    if (!data.projects || !data.projects.length) {
+      notice($("projects-notice"), "No active projects are registered. Add one with ozagia project add, or start the console with a --project override.", "warn");
+      return;
+    }
+    notice($("projects-notice"), "Loaded " + data.project_count + " registered project(s). Work additions are journaled; per-project cursors are not globally ordered.", "info");
+    for (const entry of data.projects) {
+      const project = entry.project || {};
+      const card = make("section", {class: "card"});
+      card.append(make("h2", {text: project.name || project.project_id || "Project"}));
+      const facts = document.createElement("div");
+      factGrid(facts, [
+        ["Project ID", project.project_id], ["Repository", project.repository],
+        ["Journal state", entry.source && entry.source.journal_state],
+        ["Cursor", entry.source && entry.source.cursor],
+        ["Torn bytes", entry.source && entry.source.torn_bytes],
+        ["Read at", entry.source && entry.source.checked_at],
+        ["Snapshot consistent", entry.snapshot_consistent],
+      ]);
+      card.append(facts);
+      if (entry.error) {
+        card.append(make("div", {class: "notice error", text: "Project unavailable: " + entry.error}));
+      } else {
+        card.append(make("h3", {text: "Project work"}));
+        card.append(projectIntentTable(entry.linked_intents || []));
+        card.append(projectIntentDetails(entry.linked_intents || [], project));
+        card.append(make("h3", {text: "Standalone work"}));
+        card.append(projectIntentTable(entry.standalone_intents || []));
+        card.append(projectIntentDetails(entry.standalone_intents || []));
+        const omitted = entry.omitted || {};
+        if (omitted.intents || omitted.scan_truncated) {
+          card.append(noticeElement("Some journal rows were omitted or could not be inspected; see the projection details for bounds and errors."));
+          card.append(detailsJson("Projection diagnostics", omitted));
+        }
+      }
+      target.append(card);
+    }
+  } catch (error) {
+    notice($("projects-notice"), "Project workspace unavailable: " + errorText(error), "error");
+  } finally {
+    setBusy(button, false);
+  }
+}
+
+function noticeElement(message) {
+  return make("div", {class: "notice warn", text: message});
+}
+
 /* ---------------- tabs ---------------- */
 const loaders = {
+  projects: loadProjects,
   graph: async () => { await loadApertures(); await loadGraphView(); },
   status: loadStatus,
   worktree: loadWorktree,
@@ -1911,6 +2536,7 @@ for (const button of document.querySelectorAll(".tab")) {
   button.addEventListener("click", () => activate(button.dataset.tab));
 }
 $("graph-load").addEventListener("click", loadGraphView);
+$("projects-refresh").addEventListener("click", loadProjects);
 $("status-refresh").addEventListener("click", loadStatus);
 $("worktree-load").addEventListener("click", loadWorktree);
 $("testing-load").addEventListener("click", loadTesting);
@@ -1930,7 +2556,7 @@ activate("graph");
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m ozagia.console",
-        description="serve a loopback-only, read-only ozagia console")
+        description="serve a loopback-first Ozagia project console")
     parser.add_argument("--root", default=None,
                         help="repository root (default: the current checkout)")
     parser.add_argument("--host", default=DEFAULT_HOST,
@@ -1944,7 +2570,23 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-remote", action="store_true",
                         help="allow a non-loopback bind; requires --token "
                              "(not recommended)")
+    parser.add_argument(
+        "--project", action="append", default=[], metavar="ID|NAME|ROOT[|STATE_DIR]",
+        help="override projects for this console process (repeatable); "
+             "STATE_DIR is optional and relative paths are rooted at ROOT")
     return parser
+
+
+def _parse_project(value: str) -> ProjectRegistration:
+    parts = value.split("|", 3)
+    if len(parts) not in (3, 4) or not all(parts[:3]):
+        raise ConsoleError(
+            "--project must be ID|NAME|ROOT or ID|NAME|ROOT|STATE_DIR")
+    root = Path(parts[2]).expanduser()
+    if not root.is_absolute():
+        root = Path.cwd() / root
+    state_dir = Path(parts[3]).expanduser() if len(parts) == 4 and parts[3] else None
+    return ProjectRegistration(parts[0], parts[1], root, state_dir)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1955,10 +2597,17 @@ def main(argv: list[str] | None = None) -> int:
         if not root.is_dir():
             print(f"error: repository root does not exist: {root}", file=sys.stderr)
             return 2
-        print("ozagia console: read-only views. No writes, no network, no "
-              "model calls.", flush=True)
+        if args.project:
+            projects = tuple(_parse_project(value) for value in args.project)
+        else:
+            from ozagia.core.project_registry import active_registrations, read_registry
+            registry = read_registry(root)
+            projects = (active_registrations(root) if registry["present"] else None)
+        print("ozagia console: project work additions append to outcomes journals; "
+              "no repository-file writes, model calls or network requests.", flush=True)
         serve(root, host=args.host, port=args.port, token=args.token,
-              open_browser=args.open_browser, allow_remote=args.allow_remote)
+              open_browser=args.open_browser, allow_remote=args.allow_remote,
+              projects=projects, manage_registry=not bool(args.project))
         return 0
     except ConsoleError as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -2672,6 +2672,34 @@ def test_v5_package_and_cli_preview_have_separate_pins(capsys):
         assert preview["envelope"]["messages"][1]["content"].encode() == prompt
 
 
+def test_v5_registration_replay_binds_phase1_request_hashes_to_artifact(tmp_path):
+    from ozagia.core.outcomes import records
+    from ozagia.core.outcomes.errors import OutcomeIntegrityError
+    from ozagia.core.outcomes.state import replay_records
+
+    _, store, registration, _ = _prepare_separate_v4_registration(
+        tmp_path / "project", seed_hex="b" * 64, protocol_version=5)
+    valid = store.materialize()
+    assert valid.study_registrations[registration["study_id"]].payload[
+        "registration"]["protocol_version"] == 5
+
+    rows = list(valid.records)
+    commit_index = next(index for index, item in enumerate(rows)
+                        if item.event == records.STUDY_REGISTRATION_COMMITTED)
+    commit = rows[commit_index]
+    payload = dict(commit.payload)
+    altered = json.loads(json.dumps(payload["registration"]))
+    altered["phase1_request_hashes"]["CASE_A"]["request_body_sha256"] = "f" * 64
+    payload["registration"] = altered
+    forged = records.make_record(
+        seq=commit.seq, event=commit.event, intent_id=commit.intent_id,
+        actor=commit.actor, timestamp=commit.timestamp, payload=payload,
+        prev_hash=commit.prev_hash, idempotency_key=commit.idempotency_key,
+        correlation_id=commit.correlation_id, causation_id=commit.causation_id)
+    with pytest.raises(OutcomeIntegrityError, match="identity or artifact pin differs"):
+        replay_records([*rows[:commit_index], forged])
+
+
 def test_v5_live_cli_is_disabled_and_generic_claims_cannot_bypass(tmp_path, monkeypatch, capsys):
     root = tmp_path / "project"
     _, store, registration, committed = _prepare_separate_v4_registration(

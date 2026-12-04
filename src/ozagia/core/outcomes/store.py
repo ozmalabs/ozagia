@@ -2605,7 +2605,7 @@ class OutcomeStore:
             if (pin is None or pin["answer_sha256"] != score.get("answer_sha256")
                     or released.payload["rubric_sha256"] != score.get("rubric_sha256")
                     or score.get("report_sha256") != report_digest
-                    or score.get("max_points") not in {3, 4}
+                    or score.get("max_points") not in {3, 4, 5}
                     or not isinstance(score.get("passed"), bool)):
                 raise OutcomeTransitionError("score differs from released answer/rubric/report pins")
             registration_for_cap = state.study_registrations.get(

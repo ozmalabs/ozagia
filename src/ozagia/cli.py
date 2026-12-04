@@ -81,6 +81,9 @@
                                                   validation, reconciliation
                                                   and bounded local/host effects;
                                                   docs/outcomes.md)
+    ozagia project list|history|add|update|archive|restore|export|import ...
+                                                  (owner-local project registry;
+                                                  outcomes remain journal-backed)
     ozagia --version
 
 `daemon`, `bg`, `mcp`, `eval` and `check` pass every argument after their name to
@@ -1503,6 +1506,25 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"{PROG} {_version()}")
     sub = p.add_subparsers(dest="command", metavar="COMMAND", required=True)
 
+    project = sub.add_parser("project", help="manage local project registrations")
+    project.add_argument(
+        "action", choices=("list", "history", "add", "update", "archive",
+                           "restore", "export", "import"))
+    project.add_argument("project_id", nargs="?")
+    project.add_argument("--root", default=None, help="owner repository/state root")
+    project.add_argument("--name", default=None)
+    project.add_argument("--repository", default=None, help="project repository path")
+    project.add_argument("--state-dir", default=None, help="project outcomes state directory")
+    project.add_argument("--default-state-dir", action="store_true",
+                         help="clear a previously configured outcomes state directory")
+    project.add_argument("--include-archived", action="store_true")
+    project.add_argument("--limit", type=int, default=50,
+                         help="maximum audit entries to show (1-500)")
+    project.add_argument("--input", default=None, help="project export JSON to review/import")
+    project.add_argument("--apply", action="store_true",
+                         help="apply a validated import preview")
+    project.add_argument("--json", action="store_true")
+
     doc = sub.add_parser("doctor", help="inspect snapshot and optional tool availability")
     doc.add_argument("--root", default=None, help="repository root")
     doc.add_argument("--json", action="store_true", help="print structured diagnostics")
@@ -2044,7 +2066,7 @@ _COMMANDS = frozenset({"index", "agent", "install", "who", "replace",
                        "review-repo", "goal", "capabilities", "engine",
                        "profile-run", "task-preflight", "overview", "shape",
                        "languages", "supply-chain", "migration", "tmp",
-                       "assets", "mesh", "outcomes", *DELEGATES})
+                       "assets", "mesh", "outcomes", "project", *DELEGATES})
 # Agent options that may lead a bare `ozagia ...` (the TUI).
 _AGENT_FLAGS = frozenset({"--research", "--mcp", "--mcp-tool-allow",
                           "--mcp-tool-deny-all",
@@ -2135,6 +2157,57 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "outcomes":
         from ozagia.outcomes_cli import run as _outcomes_run
         return _outcomes_run(args)
+    if args.command == "project":
+        from ozagia.core.project_registry import (
+            ProjectRegistryError, add_project, archive_project, export_projects,
+            import_projects, list_projects, read_registry, restore_project,
+            update_project,
+        )
+        from ozagia.config import repo_root
+        owner_root = Path(args.root).expanduser().resolve() if args.root else repo_root()
+        try:
+            if args.action == "list":
+                result = list_projects(owner_root, include_archived=args.include_archived)
+            elif args.action == "history":
+                if not 1 <= args.limit <= 500:
+                    parser.error("project history --limit must be between 1 and 500")
+                result = read_registry(owner_root)["history"][-args.limit:]
+            elif args.action == "export":
+                result = export_projects(owner_root)
+            elif args.action == "import":
+                if not args.input:
+                    parser.error("project import requires --input FILE")
+                try:
+                    bundle = json.loads(Path(args.input).expanduser().read_text(
+                        encoding="utf-8"))
+                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                    raise ProjectRegistryError(f"cannot read project export: {exc}") from exc
+                result = import_projects(owner_root, bundle, apply=args.apply)
+            elif args.action == "add":
+                if not args.project_id or not args.name or not args.repository:
+                    parser.error("project add requires PROJECT_ID --name NAME --repository PATH")
+                result = add_project(owner_root, args.project_id, args.name,
+                                     args.repository, state_dir=args.state_dir)
+            elif args.action == "update":
+                if not args.project_id:
+                    parser.error("project update requires PROJECT_ID")
+                result = update_project(owner_root, args.project_id, name=args.name,
+                                        repository=args.repository,
+                                        state_dir=args.state_dir,
+                                        use_default_state_dir=args.default_state_dir)
+            elif args.action == "archive":
+                if not args.project_id:
+                    parser.error("project archive requires PROJECT_ID")
+                result = archive_project(owner_root, args.project_id)
+            else:
+                if not args.project_id:
+                    parser.error("project restore requires PROJECT_ID")
+                result = restore_project(owner_root, args.project_id)
+            print(json.dumps(result, indent=2 if args.json else None, ensure_ascii=False))
+            return 0
+        except ProjectRegistryError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     if args.command == "replace":
         return _cmd_replace(args)
     if args.command == "review-repo":

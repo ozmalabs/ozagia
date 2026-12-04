@@ -41,16 +41,33 @@ remaining v5-specific unbounded reads in the scanned paths. The CASE_B prompt
 and rubric now align; a typed runtime-binding event carries the canonical
 binding, and replay derives both arms' request hashes from it. The
 outcomes/resumption groups passed 161 tests, with a consolidated adversarial
-replay test also passing. Native transport and mocked v5 integration checks
-passed 12 native, 13 eval-driver and 2 integration tests. Pure replay relies
-on canonical store validation of runtime-binding hashes rather than reopening
-the binding artifact to recompute them. The previous clean full suite passed
+replay test also passing. A fresh Sol review of predecessor manifest
+`e07129ba68abf736272f6eb650b6c5b3e3450ef90844fcd7f21c074b7dc6ec0d` found five
+issues: CASE_B could pass without its requested height equation; native HTTP
+reads lacked a hard total deadline and accepted missing/negative completion
+status; replay did not recompute Phase 1 request hashes; and preregistration
+had no exact-review hold. The current manifest is
+`bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b`; it adds a
+scored height equation. Registration recomputes the Phase 1 request pins at
+commit; replay verifies that the registration content matches its committed
+content-addressed artifact, while dispatch compares current package bytes and
+records a preclaim failure if they changed. Native transport interrupts paced
+reads at the monotonic deadline and requires `finish_reason="stop"` for
+custom-system-prompt studies. The combined focused regression batch passed
+308 tests; repository Ruff passed. This batch includes the project workspace
+and registry isolation checks, the added local
+reschedule/revision/hold/notification regression and the Stage 7 fetched-package
+evaluation journal tests; neither closes its stage's external trust and
+operations criteria. Registration still lacks an enforced
+current-review hold, and the revised package/controller needs fresh exact-hash
+Sol review. Pure replay relies on canonical store validation of runtime-binding
+hashes rather than reopening the binding artifact to recompute them. The previous clean full suite passed
 8,342 tests before these final v5 changes. The current-tree full-suite attempt
 was stopped at the user's request at about 32% while system I/O was severely
 throttled; one failure marker appeared before interruption, so this tree has
 no completed full-suite result. The isolated resource-monitor test passed.
 V5 remains disabled and unregistered; no Stage 3 outcome or live call is
-authorized. See the [current v5 status](../results/intent_to_outcomes_stage3_v5_current_status_2026-12-04.md), [receipt-hardening
+authorized. See the [current v5 status](../results/intent_to_outcomes_stage3_v5_current_status_2026-12-04.md), [predecessor Sol review](../results/intent_to_outcomes_stage3_v5_sol_review_2026-12-04.md), [receipt-hardening
 record](../results/intent_to_outcomes_stage3_v5_receipt_hardening_2026-12-04.md),
 [replay-pin hardening record](../results/intent_to_outcomes_stage3_v5_replay_pin_hardening_2026-12-04.md),
 [implementation record](../results/intent_to_outcomes_stage3_v5_implementation_2026-12-04.md),
