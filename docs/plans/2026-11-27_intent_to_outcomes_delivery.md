@@ -3640,6 +3640,16 @@ open. Stage 3 v5, Stage 4's full exit, Stage 6 and Stage 7 remain open under
 their separate review, human-response, cloud-capacity and organization-policy
 gates.
 
+**Stage 4 CLI process replacement (2026-12-04).** A new disposable
+integration test ran the local calendar supervisor CLI in two separate
+processes against one temporary canonical journal and loopback receipt stub.
+The first process sent one notice and exited; the second reopened the journal,
+recognized the durable sent receipt, and made no duplicate POST. The test
+passed, with no attempts, effects or decisions. This verifies process restart
+and receipt replay, not shared user-manager/host restart or human response.
+No real notification or shared service was touched. Stage 4 remains open. See
+the [process-restart result](../results/intent_to_outcomes_stage4_cli_process_restart_2026-12-04.md).
+
 **Full-suite failures fixed (2026-12-04).** The first full run reported eight
 failures: six capability/self-graph checks because the new `ozagia project`
 top-level command was missing from the declared capability catalogue, and two

@@ -1,8 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
+import subprocess
+import sys
 from hashlib import sha256
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from threading import Thread
 
 import pytest
@@ -659,6 +663,91 @@ def test_unmapped_earlier_occurrence_does_not_starve_later_routed_notice(
         assert result["results"][0]["occurrence_id"] == mapped_id
         assert result["results"][0]["status"] == "sent"
         assert calls == ["mapped_notice"]
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_cli_process_restart_replays_notice_without_duplicate_send(tmp_path):
+    """Separate CLI processes recover the canonical receipt and dedupe."""
+    calls: list[str] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            topic = self.path.split("?")[0].lstrip("/")
+            calls.append(topic)
+            body = json.dumps({
+                "event": "message", "topic": topic,
+                "id": f"process-restart-{len(calls)}", "time": 123,
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    root = tmp_path / "restart-repo"
+    root.mkdir()
+    store = OutcomeStore(root)
+    intent_id = store.submit_intent(
+        "Review a calendar occurrence", intent_id="restart-calendar-intent"
+    )["intent_id"]
+    work_id = store.add_work(
+        intent_id, "Review the occurrence", work_id="restart-calendar-work"
+    )["work_id"]
+    source_id, uid = "process-restart-calendar", "restart-event"
+    occurrence_id = _occurrence_id(source_id, uid)
+    feed = tmp_path / "restart.ics"
+    feed.write_bytes(_calendar(_event(uid, "19700101T000100Z", 1)))
+    routes = tmp_path / "routes.json"
+    routes.write_text(json.dumps({occurrence_id: {
+        "work_id": work_id, "topic": "restart_review",
+        "title": "Review event", "message": "Please review this event.",
+    }}), encoding="utf-8")
+    server = _Server(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    repo_src = str(Path(__file__).resolve().parents[1] / "src")
+    env = os.environ.copy()
+    env["PYTHONPATH"] = os.pathsep.join(
+        part for part in (repo_src, env.get("PYTHONPATH", "")) if part)
+    args = [
+        sys.executable, "-m", "ozagia.outcomes_cli",
+        "calendar-notify-supervise-local", "--intent", intent_id,
+        "--ics-file", str(feed), "--source-id", source_id,
+        "--routes-file", str(routes),
+        "--base-url", f"http://127.0.0.1:{server.server_port}",
+        "--root", str(root), "--json",
+    ]
+    try:
+        first = subprocess.run(args, cwd=root, env=env, capture_output=True,
+                              text=True, timeout=15, check=False)
+        assert first.returncode == 0, first.stderr
+        first_payload = json.loads(first.stdout)
+        assert [row["status"] for row in first_payload["results"]] == ["sent"]
+        assert calls == ["restart_review"]
+
+        # The first CLI process is gone. A new process reopens the same
+        # journal and handles the sent revision without issuing a second POST.
+        restarted = subprocess.run(args, cwd=root, env=env, capture_output=True,
+                                   text=True, timeout=15, check=False)
+        assert restarted.returncode == 0, restarted.stderr
+        second_payload = json.loads(restarted.stdout)
+        assert second_payload["results"] == []
+        assert second_payload["handled"]["already_sent"] == 1
+        assert calls == ["restart_review"]
+
+        reopened = OutcomeStore(root)
+        projection = project_notifications(reopened, intent_id)
+        assert len(projection) == 1
+        assert next(iter(projection.values()))["state"] == "sent"
+        state = reopened.materialize()
+        assert state.attempts == {}
+        assert state.effects == {}
+        assert not state.decisions
     finally:
         server.shutdown()
         server.server_close()

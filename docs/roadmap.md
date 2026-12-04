@@ -265,7 +265,10 @@ delivery. Journaled handled items and unmapped occurrences no longer starve
 later routes across timer activations, and the optional loopback-filtered user
 systemd unit passes static verification. The supervisor/notification/ICS/CLI
 group passes 36 tests; the unit remains uninstalled and no live calendar
-provider is connected.
+provider is connected. A disposable subprocess regression now starts the
+supervisor CLI twice against the same journal: the second process recovers the
+sent receipt and does not send a duplicate. This proves CLI process
+replacement, not shared user-manager/host restart or named-human response.
 
 ## Plan state audit
 
