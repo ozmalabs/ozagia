@@ -3372,6 +3372,8 @@ class OutcomeStore:
     def transition_work(
             self, intent_id: str, work_id: str, state_name: str, *,
             reason: Any = None, actor: Any = None,
+            expected_state: str | None = None,
+            expected_revision_hash: str | None = None,
             idempotency_key: str | None = None,
             now_ms: int | None = None) -> dict[str, Any]:
         """Move a work item on an explicit, non-stale transition.
@@ -3389,6 +3391,12 @@ class OutcomeStore:
         actor_value = R.text(actor or self.actor, "actor", limit=R.MAX_ACTOR)
         assert actor_value is not None
         reason_value = R.detail_text(reason, "reason")
+        expected_state_value = (None if expected_state is None else
+                                R.text(expected_state, "expected_state", limit=64))
+        if expected_state_value is not None and expected_state_value not in R.WORK_STATES:
+            raise OutcomeValidationError("expected_state is not a known work state")
+        expected_revision = (None if expected_revision_hash is None else
+                             R._hash(expected_revision_hash, "expected_revision_hash"))
         key = (R.idempotency_key(idempotency_key)
                if idempotency_key is not None else None)
         moment = self._now(now_ms)
@@ -3399,11 +3407,20 @@ class OutcomeStore:
             "state": target,
             "reason": reason_value,
         }
+        if expected_state_value is not None:
+            request["expected_state"] = expected_state_value
+        if expected_revision is not None:
+            request["expected_revision_hash"] = expected_revision
         fingerprint = _request_key(event, intent_value, request)
 
         def build(state: S.OutcomeState) -> _Pending:
             materialized = state.intent(intent_value)
             item = _work(state, intent_value, work_value)
+            if expected_state_value is not None and item.state != expected_state_value:
+                raise OutcomeStaleError(
+                    f"work state changed from expected {expected_state_value!r} to {item.state!r}")
+            if expected_revision is not None and item.revision_hash != expected_revision:
+                raise OutcomeStaleError("work revision changed before transition")
             if (item.details.get("study_protocol_version") == 5
                     and event == R.WORK_TRANSITIONED):
                 raise OutcomeTransitionError("v5 study work requires its versioned lifecycle")

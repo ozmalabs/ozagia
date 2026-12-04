@@ -26,7 +26,7 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-module-build` | preview-first module scaffolding from a repo-scan report | [cli/ozagia-module-build.md](cli/ozagia-module-build.md) |
 | `ozagia-ocelot-code` | optional Ocelot structural clustering for code findings; Ocelot is never installed or downloaded | [cli/ozagia-ocelot-code.md](cli/ozagia-ocelot-code.md) |
 | `ozagia-hooks` | opt-in Git hooks for the worktree commit/push policy | [cli/ozagia-hooks.md](cli/ozagia-hooks.md) |
-| `ozagia-console` | serve a loopback-only, read-only ozagia console | [cli/ozagia-console.md](cli/ozagia-console.md) |
+| `ozagia-console` | serve a loopback-first Ozagia project console | [cli/ozagia-console.md](cli/ozagia-console.md) |
 | `ozagia-security` | advisory, offline security and antipattern scan | [cli/ozagia-security.md](cli/ozagia-security.md) |
 | `ozagia-secrets` | secret references, provider status and redacted checks | [cli/ozagia-secrets.md](cli/ozagia-secrets.md) |
 | `ozagia-library-hints` | advisory library-first hints for a diff or changed list | [cli/ozagia-library-hints.md](cli/ozagia-library-hints.md) |

@@ -480,14 +480,16 @@ again.
 ## CLI and example
 
 `ozagia outcomes` is registered on the top-level CLI. `show`, `list`, `events`,
-`return-to-work`, forecast listing and `measurement summary` are read-only;
-attempt, evidence and measurement recording plus effects and validation perform
-explicit writes:
+`return-to-work`, forecast listing, `measurement summary` and `recover` without
+`--apply` are read-only; attempt, evidence and measurement recording plus
+effects and validation perform explicit writes:
 
 ```sh
 ozagia outcomes show INTENT --root R --json
 ozagia outcomes list --root R --json
 ozagia outcomes events INTENT --after 0 --root R --json
+ozagia outcomes recover --root R --json
+ozagia outcomes recover --root R --apply --json
 ozagia outcomes reconcile --root R --intent INTENT --attempt ATTEMPT \
   --effect-key KEY --resolution applied --new-hash SHA256 --json
 ozagia outcomes attempt start --root R --intent INTENT --work-id WORK \
@@ -524,8 +526,12 @@ them but does not authenticate their origin. Measurement records use enum,
 opaque identifier, evidence-reference and numeric fields; they do not accept
 prompts, free text or file paths. The
 summary is reconstructed from the journal and marks a truncated page. This
-measurement interface does not expose general lifecycle transitions or journal
-recovery.
+measurement interface does not expose general lifecycle transitions. Recovery
+preview reports whether the journal has a torn final record. The explicit
+`--apply` form truncates only that incomplete tail and replays the complete
+journal; interior corruption and hash-chain damage are errors. Copy the
+original store before applying recovery when preserving the damaged bytes
+matters.
 
 `operator_attention` records a directly observed, bounded attention interval.
 Its duration is reported separately as `operator_attention_ms`; it is excluded

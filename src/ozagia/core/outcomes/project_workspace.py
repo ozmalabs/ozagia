@@ -20,6 +20,8 @@ PROJECT_LIST_SCHEMA = "ozagia.project_workspace.list.v1"
 PROJECT_DETAIL_SCHEMA = "ozagia.project_workspace.detail.v1"
 MAX_PROJECTS = 32
 MAX_INTENTS_PER_PROJECT = 100
+MAX_DEPENDENCY_CANDIDATES = 64
+MAX_ATTEMPTS_PER_WORK = 5
 
 
 @dataclass(frozen=True)
@@ -69,11 +71,58 @@ def _project_snapshot(project: ProjectRegistration,
     store = OutcomeStore(project.root, state_dir=project.state_dir)
     before = int(store.list_active(limit=1).get("cursor") or 0)
     listing = list_view(store, limit=limit)
+    state = store.materialize()
+    current_work: dict[str, list[dict[str, Any]]] = {}
+    current_work_count: dict[str, int] = {}
+    for item in state.work.values():
+        intent = state.intents.get(item.intent_id)
+        if intent is None or item.revision_hash != intent.revision_hash:
+            continue
+        blocked_by = [dependency for dependency in item.depends_on
+                      if (dependency not in state.work
+                          or state.work[dependency].state != "completed")]
+        count = current_work_count.get(item.intent_id, 0)
+        current_work_count[item.intent_id] = count + 1
+        if count < MAX_DEPENDENCY_CANDIDATES:
+            current_work.setdefault(item.intent_id, []).append({
+                "work_id": item.work_id, "title": item.title,
+                "state": item.state, "revision_hash": item.revision_hash,
+                "depends_on": list(item.depends_on),
+                "dependencies_ready": not blocked_by, "blocked_by": blocked_by,
+            })
+    candidates_by_id = {
+        item["work_id"]: item
+        for items in current_work.values() for item in items
+    }
+    attempt_counts: dict[str, int] = {}
+    for attempt in state.attempts.values():
+        item = candidates_by_id.get(attempt.work_id)
+        if item is None:
+            continue
+        work_id = attempt.work_id
+        attempt_counts[work_id] = attempt_counts.get(work_id, 0) + 1
+        rows = item.setdefault("attempts", [])
+        rows.append({
+            "attempt_id": attempt.attempt_id, "state": attempt.state,
+            "outcome": attempt.outcome, "worker_ref": attempt.worker_ref,
+            "assignment_ref": attempt.assignment_ref,
+            "started_at": attempt.started_at, "finished_at": attempt.finished_at,
+            "evidence_refs": list(attempt.evidence_refs),
+            "finish_record_id": attempt.finish_record_id,
+            "revision_current": attempt.revision_hash == item["revision_hash"],
+            "last_seq": attempt.last_seq,
+        })
+        if len(rows) > MAX_ATTEMPTS_PER_WORK:
+            rows.pop(0)
+    for work_id, item in candidates_by_id.items():
+        item["attempt_count"] = attempt_counts.get(work_id, 0)
+        item["attempts_truncated"] = (
+            attempt_counts.get(work_id, 0) > MAX_ATTEMPTS_PER_WORK)
     source = _source_state(store, int(listing.get("cursor") or 0))
     linked: list[dict[str, Any]] = []
     standalone: list[dict[str, Any]] = []
     other_project_linked = 0
-    observed_cursors = {listing.get("cursor")}
+    observed_cursors = {listing.get("cursor"), state.cursor}
     for summary in listing.get("intents", []):
         intent_id = summary.get("intent_id")
         if not isinstance(intent_id, str) or not intent_id:
@@ -83,10 +132,15 @@ def _project_snapshot(project: ProjectRegistration,
                         if isinstance(row, dict)]
         matches = [row for row in active_links
                    if row.get("project_id") == project.project_id]
+        work_items = current_work.get(intent_id, [])
         if matches:
-            linked.append(_intent_row(summary, source, str(store.journal)))
+            linked.append(_intent_row(summary, source, str(store.journal),
+                                      work_items,
+                                      current_work_count.get(intent_id, 0)))
         elif not active_links:
-            standalone.append(_intent_row(summary, source, str(store.journal)))
+            standalone.append(_intent_row(summary, source, str(store.journal),
+                                          work_items,
+                                          current_work_count.get(intent_id, 0)))
         else:
             other_project_linked += 1
     after = int(store.list_active(limit=1).get("cursor") or 0)
@@ -113,7 +167,9 @@ def _project_snapshot(project: ProjectRegistration,
 
 
 def _intent_row(summary: dict[str, Any], source: dict[str, Any],
-                journal_path: str) -> dict[str, Any]:
+                journal_path: str,
+                work_items: list[dict[str, Any]],
+                work_item_count: int) -> dict[str, Any]:
     evidence_refs = [row for row in summary.get("evidence_refs", [])
                      if isinstance(row, dict)]
     return {
@@ -128,6 +184,9 @@ def _intent_row(summary: dict[str, Any], source: dict[str, Any],
         "source_journal": journal_path,
         "source_state": source.get("journal_state"),
         "events_truncated": summary.get("events_truncated", False),
+        "current_revision_work": work_items,
+        "dependency_candidates_truncated": (
+            work_item_count > MAX_DEPENDENCY_CANDIDATES),
     }
 
 
@@ -179,6 +238,7 @@ def project_workspace(
 
 
 __all__ = [
+    "MAX_ATTEMPTS_PER_WORK", "MAX_DEPENDENCY_CANDIDATES",
     "MAX_INTENTS_PER_PROJECT", "MAX_PROJECTS", "PROJECT_DETAIL_SCHEMA",
     "PROJECT_LIST_SCHEMA", "ProjectRegistration", "project_workspace",
 ]

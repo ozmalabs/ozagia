@@ -495,7 +495,7 @@ def test_http_json_enforces_absolute_deadline_during_paced_response(
     timers = []
 
     class FakeTimer:
-        def __init__(self, interval, function, *, args):
+        def __init__(self, interval, function, *, args=()):
             self.interval = interval
             self.function = function
             self.args = args
@@ -539,7 +539,7 @@ def test_http_json_enforces_absolute_deadline_during_paced_response(
                 return b'{"choices":'
             # Model a server that continues making progress inside each
             # socket-inactivity window but crosses the overall deadline.
-            timers[0].fire()
+            timers[-1].fire()
             raise OSError("read interrupted at absolute deadline")
 
     response = PacedResponse()
@@ -558,6 +558,92 @@ def test_http_json_enforces_absolute_deadline_during_paced_response(
     assert sock.shutdown_calls == [native.socket.SHUT_RD]
     assert timers[0].interval <= 5
     assert timers[0].cancelled
+
+
+@pytest.mark.parametrize("phase", ["connect", "status-and-headers"])
+def test_http_json_interrupts_opening_and_paced_headers_at_deadline(
+        monkeypatch, phase):
+    entered = threading.Event()
+    stopped = threading.Event()
+    finished = threading.Event()
+
+    class FakeConnection:
+        def close(self):
+            stopped.set()
+
+    class Opener:
+        def __init__(self, handlers):
+            self.handlers = handlers
+
+        def open(self, _request, timeout):
+            assert any(isinstance(handler, native._NoRedirects)
+                       for handler in self.handlers)
+            proxy_handlers = [handler for handler in self.handlers
+                              if isinstance(
+                                  handler, native.urllib.request.ProxyHandler)]
+            assert proxy_handlers and proxy_handlers[-1].proxies == {}
+            guard = next(
+                handler._deadline for handler in self.handlers
+                if isinstance(handler, native._DeadlineHTTPHandler))
+            guard.attach_connection(FakeConnection())
+            entered.set()
+            try:
+                # Model either a stalled connection or a peer that keeps
+                # making header progress without completing the response.
+                while not stopped.wait(0.005):
+                    if phase == "status-and-headers":
+                        time.sleep(0.002)
+                raise OSError("socket closed by absolute deadline")
+            finally:
+                finished.set()
+
+    monkeypatch.setattr(
+        native.urllib.request, "build_opener",
+        lambda *handlers: Opener(handlers))
+    started = time.monotonic()
+    with pytest.raises(native.ModelTimeout, match="opening the model response"):
+        native.http_json(
+            "GET", "http://example.invalid/v1/models", timeout_s=1,
+            attempts=1, deadline=started + 0.1,
+            allow_redirects=False, allow_proxies=False)
+    elapsed = time.monotonic() - started
+
+    assert entered.wait(0.5)
+    assert stopped.is_set()
+    assert finished.wait(0.5)
+    assert elapsed < 0.5
+
+
+def test_http_json_bounds_open_when_resolver_has_not_published_a_socket(
+        monkeypatch):
+    entered = threading.Event()
+    release = threading.Event()
+    finished = threading.Event()
+
+    class Response(BytesIO):
+        pass
+
+    class Opener:
+        def open(self, _request, timeout):
+            entered.set()
+            release.wait(1)
+            finished.set()
+            return Response(b"{}")
+
+    monkeypatch.setattr(native.urllib.request, "build_opener",
+                        lambda *_handlers: Opener())
+    started = time.monotonic()
+    with pytest.raises(native.ModelTimeout, match="opening the model response"):
+        native.http_json(
+            "GET", "http://example.invalid/v1/models", timeout_s=1,
+            attempts=1, deadline=started + 0.1,
+            allow_redirects=False, allow_proxies=False)
+    elapsed = time.monotonic() - started
+    release.set()
+
+    assert entered.wait(0.5)
+    assert elapsed < 0.5
+    assert finished.wait(0.5)
 
 
 def test_native_text_rejects_oversized_http_response_before_logging(monkeypatch, tmp_path):

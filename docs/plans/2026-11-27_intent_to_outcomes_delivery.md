@@ -85,9 +85,14 @@ correctly refused to import that revision. Separately, the ACV 2026 feed
 published the same UID with `SEQUENCE:1`; paired with the publisher's retained
 announced date (reconstructed, not an archived ICS response), it advanced the
 canonical occurrence to revision 2 under inspect-only policy. A temporary
-installed unit verified timer catch-up after downtime. Workflow reevaluation
-from the live change, manager/host restart recovery, a named human response,
-and a provenance-linked staffing snapshot remain unverified. Stage 6 has an
+installed unit verified timer catch-up after downtime. A subsequent disposable
+integration fetched the same live ACV feed through the HTTPS supervisor,
+reevaluated reconstructed revision 1 as live revision 2, held the routed work's
+required gate, and sent one receipt-bearing notice to a local ntfy container;
+a duplicate poll made no further write or send. The prior revision remains a
+reconstruction, and the journal was temporary. Manager/host restart recovery,
+a named human response, and a provenance-linked staffing snapshot remain
+unverified. Stage 6 has an
 AWS/Kiro identity lead and tested local Podman lifecycle/caps, but no approved
 cloud capacity provider, covered credits, or cloud lifecycle receipts. Stage
 7 has Matthew Parslow (`matt@ozmalabs.com`) as the organization contact, with
@@ -3548,6 +3553,20 @@ catch-up after timer downtime, but not user-manager/host restart, provider
 rescheduling, notification or named-human response, or a real staffing
 snapshot. Stage 4 remains open. See the [runtime evidence](../results/intent_to_outcomes_stage4_installed_named_unit_catchup_2026-12-04_1165627-1796304606/README.md).
 
+**Stage 4 live provider-to-supervisor reevaluation (2026-12-04).** The current
+allowlisted ACV feed was fetched through the HTTPS supervisor into a disposable
+journal after seeding a `SEQUENCE:0` baseline reconstructed from the publisher's
+announced-date field. The live `SEQUENCE:1` event advanced the occurrence to
+revision 2; the routed reevaluation held its required gate and one local ntfy
+2.38.3 container returned a journal-matched receipt. Reopen and a duplicate
+live poll preserved the same cursor/hash and sent no second notice. There were
+no attempts, effects or decisions; the temporary journal and service were
+removed. This verifies current-feed-to-local-reevaluation behavior, not an
+archived prior ICS response, user-manager/host restart recovery, named-human
+receipt/response, or sourced staffing availability. The deterministic HTTPS
+supervisor regression and live run are recorded in the [dated result](../results/intent_to_outcomes_stage4_live_provider_reevaluation_2026-12-04.md).
+Stage 4 remains open.
+
 **Current-tree verification and bounded completion diagnostics (2026-12-04).**
 Native tools-off text calls now retain only an allowlisted provider
 `finish_reason` (`stop`, `length`, `content_filter`, `tool_calls`,
@@ -3607,3 +3626,29 @@ of binding hashes instead of rereading the binding artifact to recompute them.
 Live v5 remains disabled and unregistered. See the [hardening
 record](../results/intent_to_outcomes_stage3_v5_replay_pin_hardening_2026-12-04.md)
 and [verification record](../results/intent_to_outcomes_repository_verification_2026-12-04.md).
+
+**Console/recovery/native deadline regressions (2026-12-04).** The focused
+console, project workflow, registry, outcomes, recovery, notification,
+resumption and native harness batch passed **438 tests in 86.49 seconds**.
+It includes project create/link/TTY-decision/work lifecycle routes, auth and
+origin refusal before writes, explicit recovery-preview/apply boundaries, and
+native request deadlines spanning connection setup and response headers.
+Repository Ruff and `git diff --check` pass. This validates those touched
+surfaces; it is not a fresh full-suite run. Stream B's local workflow tests
+now cover the documented routes, while end-to-end browser rehearsal remains
+open. Stage 3 v5, Stage 4's full exit, Stage 6 and Stage 7 remain open under
+their separate review, human-response, cloud-capacity and organization-policy
+gates.
+
+**Full-suite failures fixed (2026-12-04).** The first full run reported eight
+failures: six capability/self-graph checks because the new `ozagia project`
+top-level command was missing from the declared capability catalogue, and two
+repository-shape checks because `REPO_SHAPE.md` was stale. Added the
+owner-local project-registry capability and its test/document references,
+updated the capability-domain documentation, regenerated `REPO_SHAPE.md`,
+and refreshed the Stream B roadmap state. The focused failure set then passed
+**51 tests**. The complete suite passed **8,394 tests, 40 skipped**, with six
+existing multiprocessing fork deprecation warnings in 945.04 seconds. Ruff
+and `git diff --check` pass. The generated reference docs were subsequently
+regenerated for the current CLI entry points; their check is recorded with
+the final verification.

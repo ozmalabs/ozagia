@@ -11,8 +11,8 @@ The console is a thin local shell.  It composes:
 * ``core.files`` for the created-file ledger;
 * ``core.actions`` for a list and preview of process actions.
 
-It can append a reviewed project-scoped work item through the canonical
-outcomes journal. It never edits repository files, applies host actions, builds
+It can append reviewed project-scoped work and operator-confirmed evidence
+through the canonical outcomes journal. It never edits repository files, applies host actions, builds
 or refreshes the graph, calls a model or makes a network request. By default
 the only listener is a loopback HTTP server. A token (or the cookie
 set after a token-authenticated request) is required for every ``/api/*``
@@ -673,6 +673,282 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
                            str(exc)) from None
 
 
+def _link_project_intent(projects: tuple[ProjectRegistration, ...],
+                         payload: Any) -> dict[str, Any]:
+    if (not isinstance(payload, dict)
+            or set(payload) != {"project_id", "intent_id", "idempotency_key"}):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_link",
+                           "project link requires project_id, intent_id and idempotency_key")
+    project_id = payload.get("project_id")
+    intent_id = payload.get("intent_id")
+    idempotency_key = payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_link",
+                           "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_link",
+                           "intent_id is invalid")
+    if (not isinstance(idempotency_key, str)
+            or not _IDEMPOTENCY_RE.fullmatch(idempotency_key)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_link",
+                           "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        result = store.link_project(
+            intent_id, project_id, primary=True, provenance="local-console",
+            actor="local-console-operator", idempotency_key=idempotency_key)
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "project_link_conflict",
+                           str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "project_link_target_not_found",
+                           str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_link",
+                           str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "project_link_operation_failed", str(exc)) from None
+    return {"schema": "ozagia.console.project_link_result.v1",
+            "project_id": project_id, **result}
+
+
+def _create_project_intent(projects: tuple[ProjectRegistration, ...],
+                           payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "requested_outcome", "criteria",
+                "submit_key", "link_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent",
+                           "project intent request requires the documented fields")
+    project_id, intent_id = payload.get("project_id"), payload.get("intent_id")
+    requested, criteria = payload.get("requested_outcome"), payload.get("criteria")
+    submit_key, link_key = payload.get("submit_key"), payload.get("link_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", "intent_id is invalid")
+    if not isinstance(requested, str) or not requested.strip() or len(requested) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", "requested_outcome must contain 1-4000 characters")
+    if (not isinstance(criteria, list) or len(criteria) > 32
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 300
+                   for item in criteria)
+            or len(set(criteria)) != len(criteria)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", "criteria must be a unique list of at most 32 non-empty strings (300 characters each)")
+    if any(not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key)
+           for key in (submit_key, link_key)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", "idempotency keys are invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        submitted = store.submit_intent(
+            requested.strip(), criteria=[item.strip() for item in criteria],
+            project_ref=project_id, intent_id=intent_id,
+            actor="local-console-operator", idempotency_key=submit_key)
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "project_intent_conflict", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_intent", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_intent_failed", str(exc)) from None
+    try:
+        linked = store.link_project(
+            intent_id, project_id, primary=True, provenance="local-console",
+            actor="local-console-operator", idempotency_key=link_key)
+    except OutcomeError as exc:
+        raise RequestError(
+            HTTPStatus.SERVICE_UNAVAILABLE, "project_intent_link_pending",
+            f"intent {intent_id} was submitted at {submitted['record_id']}, but its project link is pending: {exc}; retry the same request or link it from the standalone intents list") from None
+    return {"schema": "ozagia.console.project_intent_result.v1",
+            "project_id": project_id, "read_only": False,
+            "intent_id": intent_id, "submit_record_id": submitted["record_id"],
+            "link_record_id": linked["record_id"],
+            "duplicate": submitted["duplicate"] and linked["duplicate"]}
+
+
+def _record_project_decision(projects: tuple[ProjectRegistration, ...],
+                             payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "gate_id", "revision_hash",
+                "decision", "detail", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision",
+                           "decision request requires the documented fields")
+    project_id, intent_id, gate_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("gate_id"))
+    revision, decision = payload.get("revision_hash"), payload.get("decision")
+    detail, key = payload.get("detail"), payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "intent_id is invalid")
+    if not isinstance(gate_id, str) or not _REF_RE.fullmatch(gate_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "gate_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "revision_hash is invalid")
+    if not isinstance(decision, str) or decision not in {"approved", "rejected"}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "decision must be approved or rejected")
+    if not isinstance(detail, str) or not detail.strip() or len(detail) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "decision detail is required")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    from ozagia.core.outcomes.gates import decide_gate, gate_status
+    from ozagia.core.outcomes.operator_confirmation import (
+        confirm_local_gate_decision,
+    )
+    try:
+        state = store.materialize()
+        intent = state.intent(intent_id)
+        gate = state.gates.get(gate_id)
+        if gate is None or gate.intent_id != intent_id:
+            raise OutcomeNotFoundError(f"gate {gate_id!r} does not exist for this intent")
+        if intent.revision_hash != revision:
+            raise OutcomeStaleError("intent revision changed; review the current gate")
+        active_project_link = any(
+            link.intent_id == intent_id
+            and link.payload.get("project_id") == project_id
+            for link in state.project_links.values())
+        if not active_project_link:
+            raise OutcomeTransitionError("intent is not actively linked to this project")
+        status = gate_status(store, intent_id, gate_id)
+        if status.status == decision:
+            operator = "local-console-operator"
+        elif status.status == "pending":
+            operator = confirm_local_gate_decision(gate_id, decision, gate.payload)
+        else:
+            raise OutcomeTransitionError(
+                f"gate is {status.status}; only a pending current gate can be decided")
+        result = decide_gate(
+            store, intent_id, gate_id, decision,
+            revision_hash=revision, detail=detail.strip(), actor=operator,
+            idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_project_decision", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "project_decision_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "project_decision_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "project_decision_refused", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_decision_failed", str(exc)) from None
+    return {"schema": "ozagia.console.project_decision_result.v1",
+            "project_id": project_id, "read_only": False,
+            "record_id": result["decision_ref"], **result}
+
+
+def _record_project_evidence(projects: tuple[ProjectRegistration, ...],
+                             payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "revision_hash", "evidence_id",
+                "source", "method", "freshness", "refs", "artifact_digest",
+                "coverage", "detail", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
+                           "evidence request requires the documented fields")
+    project_id, intent_id = payload["project_id"], payload["intent_id"]
+    revision, evidence_id = payload["revision_hash"], payload["evidence_id"]
+    source, method, freshness = (payload["source"], payload["method"],
+                                 payload["freshness"])
+    refs, artifact = payload["refs"], payload["artifact_digest"]
+    coverage, detail, key = (payload["coverage"], payload["detail"],
+                             payload["idempotency_key"])
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "intent_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "revision_hash is invalid")
+    if evidence_id is not None and (
+            not isinstance(evidence_id, str) or not _REF_RE.fullmatch(evidence_id)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "evidence_id is invalid")
+    if not isinstance(source, str) or not source.strip() or len(source) > 128:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "source is required")
+    if method is not None and (not isinstance(method, str) or len(method) > 128):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "method is invalid")
+    if (not isinstance(freshness, str)
+            or freshness not in {"current", "stale", "unknown", "absent"}):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "freshness is invalid")
+    if (not isinstance(refs, list) or not refs or len(refs) > 32
+            or any(not isinstance(ref, str) or not _REF_RE.fullmatch(ref)
+                   for ref in refs)
+            or len(set(refs)) != len(refs)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
+                           "refs must be a unique non-empty list of at most 32 references")
+    if artifact is not None and (
+            not isinstance(artifact, str) or not _REF_RE.fullmatch(artifact)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "artifact_digest is invalid")
+    if coverage is not None and (not isinstance(coverage, str) or len(coverage) > 512):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "coverage is invalid")
+    if detail is not None and (not isinstance(detail, str) or len(detail) > 4000):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "detail is invalid")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    from ozagia.core.outcomes.operator_confirmation import confirm_local_evidence
+    try:
+        state = store.materialize()
+        intent = state.intent(intent_id)
+        if intent.revision_hash != revision:
+            raise OutcomeStaleError("intent revision changed; review current evidence context")
+        if not any(
+                link.intent_id == intent_id
+                and link.payload.get("project_id") == project_id
+                for link in state.project_links.values()):
+            raise OutcomeTransitionError("intent is not actively linked to this project")
+        actor = confirm_local_evidence(
+            intent_id=intent_id, evidence_id=evidence_id, source=source.strip(),
+            method=method.strip() if method else None, freshness=freshness,
+            revision_hash=revision, refs=refs, artifact_digest=artifact,
+            coverage=coverage.strip() if coverage else None,
+            detail=detail.strip() if detail else None)
+        result = store.record_evidence(
+            intent_id, evidence_id=evidence_id, source=source.strip(),
+            method=method.strip() if method else None, freshness=freshness,
+            revision_hash=revision, refs=refs, artifact_digest=artifact,
+            coverage=coverage.strip() if coverage else None,
+            detail=detail.strip() if detail else None,
+            require_current_revision=True, actor=actor,
+            idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_project_evidence", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "project_evidence_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "project_evidence_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "project_evidence_refused", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_evidence_failed", str(exc)) from None
+    return {"schema": "ozagia.console.project_evidence_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
 def _project_registry_payload(root: Path) -> dict[str, Any]:
     from ozagia.core.project_registry import read_registry
     data = read_registry(root)
@@ -810,6 +1086,184 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
             "project_id": project_id, "read_only": False, **result}
 
 
+def _require_project_work_scope(store: OutcomeStore, project_id: str,
+                                intent_id: str, work_id: str) -> None:
+    """Ensure a project route only operates on work linked to that project."""
+    state = store.materialize()
+    state.intent(intent_id)
+    work = state.work.get(work_id)
+    if work is None or work.intent_id != intent_id:
+        raise OutcomeNotFoundError(f"work {work_id!r} does not exist for this intent")
+    link = state.project_links.get(work.project_link_id or "")
+    if (link is None or work.project_ref != project_id
+            or link.payload.get("project_id") != project_id
+            or work.project_link_id not in state.project_link_ids):
+        raise OutcomeTransitionError("work is not actively linked to this project")
+
+
+def _cancel_queued_project_work(projects: tuple[ProjectRegistration, ...],
+                                payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "work_id", "revision_hash",
+                "reason", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition",
+                           "queued-work cancellation requires the documented fields")
+    project_id, intent_id, work_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("work_id"))
+    revision_hash, reason, key = (payload.get("revision_hash"),
+                                  payload.get("reason"),
+                                  payload.get("idempotency_key"))
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "intent_id is invalid")
+    if not isinstance(work_id, str) or not _REF_RE.fullmatch(work_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "work_id is invalid")
+    if not isinstance(revision_hash, str) or not _HASH_RE.fullmatch(revision_hash):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "revision_hash is invalid")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "reason is required")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        _require_project_work_scope(store, project_id, intent_id, work_id)
+        result = store.transition_work(
+            intent_id, work_id, "cancelled", reason=reason.strip(),
+            expected_state="queued", expected_revision_hash=revision_hash,
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "work_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "work_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_transition", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "work_transition_failed", str(exc)) from None
+    return {"schema": "ozagia.console.work_transition_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
+def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
+                           payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "work_id", "revision_hash",
+                "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start",
+                           "attempt start requires the documented fields")
+    project_id, intent_id, work_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("work_id"))
+    revision, key = payload.get("revision_hash"), payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "intent_id is invalid")
+    if not isinstance(work_id, str) or not _REF_RE.fullmatch(work_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "work_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "revision_hash is invalid")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        _require_project_work_scope(store, project_id, intent_id, work_id)
+        result = store.start_attempt(
+            intent_id, work_id, revision_hash=revision,
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "attempt_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "attempt_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "attempt_not_startable", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attempt_start_failed", str(exc)) from None
+    return {"schema": "ozagia.console.attempt_start_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
+def _finish_project_attempt(projects: tuple[ProjectRegistration, ...],
+                            payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "attempt_id", "outcome",
+                "detail", "evidence_refs", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish",
+                           "attempt finish requires the documented fields")
+    project_id, intent_id, attempt_id = (payload.get("project_id"),
+                                         payload.get("intent_id"),
+                                         payload.get("attempt_id"))
+    outcome, detail = payload.get("outcome"), payload.get("detail")
+    refs, key = payload.get("evidence_refs"), payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "intent_id is invalid")
+    if not isinstance(attempt_id, str) or not _REF_RE.fullmatch(attempt_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "attempt_id is invalid")
+    if not isinstance(outcome, str) or outcome not in {
+            "succeeded", "failed", "cancelled", "uncertain"}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "outcome is invalid")
+    if not isinstance(detail, str) or not detail.strip() or len(detail) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "detail is required")
+    if (not isinstance(refs, list) or len(refs) > 64
+            or any(not isinstance(ref, str) or not _REF_RE.fullmatch(ref) for ref in refs)
+            or len(set(refs)) != len(refs)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "evidence_refs must be a unique list of at most 64 references")
+    if outcome == "succeeded" and not refs:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "success requires current-revision evidence")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_finish", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        state = store.materialize()
+        attempt_state = state.attempts.get(attempt_id)
+        if attempt_state is None or attempt_state.intent_id != intent_id:
+            raise OutcomeNotFoundError(
+                f"attempt {attempt_id!r} does not exist for this intent")
+        _require_project_work_scope(store, project_id, intent_id,
+                                    attempt_state.work_id)
+        result = store.finish_attempt(
+            intent_id, attempt_id, outcome, detail=detail.strip(),
+            evidence_refs=refs, require_current_evidence=(outcome == "succeeded"),
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_attempt", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "attempt_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "attempt_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "attempt_not_finishable", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attempt_finish_failed", str(exc)) from None
+    return {"schema": "ozagia.console.attempt_finish_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
 _ROUTES = {
     "/api/status": _status_payload,
     "/api/apertures": _apertures_payload,
@@ -915,7 +1369,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         try:
             split = urllib.parse.urlsplit(self.path)
             params = _parse_query(split.query)
-            if split.path not in ("/api/work/add", "/api/project-registry"):
+            if split.path not in ("/api/intent/create", "/api/decision/record",
+                                  "/api/work/add", "/api/work/cancel",
+                                  "/api/work/start", "/api/work/finish",
+                                  "/api/project-registry", "/api/project-link",
+                                  "/api/evidence/record"):
                 self._method_not_allowed()
                 return
             if set(params) - {"token"}:
@@ -924,7 +1382,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                    "mutations accept no query parameters except token")
             if self.server.state.remote:
                 raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
-                                   "project work writes are available only on loopback")
+                                   "project, work and decision writes are available only on loopback")
             token = params.get("token")
             cookie = self._cookie()
             token_ok = ((token is not None and self._token_ok(token))
@@ -944,7 +1402,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                     or parsed_origin.query or parsed_origin.fragment
                     or parsed_origin.username or parsed_origin.password):
                 raise RequestError(HTTPStatus.FORBIDDEN, "cross_origin_write",
-                                   "work writes require a same-origin browser request")
+                                   "mutations require a same-origin browser request")
             if self.headers.get("Transfer-Encoding"):
                 raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                                    "invalid_request_body",
@@ -972,8 +1430,23 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             except (UnicodeError, json.JSONDecodeError):
                 raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_json",
                                    "request body must be UTF-8 JSON") from None
-            if split.path == "/api/work/add":
+            if split.path == "/api/intent/create":
+                result = _create_project_intent(self.server.state.projects, payload)
+            elif split.path == "/api/decision/record":
+                result = _record_project_decision(self.server.state.projects, payload)
+            elif split.path == "/api/work/add":
                 result = _add_project_work(self.server.state.projects, payload)
+            elif split.path == "/api/work/cancel":
+                result = _cancel_queued_project_work(self.server.state.projects, payload)
+            elif split.path == "/api/work/start":
+                result = _start_project_attempt(self.server.state.projects, payload)
+            elif split.path == "/api/work/finish":
+                result = _finish_project_attempt(self.server.state.projects, payload)
+            elif split.path == "/api/project-link":
+                result = _link_project_intent(self.server.state.projects, payload)
+            elif split.path == "/api/evidence/record":
+                result = _record_project_evidence(
+                    self.server.state.projects, payload)
             else:
                 state = self.server.state
                 if not state.manage_registry:
@@ -986,10 +1459,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                     state, projects=active_registrations(state.root))
             self._send_json(HTTPStatus.CREATED, result)
         except RequestError as exc:
-            if exc.status >= 500 or exc.status in {
-                    HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
-                    HTTPStatus.TOO_MANY_REQUESTS}:
-                self.close_connection = True
+            # A rejected mutation may not have consumed the request body.
+            # Do not reuse this HTTP/1.1 connection with unread bytes.
+            self.close_connection = True
             self._send_error(exc.status, exc.code, exc.message,
                              headers=exc.headers)
         except (BrokenPipeError, ConnectionResetError):
@@ -1177,7 +1649,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Ozagia-Workflow-Mutation",
-                         "reviewed-project-work-add-only")
+                         "reviewed-local-project-workflow")
         self.send_header(
             "Content-Security-Policy",
             "default-src 'none'; style-src 'unsafe-inline'; "
@@ -1381,13 +1853,13 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </header>
 
 <nav class="tabs" role="tablist" aria-label="Console sections">
-  <button class="tab" id="tab-projects" data-tab="projects" role="tab" aria-selected="false" aria-controls="panel-projects">Projects</button>
-  <button class="tab" id="tab-graph" data-tab="graph" role="tab" aria-selected="true" aria-controls="panel-graph">Graph</button>
-  <button class="tab" id="tab-status" data-tab="status" role="tab" aria-selected="false" aria-controls="panel-status">Status</button>
-  <button class="tab" id="tab-worktree" data-tab="worktree" role="tab" aria-selected="false" aria-controls="panel-worktree">Worktree</button>
-  <button class="tab" id="tab-testing" data-tab="testing" role="tab" aria-selected="false" aria-controls="panel-testing">Testing</button>
-  <button class="tab" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research">Research</button>
-  <button class="tab" id="tab-actions" data-tab="actions" role="tab" aria-selected="false" aria-controls="panel-actions">Actions</button>
+  <button class="tab" id="tab-projects" data-tab="projects" role="tab" aria-selected="false" aria-controls="panel-projects" tabindex="-1">Projects</button>
+  <button class="tab" id="tab-graph" data-tab="graph" role="tab" aria-selected="true" aria-controls="panel-graph" tabindex="0">Graph</button>
+  <button class="tab" id="tab-status" data-tab="status" role="tab" aria-selected="false" aria-controls="panel-status" tabindex="-1">Status</button>
+  <button class="tab" id="tab-worktree" data-tab="worktree" role="tab" aria-selected="false" aria-controls="panel-worktree" tabindex="-1">Worktree</button>
+  <button class="tab" id="tab-testing" data-tab="testing" role="tab" aria-selected="false" aria-controls="panel-testing" tabindex="-1">Testing</button>
+  <button class="tab" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">Research</button>
+  <button class="tab" id="tab-actions" data-tab="actions" role="tab" aria-selected="false" aria-controls="panel-actions" tabindex="-1">Actions</button>
 </nav>
 
 <main>
@@ -1517,7 +1989,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </main>
 
 <footer>
-  <p>Endpoints: <code>/api/projects</code>, <code>/api/project-registry</code>, <code>/api/work/add</code>, <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD are read-only; POST is limited to project metadata and reviewed work-add operations.</p>
+  <p>Endpoints: <code>/api/projects</code>, <code>/api/project-registry</code>, <code>/api/intent/create</code>, <code>/api/decision/record</code>, <code>/api/evidence/record</code>, <code>/api/work/add</code>, <code>/api/work/start</code>, <code>/api/work/finish</code>, <code>/api/work/cancel</code>, <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD are read-only; POST is limited to project metadata and reviewed canonical intent, evidence, decision and work operations.</p>
   <p>No external assets, fonts, scripts or network calls. The token is a bearer credential; keep it local.</p>
 </footer>
 
@@ -2226,6 +2698,8 @@ function projectIntentTable(rows) {
 function projectIntentDetails(rows, project = null) {
   const target = document.createElement("div");
   for (const row of rows) {
+    const linkedToProject = project && (row.project_links || []).some(
+      (link) => link.project_id === project.project_id);
     const details = make("details", {class: "card"});
     details.append(make("summary", {text: (row.requested_outcome || row.intent_id) + " [" + row.state + "]"}));
     const facts = document.createElement("div");
@@ -2239,27 +2713,368 @@ function projectIntentDetails(rows, project = null) {
     ]);
     details.append(facts);
     details.append(make("h3", {text: "Work and dependencies"}));
-    details.append(table(["Work", "State", "Dependencies", "Blocked by", "Current revision"],
-      (row.work || []).map((item) => [item.title || item.work_id, item.state,
-        item.depends_on, item.blocked_by, item.revision_current])));
+    details.append(table(["Work", "State", "Latest attempt", "Dependencies", "Blocked by", "Current revision"],
+      (row.current_revision_work || row.work || []).map((item) => {
+        const attempts = item.attempts || [];
+        const latest = attempts.length ? attempts[attempts.length - 1] : null;
+        return [item.title || item.work_id, item.state,
+          latest && (latest.outcome || latest.state) + " (" + latest.attempt_id + ")" +
+            (item.attempt_count > 1 ? "; " + item.attempt_count + " attempts" : "") +
+            (item.attempts_truncated ? "; earlier attempts omitted" : ""),
+          item.depends_on, item.blocked_by,
+          item.revision_hash || item.revision_current];
+      })));
+    const cancellable = linkedToProject
+      ? (row.current_revision_work || row.work || []).filter(
+          (item) => item.state === "queued" && item.revision_hash)
+      : [];
+    for (const item of cancellable) {
+      const action = make("button", {type: "button", class: "secondary",
+        text: "Cancel queued: " + (item.title || item.work_id)});
+      const actionStatus = make("div", {class: "notice", "aria-live": "polite"});
+      details.append(action, actionStatus);
+      action.addEventListener("click", async () => {
+        const reason = window.prompt("Why cancel this queued work item?");
+        if (!reason || !reason.trim()) return;
+        if (!window.confirm("Append a cancellation for " + item.work_id + " to its canonical journal?")) return;
+        const request = {project_id: project.project_id, intent_id: row.intent_id,
+          work_id: item.work_id, revision_hash: item.revision_hash,
+          reason: reason.trim(), idempotency_key: "console-" + crypto.randomUUID()};
+        setBusy(action, true, "Cancelling…");
+        try {
+          const result = await api("/api/work/cancel", null,
+            {method: "POST", body: request});
+          notice(actionStatus, "Cancelled at journal record " + result.record_id + ".", "ok");
+          await loadProjects();
+        } catch (error) {
+          notice(actionStatus, "Cancellation was not recorded: " + errorText(error) +
+            (error.status === 409 ? " Refresh and review the current state." : ""), "error");
+          setBusy(action, false);
+        }
+      });
+    }
+    if (linkedToProject) {
+      for (const item of (row.current_revision_work || row.work || [])) {
+        if (item.state === "queued") {
+          const start = make("button", {type: "button", class: "secondary",
+            text: "Start: " + (item.title || item.work_id)});
+          const startStatus = make("div", {class: "notice", "aria-live": "polite"});
+          const startKey = "console-start-" + crypto.randomUUID();
+          details.append(start, startStatus);
+          start.addEventListener("click", async () => {
+            if (!window.confirm("Start a journaled attempt for " + item.work_id + " at revision " + item.revision_hash + "?")) return;
+            setBusy(start, true, "Starting…");
+            try {
+              const result = await api("/api/work/start", null, {method: "POST", body: {
+                project_id: project.project_id, intent_id: row.intent_id,
+                work_id: item.work_id, revision_hash: item.revision_hash,
+                idempotency_key: startKey}});
+              notice(startStatus, "Attempt " + result.attempt_id + " started at journal record " + result.record_id + ".", "ok");
+              await loadProjects();
+            } catch (error) {
+              notice(startStatus, "Attempt was not started: " + errorText(error) +
+                (error.status === 409 ? " Refresh the project view and review again." : ""), "error");
+              setBusy(start, false);
+            }
+          });
+        }
+        const running = (item.attempts || []).find((attempt) => attempt.state === "running");
+        if (running) {
+          const finish = make("button", {type: "button", class: "secondary",
+            text: "Finish attempt: " + running.attempt_id});
+          const finishStatus = make("div", {class: "notice", "aria-live": "polite"});
+          const finishKey = "console-finish-" + crypto.randomUUID();
+          details.append(finish, finishStatus);
+          finish.addEventListener("click", async () => {
+            const outcome = window.prompt("Outcome: succeeded, failed, cancelled, or uncertain");
+            if (!["succeeded", "failed", "cancelled", "uncertain"].includes(outcome)) return;
+            const detail = window.prompt("Record a short completion note");
+            if (!detail || !detail.trim()) return;
+            const evidenceText = outcome === "succeeded"
+              ? window.prompt("Current-revision evidence references (comma separated)") : "";
+            if (outcome === "succeeded" && !evidenceText) return;
+            const evidenceRefs = evidenceText ? evidenceText.split(",").map((ref) => ref.trim()).filter(Boolean) : [];
+            if (!window.confirm("Record " + outcome + " for attempt " + running.attempt_id +
+                "?\nNote: " + detail.trim() +
+                "\nEvidence: " + (evidenceRefs.length ? evidenceRefs.join(", ") : "none") +
+                (outcome === "succeeded" ? "\nSuccess requires current-revision evidence." : ""))) return;
+            setBusy(finish, true, "Finishing…");
+            try {
+              const result = await api("/api/work/finish", null, {method: "POST", body: {
+                project_id: project.project_id, intent_id: row.intent_id,
+                attempt_id: running.attempt_id, outcome, detail: detail.trim(),
+                evidence_refs: evidenceRefs, idempotency_key: finishKey}});
+              notice(finishStatus, "Attempt recorded at journal record " + result.record_id + ".", "ok");
+              await loadProjects();
+            } catch (error) {
+              notice(finishStatus, "Attempt was not finished: " + errorText(error) +
+                (error.status === 409 ? " Refresh the project view and reconcile the current attempt." : ""), "error");
+              setBusy(finish, false);
+            }
+          });
+        }
+      }
+    }
     details.append(make("h3", {text: "Decisions"}));
     details.append(table(["Decision", "Gate", "Recorded", "Revision"],
       (row.decisions || []).map((item) => [item.decision, item.gate_id,
         item.record_id, item.revision_hash])));
+    const gates = row.gates || [];
+    details.append(make("h3", {text: "Approval gates"}));
+    details.append(table(["Gate", "Status", "Target", "Action digest", "Base", "Revision", "Evidence", "Expires"],
+      gates.map((gate) => [gate.gate_id, gate.status, gate.target,
+        gate.action_digest, gate.expected_base,
+        gate.revision_hash + (gate.revision_current ? " (current)" : " (stale)"),
+        gate.evidence_refs, gate.expires_at])));
+    if (linkedToProject) {
+      for (const gate of gates.filter((item) => item.requires_decision
+          && item.status === "pending" && item.revision_current)) {
+        details.append(projectDecisionForm(project, row, gate));
+      }
+    }
     details.append(make("h3", {text: "Evidence"}));
     const evidence = row.evidence || {};
     details.append(table(["Class", "Reference", "Status", "Freshness"],
       [...(evidence.verified || []).map((item) => ["Verified", item.reference,
         item.status, item.freshness]), ...(evidence.pending || []).map((item) => ["Pending", item.reference,
         item.status, item.freshness])]));
-    if (project && (row.project_links || []).some(
-      (link) => link.project_id === project.project_id)) {
-      details.append(projectWorkForm(project, row));
+    if (linkedToProject) details.append(projectEvidenceForm(project, row));
+    if (project) {
+      const links = row.project_links || [];
+      if (links.some((link) => link.project_id === project.project_id)) {
+        details.append(projectWorkForm(project, row));
+      } else if (!links.length) {
+        details.append(projectLinkForm(project, row));
+      }
     }
     details.append(detailsJson("Journal references", row));
     target.append(details);
   }
   return target;
+}
+
+function projectLinkForm(project, intent) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Link this intent to the project"}));
+  section.append(make("p", {class: "muted", text: "This appends a primary project-link record to the intent's canonical outcomes journal."}));
+  const button = make("button", {type: "button", text: "Link intent to project"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const idempotencyKey = "console-link-" + crypto.randomUUID();
+  section.append(button, status);
+  button.addEventListener("click", async () => {
+    if (!window.confirm("Link intent " + intent.intent_id + " to " + project.name + " (" + project.project_id + ")?")) return;
+    const payload = {project_id: project.project_id, intent_id: intent.intent_id,
+      idempotency_key: idempotencyKey};
+    setBusy(button, true, "Linking…");
+    try {
+      const result = await api("/api/project-link", null,
+        {method: "POST", body: payload});
+      notice(status, "Linked with journal record " + result.record_id + ".", "ok");
+      await loadProjects();
+    } catch (error) {
+      notice(status, "Project link was not recorded: " + errorText(error), "error");
+      setBusy(button, false);
+    }
+  });
+  return section;
+}
+
+function projectIntentForm(project) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Create project intent"}));
+  section.append(make("p", {class: "muted", text: "A new intent is submitted to this repository's canonical outcomes journal, then linked to this project. If the link step is interrupted, retry the same reviewed request or link the visible standalone intent."}));
+  const form = make("div", {class: "form-grid"});
+  const outcomeId = "intent-outcome-" + crypto.randomUUID();
+  const outcomeLabel = make("label", {for: outcomeId, text: "Requested outcome"});
+  const outcome = make("textarea", {id: outcomeId, maxlength: "4000", required: "required"});
+  const criteriaId = "intent-criteria-" + crypto.randomUUID();
+  const criteriaLabel = make("label", {for: criteriaId, text: "Success criteria (one per line, optional)"});
+  const criteria = make("textarea", {id: criteriaId, maxlength: "10000"});
+  const review = make("button", {type: "button", class: "secondary", text: "Review intent"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  form.append(outcomeLabel, outcome, criteriaLabel, criteria, review, status, preview);
+  section.append(form);
+  review.addEventListener("click", () => {
+    if (!outcome.reportValidity()) return;
+    const criteriaRows = criteria.value.split("\n").map((value) => value.trim()).filter(Boolean);
+    if (criteriaRows.length > 32 || criteriaRows.some((value) => value.length > 300)
+        || new Set(criteriaRows).size !== criteriaRows.length) {
+      notice(status, "Criteria must be unique, with at most 32 lines of 300 characters each.", "error");
+      return;
+    }
+    const request = {
+      project_id: project.project_id,
+      intent_id: "console-intent-" + crypto.randomUUID(),
+      requested_outcome: outcome.value.trim(), criteria: criteriaRows,
+      submit_key: "console-submit-" + crypto.randomUUID(),
+      link_key: "console-link-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const facts = document.createElement("div");
+    factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent ID", request.intent_id], ["Requested outcome", request.requested_outcome],
+      ["Success criteria", request.criteria.length ? request.criteria : "none"]]);
+    const confirm = make("button", {type: "button", text: "Submit and link intent"});
+    preview.append(facts, confirm);
+    notice(status, "Review the project and intent text before appending both records.", "info");
+    confirm.addEventListener("click", async () => {
+      setBusy(confirm, true, "Submitting…");
+      try {
+        const result = await api("/api/intent/create", null,
+          {method: "POST", body: request});
+        notice(status, "Intent created and linked. Journal records: " +
+          result.submit_record_id + ", " + result.link_record_id + ".", "ok");
+        clear(preview);
+        outcome.value = "";
+        criteria.value = "";
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Intent operation needs attention: " + errorText(error) +
+          (error.status === 503 ? " The intent may already exist; refresh and retry the same request or link the standalone intent." : ""), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
+}
+
+function projectDecisionForm(project, intent, gate) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Review gate " + gate.gate_id}));
+  section.append(make("p", {class: "muted", text: "A decision request uses the canonical gate operation. The console terminal requires the existing exact TTY confirmation phrase before recording."}));
+  const form = make("div", {class: "form-grid"});
+  const choiceId = "gate-choice-" + crypto.randomUUID();
+  const choiceLabel = make("label", {for: choiceId, text: "Decision"});
+  const choice = make("select", {id: choiceId});
+  choice.append(make("option", {value: "approved", text: "Approve"}),
+    make("option", {value: "rejected", text: "Reject"}));
+  const detailId = "gate-detail-" + crypto.randomUUID();
+  const detailLabel = make("label", {for: detailId, text: "Decision rationale"});
+  const detail = make("textarea", {id: detailId, maxlength: "4000", required: "required"});
+  const review = make("button", {type: "button", class: "secondary", text: "Review decision"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  form.append(choiceLabel, choice, detailLabel, detail, review, status, preview);
+  section.append(form);
+  review.addEventListener("click", () => {
+    if (!detail.reportValidity()) return;
+    const decision = choice.value;
+    const request = {
+      project_id: project.project_id, intent_id: intent.intent_id,
+      gate_id: gate.gate_id, revision_hash: gate.revision_hash,
+      decision, detail: detail.value.trim(),
+      idempotency_key: "console-decision-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const facts = document.createElement("div");
+    factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent", intent.requested_outcome || intent.intent_id],
+      ["Revision", request.revision_hash], ["Gate", gate.gate_id],
+      ["Target", gate.target], ["Action digest", gate.action_digest],
+      ["Expected base", gate.expected_base], ["Policy", gate.policy_version],
+      ["Required evidence", gate.evidence_refs], ["Expires", gate.expires_at],
+      ["Decision", decision], ["Rationale", request.detail]]);
+    const phrase = (decision === "approved" ? "APPROVE " : "REJECT ") + gate.gate_id;
+    const confirm = make("button", {type: "button", text: "Request terminal confirmation"});
+    preview.append(facts, make("p", {class: "muted",
+      text: "After confirming here, type exactly " + phrase + " in the terminal running Ozagia."}), confirm);
+    notice(status, "Review the exact gate context and decision before continuing.", "info");
+    confirm.addEventListener("click", async () => {
+      if (!window.confirm("Request " + decision + " for gate " + gate.gate_id +
+          "? You will also need to confirm " + phrase + " in the Ozagia terminal.")) return;
+      setBusy(confirm, true, "Waiting for terminal confirmation…");
+      notice(status, "Waiting for exact TTY confirmation in the terminal running Ozagia.", "info");
+      try {
+        const result = await api("/api/decision/record", null,
+          {method: "POST", body: request});
+        notice(status, "Decision recorded at journal record " + result.record_id + ".", "ok");
+        clear(preview);
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Decision was not recorded: " + errorText(error) +
+          (error.status === 409 ? " Refresh and review the current gate." : ""), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
+}
+
+function projectEvidenceForm(project, intent) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Record evidence"}));
+  section.append(make("p", {class: "muted", text: "This records an operator-supplied evidence claim against the current intent revision. The console terminal requires exact digest-bound confirmation; this form does not independently verify evidence."}));
+  const form = make("div", {class: "form-grid"});
+  const field = (labelText, tag, options = {}) => {
+    const id = "evidence-" + crypto.randomUUID();
+    const label = make("label", {for: id, text: labelText});
+    const control = make(tag, {id, ...options});
+    form.append(label, control);
+    return control;
+  };
+  const source = field("Evidence source", "input", {maxlength: "128", required: "required"});
+  const method = field("Method", "input", {maxlength: "128"});
+  const freshness = field("Freshness", "select");
+  for (const value of ["current", "stale", "unknown", "absent"]) {
+    freshness.append(make("option", {value, text: value}));
+  }
+  const evidenceId = field("Evidence ID (optional)", "input", {maxlength: "128"});
+  const refs = field("References (one per line)", "textarea", {required: "required", rows: "4"});
+  const artifact = field("Artifact digest/reference (optional)", "input", {maxlength: "512"});
+  const coverage = field("Coverage (optional)", "textarea", {maxlength: "512", rows: "2"});
+  const detail = field("Detail (optional)", "textarea", {maxlength: "4000", rows: "2"});
+  const review = make("button", {type: "button", class: "secondary", text: "Review evidence claim"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  form.append(review, status, preview);
+  section.append(form);
+  review.addEventListener("click", () => {
+    const refRows = refs.value.split("\n").map((value) => value.trim()).filter(Boolean);
+    if (!source.reportValidity() || !refs.reportValidity()) return;
+    if (!refRows.length || refRows.length > 32 || new Set(refRows).size !== refRows.length
+        || refRows.some((ref) => !/^[A-Za-z0-9][A-Za-z0-9._/@{}~^-]{0,127}$/.test(ref))) {
+      notice(status, "Provide 1-32 unique references using valid reference characters.", "error");
+      return;
+    }
+    const request = {
+      project_id: project.project_id, intent_id: intent.intent_id,
+      revision_hash: intent.revision_hash, evidence_id: evidenceId.value.trim() || null,
+      source: source.value.trim(), method: method.value.trim() || null,
+      freshness: freshness.value, refs: refRows,
+      artifact_digest: artifact.value.trim() || null,
+      coverage: coverage.value.trim() || null, detail: detail.value.trim() || null,
+      idempotency_key: "console-evidence-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const facts = document.createElement("div");
+    factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent", intent.intent_id], ["Current revision", intent.revision_hash],
+      ["Evidence ID", request.evidence_id], ["Source / method", request.source + " / " + (request.method || "-")],
+      ["Freshness", request.freshness], ["References", request.refs],
+      ["Artifact", request.artifact_digest], ["Coverage", request.coverage],
+      ["Detail", request.detail]]);
+    const confirm = make("button", {type: "button", text: "Record reviewed evidence"});
+    preview.append(facts, confirm);
+    notice(status, "Review the complete claim. The console terminal will request a digest-bound confirmation before writing.", "info");
+    confirm.addEventListener("click", async () => {
+      if (!window.confirm("Send this exact evidence claim to the console terminal for confirmation?")) return;
+      setBusy(confirm, true, "Waiting for terminal confirmation…");
+      notice(status, "Check the terminal running Ozagia and type its exact RECORD EVIDENCE phrase. No record is written until it matches.", "info");
+      try {
+        const result = await api("/api/evidence/record", null,
+          {method: "POST", body: request});
+        notice(status, "Evidence recorded at journal record " + result.record_id + ".", "ok");
+        clear(preview);
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Evidence was not confirmed or recorded: " + errorText(error) +
+          (error.status === 409 ? " Refresh and review the current revision." : ""), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
 }
 
 function projectWorkForm(project, intent) {
@@ -2285,10 +3100,20 @@ function projectWorkForm(project, intent) {
     linkSelect.append(make("option", {value: link.link_id,
       text: link.link_id + (link.scope ? " (" + link.scope + ")" : "")}));
   }
+  const dependencyId = "work-dependencies-" + crypto.randomUUID();
+  const dependencyLabel = make("label", {for: dependencyId,
+    text: "Dependencies (optional; select same-intent work items)"});
+  const dependencies = make("select", {id: dependencyId, multiple: "multiple", size: "4"});
+  const dependencyCandidates = intent.current_revision_work || [];
+  for (const item of dependencyCandidates) {
+    dependencies.append(make("option", {value: item.work_id,
+      text: item.title + " [" + item.state + "]"}));
+  }
   const review = make("button", {type: "button", class: "secondary", text: "Review work item"});
   const status = make("div", {class: "notice", "aria-live": "polite"});
   const preview = make("div", {});
   form.append(titleLabel, title, kindLabel, kind, linkLabel, linkSelect,
+    dependencyLabel, dependencies,
     review, status, preview);
   section.append(form);
   if (!intent.revision_hash || !links.length) {
@@ -2305,7 +3130,7 @@ function projectWorkForm(project, intent) {
       title: title.value.trim(),
       kind: kind.value,
       revision_hash: intent.revision_hash,
-      depends_on: [],
+      depends_on: [...dependencies.selectedOptions].map((option) => option.value),
       idempotency_key: "console-" + crypto.randomUUID(),
     };
     clear(preview);
@@ -2316,7 +3141,11 @@ function projectWorkForm(project, intent) {
       ["Work title", request.title], ["Kind", request.kind],
       ["Project link", request.project_link_id],
       ["Intent revision", request.revision_hash],
-      ["Dependencies", "none"],
+      ["Dependencies", request.depends_on.length
+        ? request.depends_on.map((id) => {
+          const item = dependencyCandidates.find((candidate) => candidate.work_id === id);
+          return item ? item.title + " (" + id + ")" : id;
+        }).join(", ") : "none"],
     ]);
     const confirm = make("button", {type: "button", text: "Confirm and add work"});
     preview.append(reviewFacts, make("p", {class: "muted",
@@ -2350,7 +3179,7 @@ function projectAdminForm(registry) {
   clear(root);
   const section = make("section", {class: "card"});
   section.append(make("h2", {text: "Project administration"}));
-  section.append(make("p", {class: "muted", text: "Registrations are local operator metadata. Workflow state remains in each project's outcomes journal."}));
+  section.append(make("p", {class: "muted", text: "Registrations are local operator metadata. Relative repository paths use the Ozagia owner root; relative outcomes state paths use the project repository. Workflow state remains in each project's outcomes journal."}));
   const form = make("div", {class: "toolbar"});
   const fields = [
     ["Project ID", "project-id", "text"],
@@ -2429,7 +3258,7 @@ function projectAdminForm(registry) {
         if (!payload.name || !payload.repository) {
           notice(adminNotice, "Name and repository path are required.", "warn"); return;
         }
-        if (!window.confirm("Save metadata for " + row.project_id + "?")) return;
+        if (!window.confirm("Save metadata for " + row.project_id + ": " + payload.name + " at " + payload.repository + "?")) return;
         setBusy(save, true, "Saving…");
         try { await registryRequest(payload); await loadProjects(); }
         catch (error) { notice(adminNotice, "Metadata was not saved: " + errorText(error), "error"); setBusy(save, false); }
@@ -2460,10 +3289,10 @@ async function loadProjects() {
     }
     const target = $("projects-content");
     if (!data.projects || !data.projects.length) {
-      notice($("projects-notice"), "No active projects are registered. Add one with ozagia project add, or start the console with a --project override.", "warn");
+      notice($("projects-notice"), "No active projects are registered. Add one with the project form above, use ozagia project add, or start with a --project override.", "warn");
       return;
     }
-    notice($("projects-notice"), "Loaded " + data.project_count + " registered project(s). Work additions are journaled; per-project cursors are not globally ordered.", "info");
+    notice($("projects-notice"), "Loaded " + data.project_count + " registered project(s). Project and work changes are journaled; per-project cursors are not globally ordered.", "info");
     for (const entry of data.projects) {
       const project = entry.project || {};
       const card = make("section", {class: "card"});
@@ -2478,17 +3307,36 @@ async function loadProjects() {
         ["Snapshot consistent", entry.snapshot_consistent],
       ]);
       card.append(facts);
+      const source = entry.source || {};
+      if (entry.stale_snapshot || source.stale_snapshot) {
+        card.append(noticeElement("This project snapshot changed while it was being read. Refresh before making a decision."));
+      }
+      if (source.tail_truncated) {
+        card.append(noticeElement("The outcomes journal has a torn final record (" +
+          (source.torn_bytes || 0) + " byte(s)). The projection may omit the final event; inspect with the recovery preview before writing."));
+      }
+      if (source.journal_state === "absent") {
+        card.append(noticeElement("No outcomes journal exists at this registered project state path. The empty work list does not establish that the project has no work."));
+      }
       if (entry.error) {
         card.append(make("div", {class: "notice error", text: "Project unavailable: " + entry.error}));
       } else {
+        card.append(projectIntentForm(project));
         card.append(make("h3", {text: "Project work"}));
         card.append(projectIntentTable(entry.linked_intents || []));
         card.append(projectIntentDetails(entry.linked_intents || [], project));
         card.append(make("h3", {text: "Standalone work"}));
         card.append(projectIntentTable(entry.standalone_intents || []));
-        card.append(projectIntentDetails(entry.standalone_intents || []));
+        card.append(projectIntentDetails(entry.standalone_intents || [], project));
+        if (source.journal_state === "current"
+            && !(entry.linked_intents || []).length
+            && !(entry.standalone_intents || []).length) {
+          card.append(noticeElement("This outcomes journal has no project-linked or standalone intents."));
+        }
         const omitted = entry.omitted || {};
-        if (omitted.intents || omitted.scan_truncated) {
+        if (omitted.intents || omitted.scan_truncated
+            || (entry.linked_intents || []).some((row) => row.dependency_candidates_truncated)
+            || (entry.standalone_intents || []).some((row) => row.dependency_candidates_truncated)) {
           card.append(noticeElement("Some journal rows were omitted or could not be inspected; see the projection details for bounds and errors."));
           card.append(detailsJson("Projection diagnostics", omitted));
         }
@@ -2522,6 +3370,7 @@ function activate(tab) {
   for (const button of document.querySelectorAll(".tab")) {
     const selected = button.dataset.tab === tab;
     button.setAttribute("aria-selected", selected ? "true" : "false");
+    button.tabIndex = selected ? 0 : -1;
   }
   for (const panel of document.querySelectorAll(".panel")) {
     panel.classList.toggle("active", panel.id === "panel-" + tab);
@@ -2534,6 +3383,25 @@ function activate(tab) {
 
 for (const button of document.querySelectorAll(".tab")) {
   button.addEventListener("click", () => activate(button.dataset.tab));
+  button.addEventListener("keydown", (event) => {
+    const tabs = [...document.querySelectorAll(".tab")];
+    const index = tabs.indexOf(button);
+    let next = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowDown") {
+      next = tabs[(index + 1) % tabs.length];
+    } else if (event.key === "ArrowLeft" || event.key === "ArrowUp") {
+      next = tabs[(index + tabs.length - 1) % tabs.length];
+    } else if (event.key === "Home") {
+      next = tabs[0];
+    } else if (event.key === "End") {
+      next = tabs[tabs.length - 1];
+    }
+    if (next) {
+      event.preventDefault();
+      activate(next.dataset.tab);
+      next.focus();
+    }
+  });
 }
 $("graph-load").addEventListener("click", loadGraphView);
 $("projects-refresh").addEventListener("click", loadProjects);
@@ -2603,8 +3471,8 @@ def main(argv: list[str] | None = None) -> int:
             from ozagia.core.project_registry import active_registrations, read_registry
             registry = read_registry(root)
             projects = (active_registrations(root) if registry["present"] else None)
-        print("ozagia console: project metadata updates are local; work additions "
-              "append to outcomes journals. No repository-file writes, model "
+        print("ozagia console: project metadata updates are local; reviewed "
+              "intent, decision and work operations append to outcomes journals. No repository-file writes, model "
               "calls or outbound network requests.", flush=True)
         serve(root, host=args.host, port=args.port, token=args.token,
               open_browser=args.open_browser, allow_remote=args.allow_remote,

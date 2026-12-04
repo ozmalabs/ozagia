@@ -1,7 +1,8 @@
 # Ozagia website and project management stream
 
-Status: approved direction; B0 interface discovery is recorded and B1 local
-read-only workspace implementation is in progress. This is Stream B of the
+Status: approved direction; B0 interface discovery is recorded. The local
+project workspace and first journaled project-operation slices are in
+progress. This is Stream B of the
 [intent-to-outcomes delivery plan](2026-11-27_intent_to_outcomes_delivery.md).
 Stream A continues the staged delivery and exit work in that plan in parallel.
 
@@ -135,24 +136,66 @@ An owner-local project registry supports persistent metadata through
 repeatable console `--project` registrations remain a process-local override.
 Active registrations feed a read-only project projection over each repository's
 canonical outcomes journal. The projection separates project-linked from
-standalone work and retains each journal's state and cursor. The console adds a
-Projects view for current work, dependencies, attempts, blockers, decisions
-and evidence. The registry contains project identity and repository metadata
+standalone work and retains each journal's state and cursor. It includes
+bounded current-revision work items, dependency readiness and recent attempt
+summaries. The console adds a Projects view for current work, blockers,
+decisions and evidence. The registry contains project identity and repository metadata
 with a bounded local audit history. Metadata export omits workflow history, and
 import validates a reviewable bundle before requiring an explicit `--apply`;
 receiving-host paths must be reviewed. The registry is not a membership or
-authorization system. The project page now supports single-operator metadata
-registration, updates and archive/restore from the local registry. A first
-bounded B3 operation is also available: the project view can review and append one queued work item against the exact
-current intent revision and active project-link ID. The route is
-token-authenticated, same-origin checked, loopback-only, idempotent, and
-delegates to `OutcomeStore.add_work`; stale revisions fail. Decision recording
-still uses the existing gate-specific TTY confirmation, and organization login
-is not implemented. B1 exit is **not claimed** until behavior,
+authorization system. The project page supports single-operator metadata
+registration, updates and archive/restore from the local registry. From a
+project card, an operator can create an intent with success criteria and link
+it to that project; submission and linking are separate idempotent journal
+operations so a partial link can be completed from standalone intents. A first
+bounded B3 slice is also available: the project view can link standalone
+intents to a registered project and review/add queued work, including bounded
+same-intent dependencies, against the exact current intent revision and active
+project-link ID. These routes are token-authenticated, same-origin checked,
+loopback-only, idempotent, and delegate to canonical `OutcomeStore`
+operations; stale work revisions fail. The console permits reviewed
+cancellation of queued work with a reason and atomic expected-state and
+revision checks. It also starts and finishes ordinary attempts through the
+canonical operations: start retains dependency, quota, pin and study checks;
+successful finish requires same-intent current-revision evidence, and
+unresolved effects block success. Active-attempt interruption is not exposed.
+The project view now projects current gate context and can request a decision
+through `decide_gate`; the terminal still requires the existing exact
+gate-specific TTY phrase, preserving the current user-authority boundary.
+The start, finish and queued-cancel routes also verify that the target work
+item has an active journal link to the selected project; the project UI hides
+these controls for standalone or other-project intents. The project-workflow
+suite verifies that an other-project work item remains unchanged when a
+different project's start route is used. Current B3 interaction is still
+single-operator: there is no human assignee model or assignment flow, evidence
+recording is now available for linked intents through the same shared,
+digest-bound TTY confirmation used by the CLI, and approval-request authoring
+beyond the existing gate model is not exposed in the web UI. The evidence
+route test confirms a noninteractive request appends nothing and a confirmed
+request records through `OutcomeStore.record_evidence`.
+Organization login is not implemented. B1 exit is **not claimed** until behavior,
 no-write/isolation properties and UI access states have been verified against
-representative repositories. B3 is **not claimed** until mutation security and
-journal integration are verified and the remaining work lifecycle and
-decision flows are covered.
+representative repositories. B3 is **not claimed** until mutation security
+and journal integration are verified across the complete workflow, including
+the remaining assignment and approval-request flows. Local HTTP tests cover
+the currently exposed intent/work/attempt/evidence/decision slices. A Firefox
+153 headless smoke run on disposable data rendered the absent-journal warning,
+created and linked an intent through the UI, then previewed and recorded an
+evidence claim; the canonical journal contained the expected evidence event.
+That smoke used a stubbed terminal confirmer and did not exercise the real TTY,
+attempt lifecycle, or cross-repository browser workflow. Representative-
+repository review remains outstanding.
+
+The console guide now documents a stop-writers filesystem backup and restore
+procedure for the owner registry and per-project outcomes stores. The outcomes
+CLI has a read-only recovery preview and a separate `--apply` action for
+canonical torn-tail recovery. This is manual backup guidance, not a backup
+utility or a rehearsed recovery guarantee. No
+direct Dev Manager importer exists: project metadata can be exported/imported,
+but each legacy project-to-intent mapping must be reviewed and linked in the
+canonical Ozagia journal. Legacy users, approvals and task history are not
+automatically migrated. Cutover and recovery rehearsals remain open B2/B4
+exit evidence.
 
 Do not claim the management stream complete until its increments meet their
 exit criteria. An initial backlog or mockup is not a working website.

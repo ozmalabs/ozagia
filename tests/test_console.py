@@ -1,4 +1,4 @@
-"""Tests for the loopback-only, read-only standalone console."""
+"""Tests for the loopback-only project console and journal operations."""
 from __future__ import annotations
 
 import http.client
@@ -12,6 +12,8 @@ from urllib.parse import urlencode
 import pytest
 
 from ozagia import console
+from ozagia.core.outcomes.errors import OutcomeValidationError
+from ozagia.core.outcomes.store import OutcomeStore
 
 
 # --------------------------------------------------------------------------- #
@@ -69,6 +71,21 @@ def _token_path(server: console.ConsoleServer, path: str) -> str:
 
 def _auth(server: console.ConsoleServer) -> dict[str, str]:
     return {"Cookie": f"{console.COOKIE_NAME}={server.state.token}"}
+
+
+def _post_json(server: console.ConsoleServer, path: str,
+               payload: dict, *, origin: str | None = None
+               ) -> tuple[int, dict[str, str], bytes]:
+    host = server.server_address[0]
+    if host == "::1":
+        host = "[::1]"
+    headers = {
+        **_auth(server),
+        "Origin": origin or f"http://{host}:{server.port}",
+        "Content-Type": "application/json",
+    }
+    return _request(server, path, method="POST", headers=headers,
+                    body=json.dumps(payload).encode("utf-8"))
 
 
 def _cookie_from(headers: dict[str, str]) -> str:
@@ -151,7 +168,7 @@ def test_html_is_self_contained_and_has_every_tab(server: console.ConsoleServer)
     status, headers, body = _request(server, "/")
     assert status == 200
     assert "text/html" in headers["Content-Type"]
-    assert headers["X-Ozagia-Workflow-Mutation"] == "reviewed-project-work-add-only"
+    assert headers["X-Ozagia-Workflow-Mutation"] == "reviewed-local-project-workflow"
     text = body.decode("utf-8")
     assert text.lower().startswith("<!doctype html>")
     for tab in ("Projects", "Graph", "Status", "Worktree", "Testing", "Research", "Actions"):
@@ -581,6 +598,116 @@ def test_status_and_files_do_not_write_a_state_directory(server: console.Console
     assert status == 200
     assert _json(body)["ledger"]["present"] is False
     assert not (server.state.root / ".ozagia").exists()
+
+
+def test_project_intent_create_is_idempotent_and_journal_backed(
+        server: console.ConsoleServer):
+    payload = {
+        "project_id": "local",
+        "intent_id": "web-intent-001",
+        "requested_outcome": "Ship the project workspace slice",
+        "criteria": ["project view shows current work"],
+        "submit_key": "web-submit-001",
+        "link_key": "web-link-001",
+    }
+    status, _, body = _post_json(server, "/api/intent/create", payload)
+    assert status == 201
+    result = _json(body)
+    assert result["intent_id"] == payload["intent_id"]
+    assert result["submit_record_id"] and result["link_record_id"]
+    cursor = OutcomeStore(server.state.root).materialize().cursor
+
+    status, _, body = _post_json(server, "/api/intent/create", payload)
+    assert status == 201
+    assert _json(body)["duplicate"] is True
+    assert OutcomeStore(server.state.root).materialize().cursor == cursor
+
+
+def test_project_decision_uses_tty_confirmation_and_canonical_gate(
+        server: console.ConsoleServer, monkeypatch: pytest.MonkeyPatch):
+    store = OutcomeStore(server.state.root)
+    intent_id = store.submit_intent(
+        "Review the current migration proposal", intent_id="web-gated-intent")["intent_id"]
+    store.link_project(intent_id, "local", idempotency_key="web-gate-link")
+    revision = store.materialize().intent(intent_id).revision_hash
+    store.record_gate(
+        intent_id, "web-gate-001", revision_hash=revision, required=False,
+        action_digest="action:review", target="project:migration",
+        expected_base="base:current", policy_version="manual-review",
+        idempotency_key="web-gate-create")
+    status, _, body = _request(server, "/api/projects", headers=_auth(server))
+    assert status == 200
+    projected = _json(body)
+    linked = projected["projects"][0]["linked_intents"]
+    gate_rows = next(row for row in linked
+                     if row["intent_id"] == intent_id)["gates"]
+    assert gate_rows[0]["gate_id"] == "web-gate-001"
+    assert gate_rows[0]["target"] == "project:migration"
+    assert gate_rows[0]["revision_current"] is True
+    seen: list[tuple[str, str]] = []
+
+    def confirm(gate_id, decision, gate_payload):
+        seen.append((gate_id, decision))
+        assert gate_payload["target"] == "project:migration"
+        return "local-tty-uid:4242"
+
+    monkeypatch.setattr(
+        "ozagia.core.outcomes.operator_confirmation.confirm_local_gate_decision",
+        confirm)
+    request = {
+        "project_id": "local", "intent_id": intent_id,
+        "gate_id": "web-gate-001", "revision_hash": revision,
+        "decision": "rejected", "detail": "Needs another migration pass",
+        "idempotency_key": "web-gate-decision",
+    }
+    status, _, body = _post_json(server, "/api/decision/record", request)
+    assert status == 201
+    result = _json(body)
+    assert result["record_id"]
+    assert result["decision"] == "rejected"
+    assert seen == [("web-gate-001", "rejected")]
+
+    status, _, body = _post_json(server, "/api/decision/record", request)
+    assert status == 201
+    assert _json(body)["duplicate"] is True
+    assert seen == [("web-gate-001", "rejected")]
+    assert len(store.materialize().decisions) == 1
+
+
+def test_project_decision_refuses_wrong_origin_and_missing_tty(
+        server: console.ConsoleServer, monkeypatch: pytest.MonkeyPatch):
+    store = OutcomeStore(server.state.root)
+    intent_id = store.submit_intent(
+        "Review a gate", intent_id="web-gate-no-tty")["intent_id"]
+    store.link_project(intent_id, "local", idempotency_key="no-tty-link")
+    revision = store.materialize().intent(intent_id).revision_hash
+    store.record_gate(
+        intent_id, "web-gate-no-tty", revision_hash=revision,
+        required=False,
+        idempotency_key="no-tty-create")
+    request = {
+        "project_id": "local", "intent_id": intent_id,
+        "gate_id": "web-gate-no-tty", "revision_hash": revision,
+        "decision": "rejected", "detail": "Do not proceed",
+        "idempotency_key": "no-tty-decision",
+    }
+
+    def no_tty(*_args, **_kwargs):
+        raise OutcomeValidationError("interactive terminal required")
+
+    monkeypatch.setattr(
+        "ozagia.core.outcomes.operator_confirmation.confirm_local_gate_decision",
+        no_tty)
+    status, headers, body = _post_json(
+        server, "/api/decision/record", request, origin="http://attacker.invalid")
+    assert status == 403
+    assert _json(body)["error"]["code"] == "cross_origin_write"
+    assert headers["Connection"].lower() == "close"
+
+    status, _, body = _post_json(server, "/api/decision/record", request)
+    assert status == 400
+    assert "interactive terminal required" in _json(body)["error"]["message"]
+    assert not store.materialize().decisions
 
 
 # --------------------------------------------------------------------------- #

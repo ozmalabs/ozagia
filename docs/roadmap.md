@@ -1549,11 +1549,15 @@ Both streams use the outcomes journal as the sole canonical workflow store.
 Project metadata and membership can be persisted separately, but workflow
 status, attempts, decisions, approvals and evidence remain journal-backed;
 website operations use Ozagia's authorized APIs and existing approval gates.
-Stream B's status is **in progress**: its B0 interface map is recorded and a
-local, read-only B1 workspace is being implemented in the console. B1 exit is
-not yet verified; project registration is process-local and no membership or
-organization authentication is provided. Stream A's status and open
-Stages 3, 4, 6 and 7 are unchanged.
+Stream B's status is **in progress**: B0 is recorded; the owner-local project
+registry and console now support project intent creation/linking, reviewed
+work and attempt operations, queued cancellation, TTY-confirmed decisions,
+and explicit recovery preview/apply. These mutations use the canonical
+outcomes journals. Focused HTTP/workflow tests cover auth/origin refusal and
+the exercised lifecycle routes. B1 exit and B3 completion remain unclaimed:
+representative-repository and full browser workflow review, assignment and
+approval-request flows, and organization identity/membership are still open.
+Stream A's status and open Stages 3, 4, 6 and 7 are unchanged.
 
 This refresh supersedes the earlier same-day proposal and no-dispatch
 checkpoints above. Stage 0, Stage 1A, the provisional local Stage 1B exit, the
@@ -1564,19 +1568,18 @@ historical comparison, not a runtime dependency.
 Stage 3 remains open. The guarded HyperQwen v4 run is inconclusive: CASE_B's
 prompt/rubric mismatch is preserved as a protocol issue, and CASE_A returned
 no text at its 2,048-token cap. No expertise effect is established. V5 has a
-versioned, hash-pinned offline package and receipt-bound controller. The final
-repository suite previously passed 8,342 tests, before the latest v5 replay,
-task-fit and native bounds changes. The outcomes/resumption groups passed
-161 tests and the consolidated replay adversarial test passed; the latest
-native/mock integration checks also passed. Phase 1 registration and Phase 2
-runtime-binding pins are validated during replay, and v5-reachable package, caller-input and
-canonical study-artifact reads use bounded no-follow helpers. An independent
-audit found no remaining v5-specific unbounded reads in the scanned paths.
-Pure replay relies on atomic store validation of binding hashes rather than
-reopening the binding artifact. The current-tree full-suite attempt was
-stopped at the user's request at about 32% under severe I/O throttling; one
-failure marker appeared before interruption, so no complete full-suite result
-is claimed for these final changes. The isolated resource-monitor test passed.
+versioned, hash-pinned offline package and receipt-bound controller. The
+repository suite passed **8,394 tests, skipped 40, and emitted six Python 3.14
+multiprocessing fork warnings** on 2026-12-04 after the console, recovery,
+native-deadline, capability-catalogue and repo-shape changes. The
+outcomes/resumption groups passed 161 tests and the consolidated replay
+adversarial test passed; the latest native/mock integration checks also
+passed. Phase 1 registration and Phase 2 runtime-binding pins are validated
+during replay, and v5-reachable package, caller-input and canonical
+study-artifact reads use bounded no-follow helpers. An independent audit found
+no remaining v5-specific unbounded reads in the scanned paths. Pure replay
+relies on atomic store validation of binding hashes rather than reopening the
+binding artifact. Live dispatch stays disabled and v5 unregistered.
 Live dispatch stays disabled and v5 unregistered. See the [current v5 status](results/intent_to_outcomes_stage3_v5_current_status_2026-12-04.md),
 [receipt hardening record](results/intent_to_outcomes_stage3_v5_receipt_hardening_2026-12-04.md),
 [replay-pin hardening record](results/intent_to_outcomes_stage3_v5_replay_pin_hardening_2026-12-04.md),
@@ -1586,11 +1589,15 @@ and [proposal](results/intent_to_outcomes_stage3_v5_revision_proposal_2026-12-04
 
 Stage 4 remains open. The public ACV feed's higher-sequence update was imported
 as occurrence revision 2 under inspect-only policy, and a named temporary
-systemd timer recovered a bounded import after timer downtime. A local ntfy
-delivery also produced a server receipt matching the journaled send receipt;
-reopening the journal preserved the approval gate as pending. Neither proves
-workflow reevaluation, a named human's response, identity/intake configuration,
-or provenance-linked staffing estimates. Stage 6 remains open for cloud provider capacity receipts and cost; local
+systemd timer recovered a bounded import after timer downtime. A later isolated
+run fetched the ACV feed through the HTTPS notification supervisor after
+seeding the clearly labeled reconstructed baseline; it recorded a revision-2
+notify reevaluation, kept the required gate held, sent one receipt-bearing
+notice to a local ntfy 2.38.3 service, and deduplicated the repeat poll. This
+proves current-feed-to-local-reevaluation behavior with a reconstructed prior
+revision, not archived provider history. User-manager/host restart recovery,
+a named human's response, identity/intake configuration, and provenance-linked
+staffing estimates remain open. Stage 6 remains open for cloud provider capacity receipts and cost; local
 Podman identity regressions now reject containers above the configured memory,
 CPU and PID caps, but local fixtures do not prove provider lifecycle or billing
 ([exit audit](results/intent_to_outcomes_stages6_7_exit_audit_2026-12-04.md)).
@@ -1637,7 +1644,10 @@ reschedule and corrected audit refs are `or-00000166-4fb404ce42e3`,
 [source revision result](results/intent_to_outcomes_stage4_live_sequence_revision_2026-12-04.md).
 This verifies live higher-sequence import and projection; work reevaluation,
 installed-service recovery, notification, named-human response, identity and
-intake configuration, and sourced staffing remain open. Stage 4 does not pass.
+intake configuration, and sourced staffing remain open for this inspect-policy
+primary-journal import. The separate disposable notify-policy follow-up is
+recorded in the [provider reevaluation result](results/intent_to_outcomes_stage4_live_provider_reevaluation_2026-12-04.md).
+Stage 4 does not pass.
 
 **Stage 3 v4 final controller review (2026-12-04).** A fresh independent Sol
 review approved one guarded local HyperQwen v4 study run at the exact source

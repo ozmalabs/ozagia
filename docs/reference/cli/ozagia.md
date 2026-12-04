@@ -88,6 +88,9 @@ The ozagia command: the graph, the daemon, the integrations and the agent.
                                                   validation, reconciliation
                                                   and bounded local/host effects;
                                                   docs/outcomes.md)
+    ozagia project list|history|add|update|archive|restore|export|import ...
+                                                  (owner-local project registry;
+                                                  outcomes remain journal-backed)
     ozagia --version
 
 `daemon`, `bg`, `mcp`, `eval` and `check` pass every argument after their name to
@@ -107,6 +110,35 @@ usage: ozagia [-h] [--version] COMMAND ...
 | option | type | values | default | help |
 |---|---|---|---|---|
 | `--version` |  | optional value |  | show program's version number and exit |
+
+## `ozagia project`
+
+```
+usage: ozagia project [-h] [--root ROOT] [--name NAME] [--repository REPOSITORY]
+                      [--state-dir STATE_DIR] [--default-state-dir]
+                      [--include-archived] [--limit LIMIT] [--input INPUT]
+                      [--apply] [--json]
+                      {list,history,add,update,archive,restore,export,import}
+                      [project_id]
+```
+
+| argument | type | values | required | help |
+|---|---|---|---|---|
+| `action` |  |  | yes | — |
+| `project_id` |  | ? | no | — |
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | owner repository/state root |
+| `--name` |  |  |  | — |
+| `--repository` |  |  |  | project repository path |
+| `--state-dir` |  |  |  | project outcomes state directory |
+| `--default-state-dir` |  |  |  | clear a previously configured outcomes state directory |
+| `--include-archived` |  |  |  | — |
+| `--limit` | int |  | 50 | maximum audit entries to show (1-500) |
+| `--input` |  |  |  | project export JSON to review/import |
+| `--apply` |  |  |  | apply a validated import preview |
+| `--json` |  |  |  | — |
 
 ## `ozagia doctor`
 
@@ -2817,8 +2849,22 @@ usage: ozagia mesh prune [-h] [--root ROOT] [--json] [--harness HARNESS]
 
 ```
 usage: ozagia outcomes [-h]
-                       {show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
+                       {recover,show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
 ```
+
+### `ozagia outcomes recover`
+
+```
+usage: ozagia outcomes recover [-h] [--root ROOT] [--state-dir STATE_DIR]
+                               [--json] [--apply]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--apply` |  |  |  | apply recovery after reviewing the preview |
 
 ### `ozagia outcomes show`
 

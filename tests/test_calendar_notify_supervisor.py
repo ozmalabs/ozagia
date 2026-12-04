@@ -19,9 +19,11 @@ from ozagia.core.outcomes.calendar_notifications import (
 from ozagia.core.outcomes.calendar_events import project_reevaluations
 from ozagia.core.outcomes.store import OutcomeStore
 from ozagia.integrations.outcomes.calendar_file_source import ICSFileSource
+from ozagia.integrations.outcomes.calendar_ics import import_ics_calendar_bytes
 from ozagia.integrations.outcomes.calendar_notify_supervisor import (
     supervise_ics_notifications,
 )
+from ozagia.integrations.outcomes.calendar_url_source import HTTPSICSCalendarSource
 from ozagia.integrations.outcomes.local_ntfy import LocalNtfyError
 
 
@@ -314,6 +316,109 @@ def test_reschedule_reevaluates_routed_work_holds_gate_and_notifies_once(
         assert state.attempts == {}
         assert state.effects == {}
         assert not state.decisions
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=2)
+
+
+def test_https_revision_reaches_held_deduplicated_local_supervisor(
+        tmp_path, monkeypatch):
+    """Exercise the HTTPS adapter through reevaluation and loopback receipt."""
+    calls: list[tuple[str, str | None]] = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            topic = self.path.split("?", 1)[0].lstrip("/")
+            calls.append((topic, self.headers.get("X-Sequence-ID")))
+            body = json.dumps({
+                "event": "message", "topic": topic,
+                "id": f"https-revision-receipt-{len(calls)}", "time": 123,
+            }).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *_args):
+            pass
+
+    root = tmp_path / "https-revision-repo"
+    root.mkdir()
+    store = OutcomeStore(root)
+    intent_id = store.submit_intent(
+        "Review a provider-rescheduled item", intent_id="intent-https-revision")[
+            "intent_id"]
+    work = store.add_work(
+        intent_id, "Review the provider reschedule", work_id="review-https-reschedule")
+    revision_hash = store.materialize().intent(intent_id).revision_hash
+    store.record_gate(
+        intent_id, "https-review-required", required=True,
+        revision_hash=revision_hash, action_digest="https-review",
+        target=f"work:{work['work_id']}", idempotency_key="https-review-required")
+
+    source_id = "allowlisted-public-calendar"
+    uid = "provider-event-2026"
+    occurrence_id = _occurrence_id(source_id, uid)
+    baseline = _calendar(_event(uid, "19700101T000100Z", 0))
+    imported = import_ics_calendar_bytes(
+        store, intent_id, baseline, source_id=source_id, policy="notify")
+    assert imported["scheduled_count"] == 1
+
+    updated_feed = _calendar(_event(uid, "19700102T000100Z", 1))
+    source = HTTPSICSCalendarSource(
+        "https://calendar.example.test/team.ics", source_id=source_id,
+        allowed_hosts=("calendar.example.test",), policy="notify")
+    monkeypatch.setattr(
+        HTTPSICSCalendarSource, "_fetch", lambda _source: updated_feed)
+    route = {occurrence_id: {
+        "work_id": work["work_id"], "topic": "https_revision_review",
+        "title": "Review provider reschedule",
+        "message": "The schedule changed; the required review remains held.",
+    }}
+    server = _Server(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        base_url = f"http://127.0.0.1:{server.server_port}"
+        first = supervise_ics_notifications(
+            source, store, intent_id, routes=route, base_url=base_url,
+            cache_mode="disabled")
+        assert [(row["schedule_revision"], row["status"])
+                for row in first["results"]] == [(2, "sent")]
+        assert first["results"][0]["attempts_created"] == 0
+        assert first["results"][0]["receipt"]["message_id"] == (
+            "https-revision-receipt-1")
+
+        replay = OutcomeStore(root)
+        state = replay.materialize()
+        schedule = project_occurrences(replay, intent_id)[occurrence_id]
+        reevaluation = project_reevaluations(replay, intent_id)[
+            (occurrence_id, 2)]
+        notice = next(iter(project_notifications(replay, intent_id).values()))
+        assert schedule["action"] == "rescheduled"
+        assert reevaluation["decision"] == "hold"
+        assert reevaluation["policy_outcome"] == "notify"
+        assert reevaluation["work_id"] == work["work_id"]
+        assert state.gates["https-review-required"].payload["required"] is True
+        assert notice["state"] == "sent"
+        assert state.work[work["work_id"]].state == "queued"
+        assert state.attempts == {}
+        assert state.effects == {}
+        assert state.decisions == {}
+        cursor = state.cursor
+        digest = sha256(replay.journal.read_bytes()).hexdigest()
+
+        duplicate = supervise_ics_notifications(
+            source, replay, intent_id, routes=route, base_url=base_url,
+            cache_mode="disabled")
+        after = OutcomeStore(root).materialize()
+        assert duplicate["results"] == []
+        assert calls == [("https_revision_review", calls[0][1])]
+        assert calls[0][1]
+        assert after.cursor == cursor
+        assert sha256(replay.journal.read_bytes()).hexdigest() == digest
+        assert after.attempts == {} and after.effects == {} and after.decisions == {}
     finally:
         server.shutdown()
         server.server_close()

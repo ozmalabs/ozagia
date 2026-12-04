@@ -1178,6 +1178,16 @@ def _compact_decisions(values: Any) -> list[dict[str, Any]]:
         for item in _mappings(values)]
 
 
+def _compact_gates(values: Any) -> list[dict[str, Any]]:
+    keys = (
+        "gate_id", "record_id", "seq", "revision_hash", "revision_current",
+        "target", "action_digest", "expected_base", "policy_version",
+        "evidence_refs", "required", "expires_at", "status",
+        "requires_decision", "decision", "summary",
+    )
+    return [{key: item.get(key) for key in keys} for item in _mappings(values)]
+
+
 def _compact_attempt(attempt: Mapping[str, Any] | None) -> dict[str, Any] | None:
     if not attempt:
         return None
@@ -1265,6 +1275,7 @@ def _list_row(detail: Mapping[str, Any],
         "work": ([_compact_work(_mapping(detail.get("current_work")))]
                  if detail.get("current_work") else []),
         "decisions": _compact_decisions(detail.get("decisions")),
+        "gates": _compact_gates(detail.get("gates")),
         "project_links": _mappings(detail.get("project_links")),
         "active_attempts": [
             _compact_attempt(attempt)

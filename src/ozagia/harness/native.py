@@ -183,6 +183,158 @@ def _interrupt_http_read(response: Any, sock: Any | None,
             pass
 
 
+class _HTTPDeadline:
+    """Cancellation state shared by urllib's connection and open worker."""
+
+    def __init__(self) -> None:
+        self.expired = threading.Event()
+        self._lock = threading.Lock()
+        self._connection: Any | None = None
+        self._response: Any | None = None
+
+    def attach_connection(self, connection: Any) -> None:
+        with self._lock:
+            self._connection = connection
+            expired = self.expired.is_set()
+        if expired:
+            self._close_connection(connection)
+
+    def attach_response(self, response: Any) -> None:
+        with self._lock:
+            self._response = response
+            expired = self.expired.is_set()
+        if expired:
+            _interrupt_http_read(
+                response, _response_socket(response), self.expired)
+
+    def expire(self) -> None:
+        self.expired.set()
+        with self._lock:
+            connection, response = self._connection, self._response
+        if response is not None:
+            _interrupt_http_read(
+                response, _response_socket(response), self.expired)
+        if connection is not None:
+            self._close_connection(connection)
+
+    @staticmethod
+    def _close_connection(connection: Any) -> None:
+        close = getattr(connection, "close", None)
+        if callable(close):
+            try:
+                close()
+            except OSError:
+                pass
+
+    def connection_class(self, base: type) -> type:
+        deadline = self
+
+        class TrackedConnection(base):
+            def __init__(self, *args: Any, **kwargs: Any) -> None:
+                super().__init__(*args, **kwargs)
+                deadline.attach_connection(self)
+
+            def connect(self) -> None:
+                if deadline.expired.is_set():
+                    raise ModelTimeout("run timed out while opening the model connection")
+                super().connect()
+                if deadline.expired.is_set():
+                    self.close()
+                    raise ModelTimeout("run timed out while opening the model connection")
+
+            def getresponse(self, *args: Any, **kwargs: Any) -> Any:
+                if deadline.expired.is_set():
+                    raise ModelTimeout("run timed out while reading model response headers")
+                response = super().getresponse(*args, **kwargs)
+                deadline.attach_response(response)
+                if deadline.expired.is_set():
+                    _interrupt_http_read(
+                        response, _response_socket(response), deadline.expired)
+                    raise ModelTimeout("run timed out while reading model response headers")
+                return response
+
+        return TrackedConnection
+
+
+class _DeadlineHTTPHandler(urllib.request.HTTPHandler):
+    def __init__(self, deadline: _HTTPDeadline) -> None:
+        super().__init__()
+        self._deadline = deadline
+
+    def http_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(
+            self._deadline.connection_class(http.client.HTTPConnection), req)
+
+
+class _DeadlineHTTPSHandler(urllib.request.HTTPSHandler):
+    def __init__(self, deadline: _HTTPDeadline) -> None:
+        super().__init__()
+        self._deadline = deadline
+
+    def https_open(self, req: urllib.request.Request) -> Any:
+        return self.do_open(
+            self._deadline.connection_class(http.client.HTTPSConnection), req,
+            context=self._context)
+
+
+def _open_with_deadline(request: urllib.request.Request, *, timeout_s: float,
+                        deadline: float, allow_redirects: bool,
+                        allow_proxies: bool) -> Any:
+    """Open in a bounded caller thread and close urllib sockets at deadline.
+
+    urllib's timeout is an inactivity timeout. The handler subclasses expose
+    the active connection while DNS/connect/request/header processing runs, so
+    the timer can close a socket even if a peer paces response headers. The
+    worker is daemonized because platform DNS resolution itself is not
+    interruptible through the standard-library resolver; the caller still
+    returns at the absolute deadline, and the connection checks the expired
+    flag before using a late resolver result.
+    """
+    deadline_remaining = deadline - time.monotonic()
+    remaining = min(timeout_s, deadline_remaining)
+    if deadline_remaining <= 0:
+        raise ModelTimeout("run timed out before the model answered")
+    guard = _HTTPDeadline()
+    handlers: list[Any] = [
+        _DeadlineHTTPHandler(guard), _DeadlineHTTPSHandler(guard)]
+    if not allow_redirects:
+        handlers.append(_NoRedirects())
+    if not allow_proxies:
+        handlers.append(urllib.request.ProxyHandler({}))
+    opener = urllib.request.build_opener(*handlers)
+    result: dict[str, Any] = {}
+    ready = threading.Event()
+
+    def open_request() -> None:
+        try:
+            result["response"] = opener.open(request, timeout=remaining)
+        except BaseException as exc:
+            result["error"] = exc
+        finally:
+            response = result.get("response")
+            if response is not None:
+                guard.attach_response(response)
+            ready.set()
+
+    timer = threading.Timer(deadline_remaining, guard.expire)
+    timer.daemon = True
+    worker = threading.Thread(target=open_request, daemon=True,
+                              name="ozagia-http-open")
+    timer.start()
+    worker.start()
+    finished = ready.wait(max(0.0, deadline_remaining))
+    timer.cancel()
+    if not finished or guard.expired.is_set() or time.monotonic() >= deadline:
+        guard.expire()
+        response = result.get("response")
+        if response is not None:
+            _interrupt_http_read(response, _response_socket(response), guard.expired)
+        raise ModelTimeout("run timed out while opening the model response")
+    if "error" in result:
+        raise result["error"]
+    return result["response"]
+
+
 def _read_bounded_http_body(response: Any, limit: int, *,
                             deadline: float | None,
                             probe_overflow: bool = True) -> bytes:
@@ -271,7 +423,13 @@ def http_json(method: str, url: str, *, body: Any = None,
         req = urllib.request.Request(url, data=data, method=method,
                                      headers=_headers(api_key))
         try:
-            with open_url(req, timeout=remaining) as resp:
+            response = (
+                _open_with_deadline(
+                    req, timeout_s=remaining, deadline=deadline,
+                    allow_redirects=allow_redirects,
+                    allow_proxies=allow_proxies)
+                if deadline is not None else open_url(req, timeout=remaining))
+            with response as resp:
                 raw = _read_bounded_http_body(
                     resp, MAX_HTTP_RESPONSE_BYTES, deadline=deadline)
                 if len(raw) > MAX_HTTP_RESPONSE_BYTES:

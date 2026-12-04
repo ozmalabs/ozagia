@@ -100,7 +100,6 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Mapping
-import hashlib
 import json
 import os
 import stat
@@ -124,6 +123,11 @@ from ozagia.core.outcomes.store import (
     DEFAULT_EVENTS,
     DEFAULT_FOLLOW,
     OutcomeStore,
+)
+from ozagia.core.outcomes.operator_confirmation import (
+    confirm_local_evidence,
+    confirm_local_gate_decision,
+    evidence_confirmation_digest,
 )
 from ozagia.core.outcomes.effects import (
     DEFAULT_MAX_BYTES,
@@ -258,6 +262,10 @@ def _common(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
 
 def _add_commands(parser: argparse.ArgumentParser) -> None:
     sub = parser.add_subparsers(dest="action", required=True)
+    recovery = _common(sub.add_parser(
+        "recover", help="preview journal recovery; use --apply to truncate a torn tail"))
+    recovery.add_argument("--apply", action="store_true",
+                          help="apply recovery after reviewing the preview")
     show = _common(sub.add_parser(
         "show", help="show one intent as ozagia.outcomes.view.v1"))
     show.add_argument("intent", help="intent id")
@@ -1206,84 +1214,30 @@ def _text_show(payload: dict[str, Any]) -> list[str]:
 
 def _confirm_local_decision(gate_id: str, decision: str,
                             gate_payload: dict[str, Any]) -> str:
-    """Require a gate-specific human-presence confirmation on a terminal."""
-    if not sys.stdin.isatty() or not sys.stderr.isatty():
-        raise OutcomeValidationError(
-            "decision recording requires an interactive terminal; "
-            "MCP and other noninteractive callers cannot approve gates")
-    print("Operator decision for required gate:", file=sys.stderr)
-    print(f"  gate: {gate_id}", file=sys.stderr)
-    print(f"  target: {gate_payload.get('target') or '-'}", file=sys.stderr)
-    print(f"  action digest: {gate_payload.get('action_digest') or '-'}",
-          file=sys.stderr)
-    if gate_payload.get("policy_version") == "consultation-resolution.v1":
-        print(f"  consultation preview: {gate_payload.get('detail') or '-'}",
-              file=sys.stderr)
-    print(f"  decision: {decision}", file=sys.stderr)
-    word = "APPROVE" if decision == "approved" else "REJECT"
-    phrase = f"{word} {gate_id}"
-    print(f"Type exactly {phrase!r} to record this decision: ",
-          end="", file=sys.stderr, flush=True)
-    response = sys.stdin.readline()
-    if response.rstrip("\r\n") != phrase:
-        raise OutcomeValidationError(
-            "operator confirmation did not match; no decision recorded")
-    uid = getattr(os, "getuid", None)
-    if uid is not None:
-        return f"local-tty-uid:{uid()}"
-    return f"local-tty-user:{getuser()}"
+    """Compatibility wrapper for the shared local TTY confirmation."""
+    return confirm_local_gate_decision(gate_id, decision, gate_payload)
 
 
 def _evidence_confirmation_digest(args: argparse.Namespace,
                                  refs: list[str]) -> str:
     """Bind local operator confirmation to the full evidence claim."""
-    payload = {
-        "intent_id": args.intent,
-        "evidence_id": args.evidence_id,
-        "source": args.source,
-        "method": args.method,
-        "freshness": args.freshness,
-        "revision_hash": args.revision_hash,
-        "refs": refs,
-        "artifact_digest": args.artifact_digest,
-        "coverage": args.coverage,
-        "detail": args.detail,
-    }
-    encoded = json.dumps(
-        payload, ensure_ascii=False, sort_keys=True,
-        separators=(",", ":"),
-    ).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return evidence_confirmation_digest(
+        intent_id=args.intent, evidence_id=args.evidence_id,
+        source=args.source, method=args.method,
+        freshness=args.freshness, revision_hash=args.revision_hash,
+        refs=refs, artifact_digest=args.artifact_digest,
+        coverage=args.coverage, detail=args.detail)
 
 
 def _confirm_local_evidence(args: argparse.Namespace,
                             refs: list[str]) -> str:
     """Require a local operator to confirm the exact evidence claim."""
-    if not sys.stdin.isatty() or not sys.stderr.isatty():
-        raise OutcomeValidationError(
-            "evidence recording requires an interactive terminal; "
-            "noninteractive callers must use a fixed verifier")
-    digest = _evidence_confirmation_digest(args, refs)
-    print("Operator evidence claim:", file=sys.stderr)
-    print(f"  intent/revision: {args.intent} / {args.revision_hash}",
-          file=sys.stderr)
-    print(f"  source/method/freshness: {args.source} / {args.method} / "
-          f"{args.freshness}", file=sys.stderr)
-    print(f"  evidence ID: {args.evidence_id or '-'}", file=sys.stderr)
-    print(f"  refs: {json.dumps(refs, ensure_ascii=False)}", file=sys.stderr)
-    print(f"  artifact digest: {args.artifact_digest or '-'}", file=sys.stderr)
-    print(f"  coverage/detail: {args.coverage or '-'} / "
-          f"{args.detail or '-'}", file=sys.stderr)
-    phrase = f"RECORD EVIDENCE {args.intent} {digest}"
-    print(f"Type exactly {phrase!r} to record this evidence: ",
-          end="", file=sys.stderr, flush=True)
-    if sys.stdin.readline().rstrip("\r\n") != phrase:
-        raise OutcomeValidationError(
-            "operator confirmation did not match; no evidence recorded")
-    uid = getattr(os, "getuid", None)
-    if uid is not None:
-        return f"local-tty-uid:{uid()}"
-    return f"local-tty-user:{getuser()}"
+    return confirm_local_evidence(
+        intent_id=args.intent, evidence_id=args.evidence_id,
+        source=args.source, method=args.method,
+        freshness=args.freshness, revision_hash=args.revision_hash,
+        refs=refs, artifact_digest=args.artifact_digest,
+        coverage=args.coverage, detail=args.detail)
 
 
 def _confirm_local_consultation_response(
@@ -1520,6 +1474,14 @@ def _text_events(payload: dict[str, Any]) -> list[str]:
 def render_text(payload: dict[str, Any]) -> str:
     """Render a view, list or event page as compact text."""
     kind = payload.get("kind")
+    if payload.get("schema") == "ozagia.outcomes.recovery_result.v1":
+        if payload["records"] is None:
+            return (f"journal {payload['state']}: {payload['path']}; "
+                    f"torn_bytes={payload['torn_bytes']}, applied=false")
+        return (f"journal {payload['state']}: {payload['path']}; "
+                f"cursor={payload['cursor']}, records={payload['records']}, "
+                f"torn_bytes={payload['torn_bytes']}, "
+                f"applied={str(payload['applied']).lower()}")
     if payload.get("schema") == "ozagia.outcomes.telemetry_download_config_check.v1":
         return (f"aggregate download config: enabled={payload['enabled']}; "
                 f"organization_allowed={payload['organization_allowed']}; "
@@ -1805,7 +1767,29 @@ def run(args: argparse.Namespace) -> int:
             # and before any journal or local service effect is possible.
             local_policy = load_local_outcomes_policy(str(root))
         store = OutcomeStore(root, state_dir=args.state_dir)
-        if args.action == "show":
+        if args.action == "recover":
+            if args.apply:
+                recovery = store.recover()
+                payload = {
+                    "schema": "ozagia.outcomes.recovery_result.v1",
+                    "state": recovery["state"], "path": recovery["path"],
+                    "cursor": recovery["cursor"],
+                    "records": recovery["records"],
+                    "torn_bytes": recovery["truncated_bytes"],
+                    "recovered": recovery["recovered"], "applied": True,
+                }
+            else:
+                preview = store.follow(after_seq=0, limit=1)
+                payload = {
+                    "schema": "ozagia.outcomes.recovery_result.v1",
+                    "state": preview["journal_state"],
+                    "path": store.journal.as_posix(),
+                    "cursor": None,
+                    "records": None,
+                    "torn_bytes": preview["torn_bytes"],
+                    "recovered": False, "applied": False,
+                }
+        elif args.action == "show":
             payload = view(args.intent, store,
                            events_limit=args.events_limit)
         elif args.action == "list":

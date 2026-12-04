@@ -6,11 +6,12 @@ Source: `src/ozagia/console.py` (`ozagia-console` entry point).
 
 # `ozagia-console`
 
-serve a loopback-only, read-only ozagia console
+serve a loopback-first Ozagia project console
 
 ```
 usage: ozagia-console [-h] [--root ROOT] [--host HOST] [--port PORT] [--open]
                       [--token TOKEN] [--allow-remote]
+                      [--project ID|NAME|ROOT[|STATE_DIR]]
 ```
 
 | option | type | values | default | help |
@@ -21,3 +22,4 @@ usage: ozagia-console [-h] [--root ROOT] [--host HOST] [--port PORT] [--open]
 | `--open` |  |  |  | open the token URL in the default browser |
 | `--token` |  |  |  | explicit URL-safe token (default: a random token) |
 | `--allow-remote` |  |  |  | allow a non-loopback bind; requires --token (not recommended) |
+| `--project` |  |  | [] | override projects for this console process (repeatable); STATE_DIR is optional and relative paths are rooted at ROOT |

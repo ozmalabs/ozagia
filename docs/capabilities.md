@@ -21,7 +21,7 @@ Every record carries at least:
 | Field | Meaning |
 | --- | --- |
 | `id` | A `cap:` identity validated by `core/contracts.py`. |
-| `domain` | One of the fourteen domains below. |
+| `domain` | One of the fifteen domains below. |
 | `purpose` | One bounded sentence. |
 | `owner` | The module that owns the behaviour, e.g. `ozagia.core.memory`. |
 | `side_effect` | `none`, `read`, `write`, `execute`, `network` or `model`. |
@@ -34,7 +34,8 @@ Every record carries at least:
 | `tests` / `docs` | `test:` / `doc:` local graph-key references. |
 
 Domains: `graph`, `edit`, `test`, `goals`, `tasks`, `environment`, `resources`,
-`toolchain`, `status`, `federation`, `research`, `runtime`, `actions`, `eval`.
+`toolchain`, `status`, `federation`, `research`, `runtime`, `actions`, `eval`,
+`outcomes`.
 
 `cap:` and `impl:` ids are contract identities: they are parsed and
 canonicalised by `core/contracts.py`. `test:` and `doc:` are deliberately **not**
