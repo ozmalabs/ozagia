@@ -1,0 +1,7 @@
+$ /home/matt/ozmadev/ozagia/.venv/bin/python -m pytest -q tests/test_timeout.py
+
+..                                                                                                                                                                                                                                                 [100%]
+2 passed in 0.01s
+
+--- stderr ---
+

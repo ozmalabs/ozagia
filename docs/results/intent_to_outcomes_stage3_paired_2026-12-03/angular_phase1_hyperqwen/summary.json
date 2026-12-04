@@ -1,0 +1,18 @@
+{
+  "artifact_sha256": {
+    "transcript.jsonl": "a88831bab656ad1f3f190005c359b21f008aa7623bd27f1d7c144b9a0d0002a6"
+  },
+  "cost_usd": null,
+  "error": "text session response has no nonempty text",
+  "exit_code": 1,
+  "final_text": "",
+  "mode": "text",
+  "model": "qwen3.8-27b",
+  "model_wall_s": 26.731,
+  "prompt_sha256": "7c0402e68afb3f4997c79bd2408da48af2ed1248666f97e0a86340ce6aa168a4",
+  "steps": 1,
+  "stopped": "error",
+  "tokens_in": 220,
+  "tokens_out": 4096,
+  "wall_s": 26.76
+}

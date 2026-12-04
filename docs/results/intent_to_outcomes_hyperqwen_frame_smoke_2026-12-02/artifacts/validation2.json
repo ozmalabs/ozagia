@@ -1,0 +1,199 @@
+{
+  "base": "main",
+  "base_commit": "8688e110d39f159cc1797869e9f28c41c37da53c",
+  "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {
+      "pytest": true
+    },
+    "signature": {
+      "cfg": 1795670029390771482,
+      "dirs": {
+        "/home/matt/ozmadev/ozagia/.venv/lib/python3.14/site-packages": 1796039552219314939,
+        "/home/matt/ozmadev/ozagia/src": 1794706449330377972
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": true,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-01-b-base.log",
+          "returncode": 0,
+          "seconds": 0.143
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-01-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.163
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-01-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.316
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-02-a-base.log",
+          "returncode": 0,
+          "seconds": 0.147
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-02-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.154
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-02-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.311
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-03-a-base.log",
+          "returncode": 0,
+          "seconds": 0.144
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-03-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.16
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-03-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.313
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-04-b-base.log",
+          "returncode": 0,
+          "seconds": 0.15
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-04-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.165
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-04-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.325
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-05-a-base.log",
+          "returncode": 0,
+          "seconds": 0.157
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-05-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.163
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-05-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.33
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-06-b-base.log",
+          "returncode": 0,
+          "seconds": 0.145
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2/logs/validate-trial-06-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.15
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "trial-06-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.304
+    }
+  ],
+  "run_root": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2",
+  "version": 1
+}

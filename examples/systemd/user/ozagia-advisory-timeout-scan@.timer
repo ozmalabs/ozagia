@@ -1,0 +1,12 @@
+[Unit]
+Description=Catch up overdue Ozagia advisory holds (%i)
+
+[Timer]
+Unit=ozagia-advisory-timeout-scan@%i.service
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=30s
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

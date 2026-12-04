@@ -1,0 +1,13 @@
+
+
+Done. Summary of what changed:
+
+**`src/timeout.py`**
+1. `DEFAULT_TIMEOUT_SECONDS` changed from `30` → `20`.
+2. The fallback condition changed from `if value` to `if value is not None`. The original falsy check silently converted an explicit `timeout: 0` into the default, which would have broken the legacy caller's "0 = wait indefinitely" sentinel. The `is not None` check preserves `0` while still falling back to the default when the key is missing.
+
+**Tests** (`tests/test_timeout.py`, unchanged): both pass.
+- `test_missing_timeout_uses_default` → `20` ✓
+- `test_explicit_positive_timeout_is_retained` → `45` ✓
+
+**Manual verification of the sentinel:** `timeout_seconds({"timeout": 0})` returns `0` (preserved), `timeout_seconds({})` returns `20`.

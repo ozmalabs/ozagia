@@ -1,0 +1,10 @@
+{
+  "status": "template_only_not_registration",
+  "seed_hex": null,
+  "seed_generation": "cryptographically random 32 bytes generated and recorded before first model call",
+  "algorithm": "For each draw compute digest=SHA256(b\"ozagia-stage3-v4\\0\" + ASCII(domain) + b\"\\0\" + seed_bytes); use digest[31] & 1. Domain case-order-v1 selects [A,B] if 0 else [B,A]. Domain condition-order-v1 selects A expertise-first if 0, otherwise B expertise-first; the other case is baseline-first. For each case, domain label-v1:<CASE> independently maps baseline to X if digest[31] & 1 is 0 else Y.",
+  "case_order": null,
+  "condition_order_by_case": null,
+  "neutral_label_mapping": null,
+  "recorded_before_dispatch": null
+}

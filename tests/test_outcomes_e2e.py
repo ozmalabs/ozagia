@@ -602,7 +602,7 @@ def test_read_only_cli_agrees_with_view_and_journal(
     code = cli.main(["outcomes", "list", *base])
     out, err = capsys.readouterr()
     assert code == 0 and err == ""
-    assert "decision=gate-1" in out
+    assert "pending decision: gate-1" in out
 
     code = cli.main(["outcomes", "events", intent, *base])
     out, err = capsys.readouterr()

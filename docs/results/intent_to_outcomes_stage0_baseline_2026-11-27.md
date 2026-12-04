@@ -10,6 +10,18 @@ Evidence was read from the checkouts and from read-only SQLite queries against
 the live review database. The live review service was running during this
 analysis; it was observed, not exercised.
 
+## Direction update — 2026-11-30
+
+This report remains evidence of the historical Dev Manager process and the
+source state observed on 2026-11-27. Its pilot ownership table and proposed
+integration steps describe that earlier evaluation frame; they are superseded
+as delivery direction. Ozagia is intended to replace Dev Manager. The current
+plan does not require repairing Dev Manager, running its app, or integrating
+its outcomes-host API. Use this report only for historical comparison and
+optional migration context; the unpinned source limits quantitative comparison
+but does not block Ozagia-native delivery. See the [current delivery plan](../plans/2026-11-27_intent_to_outcomes_delivery.md)
+and the [native pilot evidence](intent_to_outcomes_stage1b_native_pilot_2026-11-30.md).
+
 ## 0. Verdict
 
 1. **Selected workflow:** Dev Manager review-sandbox task 262, "Add a module

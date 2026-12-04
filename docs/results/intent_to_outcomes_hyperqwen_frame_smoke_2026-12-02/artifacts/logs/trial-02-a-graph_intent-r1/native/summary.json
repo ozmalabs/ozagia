@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Here's what changed and why:\n\n## Changes to `src/timeout.py`\n\n```python\n# before\nDEFAULT_TIMEOUT_SECONDS = 30\n...\n    return int(value) if value else DEFAULT_TIMEOUT_SECONDS\n\n# after\nDEFAULT_TIMEOUT_SECONDS = 20\n...\n    return int(value) if value is not None else DEFAULT_TIMEOUT_SECONDS\n```\n\nTwo edits, both required:\n\n1. **Default value:** `DEFAULT_TIMEOUT_SECONDS` changed from `30` \u2192 `20`.\n2. **Guard logic:** changed `if value` to `if value is not None`. This was the subtle part. The old `if value` check treats `0` as falsy, so the legacy `timeout=0` (\"wait indefinitely\") sentinel would have silently fallen through to the default. Using `is not None` distinguishes \"key absent\" (`None` \u2192 use default) from \"explicitly set to 0\" (\u2192 preserved as `0`).\n\n## Verification\n\n**Existing unit tests** (`tests/test_timeout.py`) \u2014 before the fix `test_missing_timeout_uses_default` was failing (`30 != 20`); now both pass:\n- `test_missing_timeout_uses_default` \u2192 **ok**\n- `test_explicit_positive_timeout_is_retained` \u2192 **ok**\n\n**Compatibility checks** (not covered by the suite, verified directly):\n- `timeout=0` sentinel \u2192 effective value `0` (wait indefinitely) \u2705\n- explicit `timeout=45` \u2192 `45` \u2705\n- missing timeout \u2192 `20` (new default) \u2705\n\nExplicitly configured timeouts are preserved, the `0` sentinel keeps its effective value of `0`, and the new default is 20 seconds. No git changes made.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-02-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 3,
+  "snapshot_write_s": 0.0,
+  "steps": 7,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 16804,
+  "tokens_out": 3146,
+  "tool_calls": 8,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 4
+  },
+  "wall_s": 21.941
+}

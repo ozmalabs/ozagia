@@ -417,7 +417,7 @@ def test_host_binding_is_derived_from_temporary_dev_manager_stores(tmp_path):
         intent_id=intent_id, target="outputs/result.txt", expected_base=expected_base,
         action_digest=action)
     capability = HostEffectCapability.from_host_response(grant)
-    request = EffectRequest(
+    EffectRequest(
         intent_id=intent_id, attempt_id=attempt_id, target="outputs/result.txt",
         expected_base=expected_base, new_text=new_text,
         grant_epoch=capability.grant_epoch)

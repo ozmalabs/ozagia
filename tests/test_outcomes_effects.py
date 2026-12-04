@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
+import os
 import subprocess
 from pathlib import Path
 from typing import Any
@@ -37,6 +38,7 @@ from ozagia.core.outcomes import (
     validate_effect,
 )
 from ozagia.core.outcomes.validation import ValidationResult
+from ozagia.core.outcomes.effects import MAX_EFFECT_BYTES, sha256_file
 from ozagia.edit import txn
 
 TARGET = "app/base.py"
@@ -102,6 +104,18 @@ def _request(root: Path, intent: str, attempt: str, *,
 # ---------------------------------------------------------------------------
 
 
+def test_target_hash_accepts_maximum_effect_with_bom_and_refuses_larger_file(tmp_path):
+    target = tmp_path / "max-size.txt"
+    prefix = b"\xef\xbb\xbf"
+    with target.open("wb") as stream:
+        stream.write(prefix)
+        stream.truncate(MAX_EFFECT_BYTES + len(prefix))
+    assert sha256_file(target) == hashlib.sha256(
+        prefix + bytes(MAX_EFFECT_BYTES)).hexdigest()
+    os.truncate(target, MAX_EFFECT_BYTES + len(prefix) + 1)
+    assert sha256_file(target) is None
+
+
 def test_happy_path_effect_validation_gate_and_satisfaction(
         tmp_path: Path) -> None:
     root = _make_repo(tmp_path)
@@ -143,7 +157,8 @@ def test_happy_path_effect_validation_gate_and_satisfaction(
     assert validation.freshness == "current"
     assert validation.evidence_ref.startswith("or-")
     assert [check.name for check in validation.checks] == [
-        "git_diff_check", "python_ast_parse"]
+        "git_diff_check", "python_ast_parse",
+        "target_unchanged_after_validation"]
     assert all(check.exit_code == 0 for check in validation.checks)
 
     evidence_view = ES.read_store(root, kind="validation")
@@ -269,8 +284,11 @@ def test_validation_failure_is_recorded_but_not_gate_evidence(
 
     assert validation.passed is False
     assert validation.freshness == "current"
-    assert validation.checks[-1].name == "python_ast_parse"
-    assert validation.checks[-1].exit_code != 0
+    syntax = next(check for check in validation.checks
+                  if check.name == "python_ast_parse")
+    assert syntax.exit_code != 0
+    assert validation.checks[-1].name == "target_unchanged_after_validation"
+    assert validation.checks[-1].exit_code == 0
     evidence_view = ES.read_store(root, kind="validation")
     assert evidence_view["records"][0]["evidence"] == "observed"
     assert evidence_view["records"][0]["verification"]["state"] == (

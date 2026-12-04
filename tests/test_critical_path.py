@@ -212,6 +212,82 @@ def test_include_schedule_reports_earliest_start_and_finish():
     assert report["finishes"] == {"root": 100, "a": 150, "b": 130}
 
 
+def test_fresh_staffing_and_bookings_bound_human_schedule_with_provenance():
+    dag = make_dag([
+        node("review-a", 10, resource_class="human"),
+        node("review-b", 10, resource_class="human"),
+    ])
+    profile = CP.ScheduleProfile(
+        name="staffing-test", resource_concurrency={"human": 4})
+    one_free = CP.what_if_with_staffing(
+        dag, profile,
+        CP.StaffingAvailabilitySnapshot(
+            source_refs=("calendar-export:sha256:aaa",),
+            observed_at_ms=100, valid_until_ms=200,
+            available_staff=3, booked_staff=2),
+        now_ms=150)
+    two_free = CP.what_if_with_staffing(
+        dag, profile,
+        CP.StaffingAvailabilitySnapshot(
+            source_refs=("calendar-export:sha256:bbb",),
+            observed_at_ms=100, valid_until_ms=200,
+            available_staff=3, booked_staff=1),
+        now_ms=150)
+
+    assert one_free["makespan_ms"] == 20
+    assert two_free["makespan_ms"] == 10
+    assert one_free["staffing"] == {
+        "schema": "ozagia.staffing_availability.v1",
+        "source_refs": ["calendar-export:sha256:aaa"],
+        "observed_at_ms": 100,
+        "valid_until_ms": 200,
+        "as_of_ms": 150,
+        "available_staff": 3,
+        "booked_staff": 2,
+        "effective_unbooked_staff": 1,
+        "fresh": True,
+        "authenticated": False,
+    }
+    assert "human capacity is bounded by fresh caller-supplied staffing snapshot" \
+        in one_free["assumptions"]
+
+
+@pytest.mark.parametrize("now_ms", [99, 201])
+def test_staffing_schedule_rejects_unobserved_or_stale_snapshot(now_ms):
+    with pytest.raises(CP.CriticalPathError, match="stale or not yet observed"):
+        CP.what_if_with_staffing(
+            make_dag([node("review", 10, resource_class="human")]),
+            CP.ScheduleProfile(name="staffing-test"),
+            CP.StaffingAvailabilitySnapshot(
+                source_refs=("booking:sha256:abc",),
+                observed_at_ms=100, valid_until_ms=200,
+                available_staff=1, booked_staff=0),
+            now_ms=now_ms)
+
+
+def test_staffing_schedule_refuses_zero_free_capacity():
+    with pytest.raises(CP.CriticalPathError, match="no unbooked staff"):
+        CP.what_if_with_staffing(
+            make_dag([node("review", 10, resource_class="human")]),
+            CP.ScheduleProfile(name="staffing-test"),
+            CP.StaffingAvailabilitySnapshot(
+                source_refs=("booking:sha256:abc",),
+                observed_at_ms=100, valid_until_ms=200,
+                available_staff=2, booked_staff=2),
+            now_ms=150)
+
+
+def test_staffing_snapshot_rejects_missing_provenance_and_bad_bookings():
+    with pytest.raises(CP.CriticalPathError, match="source_refs"):
+        CP.StaffingAvailabilitySnapshot(
+            source_refs=(), observed_at_ms=1, valid_until_ms=2,
+            available_staff=1, booked_staff=0)
+    with pytest.raises(CP.CriticalPathError, match="cannot exceed"):
+        CP.StaffingAvailabilitySnapshot(
+            source_refs=("booking:ref",), observed_at_ms=1, valid_until_ms=2,
+            available_staff=1, booked_staff=2)
+
+
 # ---------------------------------------------------------------------------
 # What-if schedules
 # ---------------------------------------------------------------------------

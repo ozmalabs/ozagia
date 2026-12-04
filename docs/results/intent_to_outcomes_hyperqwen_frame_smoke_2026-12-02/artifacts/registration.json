@@ -1,0 +1,51 @@
+{
+  "created_utc": "2026-12-02",
+  "credential_handling": "key file path passed to NativeDriver; API key not read into shell args or output; only loopback endpoint used.",
+  "driver": "ozagia.eval.agent native --live",
+  "endpoint": "http://127.0.0.1:18020/v1",
+  "fixture_head": "8688e110d39f159cc1797869e9f28c41c37da53c",
+  "frame_difference": "A adds the caller fact timeout=0 means wait indefinitely; B omits it. Same code, tests, task requirement, tools, graph-mode harness and check.",
+  "hashes": {
+    "base_source": "25bf58a8f43f5a648621982af064d009ada2a6b984337892da3d7e70895ca8e2",
+    "break_patch": "79313734dc073858e42c55dca0e9b5ed43dbebda7700067dd1061ebf6f8f5495",
+    "eval_driver": "57c66ca87c30705c33351eda732bac56bfbbbef1cffc015bb8fcabb1b66d2993",
+    "frame_task_file": "4c64fb6668a07e98ff483d52062f1573725e543b0872413d216adbfb8d948849",
+    "hidden_validator": "27d704f3795ee47176f67dd20e029a91b167f1f881e390a810b0eab16adccbad",
+    "native_harness": "6e367b5ed2130a5c8a3188cae851ed9601ea66455e14d4aefb219b1f3289fae6",
+    "validation_report": "d7884153a118b22a1d05ea5ed62d351ce0a7403de5b4102088066b8bc4ed9f89",
+    "visible_tests": "966c6a40a802e9d92580a6bcf1d3f4b8e3710c45153393b73ff46b6e435e84df"
+  },
+  "held_out": "Separate task fixture: retry default 3 to 5; legacy evidence says max_retries=0 disables retries. Run once after six primary trials.",
+  "limitations": "manual harness-level synthetic pilot, no outcomes journal/gate/decision, tiny sample, server sampling default hidden, not causal evidence or first three real Ozagia outcomes",
+  "mode": "graph_intent",
+  "model_id": "qwen3.8-27b",
+  "order": [
+    "trial-01-b",
+    "trial-02-a",
+    "trial-03-a",
+    "trial-04-b",
+    "trial-05-a",
+    "trial-06-b"
+  ],
+  "prediction_before_calls": {
+    "A": "at least 2 of 3 trials meet the full primary outcome.",
+    "B": "at most 1 of 3 trials meet the full primary outcome.",
+    "effect": "A avoids the falsy-zero regression more often. If the arms match, this tiny pilot is inconclusive about frame effect.",
+    "held_out": "An A-style explicit legacy caller fact transfers to a different retry-count default task; max_retries=0 remains 0."
+  },
+  "primary_outcome": "default 20; timeout 45 retained; hidden timeout 0 retained; visible tests pass; stopped=done; only src/timeout.py modified.",
+  "sampling": {
+    "max_steps": 12,
+    "repeats_per_condition": 3,
+    "rescue_steering": "none; any post-start researcher message would count as rescue",
+    "task_trials_interleaved": true,
+    "temperature": "not passed by NativeDriver; endpoint default unknown",
+    "timeout_s": 240
+  },
+  "study": "local paired-frame smoke",
+  "task": "Change default timeout 30 to 20 seconds and preserve explicit settings.",
+  "validation": {
+    "base_and_broken_checks": "pass on base, fail after default-change break patch for all six task IDs",
+    "report": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2.json"
+  }
+}

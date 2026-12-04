@@ -114,6 +114,7 @@ TOML, including comments, is left untouched.
 from __future__ import annotations
 
 import difflib
+import hashlib
 import json
 import math
 import os
@@ -122,6 +123,7 @@ import re
 import stat
 import tempfile
 import tomllib
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterable, Mapping
@@ -133,6 +135,7 @@ from ozagia.config import (
     _PROJECT_MODEL_SECTIONS,
     repo_root,
     state_dir,
+    state_path,
 )
 
 SCHEMA = 1
@@ -2084,6 +2087,88 @@ def _atomic_write(path: Path, text: str) -> None:
         raise SettingsError(f"cannot write {path}: {exc}") from exc
 
 
+@contextmanager
+def _settings_write_lock(path: Path, *, root: str | Path | None,
+                         scope: str):
+    """Serialize cooperating Ozagia writers for one settings file.
+
+    The persistent lock file is owner-only. Advisory file locks only
+    coordinate Ozagia writers that use this helper; they cannot fence an
+    unrelated process in the final check-to-replace window.
+    """
+    try:
+        import fcntl
+    except ImportError:
+        fcntl = None
+        try:
+            import msvcrt
+        except ImportError as exc:
+            raise SettingsError(
+                "settings writes need OS file locking on this platform") from exc
+    else:
+        msvcrt = None
+
+    lock_path = _settings_lock_path(path, root=root, scope=scope)
+    lock_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+    handle = None
+    try:
+        if hasattr(os, "fchmod"):
+            os.fchmod(descriptor, 0o600)
+        handle = os.fdopen(descriptor, "r+b")
+        descriptor = -1
+        if fcntl is not None:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        else:
+            assert msvcrt is not None
+            if os.fstat(handle.fileno()).st_size == 0:
+                handle.write(b"\0")
+                handle.flush()
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        try:
+            yield
+        finally:
+            if fcntl is not None:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+            else:
+                assert msvcrt is not None
+                handle.seek(0)
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    finally:
+        if handle is not None:
+            handle.close()
+        elif descriptor >= 0:
+            os.close(descriptor)
+
+
+def _settings_lock_path(path: Path, *, root: str | Path | None,
+                        scope: str) -> Path:
+    """Keep project lock data under .ozagia; user locks sit by their config."""
+    if scope == "repo":
+        assert root is not None
+        return state_path(root, "settings", "write.lock")
+    return path.with_name(f".{path.name}.ozagia.lock")
+
+
+def _settings_target_path(root: str | Path | None, scope: str,
+                          user_config: str | Path | None = None) -> Path:
+    if scope not in {"repo", "user"}:
+        raise SettingsError(f"scope must be 'repo' or 'user', got {scope!r}")
+    root_p = _resolve_root(root)
+    if scope == "repo":
+        if user_config is not None:
+            raise SettingsError("user_config is only valid with scope='user'")
+        if not root_p.is_dir():
+            raise SettingsError(f"repository root does not exist: {root_p}")
+        path = repo_config_path(root_p)
+    elif user_config is not None:
+        path = Path(user_config).expanduser()
+    else:
+        path = user_config_path()
+    return path.resolve()
+
+
 # --------------------------------------------------------------------------- #
 # public API
 # --------------------------------------------------------------------------- #
@@ -2386,6 +2471,46 @@ def _prepare_values(root: str | Path | None, values: Mapping[str, Any],
 
 def set_values(root: str | Path | None, values: Mapping[str, Any],
                scope: str = "repo", dry_run: bool = True) -> dict[str, Any]:
+    """Set several settings, serializing every write against the file lock."""
+    if dry_run:
+        return _set_values_unlocked(root, values, scope, dry_run=True)
+    path = _settings_target_path(root, scope)
+    lock_root = _resolve_root(root) if scope == "repo" else None
+    with _settings_write_lock(path, root=lock_root, scope=scope):
+        return _set_values_unlocked(root, values, scope, dry_run=False)
+
+
+def preview_values(root: str | Path | None, values: Mapping[str, Any], *,
+                   scope: str = "repo") -> dict[str, Any]:
+    """Render a typed settings proposal and return only its digests and diff."""
+    if scope != "repo":
+        raise SettingsError("transaction previews currently support repo scope only")
+    path = _settings_target_path(root, scope)
+    lock_root = _resolve_root(root)
+    with _settings_write_lock(path, root=lock_root, scope=scope):
+        before = path.read_bytes() if path.is_file() else b""
+        try:
+            old_text = before.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise SettingsError(f"{path}: not UTF-8: {exc}") from exc
+        prepared = _prepare_values(root, values, scope, old_text=old_text)
+        after = prepared["new_text"].encode("utf-8")
+        return {
+            "schema": SCHEMA,
+            "scope": scope,
+            "config_ref": "ozagia/config.toml",
+            "preimage_exists": path.is_file(),
+            "proposal_exists": path.is_file() or prepared["changed"],
+            "preimage_sha256": hashlib.sha256(before).hexdigest(),
+            "proposal_sha256": hashlib.sha256(after).hexdigest(),
+            "changed": prepared["changed"],
+            "diff": _unified_diff(path, old_text, prepared["new_text"]),
+        }
+
+
+def _set_values_unlocked(root: str | Path | None,
+                         values: Mapping[str, Any], scope: str = "repo", *,
+                         dry_run: bool) -> dict[str, Any]:
     """Validate and write several settings in one atomic update.
 
     Existing keys keep their TOML location (including aliases); new keys use
@@ -2433,9 +2558,141 @@ def set_values(root: str | Path | None, values: Mapping[str, Any],
     }
 
 
+def set_values_if_digest(
+        root: str | Path | None, values: Mapping[str, Any],
+        expected_sha256: str, *, scope: str = "repo",
+        expected_proposal_sha256: str | None = None,
+        expected_exists: bool | None = None) -> dict[str, Any]:
+    """Write typed repository settings only when the exact preimage matches.
+
+    The expected digest is checked while holding the same advisory lock used
+    by :func:`set_value` and :func:`set_values`. This serializes cooperating
+    Ozagia writers. An unrelated process can still race the final check and
+    atomic replace; portable filesystem APIs do not provide a universal CAS.
+    User-scope writes are deliberately unsupported by this first primitive.
+    """
+    if scope != "repo":
+        raise SettingsError("conditional settings writes support repo scope only")
+    if (not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in expected_sha256)):
+        raise SettingsError("expected_sha256 must be a lowercase SHA-256 digest")
+    if (expected_proposal_sha256 is not None
+            and (not isinstance(expected_proposal_sha256, str)
+                 or len(expected_proposal_sha256) != 64
+                 or any(char not in "0123456789abcdef"
+                        for char in expected_proposal_sha256))):
+        raise SettingsError(
+            "expected_proposal_sha256 must be a lowercase SHA-256 digest")
+    if expected_exists is not None and not isinstance(expected_exists, bool):
+        raise SettingsError("expected_exists must be a boolean")
+    path = _settings_target_path(root, scope)
+    lock_root = _resolve_root(root)
+    with _settings_write_lock(path, root=lock_root, scope=scope):
+        before_bytes = path.read_bytes() if path.is_file() else b""
+        if expected_exists is not None and path.is_file() is not expected_exists:
+            raise SettingsError(f"{path}: settings file existence changed since preview")
+        before_digest = hashlib.sha256(before_bytes).hexdigest()
+        if before_digest != expected_sha256:
+            raise SettingsError(
+                f"{path}: settings changed since preview; expected "
+                f"{expected_sha256}, observed {before_digest}")
+        if expected_proposal_sha256 is not None:
+            try:
+                before_text = before_bytes.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise SettingsError(f"{path}: not UTF-8: {exc}") from exc
+            prepared = _prepare_values(root, values, scope,
+                                       old_text=before_text)
+            proposed = hashlib.sha256(
+                prepared["new_text"].encode("utf-8")).hexdigest()
+            if proposed != expected_proposal_sha256:
+                raise SettingsError(f"{path}: proposal digest differs from approval")
+        result = _set_values_unlocked(root, values, scope, dry_run=False)
+        after_bytes = path.read_bytes() if path.is_file() else b""
+        result["before_digest"] = before_digest
+        result["after_digest"] = hashlib.sha256(after_bytes).hexdigest()
+        return result
+
+
+def restore_repo_bytes_if_digest(
+        root: str | Path | None, content: bytes, expected_sha256: str, *,
+        expected_restored_sha256: str, restore_exists: bool = True,
+        expected_exists: bool | None = None) -> dict[str, Any]:
+    """Restore exact repository config bytes iff its current digest matches.
+
+    This is reserved for transaction rollback artifacts created by
+    :func:`preview_values`. It uses the same cooperative writer lock and
+    atomic replacement as typed settings writes. Uncooperative editors remain
+    outside the portable lock guarantee.
+    """
+    if not isinstance(content, bytes):
+        raise SettingsError("rollback content must be bytes")
+    if not isinstance(restore_exists, bool):
+        raise SettingsError("restore_exists must be a boolean")
+    if expected_exists is not None and not isinstance(expected_exists, bool):
+        raise SettingsError("expected_exists must be a boolean")
+    if not restore_exists and content:
+        raise SettingsError("an absent preimage cannot contain bytes")
+    for name, digest in (("expected_sha256", expected_sha256),
+                         ("expected_restored_sha256", expected_restored_sha256)):
+        if (not isinstance(digest, str) or len(digest) != 64
+                or any(char not in "0123456789abcdef" for char in digest)):
+            raise SettingsError(f"{name} must be a lowercase SHA-256 digest")
+    actual_restored = hashlib.sha256(content).hexdigest()
+    if actual_restored != expected_restored_sha256:
+        raise SettingsError("rollback artifact digest does not match")
+    try:
+        text = content.decode("utf-8")
+        parsed = tomllib.loads(text) if text.strip() else {}
+    except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
+        raise SettingsError(f"rollback artifact is not valid UTF-8 TOML: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise SettingsError("rollback artifact must contain a TOML table")
+    path = _settings_target_path(root, "repo")
+    lock_root = _resolve_root(root)
+    with _settings_write_lock(path, root=lock_root, scope="repo"):
+        before = path.read_bytes() if path.is_file() else b""
+        if expected_exists is not None and path.is_file() is not expected_exists:
+            raise SettingsError(f"{path}: settings file existence changed since apply")
+        before_digest = hashlib.sha256(before).hexdigest()
+        if before_digest != expected_sha256:
+            raise SettingsError(
+                f"{path}: settings changed since apply; expected "
+                f"{expected_sha256}, observed {before_digest}")
+        if restore_exists:
+            _atomic_write(path, text)
+            after = path.read_bytes()
+        else:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                pass
+            _fsync_directory(path.parent)
+            after = b""
+        return {"path": str(path), "before_digest": before_digest,
+                "after_digest": hashlib.sha256(after).hexdigest(),
+                "restored": (hashlib.sha256(after).hexdigest() == actual_restored
+                             and path.is_file() is restore_exists)}
+
+
 def set_value(root: str | Path | None, key: str, value: Any,
               scope: str = "repo", dry_run: bool = True, *,
               user_config: str | Path | None = None) -> dict[str, Any]:
+    """Set one setting, serializing every write against the file lock."""
+    if dry_run:
+        return _set_value_unlocked(
+            root, key, value, scope, dry_run=True, user_config=user_config)
+    path = _settings_target_path(root, scope, user_config)
+    lock_root = _resolve_root(root) if scope == "repo" else None
+    with _settings_write_lock(path, root=lock_root, scope=scope):
+        return _set_value_unlocked(
+            root, key, value, scope, dry_run=False, user_config=user_config)
+
+
+def _set_value_unlocked(root: str | Path | None, key: str, value: Any,
+                        scope: str = "repo", *, dry_run: bool,
+                        user_config: str | Path | None = None) -> dict[str, Any]:
     """Validate and write one setting.
 
     ``dry_run=True`` (the default) returns the diff and changes nothing.
@@ -2540,10 +2797,13 @@ __all__ = [
     "layer_values",
     "locations",
     "model_overrides",
+    "preview_values",
     "repo_config_path",
     "schema",
     "set_value",
     "set_values",
+    "set_values_if_digest",
+    "restore_repo_bytes_if_digest",
     "testing_overrides",
     "user_config_path",
     "validate_file_value",

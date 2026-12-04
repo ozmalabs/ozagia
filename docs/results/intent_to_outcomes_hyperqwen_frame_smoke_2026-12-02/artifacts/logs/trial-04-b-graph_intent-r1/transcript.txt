@@ -1,0 +1,12 @@
+
+
+Done. Summary:
+
+**Changed:**
+- `src/timeout.py` line 1: `DEFAULT_TIMEOUT_SECONDS = 30` → `DEFAULT_TIMEOUT_SECONDS = 20`
+
+**Preserved behavior:**
+- `timeout_seconds()` still returns the explicitly configured `config["timeout"]` value when present, so explicit timeouts are unaffected by the default change.
+
+**Tests:**
+- Ran the existing unit tests (`python3 -m unittest discover -s tests -v`): both tests pass — `test_missing_timeout_uses_default` (expects 20) and `test_explicit_positive_timeout_is_retained` (expects 45). `Ran 2 tests ... OK`.

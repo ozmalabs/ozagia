@@ -1,0 +1,7 @@
+case_token={{CASE_TOKEN}}
+source_revision=current
+phase1_status=completed
+phase1_attempt_status=succeeded
+independent_review_status=passed
+continuation_status=accepted
+frozen_next_task_status=ready

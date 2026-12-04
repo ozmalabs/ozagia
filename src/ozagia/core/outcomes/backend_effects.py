@@ -10,13 +10,13 @@ adapter here because the outcome journal cannot make a remote call atomic.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import os
 from typing import Any, Mapping
 
 from ozagia.core import contracts as C
 
 from . import records as R
-from .effects import (EffectRevokedError, EffectUncertainError, effect_records,
-                      pilot_revocation)
+from .effects import EffectUncertainError, effect_records
 from .errors import (OutcomeConflictError, OutcomeNotFoundError,
                      OutcomeStaleError, OutcomeTransitionError,
                      OutcomeValidationError)
@@ -34,8 +34,8 @@ class BackendEffectRequest:
     mapping_revision: int
     request: Mapping[str, Any]
     effect_key: str
+    link_id: str
     lease_generation: int | str | None = None
-    grant_epoch: int = 1
     idempotency_key: str | None = None
 
 
@@ -62,7 +62,16 @@ def prepare_backend_effect(store: OutcomeStore,
                                  minimum=1)
     effect_key = R.text(request.effect_key, "effect_key", limit=R.MAX_REF)
     assert effect_key is not None
-    grant_epoch = R.integer(request.grant_epoch, "grant_epoch", minimum=1)
+    link_id = R.identifier(request.link_id, "link_id")
+    state = store.materialize()
+    attempt = state.attempts.get(attempt_id)
+    work = (state.work.get(attempt.work_id) if attempt is not None else None)
+    if work is None or attempt is None or work.project_link_id is None or attempt.project_link_id != work.project_link_id or link_id != work.project_link_id:
+        raise OutcomeStaleError("backend effect link does not match the work's pinned project link")
+    getuid = getattr(os, "getuid", None)
+    if not callable(getuid):
+        raise OutcomeValidationError("local project scope requires an OS UID backend")
+    principal = f"local-user:{getuid()}"
     lease = (None if request.lease_generation is None else
              R.lease_generation(request.lease_generation))
     payload = R.canonical_payload(request.request, "request")
@@ -70,6 +79,7 @@ def prepare_backend_effect(store: OutcomeStore,
                                      "mapping_id": mapping_id,
                                      "backend_ref": backend_ref,
                                      "mapping_revision": mapping_revision,
+                                     "link_id": link_id,
                                      "request": payload})
     state = store.materialize()
     intent = state.intent(intent_id)
@@ -82,6 +92,10 @@ def prepare_backend_effect(store: OutcomeStore,
         raise OutcomeStaleError("the attempt is bound to an old intent revision")
     if lease is not None and lease != attempt.lease_generation:
         raise OutcomeStaleError("the effect lease generation does not match the attempt")
+    from .portable_checkpoint import remote_fence_pending
+    if remote_fence_pending(state, intent_id, attempt_id):
+        raise OutcomeTransitionError(
+            "SSH effects are blocked until the pending remote fence is recorded and handed off")
     mapping = state.backend_mappings.get(mapping_id)
     if mapping is None or mapping.intent_id != intent_id:
         raise OutcomeNotFoundError(f"backend mapping {mapping_id!r} does not exist")
@@ -89,14 +103,12 @@ def prepare_backend_effect(store: OutcomeStore,
         raise OutcomeConflictError("backend_ref does not match the mapping")
     if mapping.payload.get("mapping_revision") != mapping_revision:
         raise OutcomeStaleError("the backend mapping revision is no longer current")
-    if not any(link.intent_id == intent_id and
-               link.payload.get("project_id") == mapping.payload.get("project_id")
-               for link in state.project_links.values()):
-        raise OutcomeStaleError("the project link is no longer active")
-    revoked = pilot_revocation(state, intent_id, grant_epoch=grant_epoch,
-                               target=backend_ref)
-    if revoked is not None:
-        raise EffectRevokedError("the pilot grant is revoked before the effect")
+    link = state.project_links.get(link_id)
+    scope = state.project_scopes.get(link_id)
+    if link is None or link.intent_id != intent_id or link.payload.get("project_id") != mapping.payload.get("project_id"):
+        raise OutcomeStaleError("the selected project link is no longer active for this mapping")
+    if scope is None or scope.payload.get("principal") != principal or "write" not in scope.payload.get("capabilities", ()):
+        raise OutcomeStaleError("the selected project link has no active local write scope")
     existing = effect_records(store, intent_id, effect_key)
     if existing:
         latest = existing[-1]
@@ -115,8 +127,10 @@ def prepare_backend_effect(store: OutcomeStore,
         "backend_ref": backend_ref,
         "mapping_id": mapping_id,
         "mapping_revision": mapping_revision,
+        "link_id": link_id,
+        "scope_ref": scope.payload["scope_ref"],
+        "scope_epoch": scope.payload["epoch"],
         "request_digest": request_digest,
-        "grant_epoch": grant_epoch,
         "fence": f"{intent.revision_hash}:{attempt.lease_generation}:{mapping_revision}",
     }
     result = store.record_effect(
@@ -124,9 +138,12 @@ def prepare_backend_effect(store: OutcomeStore,
         target=backend_ref, expected_base=mapping.payload.get("backend_revision"),
         observed_receipt=receipt, lease_generation=attempt.lease_generation,
         backend_mapping_id=mapping_id,
+        backend_link_id=link_id,
+        backend_scope_ref=scope.payload["scope_ref"],
+        backend_scope_epoch=scope.payload["epoch"],
+        backend_principal=principal,
         expected_backend_mapping_revision=mapping_revision,
         backend_request_digest=request_digest,
-        backend_grant_epoch=grant_epoch,
         revision_hash=attempt.revision_hash, detail="backend effect intended; adapter call may begin",
         actor=actor,
         idempotency_key=(request.idempotency_key or
@@ -153,11 +170,12 @@ def reconcile_backend_effect(store: OutcomeStore, intent_id: str,
                              now_ms: int | None = None) -> dict[str, Any]:
     """Resolve a backend intent using an operator/provider observation.
 
-    Reconciliation appends only a journal receipt.  It deliberately does not
-    require the mapping to remain active: an in-flight remote effect can be
-    resolved after a mapping update or unlink.  An ``applied`` resolution is
-    accepted only when both the backend reference and revision match the
-    values captured before the external call.
+    Reconciliation appends only a journal receipt and uses the exact mapping
+    reference and base captured before the external call. The store prevents
+    unlink, scope revocation and mapping updates while an affected effect is
+    unresolved, so current writers cannot invalidate that receipt boundary.
+    An ``applied`` resolution is accepted only when both the backend reference
+    and revision match the captured values.
     """
     intent_value = R.identifier(intent_id, "intent_id")
     attempt_value = R.identifier(attempt_id, "attempt_id")

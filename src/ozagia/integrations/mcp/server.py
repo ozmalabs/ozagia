@@ -1569,7 +1569,8 @@ def _validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
 
 class DevMemoryServer:
     def __init__(self, memory: DevMemory | None, *, mode: str = "coding",
-                 workspace: str | Path | None = None, surface: str = "full"):
+                 workspace: str | Path | None = None, surface: str = "full",
+                 tool_allowlist: list[str] | tuple[str, ...] | None = None):
         if mode not in {"coding", "research", "combined"}:
             raise ValueError("mode must be one of: coding, research, combined")
         if surface not in SURFACES:
@@ -1577,6 +1578,8 @@ class DevMemoryServer:
         self.mem = memory
         self.mode = mode
         self.surface = surface
+        self.tool_allowlist = (None if tool_allowlist is None
+                               else frozenset(tool_allowlist))
         default_workspace = memory.raw_repo_root if memory else repo_root()
         self.workspace = str(workspace or default_workspace)
         if surface == "engine":
@@ -1588,6 +1591,7 @@ class DevMemoryServer:
             self._handlers = self._engine_handlers()
             self._tools = list(ENGINE_TOOLS)
             self._schemas = {t["name"]: t["inputSchema"] for t in self._tools}
+            self._apply_tool_allowlist(tool_allowlist)
             return
         if surface == "graph" and mode in {"coding", "combined"}:
             if memory is None:
@@ -1601,8 +1605,10 @@ class DevMemoryServer:
                                if t["name"].startswith("federation_"))
             self._schemas = {t["name"]: t["inputSchema"] for t in self._tools}
             self._load_adapter_tools()
+            self._load_outcomes_tools()
             if mode == "combined":
                 self._load_research_tools()
+            self._apply_tool_allowlist(tool_allowlist)
             return
         self._handlers: dict[str, Callable[[dict[str, Any]], Any]] = ({
             "dev_context": self._context,
@@ -1695,6 +1701,8 @@ class DevMemoryServer:
                     self._handlers.pop(name, None)
         self._tools = [t for t in _TOOLS if t["name"] in self._handlers]
         self._schemas = {t["name"]: t["inputSchema"] for t in self._tools}
+        if surface != "engine" and mode != "research":
+            self._load_outcomes_tools()
         if mode in {"coding", "combined"} and self.mem is not None:
             self._load_adapter_tools()
             self._load_sre_tools()
@@ -1703,6 +1711,31 @@ class DevMemoryServer:
         if mode == "combined":
             self._load_research_dev_context()
         self._load_research_fetch_tool()
+        self._apply_tool_allowlist(tool_allowlist)
+
+    def _apply_tool_allowlist(self, allowlist: list[str] | tuple[str, ...] | None
+                              ) -> None:
+        """Restrict discovery and invocation to configured known tools."""
+        if allowlist is None:
+            return
+        if isinstance(allowlist, (str, bytes)):
+            raise ValueError("tool_allowlist must be a collection of tool names")
+        names = tuple(allowlist)
+        if any(not isinstance(name, str) or not name.strip() for name in names):
+            raise ValueError("tool_allowlist names must be non-empty strings")
+        if len(set(names)) != len(names):
+            raise ValueError("tool_allowlist contains duplicate names")
+        available = {tool["name"] for tool in self._tools}
+        unknown = sorted(set(names) - available)
+        if unknown:
+            raise ValueError(
+                "tool_allowlist names are unavailable in this MCP mode/surface: "
+                + ", ".join(unknown))
+        self._handlers = {name: handler for name, handler in self._handlers.items()
+                          if name in names}
+        self._tools = [tool for tool in self._tools if tool["name"] in names]
+        self._schemas = {tool["name"]: tool["inputSchema"]
+                         for tool in self._tools}
 
     def _engine_handlers(self) -> dict[str, Callable[[dict[str, Any]], Any]]:
         return {"graph": lambda args: self.engine.handle(args)}
@@ -1873,6 +1906,20 @@ class DevMemoryServer:
                 continue
             self._handlers[name] = (
                 lambda a, handler=handler: handler(self.mem, a))
+            self._tools.append(spec)
+            self._schemas[name] = spec["inputSchema"]
+
+    def _load_outcomes_tools(self) -> None:
+        """Expose bounded outcomes reads backed by the canonical journal."""
+        from ozagia.integrations.mcp.outcomes import outcomes_tools
+
+        for spec, handler in outcomes_tools(self.workspace):
+            name = spec["name"]
+            if name in self._schemas:
+                print(f"[{SERVER_NAME}] outcomes tool {name!r} clashes with a "
+                      "built-in tool; ignored", file=sys.stderr)
+                continue
+            self._handlers[name] = handler
             self._tools.append(spec)
             self._schemas[name] = spec["inputSchema"]
 
@@ -3101,14 +3148,20 @@ class DevMemoryServer:
                     if self.surface == "graph":
                         guide = ("Use find to locate code, node to inspect a "
                                  "result, and expand or impact to trace related "
-                                 "code.")
+                                 "code. Use outcomes_show and outcomes_events "
+                                 "to inspect canonical workflow status and "
+                                 "evidence.")
                     else:
                         guide = ("Use dev_context for a task, dev_code_search to "
                                  "locate specific code, dev_maps for bounded "
                                  "capability, work or graph maps, dev_capabilities "
                                  "for the declared capability audit, or "
                                  "dev_repo_map for repository structure. Use "
-                                 "dev_brief when you need general orientation.")
+                                 "dev_brief when you need general orientation. "
+                                 "Use outcomes_list, outcomes_show and "
+                                 "outcomes_events to inspect canonical workflow "
+                                 "status and evidence; proposed operations are "
+                                 "not authorization decisions.")
                     result["instructions"] = (
                         "ozagia provides indexed context for the configured "
                         f"repository. {guide} A repo brief is available at "
@@ -3172,6 +3225,11 @@ class DevMemoryServer:
         if method == "tools/call":
             name = params.get("name", "")
             if not isinstance(name, str) or name not in self._handlers:
+                if (isinstance(name, str) and self.tool_allowlist is not None
+                        and name not in self.tool_allowlist):
+                    return self._err(
+                        msg_id, _E_INVALID_PARAMS,
+                        f"tool {name!r} is denied by the configured MCP allowlist")
                 return self._err(msg_id, _E_INVALID_PARAMS,
                                  f"unknown tool {name!r}")
             if "arguments" in params and not isinstance(
@@ -3405,7 +3463,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="tool set to expose (default: OZAGIA_MODE or coding)")
     p.add_argument("--surface", default=os.environ.get("OZAGIA_SURFACE", "full"),
                    help="coding tool surface: full (default), graph or engine")
+    p.add_argument("--allow-tool", action="append", default=None,
+                   dest="tool_allowlist",
+                   help="restrict tools/list and tools/call to this tool; repeatable")
+    p.add_argument("--deny-all-tools", action="store_true",
+                   help="expose no tools (mutually exclusive with --allow-tool)")
     args = p.parse_args(argv)
+    if args.deny_all_tools and args.tool_allowlist:
+        p.error("--deny-all-tools cannot be combined with --allow-tool")
     if args.surface not in SURFACES:
         p.error(f"--surface/OZAGIA_SURFACE must be one of {', '.join(SURFACES)}, "
                 f"got {args.surface!r}")
@@ -3418,17 +3483,28 @@ def main(argv: list[str] | None = None) -> int:
     if args.journal is None:
         args.journal = str(state_path(args.root, "journal.jsonl"))
     mem = _load_memory(args) if args.mode in {"coding", "combined"} else None
+    try:
+        server = DevMemoryServer(mem, mode=args.mode, workspace=args.root,
+                                 surface=args.surface,
+                                 tool_allowlist=([] if args.deny_all_tools
+                                                else args.tool_allowlist))
+    except ValueError as exc:
+        p.error(str(exc))
     # LSP servers are child processes: close them on normal exit, on exit via
     # an exception, and on SIGTERM.
     atexit.register(_close_lsp)
+    previous_sigterm = None
+    sigterm_handler_installed = False
     try:
-        signal.signal(signal.SIGTERM, _on_sigterm)
+        previous_sigterm = signal.signal(signal.SIGTERM, _on_sigterm)
+        sigterm_handler_installed = True
     except ValueError:
         pass  # not the main thread
     try:
-        return serve(DevMemoryServer(mem, mode=args.mode, workspace=args.root,
-                                     surface=args.surface))
+        return serve(server)
     finally:
+        if sigterm_handler_installed:
+            signal.signal(signal.SIGTERM, previous_sigterm)
         _close_lsp()
 
 

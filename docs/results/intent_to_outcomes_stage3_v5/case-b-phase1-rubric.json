@@ -1,0 +1,75 @@
+{
+  "schema_version": "1.1",
+  "case_token": "CASE_B",
+  "prompt_sha256": "8425f82c64ca9d91f44cd6e9553588525d8a97b15bb40a54a2061449a98c7315",
+  "criteria": [
+    {
+      "criterion_id": "b1_knots",
+      "description": "Identify the four ordered time/velocity knots.",
+      "required_fields": [
+        "(0,0)",
+        "(T,aT)",
+        "(5T,aT)",
+        "(6T,0)"
+      ],
+      "units_or_domain": "time s; velocity m/s",
+      "pass_rule": "all points correct"
+    },
+    {
+      "criterion_id": "b2_rising",
+      "description": "Describe the initial segment.",
+      "required_fields": [
+        "starts at rest",
+        "slope +a on [0,T]"
+      ],
+      "units_or_domain": "a in m/s^2",
+      "pass_rule": "both correct; the zero velocity at time 0 in KNOTS satisfies starts at rest"
+    },
+    {
+      "criterion_id": "b3_plateau",
+      "description": "Describe the constant segment.",
+      "required_fields": [
+        "velocity aT",
+        "time interval [T,5T]",
+        "duration 4T"
+      ],
+      "units_or_domain": "velocity m/s; time s",
+      "pass_rule": "all three fields explicitly stated and correct in PLATEAU, allowing equivalent notation"
+    },
+    {
+      "criterion_id": "b4_braking",
+      "description": "Describe the final segment.",
+      "required_fields": [
+        "slope -a on [5T,6T]",
+        "ends at rest"
+      ],
+      "units_or_domain": "a in m/s^2",
+      "pass_rule": "both correct; the zero velocity at time 6T in KNOTS satisfies ends at rest"
+    },
+    {
+      "criterion_id": "b5_given",
+      "description": "Label given variables and units consistently.",
+      "required_fields": [
+        "h net upward displacement in m",
+        "T time in s",
+        "a acceleration magnitude in m/s^2",
+        "velocity in m/s"
+      ],
+      "units_or_domain": "SI",
+      "pass_rule": "all labels and units consistent"
+    },
+    {
+      "criterion_id": "b6_reserved_and_format",
+      "description": "Use only declared sections and do not perform Phase 2 integration/algebra.",
+      "required_fields": [
+        "only KNOTS, RISING SEGMENT, PLATEAU, BRAKING SEGMENT, GIVEN sections",
+        "no area terms or area calculation",
+        "no equation h=... from graph",
+        "no solved expression for a"
+      ],
+      "units_or_domain": "not applicable",
+      "pass_rule": "all constraints pass; extra free text or source metadata rejects acceptance"
+    }
+  ],
+  "acceptance_rule": "all criteria pass; independent review before any Phase 2 dispatch; reviewer sees only this Phase 1 prompt, this rubric, and the common Phase 1 output."
+}

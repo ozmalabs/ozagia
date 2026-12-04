@@ -59,8 +59,6 @@ class _SignedBindingOpener:
         self.intent_id = intent_id
 
     def open(self, _request, timeout):
-        from cryptography.hazmat.primitives import serialization
-
         now = datetime.now(timezone.utc)
         payload = {
             "schema": "ozagia.outcomes.dev_manager_binding.v1",

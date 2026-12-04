@@ -5,6 +5,7 @@
     ozagia agent [--workdir W] [--prompt TEXT | --prompt-file F] [--model M]
                  [--mcp coding|research|combined | --research]
                  [--opencode-config PATH]
+                 [--sample-process-tree]
                  [--repo-map [--repo-map-tokens N]]
                  [--mesh | --no-mesh]
                  [--clone [--base REV]] [--keep-plugin] [--timeout S]
@@ -76,8 +77,10 @@
                     [--budget-s S] [--max-modules N] [--check PATH]
                                                   (one deterministic reference
                                                   page; docs/repo_shape.md)
-    ozagia outcomes show|list|events ...          (read-only durable outcome
-                                                  views; docs/outcomes.md)
+    ozagia outcomes ...                            (durable outcome views,
+                                                  validation, reconciliation
+                                                  and bounded local/host effects;
+                                                  docs/outcomes.md)
     ozagia --version
 
 `daemon`, `bg`, `mcp`, `eval` and `check` pass every argument after their name to
@@ -389,6 +392,8 @@ def _cmd_agent(args: argparse.Namespace) -> int:
     from ozagia.harness.opencode import AgentError, run_agent
     from ozagia.harness.progress import Spinner
     from ozagia.harness.session import SessionError
+    sampler = None
+    resource_report = None
     prompt = args.prompt
     if args.prompt_file:
         try:
@@ -397,6 +402,15 @@ def _cmd_agent(args: argparse.Namespace) -> int:
             print(f"error: cannot read --prompt-file: {exc}", file=sys.stderr)
             return 2
     _ensure_language_support(_root(args.workdir))
+    if args.sample_process_tree:
+        from ozagia.eval.process_tree import ProcessTreeError, ProcessTreeSampler
+        sampler = ProcessTreeSampler(os.getpid(), sample_count=3600)
+        try:
+            sampler.start()
+        except ProcessTreeError as exc:
+            print(f"error: cannot start process-tree sampling: {exc}",
+                  file=sys.stderr)
+            return 2
     # The snapshot build/refresh and the daemon start take seconds on a large
     # repository; report them before the TUI takes the terminal.
     progress = Spinner()
@@ -406,6 +420,7 @@ def _cmd_agent(args: argparse.Namespace) -> int:
                         timeout_s=args.timeout, extra_args=args.extra,
                         run_python=args.python, opencode=_opencode_exe(args.opencode),
                         runs_dir=args.runs_dir, mcp_mode=args.mcp, progress=progress,
+                        mcp_tool_allowlist=args.mcp_tool_allowlist,
                         repo_map_tokens=args.repo_map_tokens,
                         opencode_config=args.opencode_config,
                         mesh=args.mesh, mesh_model=args.mesh_model,
@@ -428,6 +443,33 @@ def _cmd_agent(args: argparse.Namespace) -> int:
         return 130
     finally:
         progress.close()
+        if sampler is not None:
+            try:
+                resource_report = sampler.stop()
+            except ProcessTreeError as exc:
+                print(f"warning: process-tree sampling failed: {exc}",
+                      file=sys.stderr)
+    if resource_report is not None and res.get("log_dir"):
+        from dataclasses import asdict
+        sample_path = Path(res["log_dir"]) / "process_tree.json"
+        sample_data = {
+            "schema": "ozagia.process_tree.v1",
+            "scope": "ozagia agent CLI process and descendants",
+            "interval_s": sampler.interval_s,
+            "sample_cap": sampler.sample_count,
+            "report": asdict(resource_report),
+            "limitations": [
+                "cgroup peak may include unrelated processes in a shared cgroup",
+                "sampling starts immediately before harness setup and stops after cleanup",
+                "a run longer than the one-hour sample cap is truncated",
+            ],
+        }
+        try:
+            sample_path.write_text(json.dumps(sample_data, indent=2) + "\n",
+                                   encoding="utf-8")
+        except OSError as exc:
+            print(f"warning: cannot write process-tree sample {sample_path}: {exc}",
+                  file=sys.stderr)
     if res.get("timed_out"):
         return 124
     code = res.get("exit_code")
@@ -1503,6 +1545,10 @@ def build_parser() -> argparse.ArgumentParser:
                     help="leave .opencode/plugins/ozagia.js in the workdir")
     ag.add_argument("--timeout", type=float, default=None,
                     help="seconds before the session is killed (default: none)")
+    ag.add_argument("--sample-process-tree", action="store_true",
+                    help="sample this CLI process and all descendants once per second; "
+                         "write bounded RSS/PSS/process/thread peaks and samples to "
+                         "<run logs>/process_tree.json (up to one hour)")
     ag.add_argument("--python", default=None,
                     help="interpreter that `python` names in the agent's shell commands")
     ag.add_argument("--opencode", default=None,
@@ -1512,6 +1558,13 @@ def build_parser() -> argparse.ArgumentParser:
     ag.add_argument("--mcp", default=None, choices=("coding", "research", "combined"),
                     help="also give the session the ozagia MCP server in this mode "
                          "(research: the research tools; combined: coding and research)")
+    mcp_tools = ag.add_mutually_exclusive_group()
+    mcp_tools.add_argument("--mcp-tool-allow", dest="mcp_tool_allowlist",
+                           action="append", default=None, metavar="NAME",
+                           help="restrict the MCP server to this tool; repeat for each allowed tool")
+    mcp_tools.add_argument("--mcp-tool-deny-all", dest="mcp_tool_allowlist",
+                           action="store_const", const=[],
+                           help="expose no MCP tools in this session")
     ag.add_argument("--research", dest="mcp", action="store_const", const="combined",
                     help="same as --mcp combined")
     ag.add_argument("--runs-dir", default=None,
@@ -1993,7 +2046,9 @@ _COMMANDS = frozenset({"index", "agent", "install", "who", "replace",
                        "languages", "supply-chain", "migration", "tmp",
                        "assets", "mesh", "outcomes", *DELEGATES})
 # Agent options that may lead a bare `ozagia ...` (the TUI).
-_AGENT_FLAGS = frozenset({"--research", "--mcp", "--model", "-m", "--workdir",
+_AGENT_FLAGS = frozenset({"--research", "--mcp", "--mcp-tool-allow",
+                          "--mcp-tool-deny-all",
+                          "--model", "-m", "--workdir",
                           "--root", "--clone", "--prompt", "--prompt-file",
                           "--repo-map", "--repo-map-tokens", "--opencode-config",
                           "--mesh", "--no-mesh"})
@@ -2040,6 +2095,9 @@ def main(argv: list[str] | None = None) -> int:
         args.extra = extra
         if args.base and not args.clone:
             parser.error("--base needs --clone")
+        if args.sample_process_tree and args.clean_logs:
+            parser.error("--sample-process-tree needs retained run logs; "
+                         "remove --clean-logs")
         if args.repo_map_tokens is not None and not args.repo_map:
             parser.error("--repo-map-tokens needs --repo-map")
         if args.repo_map and args.repo_map_tokens is None:

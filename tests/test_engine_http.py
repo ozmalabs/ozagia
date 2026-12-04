@@ -552,8 +552,13 @@ def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
                     }
                     port = readiness["port"]
                     break
-            elif "Listening on http://127.0.0.1:" in line:
-                port = int(line.rsplit(":", 1)[1].split()[0])
+            elif "http://127.0.0.1:" in line:
+                # The first status line already contains the selected port.
+                # Avoid waiting for the second line with select(): TextIO may
+                # have buffered it from the same pipe read, leaving no bytes
+                # available to select even though readline() could return it.
+                port = int(line.split("http://127.0.0.1:", 1)[1]
+                           .split("/", 1)[0])
                 break
         assert port is not None, "".join(lines)
         assert port > 0

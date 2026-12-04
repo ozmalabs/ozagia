@@ -23,6 +23,12 @@ from ozagia.core.outcomes.view import (
     render_operation,
     view,
 )
+from ozagia.core.outcomes.portable_checkpoint import (
+    create_checkpoint,
+    record_checkpoint,
+    replace_attempt_worker,
+)
+from ozagia.core.outcomes.capacity import JournalCapacityPool, project_capacity
 
 
 # ---------------------------------------------------------------------------
@@ -106,7 +112,7 @@ def _run_cli(capsys: pytest.CaptureFixture[str],
 
 
 def test_view_and_list_match_materialized_records_after_reload(
-        tmp_path: Path) -> None:
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     store = _store(tmp_path)
     ids = _satisfied_intent(store)
     intent = ids["intent"]
@@ -168,6 +174,8 @@ def test_view_and_list_match_materialized_records_after_reload(
     assert first_view["last_event"]["seq"] == page["events"][-1]["seq"]
     assert first_view["last_updated_seq"] == page["intent"]["last_seq"]
     assert first_view["cursor"] == page["cursor"]
+
+
     assert first_view["journal"]["state"] == "current"
 
     assert first_list["schema"] == VIEW_SCHEMA
@@ -190,10 +198,137 @@ def test_view_and_list_match_materialized_records_after_reload(
     assert row["outcome"]["status"] == "satisfied"
     assert row["outcome"]["record_id"] == ids["outcome"]["outcome_ref"]
     assert row["outcome_summary"] == "satisfied: verified"
+    assert row["evidence_refs"] == [{
+        "display_type": "evidence",
+        "record_id": ids["evidence"]["evidence_ref"],
+        "reference": ids["evidence"]["evidence_ref"],
+        "status": "verified",
+        "freshness": "current",
+        "verified": True,
+    }]
     assert row["criteria_summary"] == {
         "total": 2, "satisfied": 2, "pending": 0}
     assert row["operations"] == []
+    assert row["available_operations"] == []
+    assert row["operation_proposals"] == []
     assert row["next_operation"] is None
+
+    root = tmp_path / "repo"
+    state = root / "state"
+    code, rendered, error = _run_cli(capsys, [
+        "list", "--root", str(root), "--state-dir", str(state)])
+    assert code == 0 and error == ""
+    assert f"{intent} [satisfied] rev 1" in rendered
+    assert f"verified {ids['evidence']['evidence_ref']}" in rendered
+
+
+def test_home_list_tracks_assignment_replacement_after_reopen(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    store = _store(tmp_path)
+    intent = store.submit_intent("Finish assigned work", intent_id="intent-home")
+    store.add_work(intent["intent_id"], "Implement the task", work_id="work-home")
+    pool = JournalCapacityPool(
+        store, intent["intent_id"], ["slot-home"], pool_id="home-pool",
+        session_id="home-pool-process-1")
+    pool.claim("slot-home", session_ref="assignment-home",
+               claim_id="claim-home")
+    pool.add_work("slot-home", operation_id="pool-work-home")
+    attempt = store.start_attempt(
+        intent["intent_id"], "work-home", attempt_id="attempt-home",
+        worker_ref="worker-old", assignment_ref="assignment-home",
+        baseline_ref="baseline-1", lease_ref="lease-old", lease_generation=2)
+    checkpoint = create_checkpoint(
+        assignment_id="assignment-home", intent_id="intent-home",
+        revision_hash=intent["revision_hash"], worker_id="worker-old",
+        lease_generation=2, checkpoint_seq=1, next_node_id="verify",
+        completed_node_ids=["implement"], safe_point=True, created_at_ms=100)
+    checkpoint_receipt = record_checkpoint(store, checkpoint, now_ms=101)
+
+    before = list_view(store)
+    row = before["intents"][0]
+    assert row["current_work"]["work_id"] == "work-home"
+    assert row["current_attempt"]["attempt_id"] == attempt["attempt_id"]
+    assert row["current_attempt"]["assignment_ref"] == "assignment-home"
+    assert row["current_attempt"]["worker_ref"] == "worker-old"
+    assert row["current_attempt"]["lease_generation"] == 2
+
+    replace_attempt_worker(
+        store, "intent-home", "attempt-home",
+        checkpoint_ref=checkpoint_receipt["event_ref"],
+        replacement_worker_ref="worker-replacement", lease_generation=3,
+        now_ms=102)
+    reopened = _store(tmp_path)
+    recovered_pool = project_capacity(
+        reopened, "intent-home", pool_id="home-pool")
+    after = list_view(reopened)
+    recovered = after["intents"][0]
+
+    assert after["cursor"] > before["cursor"]
+    assert recovered["intent_id"] == row["intent_id"]
+    assert recovered["current_work"]["work_id"] == "work-home"
+    assert recovered["current_attempt"]["attempt_id"] == "attempt-home"
+    assert recovered["current_attempt"]["assignment_ref"] == "assignment-home"
+    assert recovered["current_attempt"]["worker_ref"] == "worker-replacement"
+    assert recovered["current_attempt"]["lease_generation"] == 3
+    assert recovered["current_attempt"]["lease_ref"] != "lease-old"
+    assert recovered_pool["slots"]["slot-home"]["state"] == "active"
+    assert recovered_pool["slots"]["slot-home"]["work_count"] == 1
+
+    code, rendered, err = _run_cli(capsys, ["list", "--root", str(store.root),
+                                             "--state-dir", str(store.directory)])
+    assert code == 0 and err == ""
+    assert "assignment assignment-home work=work-home attempt=attempt-home [running]" in rendered
+    assert "worker=worker-replacement lease=3" in rendered
+
+
+def test_home_list_shows_all_current_assignments_in_stable_order(
+        tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    store = _store(tmp_path)
+    intent = store.submit_intent(
+        "Track two assigned tasks", intent_id="intent-multi-home")["intent_id"]
+    for suffix, worker in (("a", "worker-a"), ("b", "worker-b")):
+        work_id = f"work-{suffix}"
+        store.add_work(intent, f"Task {suffix}", work_id=work_id)
+        store.start_attempt(
+            intent, work_id, attempt_id=f"attempt-{suffix}",
+            assignment_ref=f"assignment-{suffix}", worker_ref=worker,
+            lease_generation=1)
+
+    intent_state = store.materialize().intent(intent)
+    checkpoint = create_checkpoint(
+        assignment_id="assignment-a", intent_id=intent,
+        revision_hash=intent_state.revision_hash, worker_id="worker-a",
+        lease_generation=1, checkpoint_seq=1, next_node_id="verify",
+        completed_node_ids=["implement"], safe_point=True, created_at_ms=100)
+    receipt = record_checkpoint(store, checkpoint, now_ms=101)
+    first = list_view(store)
+    attempts = first["intents"][0]["active_attempts"]
+    assert [item["assignment_ref"] for item in attempts] == [
+        "assignment-a", "assignment-b"]
+    assert [item["worker_ref"] for item in attempts] == [
+        "worker-a", "worker-b"]
+    replace_attempt_worker(
+        store, intent, "attempt-a", checkpoint_ref=receipt["event_ref"],
+        replacement_worker_ref="worker-a-replacement", lease_generation=2,
+        now_ms=102)
+    reopened = _store(tmp_path)
+    recovered = list_view(reopened)
+    assert [item["assignment_ref"]
+            for item in recovered["intents"][0]["active_attempts"]] == [
+                "assignment-a", "assignment-b"]
+    assert [item["worker_ref"]
+            for item in recovered["intents"][0]["active_attempts"]] == [
+                "worker-a-replacement", "worker-b"]
+    assert [item["lease_generation"]
+            for item in recovered["intents"][0]["active_attempts"]] == [2, 1]
+
+    code, rendered, err = _run_cli(
+        capsys, ["list", "--root", str(store.root),
+                 "--state-dir", str(store.directory)])
+    assert code == 0 and err == ""
+    assert "assignment assignment-a work=work-a attempt=attempt-a [running]" in rendered
+    assert "worker=worker-a-replacement lease=2" in rendered
+    assert "assignment assignment-b work=work-b attempt=attempt-b [running]" in rendered
 
 
 # ---------------------------------------------------------------------------
@@ -549,6 +684,14 @@ def test_cli_read_only_commands_emit_valid_json(
     assert listing["count"] == 1
     assert listing["intents"][0]["intent_id"] == intent
     assert listing["intents"][0]["pending_decision"]["gate_id"] == "gate-1"
+    available = listing["intents"][0]["available_operations"]
+    assert "decision.record" in {item["id"] for item in available}
+
+    code, rendered, err = _run_cli(capsys, ["list", *base])
+    assert code == 0 and err == ""
+    assert "pending decision: gate-1" in rendered
+    assert "available operations:" in rendered
+    assert "decision.record:" in rendered
 
     code, out, err = _run_cli(
         capsys, ["events", intent, "--after", "0", *base, "--json"])
@@ -578,7 +721,7 @@ def test_cli_read_only_commands_emit_valid_json(
     code, out, err = _run_cli(capsys, ["list", *base])
     assert code == 0 and err == ""
     assert intent in out
-    assert "decision=gate-1" in out
+    assert "pending decision: gate-1" in out
 
     code, out, err = _run_cli(capsys, ["events", intent, *base])
     assert code == 0 and err == ""

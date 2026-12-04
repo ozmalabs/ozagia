@@ -1,0 +1,22 @@
+[Unit]
+Description=Import local calendar and send bounded Ozagia advisories (%i)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ozagia/calendar-notify/%i.env
+ExecStart=/usr/bin/env ${OZAGIA_BIN} outcomes calendar-notify-supervise-local --intent=${OZAGIA_INTENT} --ics-file=${OZAGIA_ICS_FILE} --source-id=${OZAGIA_SOURCE_ID} --routes-file=${OZAGIA_ROUTES_FILE} --base-url=http://127.0.0.1:${OZAGIA_NTFY_PORT} --default-timezone=${OZAGIA_DEFAULT_TIMEZONE} --limit=${OZAGIA_LIMIT} --root=${OZAGIA_ROOT} --state-dir=${OZAGIA_STATE_DIR} --json
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ReadOnlyPaths=%h/.config/ozagia/calendar-notify
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=127.0.0.0/8
+IPAddressAllow=::1/128
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+TimeoutStartSec=6min

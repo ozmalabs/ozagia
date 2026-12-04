@@ -1,0 +1,372 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-1-independent-review.json",
+  "title": "Phase 1 independent review",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_token": {
+      "type": "string",
+      "enum": [
+        "CASE_A",
+        "CASE_B"
+      ]
+    },
+    "prompt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "rubric_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "output_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "source_revision_id_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "reviewer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "reviewer_type": {
+      "enum": [
+        "independent_human",
+        "independent_agent"
+      ]
+    },
+    "verdict": {
+      "enum": [
+        "passed",
+        "rejected"
+      ]
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "criterion_id": {
+            "type": "string"
+          },
+          "verdict": {
+            "enum": [
+              "pass",
+              "fail"
+            ]
+          },
+          "evidence": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "criterion_id",
+          "verdict",
+          "evidence"
+        ]
+      }
+    },
+    "report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "phase2_material_seen": {
+      "const": false
+    },
+    "phase2_outputs_seen": {
+      "const": false
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_token",
+    "prompt_sha256",
+    "rubric_sha256",
+    "output_sha256",
+    "source_revision_id_sha256",
+    "reviewer",
+    "reviewer_type",
+    "verdict",
+    "criteria",
+    "report_sha256",
+    "phase2_material_seen",
+    "phase2_outputs_seen"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_A"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "minItems": 5,
+            "maxItems": 5,
+            "items": {
+              "properties": {
+                "criterion_id": {
+                  "enum": [
+                    "a1_acceleration",
+                    "a2_velocity",
+                    "a3_position",
+                    "a4_given",
+                    "a5_reserved_and_format"
+                  ]
+                }
+              }
+            },
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a1_acceleration"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a2_velocity"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a3_position"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a4_given"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a5_reserved_and_format"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_B"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "minItems": 6,
+            "maxItems": 6,
+            "items": {
+              "properties": {
+                "criterion_id": {
+                  "enum": [
+                    "b1_knots",
+                    "b2_rising",
+                    "b3_plateau",
+                    "b4_braking",
+                    "b5_given",
+                    "b6_reserved_and_format"
+                  ]
+                }
+              }
+            },
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b1_knots"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b2_rising"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b3_plateau"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b4_braking"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b5_given"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b6_reserved_and_format"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "passed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "properties": {
+                "verdict": {
+                  "const": "pass"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "verdict": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "contains": {
+              "properties": {
+                "verdict": {
+                  "const": "fail"
+                }
+              },
+              "required": [
+                "verdict"
+              ]
+            },
+            "minContains": 1
+          }
+        }
+      }
+    }
+  ]
+}

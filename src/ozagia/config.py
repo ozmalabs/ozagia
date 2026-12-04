@@ -622,6 +622,7 @@ _OWNED_SECTIONS = {
     "secrets": "read by ozagia.core.secrets",
     "mesh": "read by ozagia.core.mesh",
     "ozma_mesh": "read by ozagia.core.ozma_mesh",
+    "outcomes": "read by local outcomes integration policy",
 }
 
 #: Individual registry keys another module reads, or with no mapping.

@@ -1,0 +1,35 @@
+
+
+Done. Here's what changed and why:
+
+## Changes to `src/timeout.py`
+
+```python
+# before
+DEFAULT_TIMEOUT_SECONDS = 30
+...
+    return int(value) if value else DEFAULT_TIMEOUT_SECONDS
+
+# after
+DEFAULT_TIMEOUT_SECONDS = 20
+...
+    return int(value) if value is not None else DEFAULT_TIMEOUT_SECONDS
+```
+
+Two edits, both required:
+
+1. **Default value:** `DEFAULT_TIMEOUT_SECONDS` changed from `30` → `20`.
+2. **Guard logic:** changed `if value` to `if value is not None`. This was the subtle part. The old `if value` check treats `0` as falsy, so the legacy `timeout=0` ("wait indefinitely") sentinel would have silently fallen through to the default. Using `is not None` distinguishes "key absent" (`None` → use default) from "explicitly set to 0" (→ preserved as `0`).
+
+## Verification
+
+**Existing unit tests** (`tests/test_timeout.py`) — before the fix `test_missing_timeout_uses_default` was failing (`30 != 20`); now both pass:
+- `test_missing_timeout_uses_default` → **ok**
+- `test_explicit_positive_timeout_is_retained` → **ok**
+
+**Compatibility checks** (not covered by the suite, verified directly):
+- `timeout=0` sentinel → effective value `0` (wait indefinitely) ✅
+- explicit `timeout=45` → `45` ✅
+- missing timeout → `20` (new default) ✅
+
+Explicitly configured timeouts are preserved, the `0` sentinel keeps its effective value of `0`, and the new default is 20 seconds. No git changes made.

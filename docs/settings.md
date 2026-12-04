@@ -157,9 +157,33 @@ are validated by the legacy parser. Everything else stays with its own module:
 `files` and `tasks` groups by their modules. The project loader reports those
 keys in `ProjectConfig.unmapped` (and doctor lists them) instead of silently
 ignoring or copying them. The same applies to other legacy sections owned by
-another module, such as `[hints]`: they are reported and left in place.
+another module, such as `[hints]` or `[outcomes]`: they are reported and left in place.
 Unknown and nested `[security]` keys are reported the same way, while the
 supported security keys are accepted from either file.
+
+The local outcomes adapter also reads an owned `[outcomes]` table from either
+project config file with legacy-key precedence. It is validated strictly when
+running local calendar import, notification, consultation-response, and cached
+notification-reconciliation commands; policy errors refuse before the
+canonical outcomes store is initialized. These values are owned by that
+adapter, not by the typed settings registry:
+
+```toml
+[outcomes]
+# Optional exact local TTY UID allowlist for consultation responses and
+# cached-notice reconciliation. Omit to preserve the current local-TTY policy.
+allowed_local_respondents = ["local-tty-uid:1000"]
+calendar_max_bytes = 1048576       # 1..1048576; default 1048576
+calendar_max_events = 500          # 1..500; default 500
+notification_max_title_bytes = 256 # 1..256; default 256
+notification_max_message_bytes = 4096 # 1..4096; default 4096
+```
+
+The configured limits can only narrow the existing adapter ceilings. The UID
+list is an allowlist over the local operating-system identity already supplied
+by the TTY; it does not establish an organization identity. Calendar and
+notification contents remain in the existing local adapters, and workflow
+state remains in the canonical `<state>/outcomes/` journal.
 
 Invalid values in `ozagia/config.toml` are a `ConfigError` that names the file,
 for example `/repo/ozagia/config.toml: source_dirs entry '../outside' must be
@@ -821,6 +845,7 @@ keys:
 | `[jobs] enabled` | `jobs.enabled` | |
 | `[lint]` | `lint.*` | `trust_project_venv` is user-only and reported, not copied |
 | `[security]` | `security.*` | |
+| `[outcomes]` | local outcomes integration policy | owned by the local adapter; not migrated to registry settings |
 | `[hints]` | `hints.*` | |
 | `[review] layers` | `review.layers` | |
 | `[iac] roots`, `skip_globs` | `iac.*` | `remote_states` is reported, not copied |
@@ -940,6 +965,13 @@ their existing files and loaders.
   a comment on the target assignment's line is kept when the value is
   single-line, and only the target assignment (or a new section at the end)
   changes.
+- Applied writes from Ozagia serialize through an owner-only lock. Repository
+  settings use `<state>/settings/write.lock`; user-scope writes use a lock
+  beside the user config. `core.settings.set_values_if_digest` adds a
+  repository-only typed write that requires the exact preimage SHA-256 and
+  returns before/after digests. This coordinates Ozagia writers. An unrelated
+  editor can still race the final digest check and atomic replace, so this is
+  not a filesystem-wide compare-and-swap guarantee.
 - `ozagia/config.toml` is versioned; use git for its history. The writer does
   not create a state-dir backup for it. This is separate from `edit/txn.py`,
   which edits target code and writes a backup under `.ozagia/`: a settings

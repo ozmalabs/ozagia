@@ -1,0 +1,53 @@
+diff --git a/src/_pytest/approx.py b/src/_pytest/approx.py
+index 70a881e33..4e32adaa5 100644
+--- a/src/_pytest/approx.py
++++ b/src/_pytest/approx.py
+@@ -1032,9 +1032,13 @@ def _contains_decimal(expected: object) -> bool:
+         return any(isinstance(value, Decimal) for value in expected.values())
+     if _is_sequence_like(expected):
+         # ``.flat`` also makes a 0-d numpy array iterable, which it is not
+-        # otherwise, despite being sized and subscriptable.
+-        values = getattr(expected, "flat", expected)
+-        return any(isinstance(value, Decimal) for value in values)
++        # otherwise, despite being sized and subscriptable. Some array types,
++        # such as JAX arrays, expose a ``.flat`` attribute that raises
++        # ``NotImplementedError`` instead, so only use it after converting to
++        # an actual numpy array.
++        if (array := _as_numpy_array(expected)) is not None:
++            return any(isinstance(value, Decimal) for value in array.flat)
++        return any(isinstance(value, Decimal) for value in expected)
+     return False
+ 
+ 
+diff --git a/testing/python/approx.py b/testing/python/approx.py
+index e0bfc37f8..8a88e5419 100644
+--- a/testing/python/approx.py
++++ b/testing/python/approx.py
+@@ -928,6 +928,27 @@ class TestApprox:
+         assert approx(DeviceScalar(expected)) == actual
+         assert approx(DeviceScalar(expected)) == DeviceScalar(actual)
+ 
++    def test_numpy_array_protocol_with_not_implemented_flat(self):
++        """Array types like JAX expose .flat but raise when it is accessed."""
++        np = pytest.importorskip("numpy")
++
++        class ArrayWithUnsupportedFlat:
++            def __array__(self, dtype=None, copy=None):
++                return np.array(42, dtype=dtype)
++
++            def __getitem__(self, index):
++                return np.array(42)[index]
++
++            def __len__(self):
++                return 1
++
++            @property
++            def flat(self):
++                raise NotImplementedError
++
++        expected = ArrayWithUnsupportedFlat()
++        assert np.array(42) == approx(expected, rel=1e-3)
++
+     def test_doctests(self, mocked_doctest_runner) -> None:
+         import doctest
+ 

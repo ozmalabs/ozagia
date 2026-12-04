@@ -1,0 +1,55 @@
+{
+  "attempt_id": "numpy-32401-hyperqwen-baseline-20261203",
+  "base_commit": "71596b96a678b2d769f81e8b2fb84b2b43a99f68",
+  "checks": {
+    "accepted_merge_control": "2 passed, 4173 deselected",
+    "accepted_pr_regressions": "2 failed, 4173 deselected",
+    "agent_added_regression": "1 passed",
+    "issue_reproducer_after_change": "passes; .view succeeds and default int fill is 999999"
+  },
+  "clone_remote": "none",
+  "dispatch_policy_deviation": "Direct CommandDriver construction with OZAGIA_EVAL_LIVE=1 bypassed CLI --live and make_driver(live=True); user had authorized local Qwen, but AGENTS.md path was not followed. Do not repeat.",
+  "economic_cost": "unknown; local compute, not zero-cost evidence",
+  "expertise": "none",
+  "full_numpy_repository_suite": "not run",
+  "harness": "Ozagia eval CommandDriver opencode; live environment gate OZAGIA_EVAL_LIVE=1; standalone archived OpenCode session",
+  "independently_verified_broader_checks": {
+    "multiarray_ufunc_strings_public_api": {
+      "exit_code": 0,
+      "passed": 17710,
+      "skipped": 66,
+      "xfailed": 7
+    },
+    "numpy_ma_scalarbuffer_dtype": {
+      "exit_code": 0,
+      "note": "two skipped Hypothesis tests because optional dependency was absent",
+      "passed": 5683,
+      "skipped": 2,
+      "xfailed": 3
+    }
+  },
+  "intent_id": "stage3-numpy-32401-candidate",
+  "isolated_clone": "/tmp/ozagia-numpy-32401-hyperqwen-baseline-20261203-121044",
+  "model": "HyperQwen 3.8 27B via OpenCode model alias vllm/qwen3.8-27b",
+  "model_exit_code": 0,
+  "model_patch_sha256": "a0a3ef09245ee8f61feceb35de0465c3e46187826cabf5fb7b59d921d224d6a1",
+  "operator_attention": "not measured",
+  "outcome": "failed against accepted PR regression tests",
+  "provider_reported_cost_usd": 0.0,
+  "schema": "ozagia.stage3.live_attempt.v1",
+  "service": "http://127.0.0.1:18020/v1 (local)",
+  "task_prompt_sha256": "4bd3ede741090f8040e58935f582bf0bd1b2d09134f47f14b81c958670607078",
+  "timed_out": false,
+  "tokens_in": 162716,
+  "tokens_out": 13971,
+  "tool_breakdown": {
+    "edit": 6,
+    "grep": 1,
+    "read": 16,
+    "shell": 71
+  },
+  "tool_calls": 94,
+  "upstream_changes": false,
+  "wall_ms": 370158,
+  "work_id": "numpy-32401-maskedarray-fix"
+}

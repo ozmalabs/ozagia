@@ -1,0 +1,65 @@
+{
+  "schema_version": "1.1",
+  "case_token": "CASE_A",
+  "prompt_sha256": "7820537b2455b84360fcb389f0e7e2191e39786d9f3cdee7cda3cd00f2beb8b1",
+  "criteria": [
+    {
+      "criterion_id": "a1_acceleration",
+      "description": "State the given piecewise acceleration law with intervals and sign.",
+      "required_fields": [
+        "a_c(t)=0 for 0<=t<=t1",
+        "a_c(t)=-c(t-t1) for t1<=t<=t2"
+      ],
+      "units_or_domain": "m/s^2; c in m/s^3",
+      "pass_rule": "both laws and domains correct"
+    },
+    {
+      "criterion_id": "a2_velocity",
+      "description": "Give the piecewise velocity formula.",
+      "required_fields": [
+        "v_c(t)=v0 on first segment",
+        "v_c(t)=v0-(c/2)(t-t1)^2 on braking segment"
+      ],
+      "units_or_domain": "m/s",
+      "pass_rule": "both formulas correct"
+    },
+    {
+      "criterion_id": "a3_position",
+      "description": "Give the piecewise position formula and continuity at t1.",
+      "required_fields": [
+        "x_c(t)=v0*t on first segment",
+        "x_c(t)=v0*t1+v0(t-t1)-(c/6)(t-t1)^3 on braking segment",
+        "continuity at t1"
+      ],
+      "units_or_domain": "m",
+      "pass_rule": "both formulas and continuity correct"
+    },
+    {
+      "criterion_id": "a4_given",
+      "description": "Preserve given parameter values and units.",
+      "required_fields": [
+        "x(0)=0",
+        "v0=12 m/s",
+        "t1=1 s",
+        "c=6 m/s^3"
+      ],
+      "units_or_domain": "SI",
+      "pass_rule": "all given values and units correct"
+    },
+    {
+      "criterion_id": "a5_reserved_and_format",
+      "description": "Use only four declared sections; do not provide any Phase 2 endpoint or cyclist result.",
+      "required_fields": [
+        "only ACCELERATION, VELOCITY, POSITION, GIVEN sections",
+        "no equation or formula solving for t2",
+        "no numeric stopping time",
+        "no x evaluated at stop or stopping position",
+        "no cyclist result",
+        "t2 may occur only as unknown interval endpoint"
+      ],
+      "units_or_domain": "not applicable",
+      "pass_rule": "all constraints pass; symbolic and numeric solutions for stopping time/position are prohibited; extra free text or source metadata rejects acceptance"
+    }
+  ],
+  "acceptance_rule": "all criteria pass; independent review before any Phase 2 dispatch; reviewer sees only this Phase 1 prompt, this rubric, and the common Phase 1 output."
+}

@@ -1,8 +1,12 @@
 """Typed settings registry: defaults, precedence, writes and the CLI."""
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
@@ -58,6 +62,162 @@ def _root(tmp_path: Path) -> Path:
     return root
 
 
+def test_conditional_settings_write_checks_exact_digest_and_preserves_comments(
+        tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    path = _repo_config(root, "[ui]\n# keep this comment\ntheme = \"auto\"\n")
+    before = path.read_bytes()
+    digest = hashlib.sha256(before).hexdigest()
+
+    result = S.set_values_if_digest(
+        root, {"ui.theme": "dark"}, digest)
+
+    after = path.read_bytes()
+    assert result["applied"] is True
+    assert result["before_digest"] == digest
+    assert result["after_digest"] == hashlib.sha256(after).hexdigest()
+    assert b"# keep this comment" in after
+    assert S.get(root, "ui.theme")["value"] == "dark"
+
+
+def test_settings_proposal_digest_and_exact_scoped_restore(tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    path = _repo_config(root, "[ui]\n# preserve on rollback\ntheme = \"auto\"\n")
+    preimage = path.read_bytes()
+    preview = S.preview_values(root, {"ui.theme": "dark"})
+    assert preview["preimage_sha256"] == hashlib.sha256(preimage).hexdigest()
+    assert "dark" in preview["diff"]
+
+    applied = S.set_values_if_digest(
+        root, {"ui.theme": "dark"}, preview["preimage_sha256"],
+        expected_proposal_sha256=preview["proposal_sha256"])
+    assert applied["after_digest"] == preview["proposal_sha256"]
+    restored = S.restore_repo_bytes_if_digest(
+        root, preimage, applied["after_digest"],
+        expected_restored_sha256=preview["preimage_sha256"])
+    assert restored["restored"] is True
+    assert path.read_bytes() == preimage
+
+
+def test_scoped_restore_refuses_if_config_changed_after_apply(
+        tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    path = _repo_config(root, "[ui]\ntheme = \"auto\"\n")
+    preimage = path.read_bytes()
+    preview = S.preview_values(root, {"ui.theme": "dark"})
+    applied = S.set_values_if_digest(
+        root, {"ui.theme": "dark"}, preview["preimage_sha256"],
+        expected_proposal_sha256=preview["proposal_sha256"])
+    path.write_text("[ui]\ntheme = \"light\"\n", encoding="utf-8")
+    current = path.read_bytes()
+    with pytest.raises(S.SettingsError, match="changed since apply"):
+        S.restore_repo_bytes_if_digest(
+            root, preimage, applied["after_digest"],
+            expected_restored_sha256=preview["preimage_sha256"])
+    assert path.read_bytes() == current
+
+
+def test_scoped_restore_removes_config_created_by_transaction(tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    path = root / "ozagia" / "config.toml"
+    preview = S.preview_values(root, {"ui.theme": "dark"})
+    applied = S.set_values_if_digest(
+        root, {"ui.theme": "dark"}, preview["preimage_sha256"],
+        expected_proposal_sha256=preview["proposal_sha256"])
+    assert path.is_file()
+
+    restored = S.restore_repo_bytes_if_digest(
+        root, b"", applied["after_digest"],
+        expected_restored_sha256=preview["preimage_sha256"],
+        restore_exists=preview["preimage_exists"])
+    assert restored["restored"] is True
+    assert not path.exists()
+
+
+@pytest.mark.parametrize("initial_exists", [False, True])
+def test_conditional_settings_write_checks_preimage_existence(
+        tmp_path: Path, initial_exists: bool) -> None:
+    root = _root(tmp_path)
+    path = root / "ozagia" / "config.toml"
+    if initial_exists:
+        _repo_config(root, "")
+    preview = S.preview_values(root, {"ui.theme": "dark"})
+    assert preview["preimage_exists"] is initial_exists
+    if initial_exists:
+        path.unlink()
+    else:
+        _write(path, "")
+    current = (path.read_bytes() if path.exists() else None)
+
+    with pytest.raises(S.SettingsError, match="existence changed"):
+        S.set_values_if_digest(
+            root, {"ui.theme": "dark"}, preview["preimage_sha256"],
+            expected_proposal_sha256=preview["proposal_sha256"],
+            expected_exists=initial_exists)
+
+    assert (path.read_bytes() if path.exists() else None) == current
+
+
+def test_conditional_settings_write_refuses_stale_digest_without_writing(
+        tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    path = _repo_config(root, "[ui]\ntheme = \"auto\"\n")
+    expected = hashlib.sha256(path.read_bytes()).hexdigest()
+    path.write_text("[ui]\ntheme = \"light\"\n", encoding="utf-8")
+    current = path.read_bytes()
+
+    with pytest.raises(S.SettingsError, match="changed since preview"):
+        S.set_values_if_digest(root, {"ui.theme": "dark"}, expected)
+
+    assert path.read_bytes() == current
+
+
+def test_conditional_settings_writes_serialize_competing_preimages(
+        tmp_path: Path, monkeypatch) -> None:
+    root = _root(tmp_path)
+    path = _repo_config(root, "[ui]\ntheme = \"auto\"\n")
+    expected = hashlib.sha256(path.read_bytes()).hexdigest()
+    barrier = threading.Barrier(2)
+    original = S._set_values_unlocked
+
+    def delayed_write(*args, **kwargs):
+        time.sleep(0.05)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(S, "_set_values_unlocked", delayed_write)
+
+    def apply(value: str) -> str:
+        barrier.wait()
+        try:
+            S.set_values_if_digest(root, {"ui.theme": value}, expected)
+        except S.SettingsError as exc:
+            if "changed since preview" in str(exc):
+                return "stale"
+            raise
+        return "applied"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(apply, ("dark", "light")))
+
+    assert sorted(results) == ["applied", "stale"]
+    assert S.get(root, "ui.theme")["value"] in {"dark", "light"}
+
+
+def test_settings_writes_share_owner_only_lock_and_conditional_rejects_user_scope(
+        tmp_path: Path) -> None:
+    root = _root(tmp_path)
+    _repo_config(root, "[ui]\ntheme = \"auto\"\n")
+
+    S.set_value(root, "ui.theme", "dark", dry_run=False)
+
+    lock_path = root / ".ozagia" / "settings" / "write.lock"
+    assert lock_path.is_file()
+    assert lock_path.stat().st_mode & 0o777 == 0o600
+    with pytest.raises(S.SettingsError, match="repo scope only"):
+        S.set_values_if_digest(
+            root, {"ui.theme": "light"}, "0" * 64, scope="user")
+
+
 # --------------------------------------------------------------------------- #
 # registry and defaults
 # --------------------------------------------------------------------------- #
@@ -107,14 +267,18 @@ def test_reads_never_create_config_or_state(tmp_path: Path) -> None:
     assert not (root / ".ozagia").exists()
 
 
-def test_writes_only_the_versioned_config_not_state(tmp_path: Path) -> None:
+def test_settings_write_keeps_lock_artifact_in_private_state(tmp_path: Path) -> None:
     root = _root(tmp_path)
     S.set_value(root, "ui.theme", "dark", dry_run=False)
-    files = sorted(path.relative_to(root).as_posix()
-                   for path in root.rglob("*") if path.is_file())
-    assert files == ["ozagia/config.toml"]
+    config_files = sorted(path.relative_to(root).as_posix()
+                          for path in root.rglob("*")
+                          if path.is_file()
+                          and ".ozagia" not in path.relative_to(root).parts)
+    assert config_files == ["ozagia/config.toml"]
     assert not (root / "ozagia" / "__init__.py").exists()
-    assert not (root / ".ozagia").exists()
+    lock_path = root / ".ozagia" / "settings" / "write.lock"
+    assert lock_path.is_file()
+    assert lock_path.stat().st_mode & 0o777 == 0o600
 
 
 # --------------------------------------------------------------------------- #

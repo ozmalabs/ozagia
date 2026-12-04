@@ -24,16 +24,20 @@ allowed to spend, or whether the resources were released.
 ## Goals
 
 - Named **resource grants** with kind, provider, capabilities, permissions,
-  budget, lifetime, cleanup policy and approval requirements.
+  budget forecast and hard caps, lifetime, cleanup policy and approval
+  requirements.
 - Read-only readiness checks for local VM capability and cloud credentials
   without printing secrets or making network calls by default.
 - A claim/release ledger recording session/task, grant, approval, budget,
   observed usage, cleanup status and evidence.
 - Task and eval integration: a task can require grants; preflight refuses when
   they are missing; the run manifest records the grant, spend and teardown.
-- An explicit gate for `admin` permissions and `unbounded` budgets. Neither is
-  available to a model by default; both require a named grant, a human
+- An explicit gate for `admin` permissions and `unbounded` hard caps. Neither
+  is available to a model by default; both require a named grant, owner/human
   approval and a recorded reason.
+- A budget-review gate for projected overruns against expected use. A separate
+  authorized reviewer agent may assess requirement fit and cheaper alternatives
+  and approve a bounded tranche within the hard cap; it cannot raise the cap.
 - Cloud grants require a teardown policy; orphaned/expired claims are reported.
 
 ## Non-goals
@@ -71,9 +75,32 @@ description = "Admin test account, realistic cap, destroy afterwards"
 permissions = ["admin"]
 region = "us-east-1"
 profile = "test-admin"        # profile name, never a key
-budget = { max_usd = 50.0, max_hours = 2, max_instances = 4 }
 cleanup = "destroy"
 requires_approval = true
+
+[resource_grants.aws-admin-capped.budget.hard_cap]
+usd = 50.0
+hours = 2
+instances = 4
+
+[resource_grants.aws-admin-capped.budget_review]
+mode = "agent_or_human"
+reviewer = "agent:budget-reviewer"
+```
+
+Forecasts are attached to an individual task, not the reusable grant. This
+illustrates the intended fields; the task-spec table name follows the task
+schema:
+
+```toml
+[tasks.windows-compatibility.budget.forecast]
+expected_usd = 35.0
+stddev_usd = 8.0
+costing_model = "task-cost-v2"
+costing_model_version = "2026-11"
+cohort = "windows-vm-test-v1"
+sample_count = 24
+review_threshold_sigma = 1.0
 ```
 
 ```toml
@@ -81,18 +108,50 @@ requires_approval = true
 kind = "cloud"
 provider = "aws"
 permissions = ["admin"]
-budget = { unbounded = true }
 cleanup = "destroy"
 requires_approval = true
-risk = "unbounded spend; explicit human approval and reason required"
+risk = "unbounded hard cap; explicit owner/human approval and reason required"
+
+[resource_grants.aws-admin-unbounded.budget.hard_cap]
+unbounded = true
 ```
 
 Rules:
 
-- `admin` permission or `budget.unbounded = true` requires
-  `requires_approval = true`, an explicit `--approve` on claim, and a reason.
-  `unbounded` additionally requires `--allow-unbounded`; without both, claim is
-  refused.
+- Expected cost and standard deviation belong to the individual task forecast,
+  not the reusable resource grant. They describe the task costing model's
+  predicted cost and uncertainty for that task's requirements, criteria,
+  approach and eligible routes. They are not authority to spend or an
+  overspend allowance. Store model/version, inputs, units, cohort, sample size
+  and provenance; do not present an unsupported estimate as measured fact.
+  Recompute or invalidate the forecast when task scope, model, provider, tools
+  or proposed approach changes.
+- `budget.hard_cap` is the absolute spend/resource ceiling for the active
+  budget version. Reservations, delegated sublimits and retries all count
+  against it. A budget-review approval can add only a bounded tranche within
+  the remaining cap. Crossing the cap requires a new owner-authorized grant or
+  budget version and fresh authorization; a model reviewer cannot override it.
+- Define each task's forecast confidence threshold from calibrated costing
+  model evidence (for example, a configured multiple of the task-specific
+  standard deviation); do not assume a normal distribution when evidence does
+  not support it. When projected completion use falls outside that task's
+  expected range, pause at a safe checkpoint before more spend is reserved and
+  invoke the budget-review gate. Compare forecast and actual-to-date, not only
+  the current request's marginal cost.
+- A budget-review agent must be separate from the requesting worker and
+  authorized for that review. The reviewer's bounded inference cost is charged
+  to the same parent intent budget and cannot recursively trigger a second
+  reviewer. It receives the requirement/criteria, task-specific forecast and
+  costing-model provenance, actuals, remaining hard cap and candidate
+  alternatives. It must assess whether the outcome is worth the extra use and
+  consider deterministic work, lower-cost model/provider, narrower scope,
+  reuse, batching or sequence changes. It records reject, cheaper replan,
+  bounded approve-within-cap or human escalation, with rationale and evidence.
+- `admin` permission or `budget.hard_cap.unbounded = true` requires
+  `requires_approval = true`, explicit owner/human approval on claim and a
+  reason. `unbounded` additionally requires `--allow-unbounded`; without both,
+  claim is refused. Agent approval is insufficient for admin or unbounded
+  hard caps.
 - Cloud grants must declare `cleanup = "destroy"` unless an explicit
   `--allow-keep` and approval are supplied.
 - `profile`, region, image paths and environment variable **names** may be
@@ -133,21 +192,30 @@ Add `src/ozagia/core/resource_grants.py` and extend `ozagia resources`:
   `release CLAIM [--apply]` records cleanup; an expired unreleased claim is
   reported as orphaned.
 - A claim includes grant id, task/session, started/expires, approval
-  kind/reason, budget, observed spend, cleanup policy and status. It contains
-  no credentials.
+  kind/reason, the pinned task forecast snapshot (expected cost, standard
+  deviation, costing-model version, inputs/source and confidence/sample
+  metadata), hard-cap version, review decisions, reserved and observed spend,
+  cleanup policy and status. It contains no credentials.
 - `ozagia resources grants status` lists active, expired and orphaned claims.
 - JSON is stable; refusals exit 1; no grant is auto-created.
 
 Acceptance: a local VM grant reports ready only when the image and KVM/qemu are
-present; an AWS grant with `max_usd` shows the cap and never claims
-administrator just because a profile exists; an unbounded grant is refused
-without both approval flags.
+present; an AWS grant shows the task's expected use and uncertainty separately
+from its grant hard cap, and never claims administrator just because a profile
+exists; an unbounded hard-cap grant is refused without both approval flags.
 
 ### C — task, eval and harness integration
 
-- Task specs may declare `[resources] grants = ["local-windows-vm"]` and a
-  cost/time budget. Validation checks the grant id; preflight checks readiness
-  and approval; the runner claims before work and releases in `finally`.
+- Task specs may declare `[resources] grants = ["local-windows-vm"]`, a
+  task-specific expected cost and standard deviation from a named costing
+  model, and an applicable hard cap from the task, intent and resource grant.
+  Validation checks the grant id; preflight checks readiness and initial
+  approval; the runner claims before work and releases in `finally`.
+- Tasks may configure a budget-review gate with a separate reviewer agent or
+  human. Forecast-to-complete is checked at safe checkpoints; forecast drift
+  triggers review before additional reservations, not after the hard cap is
+  reached. Reviewer approval is bound to task/intent revision, criteria,
+  forecast snapshot, proposed tranche and policy version.
 - A missing/unready grant refuses the task with a typed check; it does not
   silently run with less capability.
 - The run manifest records grant ids, claim id, approval reason, budget,
@@ -168,14 +236,19 @@ without approval never starts.
 
 ### D — guardrails, teardown and evidence
 
-- Approval records: who/when/why, grant, task/session, permissions, spend cap
-  and cleanup policy. Approval is not reusable across grants or sessions.
+- Approval records: reviewer identity/kind, when/why, grant, task/session,
+  requirement assessment, alternatives considered, forecast snapshot, actual
+  use, approved tranche, remaining hard cap, permissions and cleanup policy.
+  Approval is not reusable across grants, sessions, budget versions or changed
+  intent criteria.
 - Cleanup verification: after `release`, check that the claim is closed and
   report `cleanup: done|failed|unknown`. An orphan/expired claim is surfaced
   in `resources status` and the task manifest; it must not be hidden.
-- Budget accounting: record observed cost/time/instances where the caller
-  supplies them; unknown stays unknown. Never infer AWS spend from local
-  measurements.
+- Budget accounting: record each task's expected value, standard deviation,
+  costing-model version/inputs/provenance, projected completion use and
+  observed cost/time/instances where the caller supplies them; unknown stays
+  unknown. Track calibration and forecast error across comparable work. Never
+  infer AWS spend from local measurements.
 - Secret handling: grant config and claims contain names/refs only; resolved
   credentials stay at the child/provider boundary and are redacted from logs.
 - Capabilities/status docs: `cap:resources.grants`; `ozagia status` may show
@@ -194,9 +267,13 @@ without approval never starts.
    `admin` is never ready by default; claim requires `--approve` and
    `--allow-unbounded` and records the reason. A live permission check is
    optional and marked `unknown` when not run.
-4. **AWS admin, realistic cap and teardown** — `max_usd`, `max_hours`,
-   `max_instances`, `cleanup = "destroy"` are shown in `check`; a task claim
-   records them; release reports cleanup done/failed/unknown and an unreleased
+4. **AWS admin, task forecast and grant hard cap with teardown** — the task's
+   expected spend, standard deviation and costing-model provenance are shown
+   separately from the resource grant's `hard_cap`; `cleanup = "destroy"` is
+   shown in `check`. A projected overrun pauses for independent review. The
+   reviewer can recommend a cheaper route or approve a bounded tranche within
+   the cap, but cannot raise it. The claim records forecast, approval and
+   actual use; release reports cleanup done/failed/unknown and an unreleased
    claim is an orphan.
 
 ## Safety rules
@@ -205,7 +282,10 @@ without approval never starts.
   claims, logs or model context.
 - No network in list/show/check by default; `--live` is explicit and records
   that it ran.
-- No model-initiated claim, approval or unbounded spend.
+- No model-initiated resource claim or self-approval. A separately identified,
+  authorized reviewer agent may approve a bounded overrun tranche within the
+  hard cap. Owner/human approval remains required to raise a hard cap or
+  authorize admin/unbounded use.
 - No silent downgrade: a task requiring a grant refuses rather than running
   with fewer permissions.
 - Cloud/admin grants require an explicit cleanup policy; `keep` needs a

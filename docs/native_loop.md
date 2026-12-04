@@ -31,6 +31,14 @@ driver (`docs/eval_agent.md`).
 In graph mode every tool description gets one sentence saying that `[ozagia]`
 lines are graph context, and `read`'s says the path may be a node key.
 
+For a tools-off text task, use `NativeDriver.run_text` through the gated eval
+factory. It submits one stateless completion and rejects tool-call responses.
+It hashes each log artifact through a bounded regular-file read with a 32 MiB
+limit and refuses file symlinks. The request sends `max_tokens` for the provider
+to enforce. The client independently limits HTTP response bytes.
+The text entry point and its evidence fields are documented in the
+[eval driver guide](eval_agent.md).
+
 ## Tools
 
 | tool | input | output |
@@ -80,8 +88,11 @@ after the loop.
 HTTP: 429 and 5xx are retried, 3 attempts in all, waiting 1 s then 2 s. 401 and
 403 are reported as `authentication failed (...)`. Another 4xx, an unreachable
 server, a reply that is not JSON or has no `choices[0].message`, or a graph that
-cannot be loaded stops the run with `stopped: "error"` and `exit_code: 1`. A
-request waits at most for the time the run has left.
+cannot be loaded stops the run with `stopped: "error"` and `exit_code: 1`.
+Successful HTTP bodies larger than 8 MiB are rejected before JSON decoding.
+HTTP errors read at most 500 body bytes for diagnostics. The tools-off session
+keeps provider error bodies out of its logs. The socket timeout is capped by
+the remaining run time.
 
 ## Output
 

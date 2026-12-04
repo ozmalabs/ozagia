@@ -1,0 +1,17 @@
+Observed during the bounded run (command outcomes retained as a concise log):
+
+  podman image inspect docker.io/binwiederhier/ntfy:latest
+  image ID: 98297573e41b6013885bf9a87517c6b852be1f105ee4163ad312946d0513a21c
+  repository digest: docker.io/binwiederhier/ntfy@sha256:2b24c0d8d55e22e27b47417041acbd24a3f3e19f15d26085626e1922e5479138
+
+  podman run --rm docker.io/binwiederhier/ntfy:latest --version
+  ntfy version 2.38.3
+
+  podman run ... -p 127.0.0.1::80 ... serve
+  container ID: dc559b015b5e8d2edeaf9314c3aff7971ddb14b6863449214fa6b44db155803f
+  podman port ... 80/tcp: 127.0.0.1:42959
+  GET http://127.0.0.1:42959/v1/health
+  {"healthy":true,"role":"active"}
+
+The container command used rootless Podman, --cgroups=disabled,
+--memory=128m, --cpus=1 and --pids-limit=64. No volume was mounted.

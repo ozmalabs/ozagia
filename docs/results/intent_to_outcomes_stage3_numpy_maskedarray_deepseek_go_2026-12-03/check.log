@@ -1,0 +1,705 @@
+$ /tmp/nv314/bin/python /tmp/ozagia-numpy-deepseek-tasks-c/check.py
+
+Submodule path 'doc/source/_static/scipy-mathjax': checked out '36f4c898f2255e0c98eb6949cd67381552d5ffea'
+Submodule path 'numpy/_core/src/common/pythoncapi-compat': checked out '8636bccf29adfa23463f810b3c2830f7cff1e933'
+Submodule path 'numpy/_core/src/highway': checked out 'ee36c837129310be19c17c9108c6dc3f6ae06942'
+Submodule path 'numpy/_core/src/npysort/x86-simd-sort': checked out 'fa944efbea1a33426b3f8a9a21e23794ab8aa300'
+Submodule path 'numpy/_core/src/umath/svml': checked out 'bd9d46e0c627ab16f3d2641f7cdb1bc15d303ba4'
+Submodule path 'numpy/fft/pocketfft': checked out '33ae5dc94c9cdc7f1c78346504a85de87cadaa12'
+Submodule path 'vendored-meson/meson': checked out '983fca5b39b62060c733a58fd8ecd276591bdf12'
+Invoking `build` prior to running tests:
+$ /tmp/nv314/bin/python vendored-meson/meson/meson.py setup build --prefix=/usr -Dpython.bytecompile=-1
+The Meson build system
+Version: 1.11.1
+Source dir: /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1
+Build dir: /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/build
+Build type: native build
+Project name: NumPy
+Project version: 2.6.0.dev0+git20260902.b265412
+C compiler for the host machine: cc (gcc 13.3.0 "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0")
+C linker for the host machine: cc ld.bfd 2.42
+C++ compiler for the host machine: c++ (gcc 13.3.0 "c++ (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0")
+C++ linker for the host machine: c++ ld.bfd 2.42
+Cython compiler for the host machine: cython (cython 3.3.2)
+Host machine cpu family: x86_64
+Host machine cpu: x86_64
+Program python3 found: YES (/tmp/nv314/bin/python)
+Found pkg-config: YES (/usr/bin/pkg-config) 1.8.1
+Run-time dependency python found: YES 3.14
+Has header "Python.h" with dependency python-3.14: YES 
+Compiler for C supports arguments -fno-strict-aliasing: YES 
+Test features "X86_V2" : Supported 
+Test features "X86_V3" : Supported 
+Test features "X86_V4" : Supported 
+Test features "AVX512_ICL" : Supported 
+Test features "AVX512_SPR" : Supported 
+Configuring npy_cpu_dispatch_config.h using configuration
+Message: 
+CPU Optimization Options
+  baseline:
+    Requested : min
+    Enabled   : X86_V2
+  dispatch:
+    Requested : max
+    Enabled   : X86_V3 X86_V4 AVX512_ICL AVX512_SPR
+
+Library m found: YES
+Run-time dependency scipy-openblas found: NO  (tried pkg-config)
+Run-time dependency mkl found: NO  (tried pkg-config and system)
+Run-time dependency mkl found: NO  (tried pkg-config and system)
+Found CMake: /usr/bin/cmake (3.28.3)
+Run-time dependency openblas found: NO  (tried pkg-config, pkg-config, pkg-config, system and cmake)
+Run-time dependency flexiblas found: NO  (tried pkg-config and cmake)
+Run-time dependency blis found: NO  (tried pkg-config and cmake)
+Run-time dependency blas found: NO  (tried pkg-config and system)
+Run-time dependency mkl found: NO  (tried pkg-config and system)
+Run-time dependency openblas found: NO  (tried pkg-config, pkg-config, pkg-config, system and cmake)
+Run-time dependency flexiblas found: NO  (tried pkg-config and cmake)
+Run-time dependency lapack found: NO  (tried pkg-config and system)
+Checking if "Check atomic builtins without -latomic" links: YES 
+Program _build_utils/process_src_template.py found: YES (/tmp/nv314/bin/python /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_build_utils/process_src_template.py)
+Program _build_utils/tempita.py found: YES (/tmp/nv314/bin/python /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_build_utils/tempita.py)
+Configuring __config__.py using configuration
+numpy/meson.build:460: WARNING: The variable(s) 'BLAS_INCLUDEDIR', 'BLAS_LIBDIR', 'BLAS_OPENBLAS_CONFIG', 'BLAS_PCFILEDIR', 'BLAS_TYPE_NAME', 'BLAS_VERSION', 'LAPACK_INCLUDEDIR', 'LAPACK_LIBDIR', 'LAPACK_OPENBLAS_CONFIG', 'LAPACK_PCFILEDIR', 'LAPACK_TYPE_NAME', 'LAPACK_VERSION' in the input file 'numpy/__config__.py.in' are not present in the given configuration data.
+Checking for size of "short" : 2 
+Checking for size of "int" : 4 
+Checking for size of "long" : 8 
+Checking for size of "long long" : 8 
+Checking for size of "float" : 4 
+Checking for size of "double" : 8 
+Checking for size of "long double" : 16 
+Checking for size of "size_t" : 8 
+Checking for size of "size_t" : 8 (cached)
+Checking for size of "wchar_t" : 4 
+Checking for size of "off_t" : 8 
+Checking for size of "Py_intptr_t" with dependency python-3.14: 8 
+Checking for size of "PY_LONG_LONG" with dependency python-3.14: 8 
+Has header "complex.h" : YES 
+Checking for type "complex float" : YES 
+Checking for size of "complex float" : 8 
+Checking for type "complex double" : YES 
+Checking for size of "complex double" : 16 
+Checking for type "complex long double" : YES 
+Checking for size of "complex long double" : 32 
+Checking if "mandatory libm functions (batched)" with dependency -lm links: YES 
+Checking if "C99 complex funcs (batched)" with dependency -lm links: YES 
+Checking for function "isfinite" with dependency -lm: YES 
+Header "Python.h" has symbol "isfinite" with dependency python-3.14: YES 
+Checking for function "isinf" with dependency -lm: YES 
+Header "Python.h" has symbol "isinf" with dependency python-3.14: YES 
+Checking for function "isnan" with dependency -lm: YES 
+Header "Python.h" has symbol "isnan" with dependency python-3.14: YES 
+Checking for function "signbit" with dependency -lm: YES 
+Header "Python.h" has symbol "signbit" with dependency python-3.14: YES 
+Checking if "thread_local" compiles: NO 
+Checking if "_Thread_local" compiles: YES 
+Checking if "__thread" compiles: YES 
+Checking if "__declspec(thread)" compiles: NO 
+Checking for function "fallocate" : YES 
+Header "Python.h" has symbol "HAVE_FTELLO" with dependency python-3.14: YES 
+Header "Python.h" has symbol "HAVE_FSEEKO" with dependency python-3.14: YES 
+Checking for function "backtrace" : YES 
+Checking for function "madvise" : YES 
+Has header "features.h" : YES 
+Has header "xlocale.h" : NO 
+Has header "dlfcn.h" : YES 
+Has header "execinfo.h" : YES 
+Has header "libunwind.h" : NO 
+Has header "sys/mman.h" : YES 
+Checking for function "strtold_l" : YES 
+Checking if "__attribute__((optimize("unroll-loops")))" compiles: YES 
+Checking if "__attribute__((optimize("O3")))" compiles: YES 
+Checking if "__attribute__((nonnull(1)))" compiles: YES 
+Compiler for C supports arguments -O3: YES 
+Message: Long double format: INTEL_EXTENDED_16_BYTES_LE
+Has header "endian.h" : YES 
+Has header "sys/endian.h" : NO 
+Compiler for C supports function attribute visibility:hidden: YES 
+Configuring config.h using configuration
+Configuring _numpyconfig.h using configuration
+Configuring numpy.pc using configuration
+Run-time dependency python found: YES 3.14
+Generating multi-targets for "_umath_tests.dispatch.h" 
+  Enabled targets: X86_V3, baseline
+Generating multi-targets for "argfunc.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "x86_simd_argsort.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3
+Generating multi-targets for "x86_simd_qsort.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3
+Generating multi-targets for "x86_simd_qsort_16bit.dispatch.h" 
+  Enabled targets: AVX512_SPR, AVX512_ICL
+Generating multi-targets for "highway_qsort.dispatch.h" 
+  Enabled targets: 
+Generating multi-targets for "highway_qsort_16bit.dispatch.h" 
+  Enabled targets: 
+Generating multi-targets for "loops_arithm_fp.dispatch.h" 
+  Enabled targets: X86_V3, baseline
+Generating multi-targets for "loops_arithmetic.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_comparison.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_exponent_log.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_hyperbolic.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_logical.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_minmax.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_modulo.dispatch.h" 
+  Enabled targets: baseline
+Generating multi-targets for "loops_trigonometric.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_umath_fp.dispatch.h" 
+  Enabled targets: X86_V4, baseline
+Generating multi-targets for "loops_unary.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_unary_fp.dispatch.h" 
+  Enabled targets: baseline
+Generating multi-targets for "loops_unary_fp_le.dispatch.h" 
+  Enabled targets: baseline
+Generating multi-targets for "loops_unary_complex.dispatch.h" 
+  Enabled targets: X86_V4, X86_V3, baseline
+Generating multi-targets for "loops_autovec.dispatch.h" 
+  Enabled targets: X86_V3, baseline
+Generating multi-targets for "loops_half.dispatch.h" 
+  Enabled targets: AVX512_SPR, X86_V4, baseline
+WARNING: Project targets '>=1.8.3' but uses feature deprecated since '1.3.0': Source file src/umath/svml/linux/avx512/svml_z0_acos_d_la.s in the 'objects' kwarg is not an object..
+Generating multi-targets for "_simd.dispatch.h" 
+  Enabled targets: X86_V3, X86_V4, baseline
+Build targets in project: 98
+WARNING: Deprecated features used:
+ * 1.3.0: {'Source file src/umath/svml/linux/avx512/svml_z0_acos_d_la.s in the 'objects' kwarg is not an object.'}
+
+NumPy 2.6.0.dev0+git20260902.b265412
+
+  User defined options
+    prefix            : /usr
+    python.bytecompile: -1
+
+Found ninja-1.13.2.git.kitware.jobserver-pipe-1 at /tmp/nv314/bin/ninja
+$ /tmp/nv314/bin/python vendored-meson/meson/meson.py compile -C build
+ninja: Entering directory `/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/build'
+[1/483] Generating 'numpy/_core/libnpymath.a.p/ieee754.c'
+[2/483] Generating 'numpy/_core/libx86_simd_qsort.dispatch.h_X86_V3.a.p/arraytypes.h'
+[3/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_baseline.a.p/loops_utils.h'
+[4/483] Generating 'numpy/_core/libx86_simd_qsort.dispatch.h_X86_V4.a.p/arraytypes.h'
+[5/483] Generating 'numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_ICL.a.p/arraytypes.h'
+[6/483] Generating 'numpy/_core/libargfunc.dispatch.h_X86_V3.a.p/argfunc.dispatch.c'
+[7/483] Generating 'numpy/_core/libargfunc.dispatch.h_X86_V3.a.p/arraytypes.h'
+[8/483] Generating 'numpy/_core/libargfunc.dispatch.h_X86_V4.a.p/argfunc.dispatch.c'
+[9/483] Copying file numpy/__init__.pxd
+[10/483] Generating 'numpy/_core/libargfunc.dispatch.h_X86_V4.a.p/arraytypes.h'
+[11/483] Generating 'numpy/_core/libx86_simd_argsort.dispatch.h_X86_V3.a.p/arraytypes.h'
+[12/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_X86_V3.a.p/loops_arithm_fp.dispatch.c'
+[13/483] Generating 'numpy/_core/libnpymath.a.p/npy_math_complex.c'
+[14/483] Generating numpy/_core/npy_math_internal.h with a custom command
+[15/483] Generating 'numpy/_core/libx86_simd_argsort.dispatch.h_X86_V4.a.p/arraytypes.h'
+[16/483] Generating 'numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_SPR.a.p/arraytypes.h'
+[17/483] Generating 'numpy/_core/libargfunc.dispatch.h_baseline.a.p/argfunc.dispatch.c'
+[18/483] Copying file numpy/__init__.cython-30.pxd
+[19/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_baseline.a.p/loops_arithm_fp.dispatch.c'
+[20/483] Generating 'numpy/_core/libargfunc.dispatch.h_baseline.a.p/arraytypes.h'
+[21/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_X86_V3.a.p/loops.h'
+[22/483] Generating numpy/_core/__umath_generated with a custom command (wrapped by meson to set env)
+[23/483] Copying file numpy/__init__.py
+[24/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_X86_V3.a.p/loops_utils.h'
+[25/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_baseline.a.p/loops_utils.h'
+[26/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V4.a.p/loops_utils.h'
+[27/483] Generating 'numpy/_core/libloops_arithm_fp.dispatch.h_baseline.a.p/loops.h'
+[28/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_baseline.a.p/loops_arithmetic.dispatch.c'
+[29/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_baseline.a.p/loops_utils.h'
+[30/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V4.a.p/loops.h'
+[31/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V4.a.p/loops_utils.h'
+[32/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V3.a.p/loops_utils.h'
+[33/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_baseline.a.p/loops.h'
+[34/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V4.a.p/loops_arithmetic.dispatch.c'
+[35/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V4.a.p/loops.h'
+[36/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V3.a.p/loops_arithmetic.dispatch.c'
+[37/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V3.a.p/loops_utils.h'
+[38/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_baseline.a.p/loops_exponent_log.dispatch.c'
+[39/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V3.a.p/loops_comparison.dispatch.c'
+[40/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V3.a.p/loops.h'
+[41/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_baseline.a.p/loops_comparison.dispatch.c'
+[42/483] Generating 'numpy/_core/libloops_arithmetic.dispatch.h_X86_V3.a.p/loops.h'
+[43/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V4.a.p/loops.h'
+[44/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V4.a.p/loops_utils.h'
+[45/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V3.a.p/loops_utils.h'
+[46/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_baseline.a.p/loops_utils.h'
+[47/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_baseline.a.p/loops_utils.h'
+[48/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V4.a.p/loops_exponent_log.dispatch.c'
+[49/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V3.a.p/loops.h'
+[50/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_X86_V3.a.p/loops_exponent_log.dispatch.c'
+[51/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_X86_V4.a.p/loops_comparison.dispatch.c'
+[52/483] Generating 'numpy/_core/libloops_comparison.dispatch.h_baseline.a.p/loops.h'
+[53/483] Generating 'numpy/_core/libloops_exponent_log.dispatch.h_baseline.a.p/loops.h'
+[54/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V4.a.p/loops_utils.h'
+[55/483] Generating 'numpy/_core/libloops_logical.dispatch.h_baseline.a.p/loops.h'
+[56/483] Generating numpy/_core/__ufunc_api with a custom command (wrapped by meson to set env)
+[57/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V4.a.p/loops.h'
+[58/483] Generating 'numpy/_core/libloops_logical.dispatch.h_baseline.a.p/loops_utils.h'
+[59/483] Generating 'numpy/_core/libloops_logical.dispatch.h_X86_V3.a.p/loops_utils.h'
+[60/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V4.a.p/loops_hyperbolic.dispatch.cpp'
+[61/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V3.a.p/loops.h'
+[62/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_baseline.a.p/loops_utils.h'
+[63/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_baseline.a.p/loops.h'
+[64/483] Generating 'numpy/_core/libloops_logical.dispatch.h_X86_V4.a.p/loops_utils.h'
+[65/483] Generating 'numpy/_core/libloops_logical.dispatch.h_X86_V4.a.p/loops.h'
+[66/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V4.a.p/loops_utils.h'
+[67/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_baseline.a.p/loops.h'
+[68/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V3.a.p/loops_utils.h'
+[69/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V3.a.p/loops_hyperbolic.dispatch.cpp'
+[70/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_baseline.a.p/loops_hyperbolic.dispatch.cpp'
+[71/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V3.a.p/loops.h'
+[72/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V4.a.p/loops.h'
+[73/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_baseline.a.p/loops.h'
+[74/483] Generating 'numpy/_core/libloops_hyperbolic.dispatch.h_X86_V3.a.p/loops_utils.h'
+[75/483] Generating 'numpy/_core/libloops_modulo.dispatch.h_baseline.a.p/loops_utils.h'
+[76/483] Generating 'numpy/_core/libloops_modulo.dispatch.h_baseline.a.p/loops.h'
+[77/483] Generating 'numpy/_core/libloops_logical.dispatch.h_X86_V3.a.p/loops.h'
+[78/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_X86_V4.a.p/loops_utils.h'
+[79/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_baseline.a.p/loops_minmax.dispatch.c'
+[80/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V3.a.p/loops_minmax.dispatch.c'
+[81/483] Generating numpy/_core/__multiarray_api with a custom command (wrapped by meson to set env)
+[82/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_baseline.a.p/loops_utils.h'
+[83/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_X86_V3.a.p/loops.h'
+[84/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_X86_V3.a.p/loops_utils.h'
+[85/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_baseline.a.p/loops.h'
+[86/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_X86_V4.a.p/loops_utils.h'
+[87/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_baseline.a.p/loops_utils.h'
+[88/483] Generating 'numpy/_core/libloops_modulo.dispatch.h_baseline.a.p/loops_modulo.dispatch.c'
+[89/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V4.a.p/loops_utils.h'
+[90/483] Generating 'numpy/_core/libloops_trigonometric.dispatch.h_X86_V4.a.p/loops.h'
+[91/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V4.a.p/loops.h'
+[92/483] Generating 'numpy/_core/libloops_unary.dispatch.h_baseline.a.p/loops_unary.dispatch.c'
+[93/483] Generating 'numpy/_core/libloops_minmax.dispatch.h_X86_V4.a.p/loops_minmax.dispatch.c'
+[94/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_baseline.a.p/loops_umath_fp.dispatch.c'
+[95/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_X86_V4.a.p/loops_umath_fp.dispatch.c'
+[96/483] Generating 'numpy/_core/libloops_unary.dispatch.h_baseline.a.p/loops.h'
+[97/483] Generating 'numpy/_core/libloops_unary.dispatch.h_baseline.a.p/loops_utils.h'
+[98/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V3.a.p/loops_unary.dispatch.c'
+[99/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V3.a.p/loops.h'
+[100/483] Generating 'numpy/_core/libloops_unary_fp_le.dispatch.h_baseline.a.p/loops.h'
+[101/483] Generating 'numpy/_core/libloops_unary_fp_le.dispatch.h_baseline.a.p/loops_utils.h'
+[102/483] Generating 'numpy/_core/libloops_unary_fp.dispatch.h_baseline.a.p/loops_utils.h'
+[103/483] Generating 'numpy/_core/libloops_umath_fp.dispatch.h_X86_V4.a.p/loops.h'
+[104/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V3.a.p/loops_utils.h'
+[105/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_baseline.a.p/loops.h'
+[106/483] Generating 'numpy/_core/libloops_unary_fp.dispatch.h_baseline.a.p/loops.h'
+[107/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V4.a.p/loops_utils.h'
+[108/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V3.a.p/loops_unary_complex.dispatch.c'
+[109/483] Generating 'numpy/_core/libloops_unary_fp.dispatch.h_baseline.a.p/loops_unary_fp.dispatch.c'
+[110/483] Generating 'numpy/_core/libloops_unary.dispatch.h_X86_V4.a.p/loops_unary.dispatch.c'
+[111/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V3.a.p/loops_utils.h'
+[112/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V4.a.p/loops_unary_complex.dispatch.c'
+[113/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_baseline.a.p/loops_utils.h'
+[114/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_baseline.a.p/loops_unary_complex.dispatch.c'
+[115/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_baseline.a.p/loops_utils.h'
+[116/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V4.a.p/loops.h'
+[117/483] Generating 'numpy/_core/libloops_unary_complex.dispatch.h_X86_V3.a.p/loops.h'
+[118/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_baseline.a.p/loops_autovec.dispatch.c'
+[119/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_X86_V3.a.p/loops_utils.h'
+[120/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_baseline.a.p/loops.h'
+[121/483] Generating 'numpy/_core/libloops_half.dispatch.h_baseline.a.p/loops_half.dispatch.c'
+[122/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_X86_V3.a.p/loops.h'
+[123/483] Generating 'numpy/_core/libloops_autovec.dispatch.h_X86_V3.a.p/loops_autovec.dispatch.c'
+[124/483] Generating 'numpy/_core/libloops_half.dispatch.h_baseline.a.p/loops_utils.h'
+[125/483] Generating 'numpy/_core/libloops_half.dispatch.h_AVX512_SPR.a.p/loops_utils.h'
+[126/483] Generating 'numpy/_core/libloops_half.dispatch.h_AVX512_SPR.a.p/loops_half.dispatch.c'
+[127/483] Generating 'numpy/_core/libloops_half.dispatch.h_AVX512_SPR.a.p/loops.h'
+[128/483] Generating 'numpy/_core/lib_simd.dispatch.h_baseline.a.p/_simd_inc.h'
+[129/483] Generating 'numpy/_core/libloops_half.dispatch.h_baseline.a.p/loops.h'
+[130/483] Generating 'numpy/_core/libloops_half.dispatch.h_X86_V4.a.p/loops_utils.h'
+[131/483] Generating 'numpy/_core/libloops_half.dispatch.h_X86_V4.a.p/loops_half.dispatch.c'
+[132/483] Generating 'numpy/_core/lib_simd.dispatch.h_baseline.a.p/_simd_data.inc'
+[133/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V3.a.p/_simd_data.inc'
+[134/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V4.a.p/_simd_inc.h'
+[135/483] Generating 'numpy/_core/libloops_half.dispatch.h_X86_V4.a.p/loops.h'
+[136/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V3.a.p/_simd_inc.h'
+[137/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V4.a.p/_simd_data.inc'
+[138/483] Copying file numpy/random/_common.pxd
+[139/483] Copying file numpy/random/__init__.py
+[140/483] Generating numpy/random/_bounded_integer_pxd with a custom command
+[141/483] Copying file numpy/random/bit_generator.pxd
+[142/483] Copying file numpy/random/c_distributions.pxd
+[143/483] Copying file numpy/random/__init__.pxd
+[144/483] Generating numpy/random/_bounded_integer_pyx with a custom command
+[145/483] Generating 'numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/_multiarray_tests.c'
+[146/483] Generating 'numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/templ_common.h'
+[147/483] Generating numpy/_core/_umath_doc_generated with a custom command (wrapped by meson to set env)
+[148/483] Copying file numpy/random/mtrand.pyx
+[149/483] Generating 'numpy/_core/libloops_unary_fp_le.dispatch.h_baseline.a.p/loops_unary_fp_le.dispatch.c'
+[150/483] Copying file numpy/random/_generator.pyx
+[151/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V3.a.p/_simd.dispatch.c'
+[152/483] Generating 'numpy/_core/lib_simd.dispatch.h_X86_V4.a.p/_simd.dispatch.c'
+[153/483] Generating 'numpy/_core/lib_simd.dispatch.h_baseline.a.p/_simd.dispatch.c'
+[154/483] Generating 'numpy/_core/_umath_tests.cpython-314-x86_64-linux-gnu.so.p/_umath_tests.c'
+[155/483] Compiling C object numpy/_core/lib_umath_tests.dispatch.h_baseline.a.p/src_umath__umath_tests.dispatch.c.o
+[156/483] Compiling C object numpy/_core/libnpymath.a.p/meson-generated_ieee754.c.o
+[157/483] Compiling C object numpy/_core/libloops_exponent_log.dispatch.h_baseline.a.p/meson-generated_loops_exponent_log.dispatch.c.o
+[158/483] Compiling C object numpy/_core/libnpymath.a.p/meson-generated_npy_math_complex.c.o
+[159/483] Compiling C object numpy/_core/libnpymath.a.p/src_npymath_npy_math.c.o
+[160/483] Compiling C object numpy/_core/lib_umath_tests.dispatch.h_X86_V3.a.p/src_umath__umath_tests.dispatch.c.o
+[161/483] Compiling C++ object numpy/_core/libhighway.a.p/src_highway_hwy_abort.cc.o
+[162/483] Compiling C++ object numpy/_core/libnpymath.a.p/src_npymath_halffloat.cpp.o
+[163/483] Compiling C++ object numpy/_core/libloops_hyperbolic.dispatch.h_baseline.a.p/meson-generated_loops_hyperbolic.dispatch.cpp.o
+[164/483] Compiling C object numpy/_core/libloops_exponent_log.dispatch.h_X86_V3.a.p/meson-generated_loops_exponent_log.dispatch.c.o
+[165/483] Compiling C object numpy/_core/libloops_arithmetic.dispatch.h_X86_V3.a.p/meson-generated_loops_arithmetic.dispatch.c.o
+[166/483] Compiling C object numpy/_core/libloops_arithmetic.dispatch.h_baseline.a.p/meson-generated_loops_arithmetic.dispatch.c.o
+[167/483] Compiling C object numpy/_core/libloops_arithmetic.dispatch.h_X86_V4.a.p/meson-generated_loops_arithmetic.dispatch.c.o
+[168/483] Compiling C object numpy/_core/libargfunc.dispatch.h_baseline.a.p/meson-generated_argfunc.dispatch.c.o
+[169/483] Compiling C object numpy/_core/libargfunc.dispatch.h_X86_V4.a.p/meson-generated_argfunc.dispatch.c.o
+[170/483] Compiling C object numpy/_core/libloops_exponent_log.dispatch.h_X86_V4.a.p/meson-generated_loops_exponent_log.dispatch.c.o
+[171/483] Compiling C++ object numpy/_core/libloops_hyperbolic.dispatch.h_X86_V4.a.p/meson-generated_loops_hyperbolic.dispatch.cpp.o
+[172/483] Compiling C object numpy/_core/libargfunc.dispatch.h_X86_V3.a.p/meson-generated_argfunc.dispatch.c.o
+[173/483] Compiling C++ object numpy/_core/libloops_logical.dispatch.h_baseline.a.p/src_umath_loops_logical.dispatch.cpp.o
+[174/483] Compiling C object numpy/_core/libloops_umath_fp.dispatch.h_baseline.a.p/meson-generated_loops_umath_fp.dispatch.c.o
+[175/483] Compiling C++ object numpy/_core/libloops_hyperbolic.dispatch.h_X86_V3.a.p/meson-generated_loops_hyperbolic.dispatch.cpp.o
+[176/483] Compiling C object numpy/_core/libloops_modulo.dispatch.h_baseline.a.p/meson-generated_loops_modulo.dispatch.c.o
+[177/483] Compiling C object numpy/_core/libloops_arithm_fp.dispatch.h_baseline.a.p/meson-generated_loops_arithm_fp.dispatch.c.o
+[178/483] Compiling C object numpy/_core/libloops_arithm_fp.dispatch.h_X86_V3.a.p/meson-generated_loops_arithm_fp.dispatch.c.o
+[179/483] Compiling C++ object numpy/_core/libloops_trigonometric.dispatch.h_baseline.a.p/src_umath_loops_trigonometric.dispatch.cpp.o
+[180/483] Compiling C object numpy/_core/libloops_unary_complex.dispatch.h_baseline.a.p/meson-generated_loops_unary_complex.dispatch.c.o
+[181/483] Compiling C object numpy/_core/libloops_unary_complex.dispatch.h_X86_V4.a.p/meson-generated_loops_unary_complex.dispatch.c.o
+[182/483] Compiling C++ object numpy/_core/libloops_logical.dispatch.h_X86_V4.a.p/src_umath_loops_logical.dispatch.cpp.o
+[183/483] Compiling C++ object numpy/_core/libloops_trigonometric.dispatch.h_X86_V4.a.p/src_umath_loops_trigonometric.dispatch.cpp.o
+[184/483] Compiling C++ object numpy/_core/libloops_trigonometric.dispatch.h_X86_V3.a.p/src_umath_loops_trigonometric.dispatch.cpp.o
+[185/483] Compiling C object numpy/_core/libloops_unary.dispatch.h_X86_V4.a.p/meson-generated_loops_unary.dispatch.c.o
+[186/483] Compiling C object numpy/_core/libloops_unary_complex.dispatch.h_X86_V3.a.p/meson-generated_loops_unary_complex.dispatch.c.o
+[187/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/arraytypes.c'
+[188/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/arraytypes.h'
+[189/483] Compiling C++ object numpy/_core/libloops_logical.dispatch.h_X86_V3.a.p/src_umath_loops_logical.dispatch.cpp.o
+[190/483] Compiling C object numpy/_core/libloops_unary.dispatch.h_X86_V3.a.p/meson-generated_loops_unary.dispatch.c.o
+[191/483] Compiling C object numpy/_core/libloops_half.dispatch.h_baseline.a.p/meson-generated_loops_half.dispatch.c.o
+[192/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/templ_common.h'
+[193/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/nditer_templ.c'
+[194/483] Compiling C object numpy/_core/libloops_unary.dispatch.h_baseline.a.p/meson-generated_loops_unary.dispatch.c.o
+[195/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/scalartypes.c'
+[196/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/loops.h'
+[197/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/funcs.inc'
+[198/483] Compiling C object numpy/_core/libloops_umath_fp.dispatch.h_X86_V4.a.p/meson-generated_loops_umath_fp.dispatch.c.o
+[199/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/matmul.c'
+[200/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/loops_utils.h'
+[201/483] Compiling C object numpy/_core/libloops_unary_fp_le.dispatch.h_baseline.a.p/meson-generated_loops_unary_fp_le.dispatch.c.o
+[202/483] Compiling C object numpy/_core/libloops_unary_fp.dispatch.h_baseline.a.p/meson-generated_loops_unary_fp.dispatch.c.o
+[203/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/einsum_sumprod.c'
+[204/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/lowlevel_strided_loops.c'
+[205/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/loops.c'
+[206/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/matmul.h'
+[207/483] Generating 'numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/scalarmath.c'
+[208/483] Compiling C object numpy/_core/libloops_half.dispatch.h_AVX512_SPR.a.p/meson-generated_loops_half.dispatch.c.o
+[209/483] Compiling C object numpy/random/libnpyrandom.a.p/src_distributions_logfactorial.c.o
+[210/483] Compiling C object numpy/_core/libloops_half.dispatch.h_X86_V4.a.p/meson-generated_loops_half.dispatch.c.o
+[211/483] Compiling C object numpy/random/libnpyrandom.a.p/src_distributions_random_hypergeometric.c.o
+[212/483] Compiling C object numpy/random/libnpyrandom.a.p/src_distributions_random_mvhg_count.c.o
+[213/483] Compiling C object numpy/random/libnpyrandom.a.p/src_distributions_random_mvhg_marginals.c.o
+[214/483] Compiling C object numpy/_core/libloops_minmax.dispatch.h_baseline.a.p/meson-generated_loops_minmax.dispatch.c.o
+[215/483] Compiling C object numpy/_core/libloops_comparison.dispatch.h_X86_V3.a.p/meson-generated_loops_comparison.dispatch.c.o
+[216/483] Compiling C object numpy/random/libnpyrandom.a.p/src_distributions_distributions.c.o
+[217/483] Compiling C object numpy/_core/libloops_comparison.dispatch.h_baseline.a.p/meson-generated_loops_comparison.dispatch.c.o
+[218/483] Linking static target numpy/_core/libhighway.a
+[219/483] Linking static target numpy/_core/libnpymath.a
+[220/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/_philox.pyx
+[221/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/_mt19937.pyx
+[222/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/_pcg64.pyx
+[223/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/_sfc64.pyx
+[224/483] Compiling C object numpy/_core/libloops_comparison.dispatch.h_X86_V4.a.p/meson-generated_loops_comparison.dispatch.c.o
+[225/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/bit_generator.pyx
+[226/483] Compiling C object numpy/_core/libloops_minmax.dispatch.h_X86_V4.a.p/meson-generated_loops_minmax.dispatch.c.o
+[227/483] Linking static target numpy/_core/lib_umath_tests_mtargets.a
+[228/483] Compiling C object numpy/_core/libloops_minmax.dispatch.h_X86_V3.a.p/meson-generated_loops_minmax.dispatch.c.o
+[229/483] Compiling C object numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_hashtable.c.o
+[230/483] Compiling C object numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_import.c.o
+[231/483] Compiling C object numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_argparse.c.o
+[232/483] Compiling Cython source numpy/random/_bounded_integers.pyx
+[233/483] Compiling C object numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/src_common_mem_overlap.c.o
+[234/483] Compiling C object numpy/_core/_operand_flag_tests.cpython-314-x86_64-linux-gnu.so.p/src_umath__operand_flag_tests.c.o
+[235/483] Compiling C object numpy/_core/_struct_ufunc_tests.cpython-314-x86_64-linux-gnu.so.p/src_umath__struct_ufunc_tests.c.o
+[236/483] Compiling C object numpy/_core/_umath_tests.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_cpu_features.c.o
+[237/483] Compiling C object numpy/_core/_reduction_loop_tests.cpython-314-x86_64-linux-gnu.so.p/src_umath__reduction_loop_tests.c.o
+[238/483] Compiling C object numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so.p/meson-generated__multiarray_tests.c.o
+[239/483] Compiling Cython source /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/random/_common.pyx
+[240/483] Compiling C object numpy/_core/_umath_tests.cpython-314-x86_64-linux-gnu.so.p/meson-generated__umath_tests.c.o
+[241/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_abstractdtypes.c.o
+[242/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_alloc.c.o
+[243/483] Compiling C++ object numpy/_core/libunique_hash.a.p/src_multiarray_unique.cpp.o
+[244/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_nditer_templ.c.o
+[245/483] Linking static target numpy/_core/libunique_hash.a
+[246/483] Compiling Cython source numpy/random/mtrand.pyx
+[247/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_api_standard.c.o
+[248/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_arrayobject.c.o
+[249/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_converter.c.o
+[250/483] Compiling C object numpy/_core/_rational_tests.cpython-314-x86_64-linux-gnu.so.p/src_umath__rational_tests.c.o
+[251/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_matmul.c.o
+[252/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_assign_scalar.c.o
+[253/483] Compiling Cython source numpy/random/_generator.pyx
+[254/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_arraywrap.c.o
+[255/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_assign_array.c.o
+[256/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_method.c.o
+[257/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_calculation.c.o
+[258/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_buffer.c.o
+[259/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_array_coercion.c.o
+[260/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_arrayfunction_override.c.o
+[261/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_common_dtype.c.o
+[262/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_common.c.o
+[263/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_conversion_utils.c.o
+[264/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_datetime_strings.c.o
+[265/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_convert.c.o
+[266/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_scalartypes.c.o
+[267/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_datetime_busdaycal.c.o
+[268/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_datetime_busday.c.o
+[269/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_convert_datatype.c.o
+[270/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_compiled_base.c.o
+[271/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_public_dtype_api.c.o
+[272/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_dtype_traversal.c.o
+[273/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_datetime.c.o
+[274/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_dlpack.c.o
+[275/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_dtypemeta.c.o
+[276/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_ctors.c.o
+[277/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_dragon4.c.o
+[278/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_flagsobject.c.o
+[279/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_hashdescr.c.o
+[280/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_einsum.cpp.o
+[281/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_loops.c.o
+[282/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_legacy_dtype_implementation.c.o
+[283/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_getset.c.o
+[284/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_einsum_sumprod.c.o
+[285/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_dtype_transfer.c.o
+[286/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_descriptor.c.o
+[287/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_npy_static_data.c.o
+[288/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_iterators.c.o
+[289/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_number.c.o
+[290/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_sequence.c.o
+[291/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_refcount.c.o
+[292/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_nditer_api.c.o
+[293/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_nditer_pywrap.c.o
+[294/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_strfuncs.c.o
+[295/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_scalarapi.c.o
+[296/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_methods.c.o
+[297/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_shape.c.o
+[298/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_stringdtype_utf8_utils.c.o
+[299/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_mapping.c.o
+[300/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_vdot.c.o
+[301/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_stringdtype_dtype.c.o
+[302/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_stringdtype_static_string.c.o
+[303/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_quicksort_generic.cpp.o
+[304/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_arraytypes.c.o
+[305/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_item_selection.c.o
+[306/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_nditer_constr.c.o
+[307/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_temp_elide.c.o
+[308/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_usertypes.c.o
+[309/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_growth.c.o
+[310/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_heapsort.cpp.o
+[311/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_stream_pyobject.c.o
+[312/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_timsort_generic.cpp.o
+[313/483] Compiling C++ object numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_SPR.a.p/src_npysort_x86_simd_qsort_16bit.dispatch.cpp.o
+[314/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_readtext.c.o
+[315/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_field_types.c.o
+[316/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_rows.c.o
+[317/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npymath_arm64_exports.c.o
+[318/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_conversions.c.o
+[319/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_stringdtype_casts.cpp.o
+[320/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_fnv.c.o
+[321/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_multiarraymodule.c.o
+[322/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_blas_utils.c.o
+[323/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_array_assign.c.o
+[324/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_str_to_int.c.o
+[325/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_gil_utils.c.o
+[326/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_import.c.o
+[327/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_ufunc_override.c.o
+[328/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_longdouble.c.o
+[329/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_argparse.c.o
+[330/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_hashtable.c.o
+[331/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_multiarray_textreading_tokenize.cpp.o
+[332/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_cpu_dispatch.c.o
+[333/483] Compiling C object numpy/_core/lib_simd.dispatch.h_baseline.a.p/meson-generated__simd.dispatch.c.o
+[334/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_mem_overlap.c.o
+[335/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_numpyos.c.o
+[336/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_cpu_features.c.o
+[337/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_sort.c.o
+[338/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_extobj.c.o
+[339/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_legacy_array_method.c.o
+[340/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_ufunc_type_resolution.c.o
+[341/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_override.c.o
+[342/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_reduction.c.o
+[343/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_unwrap.cpp.o
+[344/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_dispatching.cpp.o
+[345/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_clip.cpp.o
+[346/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_wrapping_array_method.c.o
+[347/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_real_imag_ufuncs.cpp.o
+[348/483] Compiling C object numpy/_core/_simd.cpython-314-x86_64-linux-gnu.so.p/src__simd__simd.c.o
+[349/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_special_integer_comparisons.cpp.o
+[350/483] Compiling C object numpy/_core/_simd.cpython-314-x86_64-linux-gnu.so.p/src_common_npy_cpu_features.c.o
+[351/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_python_xerbla.c.o
+[352/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_litemodule.c.o
+[353/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath__scaled_float_dtype.c.o
+[354/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_binsearch.cpp.o
+[355/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c.c.o
+[356/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_config.c.o
+[357/483] Compiling C object numpy/_core/lib_simd.dispatch.h_X86_V3.a.p/meson-generated__simd.dispatch.c.o
+[358/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_lapack.c.o
+[359/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_scalarmath.c.o
+[360/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_python_xerbla.c.o
+[361/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c.c.o
+[362/483] Compiling C object numpy/_core/lib_simd.dispatch.h_X86_V4.a.p/meson-generated__simd.dispatch.c.o
+[363/483] Linking static target numpy/_core/lib_simd_mtargets.a
+[364/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_stringdtype_ufuncs.cpp.o
+[365/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_ufunc_object.c.o
+[366/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_config.c.o
+[367/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_string_ufuncs.cpp.o
+[368/483] Linking static target numpy/random/libnpyrandom.a
+[369/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_lapack.c.o
+[370/483] Compiling C object numpy/_core/libloops_autovec.dispatch.h_baseline.a.p/meson-generated_loops_autovec.dispatch.c.o
+[371/483] Compiling C++ object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/umath_linalg.cpp.o
+[372/483] Compiling C object numpy/random/_mt19937.cpython-314-x86_64-linux-gnu.so.p/src_mt19937_mt19937.c.o
+[373/483] Compiling C object numpy/random/_mt19937.cpython-314-x86_64-linux-gnu.so.p/src_mt19937_mt19937-jump.c.o
+[374/483] Compiling C object numpy/random/_philox.cpython-314-x86_64-linux-gnu.so.p/src_philox_philox.c.o
+[375/483] Compiling C object numpy/random/_mt19937.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__mt19937.pyx.c.o
+[376/483] Compiling C object numpy/random/_philox.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__philox.pyx.c.o
+[377/483] Compiling C object numpy/random/_pcg64.cpython-314-x86_64-linux-gnu.so.p/src_pcg64_pcg64.c.o
+[378/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_blas.c.o
+[379/483] Compiling C object numpy/random/_sfc64.cpython-314-x86_64-linux-gnu.so.p/src_sfc64_sfc64.c.o
+[380/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_c_lapack.c.o
+[381/483] Compiling C object numpy/random/_pcg64.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__pcg64.pyx.c.o
+[382/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_z_lapack.c.o
+[383/483] Compiling C object numpy/_core/libloops_autovec.dispatch.h_X86_V3.a.p/meson-generated_loops_autovec.dispatch.c.o
+[384/483] Generating numpy/generate-version with a custom command
+Saving version to numpy/version.py
+[385/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_blas.c.o
+[386/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_z_lapack.c.o
+[387/483] Linking static target numpy/_core/lib_umath_tests.dispatch.h_baseline.a
+[388/483] Linking static target numpy/_core/lib_umath_tests.dispatch.h_X86_V3.a
+[389/483] Linking target numpy/_core/_multiarray_tests.cpython-314-x86_64-linux-gnu.so
+[390/483] Linking target numpy/_core/_umath_tests.cpython-314-x86_64-linux-gnu.so
+[391/483] Compiling C object numpy/random/_sfc64.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__sfc64.pyx.c.o
+[392/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_selection_methods.cpp.o
+[393/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_c_lapack.c.o
+[394/483] Linking target numpy/_core/_operand_flag_tests.cpython-314-x86_64-linux-gnu.so
+[395/483] Linking static target numpy/_core/libargfunc.dispatch.h_baseline.a
+[396/483] Linking target numpy/_core/_struct_ufunc_tests.cpython-314-x86_64-linux-gnu.so
+[397/483] Linking target numpy/_core/_rational_tests.cpython-314-x86_64-linux-gnu.so
+[398/483] Linking target numpy/_core/_reduction_loop_tests.cpython-314-x86_64-linux-gnu.so
+[399/483] Linking static target numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_SPR.a
+[400/483] Linking static target numpy/_core/libargfunc.dispatch.h_X86_V3.a
+[401/483] Linking static target numpy/_core/libargfunc.dispatch.h_X86_V4.a
+[402/483] Linking static target numpy/_core/libloops_arithm_fp.dispatch.h_X86_V3.a
+[403/483] Linking static target numpy/_core/libloops_arithm_fp.dispatch.h_baseline.a
+[404/483] Linking static target numpy/_core/libloops_arithmetic.dispatch.h_baseline.a
+[405/483] Linking static target numpy/_core/libloops_arithmetic.dispatch.h_X86_V3.a
+[406/483] Linking static target numpy/_core/libloops_arithmetic.dispatch.h_X86_V4.a
+[407/483] Compiling C object numpy/random/mtrand.cpython-314-x86_64-linux-gnu.so.p/src_legacy_legacy-distributions.c.o
+[408/483] Linking static target numpy/_core/libloops_comparison.dispatch.h_baseline.a
+[409/483] Linking static target numpy/_core/libloops_comparison.dispatch.h_X86_V4.a
+[410/483] Linking static target numpy/_core/libloops_comparison.dispatch.h_X86_V3.a
+[411/483] Linking static target numpy/_core/libloops_exponent_log.dispatch.h_X86_V4.a
+[412/483] Linking static target numpy/_core/libloops_exponent_log.dispatch.h_baseline.a
+[413/483] Linking static target numpy/_core/libloops_hyperbolic.dispatch.h_X86_V4.a
+[414/483] Linking static target numpy/_core/libloops_exponent_log.dispatch.h_X86_V3.a
+[415/483] Linking static target numpy/_core/libloops_hyperbolic.dispatch.h_baseline.a
+[416/483] Linking static target numpy/_core/libloops_minmax.dispatch.h_X86_V3.a
+[417/483] Linking static target numpy/_core/libloops_hyperbolic.dispatch.h_X86_V3.a
+[418/483] Linking static target numpy/_core/libloops_logical.dispatch.h_X86_V4.a
+[419/483] Linking static target numpy/_core/libloops_minmax.dispatch.h_X86_V4.a
+[420/483] Linking static target numpy/_core/libloops_logical.dispatch.h_baseline.a
+[421/483] Linking static target numpy/_core/libloops_logical.dispatch.h_X86_V3.a
+[422/483] Linking static target numpy/_core/libloops_minmax.dispatch.h_baseline.a
+[423/483] Linking static target numpy/_core/libloops_modulo.dispatch.h_baseline.a
+[424/483] Linking static target numpy/_core/libloops_trigonometric.dispatch.h_X86_V4.a
+[425/483] Linking static target numpy/_core/libloops_trigonometric.dispatch.h_X86_V3.a
+[426/483] Linking static target numpy/_core/libloops_trigonometric.dispatch.h_baseline.a
+[427/483] Linking static target numpy/_core/libloops_umath_fp.dispatch.h_baseline.a
+[428/483] Linking static target numpy/_core/libloops_unary.dispatch.h_baseline.a
+[429/483] Linking static target numpy/_core/libloops_unary.dispatch.h_X86_V4.a
+[430/483] Linking static target numpy/_core/libloops_umath_fp.dispatch.h_X86_V4.a
+[431/483] Compiling C object numpy/random/mtrand.cpython-314-x86_64-linux-gnu.so.p/src_distributions_distributions.c.o
+[432/483] Linking static target numpy/_core/libloops_unary.dispatch.h_X86_V3.a
+[433/483] Linking static target numpy/_core/libloops_unary_fp.dispatch.h_baseline.a
+[434/483] Linking static target numpy/_core/libloops_unary_complex.dispatch.h_X86_V4.a
+[435/483] Linking static target numpy/_core/libloops_unary_complex.dispatch.h_X86_V3.a
+[436/483] Linking static target numpy/_core/libloops_unary_complex.dispatch.h_baseline.a
+[437/483] Linking static target numpy/_core/libloops_unary_fp_le.dispatch.h_baseline.a
+[438/483] Linking static target numpy/_core/libloops_autovec.dispatch.h_baseline.a
+[439/483] Linking static target numpy/_core/libloops_autovec.dispatch.h_X86_V3.a
+[440/483] Linking static target numpy/_core/libloops_half.dispatch.h_AVX512_SPR.a
+[441/483] Linking static target numpy/_core/libloops_half.dispatch.h_baseline.a
+[442/483] Linking static target numpy/_core/lib_simd.dispatch.h_baseline.a
+[443/483] Linking static target numpy/_core/libloops_half.dispatch.h_X86_V4.a
+[444/483] Linking static target numpy/_core/lib_simd.dispatch.h_X86_V3.a
+[445/483] Linking static target numpy/_core/lib_simd.dispatch.h_X86_V4.a
+[446/483] Linking target numpy/random/_philox.cpython-314-x86_64-linux-gnu.so
+[447/483] Linking target numpy/random/_sfc64.cpython-314-x86_64-linux-gnu.so
+[448/483] Linking target numpy/random/_mt19937.cpython-314-x86_64-linux-gnu.so
+[449/483] Linking target numpy/random/_pcg64.cpython-314-x86_64-linux-gnu.so
+[450/483] Linking target numpy/_core/_simd.cpython-314-x86_64-linux-gnu.so
+[451/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_s_lapack.c.o
+[452/483] Compiling C object numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_d_lapack.c.o
+[453/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_s_lapack.c.o
+[454/483] Linking target numpy/linalg/lapack_lite.cpython-314-x86_64-linux-gnu.so
+[455/483] Compiling C++ object numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_ICL.a.p/src_npysort_x86_simd_qsort_16bit.dispatch.cpp.o
+[456/483] Linking static target numpy/_core/libx86_simd_qsort_16bit.dispatch.h_AVX512_ICL.a
+[457/483] Compiling C object numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so.p/lapack_lite_f2c_d_lapack.c.o
+[458/483] Linking target numpy/linalg/_umath_linalg.cpython-314-x86_64-linux-gnu.so
+[459/483] Compiling C object numpy/random/bit_generator.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random_bit_generator.pyx.c.o
+[460/483] Compiling C object numpy/random/_bounded_integers.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__bounded_integers.pyx.c.o
+[461/483] Linking target numpy/random/bit_generator.cpython-314-x86_64-linux-gnu.so
+[462/483] Compiling C object numpy/random/_common.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__common.pyx.c.o
+[463/483] Linking target numpy/random/_bounded_integers.cpython-314-x86_64-linux-gnu.so
+[464/483] Linking target numpy/random/_common.cpython-314-x86_64-linux-gnu.so
+[465/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_umath_umathmodule.c.o
+[466/483] Compiling C++ object numpy/_core/libx86_simd_qsort.dispatch.h_X86_V3.a.p/src_npysort_x86_simd_qsort.dispatch.cpp.o
+[467/483] Linking static target numpy/_core/libx86_simd_qsort.dispatch.h_X86_V3.a
+[468/483] Compiling C++ object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/src_npysort_npysort_methods.cpp.o
+[469/483] Compiling C object numpy/random/mtrand.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random_mtrand.pyx.c.o
+[470/483] Compiling C++ object numpy/fft/_pocketfft_umath.cpython-314-x86_64-linux-gnu.so.p/_pocketfft_umath.cpp.o
+[471/483] Linking target numpy/random/mtrand.cpython-314-x86_64-linux-gnu.so
+[472/483] Linking target numpy/fft/_pocketfft_umath.cpython-314-x86_64-linux-gnu.so
+[473/483] Compiling C object numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so.p/meson-generated_lowlevel_strided_loops.c.o
+[474/483] Compiling C object numpy/random/_generator.cpython-314-x86_64-linux-gnu.so.p/meson-generated_numpy_random__generator.pyx.c.o
+[475/483] Linking target numpy/random/_generator.cpython-314-x86_64-linux-gnu.so
+[476/483] Compiling C++ object numpy/_core/libx86_simd_argsort.dispatch.h_X86_V4.a.p/src_npysort_x86_simd_argsort.dispatch.cpp.o
+[477/483] Linking static target numpy/_core/libx86_simd_argsort.dispatch.h_X86_V4.a
+[478/483] Compiling C++ object numpy/_core/libx86_simd_qsort.dispatch.h_X86_V4.a.p/src_npysort_x86_simd_qsort.dispatch.cpp.o
+[479/483] Linking static target numpy/_core/libx86_simd_qsort.dispatch.h_X86_V4.a
+[480/483] Compiling C++ object numpy/_core/libx86_simd_argsort.dispatch.h_X86_V3.a.p/src_npysort_x86_simd_argsort.dispatch.cpp.o
+[481/483] Linking static target numpy/_core/libx86_simd_argsort.dispatch.h_X86_V3.a
+[482/483] Linking static target numpy/_core/lib_multiarray_umath_mtargets.a
+[483/483] Linking target numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so
+INFO: autodetecting backend as ninja
+INFO: calculating backend command to run: /tmp/nv314/bin/ninja -C /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/build
+$ /tmp/nv314/bin/python vendored-meson/meson/meson.py install --no-rebuild --only-changed -C build --destdir ../build-install
+$ export PYTHONPATH="/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/build-install/usr/lib/python3.14/site-packages"
+$ /tmp/nv314/bin/python -P -c 'import numpy'
+$ cd /tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/build-install/usr/lib/python3.14/site-packages
+$ /tmp/nv314/bin/python -P -m pytest -m 'not slow' numpy/ma/tests/test_core.py -k 'test_fillvalue_reset_after_dtype_changing_ufunc or test_fillvalue_castable_after_dtype_changing_ufunc' -q
+..                                                                                                                                                                                                                                                 [100%]
+2 passed, 4173 deselected in 0.41s
+
+--- stderr ---
+Submodule 'doc/source/_static/scipy-mathjax' (https://github.com/scipy/scipy-mathjax.git) registered for path 'doc/source/_static/scipy-mathjax'
+Submodule 'numpy/_core/src/common/pythoncapi-compat' (https://github.com/python/pythoncapi-compat) registered for path 'numpy/_core/src/common/pythoncapi-compat'
+Submodule 'numpy/_core/src/highway' (https://github.com/google/highway.git) registered for path 'numpy/_core/src/highway'
+Submodule 'numpy/_core/src/npysort/x86-simd-sort' (https://github.com/intel/x86-simd-sort) registered for path 'numpy/_core/src/npysort/x86-simd-sort'
+Submodule 'numpy/_core/src/umath/svml' (https://github.com/numpy/SVML.git) registered for path 'numpy/_core/src/umath/svml'
+Submodule 'numpy/fft/pocketfft' (https://github.com/mreineck/pocketfft) registered for path 'numpy/fft/pocketfft'
+Submodule 'vendored-meson/meson' (https://github.com/numpy/meson.git) registered for path 'vendored-meson/meson'
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/doc/source/_static/scipy-mathjax'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_core/src/common/pythoncapi-compat'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_core/src/highway'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_core/src/npysort/x86-simd-sort'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/_core/src/umath/svml'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/numpy/fft/pocketfft'...
+Cloning into '/tmp/ozagia-numpy-deepseek-runs-c2/work/numpy-maskedarray-fillvalue-32401-baseline-r1/vendored-meson/meson'...
+From https://github.com/python/pythoncapi-compat
+ * branch            8636bccf29adfa23463f810b3c2830f7cff1e933 -> FETCH_HEAD
+From https://github.com/google/highway
+ * branch            ee36c837129310be19c17c9108c6dc3f6ae06942 -> FETCH_HEAD
+From https://github.com/intel/x86-simd-sort
+ * branch            fa944efbea1a33426b3f8a9a21e23794ab8aa300 -> FETCH_HEAD
+From https://github.com/numpy/SVML
+ * branch            bd9d46e0c627ab16f3d2641f7cdb1bc15d303ba4 -> FETCH_HEAD
+From https://github.com/mreineck/pocketfft
+ * branch            33ae5dc94c9cdc7f1c78346504a85de87cadaa12 -> FETCH_HEAD
+From https://github.com/numpy/meson
+ * branch            983fca5b39b62060c733a58fd8ecd276591bdf12 -> FETCH_HEAD
+

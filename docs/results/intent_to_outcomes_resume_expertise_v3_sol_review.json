@@ -1,0 +1,41 @@
+{
+  "reviewer": "/root/sol_review_v3",
+  "reviewer_type": "independent agent",
+  "review_date": "2026-12-03",
+  "expertise_id": "resume-canonical-state",
+  "version": 3,
+  "scope_refs": [
+    "stage3-mit-angular-expertise-20261203",
+    "stage3-mit-cart-expertise-20261203"
+  ],
+  "artifact": "docs/results/intent_to_outcomes_resume_expertise_v3.txt",
+  "expertise_content_sha256": "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590",
+  "phase2_prompt_sha256": {
+    "angular": "43510d0d283baa242dd39fa26ca1bacc4320044ac4c3df5ab38fc0b3d069495a",
+    "cart": "cc00fa98304faa11f364f99528dd81043ed2ea59c805199c4e652e150e6be945"
+  },
+  "verdict": "pass",
+  "criteria": [
+    {
+      "criterion": "Angular kinematics task fit",
+      "finding": "The procedure directs the worker to carry forward the saved formulas, parameter map and units. Those inputs support the requested evaluation at 4.00 seconds. The procedure supplies no numerical result."
+    },
+    {
+      "criterion": "Cart and pendulum task fit",
+      "finding": "The procedure directs the worker to preserve the saved coordinate and sign conventions and use the derivation where applicable. The supplied energies support the requested equations, linearization and mode calculation. The procedure supplies no equations or mode results."
+    },
+    {
+      "criterion": "Worker information boundary",
+      "finding": "The worker can follow every step using the read-only return card, Phase 2 prompt and continuation. The procedure contains no canonical identifiers, evidence handles, scoring oracle, rubric criteria or provenance. It assigns verification and journal recording to the controller."
+    },
+    {
+      "criterion": "Unavailable or inconsistent state",
+      "finding": "The procedure tells the worker to identify stale, missing or inconsistent state and stop without creating replacement state."
+    }
+  ],
+  "exclusions": [
+    "This verdict covers the exact worker-facing procedure bytes and their fit with the two frozen prompts and the reviewed return card shape.",
+    "Paired controller admission, identical arm inputs at dispatch, journal pinning and runtime effects are separate checks.",
+    "The review provides no activation authority, live model approval, outcome grade or measured expertise effect."
+  ]
+}

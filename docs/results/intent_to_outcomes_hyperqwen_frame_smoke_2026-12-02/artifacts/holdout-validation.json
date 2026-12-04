@@ -1,0 +1,54 @@
+{
+  "base": "main",
+  "base_commit": "31c00d4d89717a233be890249f1cfc9700a5ad89",
+  "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {
+      "pytest": true
+    },
+    "signature": {
+      "cfg": 1795670029390771482,
+      "dirs": {
+        "/home/matt/ozmadev/ozagia/.venv/lib/python3.14/site-packages": 1796039552219314939,
+        "/home/matt/ozmadev/ozagia/src": 1794706449330377972
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": true,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/holdout-validation/logs/validate-heldout-retry-a-base.log",
+          "returncode": 0,
+          "seconds": 0.157
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/holdout-validation/logs/validate-heldout-retry-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.163
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "6613131eea4d7fce",
+      "id": "heldout-retry-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.33
+    }
+  ],
+  "run_root": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/holdout-validation",
+  "version": 1
+}

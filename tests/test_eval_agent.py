@@ -6,6 +6,7 @@ called. The live drivers are only checked for refusal, never executed.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import subprocess
@@ -311,6 +312,18 @@ def test_live_drivers_refuse_without_both_flag_and_env(monkeypatch, name):
         make_driver(name, live=True)
     monkeypatch.setenv(LIVE_ENV, "1")
     assert isinstance(make_driver(name, live=True), CommandDriver)
+
+
+@pytest.mark.parametrize("name", ["opencode", "native"])
+def test_direct_live_driver_construction_is_not_an_approval_path(name, monkeypatch):
+    monkeypatch.setenv(LIVE_ENV, "1")
+    if name == "opencode":
+        driver = CommandDriver("opencode")
+    else:
+        driver = ae.NativeDriver(model="qwen", base_url="http://127.0.0.1:1/v1")
+    with pytest.raises(LiveRunNotApproved, match="direct construction"):
+        driver.run(Path("/unused"), "prompt", "baseline", 1,
+                   Path("/unused-log"))
 
 
 def test_cli_refuses_live_driver_before_creating_worktrees(monkeypatch, fixture, capsys):
@@ -1317,6 +1330,182 @@ def test_native_driver_is_live_gated(monkeypatch):
         driver.run(Path("/nonexistent"), "p", "baseline", 5, Path("/nonexistent"))
 
 
+def test_native_text_requires_factory_and_live_environment(native_env, monkeypatch, tmp_path):
+    with StubLLM() as stub:
+        native_env(stub)
+        log = tmp_path / "text"
+        driver = ae.NativeDriver()
+        with pytest.raises(LiveRunNotApproved, match="must be created by make_driver"):
+            driver.run_text("prompt", timeout_s=5, log_dir=log)
+        driver = make_driver("native", live=True)
+        monkeypatch.delenv(LIVE_ENV)
+        with pytest.raises(LiveRunNotApproved, match=LIVE_ENV):
+            driver.run_text("prompt", timeout_s=5, log_dir=log)
+        assert stub.requests == []
+    assert not log.exists()
+
+
+def test_native_text_is_stateless_and_records_session(native_env, tmp_path):
+    prompt = "Resume with θ = 0.3 rad.\n"
+    answer = "θ = 1.2 rad.\n"
+    log = tmp_path / "text"
+    with StubLLM([final(answer, usage={"prompt_tokens": 19, "completion_tokens": 7}),
+                  final("Second answer.", usage={"unused": 1})]) as stub:
+        native_env(stub)
+        driver = make_driver("native", live=True)
+        result = driver.run_text(prompt, timeout_s=5, log_dir=log, max_tokens=128)
+        second = driver.run_text("Unrelated task", timeout_s=5, log_dir=tmp_path / "second")
+        with pytest.raises(FileExistsError):
+            driver.run_text("Do not overwrite", timeout_s=5, log_dir=log)
+        first_request, second_request = stub.requests
+
+    assert first_request["path"] == "/v1/chat/completions"
+    assert first_request["headers"]["Authorization"] == f"Bearer {NATIVE_KEY}"
+    body = first_request["body"]
+    assert set(body) == {"model", "messages", "max_tokens", "stream", "temperature"}
+    assert body["messages"][1:] == [{"role": "user", "content": prompt}]
+    assert body["max_tokens"] == 128
+    assert body["stream"] is False
+    assert body["temperature"] == 0.0
+    assert second_request["body"]["messages"][1:] == [{"role": "user", "content": "Unrelated task"}]
+    assert second["tokens_in"] is None and second["tokens_out"] is None
+    assert result["exit_code"] == 0 and result["transcript"] == answer
+    assert result["tokens_in"] == 19 and result["tokens_out"] == 7
+    assert result["tool_calls"] == result["mcp_calls"] == 0
+    assert 0 <= result["model_wall_s"] <= result["wall_s"]
+    assert result["cost_usd"] is None
+    assert result["prompt_sha256"] == hashlib.sha256(prompt.encode()).hexdigest()
+    assert set(result["artifact_sha256"]) == {"summary.json", "transcript.jsonl"}
+    for name, digest in result["artifact_sha256"].items():
+        assert digest == hashlib.sha256((log / name).read_bytes()).hexdigest()
+        assert NATIVE_KEY not in (log / name).read_text(encoding="utf-8")
+    request, response = map(json.loads, (log / "transcript.jsonl").read_text().splitlines())
+    assert request == {"request": body}
+    assert response["final_text"] == answer
+
+
+def test_native_custom_system_preserves_raw_output_only_in_memory(native_env, tmp_path):
+    answer = "  Exact continuation θ.\n\n"
+    system = "Pinned worker system.\n"
+    prompt = "Pinned user task.\n"
+    log = tmp_path / "custom-system"
+    with StubLLM([final(answer)]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text(
+            prompt, timeout_s=5, log_dir=log, max_tokens=128,
+            system_prompt=system, allow_proxies=False)
+        body = stub.requests[0]["body"]
+    assert body["messages"] == [
+        {"role": "system", "content": system},
+        {"role": "user", "content": prompt},
+    ]
+    assert result["raw_transcript"] == answer
+    assert result["transcript"] == answer
+    assert result["finish_reason"] == "stop"
+    assert json.loads((log / "summary.json").read_text())["finish_reason"] == "stop"
+    assert NATIVE_KEY not in (log / "summary.json").read_text(encoding="utf-8")
+    assert NATIVE_KEY not in (log / "transcript.jsonl").read_text(encoding="utf-8")
+
+
+def test_native_custom_system_rejects_raw_output_containing_configured_secret(
+        native_env, tmp_path):
+    with StubLLM([final(f"leak {NATIVE_KEY}")]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text(
+            "prompt", timeout_s=5, log_dir=tmp_path,
+            system_prompt="Pinned system.", allow_proxies=False)
+    assert result["exit_code"] == 1
+    assert "raw_transcript" not in result
+    assert "secret" in result["driver_error"]
+    for artifact in (tmp_path / "summary.json", tmp_path / "transcript.jsonl"):
+        assert NATIVE_KEY not in artifact.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("kind", ["tool_calls", "function_call", "finish_reason"])
+def test_native_text_refuses_tool_responses(native_env, tmp_path, kind):
+    response = final("This answer should be rejected.")
+    choice = response["choices"][0]
+    if kind == "tool_calls":
+        choice["message"][kind] = [tool_call("shell", {"command": "unexpected"})]
+    elif kind == "function_call":
+        choice["message"][kind] = {"name": "shell", "arguments": "{}"}
+    else:
+        choice[kind] = "tool_calls"
+
+    with StubLLM([response]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text("prompt", timeout_s=5, log_dir=tmp_path)
+        assert len(stub.requests) == 1
+
+    assert result["exit_code"] == 1 and result["stopped"] == "error"
+    assert result["driver_error"] == "text session refused a tool-call response"
+    assert result["transcript"] == "" and result["tool_calls"] == 0
+    assert result["tokens_in"] == 10 and result["tokens_out"] == 2
+    assert "unexpected" not in (tmp_path / "transcript.jsonl").read_text()
+
+
+def test_native_text_records_bounded_finish_reason_for_incomplete_output(
+        native_env, tmp_path):
+    response = final("")
+    response["choices"][0]["finish_reason"] = "length"
+    with StubLLM([response]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text(
+            "prompt", timeout_s=5, log_dir=tmp_path)
+    assert result["exit_code"] == 1
+    assert result["driver_error"] == "text session response has no nonempty text"
+    assert result["finish_reason"] == "length"
+    transcript = (tmp_path / "transcript.jsonl").read_text(encoding="utf-8")
+    assert "choices" not in transcript
+    assert json.loads(transcript.splitlines()[1])["finish_reason"] == "length"
+
+
+@pytest.mark.parametrize("finish_reason", [{"unbounded": "provider text"}, 3, "provider-specific-long-detail"])
+def test_native_text_finish_reason_is_bounded(native_env, tmp_path, finish_reason):
+    response = final("answer")
+    response["choices"][0]["finish_reason"] = finish_reason
+    with StubLLM([response]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text(
+            "prompt", timeout_s=5, log_dir=tmp_path)
+    assert result["exit_code"] == 0
+    assert result["finish_reason"] == "other"
+    transcript = (tmp_path / "transcript.jsonl").read_text(encoding="utf-8")
+    assert json.loads(transcript.splitlines()[1])["finish_reason"] == "other"
+    assert "provider text" not in transcript
+    assert "provider-specific-long-detail" not in transcript
+
+
+def test_native_text_records_transport_failure_without_retry(native_env, tmp_path):
+    with StubLLM([{"_status": 503, "_body": NATIVE_KEY}]) as stub:
+        native_env(stub)
+        result = make_driver("native", live=True).run_text("prompt", timeout_s=5, log_dir=tmp_path)
+        assert len(stub.requests) == 1
+
+    assert result["exit_code"] == 1 and result["stopped"] == "error"
+    assert result["driver_error"] == "text session request failed"
+    assert result["tokens_in"] is None and result["tokens_out"] is None
+    for name in result["artifact_sha256"]:
+        assert NATIVE_KEY not in (tmp_path / name).read_text(encoding="utf-8")
+
+
+def test_native_text_rejects_invalid_limits_before_dispatch(native_env, tmp_path):
+    with StubLLM() as stub:
+        native_env(stub)
+        driver = make_driver("native", live=True)
+        log = tmp_path / "text"
+        for timeout in (0, -1, float("inf"), float("nan"), True):
+            with pytest.raises(ValueError, match="timeout_s must be finite and positive"):
+                driver.run_text("prompt", timeout_s=timeout, log_dir=log)
+        for count in (0, -1, 1.5, float("inf"), True):
+            with pytest.raises(ValueError, match="max_tokens must be a positive integer"):
+                driver.run_text("prompt", timeout_s=5, log_dir=log, max_tokens=count)
+        with pytest.raises(ValueError, match="prompt exceeds 262144 UTF-8 bytes"):
+            driver.run_text("α" * 131073, timeout_s=5, log_dir=log)
+        assert stub.requests == []
+    assert not log.exists()
+
+
 def test_native_driver_refuses_dev_memory_before_any_worktree(fixture, native_env):
     with StubLLM() as stub:
         native_env(stub)
@@ -1333,16 +1522,28 @@ def test_native_driver_refuses_dev_memory_before_any_worktree(fixture, native_en
 
 
 def test_native_preflight_lists_models(native_env, monkeypatch, tmp_path):
+    from ozagia.harness import native
+
+    original_list_models = native.list_models
+    options = []
+
+    def list_models_with_options(*args, **kwargs):
+        options.append((kwargs.get("allow_redirects"), kwargs.get("allow_proxies")))
+        return original_list_models(*args, **kwargs)
+
+    monkeypatch.setattr(native, "list_models", list_models_with_options)
     with StubLLM(models=("other", "stub-model")) as stub:
         native_env(stub)
         driver = make_driver("native", live=True)
         driver.preflight()
         assert stub.requests[0]["path"] == "/v1/models"
         assert stub.requests[0]["headers"]["Authorization"] == f"Bearer {NATIVE_KEY}"
+        driver.preflight(local_only=True)
+        assert options == [(True, True), (False, False)]
         driver.model = "missing-model"
         with pytest.raises(HarnessError, match="does not list model 'missing-model'"):
             driver.preflight()
-        assert [r["method"] for r in stub.requests] == ["GET", "GET"]
+        assert [r["method"] for r in stub.requests] == ["GET", "GET", "GET"]
         keyfile = tmp_path / "key"
         keyfile.write_text("from-file\n", encoding="utf-8")
         monkeypatch.delenv(ae.NATIVE_KEY_ENV_ENV)

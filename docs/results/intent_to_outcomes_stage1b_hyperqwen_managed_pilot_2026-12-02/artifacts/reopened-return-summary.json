@@ -1,0 +1,211 @@
+{
+  "approval_requests": [
+    {
+      "event": "gate.created",
+      "gate_id": "stage1b-operator-review",
+      "record_id": "or-00000007-17555b7a2f81",
+      "required": true,
+      "seq": 7,
+      "summary": "Approval gate recorded for docs/ops.md",
+      "target": "docs/ops.md",
+      "timestamp": 1796180511071
+    }
+  ],
+  "blocked_steps": [],
+  "current": {
+    "blocker": {
+      "gate_id": "stage1b-operator-review",
+      "gate_ref": "or-00000007-17555b7a2f81",
+      "kind": "decision",
+      "next_operation": "decision.record",
+      "summary": "Decision required for gate stage1b-operator-review"
+    },
+    "current_attempt": {
+      "assignment_ref": null,
+      "attempt_id": "stage1b-hyperqwen-attempt",
+      "baseline_ref": null,
+      "created_at": 1796180407875,
+      "detail": "Model proposal applied through effect-local; CLI/content checks and diff validation passed; operator review gate remains pending.",
+      "display_type": "attempt",
+      "evidence_refs": [
+        "or-00000006-d720de8ebe54"
+      ],
+      "expertise_pins": [],
+      "finish_record_id": "or-00000008-e5fba5782bd5",
+      "finished_at": 1796180561918,
+      "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+      "label": "Attempt stage1b-hyperqwen-attempt",
+      "last_seq": 8,
+      "lease_generation": 1,
+      "lease_ref": null,
+      "outcome": "succeeded",
+      "project_link_id": null,
+      "quota_reservation_id": null,
+      "revision": 1,
+      "revision_current": true,
+      "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+      "started_at": 1796180407875,
+      "state": "terminal",
+      "status": "succeeded",
+      "type": "attempt",
+      "work_id": "stage1b-resume-doc",
+      "worker_ref": "local-hyperqwen-3.8-27b"
+    },
+    "current_work": {
+      "blocked_by": [],
+      "closed_at": 1796180561918,
+      "context_refs": [],
+      "created_at": 1796180407871,
+      "dependencies_ready": true,
+      "depends_on": [],
+      "details": {},
+      "display_type": "work",
+      "ever_started": true,
+      "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+      "kind": "task",
+      "label": "Propose the return-to-tracked-work docs section",
+      "last_seq": 8,
+      "project_link_id": null,
+      "project_ref": null,
+      "revision": 1,
+      "revision_current": true,
+      "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+      "stale_reason": null,
+      "stale_reference": null,
+      "state": "completed",
+      "status": "completed",
+      "title": "Propose the return-to-tracked-work docs section",
+      "type": "work",
+      "updated_at": 1796180561918,
+      "work_id": "stage1b-resume-doc",
+      "workflow_node": null
+    },
+    "outcome": null,
+    "pending_decision": {
+      "action_digest": "53101e2bb7fbfc06f16a2e5a9b6db54ca864aa76f848cb5a61974557172ef560",
+      "actor": "local-pilot-operator",
+      "data": {
+        "action_digest": "53101e2bb7fbfc06f16a2e5a9b6db54ca864aa76f848cb5a61974557172ef560",
+        "actor": "local-pilot-operator",
+        "detail": "Exact diff requires operator review before intent satisfaction.",
+        "evidence_refs": [
+          "or-00000005-21281fda8d37",
+          "or-00000006-d720de8ebe54"
+        ],
+        "expected_base": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc",
+        "expires_at": null,
+        "gate_id": "stage1b-operator-review",
+        "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+        "policy_version": "stage1b-human-review.v1",
+        "record_id": "or-00000007-17555b7a2f81",
+        "request_hash": "5c1b32221a505b78bddaab898bec56eb7818a3ea0d102831b29e0dcad891475f",
+        "required": true,
+        "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+        "schema": "ozagia.outcomes.gate.v1",
+        "seq": 7,
+        "target": "docs/ops.md",
+        "timestamp": 1796180511071
+      },
+      "decision": null,
+      "detail": "Exact diff requires operator review before intent satisfaction.",
+      "display_type": "gate",
+      "evidence_refs": [
+        "or-00000005-21281fda8d37",
+        "or-00000006-d720de8ebe54"
+      ],
+      "expected_base": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc",
+      "expires_at": null,
+      "gate_id": "stage1b-operator-review",
+      "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+      "label": "Gate stage1b-operator-review for docs/ops.md",
+      "policy_version": "stage1b-human-review.v1",
+      "record_id": "or-00000007-17555b7a2f81",
+      "request_hash": "5c1b32221a505b78bddaab898bec56eb7818a3ea0d102831b29e0dcad891475f",
+      "required": true,
+      "requires_decision": true,
+      "revision_current": true,
+      "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+      "schema": "ozagia.outcomes.gate.v1",
+      "seq": 7,
+      "status": "pending",
+      "summary": "requires a decision",
+      "target": "docs/ops.md",
+      "timestamp": 1796180511071,
+      "type": "ozagia.outcomes.gate.v1"
+    },
+    "status": "waiting_decision"
+  },
+  "cursor": 0,
+  "decisions": [],
+  "gap": null,
+  "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+  "milestones": [
+    {
+      "event": "intent.submitted",
+      "record_id": "or-00000001-7e7d8922cf5d",
+      "seq": 1,
+      "summary": "Intent.submitted",
+      "timestamp": 1796180407867
+    },
+    {
+      "event": "work.added",
+      "record_id": "or-00000002-67f17680d7fd",
+      "seq": 2,
+      "summary": "Work.added",
+      "timestamp": 1796180407871
+    },
+    {
+      "event": "attempt.started",
+      "record_id": "or-00000003-37eaf71e3271",
+      "seq": 3,
+      "summary": "Attempt.started",
+      "timestamp": 1796180407875
+    },
+    {
+      "event": "effect.recorded",
+      "record_id": "or-00000004-05f697ccd263",
+      "seq": 4,
+      "summary": "Effect.recorded",
+      "timestamp": 1796180426132
+    },
+    {
+      "event": "effect.recorded",
+      "record_id": "or-00000005-21281fda8d37",
+      "seq": 5,
+      "summary": "Effect.recorded",
+      "timestamp": 1796180426149
+    },
+    {
+      "event": "evidence.recorded",
+      "record_id": "or-00000006-d720de8ebe54",
+      "seq": 6,
+      "summary": "Evidence recorded: stage1b-doc-acceptance-check",
+      "timestamp": 1796180510974
+    },
+    {
+      "event": "gate.created",
+      "record_id": "or-00000007-17555b7a2f81",
+      "seq": 7,
+      "summary": "Approval gate recorded for docs/ops.md",
+      "timestamp": 1796180511071
+    },
+    {
+      "event": "attempt.finished",
+      "record_id": "or-00000008-e5fba5782bd5",
+      "seq": 8,
+      "summary": "Attempt stage1b-hyperqwen-attempt finished: succeeded",
+      "timestamp": 1796180561918
+    },
+    {
+      "event": "intent.transitioned",
+      "record_id": "or-00000009-50f9caa9cf76",
+      "seq": 9,
+      "summary": "Intent.transitioned",
+      "timestamp": 1796180631759
+    }
+  ],
+  "more": false,
+  "next_cursor": 9,
+  "schema": "ozagia.outcomes.return_to_work.v1",
+  "tail_truncated": false
+}

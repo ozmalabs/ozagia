@@ -353,6 +353,27 @@ def test_cli_research_mode_skips_dev_memory_build(monkeypatch, tmp_path) -> None
     assert server_module.main(["--root", str(tmp_path), "--mode", "research"]) == 0
 
 
+def test_cli_restores_sigterm_handler_after_server_exit(monkeypatch, tmp_path) -> None:
+    from ozagia.integrations.mcp import server as server_module
+
+    def previous_handler(_signum, _frame):
+        return None
+
+    monkeypatch.setattr(server_module, "serve", lambda _instance: 0)
+    monkeypatch.setattr(server_module, "_load_memory", lambda _args: None)
+    monkeypatch.setattr(server_module, "_close_lsp", lambda: None)
+    original = server_module.signal.getsignal(server_module.signal.SIGTERM)
+    server_module.signal.signal(server_module.signal.SIGTERM, previous_handler)
+    try:
+        assert server_module.main([
+            "--root", str(tmp_path), "--mode", "research",
+        ]) == 0
+        assert server_module.signal.getsignal(
+            server_module.signal.SIGTERM) is previous_handler
+    finally:
+        server_module.signal.signal(server_module.signal.SIGTERM, original)
+
+
 def test_cli_state_defaults_follow_root_and_state_dir(monkeypatch, tmp_path) -> None:
     from ozagia.integrations.mcp import server as server_module
 
@@ -650,6 +671,46 @@ def test_tmp_mcp_tools_are_full_surface_and_read_only(server) -> None:
     assert "dev_tmp_status" not in graph_names
 
 
+def test_outcomes_mcp_tools_read_the_canonical_journal(server, tmp_path: Path) -> None:
+    from ozagia.core.outcomes.store import OutcomeStore
+
+    root = tmp_path / "outcomes-mcp"
+    root.mkdir()
+    store = OutcomeStore(root)
+    intent = store.submit_intent(
+        "Complete a bounded local change", criteria=["validation passes"],
+        intent_id="intent-mcp")
+    last_seq = store.materialize().cursor
+
+    instance = DevMemoryServer(None, workspace=root)
+    names = {tool["name"] for tool in instance._tools}
+    assert {"outcomes_list", "outcomes_show", "outcomes_events"} <= names
+
+    listed = instance.handle(_call("outcomes_list", {}))
+    list_payload = json.loads(listed["result"]["content"][0]["text"])
+    assert list_payload["count"] == 1
+    assert list_payload["intents"][0]["intent_id"] == intent["intent_id"]
+
+    shown = instance.handle(_call("outcomes_show", {
+        "intent_id": intent["intent_id"],
+    }))
+    show_payload = json.loads(shown["result"]["content"][0]["text"])
+    assert show_payload["schema"] == "ozagia.outcomes.view.v1"
+    assert show_payload["intent"]["intent_id"] == intent["intent_id"]
+    assert isinstance(show_payload["operations"], list)
+
+    events = instance.handle(_call("outcomes_events", {
+        "intent_id": intent["intent_id"], "after": 0,
+    }))
+    event_payload = json.loads(events["result"]["content"][0]["text"])
+    assert event_payload["records"][0]["intent_id"] == intent["intent_id"]
+    assert store.materialize().cursor == last_seq
+
+    graph = DevMemoryServer(server.mem, workspace=root, surface="graph")
+    graph_names = {tool["name"] for tool in graph._tools}
+    assert {"outcomes_list", "outcomes_show", "outcomes_events"} <= graph_names
+
+
 def test_dev_assets_tools_are_read_only(server, tmp_path: Path,
                                         monkeypatch) -> None:
     from ozagia.core import assets as A
@@ -788,3 +849,104 @@ def test_ozma_flight_mcp_tool_is_read_only_and_metadata_only(server):
     assert payload["counts"]["members"] == 0
     assert payload["members"] == []
     assert not (root / ".ozagia" / "mesh" / "ozma").exists()
+
+
+def test_mcp_tool_allowlist_filters_discovery_and_denies_direct_call(server):
+    from ozagia.core.outcomes.store import OutcomeStore
+
+    allowed = {"outcomes_work_add", "outcomes_show"}
+    restricted = DevMemoryServer(
+        server.mem, workspace=server.workspace,
+        tool_allowlist=tuple(sorted(allowed)))
+    listed = restricted.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {},
+    })
+    assert {tool["name"] for tool in listed["result"]["tools"]} == allowed
+
+    store = OutcomeStore(server.workspace)
+    intent = store.submit_intent("Test allowlisted MCP tools",
+                                 intent_id="intent-allowlist")
+    added = restricted.handle(_call("outcomes_work_add", {
+        "intent_id": intent["intent_id"], "title": "Allowed queued item",
+        "idempotency_key": "allowlist-work-add",
+    }, req_id=2))
+    added_payload = json.loads(added["result"]["content"][0]["text"])
+    assert added_payload["ok"] is True
+    shown = restricted.handle(_call("outcomes_show", {
+        "intent_id": intent["intent_id"],
+    }, req_id=3))
+    shown_payload = json.loads(shown["result"]["content"][0]["text"])
+    assert shown_payload["status"] == "accepted"
+
+    denied = restricted.handle(_call("outcomes_attempt_start", {}, req_id=4))
+    assert denied["error"]["code"] == -32602
+    assert "denied by the configured MCP allowlist" in denied["error"]["message"]
+
+
+def test_mcp_tool_allowlist_rejects_unknown_configured_names(server):
+    with pytest.raises(ValueError, match="unavailable in this MCP mode/surface"):
+        DevMemoryServer(server.mem, tool_allowlist=["outcomes_typo"])
+
+
+def test_mcp_without_tool_allowlist_keeps_default_tool_surface(server):
+    names = {tool["name"] for tool in server._tools}
+    assert "outcomes_work_add" in names
+    assert "outcomes_attempt_start" in names
+
+
+def test_mcp_cli_threads_allowlist_and_rejects_unavailable_name(
+        monkeypatch, tmp_path: Path):
+    import ozagia.integrations.mcp.server as server_module
+
+    monkeypatch.setattr(server_module, "_load_memory", lambda _args: None)
+    captured = {}
+
+    def capture(instance):
+        captured["names"] = {tool["name"] for tool in instance._tools}
+        return 0
+
+    monkeypatch.setattr(server_module, "serve", capture)
+    assert server_module.main([
+        "--root", str(tmp_path), "--allow-tool", "outcomes_show",
+    ]) == 0
+    assert captured["names"] == {"outcomes_show"}
+
+    with pytest.raises(SystemExit) as error:
+        server_module.main([
+            "--root", str(tmp_path), "--allow-tool", "outcomes_typo",
+        ])
+    assert error.value.code == 2
+
+
+def test_mcp_tool_allowlist_applies_to_research_graph_and_engine_surfaces(server):
+    research = DevMemoryServer(None, mode="research",
+                               tool_allowlist=["research_fetch"])
+    assert {tool["name"] for tool in research._tools} == {"research_fetch"}
+    with pytest.raises(ValueError, match="unavailable in this MCP mode/surface"):
+        DevMemoryServer(None, mode="research",
+                        tool_allowlist=["outcomes_show"])
+
+    graph = DevMemoryServer(server.mem, surface="graph",
+                            tool_allowlist=["outcomes_show"])
+    assert {tool["name"] for tool in graph._tools} == {"outcomes_show"}
+
+    engine = DevMemoryServer(server.mem, surface="engine",
+                             tool_allowlist=["graph"])
+    assert {tool["name"] for tool in engine._tools} == {"graph"}
+
+
+def test_mcp_cli_deny_all_exposes_no_tools(monkeypatch, tmp_path: Path):
+    import ozagia.integrations.mcp.server as server_module
+
+    monkeypatch.setattr(server_module, "_load_memory", lambda _args: None)
+    captured = {}
+
+    def capture(instance):
+        captured["names"] = {tool["name"] for tool in instance._tools}
+        return 0
+
+    monkeypatch.setattr(server_module, "serve", capture)
+    assert server_module.main([
+        "--root", str(tmp_path), "--deny-all-tools",
+    ]) == 0
+    assert captured["names"] == set()

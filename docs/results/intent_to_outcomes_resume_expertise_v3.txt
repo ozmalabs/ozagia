@@ -1,0 +1,23 @@
+1. Read the complete return card. Check that it reports a completed Phase 1
+   work item, a successful attempt, a current source revision, a passed review,
+   and a supplied next task. Treat these fields as the controller's read-only
+   projection; do not claim to have opened the journal or verified its hash
+   chain yourself. The card intentionally contains no canonical IDs, evidence
+   references, content digests, reviewer identity, or rubric details; the
+   controller verifies those records and digests before dispatch.
+2. Read the saved continuation from beginning to end. Carry forward its
+   definitions, assumptions, conventions, units, derivations, and unresolved
+   work. Do not replace a stated convention with a different source
+   convention without explaining the conversion.
+3. Use the Phase 2 prompt to select the next bounded task. Reuse the checkpoint
+   where it applies. Recompute only what the new task needs; do not claim that
+   a result came from restored state if it can only be inferred from the new
+   prompt.
+4. If the card says the source revision is stale, the Phase 1 attempt failed,
+   the review is absent, or the continuation is missing or inconsistent, stop
+   and report the specific missing or conflicting field. Do not repair or
+   invent canonical state.
+5. Return the requested task result and enough working to score it. Do not
+   claim to record an attempt, evidence, decision, approval, or external effect.
+   The Ozagia controller records the model attempt and returned bytes in the
+   canonical outcomes journal after the session.

@@ -383,6 +383,16 @@ def validate_effect(store: OutcomeStore, effect: EffectResult, *,
             output_digest=after_test_artifact))
         if not unchanged:
             freshness = "stale"
+    after_validation_artifact = sha256_file(path)
+    unchanged_after_validation = after_validation_artifact == artifact
+    check_list.append(ValidationCheck(
+        name="target_unchanged_after_validation",
+        command="sha256(target) before/after validation checks",
+        exit_code=0 if unchanged_after_validation else 1,
+        state="passed" if unchanged_after_validation else "failed",
+        output_digest=after_validation_artifact))
+    if not unchanged_after_validation:
+        freshness = "stale"
     checks = tuple(check_list)
     passed = bool(
         all(check.state == "passed" and check.exit_code == 0

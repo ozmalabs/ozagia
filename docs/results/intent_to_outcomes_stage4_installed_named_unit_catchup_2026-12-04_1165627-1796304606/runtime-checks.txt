@@ -1,0 +1,48 @@
+manager_state_before=degraded
+service_name=ozagia-stage4-installed-catchup-1165627-1796304606.service
+timer_name=ozagia-stage4-installed-catchup-1165627-1796304606.timer
+calendar_source=local disposable ICS; inspect policy; no routes or network access
+intent_seeded_in_same_canonical_journal=true
+daemon_reload=success (no manager restart/re-exec)
+timer_enabled_at=2026-12-04T00:30:08.054228+11:00
+first_invocation_id=7fbdd583e1914e6ca9cb59d81abd5247
+first_start_monotonic=13278040066
+first_result=success
+timer_stopped_at=2026-12-04T00:30:11.041170+11:00
+timer_inactive_across_calendar_boundary=true
+timer_restarted_at=2026-12-04T00:30:17.045832+11:00
+catchup_invocation_id=e7a687ad58cb47a6995b049aac63e9cb
+catchup_start_monotonic=13285075098
+catchup_result=success
+journal_sha256_before_downtime=4a986336938458c5956127fe915ef0d9d8e8d62c0b69783c724142f5d0079beb
+journal_sha256_after_catchup=4a986336938458c5956127fe915ef0d9d8e8d62c0b69783c724142f5d0079beb
+catchup_idempotent=true
+journal_records=4
+timer_status=● ozagia-stage4-installed-catchup-1165627-1796304606.timer - Temporary Ozagia Stage 4 persistent catch-up probe
+     Loaded: loaded (/home/matt/.config/systemd/user/ozagia-stage4-installed-catchup-1165627-1796304606.timer; enabled; preset: enabled)
+     Active: active (waiting) since Fri 2026-12-04 00:30:17 AEDT; 540ms ago
+    Trigger: Fri 2026-12-04 00:30:20 AEDT; 2s left
+   Triggers: ● ozagia-stage4-installed-catchup-1165627-1796304606.service
+
+Dec 04 00:30:17 queen systemd[6030]: Started ozagia-stage4-installed-catchup-1165627-1796304606.timer - Temporary Ozagia Stage 4 persistent catch-up probe.
+service_status=○ ozagia-stage4-installed-catchup-1165627-1796304606.service - Temporary isolated Ozagia Stage 4 inspect-only probe
+     Loaded: loaded (/home/matt/.config/systemd/user/ozagia-stage4-installed-catchup-1165627-1796304606.service; static)
+     Active: inactive (dead) since Fri 2026-12-04 00:30:17 AEDT; 106ms ago
+TriggeredBy: ● ozagia-stage4-installed-catchup-1165627-1796304606.timer
+    Process: 1168101 ExecStart=/home/matt/ozmadev/ozagia/.venv/bin/ozagia outcomes calendar-import --intent=stage4-unit-1165627-1796304606 --ics-file=/tmp/ozagia-stage4-installed-catchup-1165627-1796304606/calendar.ics --source-id=local-stage4-unit-1165627-1796304606 --policy=inspect --root=/tmp/ozagia-stage4-installed-catchup-1165627-1796304606/project --state-dir=/tmp/ozagia-stage4-installed-catchup-1165627-1796304606/project/.ozagia/outcomes --json (code=exited, status=0/SUCCESS)
+   Main PID: 1168101 (code=exited, status=0/SUCCESS)
+        CPU: 441ms
+
+Dec 04 00:30:17 queen ozagia[1168101]:   "event_count": 1,
+Dec 04 00:30:17 queen ozagia[1168101]:   "event_ref": "or-00000002-e713f96fa5bd",
+Dec 04 00:30:17 queen ozagia[1168101]:   "intent_id": "stage4-unit-1165627-1796304606",
+Dec 04 00:30:17 queen ozagia[1168101]:   "policy": "inspect",
+Dec 04 00:30:17 queen ozagia[1168101]:   "scheduled_count": 0,
+Dec 04 00:30:17 queen ozagia[1168101]:   "schema": "ozagia.outcomes.calendar_ics_import.v1",
+Dec 04 00:30:17 queen ozagia[1168101]:   "source_digest": "ce3e382412e4bc039a34f6acc78eb361a2901238f7ecd57055c2c9762fd54fec",
+Dec 04 00:30:17 queen ozagia[1168101]:   "source_id_hash": "d388fd4a005d299826a81c6c82456d099296d958a0f77c523e2b62de155173bd"
+Dec 04 00:30:17 queen ozagia[1168101]: }
+Dec 04 00:30:17 queen systemd[6030]: Finished ozagia-stage4-installed-catchup-1165627-1796304606.service - Temporary isolated Ozagia Stage 4 inspect-only probe.
+cleanup=exact temporary units disabled/stopped; unit files removed; daemon-reload completed
+temporary project, ICS and live journal removed after evidence copy
+manager_restart_or_reexec=not performed

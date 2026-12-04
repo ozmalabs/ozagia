@@ -1,0 +1,18 @@
+[Unit]
+Description=Import local Ozagia calendar export (%i)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ozagia/calendar-import/%i.env
+ExecStart=/usr/bin/env ${OZAGIA_BIN} outcomes calendar-import --intent=${OZAGIA_INTENT} --ics-file=${OZAGIA_ICS_FILE} --source-id=${OZAGIA_SOURCE_ID} --policy=inspect --root=${OZAGIA_ROOT} --state-dir=${OZAGIA_STATE_DIR} --json
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+TimeoutStartSec=30s

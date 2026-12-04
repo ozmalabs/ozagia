@@ -267,7 +267,8 @@ def load_provider_config(path: str | Path) -> dict[str, Any]:
     return merged
 
 
-def mcp_server_entry(root: Path, mode: str, *, tool_python: str = sys.executable
+def mcp_server_entry(root: Path, mode: str, *, tool_python: str = sys.executable,
+                     tool_allowlist: Sequence[str] | None = None
                      ) -> dict[str, Any]:
     """OpenCode's `mcp` entry for the ozagia MCP server on `root` in `mode`
     (coding, research or combined; see ozagia.integrations.mcp.server)."""
@@ -277,9 +278,16 @@ def mcp_server_entry(root: Path, mode: str, *, tool_python: str = sys.executable
     if os.path.abspath(tool_python) == os.path.abspath(sys.executable):
         import ozagia
         env["PYTHONPATH"] = str(Path(ozagia.__file__).resolve().parents[1])
+    command = [tool_python, "-m", "ozagia.integrations.mcp.server",
+               "--root", str(root), "--mode", mode]
+    if tool_allowlist is not None:
+        if not tool_allowlist:
+            command.append("--deny-all-tools")
+        else:
+            for name in tool_allowlist:
+                command.extend(("--allow-tool", name))
     return {"type": "local", "enabled": True,
-            "command": [tool_python, "-m", "ozagia.integrations.mcp.server",
-                        "--root", str(root), "--mode", mode],
+            "command": command,
             "environment": env}
 
 
@@ -782,6 +790,7 @@ def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | No
               run_python: str | None = None, tool_python: str = sys.executable,
               build: str = "auto", runs_dir: str | Path | None = None,
               quiet: bool = False, mcp_mode: str | None = None,
+              mcp_tool_allowlist: Sequence[str] | None = None,
               progress: Progress | None = None,
               background: bool | None = None,
               repo_map_tokens: int | None = None,
@@ -869,6 +878,16 @@ def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | No
     progress = progress if progress is not None else NULL_PROGRESS
     if mcp_mode is not None and mcp_mode not in MCP_MODES:
         raise AgentError(f"MCP mode must be one of {', '.join(MCP_MODES)}, got {mcp_mode!r}")
+    if mcp_tool_allowlist is not None and mcp_mode is None:
+        raise AgentError("mcp_tool_allowlist requires mcp_mode")
+    if mcp_tool_allowlist is not None:
+        if isinstance(mcp_tool_allowlist, (str, bytes)):
+            raise AgentError("mcp_tool_allowlist must be a sequence of tool names")
+        if any(not isinstance(name, str) or not name.strip()
+               for name in mcp_tool_allowlist):
+            raise AgentError("mcp_tool_allowlist names must be non-empty strings")
+        if len(set(mcp_tool_allowlist)) != len(mcp_tool_allowlist):
+            raise AgentError("mcp_tool_allowlist contains duplicate names")
     if interactive is None:
         interactive = prompt is None
     if background is None:
@@ -1023,7 +1042,9 @@ def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | No
                 log_dir / "opencode_config.json",
                 model=model if interactive else None,
                 provider_config=provider_config,
-                mcp=(mcp_server_entry(work, mcp_mode, tool_python=tool_python)
+                mcp=(mcp_server_entry(
+                    work, mcp_mode, tool_python=tool_python,
+                    tool_allowlist=mcp_tool_allowlist)
                      if mcp_mode else None))
             session = GraphSession(work, tool_python=tool_python,
                                    run_python=run_python, build=build,

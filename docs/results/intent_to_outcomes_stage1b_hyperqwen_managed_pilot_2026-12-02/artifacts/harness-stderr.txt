@@ -1,0 +1,7 @@
+[ozagia] languages: detected TypeScript / JavaScript support (.ts, .tsx, .js, .jsx)
+[ozagia] languages: TypeScript / JavaScript also needs manual components: TypeScript language server via npm needs sudo
+graph: making the snapshot current for /tmp/ozagia-stage1b-hyperqwen-pIdFmT/model (build=auto)
+graph: built (23089 nodes) in 7.644 s: no snapshot
+graph daemon: starting
+graph daemon: ready in 0.364 s
+opencode: starting

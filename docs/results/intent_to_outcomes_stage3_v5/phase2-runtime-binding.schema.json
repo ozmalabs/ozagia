@@ -1,0 +1,152 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-2-pre-dispatch-runtime-binding.json",
+  "title": "Phase 2 pre-dispatch runtime binding",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_token": {
+      "type": "string",
+      "enum": [
+        "CASE_A",
+        "CASE_B"
+      ]
+    },
+    "static_manifest_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "source_revision": {
+      "type": "string"
+    },
+    "phase1_prompt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "phase1_output_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "phase1_review_record_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "accepted_continuation_raw_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "return_card_bytes_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "phase2_prompt_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "worker_system_bytes_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "worker_settings_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "treatment_procedure_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "baseline_user_message_bytes_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "expertise_user_message_bytes_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "arm_order": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "baseline",
+          "expertise"
+        ]
+      },
+      "minItems": 2,
+      "maxItems": 2,
+      "uniqueItems": true
+    },
+    "binding_recorded_utc": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "before_any_phase2_dispatch": {
+      "const": true
+    },
+    "source_revision_id_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "endpoint": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/"
+    },
+    "baseline_canonical_request_envelope_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "expertise_canonical_request_envelope_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "baseline_canonical_request_body_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "expertise_canonical_request_body_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "phase1_attempt_status": {
+      "const": "succeeded"
+    },
+    "phase1_review_verdict": {
+      "const": "passed"
+    },
+    "continuation_status": {
+      "const": "accepted"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_token",
+    "static_manifest_sha256",
+    "source_revision",
+    "phase1_prompt_sha256",
+    "phase1_output_sha256",
+    "phase1_review_record_sha256",
+    "accepted_continuation_raw_sha256",
+    "return_card_bytes_sha256",
+    "phase2_prompt_sha256",
+    "worker_system_bytes_sha256",
+    "worker_settings_sha256",
+    "treatment_procedure_sha256",
+    "baseline_user_message_bytes_sha256",
+    "expertise_user_message_bytes_sha256",
+    "arm_order",
+    "binding_recorded_utc",
+    "before_any_phase2_dispatch",
+    "source_revision_id_sha256",
+    "endpoint",
+    "baseline_canonical_request_envelope_sha256",
+    "expertise_canonical_request_envelope_sha256",
+    "baseline_canonical_request_body_sha256",
+    "expertise_canonical_request_body_sha256",
+    "phase1_attempt_status",
+    "phase1_review_verdict",
+    "continuation_status"
+  ]
+}

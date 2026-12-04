@@ -1,0 +1,16 @@
+
+
+Done. Here's a summary:
+
+**Change made:** In `src/timeout.py`, changed `DEFAULT_TIMEOUT_SECONDS` from `30` to `20`.
+
+**Explicitly configured behavior preserved:** The `timeout_seconds` function logic is untouched — if the config provides a truthy `"timeout"` value, that value is returned (converted to `int`); only the fallback default changed.
+
+**Test results:** Both existing unit tests pass:
+- `test_missing_timeout_uses_default` — asserts default is 20 ✓
+- `test_explicit_positive_timeout_is_retained` — asserts explicit 45 is retained ✓
+
+```
+Ran 2 tests in 0.000s
+OK
+```

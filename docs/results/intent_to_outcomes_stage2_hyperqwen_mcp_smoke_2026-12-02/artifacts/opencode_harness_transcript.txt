@@ -1,0 +1,14 @@
+Done. Summary:
+
+**`outcomes_work_add` (1 call):**
+- Work item `work-0f80fc6073f00e69` created for intent `stage2-opencode-allowlist-smoke`
+- Title: "Inspect the disposable fixture and report its status"
+- State: `queued`, kind: `task`, revision 1
+- Recorded as journal entry seq 2 (`work.added`), actor `mcp`
+
+**`outcomes_show` (1 call) — queued count:**
+- **1 queued work item** — `work-0f80fc6073f00e69` is the only work item, in state `queued`
+- Intent status: `accepted`, 1 criterion (pending)
+- No attempts, no decisions, no evidence, no outcomes — nothing has been started, approved, or recorded
+
+The journal is clean: 2 records (intent submitted + work added), 0 torn bytes, no omitted events. No work was started, nothing approved, no evidence created, no effects attempted — exactly as requested.

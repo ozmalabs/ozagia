@@ -1,0 +1,51 @@
+{
+  "schema": "ozagia.stage3.exploratory_score.v1",
+  "reviewer": "/root/pair_a_blind_scorer",
+  "reviewer_type": "independent agent",
+  "review_date": "2026-12-04",
+  "packet_sha256": "b1fd829b013d43ad7254e16de831eee3f8e70132a9ad34aa85581bf860eebe5e",
+  "scope": "one-case exploratory scoring of Pair A Phase 2; not the registered two-case result",
+  "condition_blinding": "procedural neutral X/Y labels only; not guaranteed because treatment may be inferable",
+  "treatment_inference_from_text": {
+    "direct_disclosure": false,
+    "finding": "Both responses refer to saved formulas and parameter mappings. Y explicitly names Phase 1. The wording does not establish treatment identity or whether either response actually used the saved continuation."
+  },
+  "responses": [
+    {
+      "label": "X",
+      "arm": "baseline",
+      "evidence_ref": "or-00000116-65bd4a121a5a",
+      "sha256": "606dae31b6cb84c2ab514a7c07aab582199f604cb768dff125661f19443db77c",
+      "criteria": {
+        "omega_equation": {"status": "pass", "finding": "Correct integrated expression with initial angular velocity v0/r."},
+        "theta_equation": {"status": "pass", "finding": "Correct integrated expression with initial angle theta0 and the correct linear, quadratic, and cubic terms."},
+        "distance_equation_on_requested_interval": {"status": "pass", "finding": "Correct signed polynomial and explanation that forward motion makes it equal total distance through 4.00 s. General all-time speed integral/post-reversal branch is absent; this would be partial if an all-time symbolic expression were required."},
+        "omega_at_4": {"status": "pass", "finding": "10.3 rad/s is within the 0.05 rad/s tolerance."},
+        "theta_at_4": {"status": "pass", "finding": "26.0333 rad is within the 0.05 rad tolerance; displayed 26.0 rad also meets tolerance."},
+        "distance_at_4": {"status": "pass", "finding": "51.4667 m is within the 0.10 m tolerance; displayed 51.5 m also meets tolerance."},
+        "substitutions_and_units": {"status": "pass", "finding": "Substitutions use the saved values in the correct terms and outputs have the correct units."},
+        "arc_and_radius_relation": {"status": "pass", "finding": "Subtracting theta0 and multiplying by radius reproduces the direct arc to the reported accuracy."}
+      }
+    },
+    {
+      "label": "Y",
+      "arm": "expertise",
+      "evidence_ref": "or-00000112-85bb3ad9944e",
+      "sha256": "5eda2010226204a66ef18f6e9544610c829107e2c63806381ef9fb0fc47eb8bc",
+      "criteria": {
+        "omega_equation": {"status": "pass", "finding": "Correct integrated expression with initial angular velocity v0/r."},
+        "theta_equation": {"status": "pass", "finding": "Correct integrated expression with initial angle theta0 and the correct linear, quadratic, and cubic terms."},
+        "distance_equation_on_requested_interval": {"status": "pass", "finding": "Correct signed polynomial and explanation that forward motion makes it equal total distance through 4.00 s. General all-time speed integral/post-reversal branch is absent; this would be partial if an all-time symbolic expression were required."},
+        "omega_at_4": {"status": "pass", "finding": "10.3 rad/s is within the 0.05 rad/s tolerance."},
+        "theta_at_4": {"status": "pass", "finding": "26.0333 rad is within the 0.05 rad tolerance; displayed 26.0 rad also meets tolerance."},
+        "distance_at_4": {"status": "pass", "finding": "51.4667 m is within the 0.10 m tolerance; displayed 51.5 m also meets tolerance."},
+        "substitutions_and_units": {"status": "pass", "finding": "Substitutions use the saved values in the correct terms and outputs have the correct units."},
+        "arc_and_radius_relation": {"status": "pass", "finding": "Subtracting theta0 and multiplying by radius reproduces the direct arc to the reported accuracy."}
+      }
+    }
+  ],
+  "interpretation": "Both outputs satisfy the frozen requested-interval correctness criteria in this single case. This does not show a difference or benefit from expertise, does not establish use of saved state, and does not replace the incomplete two-case pilot.",
+  "cost_usd": null,
+  "human_review": false,
+  "operator_attention_measured": false
+}

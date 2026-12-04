@@ -1,0 +1,86 @@
+
+
+Let \(v(t)=r\omega(t)\). Since
+
+\[
+\alpha(t)=\frac{A-Bt}{r}=\frac{dv/dt}{r},
+\]
+
+the tangential acceleration is \(a_t(t)=A-Bt\).
+
+### Symbolic expressions
+
+**Angular velocity**
+
+\[
+\omega(t)=\omega_0+\int_0^t \alpha(\tau)\,d\tau
+\]
+
+with \(\omega_0=v_0/r\). Therefore,
+
+\[
+\boxed{\omega(t)=\frac{v_0}{r}+\frac{A t}{r}-\frac{B t^2}{2r}}
+\]
+
+or equivalently,
+
+\[
+\boxed{\omega(t)=\frac{v_0+A t-\frac{1}{2}B t^2}{r}}
+\]
+
+**Angular position**
+
+\[
+\theta(t)=\theta_0+\int_0^t \omega(\tau)\,d\tau
+\]
+
+so
+
+\[
+\boxed{\theta(t)=\theta_0+\frac{v_0 t}{r}+\frac{A t^2}{2r}-\frac{B t^3}{6r}}
+\]
+
+**Traveled arc length from the initial position**
+
+Taking \(s(t)\) to mean the arc length traveled from \(t=0\),
+
+\[
+s(t)=r\left[\theta(t)-\theta_0\right]
+\]
+
+so
+
+\[
+\boxed{s(t)=v_0 t+\frac{A t^2}{2}-\frac{B t^3}{6}}
+\]
+
+If instead \(s(t)\) is meant as the global arc coordinate from the zero-angle reference, then
+
+\[
+\boxed{s_{\text{global}}(t)=r\theta(t)=r\theta_0+v_0 t+\frac{A t^2}{2}-\frac{B t^3}{6}}
+\]
+
+Note: the polynomial \(s(t)\) above is a signed arc length. The true cumulative distance traveled would be
+
+\[
+s_{\text{distance}}(t)=\int_0^t \left|v_0+A\tau-\frac{1}{2}B\tau^2\right|\,d\tau.
+\]
+
+---
+
+### Compact continuation note
+
+| Symbol | Value | Meaning | Units |
+|---|---:|---|---|
+| \(t\) | variable | time | s |
+| \(r\) | 2.00 | circle radius | m |
+| \(A\) | 6.00 | constant term in tangential acceleration \(a_t=A-Bt\); initial tangential acceleration | m/s\(^2\) |
+| \(B\) | 0.800 | linear coefficient in tangential acceleration \(a_t=A-Bt\); rate of decrease of tangential acceleration | m/s\(^3\) |
+| \(v_0\) | 3.00 | initial tangential speed | m/s |
+| \(\theta_0\) | 0.300 | initial angular position | rad |
+| \(\omega_0\) | 1.50 | initial angular velocity, \(\omega_0=v_0/r\) | rad/s |
+| \(\alpha(t)\) | \((A-Bt)/r\) | angular acceleration | rad/s\(^2\) |
+| \(\omega(t)\) | \(\dfrac{v_0}{r}+\dfrac{A t}{r}-\dfrac{B t^2}{2r}\) | angular velocity | rad/s |
+| \(\theta(t)\) | \(\theta_0+\dfrac{v_0 t}{r}+\dfrac{A t^2}{2r}-\dfrac{B t^3}{6r}\) | angular position | rad |
+| \(s(t)\) | \(v_0 t+\dfrac{A t^2}{2}-\dfrac{B t^3}{6}\) | signed arc length traveled from initial position | m |
+| \(s_{\text{global}}(0)\) | 0.600 | initial global arc coordinate, \(r\theta_0\), if global arc coordinate is used | m |

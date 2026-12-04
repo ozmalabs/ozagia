@@ -1,0 +1,55 @@
+{
+  "schema": "ozagia.stage2.opencode_hyperqwen_smoke.v1",
+  "service": {
+    "provider": "local HyperQwen",
+    "model": "Swift 1.5 Qwen3.8-27B-W4A16-HyperQwen",
+    "model_id": "qwen3.8-27b",
+    "api": "http://127.0.0.1:18020/v1"
+  },
+  "harness": "ozagia agent --mcp coding --mcp-tool-allow outcomes_work_add --mcp-tool-allow outcomes_show",
+  "opencode_model": "vllm/qwen3.8-27b",
+  "elapsed_s": 11.23,
+  "observed_actions": [
+    {
+      "action": "await tools.ozagia.dev_context({})",
+      "result": "Unknown tool 'ozagia.dev_context'. Did you mean tools.ozagia.outcomes_work_add?\nUse search to find available tools.",
+      "status": "completed"
+    },
+    {
+      "action": "const r = await tools.ozagia.outcomes_work_add({\n  intent: \"stage2-opencode-allowlist-smoke\",\n  title: \"Inspect the disposable fixture and report its status\"\n})\nreturn JSON.stringify(r)",
+      "result": "Invalid arguments for tool \"ozagia_outcomes_work_add\":\n- intent_id: Missing key\n- idempotency_key: Missing key\n\nArguments provided:\n{\n  \"intent\": \"stage2-opencode-allowlist-smoke\",\n  \"title\": \"Inspect the disposable fixture and report its status\"\n}\n\nUpdate the arguments and call the tool again.",
+      "status": "completed"
+    },
+    {
+      "action": "const r = await tools.ozagia.outcomes_work_add({\n  intent_id: \"stage2-opencode-allowlist-smoke\",\n  idempotency_key: \"stage2-opencode-allowlist-smoke\",\n  title: \"Inspect the disposable fixture and report its status\"\n})\nreturn JSON.stringify(r)",
+      "result": "{\"ok\":true,\"schema\":\"ozagia.outcomes.work_result.v1\",\"work_id\":\"work-0f80fc6073f00e69\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"state\":\"queued\",\"depends_on\":[],\"project_link_id\":null,\"duplicate\":false,\"record_id\":\"or-00000002-e03b072e5ed6\",\"record\":{\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"record_id\":\"or-00000002-e03b072e5ed6\",\"event\":\"work.added\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"actor\":\"mcp\",\"timestamp\":1796171300155,\"correlation_id\":null,\"causation_id\":null,\"payload\":{\"schema\":\"ozagia.outcomes.work.v1\",\"work_id\":\"work-0f80fc6073f00e69\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"title\":\"Inspect the disposable fixture and report its status\",\"kind\":\"task\",\"state\":\"queued\",\"project_ref\":null,\"project_link_id\":null,\"context_refs\":[],\"depends_on\":[],\"details\":{},\"request_hash\":\"ba1379aac16845d28eeaf0bb9b307c4804fa4c78a5128aa5c66276bf2f6c036e\"},\"idempotency_key\":\"stage2-opencode-allowlist-smoke\",\"prev_hash\":\"5e820104b16fbc149ee9b984f5ab2343390a8bb51fca9bfa085cd64a2118a25f\",\"record_hash\":\"1c4096dd11cb359e9c4ef1cf45188157de16ca03e2464ddea77a88621b59ccb0\"}}",
+      "status": "completed"
+    },
+    {
+      "action": "const r = await tools.ozagia.outcomes_show({\n  intent_id: \"stage2-opencode-allowlist-smoke\"\n})\nreturn JSON.stringify(r)",
+      "result": "{\"schema\":\"ozagia.outcomes.view.v1\",\"kind\":\"intent\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"status\":\"accepted\",\"intent\":{\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"principal\":\"operator\",\"state\":\"accepted\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"requested_outcome\":\"Inspect a disposable fixture\",\"criteria\":[\"one queued work item is added through the authorized MCP tool\"],\"context_refs\":[],\"project_ref\":null,\"interpretation\":null,\"conversation_ref\":null,\"created_at\":1796171293849,\"updated_at\":1796171300155,\"last_seq\":2,\"revision_count\":1,\"outcome_ref\":null,\"decision_ref\":null},\"revision\":{\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"revision\":1,\"parent\":null,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"requested_outcome\":\"Inspect a disposable fixture\",\"criteria\":[\"one queued work item is added through the authorized MCP tool\"],\"context_refs\":[],\"project_ref\":null,\"interpretation\":null,\"principal\":\"operator\",\"conversation_ref\":null,\"reason\":\"submitted\",\"record_id\":\"or-00000001-c535459c3ac1\",\"created_at\":1796171293849},\"outcome\":null,\"latest_outcome\":null,\"criteria\":[{\"criterion\":\"one queued work item is added through the authorized MCP tool\",\"status\":\"pending\",\"in_current_revision\":true}],\"criteria_summary\":{\"total\":1,\"satisfied\":0,\"pending\":1},\"evidence\":{\"verified\":[],\"pending\":[]},\"current_work\":{\"work_id\":\"work-0f80fc6073f00e69\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"title\":\"Inspect the disposable fixture and report its status\",\"kind\":\"task\",\"state\":\"queued\",\"project_ref\":null,\"project_link_id\":null,\"context_refs\":[],\"details\":{},\"created_at\":1796171300155,\"updated_at\":1796171300155,\"last_seq\":2,\"stale_reason\":null,\"stale_reference\":null,\"closed_at\":null,\"depends_on\":[],\"workflow_node\":null,\"ever_started\":false,\"display_type\":\"work\",\"type\":\"work\",\"label\":\"Inspect the disposable fixture and report its status\",\"status\":\"queued\",\"revision_current\":true,\"dependencies_ready\":true,\"blocked_by\":[]},\"current_attempt\":null,\"pending_decision\":null,\"blocker\":null,\"operations\":[{\"display_type\":\"operation\",\"id\":\"intent.revise\",\"label\":\"Revise intent\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"intent.cancel\",\"label\":\"Cancel intent\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"work.add\",\"label\":\"Add work\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"attempt.queue\",\"label\":\"Queue attempt\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"attempt.start\",\"label\":\"Start attempt\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"evidence.record\",\"label\":\"Record evidence\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"gate.record\",\"label\":\"Record gate\",\"enabled\":true,\"requires_gate\":false,\"reason\":null},{\"display_type\":\"operation\",\"id\":\"outcome.record\",\"label\":\"Record outcome\",\"enabled\":true,\"requires_gate\":false,\"reason\":null}],\"gates\":[],\"decisions\":[],\"effects\":[],\"outcomes\":[],\"records\":[{\"display_type\":\"intent\",\"type\":\"intent.submitted\",\"label\":\"Intent submitted\",\"status\":\"accepted\",\"summary\":\"Inspect a disposable fixture\",\"record_id\":\"or-00000001-c535459c3ac1\",\"seq\":1,\"timestamp\":1796171293849,\"actor\":\"operator\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"correlation_id\":null,\"causation_id\":null,\"record\":{\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":1,\"record_id\":\"or-00000001-c535459c3ac1\",\"event\":\"intent.submitted\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"actor\":\"operator\",\"timestamp\":1796171293849,\"correlation_id\":null,\"causation_id\":null,\"payload\":{\"context_refs\":[],\"conversation_ref\":null,\"criteria\":[\"one queued work item is added through the authorized MCP tool\"],\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"interpretation\":null,\"parent\":null,\"principal\":\"operator\",\"project_ref\":null,\"reason\":\"submitted\",\"request_hash\":\"caf4df2cfacdd0dbccd4aaf93158ee91b457bbce8223945536a3b56d065c84cb\",\"requested_outcome\":\"Inspect a disposable fixture\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"idempotency_key\":\"submit-opencode-hyperqwen-smoke\",\"prev_hash\":null,\"record_hash\":\"5e820104b16fbc149ee9b984f5ab2343390a8bb51fca9bfa085cd64a2118a25f\"}},{\"display_type\":\"work\",\"type\":\"work.added\",\"label\":\"Work added\",\"status\":\"queued\",\"summary\":\"Inspect the disposable fixture and report its status\",\"record_id\":\"or-00000002-e03b072e5ed6\",\"seq\":2,\"timestamp\":1796171300155,\"actor\":\"mcp\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"correlation_id\":null,\"causation_id\":null,\"record\":{\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"record_id\":\"or-00000002-e03b072e5ed6\",\"event\":\"work.added\",\"intent_id\":\"stage2-opencode-allowlist-smoke\",\"actor\":\"mcp\",\"timestamp\":1796171300155,\"correlation_id\":null,\"causation_id\":null,\"payload\":{\"context_refs\":[],\"depends_on\":[],\"details\":{},\"kind\":\"task\",\"project_link_id\":null,\"project_ref\":null,\"request_hash\":\"ba1379aac16845d28eeaf0bb9b307c4804fa4c78a5128aa5c66276bf2f6c036e\",\"revision\":1,\"revision_hash\":\"4a368c5a5357b6f86c232d818cc446007dd58830cacd59ebab2d883128f5050e\",\"schema\":\"ozagia.outcomes.work.v1\",\"state\":\"queued\",\"title\":\"Inspect the disposable fixture and report its status\",\"work_id\":\"work-0f80fc6073f00e69\"},\"idempotency_key\":\"stage2-opencode-allowlist-smoke\",\"prev_hash\":\"5e820104b16fbc149ee9b984f5ab2343390a8bb51fca9bfa085cd64a2118a25f\",\"record_hash\":\"1c4096dd11cb359e9c4ef1cf45188157de16ca03e2464ddea77a88621b59ccb0\"}}],\"other\":[],\"references\":{\"evidence\":[],\"events\":[{\"seq\":1,\"record_id\":\"or-00000001-c535459c3ac1\",\"event\":\"intent.submitted\",\"timestamp\":1796171293849},{\"seq\":2,\"record_id\":\"or-00000002-e03b072e5ed6\",\"event\":\"work.added\",\"timestamp\":1796171300155}]},\"last_event\":{\"seq\":2,\"record_id\":\"or-00000002-e03b072e5ed6\",\"event\":\"work.added\",\"timestamp\":1796171300155},\"last_updated_seq\":2,\"cursor\":2,\"journal\":{\"path\":\"/tmp/ozagia-opencode-hyperqwen-proof-3901665/project/.ozagia/outcomes/journal.jsonl\",\"state\":\"current\",\"torn_bytes\":0,\"record_count\":2},\"omitted\":{\"events\":0,\"events_truncated\":false,\"reason\":\"none\"}}",
+      "status": "completed"
+    }
+  ],
+  "reopened_journal": {
+    "intent_state": "accepted",
+    "work": [
+      {
+        "work_id": "work-0f80fc6073f00e69",
+        "title": "Inspect the disposable fixture and report its status",
+        "state": "queued"
+      }
+    ],
+    "attempts": 0,
+    "gates": 0,
+    "decisions": 0,
+    "evidence": 0,
+    "effects": 0
+  },
+  "limitations": [
+    "Disposable Git workspace and canonical outcomes journal; removed after evidence capture.",
+    "OpenCode attempted an unavailable dev_context call and an incomplete work_add call before succeeding; server returned errors without performing those operations.",
+    "Only work_add and outcomes_show were configured in the MCP server allowlist; no work was started or approved.",
+    "This demonstrates supported harness path, bounded write/read round trip and denial behavior; it does not pass all Stage 2 mutation or lifecycle exits."
+  ]
+}

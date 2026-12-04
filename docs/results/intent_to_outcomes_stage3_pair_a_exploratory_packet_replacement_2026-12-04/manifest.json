@@ -1,0 +1,27 @@
+{
+  "blinding": "procedural neutral-label packet only; treatment may be inferable from text; no condition-blindness claimed",
+  "case": "MIT OCW 8.01SC angular kinematics Worked Example 10.3",
+  "created_utc_date": "2026-12-04",
+  "packet_files_sha256": {
+    "README.md": "17b47d0852a569b83e3aa7154f1accc44619c4c7d62062ebb4d0333fcb7c6486",
+    "frozen-rubric.md": "8c2288d0580e4f7211b92527f11ccc7bf0211b50fbaa82fc8d9d2abab08e38ac",
+    "phase1-continuation.txt": "de1153497ffce27d358ffbdc2ca6fb0bcc4c317d7e1028dc08a0870ea6c9a5c7",
+    "phase2-prompt.txt": "43510d0d283baa242dd39fa26ca1bacc4320044ac4c3df5ab38fc0b3d069495a",
+    "response-X.txt": "606dae31b6cb84c2ab514a7c07aab582199f604cb768dff125661f19443db77c",
+    "response-Y.txt": "5eda2010226204a66ef18f6e9544610c829107e2c63806381ef9fb0fc47eb8bc"
+  },
+  "phase1_continuation_sha256": "de1153497ffce27d358ffbdc2ca6fb0bcc4c317d7e1028dc08a0870ea6c9a5c7",
+  "phase2_prompt_sha256": "43510d0d283baa242dd39fa26ca1bacc4320044ac4c3df5ab38fc0b3d069495a",
+  "responses": {
+    "X": "606dae31b6cb84c2ab514a7c07aab582199f604cb768dff125661f19443db77c",
+    "Y": "5eda2010226204a66ef18f6e9544610c829107e2c63806381ef9fb0fc47eb8bc"
+  },
+  "return_card_sha256": "88efdcaf6a9247b6418ab43296593795f7bba4522ae12e00411d4e00315e1ed7",
+  "rubric_section_sha256": "8c2288d0580e4f7211b92527f11ccc7bf0211b50fbaa82fc8d9d2abab08e38ac",
+  "rubric_source": "frozen candidate rubric section: independently derived expected outcomes",
+  "rubric_source_sha256": "2138f87c815ef14dd5a7c7c9bad5f13531c1cfd3761cfcad58b9f2b50e0fae52",
+  "schema": "ozagia.stage3.exploratory_scoring_packet.v1",
+  "scope": "pair-A-only exploratory scoring; no two-case comparison or effect claim",
+  "scope_exclusion": "Pair B omitted; no claim for two-case result",
+  "scoring_status": "not yet scored"
+}

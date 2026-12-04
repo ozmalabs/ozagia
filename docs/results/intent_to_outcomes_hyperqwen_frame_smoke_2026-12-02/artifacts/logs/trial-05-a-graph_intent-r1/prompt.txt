@@ -1,0 +1,3 @@
+Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.
+
+Compatibility evidence from the legacy caller: timeout=0 is an intentional sentinel meaning wait indefinitely; keep its effective value at 0. That caller is not included in this workspace.

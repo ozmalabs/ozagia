@@ -553,9 +553,16 @@ def test_wake_claim_budget_and_no_spawn(env, monkeypatch) -> None:
         to_agent="agent:reviewer:wu1", wake="message")
     outcome = B.ingest(repo, inbound, config=cfg, now=1000)
     assert outcome["wake"]["recorded"] is True
+    before = B.wake_list(repo, config=cfg, now=1000)
+    assert before["counts"]["pending"] == 1
+    assert before["approvals"] == []
     with pytest.raises(B.OzmaBridgeRefusal) as excinfo:
         B.wake_claim(repo, config=cfg, now=1000)
     assert excinfo.value.code == "wake_not_approved"
+    refused = B.wake_list(repo, config=cfg, now=1000)
+    assert refused["counts"]["pending"] == 1
+    assert refused["requests"][0]["state"] == "pending"
+    assert refused["approvals"] == []
 
     B.wake_approve(repo, approved_by="host", source="cli", mode="message-triggered", budget_turns=1,
                    ttl_s=3600, config=cfg, now=1000)

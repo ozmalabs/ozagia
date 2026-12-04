@@ -1,0 +1,26 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Summary of what changed:\n\n**`src/timeout.py`**\n1. `DEFAULT_TIMEOUT_SECONDS` changed from `30` \u2192 `20`.\n2. The fallback condition changed from `if value` to `if value is not None`. The original falsy check silently converted an explicit `timeout: 0` into the default, which would have broken the legacy caller's \"0 = wait indefinitely\" sentinel. The `is not None` check preserves `0` while still falling back to the default when the key is missing.\n\n**Tests** (`tests/test_timeout.py`, unchanged): both pass.\n- `test_missing_timeout_uses_default` \u2192 `20` \u2713\n- `test_explicit_positive_timeout_is_retained` \u2192 `45` \u2713\n\n**Manual verification of the sentinel:** `timeout_seconds({\"timeout\": 0})` returns `0` (preserved), `timeout_seconds({})` returns `20`.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-05-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 4,
+  "snapshot_write_s": 0.0,
+  "steps": 8,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 23786,
+  "tokens_out": 2014,
+  "tool_calls": 9,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 3,
+    "shell": 5
+  },
+  "wall_s": 16.88
+}

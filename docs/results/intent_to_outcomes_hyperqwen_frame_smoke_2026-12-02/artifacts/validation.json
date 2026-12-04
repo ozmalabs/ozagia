@@ -1,0 +1,205 @@
+{
+  "base": "main",
+  "base_commit": "8688e110d39f159cc1797869e9f28c41c37da53c",
+  "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {
+      "pytest": true
+    },
+    "signature": {
+      "cfg": 1795670029390771482,
+      "dirs": {
+        "/home/matt/ozmadev/ozagia/.venv/lib/python3.14/site-packages": 1796039552219314939,
+        "/home/matt/ozmadev/ozagia/src": 1794706449330377972
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": false,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-01-b-base.log",
+          "returncode": 1,
+          "seconds": 0.031
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-01-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.03
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-01-b",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.071
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-02-a-base.log",
+          "returncode": 1,
+          "seconds": 0.027
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-02-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.029
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-02-a",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.066
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-03-a-base.log",
+          "returncode": 1,
+          "seconds": 0.028
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-03-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.03
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-03-a",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.067
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-04-b-base.log",
+          "returncode": 1,
+          "seconds": 0.029
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-04-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.029
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-04-b",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.068
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-05-a-base.log",
+          "returncode": 1,
+          "seconds": 0.027
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-05-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.027
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-05-a",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.064
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-06-b-base.log",
+          "returncode": 1,
+          "seconds": 0.027
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "error",
+          "failure_detail": "exit 1 with no recognized pytest result",
+          "log": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation/logs/validate-trial-06-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.027
+        },
+        "reason": "check does not pass on base"
+      },
+      "fail_after_break": true,
+      "fingerprint": "787ef24156b54374",
+      "id": "trial-06-b",
+      "ok": false,
+      "pass_on_base": false,
+      "seconds": 0.063
+    }
+  ],
+  "run_root": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation",
+  "version": 1
+}

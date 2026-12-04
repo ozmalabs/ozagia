@@ -1,0 +1,22 @@
+{
+  "artifact_ref": "study/sha256/606dae31b6cb84c2ab514a7c07aab582199f604cb768dff125661f19443db77c",
+  "artifact_sha256": "606dae31b6cb84c2ab514a7c07aab582199f604cb768dff125661f19443db77c",
+  "attempt_id": "attempt-cc6d00a39b226247",
+  "continuation_sha256": "de1153497ffce27d358ffbdc2ca6fb0bcc4c317d7e1028dc08a0870ea6c9a5c7",
+  "cost_usd": null,
+  "driver_artifacts": {
+    "summary.json": "fe0e0c577fb279fb0ef0965ab3b66aa4107e9fbd4f933069808826d327e273e9",
+    "transcript.jsonl": "a2261d1c25ccaabf67ef7e7d4c89325d50e40617de1cf9d32b051ac867bef9fc"
+  },
+  "evidence_ref": "or-00000116-65bd4a121a5a",
+  "expertise_content_sha256": null,
+  "intent_id": "stage3-mit-angular-baseline-20261203",
+  "model": "qwen3.8-27b",
+  "model_input_sha256": "d3bf0afe9c4934cc3955f208783343ce454bc3a31b43392c2699df37bfab4d9f",
+  "model_wall_s": 15.721,
+  "prompt_sha256": "43510d0d283baa242dd39fa26ca1bacc4320044ac4c3df5ab38fc0b3d069495a",
+  "return_card_ref": "study/sha256/88efdcaf6a9247b6418ab43296593795f7bba4522ae12e00411d4e00315e1ed7",
+  "return_card_sha256": "88efdcaf6a9247b6418ab43296593795f7bba4522ae12e00411d4e00315e1ed7",
+  "tokens_in": 1215,
+  "tokens_out": 3062
+}

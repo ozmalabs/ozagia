@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-2-condition-key.json",
+  "title": "Phase 2 condition key",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "status": {
+      "const": "held_controller_side"
+    },
+    "release_rule": {
+      "const": "only after scorer outputs and report digests are frozen"
+    },
+    "entries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "case_token": {
+            "type": "string",
+            "enum": [
+              "CASE_A",
+              "CASE_B"
+            ]
+          },
+          "blinded_label": {
+            "enum": [
+              "X",
+              "Y"
+            ]
+          },
+          "answer_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "condition": {
+            "enum": [
+              "baseline",
+              "expertise"
+            ]
+          },
+          "work_id": {
+            "type": "string"
+          },
+          "evidence_refs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "case_token",
+          "blinded_label",
+          "answer_sha256",
+          "condition",
+          "work_id",
+          "evidence_refs"
+        ]
+      }
+    }
+  },
+  "required": [
+    "schema_version",
+    "status",
+    "release_rule",
+    "entries"
+  ]
+}

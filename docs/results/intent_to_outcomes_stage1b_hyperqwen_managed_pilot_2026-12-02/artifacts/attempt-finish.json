@@ -1,0 +1,43 @@
+{
+  "attempt_id": "stage1b-hyperqwen-attempt",
+  "duplicate": false,
+  "expertise_pins": [],
+  "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+  "lease_generation": 1,
+  "outcome": "succeeded",
+  "record": {
+    "actor": "local-cli",
+    "causation_id": null,
+    "correlation_id": null,
+    "event": "attempt.finished",
+    "idempotency_key": "stage1b-hyperqwen-attempt-finish-v1",
+    "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+    "payload": {
+      "attempt_id": "stage1b-hyperqwen-attempt",
+      "detail": "Model proposal applied through effect-local; CLI/content checks and diff validation passed; operator review gate remains pending.",
+      "evidence_refs": [
+        "or-00000006-d720de8ebe54"
+      ],
+      "lease_generation": 1,
+      "outcome": "succeeded",
+      "request_hash": "a2e6fe01dfb2fb2bfa55bc04606f5679332171fc4db49bd250340f24d1baaf1b",
+      "revision": 1,
+      "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+      "schema": "ozagia.outcomes.attempt.v1",
+      "state": "terminal",
+      "work_id": "stage1b-resume-doc"
+    },
+    "prev_hash": "196a37d15ae68e26b70dea2f9649b4970f940132b5fd335dca8f00b6865a80fc",
+    "record_hash": "4012e244455a05637caf37bf27e3b371291aca2e35b51b31bb81c39b28341196",
+    "record_id": "or-00000008-e5fba5782bd5",
+    "schema": "ozagia.outcomes.record.v1",
+    "seq": 8,
+    "timestamp": 1796180561918
+  },
+  "record_id": "or-00000008-e5fba5782bd5",
+  "revision": 1,
+  "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+  "schema": "ozagia.outcomes.attempt_result.v1",
+  "state": "terminal",
+  "work_id": "stage1b-resume-doc"
+}

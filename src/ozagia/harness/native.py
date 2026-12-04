@@ -28,9 +28,13 @@ from __future__ import annotations
 
 import argparse
 import contextlib
+import hashlib
+import http.client
 import json
+import math
 import os
 import socket
+import stat
 import sys
 import tempfile
 import time
@@ -45,6 +49,11 @@ from ozagia.core import temp_space as TS
 MODES = ("plain", "graph")
 MAX_STEPS = 100
 DEFAULT_TIMEOUT_S = 900
+MAX_TEXT_PROMPT_BYTES = 256 * 1024
+MAX_HTTP_RESPONSE_BYTES = 8 * 1024 * 1024
+MAX_HTTP_ERROR_BYTES = 500
+# Allow for JSON escaping, redaction, request text and log metadata.
+MAX_TEXT_ARTIFACT_BYTES = 32 * 1024 * 1024
 # Default lifetime of the managed log directory (7 days).
 DEFAULT_TMP_TTL_S = 7 * 24 * 60 * 60
 # Attempts per model request; 429 and 5xx are retried.
@@ -129,6 +138,10 @@ class ModelTimeout(ModelError):
     """The run's time ran out during a model request."""
 
 
+class _ModelResponseTooLarge(ModelError):
+    """The endpoint response exceeds the transport's byte limit."""
+
+
 def _headers(api_key: str | None) -> dict[str, str]:
     h = {"Content-Type": "application/json", "Accept": "application/json"}
     if api_key:
@@ -136,14 +149,28 @@ def _headers(api_key: str | None) -> dict[str, str]:
     return h
 
 
+class _NoRedirects(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def http_json(method: str, url: str, *, body: Any = None,
               api_key: str | None = None, timeout_s: float = 60,
               attempts: int = HTTP_ATTEMPTS,
-              deadline: float | None = None) -> Any:
+              deadline: float | None = None, allow_redirects: bool = True,
+              allow_proxies: bool = True) -> Any:
     """One JSON request with retries on 429 and 5xx (`attempts` in all,
     backoff RETRY_BACKOFF_S doubling). Raises ModelTimeout when `deadline`
     (time.monotonic) passes, ModelError otherwise."""
-    data = None if body is None else json.dumps(body).encode("utf-8")
+    data = None if body is None else _json_request_bytes(body)
+    open_url = urllib.request.urlopen
+    if not allow_redirects or not allow_proxies:
+        handlers = []
+        if not allow_redirects:
+            handlers.append(_NoRedirects())
+        if not allow_proxies:
+            handlers.append(urllib.request.ProxyHandler({}))
+        open_url = urllib.request.build_opener(*handlers).open
     wait = RETRY_BACKOFF_S
     last = ""
     for attempt in range(1, attempts + 1):
@@ -155,14 +182,21 @@ def http_json(method: str, url: str, *, body: Any = None,
         req = urllib.request.Request(url, data=data, method=method,
                                      headers=_headers(api_key))
         try:
-            with urllib.request.urlopen(req, timeout=remaining) as resp:
-                raw = resp.read()
+            with open_url(req, timeout=remaining) as resp:
+                raw = resp.read(MAX_HTTP_RESPONSE_BYTES + 1)
+                if len(raw) > MAX_HTTP_RESPONSE_BYTES:
+                    raise _ModelResponseTooLarge(
+                        f"response exceeds {MAX_HTTP_RESPONSE_BYTES} bytes")
+                # Sized reads don't raise on early EOF with a Content-Length.
+                if isinstance(resp, http.client.HTTPResponse) and resp.length:
+                    raise http.client.IncompleteRead(raw, resp.length)
             try:
                 return json.loads(raw.decode("utf-8"))
-            except ValueError:
+            except (ValueError, RecursionError):
                 raise ModelError(f"response is not JSON: {raw[:200]!r}") from None
         except urllib.error.HTTPError as e:
-            detail = e.read()[:500].decode("utf-8", errors="replace")
+            with e:
+                detail = e.read(MAX_HTTP_ERROR_BYTES).decode("utf-8", errors="replace")
             last = f"HTTP {e.code}: {detail}"
             if e.code in (401, 403):
                 raise ModelError(f"authentication failed ({last})") from None
@@ -187,11 +221,18 @@ def http_json(method: str, url: str, *, body: Any = None,
     raise ModelError(f"giving up after {attempts} attempts: {last}")
 
 
+def _json_request_bytes(body: Any) -> bytes:
+    """Serialize a transport body exactly as :func:`http_json` sends it."""
+    return json.dumps(body).encode("utf-8")
+
+
 def list_models(base_url: str, api_key: str | None, *,
-                timeout_s: float = 30) -> list[str]:
+                timeout_s: float = 30, allow_redirects: bool = True,
+                allow_proxies: bool = True) -> list[str]:
     """Model ids from `GET {base_url}/models` (OpenAI's `data[].id`)."""
     doc = http_json("GET", base_url.rstrip("/") + "/models", api_key=api_key,
-                    timeout_s=timeout_s)
+                    timeout_s=timeout_s, allow_redirects=allow_redirects,
+                    allow_proxies=allow_proxies)
     items = doc.get("data") if isinstance(doc, dict) else None
     if not isinstance(items, list):
         raise ModelError("models response has no data list")
@@ -515,6 +556,30 @@ def _record(path: Path, entry: dict[str, Any], scrub: Any) -> None:
         fh.write(scrub(json.dumps(entry, ensure_ascii=False, default=str)) + "\n")
 
 
+def _text_artifact_sha256(path: Path) -> str:
+    """Hash a bounded tools-off log without following a file symlink."""
+    if not hasattr(os, "O_NOFOLLOW"):
+        raise ModelError("no-follow text artifact reads are unavailable")
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        try:
+            info = os.fstat(fd)
+            limit = MAX_TEXT_ARTIFACT_BYTES
+            if not stat.S_ISREG(info.st_mode):
+                raise ModelError("text artifact is not a regular file")
+            if info.st_size > limit:
+                raise ModelError(f"text artifact exceeds {limit} bytes")
+            with os.fdopen(fd, "rb", closefd=False) as stream:
+                data = stream.read(limit + 1)
+        finally:
+            os.close(fd)
+    except OSError:
+        raise ModelError("could not read text artifact as a regular file") from None
+    if len(data) > limit:
+        raise ModelError(f"text artifact exceeds {limit} bytes")
+    return hashlib.sha256(data).hexdigest()
+
+
 def _finish(summary: dict[str, Any], log: Path, started: float,
             scrub: Any) -> dict[str, Any]:
     if summary["stopped"] is None:
@@ -523,6 +588,158 @@ def _finish(summary: dict[str, Any], log: Path, started: float,
     text = scrub(json.dumps(summary, indent=2, sort_keys=True, default=str))
     (log / "summary.json").write_text(text + "\n", encoding="utf-8")
     return json.loads(text)
+
+
+def _text_answer(response: Any) -> str:
+    choices = response.get("choices") if isinstance(response, dict) else None
+    if (not isinstance(choices, list) or len(choices) != 1
+            or not isinstance(choices[0], dict)):
+        raise ModelError("text session requires exactly one response choice")
+    choice = choices[0]
+    message = choice.get("message")
+    if not isinstance(message, dict):
+        raise ModelError("text session response has no assistant message")
+    if (message.get("tool_calls") not in (None, [])
+            or message.get("function_call") is not None
+            or message.get("role") in ("tool", "function")
+            or choice.get("finish_reason") in ("tool_calls", "function_call")):
+        raise ModelError("text session refused a tool-call response")
+    content = message.get("content")
+    if (message.get("role") not in (None, "assistant")
+            or not isinstance(content, str) or not content.strip()):
+        raise ModelError("text session response has no nonempty text")
+    if choice.get("finish_reason") in ("length", "content_filter"):
+        raise ModelError("text session response is incomplete")
+    try:
+        content.encode("utf-8")
+    except UnicodeEncodeError:
+        raise ModelError("text session response is not valid UTF-8 text") from None
+    return content
+
+
+def _bounded_text_finish_reason(response: Any) -> str | None:
+    """Return only a bounded completion status for diagnostics and replay."""
+    if not isinstance(response, dict):
+        return None
+    choices = response.get("choices")
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return None
+    reason = choices[0].get("finish_reason")
+    if reason is None:
+        return None
+    if not isinstance(reason, str):
+        return "other"
+    if reason in ("stop", "length", "content_filter", "tool_calls", "function_call"):
+        return reason
+    return "other"
+
+
+def _text_session(prompt: str, *, base_url: str, model: str, api_key: str | None,
+                  log_dir: Path, timeout_s: float, temperature: float | None,
+                  max_tokens: int, allow_proxies: bool = True,
+                  system_prompt: str | None = None) -> dict[str, Any]:
+    """Single-request transport for the guarded NativeDriver text session."""
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ValueError("text session needs a nonempty prompt")
+    prompt_bytes = prompt.encode("utf-8", errors="strict")
+    if len(prompt_bytes) > MAX_TEXT_PROMPT_BYTES:
+        raise ValueError(f"text session prompt exceeds {MAX_TEXT_PROMPT_BYTES} UTF-8 bytes")
+    if not isinstance(max_tokens, int) or isinstance(max_tokens, bool) or max_tokens <= 0:
+        raise ValueError("max_tokens must be a positive integer")
+    if _number(timeout_s) is None or not math.isfinite(timeout_s) or timeout_s <= 0:
+        raise ValueError("timeout_s must be finite and positive")
+    if temperature is not None and (_number(temperature) is None
+                                    or not math.isfinite(temperature) or temperature < 0):
+        raise ValueError("temperature must be finite and nonnegative")
+    custom_system_prompt = system_prompt is not None
+    if system_prompt is None:
+        system_prompt = "Answer the user's task in plain text using the supplied context."
+    if not isinstance(system_prompt, str) or not system_prompt.strip():
+        raise ValueError("system_prompt must be nonempty text")
+
+    def scrub(value: str) -> str:
+        return value.replace(api_key, "***") if api_key else value
+
+    log_dir.mkdir(parents=True, exist_ok=True)
+    transcript = log_dir / "transcript.jsonl"
+    transcript.touch(exist_ok=False)
+    started = time.monotonic()
+    deadline = started + timeout_s
+    body: dict[str, Any] = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ],
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    if temperature is not None:
+        body["temperature"] = temperature
+    request_body_sha256 = hashlib.sha256(_json_request_bytes(body)).hexdigest()
+    # Redact values before JSON escaping without rewriting keys or digests.
+    recorded_body = {**body, "model": scrub(model), "messages": [
+        {**message, "content": scrub(message["content"])} for message in body["messages"]]}
+    _record(transcript, {"request": recorded_body}, str)
+    summary: dict[str, Any] = {
+        "mode": "text", "model": scrub(model),
+        "prompt_sha256": hashlib.sha256(prompt_bytes).hexdigest(),
+        "stopped": "done", "exit_code": 0, "error": None, "final_text": "",
+        "tokens_in": None, "tokens_out": None, "finish_reason": None,
+        "cost_usd": None, "steps": 0,
+    }
+    if custom_system_prompt:
+        summary["request_body_sha256"] = request_body_sha256
+    raw_final_text: str | None = None
+    model_started = time.monotonic()
+    try:
+        try:
+            response = http_json("POST", base_url.rstrip("/") + "/chat/completions",
+                                 body=body, api_key=api_key, timeout_s=timeout_s,
+                                 deadline=deadline, attempts=1,
+                                 allow_redirects=False,
+                                 allow_proxies=allow_proxies)
+        except ModelTimeout:
+            raise ModelTimeout("text session request timed out") from None
+        except _ModelResponseTooLarge:
+            raise
+        except (ModelError, OSError, ValueError, http.client.HTTPException):
+            # Endpoint error bodies and HTTP exceptions may contain credentials.
+            raise ModelError("text session request failed") from None
+        if time.monotonic() >= deadline:
+            raise ModelTimeout("run timed out waiting for the model")
+        summary["steps"] = 1
+        summary["finish_reason"] = _bounded_text_finish_reason(response)
+        usage = response.get("usage") if isinstance(response, dict) else None
+        usage = usage if isinstance(usage, dict) else {}
+        for summary_key, usage_key in (("tokens_in", "prompt_tokens"),
+                                       ("tokens_out", "completion_tokens")):
+            count = usage.get(usage_key)
+            if type(count) is int and count >= 0:
+                summary[summary_key] = count
+        raw_final_text = _text_answer(response)
+        if custom_system_prompt and api_key and api_key in raw_final_text:
+            raw_final_text = None
+            raise ModelError("text session response contains a configured secret")
+        summary["final_text"] = scrub(raw_final_text)
+    except ModelError as exc:
+        summary.update(stopped="timeout" if isinstance(exc, ModelTimeout) else "error",
+                       exit_code=1, error=scrub(str(exc)))
+    summary["model_wall_s"] = round(time.monotonic() - model_started, 3)
+    summary_fields = (
+        "final_text", "tokens_in", "tokens_out", "finish_reason", "stopped",
+        "error", "model_wall_s")
+    if custom_system_prompt:
+        summary_fields += ("request_body_sha256",)
+    _record(transcript, {key: summary[key] for key in summary_fields}, str)
+    summary["artifact_sha256"] = {
+        transcript.name: _text_artifact_sha256(transcript)}
+    finished = _finish(summary, log_dir, started, str)
+    # V4 needs the exact continuation bytes for hashing and request assembly.
+    # Keep that value in memory only; persisted logs and summary remain scrubbed.
+    if custom_system_prompt and raw_final_text is not None:
+        finished["raw_final_text"] = raw_final_text
+    return finished
 
 
 # --------------------------------------------------------------------------- #

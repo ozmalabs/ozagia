@@ -1,0 +1,119 @@
+ozagia-calendar-notify-supervise@catchup-20261203a.service: unit configures an IP firewall, but not running as root.
+ozagia-calendar-notify-supervise@catchup-20261203a.service: (This warning is only shown for the first unit using IP firewalling.)
+Starting ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a)...
+{
+  "as_of_ms": 1796231400781,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 0,
+    "total": 0,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": false,
+    "event_count": 1,
+    "scheduled_count": 1
+  },
+  "intent_id": "stage4-catchup-catchup-20261203a",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 6,
+  "unmapped_count": 0
+}
+Finished ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a).
+Starting ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a)...
+{
+  "as_of_ms": 1796231559384,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 0,
+    "total": 0,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": true,
+    "event_count": 1,
+    "scheduled_count": 0
+  },
+  "intent_id": "stage4-catchup-catchup-20261203a",
+  "next_after_occurrence_id": null,
+  "results": [
+    {
+      "attempts_created": 0,
+      "intent_ref": "or-00000008-1d80e6ed06e8",
+      "notification_id": "7fb8bdd317a1ffd67a0974f365eb59a9cf9d089751e89f498827607d95517c20",
+      "occurrence_id": "ics-3a1563a67667f87b9c332b842da013afe1886741d9825272",
+      "receipt": {
+        "message_id": "pEHvDQr5pVjk",
+        "published_at": 1796231559,
+        "topic": "ozagia_stage4_catchup_20261203a"
+      },
+      "receipt_state": "sent",
+      "reevaluation_ref": "or-00000007-923d1298a8e1",
+      "result_ref": "or-00000009-8176689bc71c",
+      "schedule_revision": 1,
+      "status": "sent"
+    }
+  ],
+  "scanned": 1,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 6,
+  "unmapped_count": 0
+}
+Finished ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a).
+Starting ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a)...
+{
+  "as_of_ms": 1796231580787,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 1,
+    "total": 1,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": true,
+    "event_count": 1,
+    "scheduled_count": 0
+  },
+  "intent_id": "stage4-catchup-catchup-20261203a",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 9,
+  "unmapped_count": 0
+}
+Finished ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a).
+Starting ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a)...
+{
+  "as_of_ms": 1796231582133,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 1,
+    "total": 1,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": true,
+    "event_count": 1,
+    "scheduled_count": 0
+  },
+  "intent_id": "stage4-catchup-catchup-20261203a",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 9,
+  "unmapped_count": 0
+}
+Finished ozagia-calendar-notify-supervise@catchup-20261203a.service - Import local calendar and send bounded Ozagia advisories (catchup-20261203a).

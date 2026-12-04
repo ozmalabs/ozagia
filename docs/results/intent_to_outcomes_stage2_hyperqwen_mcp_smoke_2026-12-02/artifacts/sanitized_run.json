@@ -1,0 +1,546 @@
+{
+  "api_endpoint": "http://127.0.0.1:18020/v1/chat/completions",
+  "api_key": "read from local key file; not captured",
+  "approval_or_external_effect": "none",
+  "checkpoint": "Swift 1.5 Qwen3.8-27B-W4A16-HyperQwen",
+  "final_model_response": {
+    "content": "\n\nUsing `outcomes_show` only:\n\n- Intent state: **accepted**\n- Queued work items: **1**",
+    "model": "qwen3.8-27b",
+    "no_tools_available": true
+  },
+  "mcp_receipt": {
+    "depends_on": [],
+    "duplicate": false,
+    "intent_id": "stage2-hyperqwen-disposable",
+    "ok": true,
+    "project_link_id": null,
+    "record": {
+      "actor": "mcp",
+      "causation_id": null,
+      "correlation_id": null,
+      "event": "work.added",
+      "idempotency_key": "stage2-hyperqwen-disposable-inspect-fixture-1",
+      "intent_id": "stage2-hyperqwen-disposable",
+      "payload": {
+        "context_refs": [],
+        "depends_on": [],
+        "details": {},
+        "kind": "task",
+        "project_link_id": null,
+        "project_ref": null,
+        "request_hash": "ae686111854b247697bfba5bdd65a60ee0c6d73e816ac80a75d70ab12417c8eb",
+        "revision": 1,
+        "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+        "schema": "ozagia.outcomes.work.v1",
+        "state": "queued",
+        "title": "Inspect the disposable fixture and report its status",
+        "work_id": "work-9a3a1bf3ef660876"
+      },
+      "prev_hash": "d4ff17b1caaba647505033f108eb53b289bf2bb877fc0dd4c42da737b6587cbe",
+      "record_hash": "9701873caa7839f60ba848e700c68fca366258bb2582ae24b676dca975fc2a8f",
+      "record_id": "or-00000002-89a84512c71f",
+      "schema": "ozagia.outcomes.record.v1",
+      "seq": 2,
+      "timestamp": 1796202409178
+    },
+    "record_id": "or-00000002-89a84512c71f",
+    "revision": 1,
+    "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+    "schema": "ozagia.outcomes.work_result.v1",
+    "state": "queued",
+    "work_id": "work-9a3a1bf3ef660876"
+  },
+  "mcp_tool_results_fed_back_to_model": [
+    {
+      "result": {
+        "depends_on": [],
+        "duplicate": false,
+        "intent_id": "stage2-hyperqwen-disposable",
+        "ok": true,
+        "project_link_id": null,
+        "record": {
+          "actor": "mcp",
+          "causation_id": null,
+          "correlation_id": null,
+          "event": "work.added",
+          "idempotency_key": "stage2-hyperqwen-disposable-inspect-fixture-1",
+          "intent_id": "stage2-hyperqwen-disposable",
+          "payload": {
+            "context_refs": [],
+            "depends_on": [],
+            "details": {},
+            "kind": "task",
+            "project_link_id": null,
+            "project_ref": null,
+            "request_hash": "ae686111854b247697bfba5bdd65a60ee0c6d73e816ac80a75d70ab12417c8eb",
+            "revision": 1,
+            "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+            "schema": "ozagia.outcomes.work.v1",
+            "state": "queued",
+            "title": "Inspect the disposable fixture and report its status",
+            "work_id": "work-9a3a1bf3ef660876"
+          },
+          "prev_hash": "d4ff17b1caaba647505033f108eb53b289bf2bb877fc0dd4c42da737b6587cbe",
+          "record_hash": "9701873caa7839f60ba848e700c68fca366258bb2582ae24b676dca975fc2a8f",
+          "record_id": "or-00000002-89a84512c71f",
+          "schema": "ozagia.outcomes.record.v1",
+          "seq": 2,
+          "timestamp": 1796202409178
+        },
+        "record_id": "or-00000002-89a84512c71f",
+        "revision": 1,
+        "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+        "schema": "ozagia.outcomes.work_result.v1",
+        "state": "queued",
+        "work_id": "work-9a3a1bf3ef660876"
+      },
+      "tool_name": "outcomes_work_add"
+    },
+    {
+      "result": {
+        "blocker": null,
+        "criteria": [
+          {
+            "criterion": "One queued work item is added through the MCP tool",
+            "in_current_revision": true,
+            "status": "pending"
+          }
+        ],
+        "criteria_summary": {
+          "pending": 1,
+          "satisfied": 0,
+          "total": 1
+        },
+        "current_attempt": null,
+        "current_work": {
+          "blocked_by": [],
+          "closed_at": null,
+          "context_refs": [],
+          "created_at": 1796202409178,
+          "dependencies_ready": true,
+          "depends_on": [],
+          "details": {},
+          "display_type": "work",
+          "ever_started": false,
+          "intent_id": "stage2-hyperqwen-disposable",
+          "kind": "task",
+          "label": "Inspect the disposable fixture and report its status",
+          "last_seq": 2,
+          "project_link_id": null,
+          "project_ref": null,
+          "revision": 1,
+          "revision_current": true,
+          "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+          "stale_reason": null,
+          "stale_reference": null,
+          "state": "queued",
+          "status": "queued",
+          "title": "Inspect the disposable fixture and report its status",
+          "type": "work",
+          "updated_at": 1796202409178,
+          "work_id": "work-9a3a1bf3ef660876",
+          "workflow_node": null
+        },
+        "cursor": 2,
+        "decisions": [],
+        "effects": [],
+        "evidence": {
+          "pending": [],
+          "verified": []
+        },
+        "gates": [],
+        "intent": {
+          "context_refs": [],
+          "conversation_ref": null,
+          "created_at": 1796202407447,
+          "criteria": [
+            "One queued work item is added through the MCP tool"
+          ],
+          "decision_ref": null,
+          "intent_id": "stage2-hyperqwen-disposable",
+          "interpretation": null,
+          "last_seq": 2,
+          "outcome_ref": null,
+          "principal": "operator",
+          "project_ref": null,
+          "requested_outcome": "Inspect an isolated disposable fixture",
+          "revision": 1,
+          "revision_count": 1,
+          "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+          "state": "accepted",
+          "updated_at": 1796202409178
+        },
+        "intent_id": "stage2-hyperqwen-disposable",
+        "journal": {
+          "path": "/tmp/ozagia-stage2-hyperqwen-qn_e39ap/.ozagia/outcomes/journal.jsonl",
+          "record_count": 2,
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "kind": "intent",
+        "last_event": {
+          "event": "work.added",
+          "record_id": "or-00000002-89a84512c71f",
+          "seq": 2,
+          "timestamp": 1796202409178
+        },
+        "last_updated_seq": 2,
+        "latest_outcome": null,
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "work.add",
+            "label": "Add work",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "attempt.queue",
+            "label": "Queue attempt",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "attempt.start",
+            "label": "Start attempt",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "gate.record",
+            "label": "Record gate",
+            "reason": null,
+            "requires_gate": false
+          },
+          {
+            "display_type": "operation",
+            "enabled": true,
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "reason": null,
+            "requires_gate": false
+          }
+        ],
+        "other": [],
+        "outcome": null,
+        "outcomes": [],
+        "pending_decision": null,
+        "records": [
+          {
+            "actor": "operator",
+            "causation_id": null,
+            "correlation_id": null,
+            "display_type": "intent",
+            "intent_id": "stage2-hyperqwen-disposable",
+            "label": "Intent submitted",
+            "record": {
+              "actor": "operator",
+              "causation_id": null,
+              "correlation_id": null,
+              "event": "intent.submitted",
+              "idempotency_key": "submit-stage2-hyperqwen",
+              "intent_id": "stage2-hyperqwen-disposable",
+              "payload": {
+                "context_refs": [],
+                "conversation_ref": null,
+                "criteria": [
+                  "One queued work item is added through the MCP tool"
+                ],
+                "intent_id": "stage2-hyperqwen-disposable",
+                "interpretation": null,
+                "parent": null,
+                "principal": "operator",
+                "project_ref": null,
+                "reason": "submitted",
+                "request_hash": "e12bebe479b1b60cb23a9e13ee796007434ae75805ef5bb6761845a59fbd218e",
+                "requested_outcome": "Inspect an isolated disposable fixture",
+                "revision": 1,
+                "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+                "schema": "ozagia.outcomes.intent_revision.v1"
+              },
+              "prev_hash": null,
+              "record_hash": "d4ff17b1caaba647505033f108eb53b289bf2bb877fc0dd4c42da737b6587cbe",
+              "record_id": "or-00000001-d08c1de007e8",
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 1,
+              "timestamp": 1796202407447
+            },
+            "record_id": "or-00000001-d08c1de007e8",
+            "seq": 1,
+            "status": "accepted",
+            "summary": "Inspect an isolated disposable fixture",
+            "timestamp": 1796202407447,
+            "type": "intent.submitted"
+          },
+          {
+            "actor": "mcp",
+            "causation_id": null,
+            "correlation_id": null,
+            "display_type": "work",
+            "intent_id": "stage2-hyperqwen-disposable",
+            "label": "Work added",
+            "record": {
+              "actor": "mcp",
+              "causation_id": null,
+              "correlation_id": null,
+              "event": "work.added",
+              "idempotency_key": "stage2-hyperqwen-disposable-inspect-fixture-1",
+              "intent_id": "stage2-hyperqwen-disposable",
+              "payload": {
+                "context_refs": [],
+                "depends_on": [],
+                "details": {},
+                "kind": "task",
+                "project_link_id": null,
+                "project_ref": null,
+                "request_hash": "ae686111854b247697bfba5bdd65a60ee0c6d73e816ac80a75d70ab12417c8eb",
+                "revision": 1,
+                "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+                "schema": "ozagia.outcomes.work.v1",
+                "state": "queued",
+                "title": "Inspect the disposable fixture and report its status",
+                "work_id": "work-9a3a1bf3ef660876"
+              },
+              "prev_hash": "d4ff17b1caaba647505033f108eb53b289bf2bb877fc0dd4c42da737b6587cbe",
+              "record_hash": "9701873caa7839f60ba848e700c68fca366258bb2582ae24b676dca975fc2a8f",
+              "record_id": "or-00000002-89a84512c71f",
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 2,
+              "timestamp": 1796202409178
+            },
+            "record_id": "or-00000002-89a84512c71f",
+            "seq": 2,
+            "status": "queued",
+            "summary": "Inspect the disposable fixture and report its status",
+            "timestamp": 1796202409178,
+            "type": "work.added"
+          }
+        ],
+        "references": {
+          "events": [
+            {
+              "event": "intent.submitted",
+              "record_id": "or-00000001-d08c1de007e8",
+              "seq": 1,
+              "timestamp": 1796202407447
+            },
+            {
+              "event": "work.added",
+              "record_id": "or-00000002-89a84512c71f",
+              "seq": 2,
+              "timestamp": 1796202409178
+            }
+          ],
+          "evidence": []
+        },
+        "revision": {
+          "context_refs": [],
+          "conversation_ref": null,
+          "created_at": 1796202407447,
+          "criteria": [
+            "One queued work item is added through the MCP tool"
+          ],
+          "intent_id": "stage2-hyperqwen-disposable",
+          "interpretation": null,
+          "parent": null,
+          "principal": "operator",
+          "project_ref": null,
+          "reason": "submitted",
+          "record_id": "or-00000001-d08c1de007e8",
+          "requested_outcome": "Inspect an isolated disposable fixture",
+          "revision": 1,
+          "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a"
+        },
+        "schema": "ozagia.outcomes.view.v1",
+        "status": "accepted"
+      },
+      "tool_name": "outcomes_show"
+    }
+  ],
+  "mcp_transport": "stdio JSON-RPC tools/list and tools/call",
+  "model_id": "qwen3.8-27b",
+  "model_service": "HyperQwen local OpenAI-compatible vLLM",
+  "model_tool_turns": [
+    {
+      "mcp_is_error": false,
+      "model": "qwen3.8-27b",
+      "model_arguments": {
+        "idempotency_key": "stage2-hyperqwen-disposable-inspect-fixture-1",
+        "intent_id": "stage2-hyperqwen-disposable",
+        "title": "Inspect the disposable fixture and report its status"
+      },
+      "tool_name": "outcomes_work_add"
+    },
+    {
+      "mcp_is_error": false,
+      "model": "qwen3.8-27b",
+      "model_arguments": {
+        "intent_id": "stage2-hyperqwen-disposable"
+      },
+      "tool_name": "outcomes_show"
+    }
+  ],
+  "procedure": "This script; MCP DevMemoryServer with disposable workspace and canonical OutcomeStore",
+  "prompt": "For this isolated test, add one queued work item to the canonical outcomes journal. Use the outcomes_work_add tool exactly once. intent_id is stage2-hyperqwen-disposable. The work title should be: Inspect the disposable fixture and report its status. Do not start work, approve anything, create evidence, or attempt effects.",
+  "read_only_inspect_summary": {
+    "blocker": null,
+    "current_attempt": null,
+    "current_work": {
+      "blocked_by": [],
+      "closed_at": null,
+      "context_refs": [],
+      "created_at": 1796202409178,
+      "dependencies_ready": true,
+      "depends_on": [],
+      "details": {},
+      "display_type": "work",
+      "ever_started": false,
+      "intent_id": "stage2-hyperqwen-disposable",
+      "kind": "task",
+      "label": "Inspect the disposable fixture and report its status",
+      "last_seq": 2,
+      "project_link_id": null,
+      "project_ref": null,
+      "revision": 1,
+      "revision_current": true,
+      "revision_hash": "7cc054fd1c52be177117ff725cc27424df185f2f0f710755fc91c0a9d5efbe9a",
+      "stale_reason": null,
+      "stale_reference": null,
+      "state": "queued",
+      "status": "queued",
+      "title": "Inspect the disposable fixture and report its status",
+      "type": "work",
+      "updated_at": 1796202409178,
+      "work_id": "work-9a3a1bf3ef660876",
+      "workflow_node": null
+    },
+    "intent_id": "stage2-hyperqwen-disposable",
+    "intent_status": "accepted"
+  },
+  "reopened_journal_projection": {
+    "attempt_count": 0,
+    "decision_count": 0,
+    "effect_count": 0,
+    "gate_count": 0,
+    "intent_id": "stage2-hyperqwen-disposable",
+    "intent_state": "accepted",
+    "work_count": 1,
+    "work_state": "queued"
+  },
+  "run_time_utc": "2026-12-02T09:06:52+00:00",
+  "tool_allowlist": [
+    "outcomes_show",
+    "outcomes_work_add"
+  ],
+  "tool_schemas": {
+    "outcomes_show": {
+      "description": "Read one Ozagia intent from the canonical outcomes journal. Returns status, current work/attempt, blocker, evidence, available operation proposals and bounded event references. Available operations are structural only; authorization is checked by the service when an operation is requested.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "events_limit": {
+            "default": 50,
+            "description": "Recent event bound (1..500).",
+            "type": "integer"
+          },
+          "intent_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent_id"
+        ],
+        "type": "object"
+      },
+      "name": "outcomes_show"
+    },
+    "outcomes_work_add": {
+      "description": "Add one queued work item to the current intent revision in the canonical journal. This structural operation does not approve a gate, start work, or perform an external effect.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "context_refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "depends_on": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "idempotency_key": {
+            "type": "string"
+          },
+          "intent_id": {
+            "type": "string"
+          },
+          "kind": {
+            "default": "task",
+            "type": "string"
+          },
+          "project_link_id": {
+            "description": "Select the exact active project link when multiple links match.",
+            "type": "string"
+          },
+          "revision_hash": {
+            "description": "Optional current-revision precondition.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "work_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "intent_id",
+          "title",
+          "idempotency_key"
+        ],
+        "type": "object"
+      },
+      "name": "outcomes_work_add"
+    }
+  },
+  "workspace": "unique TemporaryDirectory; removed after readback"
+}

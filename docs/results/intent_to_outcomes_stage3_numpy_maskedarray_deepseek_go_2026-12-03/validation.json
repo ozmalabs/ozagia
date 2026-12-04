@@ -1,0 +1,51 @@
+{
+  "base": "b265412e500cda2a2aa4b90c409807eda70523e5",
+  "base_commit": "b265412e500cda2a2aa4b90c409807eda70523e5",
+  "check_python": "/tmp/nv314/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {},
+    "signature": {
+      "cfg": 1796260464054195949,
+      "dirs": {
+        "/tmp/nv314/lib/python3.14/site-packages": 1796272098167138263
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": true,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-numpy-deepseek-runs-c/logs/validate-numpy-maskedarray-fillvalue-32401-base.log",
+          "returncode": 0,
+          "seconds": 105.49
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "2 failed with assertion output",
+          "log": "/tmp/ozagia-numpy-deepseek-runs-c/logs/validate-numpy-maskedarray-fillvalue-32401-broken.log",
+          "returncode": 1,
+          "seconds": 2.965
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "37479e7a5f75808a",
+      "id": "numpy-maskedarray-fillvalue-32401",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 108.663
+    }
+  ],
+  "run_root": "/tmp/ozagia-numpy-deepseek-runs-c",
+  "version": 1
+}

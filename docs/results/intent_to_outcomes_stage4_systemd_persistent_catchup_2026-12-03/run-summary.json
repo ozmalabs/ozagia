@@ -1,0 +1,30 @@
+{
+  "attempts": 0,
+  "catchup_service_started_utc": "2026-12-02T17:12:39Z",
+  "catchup_status": "sent",
+  "date": "2026-12-03",
+  "decisions": 0,
+  "effects": 0,
+  "event_due_utc": "2026-12-02T17:11:40.856762+00:00",
+  "first_poll_utc": "2026-12-02T17:10:00Z",
+  "journal_cursor": 9,
+  "limits": [
+    "synthetic local calendar fixture, not a provider",
+    "timer was stopped; host reboot/user-manager restart was not simulated",
+    "temporary units were removed after the test",
+    "no named human received or answered the notice",
+    "no work attempt/effect was started"
+  ],
+  "message_id": "pEHvDQr5pVjk",
+  "notification_count": 1,
+  "ntfy_container_id": "dc559b015b5e8d2edeaf9314c3aff7971ddb14b6863449214fa6b44db155803f",
+  "ntfy_image": "docker.io/binwiederhier/ntfy@sha256:2b24c0d8d55e22e27b47417041acbd24a3f3e19f15d26085626e1922e5479138",
+  "ntfy_version": "2.38.3",
+  "pending_gate": "required-review-catchup-20261203a",
+  "replay": "already_sent=1; no additional message",
+  "scope": "temporary runtime-enabled systemd user units; local ICS; rootless loopback ntfy; one canonical outcomes journal",
+  "systemd_user_ip_filter_warning": "IPAddressDeny/Allow was not enforceable in this unprivileged user service manager; LocalNtfyNotifier accepted only the unit-pinned 127.0.0.1 origin.",
+  "timer": "Persistent=true; accelerated test cadence once per minute (shipped unit is every five minutes)",
+  "timer_restarted_utc": "2026-12-02T17:12:38Z",
+  "timer_stopped_utc": "2026-12-02T17:10:48Z"
+}

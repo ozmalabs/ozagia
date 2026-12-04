@@ -84,9 +84,9 @@ def test_cli_runs_argv_test_and_gate_uses_its_bound_evidence(
     check = next(row for row in result["checks"] if row["name"] == "argv_test")
     assert check["state"] == "passed" and check["exit_code"] == 0
     evidence = read_store(root, kind="validation")["records"][-1]
-    assert evidence["validation"]["checks"][-2]["name"] == "argv_test"
-    assert evidence["validation"]["checks"][-2]["command"] == check["command"]
-    assert evidence["validation"]["checks"][-2]["output_digest"] == (
+    assert evidence["validation"]["checks"][-3]["name"] == "argv_test"
+    assert evidence["validation"]["checks"][-3]["command"] == check["command"]
+    assert evidence["validation"]["checks"][-3]["output_digest"] == (
         check["output_digest"])
     assert evidence["validation"]["artifact_digest"] == effect.new_hash
 

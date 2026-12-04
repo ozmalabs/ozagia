@@ -1,0 +1,19 @@
+{
+  "status": "template_only_not_registered",
+  "protocol_version": 5,
+  "study_id": null,
+  "static_package_manifest_sha256": null,
+  "treatment_procedure_sha256": "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590",
+  "worker_settings_sha256": null,
+  "seed_hex": null,
+  "case_order": null,
+  "condition_order_by_case": null,
+  "neutral_label_draw_rule": "seeded domain-separated SHA256, independently of arm order",
+  "prompt_and_rubric_hashes": "bound by static package manifest",
+  "planned_work_ids": null,
+  "registered_before_any_model_call": null,
+  "runtime_outputs": "not available at preregistration; each case requires a separately reviewed runtime-binding record after Phase 1 acceptance and before Phase 2 dispatch",
+  "source_revision_id_sha256": null,
+  "endpoint": null,
+  "request_envelope_schema_sha256": null
+}

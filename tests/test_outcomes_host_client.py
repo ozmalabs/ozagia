@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import builtins
+from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
@@ -20,6 +22,7 @@ from ozagia.integrations.outcomes.dev_manager import (
     HostEffectRefusedError,
 )
 from ozagia.integrations.outcomes.host_client import (
+    HostBindingHttpResolver,
     HostEffectHttpClient,
     compose_host_backed_adapter,
 )
@@ -145,6 +148,47 @@ def test_composed_host_adapter_posts_only_capability_and_exact_edit(tmp_path):
     assert [item["state"] for item in canonical_effects] == ["intended", "applied"]
 
 
+def test_host_binding_fails_closed_when_optional_crypto_is_missing(monkeypatch):
+    now = datetime.now(timezone.utc)
+    binding = {
+        "schema": "ozagia.outcomes.dev_manager_binding.v1",
+        "signature_algorithm": "Ed25519",
+        "intent_id": "intent-1",
+        "issued_at": now.isoformat(),
+        "expires_at": (now + timedelta(seconds=60)).isoformat(),
+        "binding": {"intent": {"intent_id": "intent-1"}},
+        "signature": "AA==",
+    }
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return None
+
+        def read(self, _limit):
+            return json.dumps(binding).encode()
+
+    class Opener:
+        def open(self, *_args, **_kwargs):
+            return Response()
+
+    resolver = HostBindingHttpResolver(
+        "http://127.0.0.1:1", task_id="task-1", attempt_id="attempt-1",
+        operator_token="token", verification_key=b"k" * 32, opener=Opener())
+    real_import = builtins.__import__
+
+    def without_crypto(name, *args, **kwargs):
+        if name == "cryptography" or name.startswith("cryptography."):
+            raise ModuleNotFoundError("cryptography intentionally blocked")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.setattr(builtins, "__import__", without_crypto)
+    with pytest.raises(BindingError, match="install ozagia\\[outcomes-host\\]"):
+        resolver.resolve_verified("intent-1")
+
+
 @pytest.mark.parametrize("status", [400, 403, 404, 409, 422])
 def test_only_typed_host_refusal_is_definitive(tmp_path, status):
     def response(_path, _headers, _request):
@@ -229,8 +273,6 @@ def test_unresolved_host_effect_fences_revision_and_terminal_transitions(tmp_pat
 
 
 def test_cancelled_intent_is_refused_before_host_request(tmp_path):
-    from ozagia.core.outcomes import OutcomeTransitionError
-
     store, intent_id, attempt_id = _outcome(tmp_path)
     store.cancel_intent(intent_id, reason="operator cancelled")
     calls = []

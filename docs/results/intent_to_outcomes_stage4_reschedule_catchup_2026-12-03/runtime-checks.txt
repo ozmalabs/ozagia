@@ -1,0 +1,73 @@
+Persistent timer stopped across sequence 1 due time; same-named timer recreated for catch-up after sequence 2 reschedule.
+Started ozagia-stage4-resched-ed921a0308.service - /home/matt/ozmadev/ozagia/.venv/bin/ozagia outcomes calendar-notify-supervise-local --intent=stage4-reschedule-ed921a0308 --ics-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/calendar-sequence1.ics --source-id=stage4-reschedule-ed921a0308 --routes-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/routes.json --base-url=http://127.0.0.1:1 --default-timezone=UTC --limit=10 --root=/tmp/ozagia-stage4-resched-popuxml0 --state-dir=/tmp/ozagia-stage4-resched-popuxml0/.ozagia/outcomes --json.
+{
+  "as_of_ms": 1796265660632,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 0,
+    "total": 0,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": true,
+    "event_count": 1,
+    "scheduled_count": 0
+  },
+  "intent_id": "stage4-reschedule-ed921a0308",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 6,
+  "unmapped_count": 0
+}
+Started ozagia-stage4-resched-ed921a0308.service - /home/matt/ozmadev/ozagia/.venv/bin/ozagia outcomes calendar-notify-supervise-local --intent=stage4-reschedule-ed921a0308 --ics-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/calendar-sequence1.ics --source-id=stage4-reschedule-ed921a0308 --routes-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/routes.json --base-url=http://127.0.0.1:1 --default-timezone=UTC --limit=10 --root=/tmp/ozagia-stage4-resched-popuxml0 --state-dir=/tmp/ozagia-stage4-resched-popuxml0/.ozagia/outcomes --json.
+{
+  "as_of_ms": 1796265771902,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 0,
+    "total": 0,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": false,
+    "event_count": 1,
+    "scheduled_count": 1
+  },
+  "intent_id": "stage4-reschedule-ed921a0308",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 9,
+  "unmapped_count": 0
+}
+Started ozagia-stage4-resched-ed921a0308.service - /home/matt/ozmadev/ozagia/.venv/bin/ozagia outcomes calendar-notify-supervise-local --intent=stage4-reschedule-ed921a0308 --ics-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/calendar-sequence1.ics --source-id=stage4-reschedule-ed921a0308 --routes-file=/home/matt/ozmadev/ozagia/docs/results/intent_to_outcomes_stage4_reschedule_catchup_2026-12-03/routes.json --base-url=http://127.0.0.1:1 --default-timezone=UTC --limit=10 --root=/tmp/ozagia-stage4-resched-popuxml0 --state-dir=/tmp/ozagia-stage4-resched-popuxml0/.ozagia/outcomes --json.
+{
+  "as_of_ms": 1796265780637,
+  "handled": {
+    "already_reevaluated": 0,
+    "already_sent": 0,
+    "total": 0,
+    "uncertain": 0
+  },
+  "has_more": false,
+  "import": {
+    "cancelled_count": 0,
+    "duplicate": true,
+    "event_count": 1,
+    "scheduled_count": 0
+  },
+  "intent_id": "stage4-reschedule-ed921a0308",
+  "next_after_occurrence_id": null,
+  "results": [],
+  "scanned": 0,
+  "schema": "ozagia.outcomes.calendar_notify_supervisor.v1",
+  "snapshot_seq": 9,
+  "unmapped_count": 0
+}

@@ -1,0 +1,27 @@
+Implemented the fix and a regression test.
+
+### Root cause
+The new Decimal-tolerance warning logic in `_contains_decimal()` used:
+
+```python
+getattr(expected, "flat", expected)
+```
+
+JAX arrays expose `.flat`, but accessing it raises `NotImplementedError`, so `getattr` could not fall back. This ran before `approx()` converted the expected value to a NumPy array.
+
+### Changed files
+- `src/_pytest/approx.py`
+  - `_contains_decimal()` now converts array-like values through `_as_numpy_array()` first, using `.flat` only on a real NumPy array. Ordinary sequences are still iterated directly, preserving existing behavior.
+- `testing/python/approx.py`
+  - Added `test_numpy_array_protocol_with_not_implemented_flat`, which models the JAX `.flat` failure without requiring JAX.
+
+### Checks run
+- Exact supplied reproduction attempted:
+  - Could not run because JAX is not installed in this checkout: `ModuleNotFoundError: No module named 'jax'`.
+- Focused regression test against the old implementation:
+  - Failed with the reported `NotImplementedError` from `.flat`.
+- Full approx test module:
+  - `PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src python -m pytest testing/python/approx.py -q -p pytester`
+  - Result: **180 passed**
+
+No commits or pushes were made. Remaining failure: the exact JAX reproduction remains unexecuted in this environment because the `jax` package is unavailable.

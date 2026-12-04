@@ -1,0 +1,83 @@
+diff --git a/numpy/ma/core.py b/numpy/ma/core.py
+index 61f6395..5ff205d 100644
+--- a/numpy/ma/core.py
++++ b/numpy/ma/core.py
+@@ -3135,7 +3135,17 @@ def __array_finalize__(self, obj):
+ 
+         # Finalize the fill_value
+         if self._fill_value is not None:
+-            self._fill_value = _check_fill_value(self._fill_value, self.dtype)
++            try:
++                self._fill_value = _check_fill_value(self._fill_value,
++                                                      self.dtype)
++            except (TypeError, ValueError):
++                # The inherited fill value is not compatible with the
++                # current dtype, e.g. after a ufunc changed the dtype
++                # (a ufunc result inherits the input's fill value, which
++                # may not fit the result dtype, gh-32401).  Drop it and
++                # let the fill_value property fall back to the default
++                # for the new dtype.
++                self._fill_value = None
+         elif self.dtype.names is not None:
+             # Finalize the default fill_value for structured arrays
+             self._fill_value = _check_fill_value(None, self.dtype)
+@@ -3283,6 +3293,16 @@ def view(self, dtype=None, type=None, fill_value=None):
+             type = dtype
+             dtype = None
+ 
++        # A dtype-changing view reinterprets the data, so the inherited
++        # fill value may no longer fit the new dtype (e.g. the string
++        # fill value of a MaskedArray of strings on a ufunc result with
++        # an int64 dtype, gh-32401).  Drop it so that
++        # ``__array_finalize__`` does not try (and fail) to convert it.
++        # This mirrors what a dtype-changing view already does in the
++        # ``dtype is not None`` case below.
++        if dtype is not None and fill_value is None:
++            self._fill_value = None
++
+         output = super().view(*[a for a in (dtype, type) if a is not None])
+ 
+         # Make sure to reset the _fill_value if needed
+diff --git a/numpy/ma/tests/test_core.py b/numpy/ma/tests/test_core.py
+index 1e2e73c..916d418 100644
+--- a/numpy/ma/tests/test_core.py
++++ b/numpy/ma/tests/test_core.py
+@@ -6040,6 +6040,38 @@ def test_uint_fill_value_and_filled():
+         a.filled(), np.array([999999, 1]).astype("uint16"), strict=True)
+ 
+ 
++def test_gh_32401():
++    # A ufunc result with a changed dtype inherits the input's fill value,
++    # which may no longer fit the result dtype.  The result must remain
++    # usable (printable, indexable) and .view() must not raise, dropping
++    # the incompatible inherited fill value.
++    col = np.ma.MaskedArray(["foo", "bar", "baz"],
++                            mask=False, fill_value="N/A")
++    result = np.strings.find(col, "foo")
++    assert result.dtype == np.dtype("int64")
++    # .view() must not raise, dropping the incompatible inherited fill
++    # value:
++    view = result.view(np.ma.MaskedArray)
++    assert isinstance(view, np.ma.MaskedArray)
++    assert view._fill_value is None
++    # The fill value falls back to the default for the new dtype:
++    assert view.fill_value == np.ma.default_fill_value(np.dtype("int64"))
++    # And the result is still usable:
++    assert result.tolist() == [0, -1, -1]
++
++    # The same holds when the ufunc result has a non-trivial mask:
++    col = np.ma.MaskedArray(["foo", "bar", "qux"],
++                            mask=[False, True, False], fill_value="N/A")
++    result = np.strings.find(col, "oo")
++    assert result.view(np.ma.MaskedArray).mask.tolist() == [False, True, False]
++
++    # A ufunc result whose inherited fill value does fit the new dtype
++    # keeps it:
++    src = np.ma.MaskedArray([1, 2, 3],
++                            mask=[False, True, False], fill_value=99)
++    assert (src + 1)._fill_value == 99
++
++
+ @pytest.mark.parametrize(
+     ('fn', 'signature'),
+     [

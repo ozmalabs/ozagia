@@ -1,0 +1,38 @@
+{
+  "duplicate": false,
+  "gate_id": "stage1b-operator-review",
+  "gate_ref": "or-00000007-17555b7a2f81",
+  "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+  "record": {
+    "actor": "local-pilot-operator",
+    "causation_id": null,
+    "correlation_id": null,
+    "event": "gate.created",
+    "idempotency_key": "stage1b-operator-review-gate-v1",
+    "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+    "payload": {
+      "action_digest": "53101e2bb7fbfc06f16a2e5a9b6db54ca864aa76f848cb5a61974557172ef560",
+      "detail": "Exact diff requires operator review before intent satisfaction.",
+      "evidence_refs": [
+        "or-00000005-21281fda8d37",
+        "or-00000006-d720de8ebe54"
+      ],
+      "expected_base": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc",
+      "expires_at": null,
+      "gate_id": "stage1b-operator-review",
+      "policy_version": "stage1b-human-review.v1",
+      "request_hash": "5c1b32221a505b78bddaab898bec56eb7818a3ea0d102831b29e0dcad891475f",
+      "required": true,
+      "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+      "schema": "ozagia.outcomes.gate.v1",
+      "target": "docs/ops.md"
+    },
+    "prev_hash": "cd44770a2d08878e20b78588f86883a08d5d15074b426b3b434ba1636c767134",
+    "record_hash": "196a37d15ae68e26b70dea2f9649b4970f940132b5fd335dca8f00b6865a80fc",
+    "record_id": "or-00000007-17555b7a2f81",
+    "schema": "ozagia.outcomes.record.v1",
+    "seq": 7,
+    "timestamp": 1796180511071
+  },
+  "record_id": "or-00000007-17555b7a2f81"
+}

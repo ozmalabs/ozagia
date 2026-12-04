@@ -1,0 +1,25 @@
+{
+  "effect": {
+    "action_digest": "53101e2bb7fbfc06f16a2e5a9b6db54ca864aa76f848cb5a61974557172ef560",
+    "applied": true,
+    "attempt_id": "stage1b-hyperqwen-attempt",
+    "backup_ref": "/tmp/ozagia-stage1b-hyperqwen-pIdFmT/project/.ozagia/edits/backups/20261202-140026_140727754_028b5ff0b87d_ops.md",
+    "current": true,
+    "detail": "effect applied",
+    "diff_digest": "383e188ce97420957fc651529bd73fa22bc9d10bf3dd11ead82eb741f7058c33",
+    "duplicate": true,
+    "effect_key": "stage1b-hyperqwen-resume-doc-effect-v1",
+    "effect_ref": "or-00000005-21281fda8d37",
+    "expected_base": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc",
+    "intent_id": "stage1b-hyperqwen-resume-doc-20261202",
+    "lease_generation": 1,
+    "needs_reconciliation": false,
+    "new_hash": "e52b444a289fd7761b621f897ab810c9482b2acd805a3c4a580fa1d6ce775d77",
+    "observed_base": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc",
+    "resolution": null,
+    "revision_hash": "1519debc22ef6ba7e1392eeb23ae31710277ffe99390ef5e3bfaf9be04d196db",
+    "state": "applied",
+    "target": "docs/ops.md"
+  },
+  "schema": "ozagia.outcomes.local_effect_result.v1"
+}

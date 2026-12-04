@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/stage3-v5-canonical-request-envelope.json",
+  "title": "Stage 3 v5 canonical pre-transport request envelope",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "provider": {"const": "HyperQwen local"},
+    "model": {"const": "qwen3.8-27b"},
+    "endpoint": {"type": "string", "format": "uri", "pattern": "^http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/"},
+    "messages": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "prefixItems": [
+        {"type": "object", "additionalProperties": false, "properties": {"role": {"const": "system"}, "content": {"type": "string"}}, "required": ["role", "content"]},
+        {"type": "object", "additionalProperties": false, "properties": {"role": {"const": "user"}, "content": {"type": "string"}}, "required": ["role", "content"]}
+      ],
+      "items": false
+    },
+    "temperature": {"const": 0},
+    "max_completion_tokens": {"const": 8192},
+    "timeout_seconds": {"const": 300},
+    "tools": {"const": []},
+    "stream": {"const": false}
+  },
+  "required": ["schema_version", "provider", "model", "endpoint", "messages", "temperature", "max_completion_tokens", "timeout_seconds", "tools", "stream"]
+}

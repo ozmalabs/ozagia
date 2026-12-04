@@ -1,0 +1,568 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-2-controller-outcomes-not-scorer-input.json",
+  "title": "Phase 2 controller outcomes not scorer input",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_token": {
+      "type": "string",
+      "enum": [
+        "CASE_A",
+        "CASE_B"
+      ]
+    },
+    "arm_outcomes": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "condition": {
+            "enum": [
+              "baseline",
+              "expertise"
+            ]
+          },
+          "disposition": {
+            "enum": [
+              "terminal_succeeded",
+              "terminal_failed",
+              "skipped_no_attempt",
+              "preclaim_failed_no_attempt"
+            ]
+          },
+          "work_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_refs": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "answer_sha256": {
+            "oneOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "condition",
+          "disposition",
+          "work_id",
+          "evidence_refs",
+          "answer_sha256",
+          "reason"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "disposition": {
+                  "const": "terminal_succeeded"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "answer_sha256": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{64}$"
+                },
+                "reason": {
+                  "const": ""
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "disposition": {
+                  "const": "terminal_failed"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "reason": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "disposition": {
+                  "const": "skipped_no_attempt"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "answer_sha256": {
+                  "type": "null"
+                },
+                "reason": {
+                  "enum": [
+                    "phase1_not_accepted",
+                    "predecessor_terminal_failed",
+                    "phase1_terminal_failed",
+                    "phase1_preclaim_failed",
+                    "predecessor_preclaim_failed"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "disposition": {
+                  "const": "preclaim_failed_no_attempt"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "answer_sha256": {
+                  "type": "null"
+                },
+                "reason": {
+                  "enum": [
+                    "stale_source_revision",
+                    "runtime_binding_invalid",
+                    "registered_request_pin_invalid"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "recorded_before_scoring": {
+      "const": true
+    },
+    "phase1_status": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "terminal_failed",
+        "preclaim_failed"
+      ]
+    },
+    "phase1_failure_attempt_id": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "phase1_failure_evidence_ref": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_token",
+    "phase1_status",
+    "arm_outcomes",
+    "recorded_before_scoring",
+    "phase1_failure_attempt_id",
+    "phase1_failure_evidence_ref"
+  ],
+  "allOf": [
+    {
+      "oneOf": [
+        {
+          "properties": {
+            "arm_outcomes": {
+              "prefixItems": [
+                {
+                  "properties": {
+                    "condition": {
+                      "const": "baseline"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "condition": {
+                      "const": "expertise"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "properties": {
+            "arm_outcomes": {
+              "prefixItems": [
+                {
+                  "properties": {
+                    "condition": {
+                      "const": "expertise"
+                    }
+                  }
+                },
+                {
+                  "properties": {
+                    "condition": {
+                      "const": "baseline"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_not_accepted"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_not_accepted"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "accepted"
+          }
+        }
+      },
+      "then": {
+        "oneOf": [
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_failed"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "predecessor_terminal_failed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_succeeded"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_succeeded"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_succeeded"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_failed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "preclaim_failed_no_attempt"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "predecessor_preclaim_failed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "terminal_succeeded"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "preclaim_failed_no_attempt"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "terminal_failed"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "phase1_failure_attempt_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "phase1_failure_evidence_ref": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "allOf": [
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_terminal_failed"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_terminal_failed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "accepted"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "phase1_failure_attempt_id": {
+            "type": "null"
+          },
+          "phase1_failure_evidence_ref": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "rejected"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "phase1_failure_attempt_id": {
+            "type": "null"
+          },
+          "phase1_failure_evidence_ref": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "phase1_status": {
+            "const": "preclaim_failed"
+          }
+        }
+      },
+      "then": {
+        "allOf": [
+          {
+            "properties": {
+              "phase1_failure_attempt_id": {
+                "type": "null"
+              },
+              "phase1_failure_evidence_ref": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          {
+            "properties": {
+              "arm_outcomes": {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_preclaim_failed"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "disposition": {
+                        "const": "skipped_no_attempt"
+                      },
+                      "reason": {
+                        "const": "phase1_preclaim_failed"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,209 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-2-blind-scoring-packet-manifest.json",
+  "title": "Phase 2 blind scoring packet manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_token": {
+      "type": "string",
+      "enum": [
+        "CASE_A",
+        "CASE_B"
+      ]
+    },
+    "packet_status": {
+      "enum": [
+        "no_answers",
+        "ready_to_score"
+      ]
+    },
+    "rubric_file": {
+      "type": "string",
+      "pattern": "^case-[ab]-phase2-rubric\\.json$"
+    },
+    "rubric_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "answers": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "blinded_label": {
+            "enum": [
+              "X",
+              "Y"
+            ]
+          },
+          "answer_file": {
+            "type": "string",
+            "pattern": "^answer-[XY]\\.txt$"
+          },
+          "answer_sha256": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        },
+        "required": [
+          "blinded_label",
+          "answer_file",
+          "answer_sha256"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "blinded_label": {
+                  "const": "X"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "answer_file": {
+                  "const": "answer-X.txt"
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "blinded_label": {
+                  "const": "Y"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "answer_file": {
+                  "const": "answer-Y.txt"
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "condition_key_included": {
+      "const": false
+    },
+    "controller_dispositions_included": {
+      "const": false
+    },
+    "blinding_caveat": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_token",
+    "packet_status",
+    "rubric_file",
+    "rubric_sha256",
+    "answers",
+    "condition_key_included",
+    "controller_dispositions_included",
+    "blinding_caveat"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "packet_status": {
+            "const": "no_answers"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "answers": {
+            "maxItems": 0
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "packet_status": {
+            "const": "ready_to_score"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "answers": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "answers": {
+            "minItems": 2
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "answers": {
+            "oneOf": [
+              {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "blinded_label": {
+                        "const": "X"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "blinded_label": {
+                        "const": "Y"
+                      }
+                    }
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              },
+              {
+                "prefixItems": [
+                  {
+                    "properties": {
+                      "blinded_label": {
+                        "const": "Y"
+                      }
+                    }
+                  },
+                  {
+                    "properties": {
+                      "blinded_label": {
+                        "const": "X"
+                      }
+                    }
+                  }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

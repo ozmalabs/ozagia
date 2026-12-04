@@ -1,0 +1,13 @@
+{
+  "issue": "https://github.com/pytest-dev/pytest/issues/15284",
+  "pull_request": "https://github.com/pytest-dev/pytest/pull/15285",
+  "merged_at": "2026-10-30",
+  "review": {
+    "reviewer": "bluetech",
+    "state": "APPROVED",
+    "submitted_at": "2026-10-29T09:32:30Z",
+    "comment": "Thanks!"
+  },
+  "pr_checks_reported": 37,
+  "candidate_check_method": "Added only the PR's testing/python/approx.py patch to a separate worktree carrying the model patch; did not apply the accepted implementation hunk."
+}

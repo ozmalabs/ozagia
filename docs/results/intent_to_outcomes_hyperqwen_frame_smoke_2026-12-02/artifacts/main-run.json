@@ -1,0 +1,1518 @@
+{
+  "amortize_n": 6,
+  "arms": [
+    "graph_intent"
+  ],
+  "backend": {
+    "backend": "native",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen3.8-27b"
+  },
+  "base": "main",
+  "base_commit": "8688e110d39f159cc1797869e9f28c41c37da53c",
+  "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "driver": "native",
+  "index_repeat_s": 0.086,
+  "per_task": {
+    "trial-01-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    },
+    "trial-02-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    },
+    "trial-03-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    },
+    "trial-04-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    },
+    "trial-05-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    },
+    "trial-06-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          true
+        ],
+        "repeats": 1,
+        "successes": 1
+      }
+    }
+  },
+  "repeats": 1,
+  "run_root": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run",
+  "runs": [
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 5,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.149,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157234.847,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.00s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-01-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 1,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_repeat_error": null,
+      "prep_repeat_ok": true,
+      "prep_repeat_parts": {
+        "load_s": 0.0,
+        "pending": 0,
+        "refresh_s": 0.079,
+        "tags_s": 0.007
+      },
+      "prep_repeat_s": 0.086,
+      "prep_s": 0.127,
+      "repeat": 1,
+      "setup_workdir_s": 0.014,
+      "steps": 5,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-01-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.149
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.127,
+          "ok": true,
+          "repeat_parts": {
+            "load_s": 0.0,
+            "pending": 0,
+            "refresh_s": 0.079,
+            "tags_s": 0.007
+          },
+          "repeat_s": 0.086,
+          "s": 0.127
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1118,
+              "model_s": 1.883,
+              "output": 225,
+              "tools": 2,
+              "tools_s": 0.022
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1740,
+              "model_s": 1.387,
+              "output": 127,
+              "tools": 2,
+              "tools_s": 0.003
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1356,
+              "model_s": 1.464,
+              "output": 169,
+              "tools": 1,
+              "tools_s": 0.084
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1568,
+              "model_s": 1.442,
+              "output": 157,
+              "tools": 1,
+              "tools_s": 0.08
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1794,
+              "model_s": 2.127,
+              "output": 274,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 8.303,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 5,
+          "tokens": {
+            "input_cached": 2592,
+            "input_uncached": 7576,
+            "output": 952
+          }
+        },
+        "model_excl_hint_s": 8.303,
+        "other": {
+          "s": 0.083,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.141,
+        "per_task_s": 8.575,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.014,
+          "workdir_s": 0.014
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.08,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.084,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.084
+            },
+            "grep": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.011,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.011
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 2,
+              "matched": true,
+              "ozagia_s": 0.003,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.003
+            },
+            "shell": {
+              "builtin_s": 0.08,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.011,
+              "passthrough_calls": 1,
+              "plugin_ipc_s": null,
+              "s": 0.09
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.109,
+          "plugin_ipc_s": null,
+          "s": 0.189,
+          "sum_s": 0.188
+        },
+        "version": 2,
+        "wall_s": 8.575
+      },
+      "tokens_in": 10168,
+      "tokens_out": 952,
+      "tool_calls": 6,
+      "tools_by_name": {
+        "edit": 1,
+        "grep": 1,
+        "read": 2,
+        "shell": 2
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 8.575,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-01-b-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 5,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.147,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/timeout.py"
+      ],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157243.722,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.00s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-02-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 3,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.128,
+      "repeat": 1,
+      "setup_workdir_s": 0.014,
+      "steps": 7,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-02-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.147
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.128,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.128
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1154,
+              "model_s": 1.239,
+              "output": 142,
+              "tools": 2,
+              "tools_s": 0.024
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1783,
+              "model_s": 1.146,
+              "output": 78,
+              "tools": 2,
+              "tools_s": 0.003
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1341,
+              "model_s": 6.127,
+              "output": 1056,
+              "tools": 1,
+              "tools_s": 0.075
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1637,
+              "model_s": 5.096,
+              "output": 913,
+              "tools": 1,
+              "tools_s": 0.107
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 2012,
+              "model_s": 2.111,
+              "output": 220,
+              "tools": 1,
+              "tools_s": 0.062
+            },
+            {
+              "input_cached": 1728,
+              "input_uncached": 1309,
+              "model_s": 2.026,
+              "output": 210,
+              "tools": 1,
+              "tools_s": 0.04
+            },
+            {
+              "input_cached": 1728,
+              "input_uncached": 1520,
+              "model_s": 3.876,
+              "output": 527,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 21.621,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 7,
+          "tokens": {
+            "input_cached": 6048,
+            "input_uncached": 10756,
+            "output": 3146
+          }
+        },
+        "model_excl_hint_s": 21.621,
+        "other": {
+          "s": 0.087,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.142,
+        "per_task_s": 22.018,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.014,
+          "workdir_s": 0.014
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.176,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.107,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.107
+            },
+            "grep": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.011,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.011
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 2,
+              "matched": true,
+              "ozagia_s": 0.003,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.003
+            },
+            "shell": {
+              "builtin_s": 0.176,
+              "calls": 4,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.013,
+              "passthrough_calls": 3,
+              "plugin_ipc_s": null,
+              "s": 0.189
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.134,
+          "plugin_ipc_s": null,
+          "s": 0.31,
+          "sum_s": 0.31
+        },
+        "version": 2,
+        "wall_s": 22.018
+      },
+      "tokens_in": 16804,
+      "tokens_out": 3146,
+      "tool_calls": 8,
+      "tools_by_name": {
+        "edit": 1,
+        "grep": 1,
+        "read": 2,
+        "shell": 4
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 22.018,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-02-a-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 4,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.152,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/timeout.py"
+      ],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157266.048,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.00s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-03-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 1,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.141,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 5,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-03-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.152
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.141,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.141
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1154,
+              "model_s": 1.041,
+              "output": 108,
+              "tools": 1,
+              "tools_s": 0.009
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1363,
+              "model_s": 1.127,
+              "output": 125,
+              "tools": 2,
+              "tools_s": 0.008
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1843,
+              "model_s": 2.952,
+              "output": 425,
+              "tools": 1,
+              "tools_s": 0.085
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1267,
+              "model_s": 1.993,
+              "output": 273,
+              "tools": 1,
+              "tools_s": 0.075
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1589,
+              "model_s": 2.222,
+              "output": 280,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 9.335,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 5,
+          "tokens": {
+            "input_cached": 1728,
+            "input_uncached": 7216,
+            "output": 1211
+          }
+        },
+        "model_excl_hint_s": 9.335,
+        "other": {
+          "s": 0.084,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.154,
+        "per_task_s": 9.597,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.075,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.085,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.085
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 2,
+              "matched": true,
+              "ozagia_s": 0.008,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.008
+            },
+            "shell": {
+              "builtin_s": 0.075,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.009,
+              "passthrough_calls": 1,
+              "plugin_ipc_s": null,
+              "s": 0.085
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.102,
+          "plugin_ipc_s": null,
+          "s": 0.178,
+          "sum_s": 0.178
+        },
+        "version": 2,
+        "wall_s": 9.597
+      },
+      "tokens_in": 8944,
+      "tokens_out": 1211,
+      "tool_calls": 5,
+      "tools_by_name": {
+        "edit": 1,
+        "read": 2,
+        "shell": 2
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 9.597,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-03-a-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 5,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.15,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157275.949,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.00s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-04-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 1,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.13,
+      "repeat": 1,
+      "setup_workdir_s": 0.014,
+      "steps": 5,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-04-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.15
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.13,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.13
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1118,
+              "model_s": 1.386,
+              "output": 160,
+              "tools": 2,
+              "tools_s": 0.024
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1744,
+              "model_s": 1.126,
+              "output": 68,
+              "tools": 2,
+              "tools_s": 0.003
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1302,
+              "model_s": 1.278,
+              "output": 115,
+              "tools": 1,
+              "tools_s": 0.086
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1468,
+              "model_s": 1.219,
+              "output": 93,
+              "tools": 1,
+              "tools_s": 0.065
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1603,
+              "model_s": 1.69,
+              "output": 187,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 6.699,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 5,
+          "tokens": {
+            "input_cached": 2592,
+            "input_uncached": 7235,
+            "output": 623
+          }
+        },
+        "model_excl_hint_s": 6.699,
+        "other": {
+          "s": 0.085,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.144,
+        "per_task_s": 6.962,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.014,
+          "workdir_s": 0.014
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.065,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.086,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.086
+            },
+            "grep": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.01,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.01
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 2,
+              "matched": true,
+              "ozagia_s": 0.003,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.003
+            },
+            "shell": {
+              "builtin_s": 0.065,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.014,
+              "passthrough_calls": 1,
+              "plugin_ipc_s": null,
+              "s": 0.078
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.113,
+          "plugin_ipc_s": null,
+          "s": 0.178,
+          "sum_s": 0.177
+        },
+        "version": 2,
+        "wall_s": 6.962
+      },
+      "tokens_in": 9827,
+      "tokens_out": 623,
+      "tool_calls": 6,
+      "tools_by_name": {
+        "edit": 1,
+        "grep": 1,
+        "read": 2,
+        "shell": 2
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 6.962,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-04-b-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 5,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.177,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/timeout.py"
+      ],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157283.215,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.01s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-05-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 4,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.133,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 8,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-05-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.177
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.133,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.133
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1154,
+              "model_s": 1.014,
+              "output": 92,
+              "tools": 1,
+              "tools_s": 0.045
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1412,
+              "model_s": 1.121,
+              "output": 102,
+              "tools": 1,
+              "tools_s": 0.003
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1623,
+              "model_s": 1.488,
+              "output": 186,
+              "tools": 3,
+              "tools_s": 0.008
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 3340,
+              "model_s": 4.735,
+              "output": 633,
+              "tools": 1,
+              "tools_s": 0.078
+            },
+            {
+              "input_cached": 1728,
+              "input_uncached": 1976,
+              "model_s": 2.855,
+              "output": 373,
+              "tools": 1,
+              "tools_s": 0.064
+            },
+            {
+              "input_cached": 2592,
+              "input_uncached": 1366,
+              "model_s": 1.689,
+              "output": 214,
+              "tools": 1,
+              "tools_s": 0.053
+            },
+            {
+              "input_cached": 2592,
+              "input_uncached": 1599,
+              "model_s": 1.67,
+              "output": 199,
+              "tools": 1,
+              "tools_s": 0.036
+            },
+            {
+              "input_cached": 2592,
+              "input_uncached": 1812,
+              "model_s": 2.011,
+              "output": 215,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 16.583,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 8,
+          "tokens": {
+            "input_cached": 9504,
+            "input_uncached": 14282,
+            "output": 2014
+          }
+        },
+        "model_excl_hint_s": 16.583,
+        "other": {
+          "s": 0.089,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.146,
+        "per_task_s": 16.958,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.198,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.078,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.078
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 3,
+              "daemon_overhead_s": null,
+              "handled_calls": 3,
+              "matched": true,
+              "ozagia_s": 0.008,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.008
+            },
+            "shell": {
+              "builtin_s": 0.198,
+              "calls": 5,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.003,
+              "passthrough_calls": 4,
+              "plugin_ipc_s": null,
+              "s": 0.2
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.089,
+          "plugin_ipc_s": null,
+          "s": 0.286,
+          "sum_s": 0.286
+        },
+        "version": 2,
+        "wall_s": 16.958
+      },
+      "tokens_in": 23786,
+      "tokens_out": 2014,
+      "tool_calls": 9,
+      "tools_by_name": {
+        "edit": 1,
+        "read": 3,
+        "shell": 5
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 16.958,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-05-a-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 4,
+      "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 0,
+      "check_s": 0.157,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [],
+      "driver": "native",
+      "driver_error": null,
+      "driver_started_at": 1796157300.511,
+      "exit_code": 0,
+      "failure_class": "passed",
+      "failure_detail": "exit 0",
+      "failure_evidence": [
+        "exit 0",
+        "2 passed in 0.00s"
+      ],
+      "fallbacks": 0,
+      "files_changed": [
+        "src/timeout.py"
+      ],
+      "invalid_reason": null,
+      "localized": true,
+      "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-06-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 2,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.137,
+      "repeat": 1,
+      "setup_workdir_s": 0.014,
+      "steps": 5,
+      "stopped": "done",
+      "success": true,
+      "task": "trial-06-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.157
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.137,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.137
+        },
+        "model": {
+          "per_step": [
+            {
+              "input_cached": 0,
+              "input_uncached": 1118,
+              "model_s": 1.266,
+              "output": 171,
+              "tools": 2,
+              "tools_s": 0.054
+            },
+            {
+              "input_cached": 0,
+              "input_uncached": 1779,
+              "model_s": 1.631,
+              "output": 191,
+              "tools": 2,
+              "tools_s": 0.002
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1395,
+              "model_s": 2.128,
+              "output": 295,
+              "tools": 1,
+              "tools_s": 0.077
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1649,
+              "model_s": 1.202,
+              "output": 105,
+              "tools": 1,
+              "tools_s": 0.064
+            },
+            {
+              "input_cached": 864,
+              "input_uncached": 1824,
+              "model_s": 2.151,
+              "output": 222,
+              "tools": 0,
+              "tools_s": 0
+            }
+          ],
+          "s": 8.378,
+          "split": "combined",
+          "split_reason": "the native loop makes non-streaming requests",
+          "steps": 5,
+          "tokens": {
+            "input_cached": 2592,
+            "input_uncached": 7765,
+            "output": 984
+          }
+        },
+        "model_excl_hint_s": 8.378,
+        "other": {
+          "s": 0.085,
+          "startup_shutdown_s": null
+        },
+        "pay_once_partial": false,
+        "pay_once_s": 0.151,
+        "per_task_s": 8.661,
+        "reasons": {},
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.014,
+          "workdir_s": 0.014
+        },
+        "timed_out": false,
+        "timeout_tail_s": 0.0,
+        "tools": {
+          "builtin_s": 0.108,
+          "by_name": {
+            "edit": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.077,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.077
+            },
+            "grep": {
+              "builtin_s": 0.0,
+              "calls": 1,
+              "daemon_overhead_s": null,
+              "handled_calls": 1,
+              "matched": true,
+              "ozagia_s": 0.011,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.011
+            },
+            "read": {
+              "builtin_s": 0.0,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 2,
+              "matched": true,
+              "ozagia_s": 0.002,
+              "passthrough_calls": 0,
+              "plugin_ipc_s": null,
+              "s": 0.002
+            },
+            "shell": {
+              "builtin_s": 0.108,
+              "calls": 2,
+              "daemon_overhead_s": null,
+              "handled_calls": 0,
+              "matched": true,
+              "ozagia_s": 0.0,
+              "passthrough_calls": 2,
+              "plugin_ipc_s": null,
+              "s": 0.108
+            }
+          },
+          "daemon_overhead_s": null,
+          "matched": true,
+          "ozagia_s": 0.09,
+          "plugin_ipc_s": null,
+          "s": 0.197,
+          "sum_s": 0.198
+        },
+        "version": 2,
+        "wall_s": 8.66
+      },
+      "tokens_in": 10357,
+      "tokens_out": 984,
+      "tool_calls": 6,
+      "tools_by_name": {
+        "edit": 1,
+        "grep": 1,
+        "read": 2,
+        "shell": 2
+      },
+      "valid": true,
+      "validity_basis": "check class passed",
+      "wall_s": 8.66,
+      "workdir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/work/trial-06-b-graph_intent-r1"
+    }
+  ],
+  "stopped": null,
+  "summary": [
+    {
+      "amortize_n": 6,
+      "amortized_s": 12.237,
+      "arm": "graph_intent",
+      "breakdown_runs": 6,
+      "codemode_tools": [],
+      "daemon_failures": 0,
+      "driver_errors": 0,
+      "index_repeat_s": 0.086,
+      "invalid_runs": 0,
+      "localization_rate": 1.0,
+      "mean_captured_calls": 4.7,
+      "mean_check_s": 0.155,
+      "mean_cost_usd": null,
+      "mean_daemon_overhead_s": null,
+      "mean_hint_in_model_s": null,
+      "mean_hint_s": null,
+      "mean_index_s": 0.133,
+      "mean_input_cached": 4176.0,
+      "mean_input_uncached": 9138.3,
+      "mean_mcp_calls": 0.0,
+      "mean_model_excl_hint_s": 11.82,
+      "mean_model_s": 11.82,
+      "mean_other_s": 0.086,
+      "mean_passthrough_calls": 2.0,
+      "mean_prep_s": 0.1,
+      "mean_setup_s": 0.014,
+      "mean_timeout_tail_s": 0.0,
+      "mean_tokens_in": 13314.3,
+      "mean_tokens_out": 1488.3,
+      "mean_tool_calls": 6.7,
+      "mean_tools_builtin_s": 0.117,
+      "mean_tools_by_name": {
+        "edit": {
+          "builtin_s": 0.0,
+          "calls": 1.0,
+          "daemon_overhead_s": null,
+          "ozagia_s": 0.086,
+          "plugin_ipc_s": null,
+          "s": 0.086
+        },
+        "grep": {
+          "builtin_s": 0.0,
+          "calls": 0.667,
+          "daemon_overhead_s": 0.0,
+          "ozagia_s": 0.007,
+          "plugin_ipc_s": 0.0,
+          "s": 0.007
+        },
+        "read": {
+          "builtin_s": 0.0,
+          "calls": 2.167,
+          "daemon_overhead_s": null,
+          "ozagia_s": 0.004,
+          "plugin_ipc_s": null,
+          "s": 0.004
+        },
+        "shell": {
+          "builtin_s": 0.117,
+          "calls": 2.833,
+          "daemon_overhead_s": null,
+          "ozagia_s": 0.008,
+          "plugin_ipc_s": null,
+          "s": 0.125
+        }
+      },
+      "mean_tools_ozagia_s": 0.106,
+      "mean_tools_s": 0.223,
+      "mean_wall_s": 12.128,
+      "paired_rate": 1.0,
+      "paired_runs": 6,
+      "paired_successes": 6,
+      "paired_timing": {
+        "amortize_n": 6,
+        "amortized_s": 12.237,
+        "mean_hint_in_model_s": null,
+        "mean_model_excl_hint_s": 11.82,
+        "mean_model_s": 11.82,
+        "mean_setup_s": 0.014,
+        "per_task_s": 12.129,
+        "repeat_assumed_zero": false,
+        "setup_missing": [],
+        "setup_partial": false,
+        "timed_out_runs": 0,
+        "timeout_tail_with_head_runs": 0,
+        "timing_runs": 6
+      },
+      "pay_once_s": 0.147,
+      "per_task_all_runs_s": 12.129,
+      "per_task_s": 12.129,
+      "plugin_load_failures": 0,
+      "prep_failures": 0,
+      "repeat_assumed_zero": false,
+      "runs": 6,
+      "setup_missing": [],
+      "setup_partial": false,
+      "shell_capture_rate": null,
+      "success_rate": 1.0,
+      "successes": 6,
+      "timed_out_runs": 0,
+      "timeout_tail_with_head_runs": 0,
+      "timing_invalid_excluded": 0,
+      "timing_runs": 6,
+      "tokens_known_runs": 6,
+      "total_affected_runs": 0,
+      "total_bytes_saved": 0,
+      "total_cached_passes": 0,
+      "total_fallbacks": 0,
+      "total_full_runs_forced": 0,
+      "total_job_wait_seconds": 0.0,
+      "total_job_waits": 0,
+      "total_jobs_started": 0,
+      "total_jq_captures": 0,
+      "total_key_edits": 0,
+      "total_lint_findings": 0,
+      "total_lint_runs": 0,
+      "total_lint_timeouts": 0,
+      "total_notes_served": 0,
+      "total_ops_after_annotations": 0,
+      "total_outlines_served": 0,
+      "total_ownership_warnings": 0,
+      "total_patch_checks": 0,
+      "total_patch_misses_caught": 0,
+      "total_path_suggestions": 0,
+      "total_polls_avoided": 0,
+      "total_region_replies": 0,
+      "total_repeats_seen": 0,
+      "total_replace_applies": 0,
+      "total_replace_files": 0,
+      "total_replace_previews": 0,
+      "total_ruff_captures": 0,
+      "total_structured_outlines": 0,
+      "total_structured_queries": 0,
+      "total_stubs_served": 0,
+      "total_tests_skipped_unaffected": 0,
+      "total_working_set_chars": 0,
+      "total_working_sets_served": 0,
+      "unmatched_tool_runs": 0,
+      "valid_runs": 6
+    }
+  ],
+  "tasks": [
+    "trial-01-b",
+    "trial-02-a",
+    "trial-03-a",
+    "trial-04-b",
+    "trial-05-a",
+    "trial-06-b"
+  ],
+  "total_cost_usd": 0.0,
+  "validated": true,
+  "validated_tasks": [
+    "trial-01-b",
+    "trial-02-a",
+    "trial-03-a",
+    "trial-04-b",
+    "trial-05-a",
+    "trial-06-b"
+  ],
+  "validation": {
+    "base": "main",
+    "base_commit": "8688e110d39f159cc1797869e9f28c41c37da53c",
+    "check_python": "/home/matt/ozmadev/ozagia/.venv/bin/python",
+    "check_python_reason": "explicit --python",
+    "failed": [],
+    "ok": true,
+    "passed": 6,
+    "ran": true,
+    "source": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/validation2.json",
+    "tasks": 6
+  },
+  "version": 1
+}

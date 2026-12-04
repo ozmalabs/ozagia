@@ -1,0 +1,17 @@
+{
+  "schema": "ozagia.process_tree.v1",
+  "scope": "ozagia agent CLI process and descendants",
+  "interval_s": 1.0,
+  "sample_cap": 3600,
+  "samples": 50,
+  "peak_rss_bytes": 810860544,
+  "peak_pss_bytes": 702804992,
+  "peak_process_count": 5,
+  "peak_thread_count": 49,
+  "cgroup_peak_bytes": 45405188096,
+  "limitations": [
+    "cgroup peak may include unrelated processes in a shared cgroup",
+    "sampling starts immediately before harness setup and stops after cleanup",
+    "a run longer than the one-hour sample cap is truncated"
+  ]
+}

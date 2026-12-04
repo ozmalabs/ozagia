@@ -1,0 +1,33 @@
+{
+  "independent_calculation": {
+    "horizontal_equilibrium": "F = 2*T*sin(30 deg) = m*g*tan(30 deg)",
+    "horizontal_force_n": 169.74,
+    "rounding": "170 N for each result to three significant figures",
+    "tension_each_n": 169.74,
+    "vertical_equilibrium": "2*T*cos(30 deg) = 30.0*9.80"
+  },
+  "limitations": [
+    "No operator-attention or interruption measure was collected.",
+    "Local compute cost and quota are unmetered.",
+    "This single textbook exercise does not test resume expertise or establish productivity or operational impact."
+  ],
+  "model_response_sha256": "9582a76363db297eb3def6b2e76ac5fc7fffe43f45979a5e8daa4a4c704182e9",
+  "prompt_sha256": "28ce662b11d3ea12336d649c416ca871aaac6428d3bbba2e2801e739902e8684",
+  "published_key": "https://openstax.org/books/university-physics-volume-1/pages/chapter-6",
+  "reviewed_at_utc": "2026-12-02T23:36:00Z",
+  "rubric": {
+    "horizontal_balance": 1,
+    "maximum": 4,
+    "model_and_assumptions": 1,
+    "outcome": "verified",
+    "rope_tension": 1,
+    "total": 4,
+    "vertical_balance": 1
+  },
+  "scoring_note": "Expected answer and rubric were frozen before inference. The evaluator compared the preserved response against the predeclared equations and official answer key. This is not an independent human review.",
+  "source_expected_outcome": {
+    "horizontal_holding_force_n": 170,
+    "rope_tension_each_n": 170
+  },
+  "task": "OpenStax University Physics Volume 1, Chapter 6, problem 25"
+}

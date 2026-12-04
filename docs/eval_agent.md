@@ -337,6 +337,25 @@ The run record also gets
 loop that stops with `error`, or writes no summary, sets `driver_error`. The
 loop's `transcript.jsonl` and `summary.json` stay in `<log_dir>/native/`.
 
+For stateless text tasks, a controller can call `run_text` on a native driver
+returned by `make_driver("native", live=True)`. The driver rechecks
+`OZAGIA_EVAL_LIVE=1` before dispatch. Use an approved invocation and a separate
+log directory per attempt.
+
+```python
+driver = make_driver("native", live=True)
+result = driver.run_text(prompt, timeout_s=120, log_dir=attempt_log_dir,
+                         temperature=0.0, max_tokens=4096)
+```
+
+Each call uses one fresh, tools-off completion with a fixed text system
+instruction and a 256 KiB UTF-8 limit on the user prompt. The result includes
+the user-prompt SHA-256, request wall time, token counts when supplied, and
+SHA-256 digests of `transcript.jsonl` and `summary.json` in the supplied log
+directory. The caller owns the canonical attempt and evidence records and
+controls what saved state enters `prompt`. The break/fix evaluation arms use
+`run()`.
+
 Preflight: `GET {base_url}/models` must list the model. It makes no completion
 request.
 
@@ -368,7 +387,13 @@ The `fake` and `noop` drivers ignore the arm. They do not start an MCP server.
 - the environment has `OZAGIA_EVAL_LIVE=1`.
 
 The refusal happens before any worktree is created. The CLI exits with status 2. The
-driver also checks the environment variable again when it runs.
+driver also checks the environment variable again when it runs. Live command
+drivers carry an internal capability only when `make_driver(..., live=True)`
+constructs them; direct construction of `CommandDriver` or `NativeDriver` cannot
+start a model process, even if the environment variable is set. This closes the
+programmatic bypass found during the NumPy Stage 3 baseline. Callers should use
+the CLI's `--live` path; library callers must use the same factory and explicit
+`live=True` argument.
 
 ### Process groups and timeouts
 

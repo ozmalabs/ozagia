@@ -1,0 +1,7 @@
+{
+  "status": "candidate_reference_pending_fresh_task_fit_review",
+  "path": "docs/results/intent_to_outcomes_resume_expertise_v3.txt",
+  "sha256": "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590",
+  "bytes": 1580,
+  "notes": "The file states the return card contains no content digests; the v4 card template is consistent with that statement. Reuse is still conditional on independent task-fit review. Any byte change requires a new digest and review."
+}

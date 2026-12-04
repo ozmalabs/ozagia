@@ -1,0 +1,8 @@
+{
+  "schema": "ozagia.stage1b.model_workspace_check.v1",
+  "result": "pass",
+  "tracked_paths_compared": 1505,
+  "method": "Compare regular-file bytes and symlink targets against the isolated baseline commit after the harness run.",
+  "target_file": "docs/ops.md",
+  "target_remained_at_base_digest": "028b5ff0b87d9876d64210214b14c50cb215a0978a0bb8797cd0be8b009ac7dc"
+}

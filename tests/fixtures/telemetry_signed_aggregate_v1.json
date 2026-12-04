@@ -1,0 +1,33 @@
+{
+  "description": "Synthetic interoperability vector. Ed25519 fixture seed is bytes(range(32)). Never use for trust configuration.",
+  "envelope": {
+    "artifact": {
+      "aggregate": {
+        "cohort_size": "20-49",
+        "median_active": "1m_to_5m",
+        "median_elapsed": "5m_to_15m",
+        "median_retries": "one",
+        "median_tokens": "1k_to_10k",
+        "model_family": "local",
+        "model_version": "3.x",
+        "provider_family": "local",
+        "schema": "ozagia.outcomes.telemetry_batch.v1",
+        "source_schema": "ozagia.outcomes.operator_measurement.v1",
+        "verified_rate": "50-74%",
+        "workflow_category": "coding"
+      },
+      "created_at_ms": 1800000000000,
+      "expires_at_ms": 1800000060000,
+      "publisher_key_id": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+      "schema": "ozagia.outcomes.telemetry_aggregate_baseline.v1"
+    },
+    "signature": {
+      "algorithm": "Ed25519",
+      "artifact_sha256": "012cc8de07ef901bc40c5be28f7c4f130e1f7f53c82568dea03b7834e130e14c",
+      "key_id": "56475aa75463474c0285df5dbf2bcab73da651358839e9b77481b2eab107708c",
+      "schema": "ozagia.outcomes.telemetry_aggregate_signature.v1",
+      "signature": "wt/PnV1Mr8MF/f5Il0GwpFsiO4AEKSQB9eGPyCDMaXOF0bwSQjOEwBY2qctRIws2pr/k/602P4Ot9Ua+99U4AA=="
+    }
+  },
+  "public_key_raw_base64": "A6EHv/POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg="
+}

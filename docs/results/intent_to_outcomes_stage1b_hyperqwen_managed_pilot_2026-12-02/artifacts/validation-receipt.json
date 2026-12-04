@@ -1,0 +1,5 @@
+{
+  "schema": "ozagia.stage1b.validation_attempt.v1",
+  "status": "not_applicable",
+  "reason": "The outcomes Python validator refuses Markdown targets; separate git diff --check and checked-in CLI/content assertions passed."
+}

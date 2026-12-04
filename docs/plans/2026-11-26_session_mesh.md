@@ -4,6 +4,12 @@ Status: active plan (2026-11-26). A mesh lets Ozagia sessions that can already
 see each other coordinate without a leader. It is local coordination, not an
 authorization or security boundary.
 
+Future compatibility goal: keep message envelopes and the transport boundary
+usable with Kafka-compatible brokers, including Redpanda. The filesystem
+backend remains the default and offline implementation; broker support is an
+optional integration for deployments that need cross-host delivery or durable
+stream replay.
+
 ## Problem
 
 Two Ozagia sessions working in the same repository can currently edit the same
@@ -27,6 +33,9 @@ is no way to:
   reporting.
 - Keep everything local and opt-in; no network, no credentials, no model-only
   authority.
+- Give messages stable identities, versioned envelopes, bounded retention,
+  replayable delivery state and observable failure handling so a future
+  broker-backed transport can preserve the same mesh semantics.
 
 ## Non-goals
 
@@ -38,6 +47,8 @@ is no way to:
 - Letting a model self-authorize a merge outside policy or approve its own
   administrative actions.
 - Carrying prompts, source text, credentials or large payloads in messages.
+- Making a broker mandatory for local coordination or treating broker
+  availability as authorization, lease ownership or consensus.
 
 ## Exposure layers
 
@@ -143,6 +154,30 @@ authoritative.
   references (paths/keys/lease ids), not file contents.
 - Retention: delivered messages older than a short TTL are removed; unread
   messages are bounded by count/bytes.
+
+### Future transport and event-log compatibility
+
+- Keep the mesh envelope independent of its storage and transport. Include a
+  schema version, stable message/event id, mesh id, sender, recipient, expiry
+  and correlation/reply ids; reject unknown required fields and preserve
+  explicit extension fields.
+- Keep delivery state separate from the immutable message record. A transport
+  may replay records after restart, and consumers must be idempotent by stable
+  message id and content digest. Broker offsets are checkpoints, not the
+  identity or authority of a mesh operation.
+- Preserve per-recipient ordering where required by routing related events on
+  a stable key. Do not promise global ordering across recipients or partitions.
+- Bound retention, payload size, queues and retry behavior. Surface lag,
+  expired messages, poison records and dead-lettered events; never silently
+  drop a failed delivery.
+- Preserve the current filesystem implementation as the default. Define an
+  optional transport adapter boundary and evaluate Redpanda/Kafka API support
+  as a future backend. Keep broker client dependencies out of the core and
+  support broker-free operation.
+- A broker can provide durable streams, replay, consumer groups and partition
+  assignment. It does not provide Ozagia identity, mailbox privacy, lease
+  semantics, merge authority, policy checks or distributed consensus for the
+  mesh; those remain Ozagia responsibilities.
 
 ### Leases
 
@@ -267,6 +302,9 @@ incompatible link is refused; cross-mesh links are invisible.
 - MCP: read-only `dev_mesh_status`/`dev_mesh_inbox`; no send/lease/approve by
   default. A host-confirmed surface is required before any MCP write.
 - Optional daemon `mesh` op; filesystem remains the fallback.
+- Future optional broker adapter: retain the filesystem backend and public
+  mesh operations; map bounded message delivery to broker records and
+  consumer offsets without moving lease/policy authority into the broker.
 - TUI/status shows topology, live peers, active leases, queued requests,
   stale sessions, orphaned leases and model exposure level.
 - Safety: local-only, mesh id opt-in, bounded rate/queue, redaction, no
@@ -288,6 +326,10 @@ incompatible link is refused; cross-mesh links are invisible.
 - A stale session is not a dead one until heartbeat/PID checks agree; prefer
   reporting over takeover.
 - Never scan other repositories or users; scope to one state dir and mesh id.
+- Broker transport, when enabled, must authenticate to an explicitly
+  configured endpoint, scope topics and consumer groups to the mesh, and keep
+  message bodies subject to the same redaction, size and trust rules as the
+  filesystem backend.
 
 ## Acceptance examples
 

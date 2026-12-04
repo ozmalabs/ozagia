@@ -124,6 +124,9 @@ class LiveRunNotApproved(HarnessError):
     """A live driver was requested without both --live and the env flag."""
 
 
+_LIVE_DRIVER_CAPABILITY = object()
+
+
 # --------------------------------------------------------------------------- #
 # tasks
 # --------------------------------------------------------------------------- #
@@ -1297,12 +1300,14 @@ class CommandDriver:
     isolation = "clone"
 
     def __init__(self, name: str, *, max_budget_usd: float | None = None,
-                 model: str | None = None) -> None:
+                 model: str | None = None,
+                 _live_capability: object | None = None) -> None:
         self.name = name
         self.spec = DRIVERS[name]
         self.max_budget_usd = max_budget_usd
         self.model = model
         self.python: str | None = None
+        self._live_capability = _live_capability
 
     def _argv(self, prompt: str, arm: str, mcp_config: Path | None) -> list[str]:
         argv = list(self.spec["argv"])
@@ -1328,6 +1333,10 @@ class CommandDriver:
     def run(self, workdir: Path, prompt: str, arm: str, timeout_s: int,
             log_dir: Path, *, patch_path: Path | None = None,
             extra_env: dict[str, str] | None = None) -> dict[str, Any]:
+        if self._live_capability is not _LIVE_DRIVER_CAPABILITY:
+            raise LiveRunNotApproved(
+                "live command drivers must be created by make_driver(..., "
+                "live=True); direct construction is not an approval path")
         _require_live_env(self.name)
         mcp = workdir / self.spec["mcp_config_file"] if arm == "dev_memory" else None
         env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", **(extra_env or {}))
@@ -1467,6 +1476,7 @@ class NativeDriver:
     baseline runs the loop's plain tools; graph_intent runs its graph mode
     with the dump prep built. The loop calls the intent layer in process, so
     run_one starts no daemon and installs no plugin (`uses_daemon = False`).
+    `run_text` provides a single, tools-off session for explicit callers.
     """
 
     name = "native"
@@ -1476,12 +1486,14 @@ class NativeDriver:
 
     def __init__(self, *, model: str | None = None, base_url: str | None = None,
                  api_key_file: str | None = None,
-                 api_key_env: str | None = None) -> None:
+                 api_key_env: str | None = None,
+                 _live_capability: object | None = None) -> None:
         self.base_url = (base_url or os.environ.get(NATIVE_BASE_URL_ENV) or "").rstrip("/")
         self.model = model or os.environ.get(NATIVE_MODEL_ENV) or None
         self.api_key_file = api_key_file or os.environ.get(NATIVE_KEY_FILE_ENV) or None
         self.api_key_env = api_key_env or os.environ.get(NATIVE_KEY_ENV_ENV) or None
         self.python: str | None = None
+        self._live_capability = _live_capability
 
     def _check_config(self) -> None:
         if not self.base_url:
@@ -1516,8 +1528,7 @@ class NativeDriver:
     def run(self, workdir: Path, prompt: str, arm: str, timeout_s: int,
             log_dir: Path, *, patch_path: Path | None = None,
             extra_env: dict[str, str] | None = None) -> dict[str, Any]:
-        _require_live_env(self.name)
-        self._check_config()
+        self._check_dispatch()
         log_dir.mkdir(parents=True, exist_ok=True)
         prompt_file = log_dir / "prompt.txt"
         prompt_file.write_text(prompt, encoding="utf-8")
@@ -1558,15 +1569,60 @@ class NativeDriver:
             fallbacks=summary.get("fallbacks"),
             stopped=summary.get("stopped"), steps=summary.get("steps"))
 
-    def preflight(self) -> None:
+    def run_text(self, prompt: str, *, timeout_s: float, log_dir: Path,
+                 temperature: float | None = 0.0, max_tokens: int = 4096,
+                 allow_proxies: bool = True,
+                 system_prompt: str | None = None) -> dict[str, Any]:
+        """Run one tools-off completion without loading a worktree or session."""
+        self._check_dispatch()
+        from ozagia.harness import native
+
+        log = Path(log_dir)
+        try:
+            key = native.read_api_key(env_name=self.api_key_env, file=self.api_key_file)
+        except (OSError, ValueError):
+            raise HarnessError("native text session could not read its configured API key") from None
+        summary = native._text_session(prompt, base_url=self.base_url, model=str(self.model),
+                                       api_key=key, log_dir=log, timeout_s=timeout_s,
+                                       temperature=temperature, max_tokens=max_tokens,
+                                       allow_proxies=allow_proxies,
+                                       system_prompt=system_prompt)
+        artifacts = {**summary["artifact_sha256"],
+                     "summary.json": native._text_artifact_sha256(log / "summary.json")}
+        return _empty_result(
+            exit_code=summary["exit_code"], timed_out=summary["stopped"] == "timeout",
+            wall_s=summary["wall_s"], model_wall_s=summary["model_wall_s"],
+            tokens_in=summary["tokens_in"], tokens_out=summary["tokens_out"],
+            finish_reason=summary["finish_reason"],
+            cost_usd=summary["cost_usd"], steps=summary["steps"], stopped=summary["stopped"],
+            tool_calls=0, mcp_calls=0, tools_by_name={}, driver_error=summary["error"],
+            transcript=summary["final_text"], prompt_sha256=summary["prompt_sha256"],
+            **({"request_body_sha256": summary["request_body_sha256"]}
+               if "request_body_sha256" in summary else {}),
+            **({"raw_transcript": summary["raw_final_text"]}
+               if "raw_final_text" in summary else {}),
+            artifact_sha256=artifacts)
+
+    def _check_dispatch(self) -> None:
+        if self._live_capability is not _LIVE_DRIVER_CAPABILITY:
+            raise LiveRunNotApproved(
+                "live native drivers must be created by make_driver(..., "
+                "live=True); direct construction is not an approval path")
+        _require_live_env(self.name)
+        self._check_config()
+
+    def preflight(self, *, local_only: bool = False) -> None:
         """The endpoint answers `GET {base_url}/models` and lists the model.
-        No completion is requested."""
+        No completion is requested. `local_only` also disables redirects and
+        ambient proxies for callers that require a direct loopback connection."""
         self._check_config()
         from ozagia.harness import native
         try:
             key = native.read_api_key(env_name=self.api_key_env,
                                       file=self.api_key_file)
-            listed = native.list_models(self.base_url, key)
+            listed = native.list_models(
+                self.base_url, key, allow_redirects=not local_only,
+                allow_proxies=not local_only)
         except (OSError, ValueError, native.ModelError) as exc:
             raise HarnessError(f"native preflight failed: {exc}") from exc
         if self.model not in listed:
@@ -1630,8 +1686,10 @@ def make_driver(name: str | None, *, live: bool = False,
                 f"driver {name!r} makes hosted-model calls and needs both --live "
                 f"and {LIVE_ENV}=1. Get user approval first.")
         if name == "native":
-            return NativeDriver(model=model)
-        return CommandDriver(name, max_budget_usd=max_budget_usd, model=model)
+            return NativeDriver(model=model,
+                                _live_capability=_LIVE_DRIVER_CAPABILITY)
+        return CommandDriver(name, max_budget_usd=max_budget_usd, model=model,
+                             _live_capability=_LIVE_DRIVER_CAPABILITY)
     raise HarnessError(f"unknown driver: {name}")
 
 

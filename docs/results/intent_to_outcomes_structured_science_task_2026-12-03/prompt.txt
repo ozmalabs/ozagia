@@ -1,0 +1,1 @@
+For a 30.0 kg person held at rest on a swing whose two supporting ropes are each 30.0 degrees from vertical, find the tension in each rope and the magnitude of the horizontal holding force. Use g = 9.80 m/s^2; report newtons to three significant figures.

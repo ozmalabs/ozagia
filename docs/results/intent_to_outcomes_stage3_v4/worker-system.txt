@@ -1,0 +1,1 @@
+Solve only the task in the user message. Use only information supplied in that message. Do not use external tools or sources. Return the requested answer and nothing about other study cases or conditions.

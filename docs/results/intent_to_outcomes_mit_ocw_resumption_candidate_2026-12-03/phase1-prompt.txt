@@ -1,0 +1,3 @@
+A particle moves on a circle. Its angular acceleration is alpha(t) = (A - B*t)/r. At t = 0, its angular position is theta0 and tangential velocity is v0. Use r = 2.00 m, A = 6.00 m/s^2, B = 0.800 m/s^3, v0 = 3.00 m/s, and theta0 = 0.300 rad.
+
+Derive symbolic expressions for angular velocity omega(t), angular position theta(t), and traveled arc length s(t). Then record the values, meanings and units of every parameter in a compact continuation note for later use. Do not evaluate the expressions at a particular time.

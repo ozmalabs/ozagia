@@ -1,0 +1,34 @@
+{
+  "schema": "ozagia.intent_to_outcomes.stage4_public_calendar_import.v1",
+  "date": "2026-12-03",
+  "source_id": "nsw-education-2027",
+  "source_url": "https://education.nsw.gov.au/content/dam/main-education/schooling/calendars/2027/2027_Calendar.ics",
+  "http_status": 200,
+  "content_type": "text/calendar",
+  "etag": "\"94ca-65deab2b1ef80\"",
+  "last_modified": "Fri, 16 Oct 2026 01:01:02 GMT",
+  "source_bytes": 38090,
+  "source_sha256": "69f5ffd812764aea0b8335a388ca66665fe4583353801d0ca465f922ca89609b",
+  "normalization": {
+    "change": "TZID=\"AUS Eastern Standard Time\" to TZID=\"Australia/Sydney\"",
+    "replacement_count": 2,
+    "sha256": "4370e3f4870d5036b78b0c06553bdb4550da9eaf147be49e174dd1110c17453c"
+  },
+  "import": {
+    "policy": "inspect",
+    "default_timezone": "Australia/Sydney",
+    "events": 85,
+    "first_import_duplicate": false,
+    "repeat_import_duplicate": true,
+    "journal_records_after_reopen": 172,
+    "attempts": 0,
+    "effects": 0,
+    "decisions": 0
+  },
+  "limits": [
+    "one-shot published ICS asset, not a live subscription endpoint",
+    "no provider-side reschedule was exercised",
+    "no named human receipt or response was collected",
+    "no service or host restart was exercised"
+  ]
+}

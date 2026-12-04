@@ -1,0 +1,69 @@
+{
+  "schema_version": "1.1",
+  "status": "proposed_not_controller_enforcement",
+  "system_message": "exact worker-system.txt bytes in every call",
+  "model_settings": "worker-settings.json values passed as API/runtime parameters; not included in prompt messages",
+  "phase1": {
+    "user_message": "exact selected case Phase 1 prompt file bytes",
+    "allowed_context": [
+      "worker-system.txt",
+      "selected case Phase 1 prompt bytes"
+    ],
+    "forbidden_context": [
+      "all Phase 1/Phase 2 rubrics",
+      "all Phase 2 prompts",
+      "derivations.md",
+      "source-license-attribution.md",
+      "phase1-review.schema.json",
+      "phase2-score.schema.json",
+      "phase2-blind-packet.schema.json",
+      "condition-key.schema.json",
+      "randomization.template.json",
+      "other case or arm content",
+      "journal/filesystem/network/tools"
+    ]
+  },
+  "phase2_baseline": {
+    "user_message_assembly": "return_card_bytes + b\"\\n\" + exact selected Phase 2 prompt file bytes + b\"\\n\" + raw accepted Phase 1 response bytes; no stripping or normalization",
+    "allowed_context": [
+      "worker-system.txt",
+      "substituted return-card bytes",
+      "selected Phase 2 prompt bytes",
+      "raw accepted continuation bytes"
+    ],
+    "forbidden_context": [
+      "all Phase 1 and Phase 2 rubrics",
+      "derivations.md",
+      "phase1-review record/report",
+      "phase2-score output",
+      "blind packet",
+      "condition key",
+      "randomization data",
+      "Phase 1 prompt",
+      "other case/arm content",
+      "journal/filesystem/network/tools"
+    ]
+  },
+  "phase2_expertise": {
+    "user_message_assembly": "baseline user-message bytes + b\"\\n\" + exact pinned procedure bytes from treatment-procedure-reference.json",
+    "allowed_context": [
+      "worker-system.txt",
+      "substituted return-card bytes",
+      "selected Phase 2 prompt bytes",
+      "raw accepted continuation bytes",
+      "docs/results/intent_to_outcomes_resume_expertise_v3.txt with SHA-256 d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590"
+    ],
+    "forbidden_context": [
+      "all Phase 1 and Phase 2 rubrics",
+      "derivations.md",
+      "phase1-review record/report",
+      "phase2-score output",
+      "blind packet",
+      "condition key",
+      "randomization data",
+      "Phase 1 prompt",
+      "other case/arm content",
+      "journal/filesystem/network/tools"
+    ]
+  }
+}

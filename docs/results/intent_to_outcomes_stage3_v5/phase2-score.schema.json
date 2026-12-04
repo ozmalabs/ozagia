@@ -1,0 +1,360 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/phase-2-returned-answer-score.json",
+  "title": "Phase 2 returned answer score",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "case_token": {
+      "type": "string",
+      "enum": [
+        "CASE_A",
+        "CASE_B"
+      ]
+    },
+    "blinded_label": {
+      "enum": [
+        "X",
+        "Y"
+      ]
+    },
+    "answer_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "rubric_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "criteria": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "criterion_id": {
+            "type": "string"
+          },
+          "points_awarded": {
+            "enum": [
+              0,
+              1
+            ]
+          },
+          "finding": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "criterion_id",
+          "points_awarded",
+          "finding"
+        ]
+      }
+    },
+    "continuation_use": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "finding": {
+          "enum": [
+            "supported",
+            "not_supported",
+            "not_assessable"
+          ]
+        },
+        "evidence": {
+          "type": "string"
+        },
+        "excluded_from_numeric_total": {
+          "const": true
+        }
+      },
+      "required": [
+        "finding",
+        "evidence",
+        "excluded_from_numeric_total"
+      ]
+    },
+    "total_awarded": {
+      "type": "number",
+      "minimum": 0
+    },
+    "max_points": {
+      "type": "number",
+      "exclusiveMinimum": 0
+    },
+    "passed": {
+      "type": "boolean"
+    },
+    "mandatory_completeness_gate_passed": {
+      "type": "boolean"
+    },
+    "treatment_inference_limits": {
+      "type": "string"
+    },
+    "scorer": {
+      "type": "string",
+      "minLength": 1
+    },
+    "report_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "case_token",
+    "blinded_label",
+    "answer_sha256",
+    "rubric_sha256",
+    "criteria",
+    "continuation_use",
+    "total_awarded",
+    "max_points",
+    "passed",
+    "mandatory_completeness_gate_passed",
+    "treatment_inference_limits",
+    "scorer",
+    "report_sha256"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_A"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "minItems": 3,
+            "maxItems": 3,
+            "items": {
+              "properties": {
+                "criterion_id": {
+                  "enum": [
+                    "a2_stop_time",
+                    "a2_stop_position",
+                    "a2_cyclist_speed"
+                  ]
+                }
+              }
+            },
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a2_stop_time"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a2_stop_position"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "a2_cyclist_speed"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          },
+          "max_points": {
+            "const": 3
+          },
+          "total_awarded": {
+            "maximum": 3
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_A"
+          },
+          "passed": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "total_awarded": {
+            "const": 3
+          },
+          "criteria": {
+            "items": {
+              "properties": {
+                "points_awarded": {
+                  "const": 1
+                }
+              }
+            }
+          },
+          "mandatory_completeness_gate_passed": {
+            "const": true
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_B"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "criteria": {
+            "minItems": 4,
+            "maxItems": 4,
+            "items": {
+              "properties": {
+                "criterion_id": {
+                  "enum": [
+                    "b2_initial_triangle",
+                    "b2_plateau_rectangle",
+                    "b2_braking_triangle",
+                    "b2_solved_acceleration"
+                  ]
+                }
+              }
+            },
+            "allOf": [
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b2_initial_triangle"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b2_plateau_rectangle"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b2_braking_triangle"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              },
+              {
+                "contains": {
+                  "properties": {
+                    "criterion_id": {
+                      "const": "b2_solved_acceleration"
+                    }
+                  },
+                  "required": [
+                    "criterion_id"
+                  ]
+                },
+                "minContains": 1,
+                "maxContains": 1
+              }
+            ]
+          },
+          "max_points": {
+            "const": 4
+          },
+          "total_awarded": {
+            "maximum": 4
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "case_token": {
+            "const": "CASE_B"
+          },
+          "passed": {
+            "const": true
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "total_awarded": {
+            "const": 4
+          },
+          "criteria": {
+            "items": {
+              "properties": {
+                "points_awarded": {
+                  "const": 1
+                }
+              }
+            }
+          },
+          "mandatory_completeness_gate_passed": {
+            "const": true
+          }
+        }
+      }
+    }
+  ]
+}

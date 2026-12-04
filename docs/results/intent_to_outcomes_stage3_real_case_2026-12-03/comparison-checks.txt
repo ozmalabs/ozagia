@@ -1,0 +1,19 @@
+DeepSeek candidate with only pytest PR #15285 test hunk added in a scratch worktree:
+
+  PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 PYTHONPATH=src \
+    /tmp/ozagia-pytest-15284-venv/bin/python -m pytest testing/python/approx.py -q -p pytester
+
+Result: 3 failed, 180 passed. All 3 parameterizations failed the reference test's
+`array_conversions == 1` assertion: the proposed `_contains_decimal` conversion
+followed by normal approx conversion converts the custom array twice. The
+candidate's own initial test module had passed 180 tests. The exact JAX
+reproduction passed independently in the JAX-enabled venv.
+
+Accepted implementation control, on a separate checkout at the same base with
+the two relevant source/test hunks from merged PR #15285:
+
+  Result: 182 passed in testing/python/approx.py.
+  Exact JAX reproduction: 1 passed.
+
+The reference tests were applied after the model session ended. No accepted
+production-code hunk was applied to the candidate checkout.

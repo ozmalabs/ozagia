@@ -1,0 +1,31 @@
+{
+  "activation_outcomes": [
+    "sequence 1 duplicate poll",
+    "sequence 2 imported as reschedule",
+    "one later duplicate import"
+  ],
+  "attempts": 0,
+  "base_url": "http://127.0.0.1:1 (unbound loopback; no send expected)",
+  "completed_service_results": 3,
+  "date": "2026-12-03",
+  "decisions": 0,
+  "effects": 0,
+  "final_occurrence_revision": 2,
+  "initial_occurrence_revision": 1,
+  "initial_scheduled_at_ms": 1796265702000,
+  "intent_id": "stage4-reschedule-ed921a0308",
+  "journal_cursor": 9,
+  "limitations": [
+    "synthetic ICS, no provider",
+    "transient timer, no manager/host restart",
+    "no named human response"
+  ],
+  "notifications": 0,
+  "required_gate_count": 1,
+  "required_gate_state": true,
+  "result": "catch-up imported revised sequence 2 after sequence 1 became overdue; exact required gate stayed unresolved; no stale notification or work effect",
+  "revised_scheduled_at_ms": 1796265946000,
+  "scope": "actual user systemd transient Persistent=true timer; local ICS sequence 1\u21922; one canonical outcomes journal",
+  "service_unit": "ozagia-stage4-resched-ed921a0308.service",
+  "timer_unit": "ozagia-stage4-resched-ed921a0308.timer"
+}

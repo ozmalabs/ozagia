@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Here's a summary:\n\n**Change made:** In `src/timeout.py`, changed `DEFAULT_TIMEOUT_SECONDS` from `30` to `20`.\n\n**Explicitly configured behavior preserved:** The `timeout_seconds` function logic is untouched \u2014 if the config provides a truthy `\"timeout\"` value, that value is returned (converted to `int`); only the fallback default changed.\n\n**Test results:** Both existing unit tests pass:\n- `test_missing_timeout_uses_default` \u2014 asserts default is 20 \u2713\n- `test_explicit_positive_timeout_is_retained` \u2014 asserts explicit 45 is retained \u2713\n\n```\nRan 2 tests in 0.000s\nOK\n```",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-01-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 1,
+  "snapshot_write_s": 0.0,
+  "steps": 5,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 10168,
+  "tokens_out": 952,
+  "tool_calls": 6,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 2
+  },
+  "wall_s": 8.5
+}

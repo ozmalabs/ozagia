@@ -12,6 +12,7 @@ The ozagia command: the graph, the daemon, the integrations and the agent.
     ozagia agent [--workdir W] [--prompt TEXT | --prompt-file F] [--model M]
                  [--mcp coding|research|combined | --research]
                  [--opencode-config PATH]
+                 [--sample-process-tree]
                  [--repo-map [--repo-map-tokens N]]
                  [--mesh | --no-mesh]
                  [--clone [--base REV]] [--keep-plugin] [--timeout S]
@@ -83,8 +84,10 @@ The ozagia command: the graph, the daemon, the integrations and the agent.
                     [--budget-s S] [--max-modules N] [--check PATH]
                                                   (one deterministic reference
                                                   page; docs/repo_shape.md)
-    ozagia outcomes show|list|events ...          (read-only durable outcome
-                                                  views; docs/outcomes.md)
+    ozagia outcomes ...                            (durable outcome views,
+                                                  validation, reconciliation
+                                                  and bounded local/host effects;
+                                                  docs/outcomes.md)
     ozagia --version
 
 `daemon`, `bg`, `mcp`, `eval` and `check` pass every argument after their name to
@@ -135,13 +138,15 @@ usage: ozagia index [-h] [--root ROOT] [--rebuild] [--dump DUMP] [--json]
 usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT |
                     --prompt-file PROMPT_FILE] [--model MODEL]
                     [--opencode-config PATH] [--clone] [--base BASE]
-                    [--keep-plugin] [--timeout TIMEOUT] [--python PYTHON]
-                    [--opencode OPENCODE] [--mcp {coding,research,combined}]
-                    [--research] [--runs-dir RUNS_DIR] [--no-managed-tmp]
-                    [--tmp-ttl D] [--clean-logs] [--resource-grant ID]
-                    [--approve-grant] [--allow-unbounded-grant]
-                    [--allow-keep-grant] [--grant-reason GRANT_REASON]
-                    [--repo-map] [--repo-map-tokens N] [--mesh | --no-mesh]
+                    [--keep-plugin] [--timeout TIMEOUT] [--sample-process-tree]
+                    [--python PYTHON] [--opencode OPENCODE]
+                    [--mcp {coding,research,combined}] [--mcp-tool-allow NAME |
+                    --mcp-tool-deny-all] [--research] [--runs-dir RUNS_DIR]
+                    [--no-managed-tmp] [--tmp-ttl D] [--clean-logs]
+                    [--resource-grant ID] [--approve-grant]
+                    [--allow-unbounded-grant] [--allow-keep-grant]
+                    [--grant-reason GRANT_REASON] [--repo-map]
+                    [--repo-map-tokens N] [--mesh | --no-mesh]
                     [--mesh-model {none,read,coordinate,supervise}]
 ```
 
@@ -156,9 +161,12 @@ usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT |
 | `--base` |  |  |  | with --clone: commit to check out (default HEAD) |
 | `--keep-plugin` |  |  |  | leave .opencode/plugins/ozagia.js in the workdir |
 | `--timeout` | float |  |  | seconds before the session is killed (default: none) |
+| `--sample-process-tree` |  |  |  | sample this CLI process and all descendants once per second; write bounded RSS/PSS/process/thread peaks and samples to <run logs>/process_tree.json (up to one hour) |
 | `--python` |  |  |  | interpreter that `python` names in the agent's shell commands |
 | `--opencode` |  |  |  | opencode executable (default: $OZAGIA_OPENCODE, which the installer sets to its pinned OpenCode; `system` or unset: `opencode` on PATH) |
 | `--mcp` |  |  |  | also give the session the ozagia MCP server in this mode (research: the research tools; combined: coding and research) |
+| `--mcp-tool-allow` |  |  |  | restrict the MCP server to this tool; repeat for each allowed tool |
+| `--mcp-tool-deny-all` |  | optional value |  | expose no MCP tools in this session |
 | `--research` |  | optional value |  | same as --mcp combined |
 | `--runs-dir` |  |  |  | where run roots (logs, clones) go (default: <tmp>/ozagia_agent) |
 | `--no-managed-tmp` |  |  |  | do not register the run root in the managed temp registry |
@@ -2808,7 +2816,8 @@ usage: ozagia mesh prune [-h] [--root ROOT] [--json] [--harness HARNESS]
 ## `ozagia outcomes`
 
 ```
-usage: ozagia outcomes [-h] {show,list,events} ...
+usage: ozagia outcomes [-h]
+                       {show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
 ```
 
 ### `ozagia outcomes show`
@@ -2863,3 +2872,1485 @@ usage: ozagia outcomes events [-h] [--root ROOT] [--state-dir STATE_DIR]
 | `--json` |  |  |  | print versioned JSON |
 | `--after` | int |  | 0 | exclusive sequence cursor (default 0) |
 | `--limit` | int |  | 100 | maximum records (default 100) |
+
+### `ozagia outcomes evidence`
+
+```
+usage: ozagia outcomes evidence [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json]
+                                {record} ...
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+
+#### `ozagia outcomes evidence record`
+
+```
+usage: ozagia outcomes evidence record [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT
+                                       [--evidence-id EVIDENCE_ID]
+                                       --source SOURCE --method METHOD
+                                       --freshness {absent,current,stale,unknown}
+                                       --revision-hash REVISION_HASH
+                                       --refs-file REFS_FILE
+                                       [--artifact-digest ARTIFACT_DIGEST]
+                                       [--coverage COVERAGE] [--detail DETAIL]
+                                       --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--evidence-id` |  |  |  | stable evidence ID |
+| `--source` |  |  |  | evidence source label |
+| `--method` |  |  |  | collection or verification method |
+| `--freshness` |  |  |  | freshness classification |
+| `--revision-hash` |  |  |  | exact intent revision being evidenced |
+| `--refs-file` |  |  |  | bounded JSON array of evidence references |
+| `--artifact-digest` |  |  |  | optional artifact digest/reference |
+| `--coverage` |  |  |  | optional coverage description |
+| `--detail` |  |  |  | optional concise evidence note |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact record |
+
+### `ozagia outcomes attempt`
+
+```
+usage: ozagia outcomes attempt [-h] [--root ROOT] [--state-dir STATE_DIR]
+                               [--json]
+                               {queue,start,finish} ...
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+
+#### `ozagia outcomes attempt queue`
+
+```
+usage: ozagia outcomes attempt queue [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                     [--json] --intent INTENT --work-id WORK_ID
+                                     [--attempt-id ATTEMPT_ID]
+                                     [--worker-ref WORKER_REF]
+                                     [--assignment-ref ASSIGNMENT_REF]
+                                     [--baseline-ref BASELINE_REF]
+                                     [--lease-generation LEASE_GENERATION]
+                                     [--lease-ref LEASE_REF]
+                                     [--revision-hash REVISION_HASH]
+                                     --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | claimable work ID |
+| `--attempt-id` |  |  |  | stable attempt ID |
+| `--worker-ref` |  |  |  | worker reference |
+| `--assignment-ref` |  |  |  | assignment reference |
+| `--baseline-ref` |  |  |  | baseline reference |
+| `--lease-generation` | int |  | 1 | lease generation (default 1) |
+| `--lease-ref` |  |  |  | lease reference |
+| `--revision-hash` |  |  |  | require this exact current intent revision |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact queue |
+
+#### `ozagia outcomes attempt start`
+
+```
+usage: ozagia outcomes attempt start [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                     [--json] --intent INTENT --work-id WORK_ID
+                                     [--attempt-id ATTEMPT_ID]
+                                     [--worker-ref WORKER_REF]
+                                     [--lease-generation LEASE_GENERATION]
+                                     [--lease-ref LEASE_REF]
+                                     [--quota-reservation-id QUOTA_RESERVATION_ID]
+                                     [--revision-hash REVISION_HASH]
+                                     --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | ready work ID |
+| `--attempt-id` |  |  |  | stable attempt ID |
+| `--worker-ref` |  |  |  | worker reference |
+| `--lease-generation` | int |  |  | lease generation (default 1) |
+| `--lease-ref` |  |  |  | lease reference |
+| `--quota-reservation-id` |  |  |  | canonical quota reservation for an active hard-window admission |
+| `--revision-hash` |  |  |  | expected current intent revision hash |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact start |
+
+#### `ozagia outcomes attempt finish`
+
+```
+usage: ozagia outcomes attempt finish [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                      [--json] --intent INTENT
+                                      --attempt-id ATTEMPT_ID
+                                      --outcome {succeeded,failed,cancelled,uncertain}
+                                      --detail DETAIL
+                                      [--evidence-refs-file EVIDENCE_REFS_FILE]
+                                      [--lease-generation LEASE_GENERATION]
+                                      --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--attempt-id` |  |  |  | running attempt ID |
+| `--outcome` |  |  |  | terminal attempt outcome; succeeded requires current-revision evidence and is not verification |
+| `--detail` |  |  |  | concise reason/result for the terminal outcome |
+| `--evidence-refs-file` |  |  |  | bounded JSON array of evidence refs (max 64); succeeded requires refs to resolve to current-revision evidence |
+| `--lease-generation` | int |  |  | expected current lease generation |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact finish |
+
+### `ozagia outcomes quota`
+
+```
+usage: ozagia outcomes quota [-h] [--root ROOT] [--state-dir STATE_DIR] [--json]
+                             {admit,settle,list} ...
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+
+#### `ozagia outcomes quota admit`
+
+```
+usage: ozagia outcomes quota admit [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                   [--json] --intent INTENT --work-id WORK_ID
+                                   --reservation-id RESERVATION_ID --units UNITS
+                                   --unit UNIT --windows-file WINDOWS_FILE
+                                   --required-window-ids-file REQUIRED_WINDOW_IDS_FILE
+                                   [--now-ms NOW_MS]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | queued work ID |
+| `--reservation-id` |  |  |  | stable reservation ID |
+| `--units` | int |  |  | conservative requested units |
+| `--unit` |  |  |  | unit label shared by all windows |
+| `--windows-file` |  |  |  | bounded JSON array of observed quota windows |
+| `--required-window-ids-file` |  |  |  | JSON array of hard windows that must be enforced |
+| `--now-ms` | int |  |  | observation/admission time override for fixtures |
+
+#### `ozagia outcomes quota settle`
+
+```
+usage: ozagia outcomes quota settle [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    --reservation-id RESERVATION_ID
+                                    --disposition {settled,released}
+                                    [--actual-units ACTUAL_UNITS]
+                                    [--now-ms NOW_MS]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--reservation-id` |  |  |  | reservation to settle |
+| `--disposition` |  |  |  | — |
+| `--actual-units` | int |  | 0 | measured actual units (default 0) |
+| `--now-ms` | int |  |  | settlement time override for fixtures |
+
+#### `ozagia outcomes quota list`
+
+```
+usage: ozagia outcomes quota list [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                  [--json] --intent INTENT
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+
+### `ozagia outcomes telemetry-config-check`
+
+```
+usage: ozagia outcomes telemetry-config-check [-h] [--root ROOT]
+                                              [--state-dir STATE_DIR] [--json]
+                                              --config-file CONFIG_FILE
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--config-file` |  |  |  | explicit bounded local aggregate-download JSON config |
+
+### `ozagia outcomes telemetry-baseline-review`
+
+```
+usage: ozagia outcomes telemetry-baseline-review [-h] [--root ROOT]
+                                                 [--state-dir STATE_DIR]
+                                                 [--json] --intent INTENT
+                                                 --config-file CONFIG_FILE
+                                                 --aggregate-file AGGREGATE_FILE
+                                                 --observations-file OBSERVATIONS_FILE
+                                                 --membership-bundle-file MEMBERSHIP_BUNDLE_FILE
+                                                 --period PERIOD
+                                                 --gate-id GATE_ID
+                                                 [--now-ms NOW_MS]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | — |
+| `--config-file` |  |  |  | — |
+| `--aggregate-file` |  |  |  | — |
+| `--observations-file` |  |  |  | — |
+| `--membership-bundle-file` |  |  |  | signed local roster and member attestations |
+| `--period` |  |  |  | YYYY-MM |
+| `--gate-id` |  |  |  | — |
+| `--now-ms` | int |  |  | — |
+
+### `ozagia outcomes telemetry-estimator-inputs`
+
+```
+usage: ozagia outcomes telemetry-estimator-inputs [-h] [--root ROOT]
+                                                  [--state-dir STATE_DIR]
+                                                  [--json] --intent INTENT
+                                                  --config-file CONFIG_FILE
+                                                  --aggregate-file AGGREGATE_FILE
+                                                  --observations-file OBSERVATIONS_FILE
+                                                  --membership-event-ref MEMBERSHIP_EVENT_REF
+                                                  --period PERIOD
+                                                  --gate-id GATE_ID
+                                                  [--now-ms NOW_MS]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | — |
+| `--config-file` |  |  |  | — |
+| `--aggregate-file` |  |  |  | — |
+| `--observations-file` |  |  |  | — |
+| `--membership-event-ref` |  |  |  | — |
+| `--period` |  |  |  | YYYY-MM |
+| `--gate-id` |  |  |  | — |
+| `--now-ms` | int |  |  | — |
+
+### `ozagia outcomes return-to-work`
+
+```
+usage: ozagia outcomes return-to-work [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                      [--json] [--after AFTER] [--limit LIMIT]
+                                      intent
+```
+
+| argument | type | values | required | help |
+|---|---|---|---|---|
+| `intent` |  |  | yes | intent id |
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--after` | int |  | 0 | exclusive journal cursor (default 0) |
+| `--limit` | int |  | 100 | maximum milestones (default 100) |
+
+### `ozagia outcomes advisory-timeout`
+
+```
+usage: ozagia outcomes advisory-timeout [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --occurrence-id OCCURRENCE_ID
+                                        --schedule-revision SCHEDULE_REVISION
+                                        --work-id WORK_ID
+                                        --timeout-ms TIMEOUT_MS
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--occurrence-id` |  |  |  | scheduled occurrence ID |
+| `--schedule-revision` | int |  |  | current schedule revision |
+| `--work-id` |  |  |  | current work item for the reevaluation |
+| `--timeout-ms` | int |  |  | advisory timeout duration in milliseconds |
+
+### `ozagia outcomes advisory-timeout-scan`
+
+```
+usage: ozagia outcomes advisory-timeout-scan [-h] [--root ROOT]
+                                             [--state-dir STATE_DIR] [--json]
+                                             --intent INTENT
+                                             --work-map-file WORK_MAP_FILE
+                                             --timeout-ms TIMEOUT_MS
+                                             [--limit LIMIT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-map-file` |  |  |  | bounded JSON object mapping occurrence IDs to work IDs |
+| `--timeout-ms` | int |  |  | advisory timeout duration in milliseconds |
+| `--limit` | int |  | 100 | maximum due schedules to scan (maximum 1000) |
+
+### `ozagia outcomes calendar-import`
+
+```
+usage: ozagia outcomes calendar-import [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --ics-file ICS_FILE
+                                       --source-id SOURCE_ID
+                                       [--policy {inspect,notify,proceed}]
+                                       [--default-timezone DEFAULT_TIMEZONE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--ics-file` |  |  |  | local .ics file to read |
+| `--source-id` |  |  |  | stable private label for this calendar source |
+| `--policy` |  |  | `inspect` | scheduled policy (default inspect; no work runs during import) |
+| `--default-timezone` |  |  | `UTC` | IANA timezone for DATE-only events (default UTC; pinned in the import fact) |
+
+### `ozagia outcomes calendar-due`
+
+```
+usage: ozagia outcomes calendar-due [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    [--after-occurrence-id AFTER_OCCURRENCE_ID]
+                                    [--snapshot-seq SNAPSHOT_SEQ]
+                                    [--limit LIMIT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--after-occurrence-id` |  |  |  | exclusive occurrence cursor |
+| `--snapshot-seq` | int |  |  | journal snapshot from the first page |
+| `--limit` | int |  | 100 | page size (default 100; maximum 1000) |
+
+### `ozagia outcomes calendar-notify-local`
+
+```
+usage: ozagia outcomes calendar-notify-local [-h] [--root ROOT]
+                                             [--state-dir STATE_DIR] [--json]
+                                             --intent INTENT
+                                             --occurrence-id OCCURRENCE_ID
+                                             --schedule-revision SCHEDULE_REVISION
+                                             --base-url BASE_URL --topic TOPIC
+                                             --title TITLE
+                                             --message-file MESSAGE_FILE
+                                             [--now-ms NOW_MS]
+                                             [--cache-mode {disabled,server-default}]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--occurrence-id` |  |  |  | due notify occurrence ID |
+| `--schedule-revision` | int |  |  | current occurrence revision |
+| `--base-url` |  |  |  | loopback ntfy origin with explicit port |
+| `--topic` |  |  |  | local ntfy topic |
+| `--title` |  |  |  | notification title (maximum 256 chars) |
+| `--message-file` |  |  |  | UTF-8 body file (maximum 4096 bytes) |
+| `--now-ms` | int |  |  | evaluation timestamp override for fixtures |
+| `--cache-mode` |  |  | `disabled` | local ntfy cache policy (default disabled) |
+
+### `ozagia outcomes calendar-notify-due-local`
+
+```
+usage: ozagia outcomes calendar-notify-due-local [-h] [--root ROOT]
+                                                 [--state-dir STATE_DIR]
+                                                 [--json] --intent INTENT
+                                                 --occurrence-id OCCURRENCE_ID
+                                                 --schedule-revision SCHEDULE_REVISION
+                                                 --work-id WORK_ID
+                                                 --base-url BASE_URL
+                                                 --topic TOPIC --title TITLE
+                                                 --message-file MESSAGE_FILE
+                                                 [--now-ms NOW_MS]
+                                                 [--cache-mode {disabled,server-default}]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--occurrence-id` |  |  |  | current due occurrence ID |
+| `--schedule-revision` | int |  |  | current occurrence revision |
+| `--work-id` |  |  |  | work item to keep on hold |
+| `--base-url` |  |  |  | loopback ntfy origin with explicit port |
+| `--topic` |  |  |  | local ntfy topic |
+| `--title` |  |  |  | notification title (maximum 256 chars) |
+| `--message-file` |  |  |  | UTF-8 body file (maximum 4096 bytes) |
+| `--now-ms` | int |  |  | evaluation timestamp override for fixtures |
+| `--cache-mode` |  |  | `disabled` | local ntfy cache policy (default disabled) |
+
+### `ozagia outcomes calendar-notify-supervise-local`
+
+```
+usage: ozagia outcomes calendar-notify-supervise-local [-h] [--root ROOT]
+                                                       [--state-dir STATE_DIR]
+                                                       [--json] --intent INTENT
+                                                       (--ics-file ICS_FILE |
+                                                       --ics-url ICS_URL)
+                                                       [--allowed-calendar-host ALLOWED_CALENDAR_HOST]
+                                                       --source-id SOURCE_ID
+                                                       --routes-file ROUTES_FILE
+                                                       --base-url BASE_URL
+                                                       [--default-timezone DEFAULT_TIMEZONE]
+                                                       [--limit LIMIT]
+                                                       [--after-occurrence-id AFTER_OCCURRENCE_ID]
+                                                       [--snapshot-seq SNAPSHOT_SEQ]
+                                                       [--cache-mode {disabled,server-default}]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--ics-file` |  |  |  | user-maintained ICS export |
+| `--ics-url` |  |  |  | public HTTPS iCalendar feed URL |
+| `--allowed-calendar-host` |  |  |  | exact HTTPS hostname permitted for --ics-url (must match its host) |
+| `--source-id` |  |  |  | stable local calendar label |
+| `--routes-file` |  |  |  | occurrence routing JSON object |
+| `--base-url` |  |  |  | loopback ntfy origin with explicit port |
+| `--default-timezone` |  |  | `UTC` | timezone for DATE-only events |
+| `--limit` | int |  | 50 | maximum occurrences per run (1–100) |
+| `--after-occurrence-id` |  |  |  | exclusive continuation cursor |
+| `--snapshot-seq` | int |  |  | journal snapshot from prior page |
+| `--cache-mode` |  |  | `disabled` | local ntfy cache policy (default disabled) |
+
+### `ozagia outcomes calendar-notification-reconcile`
+
+```
+usage: ozagia outcomes calendar-notification-reconcile [-h] [--root ROOT]
+                                                       [--state-dir STATE_DIR]
+                                                       [--json] --intent INTENT
+                                                       --notification-id NOTIFICATION_ID
+                                                       --message-id MESSAGE_ID
+                                                       --base-url BASE_URL
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--notification-id` |  |  |  | journaled notification ID |
+| `--message-id` |  |  |  | exact message ID from local ntfy |
+| `--base-url` |  |  |  | loopback ntfy origin with explicit port |
+
+### `ozagia outcomes forecast`
+
+```
+usage: ozagia outcomes forecast [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json]
+                                {from-measurements,from-attempts,list} ...
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+
+#### `ozagia outcomes forecast from-measurements`
+
+```
+usage: ozagia outcomes forecast from-measurements [-h] [--root ROOT]
+                                                  [--state-dir STATE_DIR]
+                                                  [--json] --intent INTENT
+                                                  --forecast-id FORECAST_ID
+                                                  --run-ids-file RUN_IDS_FILE
+                                                  --followup-at-ms FOLLOWUP_AT_MS
+                                                  --deadline-ms DEADLINE_MS
+                                                  [--minimum-sample-size MINIMUM_SAMPLE_SIZE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--forecast-id` |  |  |  | stable ID for idempotent forecast recording |
+| `--run-ids-file` |  |  |  | bounded JSON array of selected run IDs |
+| `--followup-at-ms` | int |  |  | cohort follow-up time in epoch ms |
+| `--deadline-ms` | int |  |  | deadline horizon in ms |
+| `--minimum-sample-size` | int |  | 5 | minimum observed sample (default 5) |
+
+#### `ozagia outcomes forecast from-attempts`
+
+```
+usage: ozagia outcomes forecast from-attempts [-h] [--root ROOT]
+                                              [--state-dir STATE_DIR] [--json]
+                                              --intent INTENT
+                                              --forecast-id FORECAST_ID
+                                              --attempt-ids-file ATTEMPT_IDS_FILE
+                                              --followup-at-ms FOLLOWUP_AT_MS
+                                              --deadline-ms DEADLINE_MS
+                                              [--minimum-sample-size MINIMUM_SAMPLE_SIZE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--forecast-id` |  |  |  | stable ID for idempotent forecast recording |
+| `--attempt-ids-file` |  |  |  | bounded JSON array of selected attempt IDs |
+| `--followup-at-ms` | int |  |  | cohort follow-up time in epoch ms |
+| `--deadline-ms` | int |  |  | deadline horizon in ms |
+| `--minimum-sample-size` | int |  | 5 | minimum observed sample (default 5) |
+
+#### `ozagia outcomes forecast list`
+
+```
+usage: ozagia outcomes forecast list [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                     [--json] --intent INTENT [--limit LIMIT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--limit` | int |  | 100 | maximum returned forecasts (default 100) |
+
+### `ozagia outcomes work-add`
+
+```
+usage: ozagia outcomes work-add [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json] --intent INTENT --title TITLE
+                                [--work-id WORK_ID] [--kind KIND]
+                                [--revision-hash REVISION_HASH]
+                                [--project-link-id PROJECT_LINK_ID]
+                                [--context-ref REF] [--depends-on WORK_ID]
+                                [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--title` |  |  |  | bounded work title |
+| `--work-id` |  |  |  | stable work ID (generated by default) |
+| `--kind` |  |  | `task` | work kind (default: task) |
+| `--revision-hash` |  |  |  | current intent revision precondition |
+| `--project-link-id` |  |  |  | exact active project link for this work |
+| `--context-ref` |  |  | [] | context reference; may be repeated |
+| `--depends-on` |  |  | [] | same-intent prerequisite; may be repeated |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes work-interrupt`
+
+```
+usage: ozagia outcomes work-interrupt [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                      [--json] --intent INTENT --work-id WORK_ID
+                                      --cause {operator_stop,revocation,timeout}
+                                      --reason REASON
+                                      [--expected-revision-hash EXPECTED_REVISION_HASH]
+                                      [--revocation-ref REVOCATION_REF]
+                                      [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | work item ID |
+| `--cause` |  |  |  | operator_stop, timeout, or project-scope revocation |
+| `--reason` |  |  |  | bounded reason for the interruption |
+| `--expected-revision-hash` |  |  |  | optional current intent revision precondition |
+| `--revocation-ref` |  |  |  | exact project-scope revoke record; required for revocation |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes work-cancel-request`
+
+```
+usage: ozagia outcomes work-cancel-request [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --work-id WORK_ID
+                                           --attempt-id ATTEMPT_ID
+                                           --effect-ref EFFECT_REF
+                                           --lease-generation LEASE_GENERATION
+                                           --cause {operator_stop,revocation,timeout}
+                                           --reason REASON
+                                           --expected-revision-hash EXPECTED_REVISION_HASH
+                                           --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | active work item ID |
+| `--attempt-id` |  |  |  | exact active attempt ID |
+| `--effect-ref` |  |  |  | exact unresolved effect record ID |
+| `--lease-generation` | int |  |  | active attempt lease generation |
+| `--cause` |  |  |  | operator_stop, timeout, or project-scope revocation |
+| `--reason` |  |  |  | bounded cancellation reason |
+| `--expected-revision-hash` |  |  |  | current intent revision pinned to the active effect |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes work-cancel-finalize`
+
+```
+usage: ozagia outcomes work-cancel-finalize [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT
+                                            --request-ref REQUEST_REF
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--request-ref` |  |  |  | cancellation request record ID |
+
+### `ozagia outcomes work-retry`
+
+```
+usage: ozagia outcomes work-retry [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                  [--json] --intent INTENT --work-id WORK_ID
+                                  [--reason REASON]
+                                  --idempotency-key IDEMPOTENCY_KEY
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | failed work ID |
+| `--reason` |  |  | `retry requested` | bounded retry reason |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes workflow-set`
+
+```
+usage: ozagia outcomes workflow-set [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    --nodes-file NODES_FILE
+                                    --edges-file EDGES_FILE
+                                    [--revision-hash REVISION_HASH]
+                                    [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--nodes-file` |  |  |  | JSON object keyed by every current-revision work ID; values are workflow_node.v1 |
+| `--edges-file` |  |  |  | JSON array of typed workflow_edge.v1 objects |
+| `--revision-hash` |  |  |  | current intent revision precondition |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes workflow-branch-gate`
+
+```
+usage: ozagia outcomes workflow-branch-gate [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --branch BRANCH
+                                            --outcome OUTCOME --gate-id GATE_ID
+                                            [--idempotency-key IDEMPOTENCY_KEY]
+                                            [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--branch` |  |  |  | branch work ID |
+| `--outcome` |  |  |  | declared branch outcome |
+| `--gate-id` |  |  |  | stable gate ID |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes consultation-respond`
+
+```
+usage: ozagia outcomes consultation-respond [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --work-id WORK_ID
+                                            --policy-file POLICY_FILE
+                                            --response-id RESPONSE_ID
+                                            --outcome OUTCOME
+                                            --observed-at-ms OBSERVED_AT_MS
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | consultation work ID |
+| `--policy-file` |  |  |  | JSON consultation_policy.v1 snapshot |
+| `--response-id` |  |  |  | stable idempotent response ID |
+| `--outcome` |  |  |  | one policy outcome label |
+| `--observed-at-ms` | int |  |  | response observation time in epoch ms |
+
+### `ozagia outcomes consultation-status`
+
+```
+usage: ozagia outcomes consultation-status [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --work-id WORK_ID
+                                           [--policy-file POLICY_FILE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | consultation work ID |
+| `--policy-file` |  |  |  | JSON consultation_policy.v1 snapshot; required before the first response |
+
+### `ozagia outcomes consultation-gate`
+
+```
+usage: ozagia outcomes consultation-gate [-h] [--root ROOT]
+                                         [--state-dir STATE_DIR] [--json]
+                                         --intent INTENT --work-id WORK_ID
+                                         --outcome OUTCOME --gate-id GATE_ID
+                                         [--idempotency-key IDEMPOTENCY_KEY]
+                                         [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | consultation work ID |
+| `--outcome` |  |  |  | operator-selected allowed outcome |
+| `--gate-id` |  |  |  | stable gate ID |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes decision-record`
+
+```
+usage: ozagia outcomes decision-record [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --gate-id GATE_ID
+                                       --decision {approved,rejected}
+                                       [--detail DETAIL]
+                                       [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--gate-id` |  |  |  | gate ID |
+| `--decision` |  |  |  | — |
+| `--detail` |  |  |  | bounded audit note |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes workflow-branch-select`
+
+```
+usage: ozagia outcomes workflow-branch-select [-h] [--root ROOT]
+                                              [--state-dir STATE_DIR] [--json]
+                                              --intent INTENT --branch BRANCH
+                                              --outcome OUTCOME
+                                              --decision-ref DECISION_REF
+                                              [--idempotency-key IDEMPOTENCY_KEY]
+                                              [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--branch` |  |  |  | branch work ID |
+| `--outcome` |  |  |  | declared branch outcome |
+| `--decision-ref` |  |  |  | record ID of the approved gate decision |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes consultation-resolve`
+
+```
+usage: ozagia outcomes consultation-resolve [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --work-id WORK_ID
+                                            --outcome OUTCOME --gate-id GATE_ID
+                                            --decision-ref DECISION_REF
+                                            [--idempotency-key IDEMPOTENCY_KEY]
+                                            [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | consultation work ID |
+| `--outcome` |  |  |  | outcome named by the approved gate |
+| `--gate-id` |  |  |  | consultation approval gate ID |
+| `--decision-ref` |  |  |  | record ID from decision-record approved |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes expertise-define`
+
+```
+usage: ozagia outcomes expertise-define [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --expertise-id EXPERTISE_ID
+                                        --version VERSION --scope-ref SCOPE_REF
+                                        --content-file CONTENT_FILE
+                                        --provenance-ref PROVENANCE_REF
+                                        [--applicability-file APPLICABILITY_FILE]
+                                        [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--expertise-id` |  |  |  | stable expertise identifier |
+| `--version` | int |  |  | next immutable version number |
+| `--scope-ref` |  |  |  | intent or linked project scope |
+| `--content-file` |  |  |  | UTF-8 expertise content file (max 8000 chars) |
+| `--provenance-ref` |  |  |  | source/evidence reference; repeat to provide multiple sources |
+| `--applicability-file` |  |  |  | JSON object describing when this expertise applies |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes expertise-export`
+
+```
+usage: ozagia outcomes expertise-export [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --expertise-id EXPERTISE_ID
+                                        --version VERSION --output OUTPUT
+                                        [--overwrite]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | source intent ID |
+| `--expertise-id` |  |  |  | expertise ID |
+| `--version` | int |  |  | immutable expertise version |
+| `--output` |  |  |  | explicit package output path |
+| `--overwrite` |  |  |  | replace an existing output file |
+
+### `ozagia outcomes expertise-signature`
+
+```
+usage: ozagia outcomes expertise-signature [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --input INPUT
+                                           --private-key PRIVATE_KEY
+                                           --output OUTPUT [--overwrite]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--input` |  |  |  | bounded expertise package JSON file |
+| `--private-key` |  |  |  | explicit unencrypted Ed25519 PEM key file; POSIX requires a regular, non-symlink file with no group/other permissions |
+| `--output` |  |  |  | explicit sidecar output path |
+| `--overwrite` |  |  |  | replace an existing sidecar file |
+
+### `ozagia outcomes expertise-import`
+
+```
+usage: ozagia outcomes expertise-import [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT --scope-ref SCOPE_REF
+                                        --input INPUT
+                                        [--signature-file SIGNATURE_FILE]
+                                        [--trusted-public-key TRUSTED_PUBLIC_KEY]
+                                        [--require-signature]
+                                        [--applicability-file APPLICABILITY_FILE]
+                                        [--expertise-id EXPERTISE_ID]
+                                        [--version VERSION] [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | recipient intent ID |
+| `--scope-ref` |  |  |  | recipient intent or linked project scope |
+| `--input` |  |  |  | bounded expertise package JSON file |
+| `--signature-file` |  |  |  | detached Ed25519 signature sidecar |
+| `--trusted-public-key` |  |  |  | explicit pinned Ed25519 PEM publisher key |
+| `--require-signature` |  |  |  | refuse unsigned packages |
+| `--applicability-file` |  |  |  | JSON object describing recipient capabilities |
+| `--expertise-id` |  |  |  | recipient expertise ID (defaults to package ID) |
+| `--version` | int |  |  | recipient version (defaults to next version) |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes expertise-fetch`
+
+```
+usage: ozagia outcomes expertise-fetch [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --scope-ref SCOPE_REF
+                                       --expertise-id EXPERTISE_ID
+                                       --version VERSION --url URL
+                                       --allowed-host ALLOWED_HOST
+                                       --trusted-public-key TRUSTED_PUBLIC_KEY
+                                       [--expected-sha256 EXPECTED_SHA256]
+                                       [--allow-http-loopback]
+                                       [--applicability-file APPLICABILITY_FILE]
+                                       [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | recipient intent ID |
+| `--scope-ref` |  |  |  | recipient intent or linked project scope |
+| `--expertise-id` |  |  |  | exact expertise ID in the remote package |
+| `--version` | int |  |  | exact immutable package version |
+| `--url` |  |  |  | exact package endpoint URL |
+| `--allowed-host` |  |  |  | exact allowlisted HTTPS hostname; repeat only for explicit hosts |
+| `--trusted-public-key` |  |  |  | local pinned Ed25519 PEM publisher key |
+| `--expected-sha256` |  |  |  | optional lowercase package digest pin (64 hex characters) |
+| `--allow-http-loopback` |  |  |  | allow insecure HTTP only to an allowlisted loopback host (tests only) |
+| `--applicability-file` |  |  |  | JSON object describing recipient capabilities |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes expertise-list`
+
+```
+usage: ozagia outcomes expertise-list [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                      [--json] --intent INTENT
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+
+### `ozagia outcomes expertise-check`
+
+```
+usage: ozagia outcomes expertise-check [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --work-id WORK_ID
+                                       --expertise-id EXPERTISE_ID
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+| `--work-id` |  |  |  | work item ID |
+| `--expertise-id` |  |  |  | required expertise root ID; repeat for multiple entries |
+
+### `ozagia outcomes expertise-activate`
+
+```
+usage: ozagia outcomes expertise-activate [-h] [--root ROOT]
+                                          [--state-dir STATE_DIR] [--json]
+                                          --intent INTENT
+                                          --expertise-id EXPERTISE_ID
+                                          --version VERSION
+                                          --scope-ref SCOPE_REF
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--expertise-id` |  |  |  | expertise ID |
+| `--version` | int |  |  | immutable expertise version |
+| `--scope-ref` |  |  |  | exact expertise scope |
+
+### `ozagia outcomes expertise-revoke`
+
+```
+usage: ozagia outcomes expertise-revoke [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --expertise-id EXPERTISE_ID
+                                        --version VERSION --scope-ref SCOPE_REF
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--expertise-id` |  |  |  | expertise ID |
+| `--version` | int |  |  | immutable expertise version |
+| `--scope-ref` |  |  |  | exact expertise scope |
+
+### `ozagia outcomes expertise-score`
+
+```
+usage: ozagia outcomes expertise-score [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --cases-file CASES_FILE
+                                       [--authoring-ms AUTHORING_MS]
+                                       [--review-ms REVIEW_MS]
+                                       [--maintenance-ms MAINTENANCE_MS]
+                                       [--authoring-cost-microusd AUTHORING_COST_MICROUSD]
+                                       [--review-cost-microusd REVIEW_COST_MICROUSD]
+                                       [--maintenance-cost-microusd MAINTENANCE_COST_MICROUSD]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--cases-file` |  |  |  | bounded JSON array of paired cases |
+| `--authoring-ms` | int |  | 0 | — |
+| `--review-ms` | int |  | 0 | — |
+| `--maintenance-ms` | int |  | 0 | — |
+| `--authoring-cost-microusd` | int |  |  | — |
+| `--review-cost-microusd` | int |  |  | — |
+| `--maintenance-cost-microusd` | int |  |  | — |
+
+### `ozagia outcomes project-scope-grant`
+
+```
+usage: ozagia outcomes project-scope-grant [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --link LINK
+                                           --capability {read,write}
+                                           [--actor ACTOR]
+                                           [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--link` |  |  |  | exact project link ID |
+| `--capability` |  |  |  | capability to grant; repeat for read and write |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes project-scope-revoke`
+
+```
+usage: ozagia outcomes project-scope-revoke [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --link LINK
+                                            --reason REASON [--actor ACTOR]
+                                            [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--link` |  |  |  | exact project link ID |
+| `--reason` |  |  |  | why this local project scope is being revoked |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+| `--idempotency-key` |  |  |  | stable key for retrying this exact request |
+
+### `ozagia outcomes settings-preview`
+
+```
+usage: ozagia outcomes settings-preview [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --transaction TRANSACTION
+                                        --values-file VALUES_FILE
+                                        [--policy-ref {ozagia.settings.operator-approval.v1}]
+                                        [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--transaction` |  |  |  | stable settings transaction ID |
+| `--values-file` |  |  |  | JSON object of typed registry values |
+| `--policy-ref` |  |  | `ozagia.settings.operator-approval.v1` | trusted code-owned operator approval policy |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes settings-gate`
+
+```
+usage: ozagia outcomes settings-gate [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                     [--json] --intent INTENT
+                                     --transaction TRANSACTION --gate-id GATE_ID
+                                     --operation {apply,rollback}
+                                     [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--transaction` |  |  |  | settings transaction ID |
+| `--gate-id` |  |  |  | stable gate ID |
+| `--operation` |  |  |  | — |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes settings-apply`
+
+```
+usage: ozagia outcomes settings-apply [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                      [--json] --intent INTENT
+                                      --transaction TRANSACTION
+                                      --decision-ref DECISION_REF
+                                      [--policy-ref {ozagia.settings.operator-approval.v1}]
+                                      [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--transaction` |  |  |  | settings transaction ID |
+| `--decision-ref` |  |  |  | record ID from decision-record approved |
+| `--policy-ref` |  |  | `ozagia.settings.operator-approval.v1` | trusted code-owned operator approval policy |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes settings-rollback`
+
+```
+usage: ozagia outcomes settings-rollback [-h] [--root ROOT]
+                                         [--state-dir STATE_DIR] [--json]
+                                         --intent INTENT
+                                         --transaction TRANSACTION
+                                         --decision-ref DECISION_REF
+                                         [--policy-ref {ozagia.settings.operator-approval.v1}]
+                                         [--actor ACTOR]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--transaction` |  |  |  | settings transaction ID |
+| `--decision-ref` |  |  |  | approved rollback decision record ID |
+| `--policy-ref` |  |  | `ozagia.settings.operator-approval.v1` | trusted code-owned operator approval policy |
+| `--actor` |  |  |  | audit label only; not authenticated identity |
+
+### `ozagia outcomes effect`
+
+```
+usage: ozagia outcomes effect [-h] [--root ROOT] [--state-dir STATE_DIR]
+                              [--json] --intent INTENT --attempt ATTEMPT
+                              --target TARGET --expected-base EXPECTED_BASE
+                              --new-text-file NEW_TEXT_FILE
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound outcome intent ID |
+| `--attempt` |  |  |  | bound attempt ID |
+| `--target` |  |  |  | workspace-relative target |
+| `--expected-base` |  |  |  | expected target SHA-256 |
+| `--new-text-file` |  |  |  | file containing exact replacement text |
+
+### `ozagia outcomes effect-local`
+
+```
+usage: ozagia outcomes effect-local [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT --attempt ATTEMPT
+                                    --target TARGET
+                                    --expected-base EXPECTED_BASE
+                                    --new-text-file NEW_TEXT_FILE
+                                    [--grant-epoch GRANT_EPOCH]
+                                    [--effect-key EFFECT_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound outcome intent ID |
+| `--attempt` |  |  |  | bound running attempt ID |
+| `--target` |  |  |  | workspace-relative target |
+| `--expected-base` |  |  |  | expected target SHA-256 |
+| `--new-text-file` |  |  |  | file containing exact replacement text |
+| `--grant-epoch` | int |  | 1 | local pilot grant epoch (default 1) |
+| `--effect-key` |  |  |  | stable idempotency key for this effect |
+
+### `ozagia outcomes reconcile`
+
+```
+usage: ozagia outcomes reconcile [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                 [--json] --intent INTENT --attempt ATTEMPT
+                                 --effect-key EFFECT_KEY
+                                 --resolution {applied,failed}
+                                 [--new-hash NEW_HASH]
+                                 [--observed-base OBSERVED_BASE]
+                                 [--backup-ref BACKUP_REF] [--note NOTE]
+                                 [--idempotency-key IDEMPOTENCY_KEY]
+                                 [--observed-at OBSERVED_AT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound outcome intent ID |
+| `--attempt` |  |  |  | bound attempt ID |
+| `--effect-key` |  |  |  | effect key with an intended/uncertain receipt |
+| `--resolution` |  |  |  | — |
+| `--new-hash` |  |  |  | observed target SHA-256 (required for applied) |
+| `--observed-base` |  |  |  | observed prior/base SHA-256 |
+| `--backup-ref` |  |  |  | existing backup reference; reconciliation does not write one |
+| `--note` |  |  |  | bounded operator note |
+| `--idempotency-key` |  |  |  | stable key for retrying this resolution |
+| `--observed-at` | int |  |  | resolution time in epoch milliseconds; pair with --idempotency-key |
+
+### `ozagia outcomes validate`
+
+```
+usage: ozagia outcomes validate [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json] --intent INTENT --effect-key EFFECT_KEY
+                                [--timeout TIMEOUT]
+                                [--test-argv-json TEST_ARGV_JSON]
+                                [--idempotency-key IDEMPOTENCY_KEY]
+                                [--observed-at OBSERVED_AT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound outcome intent ID |
+| `--effect-key` |  |  |  | effect key from the canonical journal receipt |
+| `--timeout` | float |  | 30.0 | per-check validation timeout in seconds (max 600) |
+| `--test-argv-json` |  |  |  | optional JSON array of argv tokens for one acceptance test; executed without a shell in the repository root, with bounded time/output, and recorded in the validation evidence. The command runs with this user's privileges and is not sandboxed; the effect target hash is checked after it runs, but other workspace changes are not covered by that hash check. |
+| `--idempotency-key` |  |  |  | stable key for retrying the same validation run |
+| `--observed-at` | int |  |  | observation time in epoch milliseconds; pair with --idempotency-key |
+
+### `ozagia outcomes measurement`
+
+```
+usage: ozagia outcomes measurement [-h] {record,summary} ...
+```
+
+#### `ozagia outcomes measurement record`
+
+```
+usage: ozagia outcomes measurement record [-h] [--root ROOT]
+                                          [--state-dir STATE_DIR] [--json]
+                                          --intent INTENT
+                                          --revision-hash REVISION_HASH
+                                          --kind {run_started,run_finished,decision_requested,decision_recorded,interruption,resume,rescue_steering,run_verified,first_useful_action,operator_attention,perceived_cognitive_load}
+                                          --measurement-id MEASUREMENT_ID
+                                          --run-id RUN_ID
+                                          --observed-at OBSERVED_AT
+                                          [--duration-ms DURATION_MS]
+                                          [--input-tokens INPUT_TOKENS]
+                                          [--output-tokens OUTPUT_TOKENS]
+                                          [--cost-microusd COST_MICROUSD]
+                                          [--related-id RELATED_ID]
+                                          [--rating RATING]
+                                          [--work-context {planning,implementation,review,recovery,other}]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--revision-hash` |  |  |  | current intent revision hash |
+| `--kind` |  |  |  | — |
+| `--measurement-id` |  |  |  | stable idempotency ID for this event |
+| `--run-id` |  |  |  | opaque run ID |
+| `--observed-at` | int |  |  | observation time in epoch milliseconds |
+| `--duration-ms` | int |  |  | elapsed run time or directly observed operator-attention time |
+| `--input-tokens` | int |  |  | — |
+| `--output-tokens` | int |  |  | — |
+| `--cost-microusd` | int |  |  | — |
+| `--related-id` |  |  |  | related decision/evidence ID, or work/attempt ID for perceived_cognitive_load; resume measurement ID for first_useful_action |
+| `--rating` | int |  |  | optional 1–7 perceived cognitive-load self-rating |
+| `--work-context` |  |  |  | task context for perceived_cognitive_load |
+
+#### `ozagia outcomes measurement summary`
+
+```
+usage: ozagia outcomes measurement summary [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |
+
+### `ozagia outcomes measure`
+
+```
+usage: ozagia outcomes measurement [-h] {record,summary} ...
+```
+
+#### `ozagia outcomes measure record`
+
+```
+usage: ozagia outcomes measurement record [-h] [--root ROOT]
+                                          [--state-dir STATE_DIR] [--json]
+                                          --intent INTENT
+                                          --revision-hash REVISION_HASH
+                                          --kind {run_started,run_finished,decision_requested,decision_recorded,interruption,resume,rescue_steering,run_verified,first_useful_action,operator_attention,perceived_cognitive_load}
+                                          --measurement-id MEASUREMENT_ID
+                                          --run-id RUN_ID
+                                          --observed-at OBSERVED_AT
+                                          [--duration-ms DURATION_MS]
+                                          [--input-tokens INPUT_TOKENS]
+                                          [--output-tokens OUTPUT_TOKENS]
+                                          [--cost-microusd COST_MICROUSD]
+                                          [--related-id RELATED_ID]
+                                          [--rating RATING]
+                                          [--work-context {planning,implementation,review,recovery,other}]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | bound intent ID |
+| `--revision-hash` |  |  |  | current intent revision hash |
+| `--kind` |  |  |  | — |
+| `--measurement-id` |  |  |  | stable idempotency ID for this event |
+| `--run-id` |  |  |  | opaque run ID |
+| `--observed-at` | int |  |  | observation time in epoch milliseconds |
+| `--duration-ms` | int |  |  | elapsed run time or directly observed operator-attention time |
+| `--input-tokens` | int |  |  | — |
+| `--output-tokens` | int |  |  | — |
+| `--cost-microusd` | int |  |  | — |
+| `--related-id` |  |  |  | related decision/evidence ID, or work/attempt ID for perceived_cognitive_load; resume measurement ID for first_useful_action |
+| `--rating` | int |  |  | optional 1–7 perceived cognitive-load self-rating |
+| `--work-context` |  |  |  | task context for perceived_cognitive_load |
+
+#### `ozagia outcomes measure summary`
+
+```
+usage: ozagia outcomes measurement summary [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
+| `--intent` |  |  |  | intent ID |

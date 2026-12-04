@@ -161,6 +161,43 @@ All proposed contracts start at version 1 with canonical JSON as the reference r
 
 ## Cross-cutting implementation rules
 
+### Future agentic data plane interoperability
+
+Keep these contracts interoperable so an external plane can participate
+without becoming a second Ozagia workflow or policy system:
+
+- **Agent and user identity:** carry stable Ozagia session/run identity and the
+  initiating principal where available. Support OIDC/OAuth-based delegated
+  identity at explicit integration boundaries; distinguish user, agent,
+  service account and harness identities. Re-resolve Ozagia's effective
+  aperture for each effect, even when the external gateway has already
+  authorized its own request.
+- **Model gateway and budgets:** support configured OpenAI-compatible or
+  provider-native gateway endpoints and record provider/model, routing,
+  measured usage and task budget in run metadata. Gateway routing and provider
+  credentials remain host configuration; no implicit credential transfer or
+  automatic model choice.
+- **Tools and data context:** expose capability and permission metadata through
+  MCP-compatible boundaries and preserve source, scope, freshness and trust
+  labels for returned context. Data connectors or query planes can supply
+  evidence, but do not bypass Ozagia's project binding, source provenance or
+  effective aperture.
+- **Workflow and human control:** map external triggers and agent/subagent
+  runs to graph assignments, attempts and events. Keep approval, cancellation,
+  budget exhaustion and kill/containment outcomes explicit in the graph; an
+  external trigger or agent runtime cannot create authority by itself.
+- **Trace and replay:** accept or emit OpenTelemetry context and correlate
+  gateway calls, MCP tools, model calls and external decisions with graph run
+  and effect IDs. Retain only permitted/redacted records under explicit
+  transcript policy. Replay is for inspection and recovery planning; it must
+  not repeat side effects without effect-time authorization and idempotency or
+  reconciliation.
+- **Compatibility before coupling:** prefer open protocols and versioned
+  adapters. Evaluate Redpanda Agentic Data Plane as a concrete integration
+  target after the local workflow contracts stabilize; keep a no-ADP path and
+  measure feature gaps, deployment cost, authorization mapping and failure
+  behavior before making it a supported deployment requirement.
+
 - Core remains standard-library only; optional parsers, provider clients and language servers are extras and must fail gracefully when missing. Do not import the target project.
 - `upstream/` is historical material; inspect and selectively port algorithms or fixtures with the preserved MIT attribution. Do not add the archival code to imports or silently promote the full draft into a normative spec.
 - All state writes stay within the selected workspace state directory, apart from explicit caller-authorized edits and configured reference synchronization. Existing transaction and base-hash rules apply. Concurrent calls, cleanup, daemon restart and timeout paths need tests.

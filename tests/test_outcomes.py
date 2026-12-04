@@ -6,6 +6,7 @@ import json
 import multiprocessing
 import threading
 from copy import deepcopy
+from dataclasses import replace
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -22,6 +23,7 @@ from ozagia.core.outcomes import (
     OutcomeStore,
     OutcomeTransitionError,
     OutcomeValidationError,
+    WorkItem,
     WorkerResult,
     dispatch_once,
     run_local_effect_once,
@@ -34,11 +36,32 @@ from ozagia.core.outcomes import (
     sha256_bytes,
 )
 from ozagia.core.outcomes import records as R
+from ozagia.core.outcomes.store import _study_artifact
 
 
 # ---------------------------------------------------------------------------
 # Fixtures and helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("artifact_kind", ["oversized", "symlink"])
+def test_study_artifact_reader_caps_size_and_rejects_symlinks(tmp_path, artifact_kind):
+    root = tmp_path / artifact_kind
+    root.mkdir()
+    store = OutcomeStore(root)
+    expected = b"pinned bytes"
+    digest = sha256_bytes(expected)
+    ref = f"study/sha256/{digest}"
+    path = store.directory / ref
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if artifact_kind == "oversized":
+        path.write_bytes(b"x" * (len(expected) + 1))
+    else:
+        target = tmp_path / "artifact-target"
+        target.write_bytes(expected)
+        path.symlink_to(target)
+    with pytest.raises(OutcomeIntegrityError):
+        _study_artifact(store, ref, digest, max_bytes=len(expected))
 
 
 def _store(tmp_path: Path, *, name: str = "repo",
@@ -222,6 +245,62 @@ def test_project_links_are_independent_reversible_and_primary_scoped(
         reloaded.unlink_project(intent, first["link_id"])
     with pytest.raises(OutcomeConflictError, match="already used"):
         reloaded.link_project(intent, "project:three", link_id=first["link_id"])
+
+
+def test_work_pins_exact_project_link_and_fails_closed_on_ambiguity(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    first = store.link_project(intent, "project:fixture", link_id="link-one")
+    automatic = store.add_work(intent, "single link")
+    assert automatic["project_link_id"] == first["link_id"]
+    store.link_project(intent, "project:fixture", link_id="link-two")
+
+    cursor = store.materialize().cursor
+    with pytest.raises(OutcomeConflictError, match="multiple active links"):
+        store.add_work(intent, "ambiguous")
+    assert store.materialize().cursor == cursor
+
+    explicit = store.add_work(intent, "selected link",
+                               project_link_id="link-two")
+    assert explicit["project_link_id"] == "link-two"
+    store.queue_attempt(intent, explicit["work_id"], attempt_id="attempt-pin")
+    assert store.materialize().attempts["attempt-pin"].project_link_id == "link-two"
+    reloaded = _store(tmp_path)
+    assert reloaded.materialize().work[explicit["work_id"]].project_link_id == "link-two"
+    assert reloaded.materialize().attempts["attempt-pin"].project_link_id == "link-two"
+
+
+def test_project_work_link_pin_rejects_wrong_link_and_legacy_absence(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:fixture", link_id="link-one")
+    store.link_project(intent, "project:other", link_id="link-other")
+    with pytest.raises(OutcomeStaleError, match="not an active link"):
+        store.add_work(intent, "wrong project link",
+                       project_link_id="link-other")
+    work = store.add_work(intent, "legacy unpinned planning",
+                          project_ref="project:unlinked")
+    assert work["project_link_id"] is None
+    assert _store(tmp_path).materialize().work[work["work_id"]].project_link_id is None
+    records = list(store.materialize().records)
+    work_record = next(record for record in records
+                       if record.event == R.WORK_ADDED
+                       and record.payload.get("work_id") == work["work_id"])
+    legacy_payload = dict(work_record.payload)
+    legacy_payload.pop("project_link_id")
+    records[records.index(work_record)] = replace(
+        work_record, payload=legacy_payload)
+    from ozagia.core.outcomes.state import replay_records
+    assert replay_records(records).work[work["work_id"]].project_link_id is None
+
+
+def test_workitem_constructor_preserves_legacy_positional_arguments() -> None:
+    item = WorkItem(
+        "work", "intent", 1, "a" * 64, "Review", "task", "queued",
+        "project", [], {}, 1, 1, 1)
+    assert item.project_link_id is None
 
 
 def test_project_backend_mapping_has_revision_precondition(
@@ -564,6 +643,503 @@ def test_legacy_work_record_without_dependencies_replays_as_independent(
         "running")
 
 
+def test_typed_workflow_graph_persists_and_replays(tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    branch = store.add_work(intent, "Choose route", work_id="branch")
+    review = store.add_work(intent, "Review", work_id="review")
+    store.add_work(intent, "Ship", work_id="ship")
+    branch_node = {
+        "schema": NODE_SCHEMA, "node_type": "branch",
+        "branch_group": "review-route",
+        "branch_outcomes": ["review", "direct"],
+        "children_by_outcome": {"review": ["review"], "direct": ["ship"]},
+    }
+    nodes = {"branch": branch_node,
+             "review": {"schema": NODE_SCHEMA, "node_type": "task"},
+             "ship": {"schema": NODE_SCHEMA, "node_type": "task"}}
+    edges = [
+        {"schema": EDGE_SCHEMA, "parent_id": "branch", "child_id": "review",
+         "edge_type": "branch_outcome", "branch_outcome": "review"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch", "child_id": "ship",
+         "edge_type": "branch_outcome", "branch_outcome": "direct"},
+    ]
+    result = store.set_workflow_graph(intent, nodes, edges)
+    assert result["edges"] == edges
+    retried = store.set_workflow_graph(
+        intent, dict(reversed(list(nodes.items()))), list(reversed(edges)))
+    assert retried["duplicate"] is True
+    assert retried["record_id"] == result["record_id"]
+    state = _store(tmp_path).materialize()
+    assert state.work[branch["work_id"]].workflow_node == branch_node
+    assert state.work[review["work_id"]].workflow_node["node_type"] == "task"
+    assert state.workflow_edges[intent] == edges
+    with pytest.raises(OutcomeConflictError, match="immutable"):
+        store.set_workflow_graph(intent, nodes, edges + [{
+            "schema": EDGE_SCHEMA, "parent_id": "review",
+            "child_id": "ship", "edge_type": "depends_on",
+        }])
+    with pytest.raises(OutcomeConflictError, match="after the workflow graph"):
+        store.add_work(intent, "Late work", work_id="late")
+
+    revised = store.revise_intent(
+        intent, "Continue with a revised workflow",
+        reason="workflow expansion")
+    new_work = store.add_work(intent, "New revision work", work_id="new-work")
+    next_graph = store.set_workflow_graph(intent, {
+        new_work["work_id"]: {"schema": NODE_SCHEMA, "node_type": "task"},
+    }, [])
+    assert next_graph["nodes"]["new-work"]["node_type"] == "task"
+    assert next_graph["record"]["payload"]["revision_hash"] == (
+        revised["revision_hash"])
+
+
+def test_typed_dependency_edge_blocks_queue_and_start_until_parent_completes(
+        tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    parent = store.add_work(intent, "Prepare")
+    child = store.add_work(intent, "Verify")
+    nodes = {
+        parent["work_id"]: {"schema": NODE_SCHEMA, "node_type": "task"},
+        child["work_id"]: {"schema": NODE_SCHEMA, "node_type": "verification",
+                            "verification_profile_ref": "profile:basic"},
+    }
+    edge = {
+        "schema": EDGE_SCHEMA,
+        "parent_id": parent["work_id"],
+        "child_id": child["work_id"],
+        "edge_type": "depends_on",
+    }
+    store.set_workflow_graph(intent, nodes, [edge])
+
+    assert [row["work_id"] for row in store.ready_work(intent)["items"]] == [
+        parent["work_id"]]
+    with pytest.raises(OutcomeTransitionError, match="prerequisites are not complete"):
+        store.queue_attempt(intent, child["work_id"])
+    with pytest.raises(OutcomeTransitionError, match="prerequisites are not complete"):
+        store.start_attempt(intent, child["work_id"])
+
+    attempt = store.start_attempt(intent, parent["work_id"])
+    store.finish_attempt(intent, attempt["attempt_id"], "succeeded")
+    assert [row["work_id"] for row in store.ready_work(intent)["items"]] == [
+        child["work_id"]]
+    assert store.start_attempt(intent, child["work_id"])["state"] == "running"
+
+
+def test_typed_workflow_graph_rejects_cycles_and_cross_intent_edges(
+        tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    other = _intent(store, "intent-2")
+    store.add_work(intent, "First", work_id="first")
+    store.add_work(intent, "Second", work_id="second")
+    store.add_work(other, "Foreign", work_id="foreign")
+    nodes = {key: {"schema": NODE_SCHEMA, "node_type": "task"}
+             for key in ("first", "second")}
+    edge = {"schema": EDGE_SCHEMA, "parent_id": "first",
+            "child_id": "second", "edge_type": "depends_on"}
+    with pytest.raises(OutcomeValidationError, match="cycle"):
+        store.set_workflow_graph(intent, nodes, [edge, {
+            **edge, "parent_id": "second", "child_id": "first"}])
+    with pytest.raises(OutcomeValidationError, match="outside this intent"):
+        store.set_workflow_graph(intent, nodes, [{
+            **edge, "child_id": "foreign"}])
+    assert _store(tmp_path).materialize().workflow_edges == {}
+
+
+def _branch_fixture(store: OutcomeStore, intent: str):
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    prepare = store.add_work(intent, "Prepare verification", work_id="prepare")
+    branch = store.add_work(intent, "Choose review path", work_id="branch")
+    verify = store.add_work(intent, "Verify", work_id="verify")
+    revise = store.add_work(intent, "Revise", work_id="revise")
+    nodes = {
+        "prepare": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "branch": {
+            "schema": NODE_SCHEMA,
+            "node_type": "branch",
+            "branch_group": "review-path",
+            "branch_outcomes": ["verify", "revise"],
+            "children_by_outcome": {
+                "verify": ["verify"],
+                "revise": ["revise"],
+            },
+        },
+        "verify": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "revise": {"schema": NODE_SCHEMA, "node_type": "task"},
+    }
+    edges = [
+        {"schema": EDGE_SCHEMA, "parent_id": "prepare", "child_id": "verify",
+         "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch", "child_id": "verify",
+         "edge_type": "branch_outcome", "branch_outcome": "verify"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch", "child_id": "revise",
+         "edge_type": "branch_outcome", "branch_outcome": "revise"},
+    ]
+    store.set_workflow_graph(intent, nodes, edges)
+    revision_hash = store.materialize().intent(intent).revision_hash
+    digest = R.workflow_branch_action_digest(
+        intent, revision_hash, "branch", "verify")
+    store.record_gate(
+        intent, "branch-gate", required=True, action_digest=digest,
+        target="branch", detail="Approve the verify route")
+    decision = store.record_decision(
+        intent, "branch-gate", "approved", detail="Operator approved verify")
+    return prepare, branch, verify, revise, decision
+
+
+def _shared_branch_fixture(store: OutcomeStore, intent: str):
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    branch_a = store.add_work(intent, "Choose route A", work_id="branch-a")
+    branch_b = store.add_work(intent, "Choose route B", work_id="branch-b")
+    shared = store.add_work(intent, "Shared verification", work_id="shared")
+    alt_a = store.add_work(intent, "Route A alternative", work_id="alt-a")
+    alt_b = store.add_work(intent, "Route B alternative", work_id="alt-b")
+    nodes = {
+        "branch-a": {
+            "schema": NODE_SCHEMA, "node_type": "branch",
+            "branch_group": "route-a", "branch_outcomes": ["shared", "alt"],
+            "children_by_outcome": {"shared": ["shared"], "alt": ["alt-a"]},
+        },
+        "branch-b": {
+            "schema": NODE_SCHEMA, "node_type": "branch",
+            "branch_group": "route-b", "branch_outcomes": ["shared", "alt"],
+            "children_by_outcome": {"shared": ["shared"], "alt": ["alt-b"]},
+        },
+        "shared": {"schema": NODE_SCHEMA, "node_type": "join", "join_policy": "all"},
+        "alt-a": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "alt-b": {"schema": NODE_SCHEMA, "node_type": "task"},
+    }
+    edges = [
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-a", "child_id": "shared",
+         "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-b", "child_id": "shared",
+         "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-a", "child_id": "shared",
+         "edge_type": "branch_outcome", "branch_outcome": "shared"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-a", "child_id": "alt-a",
+         "edge_type": "branch_outcome", "branch_outcome": "alt"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-b", "child_id": "shared",
+         "edge_type": "branch_outcome", "branch_outcome": "shared"},
+        {"schema": EDGE_SCHEMA, "parent_id": "branch-b", "child_id": "alt-b",
+         "edge_type": "branch_outcome", "branch_outcome": "alt"},
+    ]
+    store.set_workflow_graph(intent, nodes, edges)
+    revision_hash = store.materialize().intent(intent).revision_hash
+
+    def approve(branch_id: str, outcome: str, gate_id: str):
+        digest = R.workflow_branch_action_digest(
+            intent, revision_hash, branch_id, outcome)
+        store.record_gate(intent, gate_id, required=True,
+                          action_digest=digest, target=branch_id)
+        return store.record_decision(intent, gate_id, "approved")
+
+    return branch_a, branch_b, shared, alt_a, alt_b, approve
+
+
+def test_workflow_branch_selection_requires_bound_approval_and_skips_other_route(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    prepare, branch, verify, revise, decision = _branch_fixture(store, intent)
+
+    # Branch descendants are not claimable before an explicit decision.
+    assert [row["work_id"] for row in store.ready_work(intent)["items"]] == [
+        prepare["work_id"]]
+    with pytest.raises(OutcomeTransitionError, match="branch nodes require"):
+        store.queue_attempt(intent, branch["work_id"])
+    with pytest.raises(OutcomeTransitionError,
+                       match="branch outcome selection"):
+        store.queue_attempt(intent, verify["work_id"])
+
+    selected = store.select_workflow_branch(
+        intent, branch["work_id"], "verify",
+        decision_ref=decision["decision_ref"], actor="operator label")
+    assert selected["selected_children"] == [verify["work_id"]]
+    assert selected["skipped_children"] == [revise["work_id"]]
+
+    replay = _store(tmp_path).materialize()
+    assert replay.work[branch["work_id"]].state == "completed"
+    assert replay.work[verify["work_id"]].state == "queued"
+    assert replay.work[revise["work_id"]].state == "skipped"
+    assert replay.branch_selections[branch["work_id"]].payload["outcome"] == "verify"
+    retried = store.select_workflow_branch(
+        intent, branch["work_id"], "verify",
+        decision_ref=decision["decision_ref"], actor="different audit label")
+    assert retried["duplicate"] is True
+    assert retried["selection_ref"] == selected["selection_ref"]
+    assert [row["work_id"] for row in _store(tmp_path).ready_work(intent)["items"]] == [
+        prepare["work_id"]]
+    with pytest.raises(OutcomeTransitionError, match="prerequisites are not complete"):
+        store.queue_attempt(intent, verify["work_id"])
+    preparation = store.start_attempt(intent, prepare["work_id"])
+    store.finish_attempt(intent, preparation["attempt_id"], "succeeded")
+    assert [row["work_id"] for row in store.ready_work(intent)["items"]] == [
+        verify["work_id"]]
+    with pytest.raises(OutcomeTransitionError):
+        store.queue_attempt(intent, revise["work_id"])
+    assert store.queue_attempt(intent, verify["work_id"])["state"] == "queued"
+
+    revision = store.materialize().intent(intent).revision_hash
+    digest = R.workflow_branch_action_digest(
+        intent, revision, branch["work_id"], "revise")
+    store.record_gate(
+        intent, "branch-gate-revise", required=True,
+        action_digest=digest, target=branch["work_id"])
+    opposite = store.record_decision(
+        intent, "branch-gate-revise", "approved")
+    with pytest.raises(OutcomeConflictError, match="already has a recorded selection"):
+        store.select_workflow_branch(
+            intent, branch["work_id"], "revise",
+            decision_ref=opposite["decision_ref"])
+
+
+def test_workflow_branch_selection_rejects_mismatched_or_superseded_approval(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    _prepare, branch, _verify, _revise, approved = _branch_fixture(store, intent)
+    with pytest.raises(OutcomeStaleError, match="exact branch outcome"):
+        store.select_workflow_branch(
+            intent, branch["work_id"], "revise",
+            decision_ref=approved["decision_ref"])
+
+    rejected = store.record_decision(
+        intent, "branch-gate", "rejected", detail="Reconsider route")
+    with pytest.raises(OutcomeStaleError, match="latest decision"):
+        store.select_workflow_branch(
+            intent, branch["work_id"], "verify",
+            decision_ref=approved["decision_ref"])
+    with pytest.raises(OutcomeTransitionError, match="approved decision"):
+        store.select_workflow_branch(
+            intent, branch["work_id"], "verify",
+            decision_ref=rejected["decision_ref"])
+
+
+def test_shared_branch_child_waits_for_all_choices_and_runs_if_any_selects_it(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    branch_a, branch_b, shared, _alt_a, _alt_b, approve = (
+        _shared_branch_fixture(store, intent))
+
+    first = approve(branch_a["work_id"], "shared", "gate-a")
+    store.select_workflow_branch(
+        intent, branch_a["work_id"], "shared",
+        decision_ref=first["decision_ref"])
+    assert store.materialize().work[shared["work_id"]].state == "queued"
+    assert shared["work_id"] not in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+    second = approve(branch_b["work_id"], "alt", "gate-b")
+    store.select_workflow_branch(
+        intent, branch_b["work_id"], "alt",
+        decision_ref=second["decision_ref"])
+    assert store.materialize().work[shared["work_id"]].state == "queued"
+    assert shared["work_id"] in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+
+def test_join_waits_for_every_typed_parent_to_complete(tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    left = store.add_work(intent, "Left prerequisite", work_id="join-left")
+    right = store.add_work(intent, "Right prerequisite", work_id="join-right")
+    joined = store.add_work(intent, "Join", work_id="join-result")
+    nodes = {
+        "join-left": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "join-right": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "join-result": {"schema": NODE_SCHEMA, "node_type": "join",
+                        "join_policy": "all"},
+    }
+    store.set_workflow_graph(intent, nodes, [
+        {"schema": EDGE_SCHEMA, "parent_id": left["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": right["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+    ])
+
+    assert {row["work_id"] for row in store.ready_work(intent)["items"]} == {
+        left["work_id"], right["work_id"]}
+    left_attempt = store.start_attempt(intent, left["work_id"])
+    store.finish_attempt(intent, left_attempt["attempt_id"], "succeeded")
+    assert joined["work_id"] not in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+    right_attempt = store.start_attempt(intent, right["work_id"])
+    store.finish_attempt(intent, right_attempt["attempt_id"], "succeeded")
+    assert joined["work_id"] in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+
+def test_any_join_continues_after_first_parent_and_replays(tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    left = store.add_work(intent, "First prerequisite", work_id="any-left")
+    right = store.add_work(intent, "Other prerequisite", work_id="any-right")
+    joined = store.add_work(intent, "Continue after one", work_id="any-result")
+    store.set_workflow_graph(intent, {
+        "any-left": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "any-right": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "any-result": {"schema": NODE_SCHEMA, "node_type": "join",
+                       "join_policy": "any"},
+    }, [
+        {"schema": EDGE_SCHEMA, "parent_id": left["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": right["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+    ])
+
+    assert joined["work_id"] not in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+    attempt = store.start_attempt(intent, left["work_id"])
+    store.finish_attempt(intent, attempt["attempt_id"], "succeeded")
+    assert joined["work_id"] in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+    reopened = OutcomeStore(store.root, state_dir=store.directory)
+    assert joined["work_id"] in {
+        row["work_id"] for row in reopened.ready_work(intent)["items"]}
+    attempt = reopened.start_attempt(intent, joined["work_id"])
+    reopened.finish_attempt(intent, attempt["attempt_id"], "succeeded")
+    assert reopened.materialize().work[right["work_id"]].state == "queued"
+
+
+def test_any_join_requires_a_success_and_keeps_legacy_dependencies_all_parent(
+        tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    left = store.add_work(intent, "First alternative", work_id="any-fail")
+    right = store.add_work(intent, "Second alternative", work_id="any-success")
+    legacy = store.add_work(intent, "Legacy prerequisite", work_id="legacy-all")
+    joined = store.add_work(intent, "Join", work_id="any-with-legacy",
+                            depends_on=[legacy["work_id"]])
+    store.set_workflow_graph(intent, {
+        "any-fail": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "any-success": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "legacy-all": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "any-with-legacy": {"schema": NODE_SCHEMA, "node_type": "join",
+                             "join_policy": "any"},
+    }, [
+        {"schema": EDGE_SCHEMA, "parent_id": left["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+        {"schema": EDGE_SCHEMA, "parent_id": right["work_id"],
+         "child_id": joined["work_id"], "edge_type": "depends_on"},
+    ])
+
+    failed = store.start_attempt(intent, left["work_id"])
+    store.finish_attempt(intent, failed["attempt_id"], "failed")
+    assert joined["work_id"] not in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+    success = store.start_attempt(intent, right["work_id"])
+    store.finish_attempt(intent, success["attempt_id"], "succeeded")
+    assert joined["work_id"] not in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+    with pytest.raises(OutcomeTransitionError, match="prerequisites are not complete"):
+        store.start_attempt(intent, joined["work_id"])
+
+    legacy_attempt = store.start_attempt(intent, legacy["work_id"])
+    store.finish_attempt(intent, legacy_attempt["attempt_id"], "succeeded")
+    assert joined["work_id"] in {
+        row["work_id"] for row in store.ready_work(intent)["items"]}
+
+
+def test_shared_branch_child_is_skipped_when_all_choices_discard_it(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    branch_a, branch_b, shared, _alt_a, _alt_b, approve = (
+        _shared_branch_fixture(store, intent))
+
+    first = approve(branch_a["work_id"], "alt", "gate-a")
+    store.select_workflow_branch(
+        intent, branch_a["work_id"], "alt",
+        decision_ref=first["decision_ref"])
+    assert store.materialize().work[shared["work_id"]].state == "queued"
+
+    second = approve(branch_b["work_id"], "alt", "gate-b")
+    store.select_workflow_branch(
+        intent, branch_b["work_id"], "alt",
+        decision_ref=second["decision_ref"])
+    assert store.materialize().work[shared["work_id"]].state == "skipped"
+
+
+def test_nested_branch_cannot_be_selected_before_its_parent_route(
+        tmp_path: Path) -> None:
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+
+    store = _store(tmp_path)
+    intent = _intent(store)
+    outer = store.add_work(intent, "Choose whether to verify", work_id="outer")
+    inner = store.add_work(intent, "Choose verification result", work_id="inner")
+    verify = store.add_work(intent, "Verify", work_id="verify")
+    store.add_work(intent, "Revise", work_id="revise")
+    nodes = {
+        "outer": {
+            "schema": NODE_SCHEMA, "node_type": "branch",
+            "branch_group": "outer", "branch_outcomes": ["verify", "skip"],
+            "children_by_outcome": {"verify": ["inner"], "skip": ["revise"]},
+        },
+        "inner": {
+            "schema": NODE_SCHEMA, "node_type": "branch",
+            "branch_group": "inner", "branch_outcomes": ["pass", "fail"],
+            "children_by_outcome": {"pass": ["verify"], "fail": ["revise"]},
+        },
+        "verify": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "revise": {"schema": NODE_SCHEMA, "node_type": "task"},
+    }
+    edges = [
+        {"schema": EDGE_SCHEMA, "parent_id": "outer", "child_id": "inner",
+         "edge_type": "branch_outcome", "branch_outcome": "verify"},
+        {"schema": EDGE_SCHEMA, "parent_id": "outer", "child_id": "revise",
+         "edge_type": "branch_outcome", "branch_outcome": "skip"},
+        {"schema": EDGE_SCHEMA, "parent_id": "inner", "child_id": "verify",
+         "edge_type": "branch_outcome", "branch_outcome": "pass"},
+        {"schema": EDGE_SCHEMA, "parent_id": "inner", "child_id": "revise",
+         "edge_type": "branch_outcome", "branch_outcome": "fail"},
+    ]
+    store.set_workflow_graph(intent, nodes, edges)
+    revision = store.materialize().intent(intent).revision_hash
+
+    def approved(branch_id: str, outcome: str, gate_id: str):
+        digest = R.workflow_branch_action_digest(
+            intent, revision, branch_id, outcome)
+        store.record_gate(intent, gate_id, required=True,
+                          action_digest=digest, target=branch_id)
+        return store.record_decision(intent, gate_id, "approved")
+
+    inner_approval = approved("inner", "pass", "inner-gate")
+    with pytest.raises(OutcomeTransitionError, match="controlling branch decisions"):
+        store.select_workflow_branch(
+            intent, inner["work_id"], "pass",
+            decision_ref=inner_approval["decision_ref"])
+
+    outer_approval = approved("outer", "verify", "outer-gate")
+    store.select_workflow_branch(
+        intent, outer["work_id"], "verify",
+        decision_ref=outer_approval["decision_ref"])
+    selected = store.select_workflow_branch(
+        intent, inner["work_id"], "pass",
+        decision_ref=inner_approval["decision_ref"])
+    assert selected["selected_children"] == [verify["work_id"]]
+
+
 # ---------------------------------------------------------------------------
 # Idempotency and conflicts
 # ---------------------------------------------------------------------------
@@ -785,6 +1361,50 @@ def test_attempt_lifecycle_and_lease_generation(tmp_path: Path) -> None:
             intent, work["work_id"], attempt_id="attempt-1")
     with pytest.raises(OutcomeTransitionError):
         reloaded.queue_attempt(intent, work["work_id"])
+
+
+def test_attempt_finish_can_atomically_require_current_evidence(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent_id = _intent(store)
+    intent = store.materialize().intent(intent_id)
+    work = store.add_work(intent_id, "Run verified check", work_id="verify")
+    attempt = store.start_attempt(
+        intent_id, work["work_id"], attempt_id="attempt-verify",
+        idempotency_key="start-verify")
+    before = store.materialize().cursor
+
+    with pytest.raises(OutcomeValidationError, match="requires current-revision"):
+        store.finish_attempt(
+            intent_id, attempt["attempt_id"], "succeeded",
+            detail="claimed success", idempotency_key="finish-without-evidence",
+            require_current_evidence=True)
+    assert store.materialize().cursor == before
+
+    evidence = store.record_evidence(
+        intent_id, evidence_id="verify-receipt", source="operator",
+        method="acceptance-check", freshness="current",
+        revision_hash=intent.revision_hash, require_current_revision=True,
+        refs=["artifact:verification"], idempotency_key="record-verify")
+    request = {
+        "detail": "Validation passed",
+        "evidence_refs": [evidence["evidence_ref"]],
+        "require_current_evidence": True,
+        "idempotency_key": "finish-verified-attempt",
+    }
+    finished = store.finish_attempt(
+        intent_id, attempt["attempt_id"], "succeeded", **request)
+    assert finished["outcome"] == "succeeded"
+    assert finished["record"]["payload"]["evidence_refs"] == [
+        evidence["evidence_ref"]]
+
+    store.revise_intent(intent_id, "Start a new revision",
+                        idempotency_key="revise-after-finish")
+    cursor = store.materialize().cursor
+    duplicate = store.finish_attempt(
+        intent_id, attempt["attempt_id"], "succeeded", **request)
+    assert duplicate["duplicate"] is True
+    assert store.materialize().cursor == cursor
 
 
 def test_uncertain_attempt_moves_work_to_waiting(tmp_path: Path) -> None:
@@ -1134,6 +1754,39 @@ def test_dispatch_once_same_worker_gets_new_attempt_after_retry(
     assert second["record"]["payload"]["assignment_ref"] == "assignment:two"
 
 
+def test_dispatch_once_can_bind_a_named_ready_work_item(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-dispatch-explicit")
+    first = store.add_work(intent, "First by sequence", work_id="work-first")
+    selected = store.add_work(intent, "Explicit selection", work_id="work-second")
+    assert first["work_id"] != selected["work_id"]
+
+    started = dispatch_once(
+        store, intent, worker_ref="worker:second", work_id="work-second")
+    assert started is not None
+    assert started["work_id"] == "work-second"
+    assert started["state"] == "running"
+    assert store.materialize().attempts[started["attempt_id"]].work_id == "work-second"
+
+
+def test_dispatch_once_named_work_loses_same_item_race_under_store_lock(
+        tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store, intent_id="intent-dispatch-explicit-race")
+    store.add_work(intent, "Explicit race", work_id="work-explicit-race")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(
+            lambda worker: dispatch_once(
+                store, intent, worker_ref=worker, work_id="work-explicit-race"),
+            ("worker:one", "worker:two")))
+    assert sum(result is not None for result in results) == 1
+    assert sum(result is None for result in results) == 1
+    attempts = store.inspect(intent)["attempts"]
+    assert len(attempts) == 1
+    assert attempts[0]["work_id"] == "work-explicit-race"
+
+
 def test_host_bound_marker_cannot_be_started_before_pin(tmp_path: Path) -> None:
     store = _store(tmp_path)
     intent = _intent(store, intent_id="intent-bound-marker")
@@ -1376,14 +2029,15 @@ def test_backend_effect_is_durably_fenced_before_adapter_call(
     store = _store(tmp_path)
     intent = _intent(store)
     store.link_project(intent, "project:one", link_id="link-one")
+    store.grant_project_scope(intent, "link-one", ["read", "write"])
     mapping = store.bind_project_backend(
         intent, "project:one", "linear", "issue-1", "etag-1",
         capabilities={"write": True})
-    work = store.add_work(intent, "Update issue")
+    work = store.add_work(intent, "Update issue", project_ref="project:one")
     attempt = store.start_attempt(intent, work["work_id"])
     request = BackendEffectRequest(
         intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
-        {"title": "updated"}, "backend-effect-1")
+        {"title": "updated"}, "backend-effect-1", link_id="link-one")
     prepared = prepare_backend_effect(store, request)
     assert prepared["state"] == "intended"
     assert prepared["fence"]
@@ -1397,11 +2051,11 @@ def test_backend_effect_is_durably_fenced_before_adapter_call(
     with pytest.raises(OutcomeConflictError):
         prepare_backend_effect(store, BackendEffectRequest(
             intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
-            {"title": "different"}, "backend-effect-1"))
+            {"title": "different"}, "backend-effect-1", link_id="link-one"))
     with pytest.raises(OutcomeStaleError):
         prepare_backend_effect(store, BackendEffectRequest(
             intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 2,
-            {"title": "updated"}, "backend-effect-2"))
+            {"title": "updated"}, "backend-effect-2", link_id="link-one"))
 
 
 def test_backend_effect_same_key_race_has_one_unresolved_owner(
@@ -1409,14 +2063,15 @@ def test_backend_effect_same_key_race_has_one_unresolved_owner(
     store = _store(tmp_path)
     intent = _intent(store)
     store.link_project(intent, "project:one", link_id="link-one")
+    store.grant_project_scope(intent, "link-one", ["write"])
     mapping = store.bind_project_backend(
         intent, "project:one", "linear", "issue-1", "etag-1",
         capabilities={"write": True})
-    work = store.add_work(intent, "Update issue")
+    work = store.add_work(intent, "Update issue", project_ref="project:one")
     attempt = store.start_attempt(intent, work["work_id"])
     request = BackendEffectRequest(
         intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
-        {"title": "updated"}, "backend-effect-race")
+        {"title": "updated"}, "backend-effect-race", link_id="link-one")
 
     def prepare() -> str:
         try:
@@ -1434,19 +2089,20 @@ def test_backend_effect_same_key_race_has_one_unresolved_owner(
     assert len(store.inspect(intent)["effects"]) == 1
 
 
-def test_backend_effect_reconciliation_survives_mapping_change(
+def test_backend_effect_blocks_mapping_change_until_reconciled(
         tmp_path: Path) -> None:
     store = _store(tmp_path)
     intent = _intent(store)
     store.link_project(intent, "project:one", link_id="link-one")
+    store.grant_project_scope(intent, "link-one", ["write"])
     mapping = store.bind_project_backend(
         intent, "project:one", "linear", "issue-1", "etag-1",
         capabilities={"write": True})
-    work = store.add_work(intent, "Update issue")
+    work = store.add_work(intent, "Update issue", project_ref="project:one")
     attempt = store.start_attempt(intent, work["work_id"])
     request = BackendEffectRequest(
         intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
-        {"title": "updated"}, "backend-effect-reconcile")
+        {"title": "updated"}, "backend-effect-reconcile", link_id="link-one")
     prepare_backend_effect(store, request)
     with pytest.raises(OutcomeValidationError):
         store.record_effect(
@@ -1455,9 +2111,10 @@ def test_backend_effect_reconciliation_survives_mapping_change(
             expected_base="etag-1", observed_receipt={"resolution": "failed"},
             revision_hash=attempt["revision_hash"],
             backend_reconcile_resolution="failed")
-    store.update_project_backend(
-        intent, mapping["mapping_id"], "issue-2", "etag-2",
-        expected_mapping_revision=1)
+    with pytest.raises(OutcomeTransitionError, match="unresolved backend effect"):
+        store.update_project_backend(
+            intent, mapping["mapping_id"], "issue-2", "etag-2",
+            expected_mapping_revision=1)
     other_work = store.add_work(intent, "Independent update")
     other_attempt = store.start_attempt(intent, other_work["work_id"])
     with pytest.raises(OutcomeConflictError):
@@ -1475,6 +2132,10 @@ def test_backend_effect_reconciliation_survives_mapping_change(
         observed_backend_ref="issue-1", observed_backend_revision="etag-1")
     assert resolved["resolution"] == "applied"
     assert resolved["verification"] == "caller_reported_unverified"
+    changed = store.update_project_backend(
+        intent, mapping["mapping_id"], "issue-2", "etag-2",
+        expected_mapping_revision=1)
+    assert changed["mapping_revision"] == 2
     replay = reconcile_backend_effect(
         store, intent, attempt["attempt_id"], request.effect_key, "applied",
         observed_backend_ref="issue-1", observed_backend_revision="etag-1")
@@ -1488,3 +2149,41 @@ def test_backend_effect_reconciliation_survives_mapping_change(
         reconcile_backend_effect(
             store, intent, attempt["attempt_id"], request.effect_key, "failed",
             note="opposite terminal claim")
+
+
+def test_project_scope_is_exact_capability_bound_and_replayed(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    store.link_project(intent, "project:one", link_id="link-one")
+    store.link_project(intent, "project:two", link_id="link-two")
+    store.grant_project_scope(intent, "link-one", ["read"])
+    scope = store.grant_project_scope(intent, "link-two", ["write"])
+    mapping = store.bind_project_backend(intent, "project:one", "linear",
+                                         "issue-1", "etag-1")
+    work = store.add_work(intent, "Update issue", project_ref="project:one")
+    attempt = store.start_attempt(intent, work["work_id"])
+    before = store.materialize().cursor
+    request = BackendEffectRequest(
+        intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+        {"title": "updated"}, "scope-denied", link_id="link-one")
+    with pytest.raises(OutcomeStaleError):
+        prepare_backend_effect(store, request)
+    assert store.materialize().cursor == before
+    with pytest.raises(TypeError):
+        store.grant_project_scope(intent, "link-one", ["write"], principal="forged")
+    with pytest.raises(TypeError):
+        store.grant_project_scope(intent, "link-one", ["write"], epoch=500)
+
+    store.unlink_project(intent, "link-two")
+    stale = BackendEffectRequest(
+        intent, attempt["attempt_id"], mapping["mapping_id"], "issue-1", 1,
+        {"title": "updated"}, "unlinked", link_id="link-two")
+    with pytest.raises(OutcomeStaleError):
+        prepare_backend_effect(store, stale)
+    store.revoke_project_scope(intent, "link-one")
+    assert store.materialize().project_scope_epochs["link-one"] == 2
+    assert scope["epoch"] == 1
+    reopened = _store(tmp_path)
+    replayed = reopened.materialize()
+    assert replayed.project_scope_epochs["link-one"] == 2
+    assert ("link-one", 1) in replayed.project_scope_history

@@ -1,0 +1,32 @@
+manager_state_before=degraded
+service_name=ozagia-stage4-installed-catchup-1157981-1796304503.service
+timer_name=ozagia-stage4-installed-catchup-1157981-1796304503.timer
+calendar_source=local disposable ICS; inspect policy; no routes or network access
+intent_seeded_in_same_canonical_journal=true
+daemon_reload=success (no manager restart/re-exec)
+timer_enabled_at=2026-12-04T00:28:24.408327+11:00
+first_invocation_id=7371db313bd74f36ba17a10d6b37ac4d
+first_start_monotonic=13173046078
+first_result=success
+timer_status=● ozagia-stage4-installed-catchup-1157981-1796304503.timer - Temporary Ozagia Stage 4 persistent catch-up probe
+     Loaded: loaded (/home/matt/.config/systemd/user/ozagia-stage4-installed-catchup-1157981-1796304503.timer; enabled; preset: enabled)
+     Active: active (running) since Fri 2026-12-04 00:28:24 AEDT; 683ms ago
+    Trigger: n/a
+   Triggers: ● ozagia-stage4-installed-catchup-1157981-1796304503.service
+
+Dec 04 00:28:24 queen systemd[6030]: Started ozagia-stage4-installed-catchup-1157981-1796304503.timer - Temporary Ozagia Stage 4 persistent catch-up probe.
+service_status=● ozagia-stage4-installed-catchup-1157981-1796304503.service - Temporary isolated Ozagia Stage 4 inspect-only probe
+     Loaded: loaded (/home/matt/.config/systemd/user/ozagia-stage4-installed-catchup-1157981-1796304503.service; static)
+     Active: activating (start) since Fri 2026-12-04 00:28:25 AEDT; 80ms ago
+TriggeredBy: ● ozagia-stage4-installed-catchup-1157981-1796304503.timer
+   Main PID: 1158240 ((ozagia))
+      Tasks: 1 (limit: 76754)
+     Memory: 1.2M (peak: 1.4M)
+        CPU: 78ms
+     CGroup: /user.slice/user-1000.slice/user@1000.service/app.slice/ozagia-stage4-installed-catchup-1157981-1796304503.service
+             └─1158240 "(ozagia)"
+
+Dec 04 00:28:25 queen systemd[6030]: Starting ozagia-stage4-installed-catchup-1157981-1796304503.service - Temporary isolated Ozagia Stage 4 inspect-only probe...
+cleanup=exact temporary units disabled/stopped; unit files removed; daemon-reload completed
+temporary project, ICS and live journal removed after evidence copy
+manager_restart_or_reexec=not performed

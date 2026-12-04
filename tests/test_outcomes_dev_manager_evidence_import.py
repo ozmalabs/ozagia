@@ -6,7 +6,6 @@ import copy
 import base64
 from datetime import datetime, timedelta, timezone
 import hashlib
-import io
 import json
 
 import pytest
@@ -74,7 +73,7 @@ def _setup(tmp_path):
     pin = resolve_and_pin_host_work(
         store, resolver, intent_id, task_id="332", attempt_id=attempt_id,
         component_id="integrations", repository_revision="a" * 40)
-    attempt = store.start_attempt(
+    store.start_attempt(
         intent_id, work["work_id"], attempt_id=attempt_id,
         baseline_ref=pin.pin_ref)
     diff = hashlib.sha256(b"frozen diff").hexdigest()

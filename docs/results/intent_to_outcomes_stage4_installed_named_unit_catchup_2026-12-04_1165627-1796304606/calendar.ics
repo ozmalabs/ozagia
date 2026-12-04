@@ -1,0 +1,10 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Ozagia//Temporary Stage 4 Probe//EN
+BEGIN:VEVENT
+UID:unit-catchup-1165627-1796304606@ozagia.local
+SEQUENCE:1
+DTSTART;VALUE=DATE:20301204
+SUMMARY:Temporary inspect-only catch-up probe
+END:VEVENT
+END:VCALENDAR

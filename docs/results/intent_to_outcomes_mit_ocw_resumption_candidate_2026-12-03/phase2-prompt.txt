@@ -1,0 +1,1 @@
+Continue the same calculation from the current Ozagia intent's saved state. Without restating or receiving the original problem inputs, use the saved formulas and parameter mapping to calculate omega, theta and traveled arc length at t = 4.00 s. Show substitutions, units and a brief check that the angular displacement and arc length agree through the radius relation.

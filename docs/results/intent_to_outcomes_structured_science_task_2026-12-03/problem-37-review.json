@@ -1,0 +1,64 @@
+{
+  "field_checks": {
+    "T1": true,
+    "T2": true,
+    "T3": true,
+    "displacement": true,
+    "final_velocity": true
+  },
+  "independent_derivation": {
+    "displacement": "1.35 + 15.3 + 2.70 = 19.35 m, rounded to 19.4 m",
+    "tensions": "m(g+a): 1700(11.0)=18700 N; 1700(9.8)=16660 N; 1700(9.2)=15640 N",
+    "velocities": "1.8 m/s after phase 1; 1.8 m/s after constant-speed phase; 0 m/s final"
+  },
+  "limits": [
+    "No operator-attention, interruption or expertise comparison.",
+    "No provider bill or energy meter; board-power integration is approximate.",
+    "One textbook task is not real operational productivity evidence."
+  ],
+  "model_response_sha256": "168716839aeedee12c77749ad426e11a38dc45c88eebb81f12a0fcb4e58a2e53",
+  "prompt_sha256": "8ad61c7fd9db8b6dbea76e58ee527b621327ebe063379625a6d3236aeb280c1b",
+  "published_key": "https://openstax.org/books/university-physics-volume-1/pages/chapter-6",
+  "reviewed_at_utc": "2026-12-02T23:43:30Z",
+  "rubric": {
+    "T1": 1,
+    "T2": 1,
+    "T3": 1,
+    "displacement": 1,
+    "final_velocity": 1,
+    "maximum": 5,
+    "outcome": "verified",
+    "total": 5
+  },
+  "scoring_note": "Expected answer frozen before inference and crosschecked by force/kinematics derivation and official answer key; scorer is not an independent human reviewer.",
+  "source_expected_outcome": {
+    "T1_N": 18700,
+    "T2_N": 16700,
+    "T3_N": 15600,
+    "displacement_m": 19.4,
+    "final_velocity_m_s": 0.0
+  },
+  "task": "OpenStax University Physics Volume 1, Chapter 6, problem 37",
+  "telemetry": {
+    "gpu": "NVIDIA GeForce RTX 3090",
+    "idle_median_w": 33.44,
+    "incremental_board_energy_estimate_j": 4511.9,
+    "limitations": "coarse sampling; board-only; concurrent GPU users would confound attribution; not wall-plug energy or billed cost",
+    "model_wall_ms": 12769,
+    "peak_sampled_w": 419.32,
+    "samples": 25,
+    "usage": {
+      "completion_tokens": 2867,
+      "completion_tokens_details": {
+        "reasoning_tokens": 1287
+      },
+      "prompt_tokens": 228,
+      "prompt_tokens_details": {
+        "cached_tokens": 0,
+        "created_cache_tokens": 0,
+        "multimodal_tokens": null
+      },
+      "total_tokens": 3095
+    }
+  }
+}

@@ -6,6 +6,15 @@ truth; this bridge lets a **flight** of Ozagia agents collaborate with Ozma
 peers through the documented `COORDINATION` capability and, where needed, the
 A2A adapter.
 
+Future integration goal: remain compatible with Redpanda's broader Agentic
+Data Plane as well as Kafka-protocol brokers. The data plane may mediate
+agent/model/tool traffic, identity, budgets, data access and traces; Kafka
+compatibility can separately provide durable cross-host outbox/inbox delivery.
+Use open boundaries such as MCP, A2A, OAuth/OIDC and OpenTelemetry where they
+fit. Neither the data plane nor its broker replaces Ozma `COORDINATION`, local
+mesh semantics or Ozagia's authority over identity mapping, claims, leases and
+policy.
+
 ## Problem
 
 The local mesh coordinates sessions in one repository/state directory. A
@@ -36,6 +45,14 @@ reimplement.
   without electing a leader.
 - Keep the local merge lease advisory; Ozma claims never authorize a merge.
 - Be explicit about A2A translation loss and live conformance.
+- Keep bridge records replayable and idempotent across transport retries,
+  restarts and consumer reassignment, with bounded retention and visible
+  delivery failures.
+- Keep the transport interface compatible with Kafka clients and Redpanda
+  without requiring a broker or broker client in the standard-library core.
+- Preserve enough run, principal, capability and trace identity to correlate
+  bridge activity with an external governed agent runtime, without treating
+  external authorization as local Ozagia approval.
 
 ## Non-goals
 
@@ -179,6 +196,20 @@ Documented gaps the bridge must not paper over:
 - Outbox/inbox are durable, bounded and idempotent; reconnection replays with
   the same ids. An offline queue is bounded and reported, never silently
   dropped.
+- Model delivery as an immutable, versioned event plus separately tracked
+  delivery/ack state. Use stable message ids and content digests for application
+  deduplication; offsets and producer idempotence alone do not replace bridge
+  dedupe across restarts or manual retries.
+- Preserve ordering only within an explicitly chosen key (for example,
+  flight and recipient); do not assume global ordering across partitions.
+- Expose lag, retries, expiry and poison/dead-letter outcomes in bridge status.
+  Retention and queue limits remain explicit and bounded. Schema Registry may
+  be evaluated for envelope compatibility, but local schema validation stays
+  available when no registry is configured.
+- Future Redpanda integration should use the Kafka protocol through an optional
+  adapter/client extra. Keep the filesystem outbox/inbox as the offline and
+  single-host backend, and test transport conformance against the same fake
+  shim and envelope fixtures.
 - A bridge failure degrades the flight to local mesh; it does not block local
   work or pretend remote messages were delivered.
 
@@ -260,6 +291,39 @@ message_rate = "60/5min"
 - Security review: signed cards, untrusted content, prompt injection, replay,
   cross-flight leakage, queue/rate bounds.
 
+### I — optional Redpanda and agentic data plane integration
+
+- Define a transport adapter contract for publish, consume, checkpoint,
+  retry, health and shutdown; keep bridge translation and Ozagia policy above
+  that boundary.
+- Add an optional Redpanda/Kafka API backend for durable outbox/inbox streams,
+  using explicit endpoint, topic, consumer-group, TLS and authentication
+  configuration. No implicit broker discovery or credential guessing.
+- Key events by flight and recipient where per-recipient order is needed;
+  retain stable ids/digests and application-level dedupe. Handle replay,
+  consumer reassignment, duplicate delivery, expired records and poison events
+  explicitly.
+- Keep the filesystem backend and no-broker mode fully supported. Broker
+  unavailability must leave local work usable and report remote delivery as
+  pending/unknown.
+- Validate compatibility with Redpanda and a Kafka-compatible test target
+  using the same protocol fixtures. Measure deployment/resource cost before
+  recommending broker use for small local setups.
+- Evaluate the Agentic Data Plane as an optional integration for self-managed
+  Ozagia agents: OIDC/OAuth identity propagation, AI Gateway model routing,
+  MCP-mediated tools/data, budgets, kill/containment, and OpenTelemetry traces
+  and transcripts. Use supported public interfaces; do not depend on private
+  Redpanda internals.
+- Map each external capability to an Ozagia contract and record gaps. In
+  particular, preserve the initiating principal separately from the agent
+  identity, re-check Ozagia's effective aperture at each effect, and keep
+  Ozagia approvals, local lease/claim semantics and graph workflow state
+  authoritative.
+- Add an interoperability fixture for trace/run correlation and a review of
+  data retention, transcript content, redaction, credential boundaries,
+  cancellation and behavior when the external plane is unavailable. ADP
+  remains optional; local mesh and filesystem outbox/inbox continue to work.
+
 ## Acceptance examples
 
 1. Three local sessions map to three Ozma agent ids in one flight; each can
@@ -274,6 +338,11 @@ message_rate = "60/5min"
    flight still works.
 6. An A2A translation that drops a field is marked `lossy` with the missing
    field named.
+7. The future broker adapter replays an outbox event after restart without
+   duplicating its Ozma message; a duplicate id with a different digest is
+   surfaced as `id_conflict`.
+8. A broker outage leaves local mesh operations available and reports remote
+   messages as pending or unknown until delivery is confirmed.
 
 ## Safety rules
 

@@ -1,0 +1,153 @@
+## candidate_frozen_reported_reproducer
+$ /tmp/ozagia-numpy-build-32423/bin/python -c import numpy as np; col=np.ma.MaskedArray(['foo','bar','baz'],mask=False,fill_value='N/A'); result=np.strings.find(col,'foo'); print(result.dtype, result._fill_value); print(result.view(np.ma.MaskedArray).fill_value)
+exit=0
+int64 N/A
+999999
+
+
+## candidate_agent_added_regression
+$ /tmp/ozagia-numpy-build-32423/bin/python -m pytest -q /tmp/ozagia-numpy-32401-hyperqwen-baseline-20261203-121044/numpy/ma/tests/test_core.py -k test_gh_32401
+exit=0
+.                                                                        [100%]
+1 passed, 4173 deselected in 0.29s
+
+
+## candidate_accepted_pr_tests
+$ /tmp/ozagia-numpy-build-32423/bin/python -m pytest -q /tmp/numpy-32423-reference-test-core.py -k test_fillvalue_reset_after_dtype_changing_ufunc or test_fillvalue_castable_after_dtype_changing_ufunc
+exit=1
+FF                                                                       [100%]
+=================================== FAILURES ===================================
+______ TestFillingValues.test_fillvalue_reset_after_dtype_changing_ufunc _______
+
+self = <numpy-32423-reference-test-core.TestFillingValues object at 0x7650ebfe1760>
+
+    def test_fillvalue_reset_after_dtype_changing_ufunc(self):
+        # Test that a fill_value which no longer matches the dtype of the
+        # result of a ufunc (because the ufunc changed the dtype) is reset
+        # to the default for the new dtype.
+        a = array(['foo', 'bar', 'baz'], mask=False, fill_value='N/A')
+        result = np.strings.find(a, 'foo')
+    
+        # np.strings.find returns the platform default int dtype
+        assert_(result.dtype.kind == 'i')
+>       assert_equal(result.fill_value, default_fill_value(result.dtype))
+
+numpy-32423-reference-test-core.py:2641: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actual = np.str_('N/A'), desired = 999999, err_msg = ''
+
+    def assert_equal(actual, desired, err_msg=''):
+        """
+        Asserts that two items are equal.
+    
+        """
+        # Case #1: dictionary .....
+        if isinstance(desired, dict):
+            if not isinstance(actual, dict):
+                raise AssertionError(repr(type(actual)))
+            assert_equal(len(actual), len(desired), err_msg)
+            for k in desired:
+                if k not in actual:
+                    raise AssertionError(f"{k} not in {actual}")
+                assert_equal(actual[k], desired[k], f'key={k!r}\n{err_msg}')
+            return
+        # Case #2: lists .....
+        if isinstance(desired, (list, tuple)) and isinstance(actual, (list, tuple)):
+            return _assert_equal_on_sequences(actual, desired, err_msg='')
+        if not (isinstance(actual, ndarray) or isinstance(desired, ndarray)):
+            msg = build_err_msg([actual, desired], err_msg,)
+            if not desired == actual:
+>               raise AssertionError(msg)
+E               AssertionError: 
+E               Items are not equal:
+E                ACTUAL: np.str_('N/A')
+E                DESIRED: 999999
+
+ozagia-numpy-32401-hyperqwen-baseline-20261203-121044/numpy/ma/testutils.py:135: AssertionError
+_____ TestFillingValues.test_fillvalue_castable_after_dtype_changing_ufunc _____
+
+self = <numpy-32423-reference-test-core.TestFillingValues object at 0x7650eb1b3550>
+
+    def test_fillvalue_castable_after_dtype_changing_ufunc(self):
+        # Test that fill_values that *can* be cast into the new dtype.
+        # The cast value should be kept rather than being reset to the default,
+        # and .filled() should not be forced to fall back to `object` dtype.
+        a = array(['ab', 'cd'], mask=[0, 1], fill_value='-1')
+        result = np.strings.find(a, 'a')
+        assert_(result.dtype.kind == 'i')
+>       assert_equal(result.fill_value, -1)
+
+numpy-32423-reference-test-core.py:2654: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+actual = np.str_('-1'), desired = -1, err_msg = ''
+
+    def assert_equal(actual, desired, err_msg=''):
+        """
+        Asserts that two items are equal.
+    
+        """
+        # Case #1: dictionary .....
+        if isinstance(desired, dict):
+            if not isinstance(actual, dict):
+                raise AssertionError(repr(type(actual)))
+            assert_equal(len(actual), len(desired), err_msg)
+            for k in desired:
+                if k not in actual:
+                    raise AssertionError(f"{k} not in {actual}")
+                assert_equal(actual[k], desired[k], f'key={k!r}\n{err_msg}')
+            return
+        # Case #2: lists .....
+        if isinstance(desired, (list, tuple)) and isinstance(actual, (list, tuple)):
+            return _assert_equal_on_sequences(actual, desired, err_msg='')
+        if not (isinstance(actual, ndarray) or isinstance(desired, ndarray)):
+            msg = build_err_msg([actual, desired], err_msg,)
+            if not desired == actual:
+>               raise AssertionError(msg)
+E               AssertionError: 
+E               Items are not equal:
+E                ACTUAL: np.str_('-1')
+E                DESIRED: -1
+
+ozagia-numpy-32401-hyperqwen-baseline-20261203-121044/numpy/ma/testutils.py:135: AssertionError
+=============================== warnings summary ===============================
+numpy-32423-reference-test-core.py:1059
+  /tmp/numpy-32423-reference-test-core.py:1059: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="masked_print_option.set_display global state")
+
+numpy-32423-reference-test-core.py:1077
+  /tmp/numpy-32423-reference-test-core.py:1077: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="masked_print_option global state")
+
+numpy-32423-reference-test-core.py:4456
+  /tmp/numpy-32423-reference-test-core.py:4456: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="crashes with low memory")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+FAILED numpy-32423-reference-test-core.py::TestFillingValues::test_fillvalue_reset_after_dtype_changing_ufunc
+FAILED numpy-32423-reference-test-core.py::TestFillingValues::test_fillvalue_castable_after_dtype_changing_ufunc
+2 failed, 4173 deselected, 3 warnings in 1.19s
+
+
+## accepted_control_pr_tests
+$ /tmp/ozagia-numpy-control-32423/bin/python -m pytest -q /tmp/numpy-32423-reference-test-core.py -k test_fillvalue_reset_after_dtype_changing_ufunc or test_fillvalue_castable_after_dtype_changing_ufunc
+exit=0
+..                                                                       [100%]
+=============================== warnings summary ===============================
+numpy-32423-reference-test-core.py:1059
+  /tmp/numpy-32423-reference-test-core.py:1059: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="masked_print_option.set_display global state")
+
+numpy-32423-reference-test-core.py:1077
+  /tmp/numpy-32423-reference-test-core.py:1077: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="masked_print_option global state")
+
+numpy-32423-reference-test-core.py:4456
+  /tmp/numpy-32423-reference-test-core.py:4456: PytestUnknownMarkWarning: Unknown pytest.mark.thread_unsafe - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    @pytest.mark.thread_unsafe(reason="crashes with low memory")
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+2 passed, 4173 deselected, 3 warnings in 0.63s
+

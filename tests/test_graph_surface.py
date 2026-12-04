@@ -24,8 +24,7 @@ from ozagia.integrations.mcp.graph_surface import (
 )
 from ozagia.integrations.mcp.server import DevMemoryServer, main
 
-# `tools/list` of the full surface before the graph surface was added, with
-# the seed adapter loaded (dev_seed, dev_rule and the adapter's tool).
+# `tools/list` of the full surface, with the seed adapter and outcomes tools.
 FULL_SURFACE_TOOLS = [
     "dev_context", "dev_brief", "dev_overview", "dev_repo_map", "dev_impact",
     "dev_architecture", "dev_code_search", "dev_scip", "dev_search",
@@ -51,6 +50,25 @@ FULL_SURFACE_TOOLS = [
     "dev_resource_grants",
     "goal_list", "goal_show", "goal_check", "goal_add", "goal_from_review", "goal_claim",
     "dev_maps",
+    "outcomes_list", "outcomes_show", "outcomes_events",
+    "outcomes_return_to_work",
+    "outcomes_forecasts",
+    "outcomes_quota",
+    "outcomes_settings_preview", "outcomes_settings_gate",
+    "outcomes_settings_apply", "outcomes_settings_rollback",
+    "outcomes_expertise_check",
+    "outcomes_evidence_record",
+    "outcomes_work_add",
+    "outcomes_work_interrupt",
+    "outcomes_work_cancel_request", "outcomes_work_cancel_finalize",
+    "outcomes_work_retry",
+    "outcomes_workflow_set",
+    "outcomes_attempt_queue", "outcomes_attempt_start",
+    "outcomes_attempt_finish",
+    "outcomes_validate_python_effect",
+    "outcomes_branch_gate", "outcomes_branch_select",
+    "outcomes_consultation_gate", "outcomes_consultation_status",
+    "outcomes_consultation_resolve",
     "dev_graph_query", "dev_environments",
     "dev_check_iac", "dev_ops_record", "dev_ops_resume", "dev_live_import",
     "dev_live_diff", "dev_live_save", "dev_aws_cli_check",
@@ -209,7 +227,28 @@ def _keys(obj: Any) -> set[str]:
 # --------------------------------------------------------------------------- #
 def test_graph_surface_lists_verbs_and_federation_tools(server) -> None:
     tools = _rpc(server, "tools/list")["result"]["tools"]
-    assert [t["name"] for t in tools] == VERBS + FEDERATION_TOOLS
+    assert [t["name"] for t in tools] == (
+        VERBS + FEDERATION_TOOLS
+        + ["outcomes_list", "outcomes_show", "outcomes_events",
+           "outcomes_return_to_work",
+           "outcomes_forecasts",
+           "outcomes_quota",
+           "outcomes_settings_preview", "outcomes_settings_gate",
+           "outcomes_settings_apply", "outcomes_settings_rollback",
+           "outcomes_expertise_check",
+           "outcomes_evidence_record",
+           "outcomes_work_add",
+           "outcomes_work_interrupt",
+           "outcomes_work_cancel_request",
+           "outcomes_work_cancel_finalize",
+           "outcomes_work_retry",
+           "outcomes_workflow_set",
+           "outcomes_attempt_queue", "outcomes_attempt_start",
+           "outcomes_attempt_finish",
+           "outcomes_validate_python_effect",
+           "outcomes_branch_gate", "outcomes_branch_select",
+           "outcomes_consultation_gate", "outcomes_consultation_status",
+           "outcomes_consultation_resolve"])
     reply = _rpc(server, "tools/call", {"name": "dev_context",
                                         "arguments": {"task": "x"}})
     assert reply["error"]["code"] == -32602
@@ -218,7 +257,33 @@ def test_graph_surface_lists_verbs_and_federation_tools(server) -> None:
 def test_graph_surface_lists_adapter_tools(repo, seed_adapter) -> None:
     srv = DevMemoryServer(_memory(repo), surface="graph")
     names = [t["name"] for t in _rpc(srv, "tools/list")["result"]["tools"]]
-    assert names == VERBS + FEDERATION_TOOLS + ["dev_graph_query"]
+    assert names == (
+        VERBS + FEDERATION_TOOLS + ["dev_graph_query", "outcomes_list",
+                                    "outcomes_show", "outcomes_events",
+                                    "outcomes_return_to_work",
+                                    "outcomes_forecasts",
+                                    "outcomes_quota",
+                                    "outcomes_settings_preview",
+                                    "outcomes_settings_gate",
+                                    "outcomes_settings_apply",
+                                    "outcomes_settings_rollback",
+                                    "outcomes_expertise_check",
+                                    "outcomes_evidence_record",
+                                    "outcomes_work_add",
+                                    "outcomes_work_interrupt",
+                                    "outcomes_work_cancel_request",
+                                    "outcomes_work_cancel_finalize",
+                                    "outcomes_work_retry",
+                                    "outcomes_workflow_set",
+                                    "outcomes_attempt_queue",
+                                    "outcomes_attempt_start",
+                                    "outcomes_attempt_finish",
+                                    "outcomes_validate_python_effect",
+                                    "outcomes_branch_gate",
+                                    "outcomes_branch_select",
+                                    "outcomes_consultation_gate",
+                                    "outcomes_consultation_status",
+                                    "outcomes_consultation_resolve"])
     hits = call(srv, "find", query="greet_rule")["hits"]
     assert hits[0]["key"] == "seed_item:demo::Rule::greet_rule"
     assert call(srv, "node", key=hits[0]["key"])["ok"] is True

@@ -1,0 +1,81 @@
+{
+  "schema_version": "1.1",
+  "case_token": "CASE_A",
+  "prompt_sha256": "aeddb445af5287b676648f3e51d6d1b043a7ed2b2fb15f196639568bbc2739e4",
+  "criteria": [
+    {
+      "criterion_id": "a2_stop_time",
+      "points": 1,
+      "expected": "3.0",
+      "tolerance": {
+        "type": "absolute",
+        "value": 0.01
+      },
+      "units": "s",
+      "significant_figures": 2,
+      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "continuation_dependency": [
+        "v0",
+        "t1",
+        "c",
+        "braking law"
+      ]
+    },
+    {
+      "criterion_id": "a2_stop_position",
+      "points": 1,
+      "expected": "28",
+      "tolerance": {
+        "type": "absolute",
+        "value": 0.1
+      },
+      "units": "m",
+      "significant_figures": 2,
+      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "continuation_dependency": [
+        "v_c(t)",
+        "x_c(t)",
+        "t1",
+        "c"
+      ]
+    },
+    {
+      "criterion_id": "a2_cyclist_speed",
+      "points": 1,
+      "expected": "15",
+      "tolerance": {
+        "type": "absolute",
+        "value": 0.1
+      },
+      "units": "m/s",
+      "significant_figures": 2,
+      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "continuation_dependency": [
+        "stopping time",
+        "stopping position",
+        "17 m gap"
+      ]
+    }
+  ],
+  "total_points": 3,
+  "pass_threshold": 3,
+  "partial_credit": false,
+  "mandatory_completeness_gate": {
+    "derivation_required": true,
+    "checks": [
+      "shows stop condition from saved velocity law",
+      "evaluates saved position at stop",
+      "computes cyclist distance from stop position and 17 m gap over stopping time"
+    ],
+    "effect": "if any check fails, report incomplete and pass=false regardless of points; no extra point value"
+  },
+  "continuation_use_finding": {
+    "values": "supported|not_supported|not_assessable",
+    "checks": [
+      "uses saved v0, t1, c and braking law",
+      "uses saved position/velocity expressions"
+    ],
+    "excluded_from_numeric_total": true
+  },
+  "derivation_sha256": "c12a311dc603f51f0f30e0f00c6127f58087c50165ae01f561cb6b10e49fa690"
+}

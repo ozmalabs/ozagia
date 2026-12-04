@@ -1,0 +1,137 @@
+
+
+Using the saved formulas and parameter mapping at \(t = 4.00\ \text{s}\):
+
+### 1. Angular velocity \(\omega(t)\)
+
+\[
+\omega(t)=\frac{v_0 + A t - \frac{1}{2}B t^2}{r}
+\]
+
+Substitute:
+
+\[
+\omega(4.00)
+=
+\frac{3.00 + (6.00)(4.00) - \frac{1}{2}(0.800)(4.00)^2}{2.00}
+\]
+
+\[
+=
+\frac{3.00 + 24.0 - 6.40}{2.00}
+\]
+
+\[
+=
+\frac{20.6}{2.00}
+\]
+
+\[
+\boxed{\omega(4.00) = 10.3\ \text{rad/s}}
+\]
+
+---
+
+### 2. Angular position \(\theta(t)\)
+
+\[
+\theta(t)=\theta_0+\frac{v_0 t}{r}+\frac{A t^2}{2r}-\frac{B t^3}{6r}
+\]
+
+Substitute:
+
+\[
+\theta(4.00)
+=
+0.300
++
+\frac{(3.00)(4.00)}{2.00}
++
+\frac{(6.00)(4.00)^2}{2(2.00)}
+-
+\frac{(0.800)(4.00)^3}{6(2.00)}
+\]
+
+\[
+=
+0.300
++
+6.00
++
+24.0
+-
+4.2667
+\]
+
+\[
+\boxed{\theta(4.00) = 26.0333\ \text{rad} \approx 26.0\ \text{rad}}
+\]
+
+---
+
+### 3. Traveled arc length from the initial position
+
+Using the saved signed arc-length expression:
+
+\[
+s(t)=v_0 t+\frac{A t^2}{2}-\frac{B t^3}{6}
+\]
+
+Substitute:
+
+\[
+s(4.00)
+=
+(3.00)(4.00)
++
+\frac{(6.00)(4.00)^2}{2}
+-
+\frac{(0.800)(4.00)^3}{6}
+\]
+
+\[
+=
+12.0
++
+48.0
+-
+8.5333
+\]
+
+\[
+\boxed{s(4.00) = 51.4667\ \text{m} \approx 51.5\ \text{m}}
+\]
+
+Because the tangential speed is positive over this interval, this signed arc length is also the cumulative distance traveled.
+
+---
+
+### 4. Radius-relation check
+
+Angular displacement from the initial position:
+
+\[
+\Delta\theta = \theta(4.00)-\theta_0
+\]
+
+\[
+\Delta\theta = 26.0333 - 0.300 = 25.7333\ \text{rad}
+\]
+
+Multiply by the radius:
+
+\[
+r\Delta\theta = (2.00)(25.7333)
+\]
+
+\[
+r\Delta\theta = 51.4667\ \text{m}
+\]
+
+This matches the arc length:
+
+\[
+\boxed{r\Delta\theta = s(4.00)}
+\]
+
+So the angular displacement and arc length agree through the radius relation.

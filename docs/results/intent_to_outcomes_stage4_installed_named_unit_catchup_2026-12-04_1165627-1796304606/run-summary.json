@@ -1,0 +1,22 @@
+{
+  "attempts": 0,
+  "catchup_invocation_id": "e7a687ad58cb47a6995b049aac63e9cb",
+  "decisions": 0,
+  "effects": 0,
+  "first_invocation_id": "7fbdd583e1914e6ca9cb59d81abd5247",
+  "idempotent_reimport": true,
+  "journal_records": 4,
+  "limitations": [
+    "synthetic local ICS, no provider",
+    "inspect policy, no notification route",
+    "daemon-reload only; no manager/host restart",
+    "no named human response",
+    "no real staffing snapshot"
+  ],
+  "notifications": 0,
+  "result": "passed",
+  "scope": "uniquely named installed systemd user service and Persistent=true timer; local inspect-only ICS import; disposable canonical journal",
+  "service_unit": "ozagia-stage4-installed-catchup-1165627-1796304606.service",
+  "temporary_units_removed": true,
+  "timer_unit": "ozagia-stage4-installed-catchup-1165627-1796304606.timer"
+}

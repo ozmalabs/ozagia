@@ -1,0 +1,26 @@
+{
+  "captured_calls": 4,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone.\n\n## What changed\n\n**`src/timeout.py`** (the only file modified):\n- `DEFAULT_TIMEOUT_SECONDS`: `30` \u2192 `20`\n- `timeout_seconds`: the falsy check `if value` was replaced with an explicit `is None` check:\n  ```python\n  return DEFAULT_TIMEOUT_SECONDS if value is None else int(value)\n  ```\n\n## Why the second change was needed\n\nThe old `if value` guard treated `0` as \"missing\" and would have converted the legacy `timeout=0` (wait indefinitely) sentinel into the new default `20`. Using `is None` means only a genuinely absent/`None` key falls back to the default, so `0` stays `0`.\n\n## Verification\n\n- Existing unit tests: **2/2 pass** (`test_missing_timeout_uses_default` now expects 20 \u2713, `test_explicit_positive_timeout_is_retained` \u2713).\n- Extra spot-checks: `{}` \u2192 20, `{\"timeout\": 0}` \u2192 0 (sentinel preserved), `{\"timeout\": 45}` \u2192 45, `{\"timeout\": \"15\"}` \u2192 15.\n\nNo git commits or ref changes were made.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-03-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 1,
+  "snapshot_write_s": 0.0,
+  "steps": 5,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 8944,
+  "tokens_out": 1211,
+  "tool_calls": 5,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 2
+  },
+  "wall_s": 9.522
+}

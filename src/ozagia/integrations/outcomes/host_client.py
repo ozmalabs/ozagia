@@ -13,7 +13,6 @@ import re
 import base64
 import hashlib
 from datetime import datetime, timezone
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
@@ -108,11 +107,20 @@ class HostBindingHttpResolver:
         signed = dict(value)
         encoded = signed.pop("signature")
         try:
+            from cryptography.exceptions import InvalidSignature
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import (
+                Ed25519PublicKey,
+            )
+        except ImportError:
+            raise BindingError(
+                "host binding verification needs the optional cryptography "
+                "dependency; install ozagia[outcomes-host]") from None
+        try:
             signature = base64.urlsafe_b64decode(encoded + "=" * (-len(encoded) % 4))
             Ed25519PublicKey.from_public_bytes(self.verification_key).verify(
                 signature, json.dumps(signed, sort_keys=True,
                                      separators=(",", ":"), ensure_ascii=True).encode())
-        except (ValueError, TypeError):
+        except (InvalidSignature, ValueError, TypeError):
             raise BindingError("host binding response signature is invalid") from None
         try:
             issued = datetime.fromisoformat(value["issued_at"])

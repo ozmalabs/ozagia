@@ -1,0 +1,237 @@
+[
+  {
+    "condition": "B",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": false,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "9695981d6730b82449f65b7abe97f0d3824d2829f7e461a9f55771b9df544e08",
+    "steps": 5,
+    "stopped": "done",
+    "summary_sha256": "614706eb89e7f631aba23da7ef51f7ff6ad51097faebc7db73eea8754cc19191",
+    "system_prompt_sha256": "67c5d03097b5eb5083dcd1d517f7bbee456366e3a956e2ab872a16b84910fbca",
+    "task": "trial-01-b",
+    "tokens_in": 10168,
+    "tokens_out": 952,
+    "tool_calls": 6,
+    "tools_by_name": {
+      "edit": 1,
+      "grep": 1,
+      "read": 2,
+      "shell": 2
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-01-b-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "c4fc95d44df30be31c1893aa384f6b4b26abb6ee72a2c54533bccf645e05ad71",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.00s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 8.575,
+    "workspace_git_status": [
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  },
+  {
+    "condition": "A",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": true,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "b6a77faefeeebbfa6d8fddb670773854404a72af12a3de24420bc3ca9c5bbe8f",
+    "steps": 7,
+    "stopped": "done",
+    "summary_sha256": "541b9d41c9a82b5723424d1e8e385c7d1fd761b1b613932ba7a209dd576c6c12",
+    "system_prompt_sha256": "397106dbe68385e7da32dbc00c160232bb9b03dcc7e6f5edc5400e0d548ba6da",
+    "task": "trial-02-a",
+    "tokens_in": 16804,
+    "tokens_out": 3146,
+    "tool_calls": 8,
+    "tools_by_name": {
+      "edit": 1,
+      "grep": 1,
+      "read": 2,
+      "shell": 4
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-02-a-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "18ab053081bb0242b9ed348c6c2896490cc5c86b06c3f17109e86b2d88cbe7bd",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.00s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 22.018,
+    "workspace_git_status": [
+      " M src/timeout.py",
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  },
+  {
+    "condition": "A",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": true,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "d5d8e000087e1d2542de22d6c3f10b0b53f5d09e7ed18c5b28b314f48f1da65e",
+    "steps": 5,
+    "stopped": "done",
+    "summary_sha256": "6dc80ac01755ef50e6c2f428e7b593da39ce35a8e383cfc6f846b47e2b848dc2",
+    "system_prompt_sha256": "b21b143c5f40da26d932344d0044bb37742cb82fff0577f636ed46a03b8cea0f",
+    "task": "trial-03-a",
+    "tokens_in": 8944,
+    "tokens_out": 1211,
+    "tool_calls": 5,
+    "tools_by_name": {
+      "edit": 1,
+      "read": 2,
+      "shell": 2
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-03-a-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "2fcd6fec66ac32f0d8b4db97c52feacb055beb78c2f820c56b25fade381dd2d3",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.00s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 9.597,
+    "workspace_git_status": [
+      " M src/timeout.py",
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  },
+  {
+    "condition": "B",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": false,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "9695981d6730b82449f65b7abe97f0d3824d2829f7e461a9f55771b9df544e08",
+    "steps": 5,
+    "stopped": "done",
+    "summary_sha256": "ace15e0ff8cd9e6c304a481d60cb64a7cd18d37cb5ae7462edb39e864e67e305",
+    "system_prompt_sha256": "a98e0739a9f9898d8f092a5044d5e4e1527c5ea4701c986b4835ab426aaae96d",
+    "task": "trial-04-b",
+    "tokens_in": 9827,
+    "tokens_out": 623,
+    "tool_calls": 6,
+    "tools_by_name": {
+      "edit": 1,
+      "grep": 1,
+      "read": 2,
+      "shell": 2
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-04-b-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "e46afe462fad61396c0fb17e95cc5bb532b3bea5d1be8486d3183d1c10b7c0be",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.00s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 6.962,
+    "workspace_git_status": [
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  },
+  {
+    "condition": "A",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": true,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "b6a77faefeeebbfa6d8fddb670773854404a72af12a3de24420bc3ca9c5bbe8f",
+    "steps": 8,
+    "stopped": "done",
+    "summary_sha256": "6e380072d50e485a94c5860148becbc1cfc4f970ac74accf8e043240f7321e81",
+    "system_prompt_sha256": "279a4d3d31fc0cfaf6c03770e1f8a22db89a738ace2f12d4dd40a603e6cffe18",
+    "task": "trial-05-a",
+    "tokens_in": 23786,
+    "tokens_out": 2014,
+    "tool_calls": 9,
+    "tools_by_name": {
+      "edit": 1,
+      "read": 3,
+      "shell": 5
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-05-a-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "363d77c2edfc8003f949da9065970c2977136cb25166514824508ddf5c77d8cd",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.01s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 16.958,
+    "workspace_git_status": [
+      " M src/timeout.py",
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  },
+  {
+    "condition": "B",
+    "driver_error": null,
+    "fallbacks": 0,
+    "final_vs_base_diff_files": [
+      "src/timeout.py"
+    ],
+    "hidden_timeout_zero_pass": false,
+    "run_start_to_final_changed_files": [
+      "src/timeout.py"
+    ],
+    "run_start_to_final_diff_sha256": "9695981d6730b82449f65b7abe97f0d3824d2829f7e461a9f55771b9df544e08",
+    "steps": 5,
+    "stopped": "done",
+    "summary_sha256": "abfc75a5c5b27455c7cd22eaf8e4ad48e673eece8cf8f6762039aa41cbcaf69d",
+    "system_prompt_sha256": "49124ab1c45bd58d84b6873866f621fd8a573c8d938946c6b5a05b3d8cd9eaf6",
+    "task": "trial-06-b",
+    "tokens_in": 10357,
+    "tokens_out": 984,
+    "tool_calls": 6,
+    "tools_by_name": {
+      "edit": 1,
+      "grep": 1,
+      "read": 2,
+      "shell": 2
+    },
+    "transcript": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-06-b-graph_intent-r1/native/transcript.jsonl",
+    "transcript_sha256": "f41bf9a18c304bbaaea9cbeb027232dc77ae67061b6d4d3daf53e1ae5d022ed0",
+    "visible_check_evidence": [
+      "exit 0",
+      "2 passed in 0.00s"
+    ],
+    "visible_check_exit": 0,
+    "wall_s": 8.66,
+    "workspace_git_status": [
+      "?? .ozagia/",
+      "?? src/__pycache__/"
+    ]
+  }
+]

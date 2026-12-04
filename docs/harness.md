@@ -439,6 +439,22 @@ unsupported key or a wrong value type raises `AgentError` before OpenCode
 starts (CLI exit 2). The host/global config is never used implicitly; point
 `--opencode-config` at the file you mean.
 
+### Outcomes inspection in the harness
+
+`ozagia agent --mcp coding` gives the session the local Ozagia MCP server for
+the selected worktree. Its `outcomes_list`, `outcomes_show` and
+`outcomes_events` tools are read-only views of that worktree's canonical
+outcomes journal. `outcomes_branch_gate` and `outcomes_branch_select` provide
+the request and selection steps of the current-revision branch flow, with
+required idempotency keys. An independently recorded operator decision is
+required between them; MCP does not record approvals. The MCP actor is fixed
+to `mcp` in the audit record, not treated as an authenticated identity. These
+operations append to the same journal; they do not execute external effects.
+`--mcp research`
+exposes research tools and omits the coding and outcomes tools. Adding work or
+persisting a workflow graph remains an explicit `ozagia outcomes` CLI
+operation.
+
 ### Interactive mode and the plugin's environment
 
 The plugin acts only when `OZAGIA_DAEMON_SOCK` is in the environment of the

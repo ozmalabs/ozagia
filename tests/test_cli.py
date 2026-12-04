@@ -249,6 +249,62 @@ def test_agent_maps_options_to_run_agent(repo, tmp_path, monkeypatch):
     assert seen["progress"].enabled is False
 
 
+def test_agent_process_tree_sampling_writes_bounded_run_artifact(
+        repo, tmp_path, monkeypatch):
+    from ozagia.eval import process_tree
+    from ozagia.harness import opencode as hop
+
+    log_dir = tmp_path / "logs"
+    log_dir.mkdir()
+    report = process_tree.ProcessTreeReport(
+        root_pid=123,
+        samples=(),
+        peak_process_count=4,
+        peak_rss_bytes=1000,
+        peak_pss_bytes=700,
+        peak_thread_count=8,
+        cgroup_peak_bytes=None,
+    )
+    seen: dict = {}
+
+    class FakeSampler:
+        def __init__(self, root_pid, *, sample_count):
+            seen["root_pid"] = root_pid
+            seen["sample_count"] = sample_count
+            self.interval_s = 1.0
+            self.sample_count = sample_count
+
+        def start(self):
+            seen["started"] = True
+
+        def stop(self):
+            seen["stopped"] = True
+            return report
+
+    def fake_run_agent(workdir, **kw):
+        seen["run_agent"] = True
+        return {"exit_code": 0, "timed_out": False, "log_dir": str(log_dir)}
+
+    monkeypatch.setattr(process_tree, "ProcessTreeSampler", FakeSampler)
+    monkeypatch.setattr(hop, "run_agent", fake_run_agent)
+    code = cli.main(["agent", "--root", str(repo), "--prompt", "pilot",
+                     "--sample-process-tree"])
+
+    assert code == 0
+    assert seen["started"] and seen["run_agent"] and seen["stopped"]
+    assert seen["sample_count"] == 3600
+    sample = json.loads((log_dir / "process_tree.json").read_text())
+    assert sample["schema"] == "ozagia.process_tree.v1"
+    assert sample["scope"] == "ozagia agent CLI process and descendants"
+    assert sample["report"]["peak_rss_bytes"] == 1000
+
+
+def test_agent_process_tree_sampling_requires_retained_logs(repo):
+    with pytest.raises(SystemExit):
+        cli.main(["agent", "--root", str(repo), "--prompt", "pilot",
+                  "--sample-process-tree", "--clean-logs"])
+
+
 def test_agent_repo_map_flag_defaults_and_passes_the_budget(repo, monkeypatch):
     from ozagia.harness import opencode as hop
     seen: list = []

@@ -31,10 +31,10 @@ A detail view (``kind == "intent"``) carries:
 
 A list view (``kind == "list"``) has bounded, deterministic rows ordered by
 last sequence (descending) then intent id.  Each row has the intent state,
-revision, current work/attempt, pending decision, blocker, last event and
-sequence, criteria counts and an outcome summary.  The list includes terminal
-intents so a verified outcome stays visible; ``total`` and ``truncated``
-describe the bound.
+revision, current work/attempt, pending decision, blocker, evidence references,
+available operation proposals, last event and sequence, criteria counts and
+an outcome summary.  The list includes terminal intents so a verified outcome
+stays visible; ``total`` and ``truncated`` describe the bound.
 
 Generic fallback
 ----------------
@@ -79,6 +79,7 @@ _EVENT_META = {
     R.WORK_ADDED: ("work", "Work added"),
     R.WORK_TRANSITIONED: ("work", "Work state changed"),
     R.WORK_STALE: ("work", "Work became stale"),
+    R.WORK_INTERRUPTED: ("work", "Work interrupted"),
     R.ATTEMPT_QUEUED: ("attempt", "Attempt queued"),
     R.ATTEMPT_STARTED: ("attempt", "Attempt started"),
     R.ATTEMPT_FINISHED: ("attempt", "Attempt finished"),
@@ -87,6 +88,8 @@ _EVENT_META = {
     R.DECISION_RECORDED: ("decision", "Decision recorded"),
     R.EVIDENCE_RECORDED: ("evidence", "Evidence recorded"),
     R.EFFECT_RECORDED: ("effect", "Effect recorded"),
+    R.PROJECT_BACKEND_EFFECT_TERMINAL: (
+        "effect", "Project backend effect completed"),
     R.OUTCOME_RECORDED: ("outcome", "Outcome recorded"),
 }
 
@@ -218,7 +221,8 @@ def _generic_row(value: Any, *, kind: str, source: str | None = None,
 
 
 def _event_status(event: str, payload: Mapping[str, Any]) -> str:
-    if event in (R.WORK_ADDED, R.WORK_TRANSITIONED, R.WORK_STALE):
+    if event in (R.WORK_ADDED, R.WORK_TRANSITIONED, R.WORK_STALE,
+                 R.WORK_INTERRUPTED):
         return _text(payload.get("to_state") or payload.get("state"),
                      "queued")
     if event in (R.ATTEMPT_QUEUED, R.ATTEMPT_STARTED):
@@ -257,6 +261,11 @@ def _event_summary(event: str, payload: Mapping[str, Any]) -> str:
         return (f"{_text(payload.get('work_id'))}: "
                 f"{_text(payload.get('from_state'))} -> "
                 f"{_text(payload.get('to_state'))}")
+    if event == R.WORK_INTERRUPTED:
+        return (f"{_text(payload.get('work_id'))}: "
+                f"{_text(payload.get('cause'))} -> "
+                f"{_text(payload.get('to_state'))}: "
+                f"{_text(payload.get('reason'))}")
     if event == R.ATTEMPT_QUEUED:
         return f"attempt {_text(payload.get('attempt_id'))} queued"
     if event == R.ATTEMPT_STARTED:
@@ -878,6 +887,16 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
     current_attempt = (
         _attempt_row(current_attempt_raw, current_hash)
         if current_attempt_raw is not None else None)
+    active_attempts = [
+        _attempt_row(item, current_hash)
+        for item in attempt_items
+        if (item.get("revision_hash") == current_hash
+            and item.get("state") in {"queued", "running"})
+    ]
+    active_attempts.sort(
+        key=lambda item: (_text(item.get("work_id")),
+                          _text(item.get("assignment_ref")),
+                          _text(item.get("attempt_id"))))
 
     gates_raw = _mappings(page.get("gates"))
     decisions_raw = _mappings(page.get("decisions"))
@@ -991,6 +1010,7 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
         "evidence": {"verified": verified, "pending": pending},
         "current_work": current_work,
         "current_attempt": current_attempt,
+        "active_attempts": active_attempts,
         "pending_decision": pending_decision,
         "blocker": blocker,
         "operations": operations,
@@ -1126,8 +1146,44 @@ def _compact_attempt(attempt: Mapping[str, Any] | None) -> dict[str, Any] | None
         "state": attempt.get("state"),
         "outcome": attempt.get("outcome"),
         "revision_current": attempt.get("revision_current"),
+        "worker_ref": attempt.get("worker_ref"),
+        "assignment_ref": attempt.get("assignment_ref"),
+        "baseline_ref": attempt.get("baseline_ref"),
+        "lease_ref": attempt.get("lease_ref"),
         "lease_generation": attempt.get("lease_generation"),
+        "project_link_id": attempt.get("project_link_id"),
+        "last_seq": attempt.get("last_seq"),
     }
+
+
+def _compact_evidence(detail: Mapping[str, Any]) -> list[dict[str, Any]]:
+    evidence = _mapping(detail.get("evidence"))
+    rows: list[dict[str, Any]] = []
+    seen: set[tuple[str | None, str | None]] = set()
+    for category in ("verified", "pending"):
+        for item in _mappings(evidence.get(category)):
+            record_id = item.get("record_id")
+            reference = item.get("reference") or record_id
+            key = (record_id if isinstance(record_id, str) else None,
+                   reference if isinstance(reference, str) else None)
+            if key in seen:
+                continue
+            seen.add(key)
+            rows.append({
+                "display_type": (item.get("display_type")
+                                 if isinstance(item.get("display_type"), str)
+                                 else "evidence"),
+                "record_id": key[0],
+                "reference": key[1],
+                "status": (item.get("status")
+                           if isinstance(item.get("status"), str)
+                           else category),
+                "freshness": (item.get("freshness")
+                              if isinstance(item.get("freshness"), str)
+                              else "unknown"),
+                "verified": bool(item.get("verified")),
+            })
+    return rows
 
 
 def _list_row(detail: Mapping[str, Any],
@@ -1140,6 +1196,13 @@ def _list_row(detail: Mapping[str, Any],
         for operation in detail.get("operations") or []
         if isinstance(operation, Mapping) and operation.get("enabled")
     ]
+    operation_proposals = [
+        dict(operation)
+        for operation in detail.get("operations") or []
+        if isinstance(operation, Mapping)
+    ]
+    available_operations = [item for item in operation_proposals
+                            if item.get("enabled") is True]
     last_seq = max(
         _seq(intent.get("last_seq")),
         _seq(last_event.get("seq")),
@@ -1158,9 +1221,14 @@ def _list_row(detail: Mapping[str, Any],
         "current_work": _compact_work(_mapping(detail.get("current_work"))),
         "current_attempt": _compact_attempt(
             _mapping(detail.get("current_attempt"))),
+        "active_attempts": [
+            _compact_attempt(attempt)
+            for attempt in _mappings(detail.get("active_attempts"))
+        ],
         "pending_decision": detail.get("pending_decision"),
         "blocker": detail.get("blocker"),
         "criteria_summary": _mapping(detail.get("criteria_summary")),
+        "evidence_refs": _compact_evidence(detail),
         "outcome": outcome,
         "outcome_summary": (
             outcome.get("summary") or outcome.get("status")
@@ -1169,7 +1237,10 @@ def _list_row(detail: Mapping[str, Any],
         "last_seq": last_seq,
         "last_updated_seq": last_seq,
         "operations": operations,
+        "operation_proposals": operation_proposals,
+        "available_operations": available_operations,
         "next_operation": operations[0] if operations else None,
+        "other": [dict(item) for item in _mappings(detail.get("other"))],
     }
 
 

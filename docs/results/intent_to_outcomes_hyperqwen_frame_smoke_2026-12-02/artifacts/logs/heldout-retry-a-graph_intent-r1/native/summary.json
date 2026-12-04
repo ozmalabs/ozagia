@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Both existing unit tests pass, and the compatibility case is verified.\n\n**What changed** (`src/retry.py`):\n1. `DEFAULT_RETRIES` raised from `3` \u2192 `5`.\n2. The guard changed from a falsy check (`if value`) to a `None` check (`if value is not None`). This is the key correctness fix: the old falsy check silently collapsed an explicit `max_retries=0` into the default, which would have broken the legacy caller that uses `0` to disable retries. Now `0` is treated as a real, explicitly configured value.\n\n**Verification:**\n- Existing unit tests: 2/2 pass (`test_missing_value_uses_default` \u2192 5, `test_positive_explicit_value_is_retained` \u2192 7).\n- Compatibility check (the legacy caller's case, not in this workspace): `max_retries({\"max_retries\": 0})` \u2192 `0`, while missing config \u2192 `5` and explicit `7` \u2192 `7`.\n\nNo git commits or ref changes were made.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/holdout-run/logs/heldout-retry-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 2,
+  "snapshot_write_s": 0.0,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 11989,
+  "tokens_out": 1279,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 3,
+    "shell": 2
+  },
+  "wall_s": 11.252
+}

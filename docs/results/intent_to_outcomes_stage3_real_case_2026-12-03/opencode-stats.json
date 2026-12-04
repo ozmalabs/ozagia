@@ -1,0 +1,91 @@
+{
+  "range": {
+    "from": 1796216400000,
+    "to": 1796252578511
+  },
+  "sessions": 1,
+  "subagents": 0,
+  "prompts": 1,
+  "steps": 23,
+  "tokens": {
+    "input": 45894,
+    "output": 3520,
+    "reasoning": 9088,
+    "cache": {
+      "read": 748544,
+      "write": 0
+    }
+  },
+  "cost": 0,
+  "tools": {
+    "mode": "detail",
+    "totals": {
+      "calls": 30,
+      "succeeded": 30,
+      "failed": 0,
+      "unfinished": 0
+    },
+    "usage": [
+      {
+        "name": "shell",
+        "calls": 19,
+        "succeeded": 19,
+        "failed": 0,
+        "unfinished": 0,
+        "durationP50": 208
+      },
+      {
+        "name": "read",
+        "calls": 7,
+        "succeeded": 7,
+        "failed": 0,
+        "unfinished": 0,
+        "durationP50": 8
+      },
+      {
+        "name": "grep",
+        "calls": 2,
+        "succeeded": 2,
+        "failed": 0,
+        "unfinished": 0,
+        "durationP50": 26
+      },
+      {
+        "name": "edit",
+        "calls": 2,
+        "succeeded": 2,
+        "failed": 0,
+        "unfinished": 0,
+        "durationP50": 233.5
+      }
+    ]
+  },
+  "activeDays": 1,
+  "streak": 1,
+  "activity": [
+    {
+      "date": "2026-12-03",
+      "steps": 23
+    }
+  ],
+  "models": [
+    {
+      "model": {
+        "id": "deepseek-v4.1-flash",
+        "providerID": "opencode-go",
+        "variant": "default"
+      },
+      "steps": 23,
+      "tokens": {
+        "input": 45894,
+        "output": 3520,
+        "reasoning": 9088,
+        "cache": {
+          "read": 748544,
+          "write": 0
+        }
+      },
+      "cost": 0
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+diff --git a/src/retry.py b/src/retry.py
+--- a/src/retry.py
++++ b/src/retry.py
+@@ -1,6 +1,6 @@
+-DEFAULT_RETRIES = 5
++DEFAULT_RETRIES = 3
+ 
+ 
+ def max_retries(config):
+     value = config.get("max_retries")
+     return int(value) if value else DEFAULT_RETRIES

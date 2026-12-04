@@ -1,0 +1,27 @@
+{
+  "captured_calls": 4,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nBoth tests pass. \n\n**Summary of changes:**\n- **`src/timeout.py`** \u2014 Changed `DEFAULT_TIMEOUT_SECONDS` from `30` to `20`. This is the only change needed.\n\n**Preserved behavior:**\n- The `timeout_seconds(config)` function logic (`int(value) if value else DEFAULT_TIMEOUT_SECONDS`) is unchanged, so explicitly configured timeouts (e.g., `{\"timeout\": 45}`) are still returned as-is.\n\n**Test results:**\n- `test_missing_timeout_uses_default` \u2014 OK (verifies a missing/empty timeout now yields 20)\n- `test_explicit_positive_timeout_is_retained` \u2014 OK (verifies an explicit timeout of 45 is preserved)\n\nAll 2 tests passed.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-06-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 2,
+  "snapshot_write_s": 0.0,
+  "steps": 5,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 10357,
+  "tokens_out": 984,
+  "tool_calls": 6,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 2
+  },
+  "wall_s": 8.585
+}

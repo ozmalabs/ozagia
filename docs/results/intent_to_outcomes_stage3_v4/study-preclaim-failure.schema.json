@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ozagia.local/schemas/study-preclaim-failure-event.json",
+  "title": "Canonical Stage 3 v4 no-attempt failure closure",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "ozagia.outcomes.study_preclaim_failed.v1"},
+    "study_id": {"type": "string", "minLength": 1},
+    "case_token": {"enum": ["CASE_A", "CASE_B"]},
+    "registration_ref": {"type": "string", "minLength": 1},
+    "phase": {"enum": ["phase1", "phase2"]},
+    "condition": {"enum": ["source", "baseline", "expertise"]},
+    "failed_work_id": {"type": "string", "minLength": 1},
+    "registered_work_revision_hash": {"$ref": "#/$defs/digest"},
+    "current_work_revision_hash": {"$ref": "#/$defs/digest"},
+    "registered_source_revision_hash": {"$ref": "#/$defs/digest"},
+    "current_source_revision_hash": {"$ref": "#/$defs/digest"},
+    "reason_code": {"enum": [
+      "stale_source_revision", "runtime_binding_invalid",
+      "registered_request_pin_invalid"
+    ]},
+    "runtime_binding_evidence_ref": {
+      "oneOf": [{"type": "string", "minLength": 1}, {"type": "null"}]
+    },
+    "failure_proof": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": {"enum": ["revision", "binding_artifact", "request_pin"]},
+        "expected_sha256": {"$ref": "#/$defs/digest"},
+        "observed_sha256": {"$ref": "#/$defs/digest"}
+      },
+      "required": ["kind", "expected_sha256", "observed_sha256"]
+    },
+    "target_work_ids": {
+      "type": "array", "maxItems": 2, "uniqueItems": true,
+      "items": {"type": "string", "minLength": 1}
+    },
+    "request_hash": {"$ref": "#/$defs/digest"}
+  },
+  "required": [
+    "schema", "study_id", "case_token", "registration_ref", "phase",
+    "condition", "failed_work_id", "registered_work_revision_hash",
+    "current_work_revision_hash", "registered_source_revision_hash",
+    "current_source_revision_hash", "reason_code",
+    "runtime_binding_evidence_ref", "failure_proof", "target_work_ids",
+    "request_hash"
+  ],
+  "$defs": {
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"reason_code": {"const": "stale_source_revision"}}},
+      "then": {
+        "properties": {"failure_proof": {"properties": {"kind": {"const": "revision"}}}}
+      }
+    },
+    {
+      "if": {"properties": {"phase": {"const": "phase1"}, "reason_code": {"const": "stale_source_revision"}}},
+      "then": {"properties": {"condition": {"const": "source"}}}
+    },
+    {
+      "if": {"properties": {"phase": {"const": "phase2"}, "reason_code": {"const": "stale_source_revision"}}},
+      "then": {"properties": {"condition": {"enum": ["baseline", "expertise"]}}}
+    },
+    {
+      "if": {"properties": {"reason_code": {"const": "runtime_binding_invalid"}}},
+      "then": {
+        "properties": {
+          "phase": {"const": "phase2"},
+          "runtime_binding_evidence_ref": {"type": "string", "minLength": 1},
+          "failure_proof": {"properties": {"kind": {"const": "binding_artifact"}}}
+        }
+      }
+    },
+    {
+      "if": {"properties": {"reason_code": {"const": "registered_request_pin_invalid"}}},
+      "then": {
+        "properties": {
+          "failure_proof": {"properties": {"kind": {"const": "request_pin"}}}
+        }
+      }
+    }
+  ]
+}

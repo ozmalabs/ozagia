@@ -567,6 +567,98 @@ class ScheduleProfile:
         return cls(**values)
 
 
+@dataclass(frozen=True)
+class StaffingAvailabilitySnapshot:
+    """Caller-provided staff availability and booking snapshot.
+
+    This is estimate input only; ``source_refs`` identify supporting records
+    but are not authenticated by the scheduler. A snapshot must be within its
+    declared freshness window at projection time. Counts contain no personal
+    identities.
+    """
+
+    source_refs: tuple[str, ...]
+    observed_at_ms: int
+    valid_until_ms: int
+    available_staff: int
+    booked_staff: int
+
+    def __post_init__(self) -> None:
+        refs = tuple(self.source_refs)
+        if not refs or len(refs) > 32:
+            raise CriticalPathError("staffing source_refs must contain 1..32 refs")
+        for index, ref in enumerate(refs):
+            _check_text(ref, f"source_refs[{index}]", 512)
+        if len(set(refs)) != len(refs):
+            raise CriticalPathError("staffing source_refs must be unique")
+        observed = _required_int(self.observed_at_ms, "observed_at_ms", minimum=0)
+        valid_until = _required_int(self.valid_until_ms, "valid_until_ms", minimum=0)
+        if valid_until <= observed:
+            raise CriticalPathError("valid_until_ms must follow observed_at_ms")
+        available = _required_int(self.available_staff, "available_staff", minimum=0)
+        booked = _required_int(self.booked_staff, "booked_staff", minimum=0)
+        if booked > available:
+            raise CriticalPathError("booked_staff cannot exceed available_staff")
+        object.__setattr__(self, "source_refs", refs)
+
+
+def what_if_with_staffing(
+        dag: Dag, profile: ScheduleProfile,
+        staffing: StaffingAvailabilitySnapshot, *, now_ms: int,
+        estimates: Mapping[str, Any] | None = None,
+        unknown_policy: str = "unknown",
+        max_nodes: int = DEFAULT_MAX_SCHEDULE_NODES,
+        on_cycle: str = "raise") -> dict[str, Any]:
+    """Run a schedule using fresh, provenance-labelled human capacity.
+
+    Stale snapshots and zero free staff fail closed. The effective human
+    concurrency is the smaller of the profile limit and the unbooked staff
+    count. This is still a what-if estimate: source refs are caller-supplied,
+    and no staff identity or booking provider is contacted.
+    """
+    if not isinstance(staffing, StaffingAvailabilitySnapshot):
+        raise CriticalPathError("staffing must be a StaffingAvailabilitySnapshot")
+    now = _required_int(now_ms, "now_ms", minimum=0)
+    if now < staffing.observed_at_ms or now > staffing.valid_until_ms:
+        raise CriticalPathError("staffing snapshot is stale or not yet observed")
+    free = staffing.available_staff - staffing.booked_staff
+    if free <= 0:
+        raise CriticalPathError(
+            "staffing snapshot has no unbooked staff; schedule is not feasible")
+    limits = dict(profile.resource_concurrency)
+    current = limits.get("human")
+    limits["human"] = free if current is None else min(current, free)
+    staffed_profile = ScheduleProfile(
+        name=profile.name,
+        prefill_rate=profile.prefill_rate,
+        generation_rate=profile.generation_rate,
+        queue_wait_ms=profile.queue_wait_ms,
+        startup_ms=profile.startup_ms,
+        max_concurrency=profile.max_concurrency,
+        resource_concurrency=limits,
+        description=profile.description,
+    )
+    report = what_if(
+        dag, staffed_profile, estimates=estimates,
+        unknown_policy=unknown_policy, max_nodes=max_nodes,
+        on_cycle=on_cycle)
+    report["staffing"] = {
+        "schema": "ozagia.staffing_availability.v1",
+        "source_refs": list(staffing.source_refs),
+        "observed_at_ms": staffing.observed_at_ms,
+        "valid_until_ms": staffing.valid_until_ms,
+        "as_of_ms": now,
+        "available_staff": staffing.available_staff,
+        "booked_staff": staffing.booked_staff,
+        "effective_unbooked_staff": free,
+        "fresh": True,
+        "authenticated": False,
+    }
+    report["assumptions"].append(
+        "human capacity is bounded by fresh caller-supplied staffing snapshot")
+    report["assumptions"].sort()
+    return report
+
 # ---------------------------------------------------------------------------
 # DAG values
 # ---------------------------------------------------------------------------
@@ -1526,9 +1618,10 @@ __all__ = [
     "DurationEstimate", "EDGE_KINDS", "InvalidNodeError", "MAX_BOTTLENECKS",
     "MAX_DAG_EDGES", "MAX_DAG_NODES", "MAX_NODE_ID", "ModelCallEstimate",
     "NODE_KINDS", "OUTCOMES", "RESOURCE_CLASSES", "ScheduleProfile",
+    "StaffingAvailabilitySnapshot",
     "TERMINAL_OUTCOMES", "UNKNOWN", "UnknownNodeError", "WHAT_IF_NAMESPACE",
     "WHAT_IF_SCHEMA", "WHAT_IF_VERSION", "compare_profiles", "critical_path",
     "cycle_report", "find_cycles", "report_hash", "report_json",
     "resolve_duration_ms", "schema_ref", "topological_order",
-    "validate_node_id", "what_if",
+    "validate_node_id", "what_if", "what_if_with_staffing",
 ]

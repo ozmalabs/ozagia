@@ -1,0 +1,23 @@
+
+
+Done.
+
+## What changed
+
+**`src/timeout.py`** (the only file modified):
+- `DEFAULT_TIMEOUT_SECONDS`: `30` → `20`
+- `timeout_seconds`: the falsy check `if value` was replaced with an explicit `is None` check:
+  ```python
+  return DEFAULT_TIMEOUT_SECONDS if value is None else int(value)
+  ```
+
+## Why the second change was needed
+
+The old `if value` guard treated `0` as "missing" and would have converted the legacy `timeout=0` (wait indefinitely) sentinel into the new default `20`. Using `is None` means only a genuinely absent/`None` key falls back to the default, so `0` stays `0`.
+
+## Verification
+
+- Existing unit tests: **2/2 pass** (`test_missing_timeout_uses_default` now expects 20 ✓, `test_explicit_positive_timeout_is_retained` ✓).
+- Extra spot-checks: `{}` → 20, `{"timeout": 0}` → 0 (sentinel preserved), `{"timeout": 45}` → 45, `{"timeout": "15"}` → 15.
+
+No git commits or ref changes were made.

@@ -27,6 +27,7 @@ record.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
@@ -50,6 +51,11 @@ REVISION_SCHEMA = "ozagia.outcomes.intent_revision.v1"
 INTENT_TRANSITION_SCHEMA = "ozagia.outcomes.intent_transition.v1"
 WORK_SCHEMA = "ozagia.outcomes.work.v1"
 WORK_TRANSITION_SCHEMA = "ozagia.outcomes.work_transition.v1"
+WORK_INTERRUPTION_SCHEMA = "ozagia.outcomes.work_interruption.v1"
+WORK_CANCELLATION_REQUEST_SCHEMA = (
+    "ozagia.outcomes.work_cancellation_request.v1")
+WORK_CANCELLATION_FINALIZED_SCHEMA = (
+    "ozagia.outcomes.work_cancellation_finalized.v1")
 ATTEMPT_SCHEMA = "ozagia.outcomes.attempt.v1"
 EVENT_SCHEMA = "ozagia.outcomes.event.v1"
 GATE_SCHEMA = "ozagia.outcomes.gate.v1"
@@ -58,7 +64,21 @@ EVIDENCE_SCHEMA = "ozagia.outcomes.evidence_reference.v1"
 EFFECT_SCHEMA = "ozagia.outcomes.effect_receipt.v1"
 OUTCOME_SCHEMA = "ozagia.outcomes.outcome.v1"
 PROJECT_LINK_SCHEMA = "ozagia.outcomes.project_link.v1"
+PROJECT_SCOPE_SCHEMA = "ozagia.outcomes.project_scope.v1"
 PROJECT_BACKEND_SCHEMA = "ozagia.outcomes.project_backend.v1"
+BACKEND_EFFECT_TERMINAL_SCHEMA = "ozagia.outcomes.backend_effect_terminal.v1"
+WORKFLOW_GRAPH_SCHEMA = "ozagia.outcomes.workflow_graph.v1"
+WORKFLOW_BRANCH_SELECTION_SCHEMA = "ozagia.outcomes.workflow_branch_selection.v1"
+WORKFLOW_CONSULTATION_RESOLUTION_SCHEMA = (
+    "ozagia.outcomes.workflow_consultation_resolution.v1")
+STUDY_WORK_SKIPPED_SCHEMA = "ozagia.outcomes.study_work_skipped.v1"
+STUDY_REGISTRATION_SCHEMA = "ozagia.outcomes.study_registration_committed.v1"
+STUDY_RUNTIME_BINDING_SCHEMA = "ozagia.outcomes.study_runtime_binding_committed.v1"
+QUOTA_ADMISSION_SCHEMA = "ozagia.outcomes.quota_admission.v1"
+QUOTA_SETTLEMENT_SCHEMA = "ozagia.outcomes.quota_settlement.v1"
+INFERENCE_AUTHORIZATION_SCHEMA = "ozagia.outcomes.inference_authorization.v1"
+INFERENCE_REQUEST_SCHEMA = "ozagia.outcomes.inference_request.v1"
+INFERENCE_RECEIPT_SCHEMA = "ozagia.outcomes.inference_receipt.v1"
 
 INTENT_SUBMITTED = "intent.submitted"
 INTENT_REVISED = "intent.revised"
@@ -66,6 +86,9 @@ INTENT_TRANSITIONED = "intent.transitioned"
 WORK_ADDED = "work.added"
 WORK_TRANSITIONED = "work.transitioned"
 WORK_STALE = "work.stale"
+WORK_INTERRUPTED = "work.interrupted"
+WORK_CANCELLATION_REQUESTED = "work.cancellation_requested"
+WORK_CANCELLATION_FINALIZED = "work.cancellation_finalized"
 ATTEMPT_QUEUED = "attempt.queued"
 ATTEMPT_STARTED = "attempt.started"
 ATTEMPT_FINISHED = "attempt.finished"
@@ -77,17 +100,44 @@ EFFECT_RECORDED = "effect.recorded"
 OUTCOME_RECORDED = "outcome.recorded"
 PROJECT_LINKED = "project.linked"
 PROJECT_UNLINKED = "project.unlinked"
+PROJECT_SCOPE_GRANTED = "project.scope_granted"
+PROJECT_SCOPE_REVOKED = "project.scope_revoked"
 PROJECT_BACKEND_MAPPED = "project.backend_mapped"
 PROJECT_BACKEND_CONFLICT = "project.backend_conflict"
+PROJECT_BACKEND_EFFECT_TERMINAL = "project.backend_effect_terminal"
+WORKFLOW_GRAPH_SET = "workflow.graph_set"
+WORKFLOW_BRANCH_SELECTED = "workflow.branch_selected"
+WORKFLOW_CONSULTATION_RESOLVED = "workflow.consultation_resolved"
+STUDY_WORK_SKIPPED = "study.work_skipped"
+STUDY_REGISTRATION_COMMITTED = "study.registration_committed"
+STUDY_RUNTIME_BINDING_COMMITTED = "study.runtime_binding_committed"
+STUDY_PACKET_RELEASED = "study.packet_released"
+STUDY_SCORE_COMMITTED = "study.score_committed"
+STUDY_PRECLAIM_FAILED = "study.preclaim_failed"
+QUOTA_ADMITTED = "quota.admitted"
+QUOTA_SETTLED = "quota.settled"
+INFERENCE_AUTHORIZED = "inference.authorized"
+INFERENCE_REQUEST_STARTED = "inference.request_started"
+INFERENCE_RECEIPT = "inference.receipt"
 BACKEND_SYNC_STATES = ("unknown", "current", "stale", "conflict")
 
 EVENT_TYPES = frozenset({
     INTENT_SUBMITTED, INTENT_REVISED, INTENT_TRANSITIONED,
-    WORK_ADDED, WORK_TRANSITIONED, WORK_STALE,
+    WORK_ADDED, WORK_TRANSITIONED, WORK_STALE, WORK_INTERRUPTED,
+    WORK_CANCELLATION_REQUESTED, WORK_CANCELLATION_FINALIZED,
     ATTEMPT_QUEUED, ATTEMPT_STARTED, ATTEMPT_FINISHED,
     EVENT_APPENDED, GATE_CREATED, DECISION_RECORDED, EVIDENCE_RECORDED,
     EFFECT_RECORDED, OUTCOME_RECORDED, PROJECT_LINKED, PROJECT_UNLINKED,
+    PROJECT_SCOPE_GRANTED, PROJECT_SCOPE_REVOKED,
     PROJECT_BACKEND_MAPPED, PROJECT_BACKEND_CONFLICT,
+    PROJECT_BACKEND_EFFECT_TERMINAL, WORKFLOW_GRAPH_SET,
+    WORKFLOW_BRANCH_SELECTED, WORKFLOW_CONSULTATION_RESOLVED,
+    STUDY_WORK_SKIPPED, STUDY_REGISTRATION_COMMITTED, STUDY_RUNTIME_BINDING_COMMITTED,
+    STUDY_PACKET_RELEASED,
+    STUDY_SCORE_COMMITTED,
+    STUDY_PRECLAIM_FAILED,
+    QUOTA_ADMITTED, QUOTA_SETTLED, INFERENCE_AUTHORIZED,
+    INFERENCE_REQUEST_STARTED, INFERENCE_RECEIPT,
 })
 
 PAYLOAD_SCHEMAS = {
@@ -97,6 +147,9 @@ PAYLOAD_SCHEMAS = {
     WORK_ADDED: WORK_SCHEMA,
     WORK_TRANSITIONED: WORK_TRANSITION_SCHEMA,
     WORK_STALE: WORK_TRANSITION_SCHEMA,
+    WORK_INTERRUPTED: WORK_INTERRUPTION_SCHEMA,
+    WORK_CANCELLATION_REQUESTED: WORK_CANCELLATION_REQUEST_SCHEMA,
+    WORK_CANCELLATION_FINALIZED: WORK_CANCELLATION_FINALIZED_SCHEMA,
     ATTEMPT_QUEUED: ATTEMPT_SCHEMA,
     ATTEMPT_STARTED: ATTEMPT_SCHEMA,
     ATTEMPT_FINISHED: ATTEMPT_SCHEMA,
@@ -108,8 +161,25 @@ PAYLOAD_SCHEMAS = {
     OUTCOME_RECORDED: OUTCOME_SCHEMA,
     PROJECT_LINKED: PROJECT_LINK_SCHEMA,
     PROJECT_UNLINKED: PROJECT_LINK_SCHEMA,
+    PROJECT_SCOPE_GRANTED: PROJECT_SCOPE_SCHEMA,
+    PROJECT_SCOPE_REVOKED: PROJECT_SCOPE_SCHEMA,
     PROJECT_BACKEND_MAPPED: PROJECT_BACKEND_SCHEMA,
     PROJECT_BACKEND_CONFLICT: PROJECT_BACKEND_SCHEMA,
+    PROJECT_BACKEND_EFFECT_TERMINAL: BACKEND_EFFECT_TERMINAL_SCHEMA,
+    WORKFLOW_GRAPH_SET: WORKFLOW_GRAPH_SCHEMA,
+    WORKFLOW_BRANCH_SELECTED: WORKFLOW_BRANCH_SELECTION_SCHEMA,
+    WORKFLOW_CONSULTATION_RESOLVED: WORKFLOW_CONSULTATION_RESOLUTION_SCHEMA,
+    STUDY_WORK_SKIPPED: STUDY_WORK_SKIPPED_SCHEMA,
+    STUDY_REGISTRATION_COMMITTED: STUDY_REGISTRATION_SCHEMA,
+    STUDY_RUNTIME_BINDING_COMMITTED: STUDY_RUNTIME_BINDING_SCHEMA,
+    STUDY_PACKET_RELEASED: "ozagia.outcomes.study_packet_released.v1",
+    STUDY_SCORE_COMMITTED: "ozagia.outcomes.study_score_committed.v1",
+    STUDY_PRECLAIM_FAILED: "ozagia.outcomes.study_preclaim_failed.v1",
+    QUOTA_ADMITTED: QUOTA_ADMISSION_SCHEMA,
+    QUOTA_SETTLED: QUOTA_SETTLEMENT_SCHEMA,
+    INFERENCE_AUTHORIZED: INFERENCE_AUTHORIZATION_SCHEMA,
+    INFERENCE_REQUEST_STARTED: INFERENCE_REQUEST_SCHEMA,
+    INFERENCE_RECEIPT: INFERENCE_RECEIPT_SCHEMA,
 }
 
 INTENT_STATES = (
@@ -138,11 +208,22 @@ INTENT_TRANSITIONS: dict[str, frozenset[str]] = {
 
 WORK_STATES = (
     "queued", "running", "waiting", "completed", "failed", "cancelled",
-    "stale",
+    "stale", "skipped",
 )
 WORK_TERMINAL_STATES = frozenset({
-    "completed", "failed", "cancelled", "stale",
+    "completed", "failed", "cancelled", "stale", "skipped",
 })
+WORK_INTERRUPTION_TARGETS = {
+    "operator_stop": "cancelled",
+    "timeout": "failed",
+    "revocation": "stale",
+}
+WORK_INTERRUPTION_ATTEMPT_OUTCOMES = {
+    "operator_stop": "cancelled",
+    "timeout": "failed",
+    "revocation": "cancelled",
+}
+WORK_INTERRUPTION_CAUSES = frozenset(WORK_INTERRUPTION_TARGETS)
 WORK_TRANSITIONS: dict[str, frozenset[str]] = {
     "queued": frozenset({"running", "stale", "failed", "cancelled"}),
     "running": frozenset({"waiting", "completed", "failed", "cancelled"}),
@@ -228,6 +309,24 @@ def text(value: Any, name: str, *, limit: int = MAX_TEXT,
     if len(normalized) > limit:
         raise OutcomeBoundsError(f"{name}: exceeds {limit} characters")
     return normalized
+
+
+def multiline_text(value: Any, name: str, *, limit: int = MAX_TEXT) -> str:
+    """Validate bounded UTF-8 text while preserving reviewed whitespace."""
+    if not isinstance(value, str):
+        raise _error(name, f"must be text, got {type(value).__name__}")
+    if not value.strip():
+        raise _error(name, "must not be empty")
+    if len(value) > limit:
+        raise OutcomeBoundsError(f"{name}: exceeds {limit} characters")
+    if any(unicodedata.category(char) == "Cc" and char != "\n"
+           for char in value):
+        raise _error(name, "contains a control character")
+    try:
+        value.encode("utf-8", errors="strict")
+    except UnicodeEncodeError:
+        raise _error(name, "must be valid UTF-8 text") from None
+    return value
 
 
 def detail_text(value: Any, name: str, *,
@@ -376,6 +475,20 @@ def _walk_bounds(value: Any, *, name: str, depth: int,
             _walk_bounds(item, name=name, depth=depth + 1, nodes=nodes)
 
 
+def v5_runtime_binding_request_hashes(
+        binding: Mapping[str, Any]) -> dict[str, dict[str, str]]:
+    """Extract both sets of transport hashes from the binding artifact."""
+    return {
+        condition: {
+            f"request_{part}_sha256": _hash(
+                binding.get(f"{condition}_canonical_request_{part}_sha256"),
+                f"{condition}_canonical_request_{part}_sha256")
+            for part in ("envelope", "body")
+        }
+        for condition in ("baseline", "expertise")
+    }
+
+
 def request_hash(event: str, intent_id: str,
                  request: Mapping[str, Any]) -> str:
     """Stable idempotency fingerprint for a caller request.
@@ -390,6 +503,59 @@ def request_hash(event: str, intent_id: str,
         "event": event,
         "intent_id": intent_id,
         "request": dict(request),
+    })
+
+
+def workflow_branch_action_digest(intent_id: str, revision_hash: str,
+                                  branch_id: str, outcome: str) -> str:
+    """Digest the exact revision-bound branch choice a gate approves."""
+    return C.content_hash({
+        "schema": WORKFLOW_BRANCH_SELECTION_SCHEMA,
+        "intent_id": intent_id,
+        "revision_hash": revision_hash,
+        "branch_id": branch_id,
+        "outcome": outcome,
+    })
+
+
+def workflow_consultation_action_digest(
+        intent_id: str, revision_hash: str, work_id: str, policy_ref: str,
+        policy_sha256: str, response_set_sha256: str, outcome: str) -> str:
+    """Digest one exact revision-bound consultation choice and response set."""
+    return C.content_hash({
+        "schema": WORKFLOW_CONSULTATION_RESOLUTION_SCHEMA,
+        "intent_id": intent_id,
+        "revision_hash": revision_hash,
+        "work_id": work_id,
+        "policy_ref": policy_ref,
+        "policy_sha256": policy_sha256,
+        "response_set_sha256": response_set_sha256,
+        "outcome": outcome,
+    })
+
+
+def inference_authorization_action_digest(
+        intent_id: str, revision_hash: str, attempt_id: str,
+        failed_attempt_id: str, model_ref: str, endpoint_ref: str,
+        input_digest: str, max_input_tokens: int, max_output_tokens: int,
+        max_duration_ms: int, quota_reservation_id: str,
+        project_link_id: str | None, scope_epoch: int | None) -> str:
+    """Digest the exact bounded, effect-free inference authorization."""
+    return C.content_hash({
+        "schema": INFERENCE_AUTHORIZATION_SCHEMA,
+        "intent_id": intent_id,
+        "revision_hash": revision_hash,
+        "attempt_id": attempt_id,
+        "failed_attempt_id": failed_attempt_id,
+        "model_ref": model_ref,
+        "endpoint_ref": endpoint_ref,
+        "input_digest": input_digest,
+        "max_input_tokens": max_input_tokens,
+        "max_output_tokens": max_output_tokens,
+        "max_duration_ms": max_duration_ms,
+        "quota_reservation_id": quota_reservation_id,
+        "project_link_id": project_link_id,
+        "scope_epoch": scope_epoch,
     })
 
 

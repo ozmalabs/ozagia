@@ -1,0 +1,1 @@
+Fix the MaskedArray fill-value behavior described by the issue reproduction. Add or adjust focused tests as appropriate. Run the focused checks. Work only in the provided checkout and do not consult external references.

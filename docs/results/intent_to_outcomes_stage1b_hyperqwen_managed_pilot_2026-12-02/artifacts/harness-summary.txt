@@ -1,0 +1,7 @@
+ozagia agent: exit 0 after 43.681 s in /tmp/ozagia-stage1b-hyperqwen-pIdFmT/model
+  graph: built (23089 nodes) in 7.644 s; daemon ready in 0.364 s
+  plugin loaded: yes; captured calls: 12; passthrough: 0; fallbacks: 0
+  mesh: off
+  transcript: /tmp/ozagia-stage1b-hyperqwen-pIdFmT/runs/20261202-135749-1305644-beda9d/logs/transcript.txt
+  logs: /tmp/ozagia-stage1b-hyperqwen-pIdFmT/runs/20261202-135749-1305644-beda9d/logs
+  managed tmp: not registered (explicit --runs-dir is unmanaged); /tmp/ozagia-stage1b-hyperqwen-pIdFmT/runs/20261202-135749-1305644-beda9d

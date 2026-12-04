@@ -12,7 +12,9 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from io import BytesIO
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -20,11 +22,22 @@ import pytest
 from ozagia.core import memory as M
 from ozagia.core import temp_space as TS
 from ozagia.core.memory import DevMemory, build_index
+from ozagia.eval.agent import make_driver
 from ozagia.harness import native
 from ozagia.harness import tools as T
+from ozagia.harness.native import ModelError
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
+
+
+def test_native_text_answer_rejects_nonempty_truncated_output():
+    response = {"choices": [{
+        "message": {"role": "assistant", "content": "partial but plausible"},
+        "finish_reason": "length",
+    }]}
+    with pytest.raises(ModelError, match="incomplete"):
+        native._text_answer(response)
 
 
 # --------------------------------------------------------------------------- #
@@ -437,6 +450,137 @@ def test_list_models_reads_the_stub():
         assert native.list_models(stub.url, "k") == ["a", "b"]
         assert stub.requests[0]["path"] == "/v1/models"
         assert stub.requests[0]["headers"]["Authorization"] == "Bearer k"
+
+
+def test_direct_http_mode_disables_redirects_and_environment_proxies(monkeypatch):
+    opened = {}
+
+    class Response:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self, size):
+            assert size == native.MAX_HTTP_RESPONSE_BYTES + 1
+            return b'{"data": [{"id": "local-model"}]}'
+
+    class Opener:
+        def open(self, request, timeout):
+            opened["url"] = request.full_url
+            return Response()
+
+    def build_opener(*handlers):
+        opened["redirect_blocked"] = any(
+            isinstance(handler, native._NoRedirects) for handler in handlers)
+        proxies = [handler for handler in handlers
+                   if isinstance(handler, native.urllib.request.ProxyHandler)]
+        opened["proxies_disabled"] = bool(proxies) and proxies[-1].proxies == {}
+        return Opener()
+
+    monkeypatch.setattr(native.urllib.request, "build_opener", build_opener)
+    assert native.list_models(
+        "http://127.0.0.1:18020/v1", None,
+        allow_redirects=False, allow_proxies=False) == ["local-model"]
+    assert opened == {
+        "url": "http://127.0.0.1:18020/v1/models",
+        "redirect_blocked": True,
+        "proxies_disabled": True,
+    }
+
+
+def test_native_text_rejects_oversized_http_response_before_logging(monkeypatch, tmp_path):
+    payload = json.dumps(final("endpoint text that should never be logged")).encode()
+    limit = len(payload) - 1
+    monkeypatch.setattr(native, "MAX_HTTP_RESPONSE_BYTES", limit)
+
+    class Response(BytesIO):
+        def read(self, size):
+            assert size == limit + 1
+            return super().read(size)
+
+    opener = SimpleNamespace(open=lambda request, timeout: Response(payload))
+    monkeypatch.setattr(native.urllib.request, "build_opener", lambda *handlers: opener)
+    result = native._text_session(
+        "Task", base_url="http://127.0.0.1:18020/v1", model="stub", api_key=None,
+        log_dir=tmp_path, timeout_s=5, temperature=0, max_tokens=128,
+        allow_proxies=False, system_prompt="System")
+
+    assert result["error"] == f"response exceeds {limit} bytes"
+    assert result["exit_code"] == 1 and result["stopped"] == "error"
+    assert result["final_text"] == "" and "raw_final_text" not in result
+    for name in ("transcript.jsonl", "summary.json"):
+        assert "endpoint text that should never be logged" not in (tmp_path / name).read_text()
+
+
+def test_http_error_reads_only_the_diagnostic_prefix(monkeypatch):
+    limit = native.MAX_HTTP_ERROR_BYTES
+
+    class Response(BytesIO):
+        def read(self, size):
+            assert size == limit
+            return super().read(size)
+
+    body = Response(b"x" * limit + b"subsequent endpoint text")
+
+    def fail(request, *, timeout):
+        raise native.urllib.error.HTTPError(request.full_url, 403, "Forbidden", {}, body)
+
+    monkeypatch.setattr(native.urllib.request, "urlopen", fail)
+    with pytest.raises(ModelError) as error:
+        native.http_json("GET", "http://127.0.0.1:18020/v1/models")
+    assert str(error.value) == f"authentication failed (HTTP 403: {'x' * limit})"
+    assert body.closed
+
+
+@pytest.mark.parametrize("artifact", ["transcript.jsonl", "summary.json"])
+@pytest.mark.parametrize("replacement", ["oversized", "symlink", "fifo"])
+def test_native_text_refuses_unsafe_log_rereads(monkeypatch, tmp_path, artifact, replacement):
+    log = tmp_path / "log"
+    limit = 2048
+    monkeypatch.setenv("OZAGIA_EVAL_LIVE", "1")
+    monkeypatch.setenv("OZAGIA_NATIVE_BASE_URL", "http://127.0.0.1:18020/v1")
+    monkeypatch.delenv("OZAGIA_NATIVE_API_KEY_FILE", raising=False)
+    monkeypatch.delenv("OZAGIA_NATIVE_API_KEY_ENV", raising=False)
+    monkeypatch.setattr(native, "MAX_TEXT_ARTIFACT_BYTES", limit)
+    monkeypatch.setattr(native, "http_json", lambda *args, **kwargs: final("answer"))
+    outside = tmp_path / "outside"
+    outside.write_text("private data")
+
+    def replace_artifact(path):
+        path.unlink()
+        if replacement == "oversized":
+            path.write_bytes(b"x" * (limit + 1))
+        elif replacement == "symlink":
+            path.symlink_to(outside)
+        else:
+            os.mkfifo(path)
+
+    if artifact == "transcript.jsonl":
+        record = native._record
+
+        def record_then_replace(path, entry, scrub):
+            record(path, entry, scrub)
+            if "final_text" in entry:
+                replace_artifact(path)
+
+        monkeypatch.setattr(native, "_record", record_then_replace)
+    else:
+        finish = native._finish
+
+        def finish_then_replace(summary, path, started, scrub):
+            finished = finish(summary, path, started, scrub)
+            replace_artifact(path / artifact)
+            return finished
+
+        monkeypatch.setattr(native, "_finish", finish_then_replace)
+
+    driver = make_driver("native", live=True, model="stub")
+    expected = "text artifact exceeds" if replacement == "oversized" else "regular file"
+    with pytest.raises(ModelError, match=expected):
+        driver.run_text("Task", timeout_s=5, log_dir=log, system_prompt="System")
+    assert outside.read_text() == "private data"
 
 
 # --------------------------------------------------------------------------- #

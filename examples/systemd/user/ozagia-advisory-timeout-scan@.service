@@ -1,0 +1,18 @@
+[Unit]
+Description=Reconcile overdue Ozagia advisory holds (%i)
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/ozagia/advisory-timeout/%i.env
+ExecStart=/usr/bin/env ${OZAGIA_BIN} outcomes advisory-timeout-scan --intent=${OZAGIA_INTENT} --work-map-file=${OZAGIA_WORK_MAP_FILE} --timeout-ms=${OZAGIA_TIMEOUT_MS} --limit=100 --root=${OZAGIA_ROOT} --state-dir=${OZAGIA_STATE_DIR} --json
+NoNewPrivileges=yes
+PrivateNetwork=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+TimeoutStartSec=30s

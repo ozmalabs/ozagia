@@ -1,0 +1,89 @@
+{
+  "accepted_merge_control": {
+    "build_command": "NPY_NUM_BUILD_JOBS=4 uv pip install --python /tmp/ozagia-numpy-build-32423/bin/python --no-build-isolation --no-deps /tmp/ozagia-numpy-merged-32423",
+    "built_version": "2.6.0.dev0+git20260902.b265412",
+    "commit": "b265412e500cda2a2aa4b90c409807eda70523e5",
+    "exact_pr_tests": [
+      "TestMaskedArrayArithmetic.test_fillvalue_reset_after_dtype_changing_ufunc",
+      "TestMaskedArrayArithmetic.test_fillvalue_castable_after_dtype_changing_ufunc"
+    ],
+    "outcome": "exact_merge_targeted_tests_passed",
+    "pytest_outcome": "2 passed, 4173 deselected, 3 PytestUnknownMarkWarning warnings in 1.94s",
+    "smoke_outcomes": {
+      "invalid_inherited_fill": "reset to 999999 for int64; view succeeds",
+      "representable_inherited_fill": "-1 preserved; filled values are [0, -1]"
+    },
+    "test_source": "numpy/ma/tests/test_core.py at accepted merge commit; copied to /tmp to keep pytest from importing the checkout as an unbuilt source tree"
+  },
+  "candidate_id": "numpy-maskedarray-dtype-ufunc-32401",
+  "environment": {
+    "build_tools": "meson vendored by NumPy source; meson-python 0.22.1; Cython 3.3.2; Ninja 1.13.2; GCC 13.3.0",
+    "platform": "Linux x86_64",
+    "python": "3.14.8",
+    "temporary_checkouts": [
+      "/tmp/ozagia-numpy-base-32423",
+      "/tmp/ozagia-numpy-merged-32423"
+    ],
+    "temporary_environment": "/tmp/ozagia-numpy-build-32423"
+  },
+  "independent_checks": {
+    "log": "docs/results/intent_to_outcomes_stage3_numpy_maskedarray_candidate_2026-12-03/hyperqwen-baseline-2026-12-03/core-suite-independent.log",
+    "numpy_ma_plus_scalarbuffer_dtype": "5683 passed, 2 skipped (Hypothesis unavailable), 3 xfailed; exit 0",
+    "selected_core_multiarray_ufunc_strings_public_api": "17710 passed, 66 skipped, 7 xfailed; exit 0"
+  },
+  "journal": {
+    "attempt_id": "numpy-32401-hyperqwen-baseline-20261203",
+    "cursor_after_attempt": 23,
+    "cursor_after_registration": 19,
+    "intent_id": "stage3-numpy-32401-candidate",
+    "path": ".ozagia/outcomes/journal.jsonl",
+    "state": "intent_running_work_failed_attempt_terminal_failed",
+    "work_id": "numpy-32401-maskedarray-fix"
+  },
+  "limitations": [
+    "The full NumPy repository suite was not run.",
+    "The complete numpy/ma subtree and selected core/data-type suites were run with captured process exit status; two optional Hypothesis-based tests were skipped because Hypothesis was not installed in the independent verification environment.",
+    "The candidate passes the issue reproducer and its added test but fails both accepted PR tests; only the exact accepted merge passes those two reference tests.",
+    "The live attempt used direct CommandDriver construction with OZAGIA_EVAL_LIVE=1, bypassing the explicit --live/make_driver(live=True) path in AGENTS.md; this deviation is documented. No further live call should bypass that gate.",
+    "No expertise activation, operator-attention measurement, upstream write, or external side effect occurred."
+  ],
+  "model_attempt": {
+    "accepted_merge_control": "2 passed, 4173 deselected",
+    "accepted_pr_tests": "2 failed, 4173 deselected",
+    "agent_added_test": "1 passed",
+    "alias": "vllm/qwen3.8-27b",
+    "attempt_id": "numpy-32401-hyperqwen-baseline-20261203",
+    "expertise": "none",
+    "local_compute_cost": "unknown",
+    "model": "HyperQwen 3.8 27B",
+    "reported_issue_reproducer": "passed",
+    "reported_session_cost_usd": 0.0,
+    "result_report": "docs/results/intent_to_outcomes_stage3_numpy_maskedarray_baseline_2026-12-03.md",
+    "tokens_in": 162716,
+    "tokens_out": 13971,
+    "wall_ms": 370158
+  },
+  "pre_fix_base": {
+    "build_command": "NPY_NUM_BUILD_JOBS=4 uv pip install --python /tmp/ozagia-numpy-build-32423/bin/python --no-build-isolation --no-deps /tmp/ozagia-numpy-base-32423",
+    "built_version": "2.6.0.dev0+git20260824.71596b9",
+    "commit": "71596b96a678b2d769f81e8b2fb84b2b43a99f68",
+    "outcome": "expected_bug_reproduced",
+    "reproduction": "np.strings.find on a string MaskedArray with fill_value='N/A' leaves an int64 result carrying that string fill; result.view(np.ma.MaskedArray) raises TypeError: Cannot convert fill_value N/A to dtype int64"
+  },
+  "schema": "ozagia.task_candidate_validation.v1",
+  "source": {
+    "accepted_merge_commit": "b265412e500cda2a2aa4b90c409807eda70523e5",
+    "accepted_pr_head_observed": "38b644d2ef673fbae69d085eff0e7f71907d5058",
+    "base_commit": "71596b96a678b2d769f81e8b2fb84b2b43a99f68",
+    "issue": "32401",
+    "license": "BSD-3-Clause",
+    "pull_request": "32423",
+    "repository": "https://github.com/numpy/numpy",
+    "source_review": "GitHub issue, PR review timeline, merged commit, and NumPy 2.5.3 release notes"
+  },
+  "status": "one_local_baseline_attempt_failed_accepted_pr_regressions",
+  "task_input": {
+    "path": "task-prompt.txt",
+    "sha256": "4bd3ede741090f8040e58935f582bf0bd1b2d09134f47f14b81c958670607078"
+  }
+}

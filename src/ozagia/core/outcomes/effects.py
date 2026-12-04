@@ -32,6 +32,8 @@ may already have happened.
 from __future__ import annotations
 
 import hashlib
+import os
+import stat
 import subprocess
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -188,8 +190,28 @@ def sha256_bytes(data: bytes) -> str:
 
 
 def sha256_file(path: str | Path) -> str | None:
+    """Hash a regular effect target within the largest possible written size."""
+    # The edit transaction can restore a UTF-8 BOM beyond the text limit.
+    maximum = MAX_EFFECT_BYTES + 3
+    flags = (os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
+             | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NONBLOCK", 0))
     try:
-        return sha256_bytes(Path(path).read_bytes())
+        descriptor = os.open(path, flags)
+        try:
+            metadata = os.fstat(descriptor)
+            if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > maximum:
+                return None
+            digest = hashlib.sha256()
+            remaining = maximum + 1
+            while remaining:
+                chunk = os.read(descriptor, min(64 * 1024, remaining))
+                if not chunk:
+                    return digest.hexdigest()
+                digest.update(chunk)
+                remaining -= len(chunk)
+            return None
+        finally:
+            os.close(descriptor)
     except OSError:
         return None
 

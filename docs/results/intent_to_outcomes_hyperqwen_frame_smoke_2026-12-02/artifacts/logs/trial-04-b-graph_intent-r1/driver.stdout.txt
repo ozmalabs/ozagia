@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Summary:\n\n**Changed:**\n- `src/timeout.py` line 1: `DEFAULT_TIMEOUT_SECONDS = 30` \u2192 `DEFAULT_TIMEOUT_SECONDS = 20`\n\n**Preserved behavior:**\n- `timeout_seconds()` still returns the explicitly configured `config[\"timeout\"]` value when present, so explicit timeouts are unaffected by the default change.\n\n**Tests:**\n- Ran the existing unit tests (`python3 -m unittest discover -s tests -v`): both tests pass \u2014 `test_missing_timeout_uses_default` (expects 20) and `test_explicit_positive_timeout_is_retained` (expects 45). `Ran 2 tests ... OK`.",
+  "log_dir": "/tmp/ozagia-hyperqwen-frame-study.NE0lJV/main-run/logs/trial-04-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 1,
+  "snapshot_write_s": 0.0,
+  "steps": 5,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 9827,
+  "tokens_out": 623,
+  "tool_calls": 6,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 2
+  },
+  "wall_s": 6.887
+}

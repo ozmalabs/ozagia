@@ -2,15 +2,18 @@
 
 The stub is a Python script put first on PATH. It never calls a model: it
 records what it saw, talks to the daemon the way the plugin does (`ping`,
-`hello`, one `tool` read) and prints opencode-style JSON events.
+`hello`, one `tool` read), optionally runs one explicitly scripted shell
+operation, and prints opencode-style JSON events.
 """
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import signal
 import subprocess
 import sys
+from threading import Thread
 import time
 from pathlib import Path
 
@@ -19,6 +22,7 @@ import pytest
 from ozagia.core import mesh as M
 from ozagia.core import resource_grants as RG
 from ozagia.core import temp_space as TS
+from ozagia.core.outcomes import OutcomeStore, recorded_effect_result
 from ozagia.daemon import autostart as daemon_autostart
 from ozagia.harness import launch_status
 from ozagia.harness import opencode as hop
@@ -26,6 +30,7 @@ from ozagia.harness import session as hs
 from ozagia.harness.opencode import (AgentError, git_exclude, load_provider_config,
                                      run_agent)
 from ozagia.harness.session import GraphSession, SessionError
+from ozagia.eval.process_tree import sample_process_tree
 
 SRC = Path(__file__).resolve().parents[1] / "src"
 PLUGIN_REL = Path(".opencode") / "plugins" / "ozagia.js"
@@ -79,6 +84,12 @@ if sock:
         replies.append(json.loads(f.readline()))
     c.close()
 rec["replies"] = replies
+scripted_argv = os.environ.get("STUB_SHELL_ARGV")
+if scripted_argv:
+    result = subprocess.run(json.loads(scripted_argv), cwd=os.getcwd(),
+                             capture_output=True, text=True, check=False)
+    rec["scripted_shell"] = {"returncode": result.returncode,
+                             "stdout": result.stdout, "stderr": result.stderr}
 path = os.environ["STUB_RECORD"]
 with open(path + ".tmp", "w") as fh:
     json.dump(rec, fh)
@@ -198,6 +209,48 @@ def test_run_agent_end_to_end(repo, stub, tmp_path):
     assert _git(repo, "status", "--porcelain") == ""
 
 
+def test_harness_stub_runs_native_outcomes_effect_without_model(
+        repo, stub, tmp_path, monkeypatch):
+    target = repo / "pkg" / "mod.py"
+    store = OutcomeStore(repo)
+    intent_id = "harness-native-outcomes"
+    store.submit_intent(
+        "Add a module docstring", criteria=["pkg/mod.py has a docstring"],
+        intent_id=intent_id)
+    work = store.add_work(intent_id, "Add a module docstring")
+    attempt = store.start_attempt(intent_id, work["work_id"],
+                                  worker_ref="worker:offline-harness-fixture")
+    base = hashlib.sha256(target.read_bytes()).hexdigest()
+    replacement = tmp_path / "mod.py"
+    replacement.write_text(
+        '"""Module used by the isolated outcomes harness pilot."""\n\n' + MOD,
+        encoding="utf-8")
+    effect_key = "harness-native-outcomes-effect"
+    prompt = ("Add the requested module docstring. Use the explicit Ozagia "
+              "local effect command with the provided base digest.")
+    monkeypatch.setenv("STUB_SHELL_ARGV", json.dumps([
+        sys.executable, "-m", "ozagia.outcomes_cli", "effect-local",
+        "--intent", intent_id, "--attempt", attempt["attempt_id"],
+        "--target", "pkg/mod.py", "--expected-base", base,
+        "--new-text-file", str(replacement), "--effect-key", effect_key,
+        "--root", str(repo), "--json",
+    ]))
+
+    result = _run(repo, tmp_path, prompt=prompt)
+    record = _record(stub)
+    shell = record["scripted_shell"]
+    assert result["exit_code"] == 0
+    assert record["stdin"] == prompt
+    assert shell["returncode"] == 0
+    effect = json.loads(shell["stdout"])["effect"]
+    assert effect["state"] == "applied"
+    assert '"""Module used by the isolated outcomes harness pilot."""' in (
+        target.read_text(encoding="utf-8"))
+    stored = recorded_effect_result(store, intent_id, effect_key)
+    assert stored is not None and stored.applied
+    assert stored.new_hash == hashlib.sha256(target.read_bytes()).hexdigest()
+
+
 def test_prompt_travels_on_stdin_and_never_appears_in_argv_or_logs(repo, stub, tmp_path):
     # OpenCode logs its full argv once, before the plugin hook runs, so a
     # secret-like prompt must reach it only on stdin.
@@ -279,7 +332,483 @@ def test_provider_config_is_layered_with_ozagia_mcp(repo, stub, tmp_path):
     assert cfg["small_model"] == "vllm/qwen3.8-27b"
     # The harness's own MCP entry is still there, and nothing else was copied.
     assert cfg["mcp"]["ozagia"]["type"] == "local"
+    mcp_argv = cfg["mcp"]["ozagia"]["command"]
+    assert mcp_argv[mcp_argv.index("--root") + 1] == str(repo)
+    assert mcp_argv[mcp_argv.index("--mode") + 1] == "combined"
     assert set(cfg) == {"$schema", "provider", "providers", "model", "small_model", "mcp"}
+
+
+def test_coding_mcp_config_targets_selected_worktree(repo, stub, tmp_path):
+    _run(repo, tmp_path, mcp_mode="coding")
+    entry = _record(stub)["config"]["mcp"]["ozagia"]
+    command = entry["command"]
+    assert command[command.index("--root") + 1] == str(repo)
+    assert command[command.index("--mode") + 1] == "coding"
+
+
+def test_coding_mcp_tool_allowlist_propagates_to_selected_worktree(
+        repo, stub, tmp_path):
+    from ozagia.integrations.mcp.server import DevMemoryServer
+
+    allowed = ("outcomes_work_add", "outcomes_show")
+    result = _run(repo, tmp_path, mcp_mode="coding",
+                  mcp_tool_allowlist=allowed, clone=True)
+    entry = _record(stub)["config"]["mcp"]["ozagia"]
+    command = entry["command"]
+    configured_root = Path(command[command.index("--root") + 1])
+    assert configured_root == Path(result["workdir"])
+    assert command[command.index("--mode") + 1] == "coding"
+    allowed_args = [command[index + 1]
+                    for index, value in enumerate(command[:-1])
+                    if value == "--allow-tool"]
+    assert allowed_args == list(allowed)
+
+    server = DevMemoryServer(None, mode="coding", workspace=configured_root,
+                             tool_allowlist=tuple(allowed))
+    listed = server.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {},
+    })
+    assert {tool["name"] for tool in listed["result"]["tools"]} == set(allowed)
+    denied = server.handle({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "outcomes_attempt_start", "arguments": {}},
+    })
+    assert "denied by the configured MCP allowlist" in denied["error"]["message"]
+
+
+def test_coding_mcp_empty_allowlist_propagates_deny_all(repo, stub, tmp_path):
+    from ozagia.integrations.mcp.server import DevMemoryServer
+
+    _run(repo, tmp_path, mcp_mode="coding", mcp_tool_allowlist=())
+    command = _record(stub)["config"]["mcp"]["ozagia"]["command"]
+    assert "--deny-all-tools" in command
+    root = Path(command[command.index("--root") + 1])
+    server = DevMemoryServer(None, mode="coding", workspace=root,
+                             tool_allowlist=())
+    assert server._tools == []
+    denied = server.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "outcomes_show", "arguments": {}},
+    })
+    assert "denied by the configured MCP allowlist" in denied["error"]["message"]
+
+
+def test_coding_mcp_exposes_outcomes_tools_on_the_selected_worktree(
+        repo, stub, tmp_path):
+    from ozagia.integrations.mcp.server import DevMemoryServer
+
+    result = _run(repo, tmp_path, mcp_mode="coding", clone=True)
+    record = _record(stub)
+    entry = record["config"]["mcp"]["ozagia"]
+    command = entry["command"]
+    configured_root = Path(command[command.index("--root") + 1])
+    configured_mode = command[command.index("--mode") + 1]
+    selected_worktree = Path(result["workdir"])
+
+    assert configured_root == selected_worktree
+    assert configured_root != repo
+    assert configured_mode == "coding"
+    assert command[:3] == [sys.executable, "-m",
+                           "ozagia.integrations.mcp.server"]
+    assert Path(record["cwd"]) == selected_worktree
+
+    # Construct the exact configured local MCP server against the target in
+    # its command. No process, model, or network service is started here.
+    server = DevMemoryServer(None, mode=configured_mode,
+                             workspace=configured_root)
+    tools_response = server.handle({
+        "jsonrpc": "2.0", "id": 0, "method": "tools/list",
+        "params": {},
+    })
+    names = {tool["name"]
+             for tool in tools_response["result"]["tools"]}
+    assert {"outcomes_work_add", "outcomes_show",
+            "outcomes_attempt_queue", "outcomes_attempt_start",
+            "outcomes_attempt_finish",
+            "outcomes_settings_preview"} <= names
+
+    store = OutcomeStore(configured_root)
+    intent = store.submit_intent(
+        "Exercise the configured local outcomes server",
+        intent_id="intent-harness-mcp")
+    add_response = server.handle({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "outcomes_work_add", "arguments": {
+            "intent_id": intent["intent_id"], "title": "Inspect worktree",
+            "work_id": "inspect", "idempotency_key": "add-inspect"}},
+    })
+    assert "error" not in add_response
+    added = json.loads(add_response["result"]["content"][0]["text"])
+    assert added["ok"] is True
+    assert added["work_id"] == "inspect"
+
+    queued_response = server.handle({
+        "jsonrpc": "2.0", "id": 4, "method": "tools/call",
+        "params": {"name": "outcomes_attempt_queue", "arguments": {
+            "intent_id": intent["intent_id"], "work_id": "inspect",
+            "attempt_id": "attempt-harness", "worker_ref": "worker-harness",
+            "assignment_ref": "assignment-harness",
+            "baseline_ref": "baseline-harness", "lease_generation": 2,
+            "lease_ref": "lease-harness",
+            "idempotency_key": "queue-harness",
+        }},
+    })
+    queued = json.loads(queued_response["result"]["content"][0]["text"])
+    assert queued["ok"] is True and queued["state"] == "queued"
+
+    started_response = server.handle({
+        "jsonrpc": "2.0", "id": 5, "method": "tools/call",
+        "params": {"name": "outcomes_attempt_start", "arguments": {
+            "intent_id": intent["intent_id"], "work_id": "inspect",
+            "attempt_id": "attempt-harness", "lease_generation": 2,
+            "idempotency_key": "start-harness",
+        }},
+    })
+    started = json.loads(started_response["result"]["content"][0]["text"])
+    assert started["ok"] is True and started["state"] == "running"
+
+    # Fail safely instead of asserting success without actual validation or
+    # evidence. This proves canonical queue/start/finish wiring only.
+    finished_response = server.handle({
+        "jsonrpc": "2.0", "id": 6, "method": "tools/call",
+        "params": {"name": "outcomes_attempt_finish", "arguments": {
+            "intent_id": intent["intent_id"],
+            "attempt_id": "attempt-harness", "outcome": "failed",
+            "detail": "Offline harness lifecycle smoke ended safely",
+            "idempotency_key": "finish-harness",
+        }},
+    })
+    finished = json.loads(finished_response["result"]["content"][0]["text"])
+    assert (finished["ok"] is True and finished["state"] == "terminal"
+            and finished["outcome"] == "failed")
+
+    preview_response = server.handle({
+        "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+        "params": {"name": "outcomes_settings_preview", "arguments": {
+            "intent_id": intent["intent_id"],
+            "transaction_id": "harness-settings",
+            "values": {"models.local_only": True},
+        }},
+    })
+    preview = json.loads(preview_response["result"]["content"][0]["text"])
+    assert preview["ok"] is True
+    assert (OutcomeStore(configured_root).directory /
+            preview["artifact_ref"]).is_file()
+    assert not (repo / "ozagia" / "config.toml").exists()
+
+    show_response = server.handle({
+        "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+        "params": {"name": "outcomes_show", "arguments": {
+            "intent_id": intent["intent_id"]}},
+    })
+    detail = json.loads(show_response["result"]["content"][0]["text"])
+    assert detail["kind"] == "intent"
+    assert detail["current_work"]["work_id"] == "inspect"
+    reopened = OutcomeStore(configured_root).materialize()
+    assert reopened.work["inspect"].intent_id == intent["intent_id"]
+    attempt = reopened.attempts["attempt-harness"]
+    assert attempt.state == "terminal" and attempt.outcome == "failed"
+    assert attempt.worker_ref == "worker-harness"
+    assert attempt.assignment_ref == "assignment-harness"
+    assert attempt.baseline_ref == "baseline-harness"
+    assert attempt.lease_generation == 2
+    assert [record.event for record in reopened.records
+            if record.payload.get("attempt_id") == "attempt-harness"] == [
+                "attempt.queued", "attempt.started", "attempt.finished"]
+
+
+def test_selected_worktree_harness_matches_mixed_domain_surface_views(
+        repo, stub, tmp_path, monkeypatch, capsys):
+    """The selected-clone MCP path participates in the mixed-domain lifecycle."""
+    import io
+
+    from ozagia.core.outcomes.errors import OutcomeStaleError
+    from ozagia.core.outcomes.workflow_contracts import EDGE_SCHEMA, NODE_SCHEMA
+    from ozagia.core.outcomes.view import view
+    from ozagia.edit import txn
+    from ozagia.integrations.mcp.server import DevMemoryServer
+    from ozagia.integrations.outcomes.backend_adapter import LocalJsonBackendAdapter
+    from ozagia.integrations.outcomes.manual import ManualOutcomesAdapter
+    from ozagia.outcomes_cli import main as outcomes_main
+    import ozagia.outcomes_cli as outcomes_cli
+
+    result = _run(repo, tmp_path, mcp_mode="coding", clone=True)
+    selected = Path(result["workdir"])
+    command = _record(stub)["config"]["mcp"]["ozagia"]["command"]
+    assert Path(command[command.index("--root") + 1]) == selected
+    server = DevMemoryServer(None, mode="coding", workspace=selected)
+    store = OutcomeStore(selected)
+    manual = ManualOutcomesAdapter(store)
+    call_id = 10
+
+    def call_tool(name: str, arguments: dict) -> dict:
+        nonlocal call_id
+        call_id += 1
+        response = server.handle({
+            "jsonrpc": "2.0", "id": call_id, "method": "tools/call",
+            "params": {"name": name, "arguments": arguments},
+        })
+        assert "error" not in response
+        result_block = response["result"]
+        assert result_block.get("isError") is not True
+        return json.loads(result_block["content"][0]["text"])
+
+    intent = store.submit_intent(
+        "Update two linked projects and require review",
+        criteria=["project A receipt is verified", "review route is selected"],
+        project_ref="project-a", intent_id="harness-mixed-intent")
+    intent_id = intent["intent_id"]
+    link_a = store.link_project(intent_id, "project-a", link_id="harness-link-a")
+    link_b = store.link_project(intent_id, "project-b", link_id="harness-link-b")
+    store.grant_project_scope(intent_id, link_a["link_id"], ["read", "write"])
+    store.grant_project_scope(intent_id, link_b["link_id"], ["read"])
+
+    backend_root = tmp_path / "selected-backend"
+    backend_root.mkdir()
+
+    def document(name: str, value: dict) -> tuple[Path, str]:
+        path = backend_root / name
+        data = (json.dumps(value, indent=2, sort_keys=True) + "\n").encode()
+        path.write_bytes(data)
+        return path, hashlib.sha256(data).hexdigest()
+
+    target_a, base_a = document("project-a.json", {"status": "open"})
+    mapping_a = store.bind_project_backend(
+        intent_id, "project-a", "local-json", target_a.name, base_a,
+        capabilities={"write": True})
+    target_b, base_b = document("project-b.json", {"status": "open"})
+    mapping_b = store.bind_project_backend(
+        intent_id, "project-b", "local-json", target_b.name, base_b,
+        capabilities={"write": True})
+
+    work_a = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Update project A",
+        "work_id": "harness-work-a", "project_link_id": link_a["link_id"],
+        "idempotency_key": "harness-add-a",
+    })
+    work_b = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Keep project B read only",
+        "project_ref": "project-b",
+        "work_id": "harness-work-b", "project_link_id": link_b["link_id"],
+        "idempotency_key": "harness-add-b",
+    })
+    work_b_manual = manual.add_work(
+        intent_id, "Keep manual project B work read only",
+        work_id="harness-work-b-manual", project_ref="project-b",
+        project_link_id=link_b["link_id"],
+        idempotency_key="harness-add-b-manual")
+    assert work_a["ok"] and work_b["ok"] and work_b_manual["work_id"]
+
+    def start(work_id: str, attempt_id: str, lease: int) -> dict:
+        queued = call_tool("outcomes_attempt_queue", {
+            "intent_id": intent_id, "work_id": work_id,
+            "attempt_id": attempt_id, "worker_ref": "harness-worker",
+            "assignment_ref": f"assignment-{attempt_id}",
+            "baseline_ref": f"baseline-{attempt_id}",
+            "lease_generation": lease, "lease_ref": f"lease-{attempt_id}",
+            "idempotency_key": f"queue-{attempt_id}",
+        })
+        assert queued["ok"] is True
+        started = call_tool("outcomes_attempt_start", {
+            "intent_id": intent_id, "work_id": work_id,
+            "attempt_id": attempt_id, "lease_generation": lease,
+            "idempotency_key": f"start-{attempt_id}",
+        })
+        assert started["ok"] is True
+        return started
+
+    attempt_a = start("harness-work-a", "harness-attempt-a", 1)
+    attempt_b = start("harness-work-b-manual", "harness-attempt-b", 1)
+    adapter = LocalJsonBackendAdapter(backend_root)
+    applied = adapter.apply(
+        store, intent_id, attempt_a["attempt_id"], mapping_a["mapping_id"],
+        1, link_a["link_id"], "harness-effect-a", {"status": "updated"})
+    assert applied["state"] == "applied"
+
+    before_b = target_b.read_bytes()
+    with pytest.raises(OutcomeStaleError, match="write scope"):
+        adapter.apply(
+            store, intent_id, attempt_b["attempt_id"], mapping_b["mapping_id"],
+            1, link_b["link_id"], "harness-effect-b",
+            {"status": "must-not-write"})
+    assert target_b.read_bytes() == before_b
+
+    # Exercise the same CAS protection while the selected worktree is active.
+    conflict_target, conflict_base = document(
+        "project-a-conflict.json", {"status": "open"})
+    conflict_mapping = store.bind_project_backend(
+        intent_id, "project-a", "local-json", conflict_target.name,
+        conflict_base, capabilities={"write": True})
+    conflict_work = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Handle concurrent project A edit",
+        "work_id": "harness-work-conflict",
+        "project_link_id": link_a["link_id"],
+        "idempotency_key": "harness-add-conflict",
+    })
+    assert conflict_work["ok"] is True
+    conflict_attempt = start(
+        "harness-work-conflict", "harness-attempt-conflict", 1)
+    original_current = txn._current_bytes
+    first_read = True
+
+    def concurrent_edit(path: Path) -> bytes:
+        nonlocal first_read
+        if path == conflict_target and first_read:
+            first_read = False
+            path.write_bytes(b'{"status":"external-edit"}\n')
+        return original_current(path)
+
+    monkeypatch.setattr(txn, "_current_bytes", concurrent_edit)
+    with pytest.raises(OutcomeStaleError, match="stale base"):
+        adapter.apply(
+            store, intent_id, conflict_attempt["attempt_id"],
+            conflict_mapping["mapping_id"], 1, link_a["link_id"],
+            "harness-effect-conflict", {"status": "agent-edit"})
+    assert conflict_target.read_bytes() == b'{"status":"external-edit"}\n'
+
+    revision_hash = store.materialize().intent(intent_id).revision_hash
+    evidence = store.record_evidence(
+        intent_id, evidence_id="harness-project-a-write",
+        source="local-json-backend", artifact_digest=applied["backend_revision"],
+        method="compare-and-swap", refs=[applied["effect_key"]],
+        revision_hash=revision_hash, require_current_revision=True,
+        idempotency_key="harness-evidence-a")
+    finished = call_tool("outcomes_attempt_finish", {
+        "intent_id": intent_id, "attempt_id": attempt_a["attempt_id"],
+        "outcome": "succeeded", "detail": "Verified backend receipt",
+        "evidence_refs": [evidence["record_id"]],
+        "idempotency_key": "harness-finish-a",
+    })
+    assert finished["ok"] is True and finished["outcome"] == "succeeded"
+
+    branch = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Choose review route",
+        "work_id": "harness-review-branch", "idempotency_key": "harness-add-branch",
+    })
+    review = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Review verified receipt",
+        "work_id": "harness-review-child", "idempotency_key": "harness-add-review",
+    })
+    revise = call_tool("outcomes_work_add", {
+        "intent_id": intent_id, "title": "Revise backend change",
+        "work_id": "harness-revise-child", "idempotency_key": "harness-add-revise",
+    })
+    assert branch["ok"] and review["ok"] and revise["ok"]
+    nodes = {
+        item.work_id: {"schema": NODE_SCHEMA, "node_type": "task"}
+        for item in store.materialize().work_for(intent_id)
+    }
+    nodes.update({
+        "harness-review-branch": {
+            "schema": NODE_SCHEMA, "node_type": "branch",
+            "branch_group": "harness-review-route",
+            "branch_outcomes": ["review", "revise"],
+            "children_by_outcome": {
+                "review": ["harness-review-child"],
+                "revise": ["harness-revise-child"],
+            },
+        },
+        "harness-review-child": {"schema": NODE_SCHEMA, "node_type": "task"},
+        "harness-revise-child": {"schema": NODE_SCHEMA, "node_type": "task"},
+    })
+    edges = [
+        {"schema": EDGE_SCHEMA, "parent_id": "harness-review-branch",
+         "child_id": child, "edge_type": "branch_outcome",
+         "branch_outcome": outcome}
+        for outcome, child in (("review", "harness-review-child"),
+                               ("revise", "harness-revise-child"))
+    ]
+    store.set_workflow_graph(intent_id, nodes, edges)
+    gate = call_tool("outcomes_branch_gate", {
+        "intent_id": intent_id, "branch_id": "harness-review-branch",
+        "outcome": "review", "gate_id": "harness-review-gate",
+        "idempotency_key": "harness-review-gate-key",
+    })
+    assert gate["ok"] and gate["required"]
+
+    # Reopen the canonical journal while the exact approval is still pending;
+    # the selected-worktree MCP projection must agree with the other surfaces.
+    store = OutcomeStore(selected)
+    server = DevMemoryServer(None, mode="coding", workspace=selected)
+    manual = ManualOutcomesAdapter(store)
+    pending_mcp = call_tool("outcomes_show", {"intent_id": intent_id})
+    assert outcomes_main([
+        "show", intent_id, "--root", str(selected), "--json",
+    ]) == 0
+    pending_cli = json.loads(capsys.readouterr().out)
+    pending_views = [
+        view(intent_id, store), manual.show(intent_id),
+        pending_mcp, pending_cli,
+    ]
+    assert [item["schema"] for item in pending_views] == [
+        "ozagia.outcomes.view.v1"] * 4
+    for item in pending_views[1:]:
+        for key in ("status", "blocker", "pending_decision", "evidence",
+                    "operations", "last_updated_seq", "cursor"):
+            assert item[key] == pending_views[0][key], key
+    assert pending_views[0]["pending_decision"]["gate_id"] == (
+        "harness-review-gate")
+    assert pending_views[0]["evidence"]["verified"]
+
+    class TTYInput(io.StringIO):
+        def isatty(self) -> bool:
+            return True
+
+    class TTYOutput:
+        def __init__(self, wrapped):
+            self.wrapped = wrapped
+
+        def isatty(self) -> bool:
+            return True
+
+        def write(self, value):
+            return self.wrapped.write(value)
+
+        def flush(self):
+            return self.wrapped.flush()
+
+    monkeypatch.setattr(outcomes_cli.sys, "stdin",
+                        TTYInput("APPROVE harness-review-gate\n"))
+    monkeypatch.setattr(outcomes_cli.sys, "stderr",
+                        TTYOutput(outcomes_cli.sys.stderr))
+    assert outcomes_main([
+        "decision-record", "--intent", intent_id,
+        "--gate-id", "harness-review-gate", "--decision", "approved",
+        "--idempotency-key", "harness-operator-review", "--root", str(selected),
+        "--json",
+    ]) == 0
+    decision = json.loads(capsys.readouterr().out)
+    selected_route = call_tool("outcomes_branch_select", {
+        "intent_id": intent_id, "branch_id": "harness-review-branch",
+        "outcome": "review", "decision_ref": decision["decision_ref"],
+        "idempotency_key": "harness-review-select",
+    })
+    assert selected_route["ok"]
+
+    mcp_show = call_tool("outcomes_show", {"intent_id": intent_id})
+    cli_status = outcomes_main([
+        "show", intent_id, "--root", str(selected), "--json",
+    ])
+    assert cli_status == 0
+    cli_show = json.loads(capsys.readouterr().out)
+    store_show = view(intent_id, OutcomeStore(selected))
+    manual_show = ManualOutcomesAdapter(OutcomeStore(selected)).show(intent_id)
+    views = [store_show, manual_show, mcp_show, cli_show]
+    assert [item["schema"] for item in views] == ["ozagia.outcomes.view.v1"] * 4
+    for item in views[1:]:
+        for key in ("status", "blocker", "pending_decision", "evidence",
+                    "operations", "last_updated_seq", "cursor"):
+            assert item[key] == store_show[key], key
+    assert store_show["pending_decision"] is None
+    assert store_show["evidence"]["verified"]
+    assert store_show["operations"] == cli_show["operations"]
+    reopened = OutcomeStore(selected).materialize()
+    assert reopened.intent(intent_id).intent_id == intent_id
+    assert reopened.attempts[attempt_a["attempt_id"]].outcome == "succeeded"
+    assert reopened.work["harness-work-b"].project_ref == "project-b"
+    assert reopened.work["harness-work-b"].project_link_id == link_b["link_id"]
+    assert reopened.work["harness-work-b-manual"].project_ref == "project-b"
+    assert reopened.work["harness-work-b-manual"].project_link_id == link_b["link_id"]
 
 
 def test_model_option_wins_over_the_provider_config_model(repo, stub, tmp_path):
@@ -512,6 +1041,32 @@ def test_interactive_backgrounds_the_snapshot_for_the_tui(repo, stub, tmp_path):
     assert res["plugin_loaded"] is True
     assert phases.of("note") == [
         "opencode: starting the TUI (the graph builds in the background)"]
+
+
+def test_process_tree_sampler_observes_bounded_stub_harness_run(
+        repo, stub, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUB_MODE", "sleep")
+    reports = []
+    errors = []
+
+    def sample():
+        try:
+            reports.append(sample_process_tree(
+                os.getpid(), interval_s=0.1, sample_count=20))
+        except Exception as exc:  # report worker-thread failures in the assertion
+            errors.append(exc)
+
+    sampler = Thread(target=sample)
+    sampler.start()
+    result = _run(repo, tmp_path, prompt="bounded offline sample", timeout_s=0.6)
+    sampler.join(timeout=5)
+
+    assert not sampler.is_alive()
+    assert errors == []
+    assert result["timed_out"] is True
+    assert len(reports) == 1
+    assert reports[0].peak_process_count >= 2
+    assert reports[0].peak_rss_bytes is not None
 
 
 def test_interactive_background_that_never_finishes_is_cancelled(repo, stub, tmp_path,
@@ -1183,3 +1738,19 @@ def test_agent_cli_accepts_resource_grant_flags():
     assert args.allow_unbounded_grant is True
     assert args.allow_keep_grant is True
     assert args.grant_reason == "host test"
+
+
+def test_agent_cli_accepts_repeated_mcp_tool_allowlist_flags():
+    from ozagia import cli
+
+    args = cli.build_parser().parse_args([
+        "agent", "--mcp", "coding",
+        "--mcp-tool-allow", "outcomes_work_add",
+        "--mcp-tool-allow", "outcomes_show",
+    ])
+    assert args.mcp_tool_allowlist == ["outcomes_work_add", "outcomes_show"]
+
+    no_tools = cli.build_parser().parse_args([
+        "agent", "--mcp", "coding", "--mcp-tool-deny-all",
+    ])
+    assert no_tools.mcp_tool_allowlist == []

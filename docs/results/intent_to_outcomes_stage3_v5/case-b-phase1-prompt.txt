@@ -1,0 +1,3 @@
+Task B.
+
+An elevator starts from rest and accelerates upward at constant magnitude a for time T, then travels at constant velocity for 4T, then brakes with acceleration -a for time T until it stops. Its net upward displacement is h. Give a compact continuation note with exactly these sections: KNOTS (the four time/velocity points), RISING SEGMENT (slope and interval), PLATEAU (state its velocity, time interval, and duration as three explicit fields), BRAKING SEGMENT (slope and interval), and GIVEN (variable labels and units). Do not integrate, compute an area, write an equation for h from the graph, or solve for a. Include no other derived results.

@@ -1,0 +1,38 @@
+Index: numpy/ma/core.py
+===================================================================
+--- numpy/ma/core.py
++++ numpy/ma/core.py
+@@ -3036,9 +3036,15 @@
+         _optinfo.update(getattr(obj, '_optinfo', {}))
+         _optinfo.update(getattr(obj, '_basedict', {}))
+         if not isinstance(obj, MaskedArray):
+             _optinfo.update(getattr(obj, '__dict__', {}))
+-        _dict = {'_fill_value': getattr(obj, '_fill_value', None),
++        _fill_value = getattr(obj, '_fill_value', None)
++        if _fill_value is not None and getattr(obj, 'dtype', None) != self.dtype:
++            try:
++                _fill_value = _check_fill_value(_fill_value, self.dtype)
++            except (TypeError, ValueError, OverflowError):
++                _fill_value = None
++        _dict = {'_fill_value': _fill_value,
+                      '_hardmask': getattr(obj, '_hardmask', False),
+                      '_sharedmask': getattr(obj, '_sharedmask', False),
+                      '_isfield': getattr(obj, '_isfield', False),
+                      '_baseclass': getattr(obj, '_baseclass', _baseclass),
+
+Index: numpy/ma/core.py
+===================================================================
+--- numpy/ma/core.py
++++ numpy/ma/core.py
+@@ -3038,8 +3038,11 @@
+         if not isinstance(obj, MaskedArray):
+             _optinfo.update(getattr(obj, '__dict__', {}))
+         _fill_value = getattr(obj, '_fill_value', None)
+         if _fill_value is not None and getattr(obj, 'dtype', None) != self.dtype:
++            # The copied fill_value may be stale if obj was produced by an
++            # operation that changed the dtype (e.g. a ufunc).  Cast it when
++            # possible, otherwise fall back to the default for the new dtype.
+             try:
+                 _fill_value = _check_fill_value(_fill_value, self.dtype)
+             except (TypeError, ValueError, OverflowError):
+                 _fill_value = None

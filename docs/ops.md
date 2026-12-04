@@ -51,3 +51,36 @@ The API makes no network, cloud, or cluster calls, and the code-task
 `DevSession` schema remains separate. The full MCP coding surface exposes
 `dev_ops_record`/`dev_ops_resume`; the CLI exposes `ozagia ops record` and
 `ozagia ops resume`. Harness-specific installers are separate.
+
+## Returning to tracked work
+
+For tracked intents, the single canonical workflow record is
+`<project>/.ozagia/outcomes/` (the durable outcome journal: `<state>/outcomes/`
+unless `OZAGIA_STATE_DIR` overrides it). It is the record of intents, revisions,
+work, attempts, effects, gates, decisions and evidence; resume from it, not from
+ops receipts. Ops receipts in `.ozagia/ops` are caller-curated, unauthenticated
+notes and are **not workflow authority**: they may point at an intent, but the
+journal alone decides what is done, approved or pending.
+
+To resume one intent after an interruption, read only:
+
+```sh
+ozagia outcomes show INTENT --root R --json
+ozagia outcomes return-to-work INTENT --after 0 --limit 100 --root R --json
+```
+
+`return-to-work` is a read-only projection of recorded progress since the
+exclusive `--after` journal cursor, with a `next_cursor` for the next page.
+It surfaces the current status, pending decision, approval-request gates,
+blocked/stale steps, journal gaps and truncated tails. It adds no state and
+does not interpret an absent or truncated event as proof nothing happened.
+
+Stop and inspect/reconcile through the recorded path before resuming when the
+view shows a pending decision, stale work or revision, a revoked grant or
+project scope (a `grant.revoked` or scope-revocation record), an interrupted
+or failed attempt, or any uncertain effect. Never infer approval or success
+from a model response: only journaled gate decisions and current-revision
+evidence recorded in the outcomes journal count. The read-only procedure above
+ends at inspection; reconciliation and re-authorization are separate,
+explicit commands covered in [outcomes.md](outcomes.md).
+```

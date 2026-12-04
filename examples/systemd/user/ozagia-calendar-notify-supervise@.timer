@@ -1,0 +1,12 @@
+[Unit]
+Description=Poll local calendar for due Ozagia advisories (%i)
+
+[Timer]
+Unit=ozagia-calendar-notify-supervise@%i.service
+OnCalendar=*:0/5
+Persistent=true
+RandomizedDelaySec=30s
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

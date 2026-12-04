@@ -1,0 +1,1 @@
+Using only the velocity history and variable definitions in the accepted saved continuation, express the total height h as an area and solve for the common acceleration magnitude a. Give units and a compact derivation.
