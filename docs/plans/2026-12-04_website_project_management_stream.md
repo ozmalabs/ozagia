@@ -141,8 +141,9 @@ and evidence. The registry contains project identity and repository metadata
 with a bounded local audit history. Metadata export omits workflow history, and
 import validates a reviewable bundle before requiring an explicit `--apply`;
 receiving-host paths must be reviewed. The registry is not a membership or
-authorization system. A first bounded B3 operation is now available: the
-project view can review and append one queued work item against the exact
+authorization system. The project page now supports single-operator metadata
+registration, updates and archive/restore from the local registry. A first
+bounded B3 operation is also available: the project view can review and append one queued work item against the exact
 current intent revision and active project-link ID. The route is
 token-authenticated, same-origin checked, loopback-only, idempotent, and
 delegates to `OutcomeStore.add_work`; stale revisions fail. Decision recording

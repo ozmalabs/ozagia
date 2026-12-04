@@ -1377,7 +1377,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 <header>
   <h1>ozagia console</h1>
   <p class="lead">A local project workspace over Ozagia's canonical outcomes journals and repository reports.</p>
-  <p class="banner"><strong>Operator boundary:</strong> project work additions require an exact revision review and append to the canonical outcomes journal. Other views are read-only. This console does not edit repository files, apply host actions, call a model or make network requests. Freshness, provenance, omissions and truncation are shown when the source reports them.</p>
+  <p class="banner"><strong>Operator boundary:</strong> project administration updates owner-local metadata. Project work additions require an exact revision review and append to the canonical outcomes journal. Other views are read-only. This console does not edit repository files, apply host actions, call a model or make network requests. Freshness, provenance, omissions and truncation are shown when the source reports them.</p>
 </header>
 
 <nav class="tabs" role="tablist" aria-label="Console sections">
@@ -2603,8 +2603,9 @@ def main(argv: list[str] | None = None) -> int:
             from ozagia.core.project_registry import active_registrations, read_registry
             registry = read_registry(root)
             projects = (active_registrations(root) if registry["present"] else None)
-        print("ozagia console: project work additions append to outcomes journals; "
-              "no repository-file writes, model calls or network requests.", flush=True)
+        print("ozagia console: project metadata updates are local; work additions "
+              "append to outcomes journals. No repository-file writes, model "
+              "calls or outbound network requests.", flush=True)
         serve(root, host=args.host, port=args.port, token=args.token,
               open_browser=args.open_browser, allow_remote=args.allow_remote,
               projects=projects, manage_registry=not bool(args.project))
