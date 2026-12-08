@@ -118,7 +118,7 @@ def task_context(memory: DevMemory, task: str, *, budget_tokens: int = 1500,
         # Failure summaries and adapter records can carry a display path that
         # is not a repository citation. Keep their text, not that locator.
         path = snippet.get("path") or ""
-        if (not isinstance(path, str) or "\0" in path or path.startswith(("/", "\\"))
+        if (not isinstance(path, str) or "\0" in path or "\\" in path or path.startswith("/")
                 or PureWindowsPath(path).drive or ".." in path.split("/")):
             path = ""
         snippet["path"] = path

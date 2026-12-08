@@ -65,10 +65,11 @@ def test_provider_omits_out_of_scope_snippet_locators(tmp_path):
 
         def context(self, *args, **kwargs):
             return {"items": [{"snippet": {"path": path, "text": "text"}}
-                              for path in ("/foreign/file", "C:foreign", "../foreign", "src/local.py")]}
+                              for path in ("/foreign/file", "C:foreign", "../foreign",
+                                           r"src\..\..\outside.py", r"src\local.py", "src/local.py")]}
 
     result = task_context(Memory(), "task")
-    assert [item["snippet"]["path"] for item in result["items"]] == ["", "", "", "src/local.py"]
+    assert [item["snippet"]["path"] for item in result["items"]] == ["", "", "", "", "", "src/local.py"]
 
 
 def test_scoped_freshness_keeps_recorded_watch_paths(tmp_path, monkeypatch):
