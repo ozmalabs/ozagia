@@ -158,7 +158,11 @@ def _write_concurrent_profile_event(args):
     })
 
 
-def test_concurrent_profile_updates_from_separate_processes_are_not_lost(tmp_path):
+def test_concurrent_profile_updates_from_separate_processes_are_not_lost(tmp_path, monkeypatch):
+    # Exercise serialization, not the production latency budget (tested below).
+    # Forked workers inherit this override, so runner scheduling and fsync do
+    # not turn a correct lock acquisition into a 50 ms timeout.
+    monkeypatch.setattr("ozagia.session_profile_cli.PROFILE_LOCK_TIMEOUT_S", 5.0)
     context = multiprocessing.get_context("fork")
     with context.Pool(2) as pool:
         pool.map(_write_concurrent_profile_event, [(str(tmp_path), i) for i in range(32)])
