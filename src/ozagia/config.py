@@ -716,11 +716,14 @@ def _legacy_config(root: Path, *, scoped_reads: bool = False) -> tuple[Path | No
     if env:
         p = Path(env).expanduser()
         if scoped_reads:
-            return p.absolute(), "env"
-        p = p.resolve()
-        if not p.is_file():
-            raise ConfigError(f"${ENV_CONFIG} names {p}, which is not a file")
-        return p, "env"
+            p = p.absolute()
+            if p.is_relative_to(root) and ".." not in p.parts:
+                return p, "env"
+        else:
+            p = p.resolve()
+            if not p.is_file():
+                raise ConfigError(f"${ENV_CONFIG} names {p}, which is not a file")
+            return p, "env"
     if scoped_reads:
         state_override = os.environ.get(ENV_STATE_DIR)
         state = root / state_override if state_override else root / STATE_DIRNAME

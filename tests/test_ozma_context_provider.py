@@ -43,6 +43,51 @@ def test_provider_validates_before_reading_memory():
         task_context(None, "\ud800")
 
 
+def test_scoped_config_ignores_external_override_and_uses_local(tmp_path, monkeypatch):
+    from ozagia.config import load_project_config
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    (root / ".ozagia.toml").write_text('[index]\nkey_docs = ["local.md"]\n')
+    external = tmp_path / "external.toml"
+    external.write_text('[index]\nkey_docs = ["external.md"]\n')
+    monkeypatch.setenv("OZAGIA_CONFIG", str(external))
+    assert load_project_config(root, scoped_reads=True).source == root / ".ozagia.toml"
+
+
+def test_provider_omits_out_of_scope_snippet_locators(tmp_path):
+    class Memory:
+        raw_repo_root = tmp_path
+
+        def staleness(self, **kwargs):
+            return {"freshness": "fresh", "snapshot_root": str(tmp_path),
+                    "current_tree_digest": "digest"}
+
+        def context(self, *args, **kwargs):
+            return {"items": [{"snippet": {"path": path, "text": "text"}}
+                              for path in ("/foreign/file", "C:foreign", "../foreign", "src/local.py")]}
+
+    result = task_context(Memory(), "task")
+    assert [item["snippet"]["path"] for item in result["items"]] == ["", "", "", "src/local.py"]
+
+
+def test_scoped_freshness_keeps_recorded_watch_paths(tmp_path, monkeypatch):
+    root = tmp_path
+    dump = root / ".ozagia" / "graph.json"
+    build_index(root, dump)
+    memory = DevMemory(dump, dump.parent / "journal.jsonl", root=root)
+    memory._adapter_info["watch_stamps"] = {"watched.txt": {}}
+    observed = []
+
+    def digest(root, **kwargs):
+        observed.append(kwargs["adapter_paths"])
+        return "digest", None
+
+    monkeypatch.setattr(memory_module, "_tree_digest", digest)
+    memory.staleness(force=True, allow_project_adapters=False, scoped_root=root)
+    assert observed == [{"watched.txt"}]
+
+
 @pytest.mark.skipif(not hasattr(os, "O_NOFOLLOW"), reason="requires no-follow directory opens")
 def test_provider_scopes_doc_seed_rule_and_config_reads(tmp_path, monkeypatch):
     root = tmp_path / "repo"

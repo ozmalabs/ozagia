@@ -3609,7 +3609,9 @@ class DevMemory:
             Path(root), dump=self.dump,
             include_docs=self._build_opts.get("include_docs", "features"),
             adapter_paths=(set(self._adapter_info.get("files", ()))
-                           | set((self._adapter_info.get("stamps") or {}).keys())),
+                           | set(self._adapter_info.get("stamps") or {})
+                           | (set(self._adapter_info.get("watch_stamps") or {})
+                              if not allow_project_adapters else set())),
             watch_globs=watch_globs, scoped_reads=scoped_reads)
         tree_changed = bool(snapshot_tree and tree_now
                             and snapshot_tree != tree_now)
