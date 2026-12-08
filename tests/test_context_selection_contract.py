@@ -50,8 +50,10 @@ def test_provider_clips_snippets_in_rank_order_and_reports_exact_char_budget(
         _staleness_memo = None
         raw_repo_root = tmp_path
 
-        def staleness(self):
+        def staleness(self, *, force, allow_project_adapters, scoped_root):
+            assert force and not allow_project_adapters and scoped_root == tmp_path
             return {"freshness": "unknown", "stale": False,
+                    "root": str(tmp_path), "snapshot_root": str(tmp_path),
                     "verification_errors": []}
 
         def context(self, task, **kwargs):
