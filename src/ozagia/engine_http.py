@@ -23,9 +23,10 @@ Endpoints:
 ``GET /healthz``
     Liveness only; it carries no graph content and needs no token.
 
-The server binds ``127.0.0.1`` by default.  A non-loopback bind needs an
-explicit ``allow_remote=True`` and prints a warning; HTTP is unencrypted and a
-TLS/auth perimeter remains the caller's responsibility.  A bearer token is
+Both listeners bind ``127.0.0.1`` by default. SDK HTTPS is loopback-only with
+TLS 1.2 or later; the client pins the leaf certificate. A legacy non-loopback
+bind needs explicit ``allow_remote=True`` and prints a warning; plain HTTP
+is unencrypted and a TLS/auth perimeter remains the caller's responsibility. A bearer token is
 required for every ``/v1`` request.  The token comes from
 ``OZAGIA_ENGINE_TOKEN`` or ``<state>/engine/token``; there is no implicit token
 and no serving without one.  The token is never logged or echoed.
@@ -650,6 +651,8 @@ class _EngineHandler(BaseHTTPRequestHandler):
             if "Content-Encoding" in self.headers or "Transfer-Encoding" in self.headers:
                 raise _RequestError(HTTPStatus.BAD_REQUEST, "invalid_request",
                                     "request body encodings are not supported")
+            if "Expect" in self.headers:
+                raise _RequestError(HTTPStatus.BAD_REQUEST, "invalid_request", "Expect is not supported")
             lengths = self.headers.get_all("Content-Length", [])
             if len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0]):
                 raise _RequestError(HTTPStatus.BAD_REQUEST, "invalid_request",
@@ -714,7 +717,11 @@ class _EngineHandler(BaseHTTPRequestHandler):
             _validate_sdk_request(body)
         task = body.pop("task", None)
         memory = getattr(self.server.engine, "mem", None)
-        if memory is None or Path(memory.raw_repo_root).resolve() != self.server.root:
+        bound_root = None
+        if memory is not None:
+            memory_root = Path(memory.raw_repo_root)
+            bound_root = memory_root if self.server.native else memory_root.resolve()
+        if bound_root != self.server.root:
             raise _RequestError(HTTPStatus.INTERNAL_SERVER_ERROR,
                                 "context_unavailable",
                                 "the context provider is not available")

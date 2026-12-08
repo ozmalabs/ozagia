@@ -377,6 +377,39 @@ def test_native_rejects_malformed_content_type_and_input(native_server, monkeypa
         assert status == 400 and _json(payload)["error"]["code"] == "invalid_request"
 
 
+def test_native_rejects_ambiguous_http_headers(native_server):
+    instance, pin, _digest = native_server
+    invalid_headers = [
+        ("Content-Type", "application/json", 400),
+        ("Content-Length", "16", 400),
+        ("Content-Encoding", "gzip", 400),
+        ("Transfer-Encoding", "chunked", 400),
+        ("Expect", "100-continue", 400),
+        ("Authorization", f"Bearer {TOKEN}", 401),
+    ]
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    for extra_name, extra_value, expected_status in invalid_headers:
+        connection = http.client.HTTPConnection(instance.display_host, instance.port, timeout=2)
+        try:
+            connection.connect()
+            connection.sock = tls.wrap_socket(connection.sock)
+            assert hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest() == pin
+            connection.putrequest("POST", engine_http.CONTEXT_PATH)
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", "16")
+            connection.putheader("Authorization", f"Bearer {TOKEN}")
+            connection.putheader(extra_name, extra_value)
+            connection.endheaders()  # Invalid headers are rejected without reading a body.
+            with connection.getresponse() as response:
+                assert response.status == expected_status
+                assert _json(response.read())["error"]["code"] == (
+                    "invalid_request" if expected_status == 400 else "denied")
+        finally:
+            connection.close()
+
+
 # --------------------------------------------------------------------------- #
 # routing, auth, limits and stable errors
 # --------------------------------------------------------------------------- #
