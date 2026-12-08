@@ -327,6 +327,16 @@ def test_stale_snapshot_withholds_structure_over_http(repo: Path, server) -> Non
 
 def test_ozma_context_endpoint_fresh_stale_and_bounded(repo: Path, server) -> None:
     instance, _engine = server
+    status, defaults = _context(instance, {"task": " add "})
+    assert status == 200 and defaults["ok"] is True
+    assert defaults["task"] == " add "
+    assert defaults["budget"]["estimated_tokens_requested"] == 1500
+    assert len(defaults["items"]) <= 8
+    status, unicode_result = _context(instance, {"task": "add \U0001f680"})
+    assert status == 200 and unicode_result["task"] == "add \U0001f680"
+    long_task = "x" * 4097  # The standalone HTTP route has no SDK task-length limit.
+    status, long_result = _context(instance, {"task": long_task})
+    assert status == 200 and long_result["task"] == long_task
     status, fresh = _context(instance, {
         "task": "add", "budget_tokens": 80, "max_items": 2,
         "allow_stale": False})
@@ -348,10 +358,86 @@ def test_ozma_context_endpoint_fresh_stale_and_bounded(repo: Path, server) -> No
         instance, "POST", engine_http.CONTEXT_PATH,
         body={"task": "add", "unexpected": 1})
     assert status == 400
-    assert _json(payload)["error"]["code"] == "invalid_context_request"
+    assert _json(payload)["error"] == {
+        "code": "invalid_context_request",
+        "message": "the context request has unsupported fields",
+    }
     status, _headers, payload = _request(
         instance, "POST", engine_http.CONTEXT_PATH, body={"task": " "})
     assert status == 400
+
+
+@pytest.mark.parametrize("surrogate", ["\\ud800", "\\udfff"])
+def test_ozma_context_rejects_unpaired_surrogates(server, surrogate):
+    instance, _engine = server
+    status, _headers, payload = _request(
+        instance, "POST", engine_http.CONTEXT_PATH,
+        raw=('{"task":"' + surrogate + '"}').encode("ascii"))
+    assert status == 400
+    assert _json(payload)["error"] == {
+        "code": "invalid_context_request",
+        "message": "task must be valid UTF-8 text",
+    }
+
+
+def test_ozma_context_http_and_local_avoid_adapter_loading(repo, server, monkeypatch):
+    from ozagia import adapters
+    from ozagia.integrations.ozma.context import task_context
+
+    instance, engine = server
+    assert engine.mem.staleness()["freshness"] == "fresh"
+    memo = engine.mem._staleness_memo
+    _write(repo, ".ozagia.toml", '[adapters]\nmodules = ["project_adapter:register"]\n')
+
+    def unexpected_registry(*args, **kwargs):
+        pytest.fail("task context must not load the adapter registry")
+
+    monkeypatch.setattr(adapters, "registry", unexpected_registry)
+    status, withheld = _context(instance, {"task": "add"})
+    assert status == 200 and withheld["ok"] is False
+    assert withheld["freshness"] != "current" and withheld["items"] == []
+    assert any("adapter watch inputs" in error
+               for error in withheld["snapshot"]["verification_errors"])
+
+    status, allowed = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 200 and allowed["ok"] is True
+    assert allowed["items"]
+    assert allowed == task_context(engine.mem, "add", allow_stale=True)
+    assert engine.mem._staleness_memo is memo
+
+
+def test_ozma_context_http_rejects_memory_bound_to_another_checkout(repo, server, monkeypatch):
+    instance, engine = server
+    monkeypatch.setattr(engine.mem, "root", repo.parent)
+    status, result = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 500 and result["error"]["code"] == "context_unavailable"
+
+
+def test_ozma_context_http_withholds_snapshot_from_another_checkout(repo, server):
+    instance, engine = server
+    repo_node = next(node for node in engine.mem.nodes.values() if node["type"] == "Repo")
+    repo_node["attrs"]["root"] = str(repo.parent)
+    status, result = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 200 and result["ok"] is False and result["items"] == []
+    assert result["snapshot"] == {
+        "freshness": "unknown",
+        "root_mismatch": True,
+        "verification_errors": ["snapshot does not belong to the selected repository"],
+    }
+
+
+def test_ozma_context_never_reads_outside_symlink_replacing_indexed_source(repo, server):
+    instance, _engine = server
+    outside = repo.parent / "outside.py"
+    outside.write_text("OUTSIDE_CONTEXT_CANARY = 'private'\n", encoding="utf-8")
+    source = repo / "pkg/core.py"
+    source.unlink()
+    source.symlink_to(outside)
+
+    status, result = _context(instance, {"task": "add core.py", "allow_stale": True})
+    assert status == 200 and result["ok"] is True
+    assert result["freshness"] == "stale"
+    assert "OUTSIDE_CONTEXT_CANARY" not in json.dumps(result)
 
 
 def test_saturation_returns_503_and_health_still_works(repo: Path) -> None:

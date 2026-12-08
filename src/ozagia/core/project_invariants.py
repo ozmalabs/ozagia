@@ -57,15 +57,16 @@ def _inside_file(root: Path, relative: str) -> bool:
 
 
 def declarations(root: str | Path, task: str | None = None, *,
-                 limit: int = 8) -> dict[str, Any]:
+                 limit: int = 8, scoped_reads: bool = False) -> dict[str, Any]:
     """Return bounded, validated invariants, optionally ranked for *task*.
 
     Source/check paths remain declarations. ``exists`` fields report only a
     direct filesystem observation and do not imply that a check passed.
     Invalid rows are returned as errors instead of silently disappearing.
     """
-    root_path = Path(root).expanduser().resolve()
-    section = load_config_section(root_path, "invariants")
+    root_path = Path(root).expanduser()
+    root_path = root_path.absolute() if scoped_reads else root_path.resolve()
+    section = load_config_section(root_path, "invariants", scoped_reads=scoped_reads)
     errors = [f"{item.path}: {item.message}" for item in section.errors]
     rows: list[dict[str, Any]] = []
     for ident, raw in sorted(section.values.items()):
