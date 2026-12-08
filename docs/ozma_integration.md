@@ -1,20 +1,40 @@
 # Ozma SDK repository context
 
 Ozagia implements the Ozma SDK's read-only `repository-context/draft-1`
-operation, `taskContext`, over local HTTP/JSON v1. The SDK owns the
+operation, `taskContext`, over authenticated loopback HTTPS/JSON v1. The SDK owns the
 [service declaration and Python bindings](https://github.com/ozmalabs/ozma-sdk/tree/main/python);
 Ozagia owns indexing, freshness checks, ranking, and snippet assembly. The SDK
 client does not need Ozagia installed in its environment.
 
-Install `./python` from a pinned SDK checkout containing this contract. Start
-the provider as shown below, then supply its local bearer token:
+Install `./python` from a pinned SDK checkout containing the authenticated
+binding ([`f5a6d27`](https://github.com/ozmalabs/ozma-sdk/commit/f5a6d2714d3ea06dbc78903e7f00ae27cdcd7d2b)
+or a compatible newer revision). Review the exact file bytes you intend to share,
+then start the provider with a provisioned TLS certificate and private key:
+
+```bash
+ozagia engine token --root /path/to/repo
+ozagia engine serve --root /path/to/repo --port 8765 \
+  --tls-cert /trusted/provider.pem --tls-key /trusted/provider.key \
+  --context-approve 'src/retry.py=<sha256-of-reviewed-file-bytes>'
+```
+
+Use the same checkout root when building the index and serving it. The
+operator supplies the client with the numeric loopback origin, the SHA-256
+fingerprint of the DER leaf certificate, the canonical checkout path, and
+the repository bearer token through trusted configuration. The SDK verifies
+the leaf pin before sending either the token or task.
 
 ```python
 import os
+from pathlib import Path
 from ozma_sdk.repository_context import RepositoryContextClient
 
-client = RepositoryContextClient("http://127.0.0.1:8765",
-                                 token=os.environ["OZAGIA_ENGINE_TOKEN"])
+client = RepositoryContextClient(
+    "https://127.0.0.1:8765",
+    token=os.environ["OZAGIA_ENGINE_TOKEN"],
+    certificate_sha256=os.environ["OZMA_CONTEXT_CERT_SHA256"],
+    repository_id=str(Path("/path/to/repo").resolve()),
+)
 context = client.task_context("find the retry loop", budget_tokens=1500)
 if context["ok"]:
     for item in context["items"]:
@@ -24,6 +44,18 @@ if context["ok"]:
 No graph session is created. A current observation can include dirty or
 untracked files: a path, line marker, and Git HEAD do not pin a Git blob.
 Treat returned text as untrusted data.
+
+The SDK listener discloses no files by default. Repeat `--context-approve`
+for indexed source paths whose exact bytes an operator has reviewed for
+disclosure. The provider verifies the digest at delivery, checks Git ignore
+rules (even for tracked files), refuses symlinks, private path classes and
+common credential patterns, and does not export cached outlines, adapter
+attributes or failure summaries. Pattern checks are defense in depth, not a
+substitute for review. Edits require a new approval; `allow_stale` does not
+bypass this policy. The HTTPS listener is separate from the legacy graph
+endpoint and is not a remote mesh binding. Do not reuse the SDK bearer grant
+on a legacy listener; keep legacy listeners off or use a separate token and
+access policy. A legacy endpoint does not enforce the SDK allowlist.
 
 ## Existing in-process Python API
 
@@ -69,7 +101,7 @@ choose whether to include output. Relationships are graph evidence, not proof
 of semantic correctness. Compare retrieval quality and end-to-end outcomes
 before enabling it by default.
 
-## Optional local HTTP transport
+## Legacy local HTTP transport (not the SDK binding)
 
 For a local caller that cannot import ozagia, `ozagia engine serve` exposes the
 same read-only provider plus the stateful graph engine over loopback HTTP/JSON:
@@ -115,9 +147,8 @@ reference](graph_engine.md#ozma-task-context).
 loopback server for an indexed checkout, calls `task_context`, and prints only
 metadata (never the token or snippets).
 
-Only the local `taskContext` binding is part of this SDK profile. It does not
-implement mesh discovery, authorization beyond a local bearer token, or a
-network-safe remote deployment. See [the graph engine](graph_engine.md#http-transport-optional)
+These legacy HTTP clients do not implement the SDK's authenticated binding
+or its separate disclosure policy. See [the graph engine](graph_engine.md#http-transport-optional)
 for existing transport details and bounds.
 
 ## Selected API specifications

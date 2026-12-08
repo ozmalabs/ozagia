@@ -1175,6 +1175,8 @@ usage: ozagia engine [-h] {serve,token} ...
 ```
 usage: ozagia engine serve [-h] [--root ROOT] [--host HOST] [--port PORT]
                            [--allow-remote] [--no-auto-known] [--ready-json]
+                           [--tls-cert TLS_CERT] [--tls-key TLS_KEY]
+                           [--context-approve POSIX-PATH=SHA256]
 ```
 
 | option | type | values | default | help |
@@ -1185,6 +1187,9 @@ usage: ozagia engine serve [-h] [--root ROOT] [--host HOST] [--port PORT]
 | `--allow-remote` |  |  |  | allow a non-loopback bind; HTTP has no TLS and the caller owns the network/auth perimeter |
 | `--no-auto-known` |  |  |  | return full find/outline/context rows when a request omits known (default: remember hashes in the session and return u handles) |
 | `--ready-json` |  |  |  | print one versioned JSON readiness record after binding; omit human startup lines |
+| `--tls-cert` | pathlib.Path |  |  | enable SDK HTTPS with this PEM leaf certificate (optionally with chain) |
+| `--tls-key` | pathlib.Path |  |  | PEM private key for --tls-cert |
+| `--context-approve` |  |  | [] | approve an exact source file and SHA-256 for native HTTPS context (repeatable; default: no source disclosure) |
 
 ### `ozagia engine token`
 
