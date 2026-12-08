@@ -14,6 +14,11 @@ Endpoints:
 ``POST /v1/ozma/context``
     ``{task, budget_tokens, max_items, allow_stale}`` mapped to
     ``task_context``.  The response is the provider's versioned result.
+    Adapter watch patterns cannot be verified without loading adapters, so
+    adapter-configured checkouts may need ``allow_stale``.  A snapshot must
+    belong to the server's checkout even when ``allow_stale`` is set.
+    The standalone route accepts valid UTF-8 tasks within its HTTP body limit,
+    including tasks longer than the SDK's 4,096-character limit.
 ``GET /healthz``
     Liveness only; it carries no graph content and needs no token.
 
@@ -547,8 +552,9 @@ class _EngineHandler(BaseHTTPRequestHandler):
         if unknown:
             raise _RequestError(HTTPStatus.BAD_REQUEST, "invalid_context_request",
                                 "the context request has unsupported fields")
+        task = body.pop("task", None)
         memory = getattr(self.server.engine, "mem", None)
-        if memory is None:
+        if memory is None or Path(memory.raw_repo_root).resolve() != self.server.root:
             raise _RequestError(HTTPStatus.INTERNAL_SERVER_ERROR,
                                 "context_unavailable",
                                 "the context provider is not available")
@@ -558,11 +564,7 @@ class _EngineHandler(BaseHTTPRequestHandler):
                              headers={"Retry-After": "1"})
             return
         try:
-            result = task_context(
-                memory, body.get("task"),
-                budget_tokens=body.get("budget_tokens", 1500),
-                max_items=body.get("max_items", 8),
-                allow_stale=body.get("allow_stale", False))
+            result = task_context(memory, task, **body)
         except ValueError as exc:
             raise _RequestError(HTTPStatus.BAD_REQUEST, "invalid_context_request",
                                 str(exc)) from None
