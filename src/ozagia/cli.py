@@ -420,6 +420,7 @@ def _cmd_agent(args: argparse.Namespace) -> int:
     try:
         res = run_agent(_root(args.workdir), prompt=prompt, model=args.model,
                         clone=args.clone, base=args.base, keep_plugin=args.keep_plugin,
+                        ozagia_terminal=not args.opencode_ui,
                         timeout_s=args.timeout, extra_args=args.extra,
                         run_python=args.python, opencode=_opencode_exe(args.opencode),
                         runs_dir=args.runs_dir, mcp_mode=args.mcp, progress=progress,
@@ -1549,6 +1550,7 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--prompt", default=None,
                     help="run non-interactively with this prompt (sent on stdin, "
                          "never in opencode's argv)")
+    pr.add_argument("--opencode-ui", action="store_true", help="open OpenCode's own terminal interface")
     pr.add_argument("--prompt-file", default=None,
                     help="read the prompt from a file (its contents go to stdin; "
                          "the path is not passed to opencode)")

@@ -23,7 +23,7 @@ current protocol conformance.
 ```bash
 curl -fsSL https://ozagia.com/install | bash
 cd /path/to/your/repo
-ozagia                     # OpenCode's TUI with the ozagia graph in its path
+ozagia                     # Ozagia's conversational terminal in this workspace
 ```
 
 The installer puts a self-contained ozagia (its own Python, with the
@@ -119,6 +119,7 @@ OpenCode with the graph in its path (needs `opencode` on PATH):
 ozagia agent --prompt "make tests/test_retry.py pass" -m vllm/qwen3.8-27b
 ozagia agent --clone --prompt-file task.txt   # in a throwaway clone of HEAD
 ozagia agent                                  # the interactive TUI
+ozagia agent --opencode-ui                    # alternatively use OpenCode's own UI
 ```
 
 Each session builds or refreshes the snapshot, starts the graph daemon,

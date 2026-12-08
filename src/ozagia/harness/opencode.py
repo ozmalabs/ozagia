@@ -785,6 +785,7 @@ def _summary(res: dict[str, Any]) -> str:
 
 def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | None = None,
               interactive: bool | None = None, clone: bool = False, base: str | None = None,
+              ozagia_terminal: bool = False,
               keep_plugin: bool = False, opencode: str = "opencode",
               timeout_s: float | None = None, extra_args: Sequence[str] = (),
               run_python: str | None = None, tool_python: str = sys.executable,
@@ -1065,7 +1066,7 @@ def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | No
                                       else "opencode: starting")
                     res.update(_with_plugin(
                         exe, work, session, prompt=prompt, model=model,
-                        interactive=interactive, keep_plugin=keep_plugin,
+                        interactive=interactive, keep_plugin=keep_plugin, ozagia_terminal=ozagia_terminal,
                         timeout_s=timeout_s, extra_args=extra_args,
                         config=config, log_dir=log_dir,
                         repo_map_tokens=repo_map_tokens,
@@ -1101,7 +1102,7 @@ def run_agent(workdir: str | Path, *, prompt: str | None = None, model: str | No
 def _with_plugin(exe: str, work: Path, session: GraphSession, *, prompt: str | None,
                  model: str | None, interactive: bool, keep_plugin: bool,
                  timeout_s: float | None, extra_args: Sequence[str], config: Path,
-                 log_dir: Path, repo_map_tokens: int | None = None,
+                 log_dir: Path, repo_map_tokens: int | None = None, ozagia_terminal: bool = False,
                  tmp_env: dict[str, str] | None = None,
                  scratch_root: str | None = None,
                  mesh_summary: str | None = None,
@@ -1155,7 +1156,13 @@ def _with_plugin(exe: str, work: Path, session: GraphSession, *, prompt: str | N
             env.pop(MESH_MODEL_ENV, None)
         if session.status_path is not None:
             env[launch_status.ENV_LAUNCH_STATUS] = str(session.status_path)
-        if interactive:
+        if interactive and ozagia_terminal:
+            argv = [sys.executable, str(Path(__file__).with_name('terminal.py').resolve()), exe,
+                    *(['-m', model] if model else []), *extra_args]
+            env['PYTHONPATH'] = os.pathsep.join([str(Path(__file__).resolve().parents[2]),
+                                                env.get('PYTHONPATH', '')]).rstrip(os.pathsep)
+            ran = _run_tui(argv, cwd=work, env=env, timeout_s=timeout_s)
+        elif interactive:
             argv = [exe, *TUI_ARGV, *extra_args, *(["--prompt", prompt] if prompt else []),
                     str(work)]
             ran = _run_tui(argv, cwd=work, env=env, timeout_s=timeout_s)

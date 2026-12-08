@@ -1,5 +1,63 @@
 # Local project console
 
+For conversation-first work, run `ozagia agent` in a terminal. It opens a
+full-screen workspace with a conversation, a composer, and a collapsible
+scope sidebar. **Ctrl+P** opens commands, **Ctrl+J** adds a line to your message,
+**Enter** sends, **Page Up/Down** scrolls, **Esc** stops an agent turn, and
+**Ctrl+Q** quits. The scope sidebar hides on narrow terminals. Ask a question in the current
+workspace, then use `/scope` to see the workspace, graph readiness, and any
+recorded goal evidence. `/save` previews a standalone goal. `/projects` and
+`/link PROJECT` let you organize that same goal under a project that shares its
+journal. `/work` lists active goals; `/open GOAL` reopens one and reuses its
+OpenCode conversation when a session was recorded. `/reference PROJECT`
+attaches a tracker item ID, URL, and optional observed revision to a linked
+goal. These references are local records and do not require credentials.
+
+The conversation shows the coordinator's plan and concise report. OpenCode
+tool output and full worker replies stay in worker sessions.
+Use `/status` to see work, pending decisions, evidence and any recorded outcome
+for the current revision of a saved goal. A backend turn ending does not
+establish that the goal was achieved.
+
+Enter a request directly (or use `/coordinate REQUEST`). The coordinator shows
+its plan and starts eligible work automatically. Attempts are recorded in the
+outcome journal, and required gates and active hard quota windows apply to
+dispatch. The terminal can reserve `worker-steps` when a window uses that unit;
+it defers under a cap it cannot enforce. A plan above its recorded steps forecast
+or remaining allowance goes to a separate tool-free reviewer. The reviewer may
+recommend a cheaper plan or approve the proposed work within the existing cap.
+The coordinator journals the review and rechecks admission before dispatch.
+Type `estimate` with a saved goal open
+to view its comparable-run forecast without a model call when sufficient
+evidence exists. Other estimates are labeled heuristic. Investigations use
+read-only workers; implementation uses one local editing worker. **Ctrl+W** shows worker transcripts; **Tab**
+opens saved coordinator sessions. Enter resumes a saved session or observes
+one open in another local terminal; **N** starts a new coordinator with the
+same worker references. Worker processes currently belong to their launching
+terminal. A reviewed follow-up can continue after ten seconds in a clean
+Git checkout. Enter starts it immediately; Esc, typing, paste, or opening
+another view cancels the timer.
+
+`/projects-view` browses registered projects, goals, and tasks. On a task,
+Enter shows dependencies, **R** prepares a read-only investigation in the
+current workspace, **P** cycles personal priority, and **S** previews recording
+a manual start. Personal priority is local UI metadata; it does not affect
+worker scheduling. A manual start records an attempt without launching a worker.
+Use `/refresh ITEM` with a mapping ID from `/scope` to fetch a GitHub or Jira
+item's title, state, and observed revision. GitHub reads an issue or pull request
+on github.com (optionally set `OZAGIA_GITHUB_TOKEN` for private repositories).
+For Jira Cloud, set `OZAGIA_JIRA_ORIGIN` to the issue site's HTTPS origin and
+set `OZAGIA_JIRA_EMAIL` and `OZAGIA_JIRA_TOKEN` for authenticated reads. A failed
+refresh retains the last successful observation and marks it stale.
+`/draft ITEM` previews the exact destination and text, then keeps the update
+locally if confirmed. It records the observed revision with the draft and does
+not publish it. `/drafts` lists the open goal's drafts. `/review-draft ID`
+shows the text, cited evidence, and changes since drafting. After posting
+manually in GitHub or Jira, use `/record-post ID` to journal the comment
+permalink as an operator report. `/verify-post ID` can then read the reported
+comment and record whether it matches the saved draft. Comments using Jira
+formatting that Ozagia cannot compare remain unverified.
+
 `python -m ozagia.console` serves a local project workspace over registered
 repositories and their canonical outcomes journals. It can create and link
 project intents, append reviewed work, record operator-confirmed evidence,
