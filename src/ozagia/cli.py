@@ -180,6 +180,10 @@ def _daemon_main(argv: list[str]) -> int:
     from ozagia.daemon.__main__ import main
     return main(argv)
 
+def _service_main(argv: list[str]) -> int:
+    from ozagia.harness.agent_service import main
+    return main(argv)
+
 
 def _bg_main(argv: list[str]) -> int:
     from ozagia.daemon.jobcli import main
@@ -233,6 +237,7 @@ def _profile_run_main(argv: list[str]) -> int:
 
 # name -> (main(argv) -> int, help). Looked up at call time so tests can patch.
 DELEGATES: dict[str, tuple[str, str]] = {
+    "agent-service": ("_service_main", "local persistent agent service: serve|status|submit|session|drain|stop"),
     "daemon": ("_daemon_main", "the graph daemon: serve|ensure|ping|stats|shutdown "
                                "(python -m ozagia.daemon)"),
     "bg": ("_bg_main", "background jobs in the daemon: run|wait|list|log|stop "
@@ -395,6 +400,19 @@ def _cmd_agent(args: argparse.Namespace) -> int:
     from ozagia.harness.opencode import AgentError, run_agent
     from ozagia.harness.progress import Spinner
     from ozagia.harness.session import SessionError
+    if getattr(args, 'bare_launch', False) and sys.stdin.isatty() and sys.stdout.isatty() and (
+            os.environ.get('TERM') not in {None, 'dumb'}):
+        from ozagia.harness.agent_service import ensure_service
+        from ozagia.harness.opencode import find_opencode
+        from ozagia.harness.terminal_screen import run_screen
+        from ozagia.harness.terminal_workspace import Workspace
+        root = _root(args.workdir)
+        try:
+            path = ensure_service(root, lambda: find_opencode(_opencode_exe(args.opencode)))
+            return run_screen(Workspace(root), None, [], service=path)
+        except (AgentError, OSError, ValueError) as exc:
+            print(f'error: could not start the agent service: {exc}', file=sys.stderr)
+            return 2
     sampler = None
     resource_report = None
     prompt = args.prompt
@@ -420,6 +438,7 @@ def _cmd_agent(args: argparse.Namespace) -> int:
     try:
         res = run_agent(_root(args.workdir), prompt=prompt, model=args.model,
                         clone=args.clone, base=args.base, keep_plugin=args.keep_plugin,
+                        ozagia_terminal=not args.opencode_ui,
                         timeout_s=args.timeout, extra_args=args.extra,
                         run_python=args.python, opencode=_opencode_exe(args.opencode),
                         runs_dir=args.runs_dir, mcp_mode=args.mcp, progress=progress,
@@ -1553,6 +1572,7 @@ def build_parser() -> argparse.ArgumentParser:
                     help="read the prompt from a file (its contents go to stdin; "
                          "the path is not passed to opencode)")
     ag.add_argument("--model", "-m", default=None, help="provider/model, e.g. vllm/qwen3.8-27b")
+    pr.add_argument("--opencode-ui", action="store_true", help="open OpenCode's own terminal interface")
     ag.add_argument("--opencode-config", default=None, metavar="PATH",
                     help="layer provider settings from this OpenCode JSON config "
                          "(provider, providers, model, small_model only) into the "
@@ -2093,7 +2113,9 @@ def _default_agent(argv: list[str]) -> list[str]:
 
 def main(argv: list[str] | None = None) -> int:
     _retitle_process()
-    argv = _default_agent(list(sys.argv[1:] if argv is None else argv))
+    argv = list(sys.argv[1:] if argv is None else argv)
+    bare_launch = not argv
+    argv = _default_agent(argv)
     if argv[:2] == ["check", "iac"]:
         argv = ["iac", "check", *argv[2:]]
     if argv[:1] == ["profile-run"]:
@@ -2122,6 +2144,7 @@ def main(argv: list[str] | None = None) -> int:
                          "remove --clean-logs")
         if args.repo_map_tokens is not None and not args.repo_map:
             parser.error("--repo-map-tokens needs --repo-map")
+        args.bare_launch = bare_launch
         if args.repo_map and args.repo_map_tokens is None:
             from ozagia.harness.opencode import REPO_MAP_DEFAULT_TOKENS
             args.repo_map_tokens = REPO_MAP_DEFAULT_TOKENS

@@ -23,7 +23,7 @@ current protocol conformance.
 ```bash
 curl -fsSL https://ozagia.com/install | bash
 cd /path/to/your/repo
-ozagia                     # OpenCode's TUI with the ozagia graph in its path
+ozagia                     # Ozagia's conversational terminal in this workspace
 ```
 
 The installer puts a self-contained ozagia (its own Python, with the
@@ -119,11 +119,17 @@ OpenCode with the graph in its path (needs `opencode` on PATH):
 ozagia agent --prompt "make tests/test_retry.py pass" -m vllm/qwen3.8-27b
 ozagia agent --clone --prompt-file task.txt   # in a throwaway clone of HEAD
 ozagia agent                                  # the interactive TUI
+ozagia agent --opencode-ui                    # alternatively use OpenCode's own UI
 ```
 
 Each session builds or refreshes the snapshot, starts the graph daemon,
 installs the plugin, runs OpenCode, and removes the plugin and stops the
 daemon afterwards, also on Ctrl-C. See [docs/harness.md](docs/harness.md).
+For the Ozagia workspace UI, see the [console guide](docs/console.md) for
+keyboard shortcuts, mouse controls, and terminal requirements.
+When developing or reviewing a terminal UI in this checkout, OpenCode can
+load the vendored design skill with `@tui-design`. Use it alongside
+`@ozagia-tui-ux` for Ozagia-specific interaction rules.
 
 When OpenCode exposes its V2 session context hook, the plugin also uses the
 current request and recent conversation to retrieve a small, source-attributed
