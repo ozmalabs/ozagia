@@ -1,5 +1,4 @@
 """Tests for the terminal logo ASCII art module."""
-import pytest
 
 from ozagia.harness.terminal_logo import (
     OZAGIA_LOGO,
