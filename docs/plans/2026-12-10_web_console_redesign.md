@@ -1,6 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **direction agreed 2026-12-10; R0 implemented.** Owner decisions are recorded below. Remaining questions are
+Status: **direction agreed 2026-12-10; R0 and R1 implemented.** Owner decisions are recorded below. Remaining questions are
 listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
@@ -401,6 +401,61 @@ Known limits:
   works). Playwright runs from a CommonJS `e2e/` folder on this Node.
 - **Home** is an honest placeholder that links to `/classic`. No journal data
   is shown until R1/R2.
+
+### R1 checkpoint (2026-12-10)
+
+Implemented:
+
+- **Shell.** Top bar with the current project, left rail (Needs you,
+  Projects with each registered project, Research, System), a menu sheet
+  below 48rem, and the composer docked at the bottom. `/` outside a text
+  field or in an empty composer, and Ctrl/⌘ K, open the command palette.
+  The palette lists navigation, every project and every goal already loaded
+  on this visit.
+- **Pages with stable URLs:**
+  - Projects (`/projects`).
+  - Project (`/p/ID`): linked goals, with a decision needed first, then the
+    most recently changed. Unlinked goals are collapsed under "Not linked to
+    this project". Source details are in the inspector.
+  - Goal (`/p/ID/g/ID`): header, state, work list, and provenance in the
+    inspector.
+  - System (`/system`): console access mode, classic views, components and
+    the endpoint list.
+  - Research (`/research`): a placeholder that points to the classic
+    console.
+  - URLs percent-encode IDs, including `.`, so page paths never look like
+    static files.
+- **Composer.** Enter opens a "Save as a goal" review: outcome, optional
+  success criteria (validated as the API requires), project, and the exact
+  change ("two records added to the outcomes journal of …; no repository
+  files change and no agent starts"). Saving calls the existing
+  `/api/intent/create` with one request identity per review, so a retry
+  cannot create a second goal. The composer is hidden when the console
+  refuses writes, and a read-only notice is shown instead.
+- **Place.** Scroll position per URL survives navigation, back and refresh
+  within the tab. The last project is remembered for the composer default.
+- **Server.** `GET /api/site/summary` lists registered projects and whether
+  each journal exists, by stat only and with no repository paths, plus
+  whether this console accepts writes. App page paths accept encoded
+  segments.
+- **Tests.**
+  - `tests/test_console_web.py`: 22 tests.
+  - Vitest: 90 tests.
+  - Playwright with axe in Firefox, 32 tests: eight pages in both themes;
+    rail → project → goal → inspector; encoded deep links and refresh;
+    palette search; composer review, validation and save into the
+    disposable journal; skip link; scroll restore; menu sheet at 375 px;
+    no overflow at 320–1,920 px; shell paint under one second.
+
+Measured on the live six-project registry (Firefox, loopback, read-only):
+
+- The shell and the project list painted in **148 ms**.
+- The Ozagia project page took **5.4 s**, all spent in the existing full
+  journal projection (`/api/projects?project_id=`).
+- The live journal's checksum was unchanged after the session.
+
+The project-page time is the main R2 server task: the Needs you inbox and
+the project page both need a bounded projection rather than a full replay.
 
 ## Open questions
 

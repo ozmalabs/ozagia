@@ -28,6 +28,9 @@ def seed(root: Path) -> None:
     store.link_project(intent["intent_id"], "fixture", primary=True, idempotency_key="e2e-link")
     store.add_work(intent["intent_id"], "Render the shell", work_id="work-e2e",
                    idempotency_key="e2e-work")
+    # An unlinked goal whose ID needs URL encoding (dot and colon).
+    store.submit_intent("Draft a standalone idea", intent_id="intent-e2e:standalone.v2",
+                        idempotency_key="e2e-standalone")
 
 
 def main() -> int:

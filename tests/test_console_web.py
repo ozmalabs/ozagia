@@ -189,3 +189,58 @@ def test_committed_build_references_existing_assets():
     for reference in references:
         assert (directory / reference.lstrip("/")).is_file(), reference
     assert "<script>" not in index, "inline script would break the site CSP"
+
+
+def test_encoded_goal_paths_are_app_pages(next_server):
+    status, _, body = _get(next_server, "/p/fixture/g/intent-e2e%3Astandalone%2Ev2")
+    assert status == 200 and body == INDEX
+
+
+def _get_authed(server, target):
+    connection = http.client.HTTPConnection(
+        server.server_address[0], server.server_port, timeout=5)
+    try:
+        connection.request("GET", target, headers={
+            "Cookie": f"{console.COOKIE_NAME}={server.state.token}"})
+        response = connection.getresponse()
+        return response.status, response.read()
+    finally:
+        connection.close()
+
+
+def test_site_summary_reports_projects_without_reading_journals(tmp_path, web_dir):
+    import json as _json
+
+    from ozagia.core.outcomes import OutcomeStore
+    from ozagia.core.outcomes.project_workspace import ProjectRegistration
+
+    with_journal = tmp_path / "with"
+    with_journal.mkdir()
+    OutcomeStore(with_journal).submit_intent("Seed", intent_id="seed", idempotency_key="seed")
+    without = tmp_path / "without"
+    without.mkdir()
+    server = console.create_server(tmp_path, port=0, ui="next", projects=[
+        ProjectRegistration("with", "With journal", with_journal),
+        ProjectRegistration("without", "No journal", without)], manage_registry=False)
+    thread = threading.Thread(target=server.serve_forever,
+                              kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        status, _, _ = _get(server, "/api/site/summary")
+        assert status == 401
+        status, body = _get_authed(server, "/api/site/summary")
+        assert status == 200
+        payload = _json.loads(body)
+        assert payload == {
+            "schema": "ozagia.console.site_summary.v1",
+            "projects": [{"id": "with", "name": "With journal", "journal": "present"},
+                         {"id": "without", "name": "No journal", "journal": "absent"}],
+            "writes": True}
+        assert str(tmp_path) not in body.decode()
+        assert not (without / ".ozagia").exists(), "the summary must not create state"
+        status, _ = _get_authed(server, "/api/site/summary?x=1")
+        assert status == 400
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)

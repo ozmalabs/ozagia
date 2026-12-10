@@ -1,38 +1,100 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, tick } from 'svelte';
+  import Composer from './components/Composer.svelte';
+  import GoalReview from './components/GoalReview.svelte';
   import Palette, { type Command } from './components/Palette.svelte';
+  import Rail from './components/Rail.svelte';
+  import { lastProject } from './lib/place';
+  import { dropTokenFromUrl, navigate, restorePlace, route, startRouter } from './lib/router.svelte';
+  import { href, matchRoute } from './lib/routes';
+  import { canWrite, loadProject, loadSummary, projects, summary } from './lib/site.svelte';
+  import { applyTheme, readPreference, savePreference, type ThemePreference } from './lib/theme';
   import ComponentsPage from './routes/Components.svelte';
+  import Goal from './routes/Goal.svelte';
   import Home from './routes/Home.svelte';
   import NotFound from './routes/NotFound.svelte';
-  import { dropTokenFromUrl, navigate, route, startRouter } from './lib/router.svelte';
-  import { applyTheme, readPreference, savePreference, type ThemePreference } from './lib/theme';
+  import Project from './routes/Project.svelte';
+  import Projects from './routes/Projects.svelte';
+  import Research from './routes/Research.svelte';
+  import System from './routes/System.svelte';
 
   let paletteOpen = $state(false);
+  let menu: HTMLDialogElement | undefined = $state();
   let theme = $state<ThemePreference>(readPreference(globalThis.localStorage ?? null));
+  let draft = $state('');
+  let reviewOpen = $state(false);
+  let reviewText = $state('');
+  let composer: HTMLTextAreaElement | undefined = $state();
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
-  const NAV = [
-    { path: '/', label: 'Home' },
-    { path: '/system/components', label: 'Components' },
-  ];
+  const current = $derived(matchRoute(route.path));
+  const activeProject = $derived(current.name === 'project' || current.name === 'goal' ? current.projectId : null);
+  const siteProjects = $derived(summary.value.status === 'ready' ? summary.value.data.projects : []);
+  const readOnly = $derived(summary.value.status === 'ready' && !summary.value.data.writes);
+  const projectName = $derived(
+    activeProject ? (siteProjects.find((p) => p.id === activeProject)?.name ?? activeProject) : null,
+  );
 
-  const commands: Command[] = [
-    { id: 'home', label: 'Go to Home', hint: 'Needs you', run: () => navigate('/') },
-    { id: 'components', label: 'Go to Components', hint: 'System', run: () => navigate('/system/components') },
-    { id: 'classic', label: 'Open classic console', hint: 'All current views', run: () => location.assign('/classic') },
-    { id: 'theme-dark', label: 'Theme: dark', run: () => setTheme('dark') },
-    { id: 'theme-light', label: 'Theme: light', run: () => setTheme('light') },
-    { id: 'theme-system', label: 'Theme: follow system', run: () => setTheme('system') },
-  ];
+  // Commands mirror the rail, plus every loaded project and goal. Goal entries
+  // come from journals already read on this visit; nothing is fetched to fill them.
+  const commands = $derived.by<Command[]>(() => {
+    const list: Command[] = [
+      { id: 'home', label: 'Go to Needs you', hint: 'Home', run: () => navigate(href.home()) },
+      { id: 'projects', label: 'Go to Projects', run: () => navigate(href.projects()) },
+      { id: 'research', label: 'Go to Research', run: () => navigate(href.research()) },
+      { id: 'system', label: 'Go to System', run: () => navigate(href.system()) },
+      { id: 'components', label: 'Go to Components', hint: 'System', run: () => navigate(href.components()) },
+    ];
+    if (canWrite()) list.push({ id: 'new-goal', label: 'Describe a new goal', hint: 'Composer', run: focusComposer });
+    for (const project of siteProjects) {
+      list.push({ id: `project-${project.id}`, label: `Open ${project.name}`, hint: 'Project', run: () => navigate(href.project(project.id)) });
+    }
+    for (const [projectId, entry] of Object.entries(projects)) {
+      if (entry.status !== 'ready') continue;
+      for (const goal of [...entry.data.linked_intents, ...entry.data.standalone_intents].slice(0, 200)) {
+        list.push({
+          id: `goal-${projectId}-${goal.intent_id}`,
+          label: goal.requested_outcome.slice(0, 120),
+          hint: entry.data.project.name,
+          run: () => navigate(href.goal(projectId, goal.intent_id)),
+        });
+      }
+    }
+    list.push(
+      { id: 'classic', label: 'Open classic console', hint: 'All current views', run: () => location.assign('/classic') },
+      { id: 'theme-dark', label: 'Theme: dark', run: () => setTheme('dark') },
+      { id: 'theme-light', label: 'Theme: light', run: () => setTheme('light') },
+      { id: 'theme-system', label: 'Theme: follow system', run: () => setTheme('system') },
+    );
+    return list;
+  });
 
   function setTheme(value: ThemePreference) {
     theme = value;
     savePreference(value);
   }
 
+  async function focusComposer() {
+    await tick();
+    composer?.focus();
+  }
+
+  function review(text: string) {
+    reviewText = text;
+    reviewOpen = true;
+  }
+
+  function saved(projectId: string, intentId: string) {
+    draft = '';
+    loadProject(projectId, true);
+    loadSummary(true);
+    navigate(href.goal(projectId, intentId));
+  }
+
   onMount(() => {
     dropTokenFromUrl();
     applyTheme(theme);
+    loadSummary();
     const stop = startRouter();
     const media = window.matchMedia?.('(prefers-color-scheme: light)');
     const onScheme = () => theme === 'system' && applyTheme('system');
@@ -43,29 +105,37 @@
     };
   });
 
+  function typing(target: EventTarget | null): boolean {
+    return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+  }
+
   function onkeydown(event: KeyboardEvent) {
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       paletteOpen = !paletteOpen;
+    } else if (event.key === '/' && !typing(event.target) && !paletteOpen && !reviewOpen) {
+      event.preventDefault();
+      paletteOpen = true;
     }
   }
 
-  // Move focus to the page heading after navigation so keyboard and screen
-  // reader users land on the new content.
+  // After navigation: close the menu, move focus to the new page heading so
+  // keyboard and screen reader users land on the content, and restore place.
   let main: HTMLElement | undefined = $state();
   let firstRoute = true;
   $effect(() => {
     void route.path;
+    if (menu?.open) menu.close();
     if (firstRoute) {
       firstRoute = false;
+      restorePlace();
       return;
     }
-    queueMicrotask(() => main?.querySelector<HTMLElement>('h1')?.focus());
+    tick().then(() => {
+      main?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true });
+      restorePlace();
+    });
   });
-
-  const page = $derived(
-    route.path === '/' ? Home : route.path === '/system/components' ? ComponentsPage : NotFound,
-  );
 </script>
 
 <svelte:window {onkeydown} />
@@ -73,13 +143,22 @@
 <a class="skip button" href="#main">Skip to content</a>
 
 <header class="topbar">
-  <a class="wordmark" href="/" aria-label="ozAGIa home">
-    <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <circle cx="16" cy="16" r="11" />
-      <circle cx="16" cy="16" r="3" />
-    </svg>
-    <span>oz<strong>AGI</strong>a</span>
-  </a>
+  <div class="left">
+    <button type="button" class="button menu" data-variant="quiet" aria-haspopup="dialog" onclick={() => menu?.showModal()}>
+      Menu
+    </button>
+    <a class="wordmark" href="/" aria-label="ozAGIa home">
+      <svg viewBox="0 0 32 32" aria-hidden="true" focusable="false">
+        <circle cx="16" cy="16" r="11" />
+        <circle cx="16" cy="16" r="3" />
+      </svg>
+      <span>oz<strong>AGI</strong>a</span>
+    </a>
+    {#if projectName}
+      <span class="scope" aria-hidden="true">/</span>
+      <a class="scope" href={href.project(activeProject as string)}>{projectName}</a>
+    {/if}
+  </div>
   <div class="tools">
     <button type="button" class="button" data-variant="quiet" onclick={() => (paletteOpen = true)}>
       Commands <kbd class="shortcut">{isMac ? '⌘' : 'Ctrl'} K</kbd>
@@ -97,25 +176,60 @@
 
 <div class="frame">
   <nav class="rail" aria-label="Site">
-    <ul>
-      {#each NAV as item (item.path)}
-        <li>
-          <a href={item.path} aria-current={route.path === item.path ? 'page' : undefined}>{item.label}</a>
-        </li>
-      {/each}
-    </ul>
-    <p class="classic"><a href="/classic">Classic console</a></p>
+    <Rail {current} {activeProject} />
   </nav>
 
-  <main id="main" tabindex="-1" bind:this={main}>
-    {#key route.path}
-      {@const Page = page}
-      <Page />
-    {/key}
-  </main>
+  <div class="column">
+    {#if readOnly}
+      <p class="readonly" role="note">Read-only view. Changes are made from a local workspace.</p>
+    {/if}
+    <main id="main" tabindex="-1" bind:this={main}>
+      {#key route.path}
+        {#if current.name === 'home'}
+          <Home />
+        {:else if current.name === 'projects'}
+          <Projects />
+        {:else if current.name === 'project'}
+          <Project projectId={current.projectId} oncompose={focusComposer} />
+        {:else if current.name === 'goal'}
+          <Goal projectId={current.projectId} intentId={current.intentId} />
+        {:else if current.name === 'research'}
+          <Research />
+        {:else if current.name === 'system'}
+          <System />
+        {:else if current.name === 'components'}
+          <ComponentsPage />
+        {:else}
+          <NotFound />
+        {/if}
+      {/key}
+    </main>
+    {#if canWrite()}
+      <div class="dock">
+        <Composer bind:value={draft} bind:element={composer} onsubmit={review} oncommands={() => (paletteOpen = true)} />
+      </div>
+    {/if}
+  </div>
 </div>
 
+<dialog bind:this={menu} class="sheet" aria-label="Site menu">
+  <nav aria-label="Site">
+    <Rail {current} {activeProject} />
+  </nav>
+  <form method="dialog"><button class="button" type="submit">Close menu</button></form>
+</dialog>
+
 <Palette bind:open={paletteOpen} {commands} />
+
+{#if canWrite()}
+  <GoalReview
+    bind:open={reviewOpen}
+    bind:outcome={reviewText}
+    projects={siteProjects}
+    defaultProject={activeProject ?? lastProject()}
+    onsaved={saved}
+  />
+{/if}
 
 <style>
   .skip {
@@ -143,10 +257,22 @@
     border-bottom: 1px solid var(--color-border);
   }
 
+  .left {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-width: 0;
+  }
+
+  .menu {
+    display: none;
+  }
+
   .wordmark {
     display: inline-flex;
     align-items: center;
     gap: var(--space-2);
+    flex-shrink: 0;
     text-decoration: none;
     font-size: var(--text-lg);
     letter-spacing: 0.01em;
@@ -172,10 +298,24 @@
     font-weight: 700;
   }
 
+  .scope {
+    color: var(--color-text-muted);
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  a.scope:hover {
+    color: var(--color-text);
+    text-decoration: underline;
+  }
+
   .tools {
     display: flex;
     align-items: center;
     gap: var(--space-2);
+    flex-shrink: 0;
   }
 
   .frame {
@@ -187,52 +327,80 @@
   .rail {
     border-right: 1px solid var(--color-border);
     padding: var(--space-4) var(--space-3);
+    position: sticky;
+    top: var(--topbar-height);
+    align-self: start;
+    max-height: calc(100vh - var(--topbar-height));
+    overflow-y: auto;
+  }
+
+  .column {
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
+    min-width: 0;
   }
 
-  .rail ul {
-    margin: 0;
-    padding: 0;
-    display: grid;
-    gap: var(--space-1);
-  }
-
-  .rail li {
-    list-style: none;
-  }
-
-  .rail a {
-    display: block;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-sm);
+  .readonly {
+    padding: var(--space-2) var(--space-5);
+    border-bottom: 1px solid var(--color-border);
     color: var(--color-text-muted);
-    text-decoration: none;
-  }
-
-  .rail a:hover {
-    color: var(--color-text);
-    background: var(--color-surface);
-  }
-
-  .rail a[aria-current='page'] {
-    color: var(--color-text);
-    background: var(--color-surface-raised);
-    font-weight: 600;
-  }
-
-  .classic a {
     font-size: var(--text-sm);
   }
 
   main {
+    flex: 1;
     padding: var(--space-5);
     min-width: 0;
+    max-width: 72rem;
+    width: 100%;
   }
 
   main:focus {
     box-shadow: none;
+  }
+
+  .dock {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+  }
+
+  .sheet {
+    margin: 0;
+    height: 100vh;
+    max-height: 100vh;
+    width: min(20rem, 85vw);
+    padding: var(--space-4) var(--space-3);
+    border: none;
+    border-right: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text);
+  }
+
+  .sheet::backdrop {
+    background: var(--color-scrim);
+  }
+
+  .sheet form {
+    margin-top: var(--space-4);
+  }
+
+  @media (max-width: 48rem) {
+    .menu {
+      display: inline-flex;
+    }
+
+    .frame {
+      grid-template-columns: minmax(0, 1fr);
+    }
+
+    .rail {
+      display: none;
+    }
+
+    main {
+      padding: var(--space-4);
+    }
   }
 
   @media (max-width: 30rem) {
@@ -241,32 +409,10 @@
       gap: var(--space-2);
     }
 
-    .shortcut {
+    .shortcut,
+    .scope,
+    .wordmark span {
       display: none;
-    }
-  }
-
-  @media (max-width: 48rem) {
-    .frame {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .rail {
-      border-right: none;
-      border-bottom: 1px solid var(--color-border);
-      padding: var(--space-2) var(--space-3);
-      flex-direction: row;
-      align-items: center;
-      gap: var(--space-3);
-      overflow-x: auto;
-    }
-
-    .rail ul {
-      grid-auto-flow: column;
-    }
-
-    main {
-      padding: var(--space-4);
     }
   }
 </style>

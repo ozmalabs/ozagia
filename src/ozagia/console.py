@@ -113,7 +113,9 @@ _WEB_TYPES = {
 _WEB_FILE_RE = re.compile(r"/(?:assets/)?([A-Za-z0-9_-][A-Za-z0-9._-]{0,127})")
 # App page paths have no file extension in any segment, so they never collide
 # with a static file. /api and /assets are excluded before this is checked.
-_WEB_PAGE_RE = re.compile(r"/(?:[A-Za-z0-9_~-]{1,128}(?:/[A-Za-z0-9_~-]{1,128}){0,15}/?)?")
+# Segments may be percent-encoded IDs; the site also encodes "." so page
+# paths stay dot-free.
+_WEB_PAGE_RE = re.compile(r"/(?:[A-Za-z0-9_~%-]{1,384}(?:/[A-Za-z0-9_~%-]{1,384}){0,15}/?)?")
 DEFAULT_TOP = 10
 DEFAULT_FILES_LIMIT = 200
 MAX_FILES_LIMIT = 1000
@@ -774,6 +776,25 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
     except ValueError as exc:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_request",
                            str(exc)) from None
+
+
+def _site_summary(state: ConsoleState) -> dict[str, Any]:
+    """Registered projects and whether each journal exists, without reading it.
+
+    The site paints its shell from this before any journal is replayed. It
+    reports no repository paths, so it is safe for public read-only mode.
+    """
+    rows = []
+    for project in state.projects:
+        try:
+            journal = OutcomeStore(project.root, state_dir=project.state_dir).journal
+            present = journal.is_file()
+            status = "present" if present else ("absent" if not journal.exists() else "unavailable")
+        except (OutcomeError, OSError, ValueError):
+            status = "unavailable"
+        rows.append({"id": project.project_id, "name": project.name, "journal": status})
+    return {"schema": "ozagia.console.site_summary.v1", "projects": rows,
+            "writes": not state.remote and not state.public_read_only}
 
 
 def _project_intent_revision_detail(
@@ -2121,6 +2142,12 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if path == "/api/projects":
                 payload = _projects_payload(self.server.state.projects, params)
                 payload["local_writes"] = not self.server.state.remote
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/site/summary":
+                _only(params, set())
+                payload = _site_summary(self.server.state)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
