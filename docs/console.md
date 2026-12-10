@@ -546,6 +546,17 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
     when signed in. Use the new site.
 - **Rate limits** are counted per principal when signed in, so people behind
   one proxy do not share a limit.
+- **Read-only checkouts.** A hosted console often mounts project repositories
+  read-only. Sign-in still needs two writable directories in the owner state
+  directory: `access/` (registry and audit log) and `attention/` (per-person
+  snoozes). In a container, mount writable volumes at
+  `<owner>/.ozagia/access` and `<owner>/.ozagia/attention`. Leave
+  `OZAGIA_STATE_DIR` unset there: it would also move the owner's journals and
+  graph. Run `ozagia access` inside the container so it writes to the mounted
+  registry.
+- **Authentik subjects.** With the `hashed_user_id` subject mode, `sub` is
+  the user's `uid` field in Authentik's admin API, so you can grant access
+  before the person first signs in.
 
 ## Endpoints
 

@@ -464,6 +464,9 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
     if server.state.public_read_only:
         print("Access: public read-only mode; all POST writes are disabled.",
               flush=True)
+    elif server.state.oidc is not None:
+        print("Access: OpenID Connect sign-in; roles come from the owner "
+              "access registry.", flush=True)
     else:
         print("Security: the URL and cookie are bearer credentials. Do not "
               "share them.", flush=True)
@@ -5878,9 +5881,11 @@ def main(argv: list[str] | None = None) -> int:
             from ozagia.core.project_registry import active_registrations, read_registry
             registry = read_registry(root)
             projects = (active_registrations(root) if registry["present"] else None)
+        outbound = ("Outbound requests go only to the OpenID Connect issuer."
+                    if args.oidc_issuer else "No outbound network requests.")
         print("ozagia console: project metadata updates are local; reviewed "
-              "intent, decision and work operations append to outcomes journals. No repository-file writes, model "
-              "calls or outbound network requests.", flush=True)
+              "intent, decision and work operations append to outcomes journals. No repository-file writes or model "
+              f"calls. {outbound}", flush=True)
         oidc = _oidc_client(args)
         serve(root, host=args.host, port=args.port, token=args.token,
               open_browser=args.open_browser, allow_remote=args.allow_remote,
