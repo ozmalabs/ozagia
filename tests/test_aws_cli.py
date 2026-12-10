@@ -124,3 +124,16 @@ def test_invalid_enum_value_and_unknown_option_never_leak() -> None:
     )
     assert result.reason == "invalid_enum_choice"
     assert canary not in repr(result)
+
+
+def test_cli_customizations_are_not_reported_as_unknown_operations():
+    """`aws s3 ls` and similar are AWS CLI commands with no API operation."""
+    from ozagia.aws_cli import validate_aws_command
+
+    model = {"s3": {"operations": {"ListObjectsV2": {}}},
+             "eks": {"operations": {"ListClusters": {}}}}
+    for argv in (["aws", "s3", "ls"], ["aws", "s3", "sync", "a", "b"],
+                 ["aws", "eks", "update-kubeconfig", "--name", "x"]):
+        result = validate_aws_command(argv, model=model)
+        assert result.valid is None and result.reason == "cli_customization", argv
+    assert validate_aws_command(["aws", "s3", "definitely-not"], model=model).valid is False

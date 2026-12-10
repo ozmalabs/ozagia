@@ -101,6 +101,25 @@ def _enum_parameters(service: Mapping[str, Any], operation: Any) -> dict[str, se
     return enums
 
 
+# AWS CLI commands that have no service API operation behind them. They are
+# not checked against botocore models; see the AWS CLI's customizations.
+_CLI_COMMON = frozenset({"help", "wait"})
+_CLI_CUSTOMIZATIONS: dict[str, frozenset[str]] = {
+    "s3": frozenset({"ls", "cp", "mv", "rm", "sync", "mb", "rb", "presign", "website"}),
+    "cloudformation": frozenset({"deploy", "package"}),
+    "eks": frozenset({"update-kubeconfig", "get-token"}),
+    "ecr": frozenset({"get-login-password"}),
+    "codecommit": frozenset({"credential-helper"}),
+    "deploy": frozenset({"push", "register", "deregister", "install", "uninstall"}),
+    "emr": frozenset({"create-cluster", "create-default-roles", "add-steps", "ssh", "socks",
+                      "get", "put", "terminate-clusters", "modify-cluster-attributes",
+                      "install-applications"}),
+    "configservice": frozenset({"subscribe", "get-status"}),
+    "datapipeline": frozenset({"list-runs", "create-default-roles"}),
+    "rds": frozenset({"generate-db-auth-token"}),
+}
+
+
 def _parse_argv(argv: Sequence[str]) -> tuple[str, str, list[str]] | None:
     if (
         not isinstance(argv, Sequence)
@@ -197,6 +216,11 @@ def validate_aws_command(
             return AwsValidationResult(False, None, "model_unavailable")
     if service_name not in service_names:
         return AwsValidationResult(True, False, "unknown_service")
+
+    if operation_cli in _CLI_CUSTOMIZATIONS.get(service_name, frozenset()) | _CLI_COMMON:
+        # Implemented by the AWS CLI itself, not by a service API operation,
+        # so the service model cannot confirm or reject it.
+        return AwsValidationResult(True, None, "cli_customization", service=service_name)
 
     operations = _operations(service)
     if operations is None:
