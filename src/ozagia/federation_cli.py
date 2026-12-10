@@ -10,11 +10,13 @@ Usage::
     ozagia federation relations [--root R] [--repo R ...] [--write|--cached] [--out PATH]
     ozagia federation build [--root R] [--repo R ...] [--out PATH]
     ozagia federation graph [--root R] [--repo R ...] [--out PATH] [--refresh]
+    ozagia federation organisation --manifest FILE [--project ID]
     ozagia federation sync [--root R] [--repo R ...]
 
 Queries automatically fast-forward only checkouts explicitly declared in
 ``reference_repos``; ``--no-sync`` opts out. Indexes are not refreshed after
-a checkout update.
+a checkout update. The organisation view reads only the explicitly selected
+manifest; it does not inspect or sync member checkouts.
 """
 from __future__ import annotations
 
@@ -78,7 +80,12 @@ def _parser(prog: str) -> argparse.ArgumentParser:
                           help="print the complete JSON result")
         if name != "sync":
             item.add_argument("--no-sync", action="store_true",
-                              help="do not update designated reference checkouts")
+                          help="do not update designated reference checkouts")
+    from ozagia.process_cli import add_profile_arguments
+
+    organisation = sub.add_parser("organisation", help="project organisation, type and ownership relationships")
+    add_profile_arguments(organisation, required=True)
+    organisation.add_argument("--json", action="store_true", help="print the complete JSON result")
     return parser
 
 
@@ -92,6 +99,11 @@ def _render(result: Any, *, as_json: bool) -> str:
 
 def run(argv: list[str] | None = None, *, prog: str = "ozagia federation") -> int:
     args = _parser(prog).parse_args(argv)
+    if args.command == "organisation":
+        from ozagia.process_cli import resolve_profile
+
+        print(_render(resolve_profile(args), as_json=args.json))
+        return 0
     from ozagia.config import repo_root
     from ozagia.core import federation as F
 

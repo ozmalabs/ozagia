@@ -1,0 +1,81 @@
+schema_version = 1
+
+[[cards]]
+id = "development/update"
+version = 1
+title = "Small change"
+applies_to = ["update"]
+requires = []
+stages = ["change", "check", "review"]
+authority = "Existing branch and check conventions"
+evidence_contracts = ["Focused diff", "Results of relevant checks"]
+
+[[cards]]
+id = "development/research"
+version = 1
+title = "Research before tuning"
+applies_to = ["update", "research"]
+requires = []
+stages = ["question", "protocol", "baseline", "experiment", "review"]
+authority = "Project owners and the frozen experiment protocol"
+evidence_contracts = ["Reproducible baseline and controls", "Separate outcomes and uncertainty", "Decision with limits"]
+
+[[cards]]
+id = "release/package"
+version = 1
+title = "Release review"
+applies_to = ["release", "hotfix"]
+requires = []
+stages = ["source", "check", "version", "notes", "build", "smoke", "review"]
+authority = "Existing project workflow and maintainers"
+evidence_contracts = ["Immutable source", "Release identity", "Tested artifact and digest if distributed"]
+
+[[cards]]
+id = "support/maintenance-line"
+version = 1
+title = "Maintained-line hotfix"
+applies_to = ["hotfix"]
+requires = ["release/package"]
+stages = ["forward-port"]
+authority = "Declared support commitments and maintainers"
+evidence_contracts = ["Verified source ancestry", "Forward-port result or recorded exception"]
+
+[[cards]]
+id = "package/python"
+version = 1
+title = "Python distribution verification"
+applies_to = ["release", "hotfix"]
+requires = ["release/package"]
+stages = ["version", "build", "smoke"]
+authority = "Existing Python package metadata and build backend"
+evidence_contracts = ["PEP 440 distribution version", "Wheel and sdist installation checks where applicable"]
+
+[[cards]]
+id = "build/matrix"
+version = 1
+title = "Supported build targets"
+applies_to = ["release", "hotfix"]
+requires = ["release/package"]
+stages = ["build", "smoke"]
+authority = "Existing workflow and supported platform declarations"
+evidence_contracts = ["Build and installed smoke results for each supported target"]
+
+[[cards]]
+id = "distribution/github-draft"
+version = 1
+title = "GitHub draft release review"
+applies_to = ["release", "hotfix"]
+requires = ["release/package"]
+stages = ["draft", "publish"]
+authority = "Existing draft workflow and publication owner"
+evidence_contracts = ["Draft artifact digests", "Separate publication evidence"]
+
+[[cards]]
+id = "service/staged-promotion"
+version = 1
+title = "Service promotion review"
+applies_to = ["release", "hotfix"]
+requires = ["release/package"]
+stages = ["deploy", "verify-release", "recover"]
+authority = "Existing deployment workflow and service operators"
+evidence_contracts = ["Tested deployment digest", "Health evidence", "Rollback decision"]

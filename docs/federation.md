@@ -6,6 +6,12 @@ fast-forward clean checkouts explicitly designated as references in the anchor
 manifest; ordinary members remain read-only. Use `--no-sync` to prevent those
 updates for a query.
 
+For declared organisation, project type, team and ownership relationships, use
+`ozagia federation organisation --manifest organisation.toml --project PROJECT`.
+This read-only view uses the same explicit manifest as the
+[development and release planner](processes.md). It does not load or sync
+federation members, add dependency edges or change build order.
+
 ## Discovery and membership
 
 Without `--repo`, the federation core checks only the anchor repository and

@@ -1572,11 +1572,11 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("--prompt", default=None,
                     help="run non-interactively with this prompt (sent on stdin, "
                          "never in opencode's argv)")
+    pr.add_argument("--opencode-ui", action="store_true", help="open OpenCode's own terminal interface")
     pr.add_argument("--prompt-file", default=None,
                     help="read the prompt from a file (its contents go to stdin; "
                          "the path is not passed to opencode)")
     ag.add_argument("--model", "-m", default=None, help="provider/model, e.g. vllm/qwen3.8-27b")
-    pr.add_argument("--opencode-ui", action="store_true", help="open OpenCode's own terminal interface")
     ag.add_argument("--opencode-config", default=None, metavar="PATH",
                     help="layer provider settings from this OpenCode JSON config "
                          "(provider, providers, model, small_model only) into the "
@@ -1811,7 +1811,7 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "logs":
             item.add_argument("--max-bytes", type=int, default=4_096)
 
-    process = sub.add_parser("process", help="manage explicit local processes")
+    process = sub.add_parser("process", help="manage local processes or plan project workflows")
     psub = process.add_subparsers(dest="action", required=True)
     for name, help_text in (
         ("start", "start an explicit argv in the background; use -- before it"),
@@ -1837,6 +1837,9 @@ def build_parser() -> argparse.ArgumentParser:
         if name == "logs":
             item.add_argument("--max-bytes", type=int, default=4_096)
 
+    from ozagia.process_cli import add_commands as add_process_commands
+
+    add_process_commands(psub)
     tunnel = sub.add_parser(
         "tunnel", help="configured relay tunnels and their live state")
     tsub = tunnel.add_subparsers(dest="action", required=True)
@@ -2141,6 +2144,7 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_index(args)
     if args.command == "agent":
         args.extra = extra
+        args.bare_launch = bare_launch
         if args.base and not args.clone:
             parser.error("--base needs --clone")
         if args.sample_process_tree and args.clean_logs:
@@ -2148,7 +2152,6 @@ def main(argv: list[str] | None = None) -> int:
                          "remove --clean-logs")
         if args.repo_map_tokens is not None and not args.repo_map:
             parser.error("--repo-map-tokens needs --repo-map")
-        args.bare_launch = bare_launch
         if args.repo_map and args.repo_map_tokens is None:
             from ozagia.harness.opencode import REPO_MAP_DEFAULT_TOKENS
             args.repo_map_tokens = REPO_MAP_DEFAULT_TOKENS
@@ -2170,6 +2173,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "service":
         return _cmd_runtime(args)
     if args.command == "process":
+        from ozagia.process_cli import PROCESS_ACTIONS, run as run_process_plan
+
+        if args.action in PROCESS_ACTIONS:
+            return run_process_plan(args, extra=extra)
         args.argv = extra
         return _cmd_runtime(args)
     if args.command == "tunnel":
@@ -2190,6 +2197,9 @@ def main(argv: list[str] | None = None) -> int:
             import_projects, list_projects, read_registry, restore_project,
             update_project,
         )
+        from ozagia.core.project_backup import (
+            ProjectBackupError, create_project_backup, verify_project_backup,
+        )
         from ozagia.config import repo_root
         owner_root = (Path(args.root).expanduser().resolve() if args.root else
                       None if args.action == "backup" and args.verify else
@@ -2199,20 +2209,10 @@ def main(argv: list[str] | None = None) -> int:
                 result = list_projects(owner_root, include_archived=args.include_archived)
             elif args.action == "history":
                 if not 1 <= args.limit <= 500:
-        from ozagia.core.project_backup import (
-            ProjectBackupError, create_project_backup, verify_project_backup,
-        )
                     parser.error("project history --limit must be between 1 and 500")
                 result = read_registry(owner_root)["history"][-args.limit:]
             elif args.action == "export":
                 result = export_projects(owner_root)
-            elif args.action == "import":
-                if not args.input:
-                    parser.error("project import requires --input FILE")
-                try:
-                    bundle = json.loads(Path(args.input).expanduser().read_text(
-                        encoding="utf-8"))
-                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             elif args.action == "backup":
                 if args.verify:
                     if args.output:
@@ -2223,6 +2223,13 @@ def main(argv: list[str] | None = None) -> int:
                         parser.error("project backup requires --output DIRECTORY or --verify DIRECTORY")
                     assert owner_root is not None
                     result = create_project_backup(owner_root, args.output)
+            elif args.action == "import":
+                if not args.input:
+                    parser.error("project import requires --input FILE")
+                try:
+                    bundle = json.loads(Path(args.input).expanduser().read_text(
+                        encoding="utf-8"))
+                except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                     raise ProjectRegistryError(f"cannot read project export: {exc}") from exc
                 result = import_projects(owner_root, bundle, apply=args.apply)
             elif args.action == "add":
@@ -2250,6 +2257,9 @@ def main(argv: list[str] | None = None) -> int:
         except ProjectRegistryError as exc:
             print(f"error: {exc}", file=sys.stderr)
             return 2
+        except ProjectBackupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     if args.command == "replace":
         return _cmd_replace(args)
     if args.command == "review-repo":
@@ -2257,9 +2267,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "deep-review":
         return _cmd_deep_review(args)
     if args.command == "capabilities":
-        except ProjectBackupError as exc:
-            print(f"error: {exc}", file=sys.stderr)
-            return 2
         from ozagia.capabilities_cli import run as _capabilities_run
         return _capabilities_run(args)
     if args.command == "engine":

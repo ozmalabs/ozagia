@@ -669,7 +669,8 @@ usage: ozagia service logs [-h] [--root ROOT] [--json] [--max-bytes MAX_BYTES]
 ## `ozagia process`
 
 ```
-usage: ozagia process [-h] {start,run,list,status,stop,logs} ...
+usage: ozagia process [-h]
+                      {start,run,list,status,stop,logs,catalog,discover,plan,profile,profile-diff,import-backstage,export-handoff,import-results} ...
 ```
 
 ### `ozagia process start`
@@ -753,6 +754,153 @@ usage: ozagia process logs [-h] [--root ROOT] [--json] [--max-bytes MAX_BYTES]
 | `--root` |  |  |  | — |
 | `--json` |  |  |  | — |
 | `--max-bytes` | int |  | 4096 | — |
+
+### `ozagia process catalog`
+
+```
+usage: ozagia process catalog [-h] [--json]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+
+### `ozagia process discover`
+
+```
+usage: ozagia process discover [-h] [--json] [--root ROOT]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--root` | pathlib.Path |  |  | repository to inspect (defaults to the current repo) |
+
+### `ozagia process plan`
+
+```
+usage: ozagia process plan [-h] [--json] [--root ROOT] [--manifest MANIFEST]
+                           [--project PROJECT] [--organisation ORGANISATION]
+                           [--unit UNIT] [--project-type PROJECT_TYPE]
+                           [--host-evidence HOST_EVIDENCE]
+                           [--intent {update,release,hotfix,research}]
+                           [--release-line RELEASE_LINE] [--component COMPONENT]
+                           [--new] [--backstage BACKSTAGE]
+                           [--research-history RESEARCH_HISTORY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--root` | pathlib.Path |  |  | repository to inspect (defaults to the current repo) |
+| `--manifest` | pathlib.Path |  |  | explicitly selected organisation profile TOML |
+| `--project` |  |  |  | existing or proposed project ID |
+| `--organisation` |  |  |  | organisation ID |
+| `--unit` |  |  |  | organisation unit ID |
+| `--project-type` |  |  |  | project type ID |
+| `--host-evidence` | pathlib.Path |  |  | local evidence of host rule enforcement |
+| `--intent` |  |  | `update` | — |
+| `--release-line` |  |  |  | maintenance branch or tag to consider for a hotfix |
+| `--component` |  |  |  | repository-relative component path, e.g. packages/cli |
+| `--new` |  |  |  | plan before a repository exists |
+| `--backstage` | pathlib.Path |  |  | local Backstage descriptor to include as observations |
+| `--research-history` | pathlib.Path |  |  | chronological local experiment evidence JSON |
+
+### `ozagia process profile`
+
+```
+usage: ozagia process profile [-h] [--json] --manifest MANIFEST
+                              [--project PROJECT] [--organisation ORGANISATION]
+                              [--unit UNIT] [--project-type PROJECT_TYPE]
+                              [--host-evidence HOST_EVIDENCE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--manifest` | pathlib.Path |  |  | explicitly selected organisation profile TOML |
+| `--project` |  |  |  | existing or proposed project ID |
+| `--organisation` |  |  |  | organisation ID |
+| `--unit` |  |  |  | organisation unit ID |
+| `--project-type` |  |  |  | project type ID |
+| `--host-evidence` | pathlib.Path |  |  | local evidence of host rule enforcement |
+
+### `ozagia process profile-diff`
+
+```
+usage: ozagia process profile-diff [-h] [--json] --manifest MANIFEST
+                                   [--project PROJECT]
+                                   [--organisation ORGANISATION] [--unit UNIT]
+                                   [--project-type PROJECT_TYPE]
+                                   --previous PREVIOUS
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--manifest` | pathlib.Path |  |  | explicitly selected organisation profile TOML |
+| `--project` |  |  |  | existing or proposed project ID |
+| `--organisation` |  |  |  | organisation ID |
+| `--unit` |  |  |  | organisation unit ID |
+| `--project-type` |  |  |  | project type ID |
+| `--previous` | pathlib.Path |  |  | previous organisation profile TOML |
+
+### `ozagia process import-backstage`
+
+```
+usage: ozagia process import-backstage [-h] [--json] descriptor
+```
+
+| argument | type | values | required | help |
+|---|---|---|---|---|
+| `descriptor` | pathlib.Path |  | yes | — |
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+
+### `ozagia process export-handoff`
+
+```
+usage: ozagia process export-handoff [-h] [--json] [--root ROOT]
+                                     [--manifest MANIFEST] [--project PROJECT]
+                                     [--organisation ORGANISATION] [--unit UNIT]
+                                     [--project-type PROJECT_TYPE]
+                                     [--intent {update,release,hotfix,research}]
+                                     [--release-line RELEASE_LINE]
+                                     [--component COMPONENT]
+                                     --provider {github-actions,gitlab-ci,generic}
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--root` | pathlib.Path |  |  | repository to inspect (defaults to the current repo) |
+| `--manifest` | pathlib.Path |  |  | explicitly selected organisation profile TOML |
+| `--project` |  |  |  | existing or proposed project ID |
+| `--organisation` |  |  |  | organisation ID |
+| `--unit` |  |  |  | organisation unit ID |
+| `--project-type` |  |  |  | project type ID |
+| `--intent` |  |  | `update` | — |
+| `--release-line` |  |  |  | maintenance branch or tag to consider for a hotfix |
+| `--component` |  |  |  | repository-relative component path, e.g. packages/cli |
+| `--provider` |  |  |  | — |
+
+### `ozagia process import-results`
+
+```
+usage: ozagia process import-results [-h] [--json] --handoff HANDOFF
+                                     [--receipt RECEIPT] [--junit JUNIT]
+                                     [--native-run NATIVE_RUN]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--json` |  |  |  | emit the complete JSON report |
+| `--handoff` | pathlib.Path |  |  | the exported handoff JSON |
+| `--receipt` | pathlib.Path |  | [] | platform receipt JSON |
+| `--junit` | pathlib.Path |  | [] | JUnit XML artifact |
+| `--native-run` | pathlib.Path |  | [] | saved GitHub Actions workflow run or GitLab pipeline JSON |
 
 ## `ozagia tunnel`
 
