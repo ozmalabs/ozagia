@@ -274,6 +274,68 @@ def _scan_journal(path: Path) -> _JournalScan:
         exists=True)
 
 
+# Validated read snapshots, keyed by the journal file's identity, size and
+# modification time. The journal is append-only (torn-tail recovery only
+# truncates), so any change alters the key and forces a fresh validated scan.
+# Writes never use this cache: they rescan under the journal lock. Entries
+# also expire after a few seconds, so an out-of-band edit that preserves size,
+# mtime and tail is still caught by a full validated scan soon after.
+_READ_CACHE_LIMIT = 16
+_READ_CACHE_TTL_S = 5.0
+_read_cache: dict[str, tuple[tuple[Any, ...] | None, float, "_JournalScan", "S.OutcomeState | None"]] = {}
+_read_cache_lock = threading.Lock()
+
+
+def _file_key(path: Path) -> tuple[Any, ...] | None:
+    """Identity, size, mtime and a digest of the last 4 KiB of the journal.
+
+    The tail digest covers filesystems with coarse timestamps, where a torn
+    tail repair followed by an equal-sized append could keep size and mtime.
+    """
+    try:
+        with open(path, "rb") as handle:
+            info = os.fstat(handle.fileno())
+            handle.seek(max(0, info.st_size - 4096))
+            tail = hashlib.sha256(handle.read(4096)).digest()
+    except FileNotFoundError:
+        return None
+    except OSError as exc:
+        raise OutcomeStoreError(f"cannot read the outcome journal: {exc}") from exc
+    return (info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, tail)
+
+
+def _cached_read(path: Path, *, replay: bool = True) -> tuple["_JournalScan", "S.OutcomeState | None"]:
+    """Return a validated scan and, when asked, its replayed state, for reads.
+
+    The state is shared between readers and must not be mutated; read paths
+    only project it into new dictionaries. Replay runs only when requested,
+    so structural reads such as ``follow`` still work on a journal that
+    cannot be replayed.
+    """
+    key = _file_key(path)
+    name = str(path)
+    now = time.monotonic()
+    hit = None
+    if key is not None:
+        with _read_cache_lock:
+            hit = _read_cache.get(name)
+        if hit is None or hit[0] != key or now - hit[1] >= _READ_CACHE_TTL_S:
+            hit = None
+    if hit is None:
+        scan = _scan_journal(path)
+        hit = (key, now, scan, None)
+    scan, state = hit[2], hit[3]
+    if replay and state is None:
+        state = S.replay_records(scan.records)
+    if key is not None:
+        with _read_cache_lock:
+            _read_cache.pop(name, None)
+            _read_cache[name] = (key, hit[1], scan, state)
+            while len(_read_cache) > _READ_CACHE_LIMIT:
+                _read_cache.pop(next(iter(_read_cache)))
+    return scan, state
+
+
 def _truncate_locked(path: Path, complete_bytes: int) -> None:
     try:
         with open(path, "r+b") as handle:
@@ -1042,18 +1104,28 @@ class OutcomeStore:
         return self._clock() if now_ms is None else R.timestamp(now_ms, "now_ms")
 
     def _scan(self) -> _JournalScan:
-        return _scan_journal(self.journal)
+        return _cached_read(self.journal, replay=False)[0]
+
+    def _read_state(self) -> tuple[_JournalScan, S.OutcomeState]:
+        """A shared, validated read snapshot; never mutate the state."""
+        scan, state = _cached_read(self.journal)
+        assert state is not None
+        return scan, state
 
     def _load_complete_locked(self) -> tuple[_JournalScan, int]:
-        scan = self._scan()
+        scan = _scan_journal(self.journal)
         if not scan.torn_bytes:
             return scan, 0
         _truncate_locked(self.journal, scan.complete_bytes)
-        recovered = self._scan()
+        recovered = _scan_journal(self.journal)
         return recovered, scan.torn_bytes
 
     def materialize(self) -> S.OutcomeState:
-        """Read the journal and return validated materialized state."""
+        """Read the journal and return validated materialized state.
+
+        The caller owns the returned state; it is replayed afresh from a
+        validated scan.
+        """
         return S.replay_records(self._scan().records)
 
     def recover(self) -> dict[str, Any]:
@@ -5039,8 +5111,7 @@ class OutcomeStore:
                 events_limit: int = DEFAULT_EVENTS) -> dict[str, Any]:
         intent_value = R.identifier(intent_id, "intent_id")
         limit = _limit(events_limit, "events_limit", MAX_EVENTS)
-        scan = self._scan()
-        state = S.replay_records(scan.records)
+        scan, state = self._read_state()
         materialized = state.intent(intent_value)
         events = [record.to_dict() for record in state.records
                   if record.intent_id == intent_value]
@@ -5103,7 +5174,7 @@ class OutcomeStore:
         """
         intent_value = R.identifier(intent_id, "intent_id")
         bound = _limit(limit, "limit", MAX_ACTIVE)
-        state = S.replay_records(self._scan().records)
+        _, state = self._read_state()
         intent = state.intent(intent_value)
         eligible = []
         if intent.state in ("accepted", "running"):
@@ -5762,7 +5833,7 @@ class OutcomeStore:
 
     def list_active(self, limit: int = DEFAULT_ACTIVE) -> dict[str, Any]:
         bound = _limit(limit, "limit", MAX_ACTIVE)
-        state = S.replay_records(self._scan().records)
+        _, state = self._read_state()
         active = [
             intent for intent in state.intents.values()
             if intent.state in R.ACTIVE_INTENT_STATES
