@@ -4,7 +4,11 @@ __pycache__/
 build/
 dist/
 bundles/
-.opencode/
+/.opencode/*
+!/.opencode/skills/
+/.opencode/skills/*
+!/.opencode/skills/ozagia-tui-ux/
+!/.opencode/skills/tui-design/
 /session-*.md
 .ab-exp-*/
 *.egg-info/
