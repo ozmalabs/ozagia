@@ -304,6 +304,15 @@ def update_project(root: str | Path, project_id: str, *,
         else:
             next_state_dir = state_dir
         normalized = _normalize(project_id, next_name, next_root, next_state_dir)
+        if (normalized["root"] != row["root"]
+                and row.get("state_dir") is None
+                and state_dir is None
+                and not use_default_state_dir):
+            raise ProjectRegistryError(
+                "changing the repository would switch the implicit outcomes "
+                "directory; provide an explicit state directory to preserve "
+                "or select a path, or explicitly choose the new repository's "
+                "default outcomes directory")
         normalized["created_at"] = row["created_at"]
         normalized["state"] = row["state"]
         normalized["updated_at"] = int(time.time() * 1000)

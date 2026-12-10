@@ -73,6 +73,105 @@ def _auth(server: console.ConsoleServer) -> dict[str, str]:
     return {"Cookie": f"{console.COOKIE_NAME}={server.state.token}"}
 
 
+def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path):
+    import fcntl
+
+    directory = tmp_path / "runner-state"
+    store = OutcomeStore(repo, state_dir=directory, actor="local-project-runner")
+    intent = store.submit_intent("Verify a milestone")["intent_id"]
+    work = store.add_work(intent, "First task")["work_id"]
+    dependent = store.add_work(intent, "Dependent task", depends_on=[work])["work_id"]
+    store.append_event(intent, "project.runner.authorization", {
+        "policy": "policy", "tasks": [work, dependent], "split": True,
+        "inference_slots": 4, "verifier_slots": 1,
+    })
+    attempt = store.start_attempt(intent, work, worker_ref="local-project-runner", lease_generation=1)
+    key = attempt["attempt_id"]
+    research = store.submit_intent("Measure access")['intent_id']
+    measurement = store.add_work(research, "Measure household arrivals")['work_id']
+    research_attempt = store.start_attempt(research, measurement, worker_ref="research-worker")['attempt_id']
+    foreign = store.submit_intent("Separate project")['intent_id']
+    store.link_project(foreign, "other", link_id="link-other")
+    foreign_work = store.add_work(foreign, "Unrelated measurement", project_ref="other",
+                                  project_link_id="link-other")['work_id']
+    store.start_attempt(foreign, foreign_work)
+    prior = store.add_work(research, "Earlier measurement")['work_id']
+    prior_attempt = store.start_attempt(research, prior)['attempt_id']
+    store.finish_attempt(research, prior_attempt, "failed", detail="Timed out")
+    instance = console.create_server(repo, port=0, projects=[
+        console.ProjectRegistration("demo", "Demo project", repo, directory)])
+    thread = threading.Thread(target=instance.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    path = "/api/runner-activity?project_id=demo"
+
+    def snapshot():
+        status, _, body = _request(instance, path, headers=_auth(instance))
+        assert status == 200
+        return _json(body)
+
+    try:
+        assert _request(instance, path)[0] == 401
+        assert _request(instance, path + "x", headers=_auth(instance))[0] == 404
+        assert _request(instance, path + "&root=/tmp", headers=_auth(instance))[0] == 400
+        assert _json(_request(instance, "/api/runner-activity", headers=_auth(instance))[2]) == {
+            "projects": [{"id": "demo", "name": "Demo project"}]}
+        with (directory / "project-runner.lock").open("wb") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            initial = snapshot()
+            assert initial["controller"] == "lock held"
+        run, = initial["runs"]
+        ordinary, completed = initial["outcomes_attempts"]
+        assert ordinary["attempt_id"] == research_attempt
+        assert ordinary["state"] == "running" and ordinary["outcome"] is None
+        assert completed["attempt_id"] == prior_attempt and completed["outcome"] == "failed"
+        assert run["inference_slots"] == 4 and run["verifier_slots"] == 1
+        assert run["attempts"][0]["phase"] == "inference / preparation"
+        assert run["work"][1]["blocked_by"] == ["First task"]
+        store.append_event(intent, "project.runner.parked", {"attempt_id": key})
+        parked = snapshot()
+        assert parked["controller"] == "not attached"
+        assert parked["runs"][0]["attempts"][0]["phase"] == "queued for verification"
+        store.append_event(intent, "project.runner.verifier-dispatch", {"attempt_id": key})
+        job = directory / "split-verifiers" / key
+        job.mkdir(parents=True)
+        (job / "claim.json").write_text('{"deadline_ms": 1}')
+        before = store.journal.read_bytes()
+        assert snapshot()["runs"][0]["attempts"][0]["phase"] == "verifier result unknown"
+        assert not (job / "receipt.json").exists()
+        assert store.journal.read_bytes() == before
+        assert b'aria-controls="panel-live-runs"' in _request(instance, "/")[2]
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join(timeout=3)
+
+
+def test_proxy_live_runs_requires_actual_proxy_peer_and_hostname(repo, tmp_path):
+    state = tmp_path / "private-journal"
+    instance = console.create_server(repo, host="0.0.0.0", allow_remote=True, public_read_only=True,
+                                     runner_proxy=("127.0.0.1", "console.example.test"), runner_projects=[
+                                         console.ProjectRegistration("private", "Private run", repo, state)])
+    thread = threading.Thread(target=instance.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    path = "/api/runner-activity"
+    try:
+        assert _request(instance, path, headers={"Host": "other.example.test",
+                        "X-Forwarded-Host": "console.example.test", "X-Authentik-Username": "admin"})[0] == 401
+        status, _, body = _request(instance, path, headers={"Host": "console.example.test"})
+        assert status == 200
+        assert _json(body)["projects"] == [{"id": "private", "name": "Private run"}]
+        assert _request(instance, path + "?project_id=local",
+                        headers={"Host": "console.example.test"})[0] == 404
+        project_response = _request(instance, "/api/projects")[2]
+        assert b'Private run' not in project_response
+        assert _json(project_response)["local_writes"] is False
+        assert _post_json(instance, "/api/work/add", {})[0] == 403
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join(timeout=3)
+
+
 def _post_json(server: console.ConsoleServer, path: str,
                payload: dict, *, origin: str | None = None
                ) -> tuple[int, dict[str, str], bytes]:
@@ -137,6 +236,38 @@ def test_non_loopback_host_is_refused_unless_token_is_explicit(repo: Path):
         console.create_server(repo, host="0.0.0.0", port=0)
     with pytest.raises(console.ConsoleError, match="explicit --token"):
         console.create_server(repo, host="0.0.0.0", port=0, allow_remote=True)
+
+
+def test_public_read_only_mode_is_remote_and_disables_writes(repo: Path):
+    with pytest.raises(console.ConsoleError, match="non-loopback"):
+        console.create_server(repo, public_read_only=True)
+    with pytest.raises(console.ConsoleError, match="cannot be combined"):
+        console.create_server(repo, host="0.0.0.0", port=0,
+                              allow_remote=True, public_read_only=True,
+                              token="explicit-token")
+    server = console.create_server(repo, host="0.0.0.0", port=0,
+                                   allow_remote=True, public_read_only=True)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert server.state.token is None
+        assert "token=" not in server.url
+        status, headers, _ = _request(server, "/")
+        assert status == 200
+        assert "Set-Cookie" not in headers
+        status, _, body = _request(server, "/api/projects")
+        assert status == 200
+        assert _json(body)["schema"]
+        status, _, body = _request(server, "/api/work/add", method="POST",
+                                   headers={"Content-Length": "2",
+                                            "Content-Type": "application/json"},
+                                   body=b"{}")
+        assert status == 403
+        assert _json(body)["error"]["code"] == "remote_write_disabled"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
 
 
 def test_invalid_root_and_token_are_rejected(tmp_path: Path):

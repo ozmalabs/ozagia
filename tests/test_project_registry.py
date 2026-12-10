@@ -118,6 +118,34 @@ def test_duplicate_import_and_invalid_mutations_leave_registry_unchanged(
     assert not _workflow_journal(repo).exists()
 
 
+def test_repository_change_requires_explicit_implicit_state_path_choice(
+        tmp_path: Path) -> None:
+    owner = tmp_path / "owner"
+    original = _repo(tmp_path / "original")
+    replacement = _repo(tmp_path / "replacement")
+    added = add_project(owner, "lib-a", "Library A", original)
+    before = registry_path(owner).read_bytes()
+
+    with pytest.raises(ProjectRegistryError, match="implicit outcomes directory"):
+        update_project(owner, "lib-a", repository=replacement)
+    assert registry_path(owner).read_bytes() == before
+    assert list_projects(owner)[0] == added
+
+    # The operator may preserve the current journal path explicitly while
+    # changing repositories.
+    preserved = update_project(
+        owner, "lib-a", repository=replacement,
+        state_dir=original / ".ozagia" / "outcomes")
+    assert preserved["root"] == str(replacement.resolve())
+    assert preserved["state_dir"] == str((original / ".ozagia" / "outcomes").resolve())
+
+    # Or explicitly select the replacement repository's default journal.
+    defaulted = update_project(
+        owner, "lib-a", repository=original, use_default_state_dir=True)
+    assert defaulted["root"] == str(original.resolve())
+    assert defaulted["state_dir"] is None
+
+
 @pytest.mark.parametrize("tamper", [
     lambda row: row.update(created_at=True),
     lambda row: row.update(state="deleted"),

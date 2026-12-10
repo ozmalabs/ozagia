@@ -1528,18 +1528,22 @@ def build_parser() -> argparse.ArgumentParser:
     project = sub.add_parser("project", help="manage local project registrations")
     project.add_argument(
         "action", choices=("list", "history", "add", "update", "archive",
-                           "restore", "export", "import"))
+                           "restore", "export", "import", "backup"))
     project.add_argument("project_id", nargs="?")
     project.add_argument("--root", default=None, help="owner repository/state root")
     project.add_argument("--name", default=None)
     project.add_argument("--repository", default=None, help="project repository path")
     project.add_argument("--state-dir", default=None, help="project outcomes state directory")
     project.add_argument("--default-state-dir", action="store_true",
-                         help="clear a previously configured outcomes state directory")
+                         help="explicitly use the repository's default outcomes directory")
     project.add_argument("--include-archived", action="store_true")
     project.add_argument("--limit", type=int, default=50,
                          help="maximum audit entries to show (1-500)")
     project.add_argument("--input", default=None, help="project export JSON to review/import")
+    project.add_argument("--output", default=None,
+                         help="new destination directory for a project state backup")
+    project.add_argument("--verify", default=None,
+                         help="verify an existing backup directory against its manifest")
     project.add_argument("--apply", action="store_true",
                          help="apply a validated import preview")
     project.add_argument("--json", action="store_true")
@@ -2187,12 +2191,17 @@ def main(argv: list[str] | None = None) -> int:
             update_project,
         )
         from ozagia.config import repo_root
-        owner_root = Path(args.root).expanduser().resolve() if args.root else repo_root()
+        owner_root = (Path(args.root).expanduser().resolve() if args.root else
+                      None if args.action == "backup" and args.verify else
+                      repo_root())
         try:
             if args.action == "list":
                 result = list_projects(owner_root, include_archived=args.include_archived)
             elif args.action == "history":
                 if not 1 <= args.limit <= 500:
+        from ozagia.core.project_backup import (
+            ProjectBackupError, create_project_backup, verify_project_backup,
+        )
                     parser.error("project history --limit must be between 1 and 500")
                 result = read_registry(owner_root)["history"][-args.limit:]
             elif args.action == "export":
@@ -2204,6 +2213,16 @@ def main(argv: list[str] | None = None) -> int:
                     bundle = json.loads(Path(args.input).expanduser().read_text(
                         encoding="utf-8"))
                 except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            elif args.action == "backup":
+                if args.verify:
+                    if args.output:
+                        parser.error("project backup accepts either --verify or --output")
+                    result = verify_project_backup(args.verify)
+                else:
+                    if not args.output:
+                        parser.error("project backup requires --output DIRECTORY or --verify DIRECTORY")
+                    assert owner_root is not None
+                    result = create_project_backup(owner_root, args.output)
                     raise ProjectRegistryError(f"cannot read project export: {exc}") from exc
                 result = import_projects(owner_root, bundle, apply=args.apply)
             elif args.action == "add":
@@ -2238,6 +2257,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "deep-review":
         return _cmd_deep_review(args)
     if args.command == "capabilities":
+        except ProjectBackupError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
         from ozagia.capabilities_cli import run as _capabilities_run
         return _capabilities_run(args)
     if args.command == "engine":

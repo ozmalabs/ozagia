@@ -86,6 +86,9 @@ def _project_snapshot(project: ProjectRegistration,
         if count < MAX_DEPENDENCY_CANDIDATES:
             current_work.setdefault(item.intent_id, []).append({
                 "work_id": item.work_id, "title": item.title,
+                "kind": item.kind,
+                "description": (item.details.get("description", "")[:4000]
+                                if isinstance(item.details.get("description"), str) else ""),
                 "state": item.state, "revision_hash": item.revision_hash,
                 "depends_on": list(item.depends_on),
                 "dependencies_ready": not blocked_by, "blocked_by": blocked_by,
@@ -185,6 +188,9 @@ def _intent_row(summary: dict[str, Any], source: dict[str, Any],
         "source_state": source.get("journal_state"),
         "events_truncated": summary.get("events_truncated", False),
         "current_revision_work": work_items,
+        "current_revision_work_total": work_item_count,
+        "current_revision_work_omitted": max(
+            0, work_item_count - len(work_items)),
         "dependency_candidates_truncated": (
             work_item_count > MAX_DEPENDENCY_CANDIDATES),
     }

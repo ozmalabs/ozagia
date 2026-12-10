@@ -61,14 +61,18 @@ def return_to_work_summary(
             })
         is_blocked_work = (
             event == R.WORK_TRANSITIONED and detail.get("to_state") in
-            {"blocked", "waiting", "failed", "stale"})
+            {"blocked", "waiting", "failed", "stale"}
+            and not (record.get("actor") == "local-project-runner"
+                     and detail.get("reason") == "Pinned candidate awaiting verification"))
         is_blocked_intent = (
             event == R.INTENT_TRANSITIONED and detail.get("to_state") in
             {"failed", "cancelled"})
+        unsuccessful_attempt = (event == R.ATTEMPT_FINISHED
+                                and detail.get("outcome") in {"failed", "uncertain"})
         if (event in {R.WORK_STALE, R.WORK_INTERRUPTED}
-                or is_blocked_work or is_blocked_intent):
-            blocked.append({**row, "state": detail.get("to_state") or
-                            detail.get("state")})
+                or is_blocked_work or is_blocked_intent or unsuccessful_attempt):
+            blocked.append({**row, "state": detail.get("outcome") if unsuccessful_attempt else
+                            detail.get("to_state") or detail.get("state")})
     current = view(intent, store, events_limit=1)
     return {
         "schema": SCHEMA,
@@ -77,6 +81,8 @@ def return_to_work_summary(
             "status": current.get("status"),
             "current_work": current.get("current_work"),
             "current_attempt": current.get("current_attempt"),
+            "active_attempts": current.get("active_attempts"),
+            "work_summary": current.get("work_summary"),
             "blocker": current.get("blocker"),
             "pending_decision": current.get("pending_decision"),
             "outcome": current.get("outcome"),
@@ -94,18 +100,27 @@ def return_to_work_summary(
 
 
 def _summary(event: Any, payload: dict[str, Any], data: Any) -> str:
+    if event == R.WORK_ADDED:
+        return f"Work added: {payload.get('title') or payload.get('work_id') or 'untitled'}"
     if event == R.WORK_TRANSITIONED:
         return (f"Work {payload.get('work_id', '?')} moved to "
                 f"{payload.get('to_state', 'an unknown state')}")
+    if event == R.ATTEMPT_STARTED:
+        return f"Work {payload.get('work_id', '?')}: attempt {payload.get('attempt_id', '?')} started"
     if event == R.ATTEMPT_FINISHED:
-        return (f"Attempt {payload.get('attempt_id', '?')} finished: "
-                f"{payload.get('outcome', 'unknown outcome')}")
+        summary = (f"Work {payload.get('work_id', '?')}: attempt {payload.get('attempt_id', '?')} finished: "
+                   f"{payload.get('outcome', 'unknown outcome')}")
+        detail = payload.get("detail")
+        return f"{summary} — {detail}" if isinstance(detail, str) and detail else summary
     if event == R.DECISION_RECORDED:
         return f"Decision recorded: {payload.get('decision', 'unspecified')}"
     if event == R.GATE_CREATED:
-        return f"Approval gate recorded for {payload.get('target', 'an action')}"
+        gate = payload.get("gate_id") or "unnamed"
+        target = payload.get("target")
+        return f"Approval gate {gate} recorded" + (f" for {target}" if target else "")
     if event == R.EVIDENCE_RECORDED:
-        return f"Evidence recorded: {payload.get('evidence_id', 'reference available')}"
+        identity = payload.get("evidence_id") or payload.get("method") or "reference available"
+        return f"Evidence recorded: {identity}"
     if event == R.WORK_STALE:
         return f"Work {payload.get('work_id', '?')} became stale"
     if event == R.WORK_INTERRUPTED:
@@ -114,6 +129,14 @@ def _summary(event: Any, payload: dict[str, Any], data: Any) -> str:
                 f"{payload.get('to_state', 'unknown state')}")
     if event == R.EVENT_APPENDED and isinstance(data, dict):
         kind = payload.get("kind", "event")
+        if kind == "project.runner.status":
+            return f"Project runner: {data.get('status') or 'status unavailable'}"
+        if kind == "project.runner.control":
+            action = data.get("action")
+            if action == "retry":
+                return f"Operator requested retry for {data.get('work_id') or 'unknown work'}"
+            if action in {"pause", "resume"}:
+                return f"Operator requested runner {action}"
         if kind == "calendar.occurrence":
             return (f"Scheduled occurrence {data.get('occurrence_id', '?')} "
                     f"{data.get('action', 'updated')} (revision "

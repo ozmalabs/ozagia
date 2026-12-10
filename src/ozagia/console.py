@@ -11,12 +11,12 @@ The console is a thin local shell.  It composes:
 * ``core.files`` for the created-file ledger;
 * ``core.actions`` for a list and preview of process actions.
 
-It can append reviewed project-scoped work and operator-confirmed evidence
-through the canonical outcomes journal. It never edits repository files, applies host actions, builds
+It can append reviewed project-scoped work, operator-confirmed evidence, and
+operator stops through the canonical outcomes journal. It never edits repository files, applies host actions, builds
 or refreshes the graph, calls a model or makes a network request. By default
-the only listener is a loopback HTTP server. A token (or the cookie
-set after a token-authenticated request) is required for every ``/api/*``
-endpoint.
+the only listener is a loopback HTTP server. Local API requests require a
+token or its cookie. Explicit public read-only mode permits remote GET/HEAD
+requests without credentials; remote POST operations are always rejected.
 
 Usage::
 
@@ -40,6 +40,7 @@ import threading
 import time
 import urllib.parse
 import webbrowser
+from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
@@ -73,7 +74,10 @@ from ozagia.core.outcomes.project_workspace import (
     ProjectRegistration,
     project_workspace,
 )
+from ozagia.core.outcomes.return_summary import return_to_work_summary
 from ozagia.core.outcomes.store import OutcomeStore
+from ozagia.harness.runner_activity import runner_activity
+from ozagia.integrations.outcomes.tracker import comment_id
 
 LOGGER = logging.getLogger("ozagia.console")
 
@@ -94,6 +98,7 @@ MAX_REQUEST_TARGET = 8_192
 MAX_MUTATION_BODY = 16_384
 MAX_VIEW_DEPTH = 32
 MAX_TOP = 50
+MAX_PROJECT_EVENT_HISTORY = 100
 RATE_LIMIT_REQUESTS = 240
 RATE_LIMIT_WINDOW_S = 10.0
 SERVER_TIMEOUT_S = 20.0
@@ -161,10 +166,13 @@ class _RateLimiter:
 @dataclass(frozen=True)
 class ConsoleState:
     root: Path
-    token: str
+    token: str | None
     host: str
     display_host: str
     remote: bool
+    public_read_only: bool = False
+    runner_proxy: tuple[str, str] | None = None
+    runner_projects: tuple[ProjectRegistration, ...] = ()
     projects: tuple[ProjectRegistration, ...] = ()
     manage_registry: bool = True
     limiter: _RateLimiter = field(default_factory=_RateLimiter)
@@ -189,11 +197,14 @@ class ConsoleServer(ThreadingHTTPServer):
 
     @property
     def url(self) -> str:
-        query = urllib.parse.urlencode({"token": self.state.token})
         host = self.state.display_host
         if ":" in host and not host.startswith("["):
             host = f"[{host}]"
-        return f"http://{host}:{self.port}/?{query}"
+        base = f"http://{host}:{self.port}/"
+        if self.state.public_read_only:
+            return base
+        query = urllib.parse.urlencode({"token": self.state.token})
+        return f"{base}?{query}"
 
 
 # --------------------------------------------------------------------------- #
@@ -238,6 +249,29 @@ def _display_host(host: str) -> str:
     return name
 
 
+def _resolve_project_state_dirs(
+    owner_root: Path,
+    projects: Iterable[ProjectRegistration],
+) -> tuple[ProjectRegistration, ...]:
+    """Keep the owner override local to the owner project.
+
+    ``OZAGIA_STATE_DIR`` configures this console's owner repository. Applying
+    it implicitly to every registered repository would alias their outcome
+    journals, so projects without an explicit state directory use their own
+    repository-local state unless they are the owner.
+    """
+    owner = Path(owner_root).expanduser().resolve()
+    resolved: list[ProjectRegistration] = []
+    for project in projects:
+        project_root = Path(project.root).expanduser().resolve()
+        state_dir = project.state_dir
+        if state_dir is None and project_root != owner:
+            state_dir = project_root / ".ozagia" / "outcomes"
+        resolved.append(replace(project, root=project_root,
+                                state_dir=state_dir))
+    return tuple(resolved)
+
+
 def _token(value: str | None, *, remote: bool) -> str:
     if value is None:
         if remote:
@@ -259,6 +293,9 @@ def _port(value: int) -> int:
 def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   port: int = DEFAULT_PORT, token: str | None = None,
                   allow_remote: bool = False,
+                  public_read_only: bool = False,
+                  runner_proxy: tuple[str, str] | None = None,
+                  runner_projects: Iterable[ProjectRegistration] = (),
                   projects: Iterable[ProjectRegistration] | None = None,
                   manage_registry: bool = True) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
@@ -275,21 +312,44 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         project_rows = (ProjectRegistration(
             project_id="local", name=root_path.name or "Local project",
             root=root_path),)
+    project_rows = _resolve_project_state_dirs(root_path, project_rows)
+    runner_rows = _resolve_project_state_dirs(root_path, tuple(runner_projects))
+    if {p.project_id for p in project_rows} & {p.project_id for p in runner_rows}:
+        raise ConsoleError("runner project IDs must not duplicate regular project IDs")
     if not isinstance(host, str) or not host.strip():
         raise ConsoleError("host must be a non-empty string")
-    if not _loopback_host(host) and not allow_remote:
+    remote = not _loopback_host(host)
+    if remote and not allow_remote:
         raise ConsoleError(
             f"refusing non-loopback host {host!r}; the console is loopback-only "
             "(pass --allow-remote with an explicit token to override)")
-    if not _loopback_host(host) and token is None:
+    if public_read_only and not remote:
+        raise ConsoleError("--public-read-only requires a non-loopback bind")
+    if public_read_only and token is not None:
+        raise ConsoleError("--public-read-only cannot be combined with --token")
+    if runner_proxy is not None:
+        if not public_read_only:
+            raise ConsoleError("--runner-proxy requires --public-read-only")
+        try:
+            peer = str(ipaddress.ip_address(runner_proxy[0]))
+            authority = runner_proxy[1].lower()
+            if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,252}", authority):
+                raise ValueError
+        except (ValueError, IndexError) as exc:
+            raise ConsoleError("--runner-proxy requires IP|HOSTNAME") from exc
+        runner_proxy = peer, authority
+    if remote and token is None and not public_read_only:
         raise ConsoleError(
             "a non-loopback host requires an explicit --token value")
-    token_value = _token(token, remote=not _loopback_host(host))
+    token_value = (None if public_read_only else _token(token, remote=remote))
     bind_host, family = _bind_host(host)
     limiter = _RateLimiter()
     state = ConsoleState(
         root=root_path, token=token_value, host=bind_host,
-        display_host=_display_host(host), remote=not _loopback_host(host),
+        display_host=_display_host(host), remote=remote,
+        public_read_only=public_read_only,
+        runner_proxy=runner_proxy,
+        runner_projects=runner_rows,
         projects=project_rows,
         manage_registry=manage_registry,
         limiter=limiter,
@@ -308,6 +368,9 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           port: int = DEFAULT_PORT, token: str | None = None,
           open_browser: bool = False,
           allow_remote: bool = False,
+          public_read_only: bool = False,
+          runner_proxy: tuple[str, str] | None = None,
+          runner_projects: Iterable[ProjectRegistration] = (),
           projects: Iterable[ProjectRegistration] | None = None,
           manage_registry: bool = True) -> None:
     """Serve the project console until Ctrl-C or ``shutdown()``.
@@ -316,12 +379,18 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
     browser is asked to open that exact loopback URL.
     """
     server = create_server(root, host=host, port=port, token=token,
-                           allow_remote=allow_remote, projects=projects,
+                           allow_remote=allow_remote,
+                           public_read_only=public_read_only, runner_proxy=runner_proxy, projects=projects,
+                           runner_projects=runner_projects,
                            manage_registry=manage_registry)
     url = server.url
     print(f"ozagia project console: {url}", flush=True)
-    print("Security: the URL and cookie are bearer credentials. Do not share "
-          "them.", flush=True)
+    if server.state.public_read_only:
+        print("Access: public read-only mode; all POST writes are disabled.",
+              flush=True)
+    else:
+        print("Security: the URL and cookie are bearer credentials. Do not "
+              "share them.", flush=True)
     if server.state.remote:
         print("WARNING: a non-loopback host is bound. HTTP is unencrypted; "
               "use only on a trusted network.", file=sys.stderr, flush=True)
@@ -673,6 +742,185 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
                            str(exc)) from None
 
 
+def _project_intent_revision_detail(
+        projects: tuple[ProjectRegistration, ...],
+        params: Mapping[str, str]) -> dict[str, Any]:
+    _only(params, {"project_id", "intent_id"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    intent_id = _text_param(params, "intent_id", default=None,
+                            pattern=_REF_RE, label="intent_id")
+    if project_id is None or intent_id is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_detail",
+                           "project_id and intent_id are required")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        state = store.materialize()
+        intent = state.intent(intent_id)
+        active_project_link = any(
+            link.intent_id == intent_id
+            and link.payload.get("project_id") == project_id
+            for link in state.project_links.values())
+        if not active_project_link:
+            raise OutcomeTransitionError(
+                "intent is not actively linked to this project")
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "intent_detail_not_found",
+                           str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           str(exc)) from None
+    except OutcomeTransitionError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "intent_detail_refused",
+                           str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "intent_detail_failed", str(exc)) from None
+    except OSError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "intent_detail_storage_failed", str(exc)) from None
+    revision = intent.current_revision
+    intent_mappings = [item.payload for item in state.backend_mappings_for(intent_id)]
+    mappings = [mapping for mapping in intent_mappings if mapping["project_id"] == project_id]
+    after_post: dict[str, list[dict[str, Any]]] = {}
+    destinations: dict[str, list[str]] = {}
+    # An unlinked project's mapping can still make a legacy receipt ambiguous.
+    for record in state.backend_mappings.values():
+        if record.intent_id != intent_id:
+            continue
+        mapping = record.payload
+        url = mapping["capabilities"].get("url")
+        if isinstance(url, str):
+            destinations.setdefault(url.rstrip("/"), []).append(mapping["mapping_id"])
+    local_mappings = {mapping["mapping_id"]: mapping for mapping in mappings}
+    for evidence in sorted(state.evidence.values(), key=lambda row: row.seq):
+        if evidence.intent_id != intent_id:
+            continue
+        payload = evidence.payload
+        refs = payload.get("refs", [])
+        if len(refs) < 2 or not refs[0].startswith("draft:"):
+            continue
+        if payload.get("source") not in {"manual-tracker-post", "tracker-comment-check"}:
+            continue
+        permalink = refs[-1]
+        item_url = permalink.split("#", 1)[0].split("?", 1)[0].rstrip("/")
+        candidates = destinations.get(item_url, [])
+        explicit = [ref.removeprefix("mapping:") for ref in refs if ref.startswith("mapping:")]
+        if len(explicit) == 1 and explicit[0] in candidates:
+            mapping_id = explicit[0]
+        elif not explicit and len(candidates) == 1:
+            mapping_id = candidates[0]
+        else:
+            continue
+        mapping = local_mappings.get(mapping_id)
+        if mapping is None:
+            continue
+        try:
+            comment = comment_id(mapping["backend_id"], mapping["capabilities"]["url"], permalink)
+        except ValueError:  # TrackerError and malformed URL parsing errors.
+            comment = None
+        after_post.setdefault(mapping_id, []).append({
+            "record_id": evidence.record_id, "draft": refs[0].removeprefix("draft:"),
+            "source": payload["source"], "result": payload.get("coverage"),
+            "permalink": permalink, "comment_id": comment, "timestamp": evidence.timestamp,
+        })
+    return {
+        "schema": "ozagia.console.project_intent_revision_detail.v1",
+        "read_only": True,
+        "project_id": project_id,
+        "intent_id": intent_id,
+        "revision": revision.revision,
+        "revision_hash": revision.revision_hash,
+        "requested_outcome": revision.requested_outcome,
+        "criteria": list(revision.criteria),
+        "tracker_references": [
+            {"tracker": mapping["backend_id"], "item": mapping["backend_ref"],
+             "revision": mapping["backend_revision"], "status": mapping["sync_status"],
+             "title": mapping["capabilities"].get("title"),
+             "item_state": mapping["capabilities"].get("state"),
+             "url": mapping["capabilities"].get("url"),
+             "post_history": after_post.get(mapping["mapping_id"], [])[-10:],
+             "post_history_count": len(after_post.get(mapping["mapping_id"], []))}
+            for mapping in mappings
+        ],
+        "state": intent.state,
+        "cursor": state.cursor,
+    }
+
+
+def _project_intent_event_history(
+        projects: tuple[ProjectRegistration, ...],
+        params: Mapping[str, str], *, resume: bool = False) -> dict[str, Any]:
+    """Load a bounded history or resume summary from a registered journal."""
+    _only(params, {"project_id", "intent_id", "limit", "after" if resume else "before_seq"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    intent_id = _text_param(params, "intent_id", default=None,
+                            pattern=_REF_RE, label="intent_id")
+    limit = _int_param(params, "limit", default=50, minimum=1,
+                       maximum=MAX_PROJECT_EVENT_HISTORY)
+    before_seq = _int_param(params, "before_seq", default=0, minimum=1,
+                            maximum=2**53 - 1)
+    if project_id is None or intent_id is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_history",
+                           "project_id and intent_id are required")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        state = store.materialize()
+        intent = state.intent(intent_id)
+        links = state.project_links_for(intent_id)
+        if links and not any(link.payload.get("project_id") == project_id for link in links):
+            raise RequestError(HTTPStatus.NOT_FOUND, "intent_history_not_found",
+                               "intent is not visible in this project")
+        if resume:
+            after = _int_param(params, "after", default=0, minimum=0, maximum=2**53 - 1)
+            if after > state.cursor:
+                raise RequestError(HTTPStatus.CONFLICT, "journal_cursor_ahead",
+                                   "The checkpoint is ahead of this journal. Refresh the project before resuming.")
+            return {"read_only": True, "project_id": project_id,
+                    **return_to_work_summary(store, intent_id, after_seq=after, limit=limit)}
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "intent_history_not_found",
+                           str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "intent_history_failed", str(exc)) from None
+    intent_events = [record for record in state.records if record.intent_id == intent_id]
+    end = (bisect_left(intent_events, before_seq, key=lambda record: record.seq)
+           if before_seq else len(intent_events))
+    start = max(0, end - limit)
+    events = [{key: record[key] for key in (
+        "seq", "record_id", "event", "intent_id", "actor", "timestamp", "payload")}
+        for record in (item.to_dict() for item in intent_events[start:end])]
+    return {
+        "schema": "ozagia.console.project_intent_event_history.v1",
+        "read_only": True,
+        "project_id": project_id,
+        "intent_id": intent_id,
+        "requested_outcome": intent.current_revision.requested_outcome,
+        "state": intent.state,
+        "cursor": state.cursor,
+        "event_count": len(intent_events),
+        "returned": len(events),
+        "truncated": start > 0,
+        "next_before_seq": events[0]["seq"] if start else None,
+        "events": events,
+    }
+
+
 def _link_project_intent(projects: tuple[ProjectRegistration, ...],
                          payload: Any) -> dict[str, Any]:
     if (not isinstance(payload, dict)
@@ -778,6 +1026,88 @@ def _create_project_intent(projects: tuple[ProjectRegistration, ...],
             "duplicate": submitted["duplicate"] and linked["duplicate"]}
 
 
+def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
+                           payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "expected_revision",
+                "requested_outcome", "criteria", "reason",
+                "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "intent revision request requires the documented fields")
+    project_id, intent_id = payload.get("project_id"), payload.get("intent_id")
+    expected_revision = payload.get("expected_revision")
+    requested, criteria = payload.get("requested_outcome"), payload.get("criteria")
+    reason, key = payload.get("reason"), payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "intent_id is invalid")
+    if (isinstance(expected_revision, bool) or not isinstance(expected_revision, int)
+            or expected_revision < 1):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "expected_revision must be a positive integer")
+    if not isinstance(requested, str) or not requested.strip() or len(requested) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "requested_outcome must contain 1-4000 characters")
+    if (not isinstance(criteria, list) or len(criteria) > 32
+            or any(not isinstance(item, str) or not item.strip() or len(item) > 300
+                   for item in criteria)
+            or len(set(criteria)) != len(criteria)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "criteria must be unique, with at most 32 non-empty strings of 300 characters each")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 300:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "reason must contain 1-300 characters")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_intent_revision",
+                           "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        state = store.materialize()
+        state.intent(intent_id)
+        active_project_link = any(
+            link.intent_id == intent_id
+            and link.payload.get("project_id") == project_id
+            for link in state.project_links.values())
+        if not active_project_link:
+            raise OutcomeTransitionError(
+                "intent is not actively linked to this project")
+        result = store.revise_intent(
+            intent_id, requested.strip(), criteria=[item.strip() for item in criteria],
+            reason=reason.strip(), expected_revision=expected_revision,
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_intent_revision",
+                           str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "intent_revision_conflict",
+                           str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "intent_revision_target_not_found",
+                           str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "intent_revision_refused",
+                           str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "intent_revision_failed", str(exc)) from None
+    except OSError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "intent_revision_storage_failed", str(exc)) from None
+    return {"schema": "ozagia.console.project_intent_revision_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
 def _record_project_decision(projects: tuple[ProjectRegistration, ...],
                              payload: Any) -> dict[str, Any]:
     required = {"project_id", "intent_id", "gate_id", "revision_hash",
@@ -854,6 +1184,92 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
     return {"schema": "ozagia.console.project_decision_result.v1",
             "project_id": project_id, "read_only": False,
             "record_id": result["decision_ref"], **result}
+
+
+def _request_project_approval(projects: tuple[ProjectRegistration, ...],
+                              payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "gate_id", "revision_hash",
+                "target", "action_digest", "expected_base", "policy_version",
+                "evidence_refs", "detail", "idempotency_key"}
+    allowed = required
+    if (not isinstance(payload, dict) or not required <= set(payload)
+            or set(payload) - allowed):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request",
+                           "approval request must contain the documented fields")
+    project_id, intent_id, gate_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("gate_id"))
+    revision, target = payload.get("revision_hash"), payload.get("target")
+    action_digest, policy = (payload.get("action_digest"),
+                             payload.get("policy_version"))
+    detail, key = payload.get("detail"), payload.get("idempotency_key")
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "project_id is invalid")
+    for value, label in ((intent_id, "intent_id"), (gate_id, "gate_id"),
+                         (target, "target"), (action_digest, "action_digest")):
+        if not isinstance(value, str) or not _REF_RE.fullmatch(value):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request",
+                               f"{label} is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "revision_hash is invalid")
+    if not isinstance(policy, str) or not policy.strip() or len(policy) > 128:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "policy_version is invalid")
+    if not isinstance(detail, str) or not detail.strip() or len(detail) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "detail is required")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "idempotency_key is invalid")
+    expected_base = payload.get("expected_base")
+    if (not isinstance(expected_base, str)
+            or not _REF_RE.fullmatch(expected_base)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request", "expected_base is invalid")
+    evidence_refs = payload.get("evidence_refs")
+    if (not isinstance(evidence_refs, list) or len(evidence_refs) > 32
+            or any(not isinstance(ref, str) or not _REF_RE.fullmatch(ref)
+                   for ref in evidence_refs)
+            or len(set(evidence_refs)) != len(evidence_refs)
+            or not evidence_refs):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_approval_request",
+                           "evidence_refs must contain 1-32 unique validation evidence references")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        state = store.materialize()
+        intent = state.intent(intent_id)
+        if intent.revision_hash != revision:
+            raise OutcomeStaleError("intent revision changed; review the current intent")
+        if not any(
+                link.intent_id == intent_id
+                and link.payload.get("project_id") == project_id
+                and link_ref in state.project_link_ids
+                for link_ref, link in state.project_links.items()):
+            raise OutcomeTransitionError("intent is not actively linked to this project")
+        from ozagia.core.outcomes.gates import create_gate
+        result = create_gate(
+            store, intent_id, gate_id, required=True,
+            expected_revision_hash=revision,
+            target=target, action_digest=action_digest,
+            expected_base=expected_base, policy_version=policy.strip(),
+            evidence_refs=evidence_refs, detail=detail.strip(),
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_approval_request", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "approval_request_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "approval_request_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "approval_request_refused", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "approval_request_failed", str(exc)) from None
+    return {"schema": "ozagia.console.approval_request_result.v1",
+            "project_id": project_id, "read_only": False,
+            "record_id": result["gate_ref"], **result}
 
 
 def _record_project_evidence(projects: tuple[ProjectRegistration, ...],
@@ -1016,8 +1432,8 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
                       payload: Any) -> dict[str, Any]:
     """Append one explicitly scoped work item using the journal operation."""
     allowed = {"project_id", "intent_id", "project_link_id", "title",
-               "kind", "revision_hash", "depends_on", "idempotency_key"}
-    if not isinstance(payload, dict) or set(payload) != allowed:
+                "kind", "revision_hash", "depends_on", "idempotency_key"}
+    if not isinstance(payload, dict) or not allowed <= set(payload) <= allowed | {"description"}:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
                            "work request must contain exactly the documented fields")
     project_id = payload.get("project_id")
@@ -1025,6 +1441,7 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
     project_link_id = payload.get("project_link_id")
     title = payload.get("title")
     kind = payload.get("kind")
+    description = payload.get("description", "")
     revision_hash = payload.get("revision_hash")
     idempotency_key = payload.get("idempotency_key")
     if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
@@ -1042,6 +1459,9 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
     if not isinstance(kind, str) or not kind.strip() or len(kind) > 128:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
                            "kind must contain 1-128 characters")
+    if not isinstance(description, str) or len(description) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
+                           "description must contain at most 4000 characters")
     if not isinstance(revision_hash, str) or not _HASH_RE.fullmatch(revision_hash):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_request",
                            "revision_hash must be a SHA-256 hex digest")
@@ -1067,6 +1487,7 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
             intent_id, title.strip(), kind=kind.strip(),
             revision_hash=revision_hash, project_ref=project_id,
             project_link_id=project_link_id, depends_on=dependencies,
+            details={"description": description.strip()} if description.strip() else None,
             actor="local-console-operator", idempotency_key=idempotency_key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_revision", str(exc)) from None
@@ -1153,17 +1574,74 @@ def _cancel_queued_project_work(projects: tuple[ProjectRegistration, ...],
             "project_id": project_id, "read_only": False, **result}
 
 
+def _interrupt_project_work(projects: tuple[ProjectRegistration, ...],
+                            payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "work_id", "revision_hash",
+                "reason", "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption",
+                           "work interruption requires the documented fields")
+    project_id, intent_id, work_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("work_id"))
+    revision_hash, reason, key = (payload.get("revision_hash"),
+                                  payload.get("reason"),
+                                  payload.get("idempotency_key"))
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "intent_id is invalid")
+    if not isinstance(work_id, str) or not _REF_RE.fullmatch(work_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "work_id is invalid")
+    if not isinstance(revision_hash, str) or not _HASH_RE.fullmatch(revision_hash):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "revision_hash is invalid")
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > 4000:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "reason is required")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", "idempotency_key is invalid")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        _require_project_work_scope(store, project_id, intent_id, work_id)
+        result = store.interrupt_work(
+            intent_id, work_id, "operator_stop", reason=reason.strip(),
+            expected_revision_hash=revision_hash,
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "work_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "work_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_work_interruption", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
+                           "work_interruption_failed", str(exc)) from None
+    return {"schema": "ozagia.console.work_interruption_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
 def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
                            payload: Any) -> dict[str, Any]:
     required = {"project_id", "intent_id", "work_id", "revision_hash",
                 "idempotency_key"}
-    if not isinstance(payload, dict) or set(payload) != required:
+    allowed = required | {"attempt_id"}
+    if (not isinstance(payload, dict) or not required <= set(payload)
+            or set(payload) - allowed):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start",
                            "attempt start requires the documented fields")
     project_id, intent_id, work_id = (payload.get("project_id"),
                                       payload.get("intent_id"),
                                       payload.get("work_id"))
     revision, key = payload.get("revision_hash"), payload.get("idempotency_key")
+    attempt_id = payload.get("attempt_id")
     if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "project_id is invalid")
     if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
@@ -1174,6 +1652,9 @@ def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "revision_hash is invalid")
     if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "idempotency_key is invalid")
+    if attempt_id is not None and (
+            not isinstance(attempt_id, str) or not _REF_RE.fullmatch(attempt_id)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_start", "attempt_id is invalid")
     project = next((row for row in projects if row.project_id == project_id), None)
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
@@ -1182,7 +1663,7 @@ def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
     try:
         _require_project_work_scope(store, project_id, intent_id, work_id)
         result = store.start_attempt(
-            intent_id, work_id, revision_hash=revision,
+            intent_id, work_id, attempt_id=attempt_id, revision_hash=revision,
             actor="local-console-operator", idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
@@ -1197,6 +1678,75 @@ def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
     except OutcomeError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attempt_start_failed", str(exc)) from None
     return {"schema": "ozagia.console.attempt_start_result.v1",
+            "project_id": project_id, "read_only": False, **result}
+
+
+def _queue_project_attempt(projects: tuple[ProjectRegistration, ...],
+                           payload: Any) -> dict[str, Any]:
+    required = {"project_id", "intent_id", "work_id", "revision_hash",
+                "worker_ref", "assignment_ref", "idempotency_key"}
+    allowed = required | {"baseline_ref", "lease_generation", "lease_ref"}
+    if (not isinstance(payload, dict) or not required <= set(payload)
+            or set(payload) - allowed):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue",
+                           "worker assignment requires the documented fields")
+    project_id, intent_id, work_id = (payload.get("project_id"),
+                                      payload.get("intent_id"),
+                                      payload.get("work_id"))
+    revision, worker_ref = payload.get("revision_hash"), payload.get("worker_ref")
+    assignment_ref, key = (payload.get("assignment_ref"),
+                           payload.get("idempotency_key"))
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "intent_id is invalid")
+    if not isinstance(work_id, str) or not _REF_RE.fullmatch(work_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "work_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "revision_hash is invalid")
+    if not isinstance(worker_ref, str) or not _REF_RE.fullmatch(worker_ref):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "worker_ref is invalid")
+    if not isinstance(assignment_ref, str) or not _REF_RE.fullmatch(assignment_ref):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "assignment_ref is invalid")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "idempotency_key is invalid")
+    baseline_ref, lease_ref = payload.get("baseline_ref"), payload.get("lease_ref")
+    if baseline_ref is not None and (
+            not isinstance(baseline_ref, str) or not _REF_RE.fullmatch(baseline_ref)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "baseline_ref is invalid")
+    if lease_ref is not None and (
+            not isinstance(lease_ref, str) or not _REF_RE.fullmatch(lease_ref)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "lease_ref is invalid")
+    generation = payload.get("lease_generation", 1)
+    if isinstance(generation, bool) or not isinstance(generation, int) or generation < 1:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attempt_queue", "lease_generation must be a positive integer")
+    project = next((row for row in projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor="local-console-operator")
+    try:
+        _require_project_work_scope(store, project_id, intent_id, work_id)
+        result = store.queue_attempt(
+            intent_id, work_id, worker_ref=worker_ref,
+            assignment_ref=assignment_ref, baseline_ref=baseline_ref,
+            lease_generation=generation, lease_ref=lease_ref,
+            expected_revision_hash=revision,
+            actor="local-console-operator", idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "attempt_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "attempt_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "attempt_not_queueable", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attempt_queue_failed", str(exc)) from None
+    return {"schema": "ozagia.console.attempt_queue_result.v1",
             "project_id": project_id, "read_only": False, **result}
 
 
@@ -1370,8 +1920,12 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             split = urllib.parse.urlsplit(self.path)
             params = _parse_query(split.query)
             if split.path not in ("/api/intent/create", "/api/decision/record",
+                                  "/api/intent/revise",
+                                  "/api/approval/request",
                                   "/api/work/add", "/api/work/cancel",
-                                  "/api/work/start", "/api/work/finish",
+                                  "/api/work/interrupt",
+                                  "/api/work/start", "/api/work/queue-attempt",
+                                  "/api/work/finish",
                                   "/api/project-registry", "/api/project-link",
                                   "/api/evidence/record"):
                 self._method_not_allowed()
@@ -1432,14 +1986,22 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                    "request body must be UTF-8 JSON") from None
             if split.path == "/api/intent/create":
                 result = _create_project_intent(self.server.state.projects, payload)
+            elif split.path == "/api/intent/revise":
+                result = _revise_project_intent(self.server.state.projects, payload)
             elif split.path == "/api/decision/record":
                 result = _record_project_decision(self.server.state.projects, payload)
+            elif split.path == "/api/approval/request":
+                result = _request_project_approval(self.server.state.projects, payload)
             elif split.path == "/api/work/add":
                 result = _add_project_work(self.server.state.projects, payload)
             elif split.path == "/api/work/cancel":
                 result = _cancel_queued_project_work(self.server.state.projects, payload)
+            elif split.path == "/api/work/interrupt":
+                result = _interrupt_project_work(self.server.state.projects, payload)
             elif split.path == "/api/work/start":
                 result = _start_project_attempt(self.server.state.projects, payload)
+            elif split.path == "/api/work/queue-attempt":
+                result = _queue_project_attempt(self.server.state.projects, payload)
             elif split.path == "/api/work/finish":
                 result = _finish_project_attempt(self.server.state.projects, payload)
             elif split.path == "/api/project-link":
@@ -1456,7 +2018,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 result = _mutate_project_registry(state.root, payload)
                 from ozagia.core.project_registry import active_registrations
                 self.server.state = replace(
-                    state, projects=active_registrations(state.root))
+                    state, projects=_resolve_project_state_dirs(
+                        state.root, active_registrations(state.root)))
             self._send_json(HTTPStatus.CREATED, result)
         except RequestError as exc:
             # A rejected mutation may not have consumed the request body.
@@ -1491,16 +2054,18 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             split = urllib.parse.urlsplit(self.path)
             params = _parse_query(split.query)
             path = split.path
-            supplied = params.get("token")
+            supplied = params.pop("token", None)
             cookie = self._cookie()
             token_ok = ((supplied is not None and self._token_ok(supplied))
                         or (cookie is not None and self._token_ok(cookie)))
+            public_read = self.server.state.public_read_only
             if path == "/api" or path.startswith("/api/"):
-                if not token_ok:
+                if not token_ok and not public_read:
                     raise RequestError(
                         HTTPStatus.UNAUTHORIZED, "unauthorized",
                         "missing or invalid token")
-            elif path == "/" and supplied is not None and not token_ok:
+            elif (path == "/" and supplied is not None and not token_ok
+                  and not public_read):
                 raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
                                    "invalid token")
             cookie_header = None
@@ -1513,6 +2078,49 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/projects":
                 payload = _projects_payload(self.server.state.projects, params)
+                payload["local_writes"] = not self.server.state.remote
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/runner-activity":
+                # Only the observed TCP peer, not forwarded identity headers,
+                # may exercise this grant. The named proxy vhost must enforce SSO.
+                proxy_ok = self.server.state.runner_proxy == (client, self.headers.get("Host", "").lower())
+                if not token_ok and not proxy_ok:
+                    raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
+                                       "live runner activity requires a console token or the authenticated proxy")
+                _only(params, {"project_id"})
+                project_id = _text_param(params, "project_id", default=None,
+                                         pattern=_PROJECT_ID_RE, label="project_id")
+                # A hosted console must not treat every portfolio journal as a
+                # live runner source. Only explicit runner registrations are
+                # eligible there; local token-based consoles keep both sets.
+                projects = (self.server.state.runner_projects if public_read else
+                            (*self.server.state.runner_projects, *self.server.state.projects))
+                if project_id is None:
+                    payload = {"projects": [{"id": p.project_id, "name": p.name} for p in projects]}
+                else:
+                    project = next((p for p in projects if p.project_id == project_id), None)
+                    if project is None:
+                        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", "unknown project")
+                    try:
+                        payload = runner_activity(OutcomeStore(project.root, state_dir=project.state_dir), project_id,
+                                                  observe_controller=not public_read)
+                    except (OutcomeError, OSError):
+                        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                                           "unable to read runner activity") from None
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/intent/revision-detail":
+                payload = _project_intent_revision_detail(
+                    self.server.state.projects, params)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path in {"/api/project/intent-events", "/api/project/return-to-work"}:
+                payload = _project_intent_event_history(
+                    self.server.state.projects, params, resume=path.endswith("/return-to-work"))
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
@@ -1594,8 +2202,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                "request bodies are not accepted")
 
     def _token_ok(self, value: str) -> bool:
+        token = self.server.state.token
+        if token is None:
+            return False
         try:
-            return secrets.compare_digest(value, self.server.state.token)
+            return secrets.compare_digest(value, token)
         except TypeError:
             # compare_digest rejects non-ASCII text; a malformed credential is
             # simply not the token rather than an internal error.
@@ -1614,6 +2225,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         return morsel.value if morsel is not None else None
 
     def _cookie_header(self) -> str:
+        if self.server.state.token is None:
+            return ""
         return (f"{COOKIE_NAME}={self.server.state.token}; Path=/; "
                 f"Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict")
 
@@ -1716,6 +2329,21 @@ h2 { margin: 0 0 10px; font-size: 1.1rem; }
 h3 { margin: 16px 0 6px; font-size: .98rem; }
 p { margin: 6px 0; }
 a { color: var(--accent); }
+.skip-link {
+  position: absolute;
+  z-index: 10;
+  top: -48px;
+  left: 12px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--card);
+  color: var(--ink);
+}
+.skip-link:focus { top: 12px; }
+:focus-visible {
+  outline: 3px solid #075fcc;
+  outline-offset: 2px;
+}
 .lead { color: var(--muted); }
 .banner {
   margin: 10px 0 0;
@@ -1725,7 +2353,8 @@ a { color: var(--accent); }
   color: #4d3a16;
   font-size: .92rem;
 }
-.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.tabs { margin-bottom: 14px; }
+.tabs [role="tablist"] { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab {
   border: 1px solid var(--line);
   background: var(--card);
@@ -1776,7 +2405,7 @@ button {
 }
 button:disabled { opacity: .55; cursor: default; }
 button.secondary { background: #fff; color: var(--accent); }
-.notice { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: .9rem; }
+.notice { margin: 8px 0; padding: 8px 10px; border-radius: 6px; font-size: .9rem; overflow-wrap: anywhere; }
 .notice.info { background: #eef5f3; color: #245247; }
 .notice.warn { background: var(--warn-bg); color: var(--warn); }
 .notice.error { background: var(--bad-bg); color: var(--bad); }
@@ -1846,35 +2475,70 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main-content">Skip to content</a>
 <header>
-  <h1>ozagia console</h1>
-  <p class="lead">A local project workspace over Ozagia's canonical outcomes journals and repository reports.</p>
+  <h1>Ozagia workspace</h1>
+  <p class="lead">Plan work, see what changed, and review the results.</p>
+  <details><summary>What can this workspace change?</summary>
   <p class="banner"><strong>Operator boundary:</strong> project administration updates owner-local metadata. Project work additions require an exact revision review and append to the canonical outcomes journal. Other views are read-only. This console does not edit repository files, apply host actions, call a model or make network requests. Freshness, provenance, omissions and truncation are shown when the source reports them.</p>
+  </details>
 </header>
 
-<nav class="tabs" role="tablist" aria-label="Console sections">
-  <button class="tab" id="tab-projects" data-tab="projects" role="tab" aria-selected="false" aria-controls="panel-projects" tabindex="-1">Projects</button>
-  <button class="tab" id="tab-graph" data-tab="graph" role="tab" aria-selected="true" aria-controls="panel-graph" tabindex="0">Graph</button>
+<nav class="tabs" aria-label="Console sections">
+<div role="tablist" aria-label="Select a console section">
+  <button class="tab" id="tab-projects" data-tab="projects" role="tab" aria-selected="true" aria-controls="panel-projects" tabindex="0">Projects</button>
+  <button class="tab" id="tab-live-runs" data-tab="live-runs" role="tab" aria-selected="false" aria-controls="panel-live-runs" tabindex="-1">Live Runs</button>
+  <button class="tab" id="tab-graph" data-tab="graph" role="tab" aria-selected="false" aria-controls="panel-graph" tabindex="-1">Graph</button>
   <button class="tab" id="tab-status" data-tab="status" role="tab" aria-selected="false" aria-controls="panel-status" tabindex="-1">Status</button>
   <button class="tab" id="tab-worktree" data-tab="worktree" role="tab" aria-selected="false" aria-controls="panel-worktree" tabindex="-1">Worktree</button>
   <button class="tab" id="tab-testing" data-tab="testing" role="tab" aria-selected="false" aria-controls="panel-testing" tabindex="-1">Testing</button>
   <button class="tab" id="tab-research" data-tab="research" role="tab" aria-selected="false" aria-controls="panel-research" tabindex="-1">Research</button>
   <button class="tab" id="tab-actions" data-tab="actions" role="tab" aria-selected="false" aria-controls="panel-actions" tabindex="-1">Actions</button>
+</div>
 </nav>
 
-<main>
-  <section class="panel" id="panel-projects" role="tabpanel" aria-labelledby="tab-projects">
+<main id="main-content" tabindex="-1">
+  <section class="panel active" id="panel-projects" role="tabpanel" aria-labelledby="tab-projects">
     <div class="card">
-      <h2>Project workspace</h2>
-      <p class="muted">Project and standalone work from registered repositories. Workflow status and evidence come from each repository's canonical outcomes journal; source state and cursor are shown per repository.</p>
-      <div class="toolbar"><button id="projects-refresh" class="secondary">Refresh projects</button></div>
-      <div id="projects-notice"></div>
+      <h2>Your projects</h2>
+      <p>Choose a project to see its work or describe a new goal.</p>
+      <div id="projects-notice" role="status"></div>
+      <div class="toolbar" role="group" aria-label="Project navigation">
+        <label for="project-jump">Go to project<select id="project-jump">
+          <option value="">Choose a registered project</option>
+        </select></label>
+        <button id="project-jump-button" class="secondary" type="button" disabled>Open project</button>
+        <button id="project-show-all" class="secondary" type="button" hidden>Show all projects</button>
+        <button id="projects-refresh" class="secondary">Refresh projects</button>
+      </div>
+      <div class="toolbar" role="group" aria-label="Goal filters">
+        <label>Find a goal <kbd>/</kbd><input id="goal-search" type="search" placeholder="Goal title or ID" aria-keyshortcuts="/"></label>
+        <label>Show goals<select id="goal-filter">
+          <option value="all">All goals</option><option value="active">Active work</option>
+          <option value="attention">Needs attention</option><option value="terminal">Closed</option>
+        </select></label>
+        <span id="goal-count" role="status"></span>
+      </div>
       <div id="project-admin"></div>
+      <div id="projects-summary"></div>
       <div id="projects-content"></div>
     </div>
   </section>
 
-  <section class="panel active" id="panel-graph" role="tabpanel" aria-labelledby="tab-graph">
+  <section class="panel" id="panel-live-runs" role="tabpanel" aria-labelledby="tab-live-runs">
+    <div class="card">
+      <h2>Live Runs</h2>
+      <p>Follow dedicated runner phases and ordinary Outcomes attempts. Refreshes every five seconds while visible.</p>
+      <div class="toolbar">
+        <label>Project<select id="live-runs-project"></select></label>
+        <button id="live-runs-refresh" class="secondary" type="button">Refresh now</button>
+      </div>
+      <div id="live-runs-status" role="status"></div>
+      <div id="live-runs-content"></div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-graph" role="tabpanel" aria-labelledby="tab-graph">
     <div class="card">
       <h2>Graph</h2>
       <p class="muted">A deterministic projection of the recorded graph. It is not a truth claim and does not establish that the index is fresh.</p>
@@ -1989,7 +2653,7 @@ footer { color: var(--muted); font-size: .8rem; padding: 8px 2px 24px; }
 </main>
 
 <footer>
-  <p>Endpoints: <code>/api/projects</code>, <code>/api/project-registry</code>, <code>/api/intent/create</code>, <code>/api/decision/record</code>, <code>/api/evidence/record</code>, <code>/api/work/add</code>, <code>/api/work/start</code>, <code>/api/work/finish</code>, <code>/api/work/cancel</code>, <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD are read-only; POST is limited to project metadata and reviewed canonical intent, evidence, decision and work operations.</p>
+  <p>Endpoints: <code>/api/projects</code>, <code>/api/project-registry</code>, <code>/api/project/intent-events</code>, <code>/api/intent/revision-detail</code>, <code>/api/intent/create</code>, <code>/api/intent/revise</code>, <code>/api/approval/request</code>, <code>/api/decision/record</code>, <code>/api/evidence/record</code>, <code>/api/work/add</code>, <code>/api/work/queue-attempt</code>, <code>/api/work/start</code>, <code>/api/work/finish</code>, <code>/api/work/cancel</code>, <code>/api/work/interrupt</code>, <code>/api/status</code>, <code>/api/apertures</code>, <code>/api/view</code>, <code>/api/worktree</code>, <code>/api/resources</code>, <code>/api/testing/plan</code>, <code>/api/research</code>, <code>/api/files</code>, <code>/api/actions</code>. Every API request needs the token or cookie. GET and HEAD are read-only; POST is limited to project metadata and reviewed canonical intent, evidence, approval-gate, decision and work operations.</p>
   <p>No external assets, fonts, scripts or network calls. The token is a bearer credential; keep it local.</p>
 </footer>
 
@@ -2005,7 +2669,19 @@ const TEXT = (value) => {
   return String(value);
 };
 
-function clear(node) { if (node) node.replaceChildren(); }
+let tableResizeObserver = null;
+function clear(node) {
+  if (!node) return;
+  if (tableResizeObserver) {
+    if (node.matches && node.matches(".table-wrap")) {
+      tableResizeObserver.unobserve(node);
+    }
+    for (const tableNode of node.querySelectorAll(".table-wrap")) {
+      tableResizeObserver.unobserve(tableNode);
+    }
+  }
+  node.replaceChildren();
+}
 function make(tag, attrs, ...children) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attrs || {})) {
@@ -2030,16 +2706,43 @@ function factGrid(target, pairs) {
   clear(target);
   const dl = make("dl", {class: "grid"});
   for (const [key, value] of pairs) {
-    dl.append(make("dt", {text: key}), make("dd", {text: TEXT(value)}));
+    dl.append(make("dt", {text: key}), make("dd", {}, value instanceof Node ? value : TEXT(value)));
   }
   target.append(dl);
 }
+function updateTableScrollAccessibility(wrap) {
+  if (!wrap.isConnected) return;
+  const scrollable = wrap.scrollWidth > wrap.clientWidth
+    || wrap.scrollHeight > wrap.clientHeight;
+  if (scrollable) {
+    wrap.setAttribute("tabindex", "0");
+    wrap.setAttribute("role", "group");
+    wrap.setAttribute("aria-label", wrap.dataset.tableLabel);
+  } else {
+    wrap.removeAttribute("tabindex");
+    wrap.removeAttribute("role");
+    wrap.removeAttribute("aria-label");
+  }
+}
+if (typeof ResizeObserver === "function") {
+  tableResizeObserver = new ResizeObserver((entries) => {
+    for (const entry of entries) updateTableScrollAccessibility(entry.target);
+  });
+}
+window.addEventListener("resize", () => {
+  for (const wrap of document.querySelectorAll(".table-wrap")) {
+    updateTableScrollAccessibility(wrap);
+  }
+}, {passive: true});
 function table(headers, rows) {
-  const wrap = make("div", {class: "table-wrap"});
+  const label = "Scrollable table: " + headers.join(", ");
+  const wrap = make("div", {class: "table-wrap",
+    "data-table-label": label});
   const node = make("table");
   const thead = make("thead");
   const headRow = make("tr");
-  for (const header of headers) headRow.append(make("th", {text: header}));
+  for (const header of headers) headRow.append(make("th", {
+    scope: "col", text: header}));
   thead.append(headRow);
   const body = make("tbody");
   if (!rows.length) {
@@ -2050,11 +2753,13 @@ function table(headers, rows) {
   }
   for (const values of rows) {
     const row = make("tr");
-    for (const value of values) row.append(make("td", {text: TEXT(value)}));
+    for (const value of values) row.append(make("td", {}, value instanceof Node ? value : TEXT(value)));
     body.append(row);
   }
   node.append(thead, body);
   wrap.append(node);
+  if (tableResizeObserver) tableResizeObserver.observe(wrap);
+  requestAnimationFrame(() => updateTableScrollAccessibility(wrap));
   return wrap;
 }
 function detailsJson(summaryText, value) {
@@ -2071,10 +2776,11 @@ function setBusy(button, busy, label) {
   if (!button) return;
   button.disabled = busy;
   if (busy) {
-    button.dataset.label = button.textContent;
+    if (!button.dataset.label) button.dataset.label = button.textContent;
     button.textContent = label || "Loading\u2026";
   } else if (button.dataset.label) {
     button.textContent = button.dataset.label;
+    delete button.dataset.label;
   }
 }
 
@@ -2674,59 +3380,356 @@ async function previewAction() {
   }
 }
 
-function projectIntentTable(rows) {
+function projectIntentTable(rows, project) {
   const headers = ["Intent", "State", "Current work", "Attempt", "Blocker", "Decision", "Evidence", "Updated", "Journal seq"];
   const body = rows.map((row) => {
     const evidence = row.evidence || {};
     const verified = (evidence.verified || []).length;
     const pending = (evidence.pending || []).length;
+    const goal = make("button", {type: "button", class: "secondary", text: row.requested_outcome || row.intent_id});
+    goal.addEventListener("click", () => openGoal(project.project_id, row.intent_id));
     return [
-      row.requested_outcome || row.intent_id,
+      goal,
       row.state,
       row.current_work && row.current_work.title,
       row.current_attempt && (row.current_attempt.outcome || row.current_attempt.state),
       row.blocker && (row.blocker.summary || row.blocker.reason || row.blocker.kind),
       row.pending_decision && (row.pending_decision.label || row.pending_decision.gate_id),
-      verified + " verified / " + pending + " pending",
-      row.updated_at,
+      verified + " current / " + pending + " pending",
+      projectTimestamp(row.updated_at),
       row.source_cursor,
     ];
   });
-  return table(headers, body);
+  const result = table(headers, body);
+  [...result.querySelectorAll("tbody tr")].forEach((element, index) => {
+    if (rows[index]) element.dataset.goalIndexId = rows[index].intent_id;
+  });
+  return result;
 }
 
-function projectIntentDetails(rows, project = null) {
+function projectTimestamp(value) {
+  if (value === null || value === undefined || value === "") return null;
+  const raw = String(value);
+  const numeric = /^\d+$/.test(raw) ? Number(raw) : null;
+  const date = new Date(numeric === null ? raw : numeric < 100000000000
+    ? numeric * 1000 : numeric);
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+}
+
+function projectActivityTable(rows) {
+  const activity = rows.map((row) => ({row, event: row.last_event || {}})
+    ).filter((item) => item.event && (item.event.seq || item.event.event))
+    .sort((a, b) => (b.event.seq || b.row.last_seq || 0) -
+      (a.event.seq || a.row.last_seq || 0)).slice(0, 10);
+  if (!activity.length) {
+    return noticeElement("No recent activity from intents linked to this project.");
+  }
+  return table(["When", "Event", "Intent", "Journal seq"], activity.map(({row, event}) => [
+    projectTimestamp(event.timestamp || row.updated_at),
+    event.event,
+    row.requested_outcome || row.intent_id,
+    event.seq || row.last_seq,
+  ]));
+}
+
+function projectIntentHistory(project, row) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Journal history"}));
+  section.append(make("p", {class: "muted", text:
+    "Browse canonical events for this intent from the selected project's journal, 50 at a time."}));
+  const button = make("button", {type: "button", class: "secondary",
+    text: "Load recent journal events"});
+  const status = make("div", {class: "notice", "aria-live": "polite", tabindex: "-1"});
+  const result = make("div", {});
+  const older = make("button", {type: "button", class: "secondary", hidden: "",
+    text: "Load older journal events"});
+  section.append(button, status, result, older);
+  let before = null;
+  let loading = false;
+  async function load(trigger, beforeSeq) {
+    if (loading) return;
+    loading = true;
+    button.setAttribute("aria-disabled", "true");
+    older.setAttribute("aria-disabled", "true");
+    notice(status, "Loading journal events…", "info");
+    try {
+      const history = await api("/api/project/intent-events", {
+        project_id: project.project_id, intent_id: row.intent_id, limit: 50, before_seq: beforeSeq,
+      });
+      clear(result);
+      before = history.next_before_seq;
+      const countText = "Showing " + history.returned + " of " + history.event_count +
+        " intent events (journal cursor " + history.cursor + ")." +
+        (before ? " More older events are available." : " No older events.");
+      notice(status, countText, "info");
+      result.append(table(["Sequence", "When", "Event", "Record", "Actor"],
+        history.events.map((event) => [event.seq,
+          projectTimestamp(event.timestamp), journalEventLabel(event), event.record_id,
+          event.actor])));
+      for (const event of history.events) {
+        result.append(detailsJson("Record " + event.seq + ": " + journalEventLabel(event),
+          event.payload));
+      }
+      if (trigger === older && document.activeElement === older) status.focus();
+      older.hidden = !before;
+    } catch (error) {
+      notice(status, "Journal history is unavailable: " + errorText(error), "error");
+    } finally {
+      loading = false;
+      button.removeAttribute("aria-disabled");
+      older.removeAttribute("aria-disabled");
+    }
+  }
+  button.addEventListener("click", () => load(button, null));
+  older.addEventListener("click", () => load(older, before));
+  return {section, button};
+}
+
+function trackerEvidenceLabel(source) {
+  if (source === "manual-tracker-post") return "Operator-reported post";
+  if (source === "tracker-comment-check") return "Comment check";
+  return null;
+}
+
+function journalEventLabel(event) {
+  const label = event.event === "evidence.recorded" && trackerEvidenceLabel(event.payload.source);
+  if (!label) return event.event;
+  const coverage = event.payload.source === "tracker-comment-check" && event.payload.coverage;
+  return event.event + " · " + label + (coverage ? ": " + coverage : "");
+}
+
+function trackerLink(value, label, {comment = false, provider} = {}) {
+  const plain = TEXT(value);
+  // Reject browser-normalized forms, including slash, backslash and whitespace tricks.
+  if (typeof value !== "string" || !/^https:\/\/[^/?#]/i.test(value) || /[\s\x00-\x1f\x7f-\x9f\\]/.test(value)) {
+    return plain;
+  }
+  let url;
+  try { url = new URL(value); } catch (error) { return plain; }
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password ||
+      /^https:\/\/[^/?#]*@/i.test(value) || (!comment && /[?#]/.test(value))) return plain;
+  if (provider === "github" && (url.host !== "github.com" ||
+      !/^\/[\w.-]+\/[\w.-]+\/(issues|pull)\/[1-9]\d*\/?$/.test(url.pathname))) return plain;
+  if (provider === "jira" && (!/^[a-z0-9-]+\.atlassian\.net$/.test(url.host) ||
+      !/^\/browse\/[A-Z][A-Z0-9_]*-[1-9]\d*\/?$/.test(url.pathname))) return plain;
+  if (provider !== "github" && provider !== "jira") return plain;
+  const destination = url.host + (comment ? "" : url.pathname);
+  return make("a", {href: url.href, target: "_blank", rel: "noopener noreferrer",
+    text: label + " on " + destination,
+    "aria-label": label + " on " + destination + " (opens in a new tab)"});
+}
+
+function trackerReference(ref) {
+  const entry = make("section", {class: "card"}, make("h4", {text: ref.title || ref.item}));
+  const facts = make("div", {});
+  factGrid(facts, [["Tracker", ref.tracker], ["Item", ref.item], ["Item state", ref.item_state],
+    ["Observed revision", ref.revision], ["Status", ref.status === "unknown" ? "Not verified" : ref.status],
+    ["Destination", trackerLink(ref.url, "Open item " + ref.item, {provider: ref.tracker})]]);
+  entry.append(facts);
+  const posts = ref.post_history || [];
+  if (!posts.length) {
+    entry.append(make("p", {class: "muted", text: "No reported posts or comment checks recorded."}));
+    return entry;
+  }
+  entry.append(make("h5", {text: "Reported posts and checks · newest first"}));
+  entry.append(table(["When", "Evidence", "Result", "Draft", "Comment permalink", "Journal record"],
+    [...posts].reverse().map((post) => [projectTimestamp(post.timestamp), trackerEvidenceLabel(post.source),
+      post.source === "manual-tracker-post" ? "Remote content not verified by this report" : post.result,
+      post.draft, post.comment_id ? trackerLink(post.permalink, "Open comment " + post.comment_id,
+        {comment: true, provider: ref.tracker}) : post.permalink, post.record_id])));
+  return entry;
+}
+
+function projectIntentDetails(rows, project, localWrites) {
   const target = document.createElement("div");
   for (const row of rows) {
-    const linkedToProject = project && (row.project_links || []).some(
+    const linkedToProject = (row.project_links || []).some(
       (link) => link.project_id === project.project_id);
+    const canEdit = localWrites && linkedToProject;
     const details = make("details", {class: "card"});
+    details.dataset.goalId = row.intent_id;
+    details.dataset.goalTitle = row.requested_outcome || row.intent_id;
+    details.dataset.goalState = row.state;
+    details.dataset.goalAttention = String(goalNeedsAttention(row));
     details.append(make("summary", {text: (row.requested_outcome || row.intent_id) + " [" + row.state + "]"}));
     const facts = document.createElement("div");
+    const workSummary = row.work_summary || {};
+    const workTotals = Object.entries(workSummary.by_state || {})
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([state, count]) => count + " " + state).join(", ");
+    let next = row.pending_decision ? "Review the pending decision below"
+      : row.blocker ? row.blocker.summary || row.blocker.kind
+      : (row.active_attempts || []).length ? "Follow the active attempts in Live Runs"
+      : workSummary.queued_ready ? "Review dependency-ready work below"
+      : closedGoalStates.has(row.state) ? "Review the recorded outcome and evidence"
+      : "Review the goal and its work below";
+    if (!row.pending_decision && !row.blocker && (row.active_attempts || []).length) {
+      next = make("button", {type: "button", class: "secondary", text: "Follow active attempts in Live Runs"});
+      next.addEventListener("click", () => {
+        preferredLiveProject = project.project_id;
+        activate("live-runs");
+        $("tab-live-runs").focus();
+      });
+    }
     factGrid(facts, [
       ["Intent ID", row.intent_id], ["Revision", row.revision],
+      ["Next step", next],
+      ["Recorded outcome", row.outcome_summary],
+      ["Last activity", projectTimestamp(
+        row.last_event && row.last_event.timestamp || row.updated_at)],
+      ["Last event", row.last_event && row.last_event.event],
+      ["Recent event history", row.events_truncated
+        ? "Bounded; only the latest event is summarized" : "Complete"],
       ["Current work", row.current_work && row.current_work.title],
+      ["Work totals", workTotals],
+      ["Queued with dependencies satisfied", workSummary.queued_ready],
+      ["Queued with unfinished dependencies", workSummary.queued_blocked],
+      ["Current revision work shown",
+        (row.current_revision_work || []).length + " of " +
+          (row.current_revision_work_total || 0)],
+      ["Current revision work omitted", row.current_revision_work_omitted || 0],
       ["Current attempt", row.current_attempt && row.current_attempt.attempt_id],
       ["Blocker", row.blocker], ["Pending decision", row.pending_decision],
       ["Project links", row.project_links], ["Source journal", row.source_journal],
       ["Journal cursor", row.source_cursor], ["Source state", row.source_state],
     ]);
     details.append(facts);
+    const resume = make("button", {type: "button", class: "secondary", text: "Catch up on this goal"});
+    const recap = make("div", {"aria-live": "polite"});
+    const resumeKey = JSON.stringify([project.project_id, row.source_journal, row.intent_id]);
+    const snapshotCursor = row.source_cursor || 0;
+    const savedCursor = resumeCursor(resumeKey);
+    if (savedCursor === undefined || savedCursor > snapshotCursor) {
+      saveResumeCursor(resumeKey, snapshotCursor);
+    }
+    resume.addEventListener("click", async () => {
+      setBusy(resume, true, "Reading updates…");
+      try {
+        const update = await api("/api/project/return-to-work", {
+          project_id: project.project_id, intent_id: row.intent_id, after: resumeCursor(resumeKey),
+        });
+        clear(recap);
+        const current = update.current || {};
+        const facts = document.createElement("div");
+        factGrid(facts, [["Current state", current.status],
+          ["Active work", (current.active_attempts || []).map((attempt) => attempt.work_id + " (" + attempt.state + ")").join(", ") || "None"],
+          ["Blocker", current.blocker && (current.blocker.summary || current.blocker.reason || current.blocker.kind)],
+          ["Pending decision", current.pending_decision && (current.pending_decision.label || current.pending_decision.gate_id)],
+          ["Recorded outcome", current.outcome && (current.outcome.summary || current.outcome.status)]]);
+        recap.append(facts);
+        if (update.milestones.length) {
+          recap.append(table(["Journal event", "Update"], update.milestones.map((item) => [item.seq, item.summary])));
+        } else if (!update.gap && !update.tail_truncated) {
+          recap.append(make("p", {text: "No newer events in this page."}));
+        }
+        if (update.gap || update.tail_truncated) {
+          recap.append(noticeElement("Journal coverage is incomplete; the previous checkpoint was retained."));
+        } else {
+          saveResumeCursor(resumeKey, update.next_cursor);
+          if (update.more) recap.append(make("p", {text: "More updates are available. Use Catch up again."}));
+        }
+      } catch (error) {
+        notice(recap, "Could not read goal updates: " + errorText(error), "error");
+      } finally {
+        setBusy(resume, false);
+      }
+    });
+    details.append(resume, recap);
+    const history = projectIntentHistory(project, row);
+    details.append(history.section);
+    if (linkedToProject) {
+      const references = make("details", {class: "card"});
+      const entries = make("div", {"aria-live": "polite"});
+      references.append(make("summary", {text: "Tracker references"}), entries);
+      references.addEventListener("toggle", async () => {
+        if (!references.open || entries.dataset.loading) return;
+        entries.dataset.loading = "true";
+        clear(entries);
+        entries.textContent = "Loading tracker references…";
+        try {
+          const current = await api("/api/intent/revision-detail", {
+            project_id: project.project_id, intent_id: row.intent_id,
+          });
+          const refs = current.tracker_references || [];
+          entries.textContent = refs.length ? "" : "No tracker references for this goal.";
+          for (const ref of refs) {
+            const entry = trackerReference(ref);
+            const count = (ref.post_history || []).length;
+            if (ref.post_history_count > count) {
+              const browse = make("button", {type: "button", class: "secondary",
+                text: "Browse journal history for older records"});
+              browse.addEventListener("click", () => {
+                history.button.focus();
+                history.button.click();
+              });
+              entry.append(make("p", {class: "muted", text:
+                "Showing " + count + " of " + ref.post_history_count + " tracker records."}), browse);
+            }
+            entries.append(entry);
+          }
+        } catch (error) {
+          entries.textContent = "Could not load references. Close and reopen to retry. " + errorText(error);
+        } finally {
+          delete entries.dataset.loading;
+        }
+      });
+      details.append(references);
+    }
+    if (canEdit && !closedGoalStates.has(row.state)) {
+      const revise = make("button", {type: "button", class: "secondary",
+        text: "Revise project intent"});
+      const reviseStatus = make("div", {class: "notice", "aria-live": "polite"});
+      const reviseEditor = make("div", {});
+      details.append(revise, reviseStatus, reviseEditor);
+      revise.addEventListener("click", async () => {
+        clear(reviseEditor);
+        setBusy(revise, true, "Loading current revision…");
+        try {
+          const current = await api("/api/intent/revision-detail", {
+            project_id: project.project_id, intent_id: row.intent_id,
+          });
+          if (["satisfied", "partial", "failed", "cancelled"].includes(current.state)) {
+            notice(reviseStatus, "This intent is terminal and cannot be revised.", "warn");
+            return;
+          }
+          reviseEditor.append(projectIntentRevisionForm(project, current));
+          notice(reviseStatus, "Loaded current revision " + current.revision +
+            " from this project's journal.", "info");
+        } catch (error) {
+          notice(reviseStatus, "Current revision is unavailable: " + errorText(error), "error");
+        } finally {
+          setBusy(revise, false);
+        }
+      });
+    }
     details.append(make("h3", {text: "Work and dependencies"}));
-    details.append(table(["Work", "State", "Latest attempt", "Dependencies", "Blocked by", "Current revision"],
-      (row.current_revision_work || row.work || []).map((item) => {
+    const workRows = row.current_revision_work || row.work || [];
+    const workTitles = new Map(workRows.map((item) => [item.work_id, item.title || item.work_id]));
+    const workNames = (ids) => (ids || []).map((id) => workTitles.get(id) || id).join(", ");
+    details.append(table(["Work", "Kind", "State", "Latest attempt", "Prerequisites", "Blocked by", "Blocking", "Current revision"],
+      workRows.map((item) => {
         const attempts = item.attempts || [];
         const latest = attempts.length ? attempts[attempts.length - 1] : null;
-        return [item.title || item.work_id, item.state,
+        const assignment = latest && [
+          latest.worker_ref && "worker " + latest.worker_ref,
+          latest.assignment_ref && "assignment " + latest.assignment_ref,
+        ].filter(Boolean).join(" / ");
+        const title = item.description ? make("details", {},
+          make("summary", {text: item.title || item.work_id}), make("p", {text: item.description})) : (item.title || item.work_id);
+        return [title, item.kind, item.state,
           latest && (latest.outcome || latest.state) + " (" + latest.attempt_id + ")" +
+            (assignment ? "; " + assignment : "") +
             (item.attempt_count > 1 ? "; " + item.attempt_count + " attempts" : "") +
             (item.attempts_truncated ? "; earlier attempts omitted" : ""),
-          item.depends_on, item.blocked_by,
+          workNames(item.depends_on), workNames(item.blocked_by),
+          workNames(workRows.filter((other) => (other.blocked_by || []).includes(item.work_id)).map((other) => other.work_id)),
           item.revision_hash || item.revision_current];
       })));
-    const cancellable = linkedToProject
+    const cancellable = canEdit
       ? (row.current_revision_work || row.work || []).filter(
-          (item) => item.state === "queued" && item.revision_hash)
+          (item) => item.state === "queued" && item.revision_hash
+            && !(item.attempts || []).some((attempt) =>
+              ["queued", "running"].includes(attempt.state)))
       : [];
     for (const item of cancellable) {
       const action = make("button", {type: "button", class: "secondary",
@@ -2753,9 +3756,53 @@ function projectIntentDetails(rows, project = null) {
         }
       });
     }
-    if (linkedToProject) {
+    const interruptible = canEdit
+      ? (row.current_revision_work || row.work || []).filter(
+          (item) => item.revision_hash && (
+            ["running", "waiting"].includes(item.state)
+            || (item.state === "queued" && (item.attempts || []).some(
+              (attempt) => ["queued", "running"].includes(attempt.state)))))
+      : [];
+    for (const item of interruptible) {
+      const queuedAssignment = item.state === "queued";
+      const action = make("button", {type: "button", class: "secondary",
+        text: (queuedAssignment ? "Stop queued assignment: " : "Stop active work: ")
+          + (item.title || item.work_id)});
+      const actionStatus = make("div", {class: "notice", "aria-live": "polite"});
+      const idempotencyKey = "console-interrupt-" + crypto.randomUUID();
+      details.append(action, actionStatus);
+      action.addEventListener("click", async () => {
+        const reason = window.prompt(queuedAssignment
+          ? "Why stop this queued worker assignment?"
+          : "Why stop this active work item?");
+        if (!reason || !reason.trim()) return;
+        if (!window.confirm("Record an operator stop for " + item.work_id +
+            " at the current revision? This terminalizes any queued/running attempt " +
+            "and may signal a cooperative local worker, " +
+            "but it cannot forcibly terminate an external process.")) return;
+        const request = {project_id: project.project_id, intent_id: row.intent_id,
+          work_id: item.work_id, revision_hash: item.revision_hash,
+          reason: reason.trim(), idempotency_key: idempotencyKey};
+        setBusy(action, true, "Stopping…");
+        try {
+          const result = await api("/api/work/interrupt", null,
+            {method: "POST", body: request});
+          notice(actionStatus, "Work stopped at journal record " + result.record_id +
+            (result.attempt_id ? " (attempt " + result.attempt_id + ")." : "."), "ok");
+          await loadProjects();
+        } catch (error) {
+          notice(actionStatus, "Work was not stopped: " + errorText(error) +
+            (error.status === 409 ? " Refresh and review the current work revision." : ""), "error");
+          setBusy(action, false);
+        }
+      });
+    }
+    if (canEdit) {
       for (const item of (row.current_revision_work || row.work || [])) {
-        if (item.state === "queued") {
+        const attempts = item.attempts || [];
+        const queued = attempts.find((attempt) => attempt.state === "queued");
+        const running = attempts.find((attempt) => attempt.state === "running");
+        if (item.state === "queued" && item.dependencies_ready !== false && !queued && !running) {
           const start = make("button", {type: "button", class: "secondary",
             text: "Start: " + (item.title || item.work_id)});
           const startStatus = make("div", {class: "notice", "aria-live": "polite"});
@@ -2777,8 +3824,62 @@ function projectIntentDetails(rows, project = null) {
               setBusy(start, false);
             }
           });
+          const assign = make("button", {type: "button", class: "secondary",
+            text: "Queue worker assignment: " + (item.title || item.work_id)});
+          const assignStatus = make("div", {class: "notice", "aria-live": "polite"});
+          details.append(assign, assignStatus);
+          assign.addEventListener("click", async () => {
+            const workerRef = window.prompt("Worker reference (existing Ozagia worker ID)");
+            if (!workerRef || !workerRef.trim()) return;
+            const assignmentRef = window.prompt("Assignment reference (stable ID for this dispatch)");
+            if (!assignmentRef || !assignmentRef.trim()) return;
+            const request = {project_id: project.project_id, intent_id: row.intent_id,
+              work_id: item.work_id, revision_hash: item.revision_hash,
+              worker_ref: workerRef.trim(), assignment_ref: assignmentRef.trim(),
+              idempotency_key: "console-queue-" + crypto.randomUUID()};
+            if (!window.confirm("Queue this canonical worker assignment?\nWork: " + item.work_id +
+                "\nRevision: " + item.revision_hash + "\nWorker: " + request.worker_ref +
+                "\nAssignment: " + request.assignment_ref +
+                "\nThis records a queued attempt; it does not launch a worker or model.")) return;
+            setBusy(assign, true, "Queueing…");
+            try {
+              const result = await api("/api/work/queue-attempt", null,
+                {method: "POST", body: request});
+              notice(assignStatus, "Queued attempt " + result.attempt_id +
+                " at journal record " + result.record_id + ".", "ok");
+              await loadProjects();
+            } catch (error) {
+              notice(assignStatus, "Assignment was not queued: " + errorText(error) +
+                (error.status === 409 ? " Refresh and review the current revision." : ""), "error");
+              setBusy(assign, false);
+            }
+          });
+        } else if (item.state === "queued" && queued && item.dependencies_ready !== false) {
+          const start = make("button", {type: "button", class: "secondary",
+            text: "Start queued assignment: " + queued.attempt_id});
+          const startStatus = make("div", {class: "notice", "aria-live": "polite"});
+          const startKey = "console-start-queued-" + crypto.randomUUID();
+          details.append(start, startStatus);
+          start.addEventListener("click", async () => {
+            if (!window.confirm("Start the queued journal attempt " + queued.attempt_id +
+                " for worker " + (queued.worker_ref || "-") + " / assignment " +
+                (queued.assignment_ref || "-") + "? This records the start; it does not launch the worker.")) return;
+            setBusy(start, true, "Starting…");
+            try {
+              const result = await api("/api/work/start", null, {method: "POST", body: {
+                project_id: project.project_id, intent_id: row.intent_id,
+                work_id: item.work_id, attempt_id: queued.attempt_id,
+                revision_hash: item.revision_hash, idempotency_key: startKey}});
+              notice(startStatus, "Attempt " + result.attempt_id +
+                " started at journal record " + result.record_id + ".", "ok");
+              await loadProjects();
+            } catch (error) {
+              notice(startStatus, "Attempt was not started: " + errorText(error) +
+                (error.status === 409 ? " Refresh the project view and review again." : ""), "error");
+              setBusy(start, false);
+            }
+          });
         }
-        const running = (item.attempts || []).find((attempt) => attempt.state === "running");
         if (running) {
           const finish = make("button", {type: "button", class: "secondary",
             text: "Finish attempt: " + running.attempt_id});
@@ -2826,20 +3927,21 @@ function projectIntentDetails(rows, project = null) {
         gate.action_digest, gate.expected_base,
         gate.revision_hash + (gate.revision_current ? " (current)" : " (stale)"),
         gate.evidence_refs, gate.expires_at])));
-    if (linkedToProject) {
+    if (canEdit) {
       for (const gate of gates.filter((item) => item.requires_decision
           && item.status === "pending" && item.revision_current)) {
         details.append(projectDecisionForm(project, row, gate));
       }
+      details.append(projectApprovalRequestForm(project, row));
     }
     details.append(make("h3", {text: "Evidence"}));
     const evidence = row.evidence || {};
     details.append(table(["Class", "Reference", "Status", "Freshness"],
-      [...(evidence.verified || []).map((item) => ["Verified", item.reference,
-        item.status, item.freshness]), ...(evidence.pending || []).map((item) => ["Pending", item.reference,
+      [...(evidence.verified || []).map((item) => ["Current journal record", item.reference,
+        "Current", item.freshness]), ...(evidence.pending || []).map((item) => ["Pending", item.reference,
         item.status, item.freshness])]));
-    if (linkedToProject) details.append(projectEvidenceForm(project, row));
-    if (project) {
+    if (canEdit) details.append(projectEvidenceForm(project, row));
+    if (localWrites) {
       const links = row.project_links || [];
       if (links.some((link) => link.project_id === project.project_id)) {
         details.append(projectWorkForm(project, row));
@@ -2879,24 +3981,30 @@ function projectLinkForm(project, intent) {
   return section;
 }
 
-function projectIntentForm(project) {
+function projectIntentRevisionForm(project, intent) {
   const section = make("section", {class: "card"});
-  section.append(make("h3", {text: "Create project intent"}));
-  section.append(make("p", {class: "muted", text: "A new intent is submitted to this repository's canonical outcomes journal, then linked to this project. If the link step is interrupted, retry the same reviewed request or link the visible standalone intent."}));
+  section.append(make("h3", {text: "Revise project intent"}));
+  section.append(make("p", {class: "muted", text: "Creates a new immutable revision on the canonical journal. Queued work bound to the old revision becomes stale. Terminal intents cannot be revised."}));
   const form = make("div", {class: "form-grid"});
-  const outcomeId = "intent-outcome-" + crypto.randomUUID();
+  const outcomeId = "revision-outcome-" + crypto.randomUUID();
   const outcomeLabel = make("label", {for: outcomeId, text: "Requested outcome"});
   const outcome = make("textarea", {id: outcomeId, maxlength: "4000", required: "required"});
-  const criteriaId = "intent-criteria-" + crypto.randomUUID();
-  const criteriaLabel = make("label", {for: criteriaId, text: "Success criteria (one per line, optional)"});
+  outcome.value = intent.requested_outcome || "";
+  const criteriaId = "revision-criteria-" + crypto.randomUUID();
+  const criteriaLabel = make("label", {for: criteriaId, text: "Success criteria (one per line)"});
   const criteria = make("textarea", {id: criteriaId, maxlength: "10000"});
-  const review = make("button", {type: "button", class: "secondary", text: "Review intent"});
+  criteria.value = (intent.criteria || []).join("\n");
+  const reasonId = "revision-reason-" + crypto.randomUUID();
+  const reasonLabel = make("label", {for: reasonId, text: "Reason for revision"});
+  const reason = make("input", {id: reasonId, type: "text", maxlength: "300", required: "required"});
+  const review = make("button", {type: "button", class: "secondary", text: "Review intent revision"});
   const status = make("div", {class: "notice", "aria-live": "polite"});
   const preview = make("div", {});
-  form.append(outcomeLabel, outcome, criteriaLabel, criteria, review, status, preview);
+  form.append(outcomeLabel, outcome, criteriaLabel, criteria,
+    reasonLabel, reason, review, status, preview);
   section.append(form);
   review.addEventListener("click", () => {
-    if (!outcome.reportValidity()) return;
+    if (!outcome.reportValidity() || !reason.reportValidity()) return;
     const criteriaRows = criteria.value.split("\n").map((value) => value.trim()).filter(Boolean);
     if (criteriaRows.length > 32 || criteriaRows.some((value) => value.length > 300)
         || new Set(criteriaRows).size !== criteriaRows.length) {
@@ -2904,12 +4012,106 @@ function projectIntentForm(project) {
       return;
     }
     const request = {
+      project_id: project.project_id, intent_id: intent.intent_id,
+      expected_revision: intent.revision,
+      requested_outcome: outcome.value.trim(), criteria: criteriaRows,
+      reason: reason.value.trim(),
+      idempotency_key: "console-revise-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const facts = document.createElement("div");
+    factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent", intent.intent_id], ["Current revision", intent.revision],
+      ["Current revision hash", intent.revision_hash],
+      ["Journal cursor", intent.cursor],
+      ["Current outcome", intent.requested_outcome],
+      ["Revised outcome", request.requested_outcome],
+      ["Current criteria", intent.criteria || []],
+      ["Revised criteria", request.criteria], ["Reason", request.reason],
+      ["Queued work", "Items on the old revision will be marked stale"]]);
+    const confirm = make("button", {type: "button", text: "Append reviewed revision"});
+    preview.append(facts, confirm);
+    notice(status, "Review the complete revision and its stale-work effect before appending.", "info");
+    confirm.addEventListener("click", async () => {
+      if (!window.confirm("Append revision " + (intent.revision + 1) +
+          " for " + intent.intent_id + " to the canonical journal?")) return;
+      setBusy(confirm, true, "Revising…");
+      try {
+        const result = await api("/api/intent/revise", null,
+          {method: "POST", body: request});
+        const message = result.duplicate
+          ? "The identical revision request was already recorded at journal record " + result.record_id + "."
+          : "Revision " + result.revision + " recorded at journal record " +
+            result.record_id + ". Staled queued work: " +
+            (result.stale_work.length ? result.stale_work.join(", ") : "none") + ".";
+        notice(status, message, "ok");
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Intent revision was not confirmed: " + errorText(error) +
+          (error.status === 409 ? " Refresh and review the current revision." : ""), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
+}
+
+function projectIntentForm(project) {
+  const section = make("details", {class: "card"});
+  section.append(make("summary", {text: "Add a goal"}));
+  section.open = Boolean(goalDrafts.get(project.project_id)?.outcome || goalDrafts.get(project.project_id)?.criteria);
+  section.append(make("p", {class: "muted", text: "A new intent is submitted to this repository's canonical outcomes journal, then linked to this project. If the link step is interrupted, retry the same reviewed request or link the visible standalone intent."}));
+  const form = make("div", {class: "form-grid"});
+  const outcomeId = "intent-outcome-" + crypto.randomUUID();
+  const outcomeLabel = make("label", {for: outcomeId, text: "What would you like to achieve?"});
+  const outcome = make("textarea", {id: outcomeId, maxlength: "4000", required: "required"});
+  const criteriaId = "intent-criteria-" + crypto.randomUUID();
+  const criteriaLabel = make("label", {for: criteriaId, text: "Success criteria (one per line, optional)"});
+  const criteria = make("textarea", {id: criteriaId, maxlength: "10000"});
+  const draft = goalDrafts.get(project.project_id);
+  if (draft) {
+    outcome.value = draft.outcome;
+    criteria.value = draft.criteria;
+  }
+  let reviewed = draft?.reviewed;
+  const review = make("button", {type: "button", class: "secondary", text: "Review intent"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  function saveDraft() {
+    goalDrafts.set(project.project_id, {outcome: outcome.value, criteria: criteria.value, reviewed});
+  }
+  for (const control of [outcome, criteria]) {
+    control.addEventListener("input", () => {
+      reviewed = undefined;
+      saveDraft();
+      clear(preview);
+      notice(status, "", "info");
+    });
+  }
+  form.append(outcomeLabel, outcome, criteriaLabel, criteria, review, status, preview);
+  section.append(form);
+  review.addEventListener("click", () => {
+    if (!outcome.reportValidity()) return;
+    if (!outcome.value.trim()) {
+      notice(status, "Describe the outcome before reviewing this goal.", "error");
+      outcome.focus();
+      return;
+    }
+    const criteriaRows = criteria.value.split("\n").map((value) => value.trim()).filter(Boolean);
+    if (criteriaRows.length > 32 || criteriaRows.some((value) => value.length > 300)
+        || new Set(criteriaRows).size !== criteriaRows.length) {
+      notice(status, "Criteria must be unique, with at most 32 lines of 300 characters each.", "error");
+      return;
+    }
+    const request = reviewed || {
       project_id: project.project_id,
       intent_id: "console-intent-" + crypto.randomUUID(),
       requested_outcome: outcome.value.trim(), criteria: criteriaRows,
       submit_key: "console-submit-" + crypto.randomUUID(),
       link_key: "console-link-" + crypto.randomUUID(),
     };
+    reviewed = request;
+    saveDraft();
     clear(preview);
     const facts = document.createElement("div");
     factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
@@ -2920,6 +4122,7 @@ function projectIntentForm(project) {
     notice(status, "Review the project and intent text before appending both records.", "info");
     confirm.addEventListener("click", async () => {
       setBusy(confirm, true, "Submitting…");
+      outcome.disabled = criteria.disabled = review.disabled = true;
       try {
         const result = await api("/api/intent/create", null,
           {method: "POST", body: request});
@@ -2928,11 +4131,15 @@ function projectIntentForm(project) {
         clear(preview);
         outcome.value = "";
         criteria.value = "";
-        await loadProjects();
+        if (goalDrafts.get(project.project_id)?.reviewed === request) goalDrafts.delete(project.project_id);
+        focusedProject = project.project_id;
+        await loadProjects({createdGoal: result.intent_id || request.intent_id, createdProject: project.project_id});
       } catch (error) {
         notice(status, "Intent operation needs attention: " + errorText(error) +
           (error.status === 503 ? " The intent may already exist; refresh and retry the same request or link the standalone intent." : ""), "error");
         setBusy(confirm, false);
+      } finally {
+        outcome.disabled = criteria.disabled = review.disabled = false;
       }
     });
   });
@@ -2946,8 +4153,9 @@ function projectDecisionForm(project, intent, gate) {
   const form = make("div", {class: "form-grid"});
   const choiceId = "gate-choice-" + crypto.randomUUID();
   const choiceLabel = make("label", {for: choiceId, text: "Decision"});
-  const choice = make("select", {id: choiceId});
-  choice.append(make("option", {value: "approved", text: "Approve"}),
+  const choice = make("select", {id: choiceId, required: "required"});
+  choice.append(make("option", {value: "", text: "Choose a decision"}),
+    make("option", {value: "approved", text: "Approve"}),
     make("option", {value: "rejected", text: "Reject"}));
   const detailId = "gate-detail-" + crypto.randomUUID();
   const detailLabel = make("label", {for: detailId, text: "Decision rationale"});
@@ -2958,7 +4166,7 @@ function projectDecisionForm(project, intent, gate) {
   form.append(choiceLabel, choice, detailLabel, detail, review, status, preview);
   section.append(form);
   review.addEventListener("click", () => {
-    if (!detail.reportValidity()) return;
+    if (!choice.reportValidity() || !detail.reportValidity()) return;
     const decision = choice.value;
     const request = {
       project_id: project.project_id, intent_id: intent.intent_id,
@@ -2994,6 +4202,87 @@ function projectDecisionForm(project, intent, gate) {
       } catch (error) {
         notice(status, "Decision was not recorded: " + errorText(error) +
           (error.status === 409 ? " Refresh and review the current gate." : ""), "error");
+        setBusy(confirm, false);
+      }
+    });
+  });
+  return section;
+}
+
+function projectApprovalRequestForm(project, intent) {
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Request approval"}));
+  section.append(make("p", {class: "muted", text: "This creates a required gate on the exact current intent revision. It does not approve the action; a later decision still needs the gate-specific TTY confirmation."}));
+  const form = make("div", {class: "form-grid"});
+  const field = (labelText, tag, options = {}) => {
+    const id = "approval-request-" + crypto.randomUUID();
+    const label = make("label", {for: id, text: labelText});
+    const control = make(tag, {id, ...options});
+    form.append(label, control);
+    return control;
+  };
+  const gateId = field("Gate ID", "input", {maxlength: "128", required: "required"});
+  gateId.value = "gate-console-" + crypto.randomUUID();
+  const target = field("Approval target", "input", {maxlength: "128", required: "required"});
+  const actionDigest = field("Action digest or stable reference", "input",
+    {maxlength: "128", required: "required"});
+  const expectedBase = field("Expected base", "input", {maxlength: "128", required: "required"});
+  const policy = field("Policy version", "input", {maxlength: "128", required: "required"});
+  policy.value = "project-operator.v1";
+  const refs = field("Current validation evidence references (one per line, required)",
+    "textarea", {maxlength: "4096", rows: "3", required: "required"});
+  const detail = field("Approval request detail", "textarea",
+    {maxlength: "4000", required: "required", rows: "3"});
+  const review = make("button", {type: "button", class: "secondary",
+    text: "Review approval request"});
+  const status = make("div", {class: "notice", "aria-live": "polite"});
+  const preview = make("div", {});
+  form.append(review, status, preview);
+  section.append(form);
+  review.addEventListener("click", () => {
+    if (!gateId.reportValidity() || !target.reportValidity()
+        || !actionDigest.reportValidity() || !expectedBase.reportValidity()
+        || !policy.reportValidity() || !refs.reportValidity()
+        || !detail.reportValidity()) return;
+    const evidenceRefs = refs.value.split("\n").map((value) => value.trim()).filter(Boolean);
+    if (evidenceRefs.length < 1 || evidenceRefs.length > 32
+        || new Set(evidenceRefs).size !== evidenceRefs.length
+        || evidenceRefs.some((ref) => !/^[A-Za-z0-9][A-Za-z0-9._/@{}~^-]{0,127}$/.test(ref))) {
+      notice(status, "Provide 1-32 unique validation evidence references using valid characters.", "error");
+      return;
+    }
+    const request = {
+      project_id: project.project_id, intent_id: intent.intent_id,
+      gate_id: gateId.value.trim(), revision_hash: intent.revision_hash,
+      target: target.value.trim(), action_digest: actionDigest.value.trim(),
+      expected_base: expectedBase.value.trim() || null,
+      policy_version: policy.value.trim(), evidence_refs: evidenceRefs,
+      detail: detail.value.trim(), idempotency_key: "console-approval-" + crypto.randomUUID(),
+    };
+    clear(preview);
+    const facts = document.createElement("div");
+    factGrid(facts, [["Project", project.name + " (" + project.project_id + ")"],
+      ["Intent", intent.requested_outcome || intent.intent_id],
+      ["Revision", request.revision_hash], ["Required gate", request.gate_id],
+      ["Target", request.target], ["Action digest/reference", request.action_digest],
+      ["Expected base", request.expected_base], ["Policy", request.policy_version],
+      ["Evidence", request.evidence_refs], ["Detail", request.detail]]);
+    const confirm = make("button", {type: "button", text: "Create required gate"});
+    preview.append(facts, confirm);
+    notice(status, "Review the exact gate context. Creating this request does not approve it.", "info");
+    confirm.addEventListener("click", async () => {
+      if (!window.confirm("Append required gate " + request.gate_id +
+          " to the current intent revision? A later decision requires exact terminal confirmation.")) return;
+      setBusy(confirm, true, "Recording gate…");
+      try {
+        const result = await api("/api/approval/request", null,
+          {method: "POST", body: request});
+        notice(status, "Required gate " + result.gate_id +
+          " recorded at journal record " + result.record_id + ".", "ok");
+        await loadProjects();
+      } catch (error) {
+        notice(status, "Approval request was not recorded: " + errorText(error) +
+          (error.status === 409 ? " Refresh and review the current revision." : ""), "error");
         setBusy(confirm, false);
       }
     });
@@ -3085,10 +4374,13 @@ function projectWorkForm(project, intent) {
   const titleId = "work-title-" + crypto.randomUUID();
   const titleLabel = make("label", {for: titleId, text: "Work title"});
   const title = make("input", {id: titleId, type: "text", maxlength: "256", required: "required"});
+  const descriptionId = "work-description-" + crypto.randomUUID();
+  const descriptionLabel = make("label", {for: descriptionId, text: "Scope and expected delivery (optional)"});
+  const description = make("textarea", {id: descriptionId, maxlength: "4000", rows: "3"});
   const kindId = "work-kind-" + crypto.randomUUID();
   const kindLabel = make("label", {for: kindId, text: "Work kind"});
   const kind = make("select", {id: kindId});
-  for (const value of ["task", "review", "testing", "planning"]) {
+  for (const value of ["task", "research", "milestone", "review", "testing", "planning"]) {
     kind.append(make("option", {value, text: value}));
   }
   const links = (intent.project_links || []).filter(
@@ -3112,7 +4404,7 @@ function projectWorkForm(project, intent) {
   const review = make("button", {type: "button", class: "secondary", text: "Review work item"});
   const status = make("div", {class: "notice", "aria-live": "polite"});
   const preview = make("div", {});
-  form.append(titleLabel, title, kindLabel, kind, linkLabel, linkSelect,
+  form.append(titleLabel, title, descriptionLabel, description, kindLabel, kind, linkLabel, linkSelect,
     dependencyLabel, dependencies,
     review, status, preview);
   section.append(form);
@@ -3128,6 +4420,7 @@ function projectWorkForm(project, intent) {
       intent_id: intent.intent_id,
       project_link_id: linkSelect.value,
       title: title.value.trim(),
+      description: description.value.trim(),
       kind: kind.value,
       revision_hash: intent.revision_hash,
       depends_on: [...dependencies.selectedOptions].map((option) => option.value),
@@ -3139,6 +4432,7 @@ function projectWorkForm(project, intent) {
       ["Project", project.name + " (" + project.project_id + ")"],
       ["Intent", intent.requested_outcome || intent.intent_id],
       ["Work title", request.title], ["Kind", request.kind],
+      ["Scope and expected delivery", request.description || "none"],
       ["Project link", request.project_link_id],
       ["Intent revision", request.revision_hash],
       ["Dependencies", request.depends_on.length
@@ -3274,28 +4568,123 @@ function projectAdminForm(registry) {
   root.append(section);
 }
 
-async function loadProjects() {
+let focusedProject = "";
+let projectLoad = 0;
+const goalDrafts = new Map();
+const resumeCursors = new Map();
+const closedGoalStates = new Set(["satisfied", "partial", "failed", "cancelled"]);
+
+function resumeCursor(key) {
+  if (resumeCursors.has(key)) return resumeCursors.get(key);
+  try {
+    const stored = sessionStorage.getItem("ozagia.resume:" + key);
+    const value = Number(stored);
+    if (stored !== null && Number.isSafeInteger(value) && value >= 0) return value;
+  } catch (error) {
+    // The in-page checkpoint still works when browser storage is disabled.
+  }
+}
+
+function saveResumeCursor(key, value) {
+  resumeCursors.set(key, value);
+  try {
+    sessionStorage.setItem("ozagia.resume:" + key, String(value));
+  } catch (error) {
+    // Keep the checkpoint in memory if browser storage is unavailable.
+  }
+}
+
+function goalNeedsAttention(row) {
+  return Boolean(row.blocker || row.pending_decision || (row.evidence || {}).pending?.length);
+}
+
+function applyGoalFilters() {
+  const text = $("goal-search").value.trim().toLowerCase();
+  const filter = $("goal-filter").value;
+  let shown = 0;
+  for (const card of $("projects-content").children) {
+    const visibility = new Map();
+    for (const goal of card.querySelectorAll("[data-goal-id]")) {
+      const closed = closedGoalStates.has(goal.dataset.goalState);
+      const matches = filter === "all" || (filter === "active" && !closed) ||
+        (filter === "terminal" && closed) || (filter === "attention" && goal.dataset.goalAttention === "true");
+      goal.hidden = !matches || !(goal.dataset.goalTitle + " " + goal.dataset.goalId).toLowerCase().includes(text);
+      visibility.set(goal.dataset.goalId, !goal.hidden);
+      if (!goal.hidden && !card.hidden) shown++;
+    }
+    for (const row of card.querySelectorAll("[data-goal-index-id]")) {
+      row.hidden = !visibility.get(row.dataset.goalIndexId);
+    }
+  }
+  $("goal-count").textContent = shown + (shown === 1 ? " goal shown" : " goals shown");
+}
+
+function openGoal(projectId, intentId) {
+  const card = showProjects(projectId);
+  const goal = card && [...card.querySelectorAll("[data-goal-id]")].find((item) => item.dataset.goalId === intentId);
+  if (!goal) return;
+  if (goal.hidden) {
+    $("goal-search").value = "";
+    $("goal-filter").value = "all";
+    applyGoalFilters();
+  }
+  const group = goal.parentElement.closest("details");
+  if (group) group.open = true;
+  goal.open = true;
+  goal.querySelector("summary").focus();
+}
+
+function showProjects(projectId) {
+  const cards = [...$("projects-content").children];
+  const selected = cards.find((card) => card.id === "project-card-" + projectId);
+  focusedProject = selected ? projectId : "";
+  for (const card of cards) card.hidden = Boolean(selected && card !== selected);
+  $("project-show-all").hidden = !selected;
+  applyGoalFilters();
+  return selected;
+}
+
+async function loadProjects({createdGoal, createdProject} = {}) {
+  const load = ++projectLoad;
   const button = $("projects-refresh");
   setBusy(button, true);
   notice($("projects-notice"), "Reading registered project journals…", "info");
-  clear($("projects-content"));
   try {
     const data = await api("/api/projects");
-    try {
-      projectAdminForm(await api("/api/project-registry"));
-    } catch (adminError) {
-      clear($("project-admin"));
-      if (adminError.status !== 403) throw adminError;
+    if (load !== projectLoad) return;
+    let registry;
+    let registryProblem;
+    if (data.local_writes) {
+      try {
+        registry = await api("/api/project-registry");
+      } catch (adminError) {
+        if (adminError.status !== 403) registryProblem = errorText(adminError);
+      }
     }
+    if (load !== projectLoad) return;
     const target = $("projects-content");
+    const openGoals = new Set([...target.querySelectorAll("[data-goal-id][open]")].map((goal) =>
+      goal.closest("[id^='project-card-']").id + ":" + goal.dataset.goalId));
+    clear(target);
+    clear($("projects-summary"));
+    if (registry && data.local_writes) projectAdminForm(registry);
+    else notice($("project-admin"), registryProblem && "Project administration is unavailable: " + registryProblem, "warn");
+    populateProjectNavigation(data.projects || []);
     if (!data.projects || !data.projects.length) {
-      notice($("projects-notice"), "No active projects are registered. Add one with the project form above, use ozagia project add, or start with a --project override.", "warn");
+      showProjects("");
+      notice($("projects-notice"), data.local_writes
+        ? "No active projects are registered. Use ozagia project add or start with a --project override."
+        : "No active projects are registered in this read-only workspace.", "warn");
       return;
     }
-    notice($("projects-notice"), "Loaded " + data.project_count + " registered project(s). Project and work changes are journaled; per-project cursors are not globally ordered.", "info");
+    notice($("projects-notice"), data.local_writes
+      ? "Loaded " + data.project_count + " registered project(s). Project and work changes are journaled."
+      : "Read-only workspace. Open a loopback console to make reviewed changes.", "info");
+    $("projects-summary").append(projectPortfolioSummary(data));
     for (const entry of data.projects) {
       const project = entry.project || {};
-      const card = make("section", {class: "card"});
+      const card = make("section", {class: "card",
+        id: "project-card-" + project.project_id, tabindex: "-1"});
       card.append(make("h2", {text: project.name || project.project_id || "Project"}));
       const facts = document.createElement("div");
       factGrid(facts, [
@@ -3306,7 +4695,9 @@ async function loadProjects() {
         ["Read at", entry.source && entry.source.checked_at],
         ["Snapshot consistent", entry.snapshot_consistent],
       ]);
-      card.append(facts);
+      const sourceDetails = make("details", {});
+      sourceDetails.append(make("summary", {text: "Repository and journal details"}), facts);
+      card.append(sourceDetails);
       const source = entry.source || {};
       if (entry.stale_snapshot || source.stale_snapshot) {
         card.append(noticeElement("This project snapshot changed while it was being read. Refresh before making a decision."));
@@ -3321,32 +4712,66 @@ async function loadProjects() {
       if (entry.error) {
         card.append(make("div", {class: "notice error", text: "Project unavailable: " + entry.error}));
       } else {
-        card.append(projectIntentForm(project));
+        if (data.local_writes) card.append(projectIntentForm(project));
+        card.append(make("h3", {text: "Recent activity"}));
+        card.append(projectActivityTable(entry.linked_intents || []));
         card.append(make("h3", {text: "Project work"}));
-        card.append(projectIntentTable(entry.linked_intents || []));
-        card.append(projectIntentDetails(entry.linked_intents || [], project));
-        card.append(make("h3", {text: "Standalone work"}));
-        card.append(projectIntentTable(entry.standalone_intents || []));
-        card.append(projectIntentDetails(entry.standalone_intents || [], project));
+        card.append(projectIntentTable(entry.linked_intents || [], project));
+        card.append(projectIntentDetails(entry.linked_intents || [], project, data.local_writes));
+        const standalone = make("details", {class: "card"});
+        standalone.append(make("summary", {text: "Standalone work (not linked to this project) · " +
+          (entry.standalone_intents || []).length}));
+        standalone.append(projectIntentTable(entry.standalone_intents || [], project));
+        standalone.append(projectIntentDetails(entry.standalone_intents || [], project, data.local_writes));
+        card.append(standalone);
         if (source.journal_state === "current"
             && !(entry.linked_intents || []).length
             && !(entry.standalone_intents || []).length) {
           card.append(noticeElement("This outcomes journal has no project-linked or standalone intents."));
         }
         const omitted = entry.omitted || {};
-        if (omitted.intents || omitted.scan_truncated
+        if (omitted.intents || omitted.scan_truncated || omitted.gap
+            || (entry.linked_intents || []).some((row) => row.events_truncated)
+            || (entry.standalone_intents || []).some((row) => row.events_truncated)
             || (entry.linked_intents || []).some((row) => row.dependency_candidates_truncated)
             || (entry.standalone_intents || []).some((row) => row.dependency_candidates_truncated)) {
-          card.append(noticeElement("Some journal rows were omitted or could not be inspected; see the projection details for bounds and errors."));
-          card.append(detailsJson("Projection diagnostics", omitted));
+          const boundedIntents = [
+            ...(entry.linked_intents || []), ...(entry.standalone_intents || []),
+          ].filter((row) => row.events_truncated
+            || row.dependency_candidates_truncated)
+            .map((row) => ({
+              intent_id: row.intent_id,
+              requested_outcome: row.requested_outcome,
+              source_cursor: row.source_cursor,
+              recent_events_truncated: row.events_truncated,
+              current_revision_work_total: row.current_revision_work_total,
+              work_summary: row.work_summary,
+              current_revision_work_omitted: row.current_revision_work_omitted,
+            }));
+          card.append(noticeElement("The project view bounds event history and current work candidates. Open an intent's details for its coverage and projection diagnostics for the affected rows before treating this view as complete."));
+          card.append(detailsJson("Projection diagnostics", {
+            source_omissions: omitted, bounded_intents: boundedIntents,
+          }));
         }
       }
       target.append(card);
+      for (const goal of card.querySelectorAll("[data-goal-id]")) {
+        if (openGoals.has(card.id + ":" + goal.dataset.goalId)) {
+          goal.open = true;
+          const group = goal.parentElement.closest("details");
+          if (group) group.open = true;
+        }
+      }
+    }
+    showProjects(focusedProject);
+    if (createdGoal) {
+      openGoal(createdProject, createdGoal);
+      notice($("projects-notice"), "Goal created and linked: " + createdGoal, "ok");
     }
   } catch (error) {
-    notice($("projects-notice"), "Project workspace unavailable: " + errorText(error), "error");
+    if (load === projectLoad) notice($("projects-notice"), "Refresh failed; any displayed snapshot may be stale. " + errorText(error), "error");
   } finally {
-    setBusy(button, false);
+    if (load === projectLoad) setBusy(button, false);
   }
 }
 
@@ -3354,7 +4779,267 @@ function noticeElement(message) {
   return make("div", {class: "notice warn", text: message});
 }
 
+function projectPortfolioSummary(data) {
+  const entries = data.projects || [];
+  const states = entries.map((entry) => (entry.source || {}).journal_state);
+  const linked = entries.flatMap((entry) => entry.linked_intents || []);
+  const currentWork = linked.flatMap((intent) => intent.current_revision_work || []);
+  const activeWork = currentWork.filter((item) =>
+    ["queued", "running", "waiting"].includes(item.state));
+  const verifiedEvidence = linked.reduce((count, intent) =>
+    count + ((intent.evidence || {}).verified || []).length, 0);
+  const pendingEvidence = linked.reduce((count, intent) =>
+    count + ((intent.evidence || {}).pending || []).length, 0);
+  const truncatedLinkedIntents = linked.filter((intent) =>
+    intent.events_truncated || intent.dependency_candidates_truncated).length;
+  const incomplete = entries.filter((entry) => {
+    const omitted = entry.omitted || {};
+    const source = entry.source || {};
+    return Boolean(entry.error || entry.stale_snapshot || source.stale_snapshot
+      || source.journal_state !== "current" || source.tail_truncated
+      || omitted.intents || omitted.scan_truncated
+      || omitted.gap || [
+        ...(entry.linked_intents || []), ...(entry.standalone_intents || []),
+      ].some((intent) =>
+        intent.events_truncated || intent.dependency_candidates_truncated));
+  }).length;
+  const omittedIntents = entries.reduce((count, entry) =>
+    count + Number((entry.omitted || {}).intents || 0), 0);
+  const facts = [
+    ["Registered projects", entries.length],
+    ["Journals present", states.filter((state) => state === "current").length],
+    ["Journals missing", states.filter((state) => state === "absent").length],
+    ["Sources unavailable", entries.filter((entry) => entry.error
+      || (entry.source || {}).journal_state === "unavailable").length],
+    ["Torn journals", entries.filter((entry) =>
+      (entry.source || {}).tail_truncated).length],
+    ["Stale snapshots", entries.filter((entry) => entry.stale_snapshot
+      || (entry.source || {}).stale_snapshot).length],
+    ["Sources with incomplete or uncertain coverage", incomplete],
+    ["Intent rows omitted by bounds", omittedIntents],
+    ["Linked intent projections with truncated events or work", truncatedLinkedIntents],
+    ["Project-linked intents", linked.length],
+    ["Active current-revision work", activeWork.length],
+    ["Pending decisions", linked.filter((intent) => intent.pending_decision).length],
+    ["Blocked intents", linked.filter((intent) => intent.blocker).length],
+    ["Current journal evidence refs", verifiedEvidence],
+    ["Pending evidence refs", pendingEvidence],
+  ];
+  const section = make("section", {class: "card"});
+  section.append(make("h3", {text: "Project overview"}));
+  const grid = document.createElement("dl");
+  grid.className = "grid";
+  for (const [label, value] of facts) {
+    grid.append(make("dt", {text: label}), make("dd", {text: value}));
+  }
+  section.append(grid);
+  section.append(make("p", {class: "muted", text: "Counts use project-linked intents from bounded per-project journal snapshots. Standalone intents are excluded. Check each source's warnings when coverage is incomplete or uncertain. Journal cursors are local to each project and are not globally ordered."}));
+  section.append(make("h3", {text: "Active work across projects"}));
+  const workRows = entries.flatMap((entry) => {
+    const project = entry.project || {};
+    return (entry.linked_intents || []).flatMap((intent) =>
+      (intent.current_revision_work || [])
+        .filter((item) => ["queued", "running", "waiting"].includes(item.state))
+        .map((item) => ({
+          project: project.name || project.project_id,
+          project_id: project.project_id,
+          intent_id: intent.intent_id,
+          work: item.title || item.work_id,
+          state: item.state,
+          intent: intent.requested_outcome || intent.intent_id,
+          dependencies: item.dependencies_ready === false
+            ? "Blocked by " + ((item.blocked_by || []).join(", ") || "unfinished dependencies")
+            : (item.depends_on || []).length ? "Ready; " + item.depends_on.length + " dependency item(s)"
+              : "None",
+          cursor: intent.source_cursor,
+        })));
+  }).sort((a, b) => a.project.localeCompare(b.project)
+    || a.state.localeCompare(b.state) || a.work.localeCompare(b.work));
+  if (workRows.length) {
+    section.append(table(["Project", "Work", "State", "Intent", "Dependencies", "Journal cursor"],
+      workRows.map((row) => {
+        const goal = make("button", {type: "button", class: "secondary", text: row.intent});
+        goal.addEventListener("click", () => openGoal(row.project_id, row.intent_id));
+        return [row.project + " (" + row.project_id + ")", row.work,
+          row.state, goal, row.dependencies, row.cursor];
+      })));
+  } else {
+    section.append(noticeElement("No queued, running, or waiting work is linked to a registered project."));
+  }
+  if (linked.some((intent) => intent.dependency_candidates_truncated)) {
+    section.append(noticeElement("Some linked intents have more current-revision work or dependency candidates than this view lists. Review the affected project cards before treating this queue as complete."));
+  }
+  section.append(make("h3", {text: "Project items needing review"}));
+  const attentionRows = entries.flatMap((entry) => {
+    const project = entry.project || {};
+    return (entry.linked_intents || []).flatMap((intent) => {
+      const base = {
+        projectId: project.project_id, intentId: intent.intent_id,
+        project: (project.name || project.project_id) + " (" + project.project_id + ")",
+        intent: intent.requested_outcome || intent.intent_id,
+        cursor: intent.source_cursor,
+      };
+      const rows = [];
+      if (intent.blocker) {
+        rows.push({...base, kind: "Blocked intent",
+          detail: intent.blocker.summary || intent.blocker.reason || intent.blocker.kind});
+      }
+      if (intent.pending_decision) {
+        rows.push({...base, kind: "Pending decision",
+          detail: intent.pending_decision.label || intent.pending_decision.gate_id});
+      }
+      for (const item of (intent.evidence || {}).pending || []) {
+        rows.push({...base, kind: "Pending evidence",
+          detail: item.reference || item.status || "Evidence claim needs review"});
+      }
+      return rows;
+    });
+  }).sort((a, b) => a.project.localeCompare(b.project)
+    || a.kind.localeCompare(b.kind) || a.intent.localeCompare(b.intent));
+  if (attentionRows.length) {
+    section.append(table(["Project", "Review item", "Intent", "Detail", "Journal cursor"],
+      attentionRows.map((row) => {
+        const action = make("button", {type: "button", class: "secondary", text: row.intent});
+        action.addEventListener("click", () => openGoal(row.projectId, row.intentId));
+        return [row.project, row.kind, action, row.detail, row.cursor];
+      })));
+  } else {
+    section.append(noticeElement("No linked project blockers, pending decisions, or pending evidence claims are reported."));
+  }
+  return section;
+}
+
+function populateProjectNavigation(projects) {
+  const select = $("project-jump");
+  const selected = select.value;
+  clear(select);
+  select.append(make("option", {value: "", text: "Choose a registered project"}));
+  for (const entry of projects) {
+    const project = entry.project || {};
+    if (project.project_id) {
+      select.append(make("option", {value: project.project_id,
+        text: project.name || project.project_id}));
+    }
+  }
+  select.value = [...select.options].some((option) => option.value === selected) ? selected : "";
+  $("project-jump-button").disabled = !select.value;
+}
+
 /* ---------------- tabs ---------------- */
+let liveRequest = false;
+let liveSignature = "";
+let liveProjectList = false;
+let preferredLiveProject = "";
+function liveVisible() {
+  return !document.hidden && $("panel-live-runs").classList.contains("active");
+}
+function liveGoalLink(projectId, intentId, title) {
+  const project = $("project-card-" + projectId);
+  if (!project || ![...project.querySelectorAll("[data-goal-id]")].some((goal) => goal.dataset.goalId === intentId)) {
+    return title;
+  }
+  const button = make("button", {type: "button", class: "secondary", text: title});
+  button.addEventListener("click", () => {
+    activate("projects");
+    openGoal(projectId, intentId);
+  });
+  return button;
+}
+async function loadLiveRuns(reloadProjects = false) {
+  if (!liveVisible() || liveRequest) return;
+  liveRequest = true;
+  const selector = $("live-runs-project");
+  const status = $("live-runs-status");
+  const content = $("live-runs-content");
+  let requestedLiveProject = selector.value;
+  const requestedPreference = preferredLiveProject;
+  const duration = (ms) => Number.isFinite(ms) ? (ms / 1000).toFixed(1) + " s" : "—";
+  try {
+    if (!liveProjectList || reloadProjects || preferredLiveProject) {
+      const {projects} = await api("/api/runner-activity");
+      const prior = preferredLiveProject || selector.value;
+      selector.replaceChildren(...projects.map((p) => make("option", {value: p.id, text: p.name})));
+      if (projects.some((p) => p.id === prior)) selector.value = prior;
+      preferredLiveProject = "";
+      liveProjectList = true;
+    }
+    const selected = requestedLiveProject = selector.value;
+    if (!selected) {
+      status.textContent = "No projects registered. Add the runner’s project and journal in Projects.";
+      content.replaceChildren();
+      liveSignature = "";
+      return;
+    }
+    const snapshot = await api("/api/runner-activity", {project_id: selected});
+    if (selector.value !== selected || !liveVisible()) return;
+    const signature = JSON.stringify([selected, snapshot]);
+    const outcomes = snapshot.outcomes_attempts || [];
+    const activeOutcomes = outcomes.filter((a) => a.state === "running" || a.state === "queued").length;
+    const finished = snapshot.runs.length > 0 && !snapshot.runs_omitted && snapshot.runs.every((run) =>
+      run.last_status === "complete" && run.work.length && !run.work_omitted &&
+      run.work.every((item) => item.state === "completed") &&
+      !run.attempts.some((attempt) => attempt.finished_at == null));
+    const summary = finished ? (activeOutcomes ? "Dedicated runs complete." : "Run complete. No active work recorded.")
+      : snapshot.controller === "not observable from this server"
+        ? "Showing recorded activity. This hosted console cannot check the controller process directly."
+        : "Controller: " + snapshot.controller + ".";
+    const message = summary + (activeOutcomes ? " " + activeOutcomes + " active Outcomes attempts shown." : "") +
+      " Journal cursor " + snapshot.cursor + ".";
+    if (status.textContent !== message) status.textContent = message;
+    if (signature === liveSignature) return;
+    liveSignature = signature;
+    content.replaceChildren();
+    if (!snapshot.runs.length) content.append(make("p", {text: "No approved unattended runs in this journal."}));
+    if (snapshot.runs_omitted) content.append(make("p", {text: snapshot.runs_omitted + " earlier runs omitted."}));
+    for (const run of snapshot.runs) {
+      const card = make("section", {class: "card"});
+      card.append(make("h3", {}, liveGoalLink(selected, run.intent_id, run.title)));
+      const slots = run.inference_slots == null ? "Slot limits not recorded in this older journal."
+        : run.inference_slots + " inference · " + run.verifier_slots + " verifier slots";
+      const lastStatus = run.last_status ? "Last runner status: " + run.last_status + " (" +
+        new Date(run.last_status_at).toLocaleString() + ")" : "";
+      card.append(make("p", {text: [slots, run.paused ? "Operator paused" : "", lastStatus].filter(Boolean).join(" · ")}));
+      card.append(table(["Task", "State", "Blocked by"], run.work.map((w) => [w.title, w.state, w.blocked_by.join(", ") || "—"])));
+      if (run.work_omitted) card.append(make("p", {text: run.work_omitted + " work items omitted."}));
+      card.append(make("h4", {text: "Attempt activity"}));
+      card.append(table(["Task", "Attempt", "Phase", "Inference slot", "Verifier queue", "Verification", "Task elapsed", "Result detail"],
+        run.attempts.map((a) => [a.title, a.attempt_id + " (gen " + a.generation + ")", a.phase,
+          duration(a.timing.inference_slot_ms), duration(a.timing.verification_wait_ms), duration(a.timing.verification_ms),
+          duration(a.timing.task_elapsed_ms), a.detail || "—"])));
+      if (run.attempts_omitted) card.append(make("p", {text: run.attempts_omitted + " earlier attempts omitted."}));
+      content.append(card);
+    }
+    if (outcomes.length) {
+      const card = make("section", {class: "card"});
+      card.append(make("h3", {text: "Outcomes activity"}));
+      card.append(make("p", {text: "Recorded attempt states; worker liveness and independent verification are not inferred."}));
+      card.append(table(["Intent", "Work", "Attempt", "State", "Result detail"], outcomes.map((a) => [
+        liveGoalLink(selected, a.intent_id, a.intent_title), a.title, a.attempt_id,
+        (a.outcome || a.state) + (a.revision_current ? "" : " (prior revision)"), a.detail || "—",
+      ])));
+      if (snapshot.outcomes_attempts_omitted) card.append(make("p", {
+        text: snapshot.outcomes_attempts_omitted + " Outcomes attempts omitted.",
+      }));
+      content.append(card);
+    }
+  } catch (error) {
+    status.textContent = "Live activity unavailable; any displayed snapshot may be stale. " + errorText(error);
+  } finally {
+    liveRequest = false;
+    if (selector.value !== requestedLiveProject ||
+        (preferredLiveProject && preferredLiveProject !== requestedPreference)) loadLiveRuns();
+  }
+}
+$("live-runs-project").addEventListener("change", () => {
+  $("live-runs-content").replaceChildren();
+  $("live-runs-status").textContent = "Reading runner activity…";
+  liveSignature = "";
+  loadLiveRuns();
+});
+$("live-runs-refresh").addEventListener("click", () => loadLiveRuns(true));
+document.addEventListener("visibilitychange", () => loadLiveRuns());
+window.setInterval(() => loadLiveRuns(), 5000);
+
 const loaders = {
   projects: loadProjects,
   graph: async () => { await loadApertures(); await loadGraphView(); },
@@ -3375,6 +5060,7 @@ function activate(tab) {
   for (const panel of document.querySelectorAll(".panel")) {
     panel.classList.toggle("active", panel.id === "panel-" + tab);
   }
+  if (tab === "live-runs") loadLiveRuns(true);
   if (!loaded[tab] && loaders[tab]) {
     loaded[tab] = true;
     loaders[tab]();
@@ -3405,13 +5091,42 @@ for (const button of document.querySelectorAll(".tab")) {
 }
 $("graph-load").addEventListener("click", loadGraphView);
 $("projects-refresh").addEventListener("click", loadProjects);
+$("goal-search").addEventListener("input", applyGoalFilters);
+$("goal-search").addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && event.currentTarget.value) {
+    event.preventDefault();
+    event.currentTarget.value = "";
+    applyGoalFilters();
+  }
+});
+$("goal-filter").addEventListener("change", applyGoalFilters);
+document.addEventListener("keydown", (event) => {
+  if (event.key !== "/" || event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey ||
+      event.isComposing || event.target.closest("input, textarea, select, [contenteditable]")) return;
+  event.preventDefault();
+  activate("projects");
+  $("goal-search").focus();
+});
+$("project-jump").addEventListener("change", () => {
+  $("project-jump-button").disabled = !$("project-jump").value;
+});
+$("project-jump-button").addEventListener("click", () => {
+  const card = showProjects($("project-jump").value);
+  if (!card) return;
+  card.scrollIntoView({behavior: "smooth", block: "start"});
+  card.focus({preventScroll: true});
+});
+$("project-show-all").addEventListener("click", () => {
+  showProjects("");
+  $("project-jump").focus();
+});
 $("status-refresh").addEventListener("click", loadStatus);
 $("worktree-load").addEventListener("click", loadWorktree);
 $("testing-load").addEventListener("click", loadTesting);
 $("research-load").addEventListener("click", loadResearch);
 $("actions-preview").addEventListener("click", previewAction);
 $("graph-aperture").addEventListener("change", loadGraphView);
-activate("graph");
+activate("projects");
 </script>
 </body>
 </html>
@@ -3438,6 +5153,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--allow-remote", action="store_true",
                         help="allow a non-loopback bind; requires --token "
                              "(not recommended)")
+    parser.add_argument("--public-read-only", action="store_true",
+                        help="allow unauthenticated remote reads; all writes remain disabled")
+    parser.add_argument("--runner-proxy", metavar="IP|HOSTNAME",
+                        help="grant runner activity to one SSO-enforcing direct proxy peer and hostname")
+    parser.add_argument("--runner-project", action="append", default=[], metavar="ID|NAME|ROOT|STATE_DIR",
+                        help="register a journal only for authenticated Live Runs, not general project views")
     parser.add_argument(
         "--project", action="append", default=[], metavar="ID|NAME|ROOT[|STATE_DIR]",
         help="override projects for this console process (repeatable); "
@@ -3476,6 +5197,9 @@ def main(argv: list[str] | None = None) -> int:
               "calls or outbound network requests.", flush=True)
         serve(root, host=args.host, port=args.port, token=args.token,
               open_browser=args.open_browser, allow_remote=args.allow_remote,
+              public_read_only=args.public_read_only,
+              runner_proxy=tuple(args.runner_proxy.split("|", 1)) if args.runner_proxy else None,
+              runner_projects=tuple(_parse_project(value) for value in args.runner_project),
               projects=projects, manage_registry=not bool(args.project))
         return 0
     except ConsoleError as exc:

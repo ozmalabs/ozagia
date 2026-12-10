@@ -21,6 +21,16 @@ model. Effects go through `EffectAdapter` and `ozagia.edit.txn`; the only
 target write is the requested one, and all other durable files stay under the
 state directory.
 
+## Tracking ongoing work
+
+`ozagia outcomes show INTENT` reports current-revision work counts, including
+which queued items have satisfied dependencies. This is not a worker
+reservation. The headline prefers running work to queued work.
+`ozagia outcomes return-to-work INTENT --after CURSOR` shows what changed
+since a checkpoint, which attempts are still active, and recorded failures or
+uncertainty. Current journal evidence can include logs and reported results;
+inspect its source and method before treating it as independent verification.
+
 ## Location
 
 `OutcomeStore(root)` uses `config.state_path(root, "outcomes")` by default, so

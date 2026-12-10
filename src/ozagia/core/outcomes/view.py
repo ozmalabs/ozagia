@@ -21,6 +21,7 @@ A detail view (``kind == "intent"``) carries:
   and ``pending`` (stale freshness, superseded revision, or referenced but
   not recorded) rows;
 - ``current_work`` / ``current_attempt``: deterministic current selections;
+- ``work_summary``: current-revision counts by state and queued dependency status;
 - ``project_links``: active stable project associations without opaque
   access-scope references;
 - ``pending_decision``: the latest undecided gate bound to the current
@@ -476,14 +477,16 @@ def _operation(operation_id: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def _select_work(items: list[dict[str, Any]],
-                 current_hash: str) -> dict[str, Any] | None:
+def _select_work(items: list[dict[str, Any]], current_hash: str,
+                 work_by_id: Mapping[str, Mapping[str, Any]]) -> dict[str, Any] | None:
     if not items:
         return None
 
     def rank(item: Mapping[str, Any]) -> tuple[Any, ...]:
         return (
             item.get("revision_hash") == current_hash,
+            item.get("state") == "running",
+            item.get("state") == "queued" and not _work_blockers(item, work_by_id),
             item.get("state") in _ACTIVE_WORK_STATES,
             _seq(item.get("created_at")),
             _seq(item.get("last_seq")),
@@ -513,15 +516,18 @@ def _select_attempt(items: list[dict[str, Any]],
     return max(candidates, key=rank)
 
 
-def _work_row(item: Mapping[str, Any], current_hash: str,
-              work_by_id: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
-    row = dict(item)
-    dependency_ids = item.get("depends_on") or []
-    blockers = [
-        dependency_id for dependency_id in dependency_ids
+def _work_blockers(item: Mapping[str, Any], work_by_id: Mapping[str, Mapping[str, Any]]) -> list[str]:
+    return [
+        dependency_id for dependency_id in item.get("depends_on") or []
         if (dependency_id not in work_by_id
             or work_by_id[dependency_id].get("state") != "completed")
     ]
+
+
+def _work_row(item: Mapping[str, Any], current_hash: str,
+              work_by_id: Mapping[str, Mapping[str, Any]]) -> dict[str, Any]:
+    row = dict(item)
+    blockers = _work_blockers(item, work_by_id)
     row.update({
         "display_type": "work",
         "type": "work",
@@ -881,7 +887,7 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
         if isinstance(item.get("work_id"), str)
     }
     attempt_items = _mappings(page.get("attempts"))
-    current_work_raw = _select_work(work_items, current_hash)
+    current_work_raw = _select_work(work_items, current_hash, work_by_id)
     current_work = (
         _work_row(current_work_raw, current_hash, work_by_id)
         if current_work_raw is not None else None)
@@ -901,6 +907,16 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
         key=lambda item: (_text(item.get("work_id")),
                           _text(item.get("assignment_ref")),
                           _text(item.get("attempt_id"))))
+    work_summary: dict[str, Any] = {"by_state": {}, "queued_ready": 0, "queued_blocked": 0}
+    for item in work_items:
+        if item.get("revision_hash") != current_hash:
+            continue
+        work_state = _text(item.get("state"), "unknown")
+        counts = work_summary["by_state"]
+        counts[work_state] = counts.get(work_state, 0) + 1
+        if work_state == "queued":
+            key = "queued_blocked" if _work_blockers(item, work_by_id) else "queued_ready"
+            work_summary[key] += 1
 
     gates_raw = _mappings(page.get("gates"))
     decisions_raw = _mappings(page.get("decisions"))
@@ -1016,6 +1032,7 @@ def _build_view(page: Mapping[str, Any]) -> dict[str, Any]:
         "current_work": current_work,
         "current_attempt": current_attempt,
         "active_attempts": active_attempts,
+        "work_summary": work_summary,
         "pending_decision": pending_decision,
         "blocker": blocker,
         "operations": operations,
@@ -1281,6 +1298,7 @@ def _list_row(detail: Mapping[str, Any],
             _compact_attempt(attempt)
             for attempt in _mappings(detail.get("active_attempts"))
         ],
+        "work_summary": _mapping(detail.get("work_summary")),
         "pending_decision": detail.get("pending_decision"),
         "blocker": detail.get("blocker"),
         "criteria_summary": _mapping(detail.get("criteria_summary")),

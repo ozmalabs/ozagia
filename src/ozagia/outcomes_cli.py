@@ -1144,6 +1144,15 @@ def _events(store: OutcomeStore, intent_id: str, after: int,
     return result
 
 
+def _text_work_summary(payload: dict[str, Any]) -> str:
+    summary = payload.get("work_summary") or {}
+    states = ", ".join(f"{count} {state}" for state, count in sorted(summary.get("by_state", {}).items()))
+    if not states:
+        return ""
+    return (f"  work totals: {states}; queued: {summary['queued_ready']} dependency-ready, "
+            f"{summary['queued_blocked']} dependency-blocked")
+
+
 def _text_show(payload: dict[str, Any]) -> list[str]:
     intent = payload.get("intent") or {}
     lines = [
@@ -1171,7 +1180,9 @@ def _text_show(payload: dict[str, Any]) -> list[str]:
     verified = evidence.get("verified") or []
     pending = evidence.get("pending") or []
     lines.append(
-        f"  evidence: {len(verified)} verified, {len(pending)} pending")
+        f"  evidence: {len(verified)} current journal records, {len(pending)} pending")
+    if summary := _text_work_summary(payload):
+        lines.append(summary)
     work = payload.get("current_work")
     if work:
         lines.append(
@@ -1390,6 +1401,8 @@ def _text_list(payload: dict[str, Any]) -> list[str]:
         lines.append(
             f"{row.get('intent_id')} [{row.get('state')}] "
             f"rev {row.get('revision')} seq {row.get('last_seq')}")
+        if summary := _text_work_summary(row):
+            lines.append(summary)
         work = row.get("current_work")
         if work:
             lines.append(
@@ -1608,6 +1621,13 @@ def render_text(payload: dict[str, Any]) -> str:
         return "\n".join(lines)
     if payload.get("schema") == "ozagia.outcomes.return_to_work.v1":
         lines = [f"{payload['intent_id']} return-to-work summary"]
+        current = payload.get("current") or {}
+        if summary := _text_work_summary(current):
+            lines.append(summary)
+        for attempt in current.get("active_attempts") or []:
+            lines.append(f"  active: {attempt['work_id']} ({attempt['state']})")
+        if blocker := current.get("blocker"):
+            lines.append(f"  current blocker: {blocker.get('summary')}")
         for row in payload["milestones"]:
             lines.append(f"  #{row['seq']} {row['summary']}")
         if payload.get("blocked_steps"):

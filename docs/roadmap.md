@@ -342,9 +342,13 @@ receipts and provider-boundary pool return; Stage 7 authenticated cohort
 membership/publication and a live download origin/consumer (the signed local
 import, independent controls and pooled/local comparison path now pass focused
 tests). HyperQwen here is the local Swift 1.5 Qwen3.8-27B W4A16
-checkpoint served through the `qwen3.8-27b` API alias; the paired-frame pilot
-used that service, but remains a small synthetic-task signal with unknown
-sampling defaults. Setup/profile details are in
+checkpoint served through the `qwen3.8-27b` API alias. The original paired-
+frame smoke and a preregistered same-task exploratory replication used that
+service: original full outcome A 3/3 vs B 0/3, replication A 2/3 vs B 0/3
+(one A timeout). This repeats the direction on the same synthetic fixture;
+it is not an independent-task or causal estimate, and sampling defaults remain
+unknown. Independent-task replication and the first three real Ozagia outcomes
+remain open. Setup/profile details are in
 `~/code/setup/services/hyperqwen/README.md`. A host-gated Stage 5 test now
 also exercises the constrained `replace_json` cancel/commit fence against
 `matt@192.168.40.19`: cancel-first yields a typed no-write receipt and
@@ -1560,6 +1564,13 @@ outcomes journals. Focused HTTP/workflow tests cover auth/origin refusal and
 the exercised lifecycle routes. B1 exit and B3 completion remain unclaimed:
 representative-repository and full browser workflow review, assignment and
 approval-request flows, and organization identity/membership are still open.
+The current readiness decision is a **single-operator local pilot for new,
+explicitly reviewed work**; this is not yet a Dev Manager cutover or shared team
+replacement. Five registered repositories have no outcomes history, legacy
+candidate decisions and mappings are still unset, and shared identity and
+deployment controls remain unresolved. See the [2026-12-05 readiness
+assessment](results/website_project_management_mvp_readiness_2026-12-05.md) for
+the project-by-project evidence, verification results and rollout gates.
 Stream A's status and open Stages 3, 4, 6 and 7 are unchanged.
 
 This refresh supersedes the earlier same-day proposal and no-dispatch

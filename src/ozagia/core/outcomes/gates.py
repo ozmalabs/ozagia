@@ -307,15 +307,22 @@ def create_gate(store: OutcomeStore, intent_id: str, gate_id: str, *,
                 detail: Any = None,
                 actor: Any = None,
                 idempotency_key: str | None = None,
+                expected_revision_hash: str | None = None,
                 now_ms: int | None = None) -> dict[str, Any]:
     """Create a gate bound to the current revision and exact action."""
     if not isinstance(store, OutcomeStore):
         raise OutcomeValidationError("store must be an OutcomeStore")
     intent_value = R.identifier(intent_id, "intent_id")
     gate_value = R.identifier(gate_id, "gate_id")
+    expected_revision = (None if expected_revision_hash is None else
+                         R._hash(expected_revision_hash,
+                                 "expected_revision_hash"))
     state = store.materialize()
     intent = state.intent(intent_value)
     revision = intent.revision_hash
+    if expected_revision is not None and expected_revision != revision:
+        raise OutcomeStaleError(
+            "intent revision changed; review the current intent")
     if effect is not None:
         if not isinstance(effect, EffectResult):
             raise OutcomeValidationError("effect must be an EffectResult")

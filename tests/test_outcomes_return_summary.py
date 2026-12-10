@@ -51,6 +51,45 @@ def test_return_summary_refuses_unbounded_or_invalid_cursor(tmp_path) -> None:
         return_to_work_summary(store, intent["intent_id"], limit=1001)
 
 
+def test_return_summary_reports_parallel_work_and_attempt_failures(tmp_path) -> None:
+    store = OutcomeStore(tmp_path)
+    intent = store.submit_intent("Compare two trials")["intent_id"]
+    first = store.add_work(intent, "Trial A")["work_id"]
+    second = store.add_work(intent, "Trial B")["work_id"]
+    attempt = store.start_attempt(intent, first)["attempt_id"]
+    store.start_attempt(intent, second)
+    before = return_to_work_summary(store, intent)
+    assert {row["work_id"] for row in before["current"]["active_attempts"]} == {first, second}
+    store.finish_attempt(intent, attempt, "failed", detail="Wall-time budget expired")
+    after = return_to_work_summary(store, intent, after_seq=before["next_cursor"])
+    assert [row["work_id"] for row in after["current"]["active_attempts"]] == [second]
+    failure, = after["blocked_steps"]
+    assert failure["state"] == "failed"
+    assert first in failure["summary"] and "Wall-time budget expired" in failure["summary"]
+
+
+def test_return_summary_names_runner_block_and_operator_retry(tmp_path) -> None:
+    store = OutcomeStore(tmp_path)
+    intent = store.submit_intent("Verify milling edits")["intent_id"]
+    store.append_event(intent, "project.runner.status", {"status": "blocked: posting: awaiting completion"})
+    store.append_event(intent, "project.runner.control", {"action": "retry", "work_id": "completion"})
+    rows = return_to_work_summary(store, intent)["milestones"]
+    assert [row["summary"] for row in rows[-2:]] == [
+        "Project runner: blocked: posting: awaiting completion", "Operator requested retry for completion",
+    ]
+
+
+def test_verifier_queue_is_progress_not_a_blocked_step(tmp_path) -> None:
+    store = OutcomeStore(tmp_path, actor="local-project-runner")
+    intent = store.submit_intent("Verify candidate")["intent_id"]
+    work = store.add_work(intent, "Edit and verify")["work_id"]
+    store.start_attempt(intent, work)
+    store.transition_work(intent, work, "waiting", reason="Pinned candidate awaiting verification")
+    summary = return_to_work_summary(store, intent)
+    assert summary["milestones"][-1]["summary"].endswith("moved to waiting")
+    assert summary["blocked_steps"] == []
+
+
 def test_return_summary_separates_approval_requests_from_decisions(
         tmp_path) -> None:
     root = tmp_path / "repo"

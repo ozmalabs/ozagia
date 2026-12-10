@@ -59,6 +59,91 @@ def test_projects_are_isolated_and_links_are_classified(tmp_path: Path) -> None:
     assert rows["project-b"]["snapshot_consistent"] is True
 
 
+def test_multiple_project_workspace_keeps_work_decisions_and_evidence_scoped(
+        tmp_path: Path) -> None:
+    alpha_root, beta_root = tmp_path / "alpha", tmp_path / "beta"
+    alpha, beta = _repo(alpha_root), _repo(beta_root)
+
+    alpha_intent = _intent(alpha, "alpha-linked")
+    alpha_link = alpha.link_project(
+        alpha_intent, "alpha", link_id="link-alpha")
+    alpha_revision = alpha.materialize().intent(alpha_intent).revision_hash
+    base_work = alpha.add_work(
+        alpha_intent, "Implement Alpha base", revision_hash=alpha_revision,
+        project_ref="alpha", project_link_id=alpha_link["link_id"],
+        work_id="work-alpha-base")
+    dependent_work = alpha.add_work(
+        alpha_intent, "Verify Alpha change", revision_hash=alpha_revision,
+        project_ref="alpha", project_link_id=alpha_link["link_id"],
+        depends_on=[base_work["work_id"]], work_id="work-alpha-verify")
+    alpha.start_attempt(
+        alpha_intent, base_work["work_id"], revision_hash=alpha_revision)
+    alpha_standalone = _intent(alpha, "alpha-standalone")
+
+    beta_intent = _intent(beta, "beta-linked")
+    beta.link_project(beta_intent, "beta", link_id="link-beta")
+    beta_revision = beta.materialize().intent(beta_intent).revision_hash
+    beta_evidence = beta.record_evidence(
+        beta_intent, source="operator-review", freshness="current",
+        refs=["note:beta-review"], revision_hash=beta_revision,
+        require_current_revision=True)
+    beta_gate = beta.record_gate(
+        beta_intent, "gate-beta", required=True,
+        revision_hash=beta_revision, action_digest="sha256-beta-plan",
+        target="deploy", expected_base="main", policy_version="test.v1",
+        evidence_refs=[beta_evidence["evidence_ref"]])
+    beta.transition_intent(
+        beta_intent, "waiting_decision", reason="operator review required")
+
+    alpha_before = _tree_snapshot(alpha_root)
+    beta_before = _tree_snapshot(beta_root)
+    result = project_workspace((
+        ProjectRegistration("alpha", "Alpha", alpha_root),
+        ProjectRegistration("beta", "Beta", beta_root),
+    ))
+    projects = {row["project"]["project_id"]: row
+                for row in result["projects"]}
+    alpha_row, beta_row = projects["alpha"], projects["beta"]
+
+    assert _by_id(alpha_row["linked_intents"]) == {alpha_intent}
+    assert _by_id(alpha_row["standalone_intents"]) == {alpha_standalone}
+    assert _by_id(beta_row["linked_intents"]) == {beta_intent}
+    assert _by_id(beta_row["standalone_intents"]) == set()
+    assert alpha_row["project"]["repository"] != beta_row["project"]["repository"]
+    assert alpha_row["source"]["cursor"] == alpha.materialize().cursor
+    assert beta_row["source"]["cursor"] == beta.materialize().cursor
+    assert alpha_row["source"]["cursor"] != beta_row["source"]["cursor"]
+
+    alpha_view = alpha_row["linked_intents"][0]
+    assert alpha_view["state"] == "running"
+    assert alpha_view["current_work"]["work_id"] == base_work["work_id"]
+    assert alpha_view["blocker"] is None
+    assert alpha_view["work_summary"] == {
+        "by_state": {"running": 1, "queued": 1}, "queued_ready": 0, "queued_blocked": 1,
+    }
+    assert alpha_view["events_truncated"] is True
+    assert alpha_view["current_revision_work_total"] == 2
+    assert alpha_view["current_revision_work_omitted"] == 0
+    work_by_id = {row["work_id"]: row
+                  for row in alpha_view["current_revision_work"]}
+    assert work_by_id[base_work["work_id"]]["state"] == "running"
+    assert work_by_id[dependent_work["work_id"]]["dependencies_ready"] is False
+    assert work_by_id[dependent_work["work_id"]]["blocked_by"] == [
+        base_work["work_id"]]
+
+    beta_view = beta_row["linked_intents"][0]
+    assert beta_view["state"] == "waiting_decision"
+    assert beta_view["current_revision_work_total"] == 0
+    assert beta_view["current_revision_work_omitted"] == 0
+    assert beta_view["pending_decision"]["gate_id"] == "gate-beta"
+    assert beta_view["pending_decision"]["record_id"] == beta_gate["record_id"]
+    assert beta_view["evidence"]["verified"][0]["record_id"] == (
+        beta_evidence["evidence_ref"])
+    assert beta_view["source_journal"] != alpha_view["source_journal"]
+    assert alpha_before == _tree_snapshot(alpha_root)
+    assert beta_before == _tree_snapshot(beta_root)
+
+
 def test_state_directory_override_is_used_without_creating_default_state(
         tmp_path: Path) -> None:
     root, external_state = tmp_path / "repo", tmp_path / "journal-state"

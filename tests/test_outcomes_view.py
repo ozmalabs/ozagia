@@ -434,6 +434,12 @@ def test_dependencies_are_visible_and_disable_attempt_operations(
     dependent = store.add_work(
         intent, "run analysis", depends_on=[prerequisite["work_id"]])
 
+    ready = view(intent, store)
+    assert ready["current_work"]["work_id"] == prerequisite["work_id"]
+    assert ready["blocker"] is None
+    assert ready["work_summary"] == {"by_state": {"queued": 2}, "queued_ready": 1, "queued_blocked": 1}
+    store.transition_work(intent, prerequisite["work_id"], "failed")
+
     detail = view(intent, store)
     assert detail["current_work"]["work_id"] == dependent["work_id"]
     assert detail["current_work"]["dependencies_ready"] is False
@@ -449,6 +455,19 @@ def test_dependencies_are_visible_and_disable_attempt_operations(
     operations = {item["id"] for item in detail["operations"]}
     assert "attempt.start" not in operations
     assert "attempt.queue" not in operations
+
+
+def test_running_work_is_not_hidden_by_a_later_blocked_task(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    intent = _intent(store)
+    first = store.add_work(intent, "measure baseline")
+    attempt = store.start_attempt(intent, first["work_id"])
+    store.add_work(intent, "review result", depends_on=[first["work_id"]])
+
+    detail = view(intent, store)
+    assert detail["current_work"]["work_id"] == first["work_id"]
+    assert detail["current_attempt"]["attempt_id"] == attempt["attempt_id"]
+    assert detail["blocker"] is None
 
 
 # ---------------------------------------------------------------------------
