@@ -209,3 +209,42 @@ export interface ReturnToWork {
   next_cursor: number;
   more: boolean;
 }
+
+/** Gate assurance levels, weakest first (ozagia.core.gate_policy.LEVELS). */
+export type AssuranceLevel = 'automatic' | 'confirm' | 'reauthenticate' | 'physical' | 'terminal';
+
+/** What a decision or evidence write is bound to, from the console's preview. */
+export interface AssurancePreview {
+  level: AssuranceLevel;
+  available: boolean;
+  reason: string | null;
+  reauth_ready: boolean;
+  assurance_policy_version: string;
+  binding: Record<string, unknown>;
+  binding_digest: string;
+  gate_status?: string;
+}
+
+export interface GatePolicyView {
+  schema: 'ozagia.console.gate_policy.v1';
+  project_id: string;
+  project_name: string;
+  policy_version: string;
+  policy: { decision: AssuranceLevel; evidence: AssuranceLevel; gates: Record<string, AssuranceLevel> };
+  at: number | null;
+  levels: AssuranceLevel[];
+  editable: boolean;
+}
+
+export interface GatePolicyPreview {
+  project_id: string;
+  policy_version: string;
+  expected_policy_version: string;
+  current_policy: GatePolicyView['policy'];
+  proposed_policy: GatePolicyView['policy'];
+  required_level: AssuranceLevel;
+  available: boolean;
+  reason: string | null;
+  reauth_ready: boolean;
+  binding_digest: string;
+}

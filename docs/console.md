@@ -509,10 +509,10 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
 
   | Role | Adds |
   | --- | --- |
-  | viewer | Read the project |
-  | contributor | Create and change goals and work, record evidence, request approval |
-  | approver | Record decisions |
-  | owner | Reserved for later per-project administration |
+  | viewer | Read the project and its gate policy |
+  | contributor | Create and change goals and work, record evidence at its assurance level, request approval |
+  | approver | Record gate decisions at their assurance level |
+  | owner | Change the project's gate assurance policy |
 
   `system` access allows the operator views (graph, status, worktree,
   testing, actions, files, live runs, `/classic`) and project registry
@@ -538,10 +538,10 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
     `<state>/access/audit.jsonl`, allowed or refused. Refusals from people
     with no grant at all are not logged. The log keeps one previous file
     once it passes 10 MiB.
-  - Evidence and decisions are refused when signed in. They need a phrase
-    typed at the console's own terminal, which would block a server thread
-    and credit the terminal user rather than the approver. Configurable
-    approval levels replace this in a later phase.
+  - Evidence and decisions on a signed-in console follow the project's gate
+    assurance policy, described in [Gate assurance](#gate-assurance-signed-in-console).
+    A level the signed-in console cannot give (Terminal, Physical, Automatic)
+    is refused, and no decision or evidence is recorded at a weaker level.
   - The classic console does not send the CSRF header, so its writes fail
     when signed in. Use the new site.
 - **Rate limits** are counted per principal when signed in, so people behind
@@ -557,6 +557,121 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
 - **Authentik subjects.** With the `hashed_user_id` subject mode, `sub` is
   the user's `uid` field in Authentik's admin API, so you can grant access
   before the person first signs in.
+
+## Gate assurance (signed-in console)
+
+Each project has a gate assurance policy. It sets the level a gate decision
+or an evidence record needs. The policy is stored owner-side and changed
+with the CLI or, for owners, from the site.
+
+| Level | Signed-in console | Local token console |
+| --- | --- | --- |
+| Automatic | Stored, but refused for a person to record | Not used |
+| Confirm | Records after the approver confirms the previewed binding | The terminal phrase |
+| Re-authenticate | Records after a fresh sign-in for that exact binding, once | The terminal phrase |
+| Physical | Stored, but refused: WebAuthn is not implemented yet | The terminal phrase |
+| Terminal | Refused: the typed phrase needs the console's terminal | The terminal phrase |
+
+The policy is `decision` (gate decisions, default `confirm`), `evidence`
+(default `confirm`) and `gates` (per-gate overrides, which may only be as
+strict as `decision` or stricter). Levels, weakest first: automatic,
+confirm, reauthenticate, physical, terminal.
+
+- **Policy store.** `<state>/access/gate_policy.jsonl` is an append-only,
+  hash-chained journal of changes, each with its policy version
+  (`<project>.vN`), the full policy, the actor and the assurance it was made
+  at. `<state>/access/gate_policy.json` is the reference copy: the current
+  policy per project, written after each journal line. Every read checks the
+  chain and that the reference copy matches the journal. If either check
+  fails, decisions and evidence on every project are refused with
+  `gate_policy_unavailable` until `ozagia access policy repair` rebuilds the
+  reference copy from a valid chain. `repair` refuses if the reference copy
+  names a change the journal no longer holds (for example, lost final lines),
+  because rebuilding would roll the policy back; restore the journal from a
+  backup instead. It prints each project's version before and after. A
+  project with no entry uses the defaults, `default.v0`. File errors on the
+  policy store are also answered with `gate_policy_unavailable`.
+- **Binding.** The site shows the level, the `assurance_policy_version` and
+  a `binding_digest`. The digest is SHA-256 over the canonical JSON of the
+  project, intent, gate, revision, action digest, target, expected base, the
+  gate's own `policy_version`, the decision and the assurance policy version.
+  Evidence binds the project, intent, revision, the evidence claim digest and
+  the assurance policy version. A write that names a different digest or
+  policy version is refused with `409 stale_assurance`.
+- **Re-authentication.** `POST /api/assurance/reauth` with a `binding_digest`
+  starts a sign-in with `max_age=0` and `prompt=login`, and returns its
+  `login_url`. The callback must come from the same principal with a later
+  `auth_time` than the session that asked, or nothing is granted; a provider
+  that skips the login prompt therefore cannot produce a grant. On success the console replaces the session and gives the new one
+  a grant for that digest: single use, valid five minutes. A decision or
+  evidence record that needs the grant takes it in one step before writing,
+  so two requests cannot share it; if the write then fails, sign in again. A
+  retry of a recorded request with the same idempotency key needs no grant.
+  Audit lines carry `duplicate` and `reauth_grant_used`, so such retries are
+  visible.
+- **Changing the policy.** Owners change it on the project page. The level a
+  change needs is the strictest of the old and new values it touches (a
+  gate override counts by its effective level). Raising the decision level to
+  Re-authenticate needs a fresh sign-in; lowering a Terminal level needs the
+  CLI at a terminal. The site refuses a change the signed-in console cannot
+  make with `terminal_confirmation_unavailable`.
+- **Per-gate overrides name a gate ID.** Contributors choose gate IDs when
+  they request approval, so the same action requested under a new ID gets
+  the project's `decision` level, not the override. Use the project level
+  for anything that must always be strict. Overrides by effect class wait
+  until gates declare one.
+- **Automatic** can be stored at Confirm today because nothing decides gates
+  automatically yet; such gates are refused. When the automatic evaluator
+  arrives, switching to Automatic will need a stronger level.
+- **Fences.** A stale binding, or a policy version that moved since the
+  preview, is refused with `409`. The site keeps a parked request in its tab's
+  session storage while it signs in again and reopens it on return with the
+  same idempotency key. It sends what the form shows at that moment, so a
+  rationale edited after the sign-in is the one recorded. A parked request
+  belongs to the person who parked it and is discarded on sign-out or when
+  someone else signs in on that tab.
+
+```text
+ozagia access policy show [--project ID] [--json]
+ozagia access policy set --project ID [--decision LEVEL] [--evidence LEVEL] \
+    [--gate GATE=LEVEL ...] [--clear-gate GATE ...]
+ozagia access policy repair
+```
+
+`set` needs an interactive terminal. It prints the current and proposed
+policy and the level the change needs, asks for the exact phrase
+`CHANGE POLICY <project>`, and records assurance `terminal` with the actor
+`local-tty-uid:<uid>`. It uses the policy version it displayed, so a change
+made meanwhile is refused. `repair` exits 0 whether it repaired the reference
+copy or found it already matching. `set` does not check that the project is
+registered, because a hosted console names its projects on the command line;
+check the spelling against `policy show`. `--clear-gate` on a gate with no
+override is an error.
+
+Assurance API (signed-in console; writes need the same CSRF header and origin
+as other writes):
+
+| Endpoint | Role | Purpose |
+| --- | --- | --- |
+| `GET /api/gate/assurance?project_id&intent_id&gate_id&decision` | approver | Level, `available`, `reason`, `reauth_ready`, `assurance_policy_version`, `binding` and `binding_digest` for one gate decision |
+| `POST /api/evidence/assurance` | contributor | The same for an evidence claim (the record body; the key is ignored). Answers 200 and records nothing |
+| `GET /api/gate/policy?project_id` | viewer | The policy, its version and whether this session may edit it |
+| `POST /api/gate/policy/preview` | owner | Level the change needs, `available`, `reason`, `reauth_ready` and the policy-change `binding_digest`. Answers 200 and records nothing |
+| `POST /api/gate/policy` | owner | Records the change. Body `{project_id, policy, expected_policy_version, binding_digest?}`; the digest is optional at Confirm, and if given must match the preview; at Re-authenticate the grant for that digest is what authorizes it |
+| `POST /api/assurance/reauth` | a signed-in principal with a role on some project | Body `{binding_digest, return}`; returns `login_url`. Refused on a read-only console |
+
+Records: `POST /api/decision/record` and `POST /api/evidence/record` take
+the existing body plus `assurance_policy_version` and `binding_digest`. Their
+reply names `assurance_level`, `assurance_policy_version` and `binding_digest`.
+Error codes: `stale_assurance` (409), `reauthentication_required` (403),
+`terminal_confirmation_unavailable` (403), `assurance_unavailable` (403),
+`gate_policy_unavailable` (503), `stale_policy_version` (409),
+`invalid_gate_policy` (400).
+
+Each signed-in write attempt in `<state>/access/audit.jsonl` also records
+`assurance_level`, `assurance_policy_version` and `binding_digest` where they
+apply. Previews are not audited. The outcomes journal schema is unchanged:
+a decision's actor is still `oidc:<subject>@<issuer>`.
 
 ## Endpoints
 
@@ -583,8 +698,8 @@ rewrite core reports.
 | `POST /api/intent/create` | `OutcomeStore.submit_intent`, `OutcomeStore.link_project` | Creates an intent with criteria and a project reference, then appends its active project link using a second idempotency key. A failed link leaves a visible standalone intent that can be linked on retry. |
 | `POST /api/intent/revise` | `OutcomeStore.revise_intent` | Revises an actively linked nonterminal intent at its exact expected revision, requires a reason and idempotency key, and records stale queued work. |
 | `POST /api/approval/request` | `core.outcomes.gates.create_gate` | Creates a required gate for an actively linked intent at its exact current revision. Requires expected base and current passed validation evidence. It does not approve the request; decision still needs terminal confirmation. |
-| `POST /api/decision/record` | `core.outcomes.gates.decide_gate`, local TTY confirmation | Records a current linked intent's pending-gate decision after exact gate/revision review and the existing TTY phrase; terminal access is required. |
-| `POST /api/evidence/record` | `OutcomeStore.record_evidence`, local TTY confirmation | Records an operator-supplied claim for a linked intent at its exact current revision after digest-bound terminal confirmation. It does not verify the referenced artifact. |
+| `POST /api/decision/record` | `core.outcomes.gates.decide_gate`, gate assurance | Records a current linked intent's pending-gate decision after exact gate/revision review. A local token console uses the terminal phrase; a signed-in console follows the gate's assurance level (see Gate assurance). |
+| `POST /api/evidence/record` | `OutcomeStore.record_evidence`, gate assurance | Records an operator-supplied claim for a linked intent at its exact current revision. A local token console uses the digest-bound terminal phrase; a signed-in console follows the evidence assurance level. It does not verify the referenced artifact. |
 | `POST /api/work/add` | `OutcomeStore.add_work` | Appends one queued work item with an exact intent revision, active project-link ID and idempotency key. Accepts an optional `description` for scope and expected delivery. |
 | `POST /api/work/queue-attempt` | `OutcomeStore.queue_attempt` | Queues an attempt with worker/assignment references at the exact revision; does not launch a worker. |
 | `POST /api/work/start` | `OutcomeStore.start_attempt` | Starts an attempt against the exact revision, optionally starting an existing queued attempt; canonical prerequisite, quota, pin and study checks still apply. |
@@ -770,6 +885,12 @@ cd /home/matt/ozmadev/ozagia-wt/standalone-console
 PYTHONPATH=src /home/matt/ozmadev/ozagia/.venv/bin/python -m pytest -q tests/test_console.py
 /home/matt/ozmadev/ozagia/.venv/bin/ruff check src tests
 ```
+
+Gate assurance is covered by `tests/test_gate_policy.py` (journal chain,
+tamper detection, fail-closed reads, repair, required levels and the policy
+CLI) and by the signed-in cases in `tests/test_console_oidc.py` (each level,
+binding and policy-version fences, re-authentication with a fake provider,
+single use, expiry, principal mismatch, integrity failure and token mode).
 
 Existing tests cover token and cookie authentication, unauthorized and
 traversal responses, same-origin enforcement, read API paths, missing graph

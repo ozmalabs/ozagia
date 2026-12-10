@@ -11,6 +11,7 @@
   import EvidenceAndGates, { type GateMode } from '../components/ops/EvidenceAndGates.svelte';
   import ReviseGoal from '../components/ops/ReviseGoal.svelte';
   import WorkAction, { type WorkMode } from '../components/ops/WorkAction.svelte';
+  import { parkedFor } from '../lib/assurance';
   import { absoluteTime, relativeTime, stateLabel } from '../lib/format';
   import { goalEntry, loadGoal } from '../lib/goal.svelte';
   import { loadInbox } from '../lib/inbox.svelte';
@@ -55,6 +56,23 @@
     gateMode = mode;
     gateOpen = true;
   }
+
+  // A decision or evidence record parked for a sign-in resumes here: reopen
+  // its dialog once per gate or goal.
+  let resumed = '';
+  $effect(() => {
+    const current = goal;
+    if (!current) return;
+    const pending = current.pending_decision;
+    const goalScope = `${current.project_id}/${current.intent_id}`;
+    const scope = pending ? `${goalScope}/${pending.gate_id}` : goalScope;
+    untrack(() => {
+      if (resumed === scope) return;
+      resumed = scope;
+      if (pending && parkedFor('decision', scope)) openGate('decision');
+      else if (parkedFor('evidence', goalScope)) openGate('evidence');
+    });
+  });
 
   function act(work: GoalWork, mode: WorkMode) {
     workItem = work;

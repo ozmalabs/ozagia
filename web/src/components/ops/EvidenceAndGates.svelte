@@ -3,16 +3,31 @@
 </script>
 
 <script lang="ts">
-  import { postJson } from '../../lib/api';
+  import { ApiError, getJson, postJson } from '../../lib/api';
+  import {
+    LEVEL_LABELS,
+    REFUSAL_TEXT,
+    clearParked,
+    parkedFor,
+    shortDigest,
+    signInAgain,
+    type ParkedAssurance,
+  } from '../../lib/assurance';
   import { lines, refsProblem, REF_RE, requestKey } from '../../lib/ops';
-  import type { Gate, GoalPayload } from '../../lib/types';
+  import { session } from '../../lib/session.svelte';
+  import type { AssurancePreview, Gate, GoalPayload } from '../../lib/types';
   import OperationDialog from '../OperationDialog.svelte';
+  import { untrack } from 'svelte';
 
   /**
-   * Evidence, approval requests, decisions and project links. Evidence and
-   * decisions keep the console's terminal confirmation: the browser sends the
-   * reviewed request, and nothing is written until the operator types the
-   * exact phrase in the terminal running the console.
+   * Evidence, approval requests, decisions and project links.
+   *
+   * On a signed-in console, evidence and decisions follow the project's gate
+   * assurance policy: the site previews the level and the binding digest, the
+   * person confirms, and a level that needs a fresh sign-in is parked until
+   * they return. On a local token console they keep the terminal confirmation:
+   * the browser sends the reviewed request, and nothing is written until the
+   * operator types the exact phrase in the terminal running the console.
    */
   let {
     open = $bindable(false),
@@ -38,17 +53,57 @@
   let policy = $state('project-operator.v1');
   let decision = $state<'approved' | 'rejected'>('approved');
   let key = $state('');
+  let preview = $state<AssurancePreview | null>(null);
+  let parked = $state<ParkedAssurance | null>(null);
+
+  const signedIn = $derived(session.value?.mode === 'oidc');
+  const assured = $derived(signedIn && (mode === 'decision' || mode === 'evidence'));
+
+  /** The project, goal and (for a decision) gate that a parked request belongs to. */
+  function scopeOf(which: GateMode): string {
+    return which === 'decision'
+      ? `${goal.project_id}/${goal.intent_id}/${gate?.gate_id ?? ''}`
+      : `${goal.project_id}/${goal.intent_id}`;
+  }
+
+  function restore(saved: ParkedAssurance) {
+    parked = saved;
+    const body = saved.body;
+    key = String(body.idempotency_key ?? key);
+    detail = String(body.detail ?? '');
+    if (mode === 'decision') {
+      decision = body.decision === 'rejected' ? 'rejected' : 'approved';
+    } else {
+      source = String(body.source ?? '');
+      method = String(body.method ?? '');
+      freshness = (FRESHNESS as readonly string[]).includes(String(body.freshness))
+        ? (body.freshness as (typeof FRESHNESS)[number])
+        : 'current';
+      evidenceId = String(body.evidence_id ?? '');
+      refsText = Array.isArray(body.refs) ? body.refs.join('\n') : '';
+      artifact = String(body.artifact_digest ?? '');
+      coverage = String(body.coverage ?? '');
+    }
+  }
 
   $effect(() => {
     if (open) {
-      source = method = evidenceId = refsText = artifact = coverage = detail = '';
-      target = actionDigest = expectedBase = '';
-      freshness = 'current';
-      policy = 'project-operator.v1';
-      decision = 'approved';
-      const fresh = requestKey(mode);
-      key = fresh;
-      gateId = `gate-site-${fresh.slice(-12)}`;
+      untrack(() => {
+        source = method = evidenceId = refsText = artifact = coverage = detail = '';
+        target = actionDigest = expectedBase = '';
+        freshness = 'current';
+        policy = 'project-operator.v1';
+        decision = 'approved';
+        preview = null;
+        parked = null;
+        const fresh = requestKey(mode);
+        key = fresh;
+        gateId = `gate-site-${fresh.slice(-12)}`;
+        if (assured) {
+          const saved = parkedFor(mode === 'decision' ? 'decision' : 'evidence', scopeOf(mode));
+          if (saved) restore(saved);
+        }
+      });
     }
   });
 
@@ -57,6 +112,100 @@
   const journal = $derived({ label: 'Journal', value: `${goal.project_name} outcomes journal` });
   const revision = $derived({ label: 'Goal revision', value: `${goal.revision.revision} (${goal.revision.revision_hash.slice(0, 12)}…)` });
   const phrase = $derived(`${decision === 'approved' ? 'APPROVE' : 'REJECT'} ${gate?.gate_id ?? ''}`);
+
+  /** The request as the console takes it, without the assurance fields. */
+  const recordBody = $derived.by((): Record<string, unknown> => {
+    if (mode === 'decision') {
+      return {
+        ...base,
+        gate_id: gate?.gate_id,
+        revision_hash: gate?.revision_hash,
+        decision,
+        detail: detail.trim(),
+        idempotency_key: key,
+      };
+    }
+    return {
+      ...base,
+      revision_hash: goal.revision.revision_hash,
+      evidence_id: evidenceId.trim() || null,
+      source: source.trim(),
+      method: method.trim() || null,
+      freshness,
+      refs,
+      artifact_digest: artifact.trim() || null,
+      coverage: coverage.trim() || null,
+      detail: detail.trim() || null,
+      idempotency_key: key,
+    };
+  });
+
+  const endpoint = $derived(mode === 'decision' ? '/api/decision/record' : '/api/evidence/record');
+
+  /** Ask the console what this write would be bound to, at its current level. */
+  async function prepare(): Promise<void> {
+    preview =
+      mode === 'decision'
+        ? await getJson<AssurancePreview>('/api/gate/assurance', {
+            project_id: goal.project_id,
+            intent_id: goal.intent_id,
+            gate_id: gate?.gate_id,
+            decision,
+          })
+        : await postJson<AssurancePreview>('/api/evidence/assurance', recordBody);
+    if (parked && parked.digest !== preview.binding_digest) {
+      // The gate or the policy changed since the sign-in: start the review again.
+      clearParked();
+      parked = null;
+    }
+  }
+
+  async function sendAssured(): Promise<unknown> {
+    if (!preview) throw new Error('Review the request first.');
+    // Always send what the form shows now: a rationale edited after the
+    // sign-in is what gets recorded, and the digest is the preview's.
+    const body = {
+      ...recordBody,
+      assurance_policy_version: preview.assurance_policy_version,
+      binding_digest: preview.binding_digest,
+    };
+    if (preview.level === 'reauthenticate' && !preview.reauth_ready) {
+      await signInAgain({
+        kind: mode === 'decision' ? 'decision' : 'evidence',
+        scope: scopeOf(mode),
+        digest: preview.binding_digest,
+        endpoint,
+        body,
+        at: Date.now(),
+      });
+      return undefined;
+    }
+    try {
+      const result = await postJson(endpoint, body);
+      clearParked();
+      parked = null;
+      return result;
+    } catch (failure) {
+      // The grant has gone (it lasts five minutes and works once): ask for a new sign-in.
+      if (failure instanceof ApiError && failure.code === 'reauthentication_required' && preview) {
+        preview = { ...preview, reauth_ready: false };
+      }
+      throw failure;
+    }
+  }
+
+  const assuredLabel = $derived.by(() => {
+    const noun = mode === 'decision' ? 'decision' : 'evidence';
+    if (!preview) return `Record ${noun}`;
+    if (preview.level === 'reauthenticate' && !preview.reauth_ready) return `Sign in again to record ${noun}`;
+    if (parked) return `Signed in again — record ${noun}`;
+    return `Record ${noun}`;
+  });
+
+  const blockedReason = $derived.by((): string | null => {
+    if (!assured || !preview || preview.available) return null;
+    return REFUSAL_TEXT[preview.reason ?? ''] ?? `This write cannot be recorded here (${preview.reason ?? 'refused'}).`;
+  });
 
   const spec = $derived.by(() => {
     switch (mode) {
@@ -86,20 +235,7 @@
               : evidenceId.trim() && !REF_RE.test(evidenceId.trim())
                 ? 'The evidence ID uses characters a reference cannot.'
                 : refsProblem(refs, { min: 1, max: 32 }),
-          submit: () =>
-            postJson('/api/evidence/record', {
-              ...base,
-              revision_hash: goal.revision.revision_hash,
-              evidence_id: evidenceId.trim() || null,
-              source: source.trim(),
-              method: method.trim() || null,
-              freshness,
-              refs,
-              artifact_digest: artifact.trim() || null,
-              coverage: coverage.trim() || null,
-              detail: detail.trim() || null,
-              idempotency_key: key,
-            }),
+          submit: () => postJson(endpoint, recordBody),
         };
       case 'approval':
         return {
@@ -162,15 +298,7 @@
             { label: 'Rationale', value: detail.trim() },
           ],
           problem: !gate ? 'There is no pending gate.' : !detail.trim() ? 'Give the reason for the decision.' : null,
-          submit: () =>
-            postJson('/api/decision/record', {
-              ...base,
-              gate_id: gate?.gate_id,
-              revision_hash: gate?.revision_hash,
-              decision,
-              detail: detail.trim(),
-              idempotency_key: key,
-            }),
+          submit: () => postJson(endpoint, recordBody),
         };
       case 'link':
       default:
@@ -188,16 +316,41 @@
   });
 </script>
 
+{#snippet assuranceFacts()}
+  {#if preview}
+    <dl class="assurance">
+      <dt>Assurance</dt>
+      <dd>{LEVEL_LABELS[preview.level] ?? preview.level}</dd>
+      <dt>Policy version</dt>
+      <dd>{preview.assurance_policy_version}</dd>
+      <dt>Binding digest</dt>
+      <dd><abbr title={preview.binding_digest}>{shortDigest(preview.binding_digest)}</abbr></dd>
+      {#if preview.level === 'reauthenticate'}
+        <dt>Signed in again</dt>
+        <dd>{preview.reauth_ready ? 'yes, for this request' : 'not yet'}</dd>
+      {/if}
+    </dl>
+    {#if preview.available && preview.level === 'reauthenticate' && !preview.reauth_ready}
+      <p class="terminal">
+        <strong>Sign in again:</strong> this level needs a fresh sign-in. You will return here to finish.
+      </p>
+    {/if}
+  {/if}
+{/snippet}
+
 <OperationDialog
   bind:open
   title={spec.title}
   intro={spec.intro}
   problem={spec.problem}
-  confirmLabel={spec.confirm}
+  confirmLabel={assured ? assuredLabel : spec.confirm}
   waitingLabel={spec.waiting}
-  terminal={spec.terminal}
+  terminal={assured ? null : spec.terminal}
   effects={spec.effects}
-  submit={spec.submit}
+  submit={assured ? sendAssured : spec.submit}
+  onreview={assured ? prepare : null}
+  assurance={assured ? assuranceFacts : null}
+  blocked={blockedReason}
   {ondone}
 >
   {#snippet fields()}
@@ -273,5 +426,22 @@
 
   .choice input {
     min-height: auto;
+  }
+
+  .assurance {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-1) var(--space-4);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .assurance dt {
+    color: var(--color-text-muted);
+  }
+
+  .assurance dd {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 </style>

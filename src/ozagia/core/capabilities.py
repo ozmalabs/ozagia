@@ -2206,16 +2206,19 @@ _BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
     _def(
         id="cap:outcomes.access_registry",
         domain="outcomes",
-        purpose="Grant signed-in principals per-project roles and operator access for a signed-in console.",
+        purpose=("Grant signed-in principals per-project roles and operator access for a signed-in console, "
+                 "and set each project's gate assurance policy (ozagia access policy)."),
         owner="ozagia.core.access",
         side_effect="write",
         exposure=["cli"],
-        impl=["impl:ozagia.access_cli.main", "impl:ozagia.core.access.grant"],
+        impl=["impl:ozagia.access_cli.main", "impl:ozagia.core.access.grant",
+              "impl:ozagia.core.gate_policy.change"],
         surfaces=["cli:ozagia.access"],
         prerequisites=["an owner-local state directory"],
-        limits=["default-deny", "at most 256 principals", "bounded change history"],
+        limits=["default-deny", "at most 256 principals", "bounded change history",
+                "policy changes need a terminal; at most 256 gate overrides per project"],
         authorization="the owner runs it locally; nothing contacts the identity provider",
-        tests=["test:tests/test_console_oidc.py"],
+        tests=["test:tests/test_console_oidc.py", "test:tests/test_gate_policy.py"],
         docs=["doc:docs/console.md"],
     ),
     _def(

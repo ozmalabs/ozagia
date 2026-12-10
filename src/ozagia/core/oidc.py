@@ -25,7 +25,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Mapping
 
 MAX_RESPONSE = 1024 * 1024
 LOGIN_TTL_S = 600
@@ -35,6 +35,8 @@ SESSION_MAX_S = 12 * 3600
 MAX_SESSIONS = 10_000
 CLOCK_SKEW_S = 120
 TIMEOUT_S = 10
+# A re-authentication grant lasts this long and works for one binding only.
+REAUTH_TTL_S = 300
 
 
 # Where a sign-in may return to: a plain site path. No scheme, host,
@@ -154,6 +156,8 @@ class _Pending:
     return_to: str
     created: float
     max_age: int | None
+    # For a re-authentication: the session that asked, and the binding digest.
+    reauth: dict[str, Any] | None = None
 
 
 @dataclass
@@ -167,6 +171,8 @@ class Session:
     auth_time: int
     created: float
     seen: float
+    # binding digest -> monotonic time the re-authentication completed.
+    reauth: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -177,9 +183,17 @@ class OidcClient:
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     # -- sign-in ----------------------------------------------------------- #
-    def begin(self, return_to: str, *, max_age: int | None = None) -> tuple[str, str]:
-        """Return (browser binding, authorization URL). Bind the first in a cookie."""
+    def begin(self, return_to: str, *, max_age: int | None = None,
+              reauth: Mapping[str, Any] | None = None) -> tuple[str, str]:
+        """Return (browser binding, authorization URL). Bind the first in a cookie.
+
+        With ``reauth`` (``session_id``, ``issuer``, ``subject`` and ``digest``)
+        the sign-in only counts if it returns the same principal; on success
+        the new session holds a single-use grant for ``digest``.
+        """
         return_to = safe_return(return_to)
+        if reauth is not None and set(reauth) != {"session_id", "issuer", "subject", "digest"}:
+            raise OidcError("the re-authentication request is malformed")
         state, browser, nonce = (secrets.token_urlsafe(32) for _ in range(3))
         verifier = secrets.token_urlsafe(64)
         now = time.monotonic()
@@ -188,7 +202,8 @@ class OidcClient:
                 del self._pending[key]
             if len(self._pending) >= MAX_PENDING:
                 raise OidcError("too many sign-ins are in progress; try again shortly")
-            self._pending[state] = _Pending(browser, nonce, verifier, return_to, now, max_age)
+            self._pending[state] = _Pending(browser, nonce, verifier, return_to, now, max_age,
+                                            dict(reauth) if reauth is not None else None)
         query = {
             "response_type": "code", "client_id": self.config.client_id,
             "redirect_uri": self.config.redirect_uri, "scope": " ".join(self.config.scopes),
@@ -206,6 +221,13 @@ class OidcClient:
             pending = self._pending.pop(state, None) if isinstance(state, str) else None
         if pending is None or time.monotonic() - pending.created > LOGIN_TTL_S:
             raise OidcError("this sign-in has expired or was already used; start again")
+        previous: Session | None = None
+        if pending.reauth is not None:
+            with self._lock:
+                previous = self._sessions.get(pending.reauth["session_id"])
+            if (previous is None or previous.issuer != pending.reauth["issuer"]
+                    or previous.subject != pending.reauth["subject"]):
+                raise OidcError("your signed-in session ended before you signed in again; start again")
         if (not isinstance(browser, str) or not browser.isascii()
                 or not secrets.compare_digest(browser, pending.browser)):
             raise OidcError("this sign-in was started in a different browser; start again")
@@ -231,11 +253,47 @@ class OidcClient:
             email=str(claims.get("email") or "")[:200],
             auth_time=int(claims.get("auth_time") or time.time()), created=now, seen=now)
         with self._lock:
+            if previous is not None:
+                if (claims["iss"], claims["sub"]) != (previous.issuer, previous.subject):
+                    raise OidcError("the sign-in was for a different account, so nothing was approved")
+                if session.auth_time <= previous.auth_time:
+                    # A provider that ignored prompt=login reports the earlier
+                    # sign-in; that is not a fresh authentication.
+                    raise OidcError("the identity provider did not ask you to sign in again, "
+                                    "so nothing was approved")
+                # The fresh sign-in replaces the session that asked for it.
+                self._sessions.pop(previous.session_id, None)
+                session.reauth[pending.reauth["digest"]] = now
             self._expire(now)
             if len(self._sessions) >= MAX_SESSIONS:
                 raise OidcError("too many sessions are open; try again shortly")
             self._sessions[session.session_id] = session
         return session, pending.return_to
+
+    # -- re-authentication grants ------------------------------------------ #
+    def has_reauth(self, session_id: str | None, digest: str) -> bool:
+        """Whether the session holds an unexpired, unused grant for ``digest``."""
+        with self._lock:
+            return self._fresh_grant(session_id, digest, time.monotonic(), consume=False)
+
+    def consume_reauth(self, session_id: str | None, digest: str) -> bool:
+        """Spend the grant for ``digest``. A grant works for one decision only."""
+        with self._lock:
+            return self._fresh_grant(session_id, digest, time.monotonic(), consume=True)
+
+    def _fresh_grant(self, session_id: str | None, digest: str, now: float, *, consume: bool) -> bool:
+        session = self._sessions.get(session_id or "")
+        if session is None:
+            return False
+        issued = session.reauth.get(digest)
+        if issued is None:
+            return False
+        if now - issued > REAUTH_TTL_S:
+            del session.reauth[digest]
+            return False
+        if consume:
+            del session.reauth[digest]
+        return True
 
     def validate_id_token(self, token: Any, nonce: str, max_age: int | None = None) -> dict[str, Any]:
         if not isinstance(token, str) or token.count(".") != 2:

@@ -59,6 +59,7 @@ from ozagia.core import access as core_access
 from ozagia.core import attention as core_attention
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
+from ozagia.core import gate_policy
 from ozagia.core import research_ui as core_research_ui
 from ozagia.core import resources as core_resources
 from ozagia.core import status as core_status
@@ -891,26 +892,22 @@ def _require_system(caller: _Caller) -> None:
 
 # Roles needed for each write. Personal attention state needs only a
 # signed-in principal; project registry changes need system access.
-# Routes whose write is confirmed by typing a phrase at the console's own
-# terminal. A signed-in console refuses them: the prompt would block a request
-# thread on the server and credit the terminal user, not the signed-in
-# approver. R4b replaces this with configurable assurance levels.
-_TERMINAL_ROUTES = frozenset({"/api/evidence/record", "/api/decision/record"})
-
 _WRITE_ROLES = {
     "/api/intent/create": "contributor", "/api/intent/revise": "contributor",
     "/api/project-link": "contributor", "/api/work/add": "contributor",
     "/api/work/cancel": "contributor", "/api/work/interrupt": "contributor",
     "/api/work/start": "contributor", "/api/work/queue-attempt": "contributor",
     "/api/work/finish": "contributor", "/api/evidence/record": "contributor",
+    "/api/evidence/assurance": "contributor",
     "/api/approval/request": "contributor", "/api/decision/record": "approver",
+    "/api/gate/policy": "owner", "/api/gate/policy/preview": "owner",
 }
 
 
 def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
-           status: int, result: Any = None) -> None:
+           status: int, result: Any = None, extra: Mapping[str, Any] | None = None) -> None:
     """Append one line per signed-in write attempt to the owner audit log."""
-    if caller.mode != "oidc" or caller.session is None:
+    if caller.mode != "oidc" or caller.session is None or route in _UNAUDITED_ROUTES:
         return
     if status >= 400 and not caller.grants.roles and not caller.grants.system_allowed:
         # A principal with no grant at all cannot change anything; recording
@@ -921,9 +918,17 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
              "project_id": project_id if isinstance(project_id, str) else None,
              "status": int(status)}
     if isinstance(result, dict):
-        for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id"):
+        for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id", "policy_version"):
             if isinstance(result.get(key), str):
                 entry[key] = result[key]
+    for key in ("assurance_level", "assurance_policy_version", "binding_digest"):
+        if extra and isinstance(extra.get(key), str):
+            entry[key] = extra[key]
+    if extra and "assurance_level" in extra:
+        # A retry returns the earlier record without checking a grant; say so.
+        entry["reauth_grant_used"] = bool(extra.get("reauth_grant_used"))
+        if isinstance(result, dict) and isinstance(result.get("duplicate"), bool):
+            entry["duplicate"] = result["duplicate"]
     path = state_path(state.root, "access", "audit.jsonl")
     try:
         with _AUDIT_LOCK:
@@ -1482,13 +1487,253 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
             "project_id": project_id, "read_only": False, **result}
 
 
-def _record_project_decision(projects: tuple[ProjectRegistration, ...],
-                             payload: Any) -> dict[str, Any]:
-    required = {"project_id", "intent_id", "gate_id", "revision_hash",
-                "decision", "detail", "idempotency_key"}
+# --------------------------------------------------------------------------- #
+# Gate assurance (R4b-1): levels, bindings, previews and policy changes
+# --------------------------------------------------------------------------- #
+# A signed-in console records at confirm and reauthenticate. The other levels
+# are refused with the reason below. A local token console is not bound by the
+# policy: its decisions and evidence keep the typed terminal phrase.
+_SIGNED_IN_LEVELS = frozenset({"confirm", "reauthenticate"})
+_LEVEL_REFUSALS = {
+    "terminal": ("terminal_confirmation_unavailable",
+                 "this gate needs the owner's typed confirmation at the console's terminal, "
+                 "which a signed-in console cannot ask for"),
+    "physical": ("assurance_unavailable",
+                 "this gate needs a hardware-key approval, which this console cannot verify yet"),
+    "automatic": ("assurance_unavailable",
+                  "this gate is decided by policy, not by a person, so this console cannot record it"),
+}
+_ASSURANCE_FIELDS = frozenset({"assurance_policy_version", "binding_digest"})
+_DECISION_FIELDS = frozenset({"project_id", "intent_id", "gate_id", "revision_hash",
+                              "decision", "detail", "idempotency_key"})
+_EVIDENCE_FIELDS = frozenset({"project_id", "intent_id", "revision_hash", "evidence_id",
+                              "source", "method", "freshness", "refs", "artifact_digest",
+                              "coverage", "detail"})
+_POLICY_FIELDS = frozenset({"project_id", "policy", "expected_policy_version"})
+# Previews describe what would happen; they change nothing, so they are not audited.
+_UNAUDITED_ROUTES = frozenset({"/api/evidence/assurance", "/api/gate/policy/preview"})
+_AUDIT_EXTRA: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
+    "ozagia_audit_extra", default=None)
+
+
+def _note_assurance(**facts: Any) -> None:
+    """Attach assurance facts to this request's audit line."""
+    extra = _AUDIT_EXTRA.get()
+    if extra is not None:
+        extra.update(facts)
+
+
+def _gate_policy_for(state_: ConsoleState, project_id: str) -> gate_policy.Effective:
+    try:
+        return gate_policy.effective(state_.root, project_id)
+    except (gate_policy.GatePolicyIntegrityError, OSError) as exc:
+        LOGGER.error("the gate policy cannot be verified: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "gate_policy_unavailable",
+                           "the gate policy cannot be verified, so decisions and evidence are paused; "
+                           "the owner can run 'ozagia access policy repair'") from None
+
+
+def _level_refusal(level: str) -> tuple[str, str] | None:
+    """Why a signed-in console cannot record at ``level``, or None."""
+    if level in _SIGNED_IN_LEVELS:
+        return None
+    return _LEVEL_REFUSALS[level]
+
+
+def _level_allowed(level: str) -> None:
+    refusal = _level_refusal(level)
+    if refusal is not None:
+        raise RequestError(HTTPStatus.FORBIDDEN, refusal[0], refusal[1])
+
+
+def _require_reauth(state_: ConsoleState, caller: _Caller, level: str, digest: str) -> None:
+    """Spend the re-authentication grant for ``digest`` before the write.
+
+    The grant is taken in one step under the client lock, so two concurrent
+    requests cannot both use it. If the write then fails, the grant is gone
+    and the person signs in again.
+    """
+    if level != "reauthenticate":
+        return
+    if state_.oidc is None or not state_.oidc.consume_reauth(caller.session.session_id, digest):
+        raise RequestError(HTTPStatus.FORBIDDEN, "reauthentication_required",
+                           "sign in again to make this change; the sign-in lasts five minutes and works once")
+    _note_assurance(reauth_grant_used=True)
+
+
+def _decision_binding(intent: Any, gate: Any, project_id: str, intent_id: str, gate_id: str,
+                      decision: str, policy_version: str) -> dict[str, Any]:
+    """What a gate decision is bound to. A change to any field makes the digest stale."""
+    payload = gate.payload
+    return {"project_id": project_id, "intent_id": intent_id, "gate_id": gate_id,
+            "revision_hash": intent.revision_hash, "action_digest": payload.get("action_digest"),
+            "target": payload.get("target"), "expected_base": payload.get("expected_base"),
+            "gate_policy_version": payload.get("policy_version"), "decision": decision,
+            "assurance_policy_version": policy_version}
+
+
+def _evidence_binding(claim: Mapping[str, Any], policy_version: str) -> dict[str, Any]:
+    return {"project_id": claim["project_id"], "intent_id": claim["intent_id"],
+            "revision_hash": claim["revision_hash"],
+            "evidence_claim_digest": _evidence_claim_digest(claim),
+            "assurance_policy_version": policy_version}
+
+
+def _evidence_claim_digest(claim: Mapping[str, Any]) -> str:
+    from ozagia.core.outcomes.operator_confirmation import evidence_confirmation_digest
+    return evidence_confirmation_digest(
+        intent_id=claim["intent_id"], evidence_id=claim["evidence_id"], source=claim["source"],
+        method=claim["method"], freshness=claim["freshness"], revision_hash=claim["revision_hash"],
+        refs=list(claim["refs"]), artifact_digest=claim["artifact_digest"],
+        coverage=claim["coverage"], detail=claim["detail"])
+
+
+def _assurance_fields(payload: Any, *, expected: frozenset[str], code: str) -> tuple[str, str]:
+    """Validate the assurance fields a signed-in write must carry."""
+    if not isinstance(payload, dict) or not expected <= set(payload):
+        raise RequestError(HTTPStatus.BAD_REQUEST, code, "assurance_policy_version and binding_digest are required")
+    version, digest = payload["assurance_policy_version"], payload["binding_digest"]
+    if not isinstance(version, str) or not _PROJECT_ID_RE.fullmatch(version):
+        raise RequestError(HTTPStatus.BAD_REQUEST, code, "assurance_policy_version is invalid")
+    if not isinstance(digest, str) or not _HASH_RE.fullmatch(digest):
+        raise RequestError(HTTPStatus.BAD_REQUEST, code, "binding_digest is invalid")
+    return version, digest
+
+
+def _assurance_reply(schema: str, caller: _Caller, level: str, policy_version: str,
+                     binding: Mapping[str, Any], digest: str, state_: ConsoleState,
+                     *, reason_extra: str | None = None) -> dict[str, Any]:
+    """The shape the site reads before it asks for a write."""
+    if caller.mode == "oidc":
+        refusal = _level_refusal(level)
+        reason = refusal[0] if refusal else reason_extra
+        reauth_ready = (level == "reauthenticate" and state_.oidc is not None
+                        and state_.oidc.has_reauth(caller.session.session_id, digest))
+    else:
+        # A local token console confirms in its terminal, whatever the policy says.
+        level, reason, reauth_ready = "terminal", None, False
+    return {"schema": schema, "level": level, "available": reason is None, "reason": reason,
+            "reauth_ready": reauth_ready, "assurance_policy_version": policy_version,
+            "binding": dict(binding), "binding_digest": digest}
+
+
+def _gate_assurance_payload(state_: ConsoleState, params: Mapping[str, str],
+                            caller: _Caller) -> dict[str, Any]:
+    """Level, availability and binding for one gate decision, before the person confirms."""
+    _only(params, {"project_id", "intent_id", "gate_id", "decision"})
+    project_id = _text_param(params, "project_id", default=None, pattern=_PROJECT_ID_RE, label="project_id")
+    intent_id = _text_param(params, "intent_id", default=None, pattern=_REF_RE, label="intent_id")
+    gate_id = _text_param(params, "gate_id", default=None, pattern=_REF_RE, label="gate_id")
+    decision = _text_param(params, "decision", default=None, label="decision")
+    if None in (project_id, intent_id, gate_id, decision) or decision not in {"approved", "rejected"}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_assurance_request",
+                           "project_id, intent_id, gate_id and decision (approved or rejected) are required")
+    _require_role(caller, project_id, "approver")
+    project = next((row for row in state_.projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    policy = _gate_policy_for(state_, project_id)
+    level = policy.level_for_gate(gate_id)
+    store = OutcomeStore(project.root, state_dir=project.state_dir)
+    from ozagia.core.outcomes.gates import gate_status
+    try:
+        snapshot = store.materialize()
+        intent = snapshot.intent(intent_id)
+        gate = snapshot.gates.get(gate_id)
+        if gate is None or gate.intent_id != intent_id:
+            raise OutcomeNotFoundError(f"gate {gate_id!r} does not exist for this intent")
+        linked = any(link.intent_id == intent_id and link.payload.get("project_id") == project_id
+                     for link in snapshot.project_links.values())
+        if not linked:
+            raise OutcomeNotFoundError("this goal is not linked to this project")
+        status = gate_status(store, intent_id, gate_id).status
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "project_decision_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "gate_unavailable", str(exc)) from None
+    binding = _decision_binding(intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version)
+    digest = gate_policy.digest(binding)
+    reason = None if status in ("pending", decision) else "gate_not_pending"
+    reply = _assurance_reply("ozagia.console.gate_assurance.v1", caller, level, policy.policy_version,
+                             binding, digest, state_, reason_extra=reason)
+    reply.update(gate_status=status, gate_id=gate_id, intent_id=intent_id, project_id=project_id)
+    return reply
+
+
+def _evidence_claim(payload: Any, extra: frozenset[str]) -> dict[str, Any]:
+    """Validate an evidence claim and return its normalised form."""
+    required = _EVIDENCE_FIELDS | extra
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
+                           "evidence request requires the documented fields")
+    project_id, intent_id = payload["project_id"], payload["intent_id"]
+    revision, evidence_id = payload["revision_hash"], payload["evidence_id"]
+    source, method, freshness = payload["source"], payload["method"], payload["freshness"]
+    refs, artifact = payload["refs"], payload["artifact_digest"]
+    coverage, detail = payload["coverage"], payload["detail"]
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "intent_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "revision_hash is invalid")
+    if evidence_id is not None and (
+            not isinstance(evidence_id, str) or not _REF_RE.fullmatch(evidence_id)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "evidence_id is invalid")
+    if not isinstance(source, str) or not source.strip() or len(source) > 128:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "source is required")
+    if method is not None and (not isinstance(method, str) or len(method) > 128):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "method is invalid")
+    if (not isinstance(freshness, str)
+            or freshness not in {"current", "stale", "unknown", "absent"}):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "freshness is invalid")
+    if (not isinstance(refs, list) or not refs or len(refs) > 32
+            or any(not isinstance(ref, str) or not _REF_RE.fullmatch(ref) for ref in refs)
+            or len(set(refs)) != len(refs)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
+                           "refs must be a unique non-empty list of at most 32 references")
+    if artifact is not None and (
+            not isinstance(artifact, str) or not _REF_RE.fullmatch(artifact)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "artifact_digest is invalid")
+    if coverage is not None and (not isinstance(coverage, str) or len(coverage) > 512):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "coverage is invalid")
+    if detail is not None and (not isinstance(detail, str) or len(detail) > 4000):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "detail is invalid")
+    return {
+        "project_id": project_id, "intent_id": intent_id, "revision_hash": revision,
+        "evidence_id": evidence_id, "source": source.strip(),
+        "method": method.strip() if method else None, "freshness": freshness,
+        "refs": list(refs), "artifact_digest": artifact,
+        "coverage": coverage.strip() if coverage else None,
+        "detail": detail.strip() if detail else None,
+    }
+
+
+def _evidence_assurance_payload(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Level, availability and binding for an evidence claim, before the person confirms."""
+    # The preview takes the record's body; its key is not part of the claim.
+    claim = _evidence_claim(payload, frozenset({"idempotency_key"}))
+    project_id = claim["project_id"]
+    if not any(row.project_id == project_id for row in state_.projects):
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    policy = _gate_policy_for(state_, project_id)
+    binding = _evidence_binding(claim, policy.policy_version)
+    digest = gate_policy.digest(binding)
+    reply = _assurance_reply("ozagia.console.evidence_assurance.v1", caller, policy.evidence_level,
+                             policy.policy_version, binding, digest, state_)
+    reply.update(project_id=project_id, intent_id=claim["intent_id"])
+    return reply
+
+
+def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    signed = caller.mode == "oidc"
+    required = _DECISION_FIELDS | (_ASSURANCE_FIELDS if signed else frozenset())
     if not isinstance(payload, dict) or set(payload) != required:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision",
                            "decision request requires the documented fields")
+    projects = state_.projects
     project_id, intent_id, gate_id = (payload.get("project_id"),
                                       payload.get("intent_id"),
                                       payload.get("gate_id"))
@@ -1508,6 +1753,9 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "decision detail is required")
     if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision", "idempotency_key is invalid")
+    claimed_version, claimed_digest = (
+        _assurance_fields(payload, expected=_ASSURANCE_FIELDS, code="invalid_project_decision")
+        if signed else (None, None))
     project = next((row for row in projects if row.project_id == project_id), None)
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
@@ -1517,6 +1765,13 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
     from ozagia.core.outcomes.operator_confirmation import (
         confirm_local_gate_decision,
     )
+    policy = None
+    level = digest = None
+    if signed:
+        policy = _gate_policy_for(state_, project_id)
+        level = policy.level_for_gate(gate_id)
+        _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
+        _level_allowed(level)
     try:
         state = store.materialize()
         intent = state.intent(intent_id)
@@ -1531,11 +1786,24 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
             for link in state.project_links.values())
         if not active_project_link:
             raise OutcomeTransitionError("intent is not actively linked to this project")
+        if signed:
+            digest = gate_policy.digest(_decision_binding(
+                intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version))
+            _note_assurance(binding_digest=digest)
+            if claimed_version != policy.policy_version or claimed_digest != digest:
+                raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
+                                   "the gate, its revision or its assurance policy changed since you reviewed it; "
+                                   "review it again")
         status = gate_status(store, intent_id, gate_id)
         if status.status == decision:
-            operator = "local-console-operator"
+            # A retry of a recorded decision: no new authority is exercised.
+            operator = _ACTOR.get() if signed else "local-console-operator"
         elif status.status == "pending":
-            operator = confirm_local_gate_decision(gate_id, decision, gate.payload)
+            if signed:
+                _require_reauth(state_, caller, level, digest)
+                operator = _ACTOR.get()
+            else:
+                operator = confirm_local_gate_decision(gate_id, decision, gate.payload)
         else:
             raise OutcomeTransitionError(
                 f"gate is {status.status}; only a pending current gate can be decided")
@@ -1555,9 +1823,199 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.BAD_REQUEST, "project_decision_refused", str(exc)) from None
     except OutcomeError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_decision_failed", str(exc)) from None
-    return {"schema": "ozagia.console.project_decision_result.v1",
-            "project_id": project_id, "read_only": False,
-            "record_id": result["decision_ref"], **result}
+    response = {"schema": "ozagia.console.project_decision_result.v1",
+                "project_id": project_id, "read_only": False,
+                "record_id": result["decision_ref"], **result}
+    if signed:
+        response.update(assurance_level=level, assurance_policy_version=policy.policy_version,
+                        binding_digest=digest)
+    return response
+
+
+def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    signed = caller.mode == "oidc"
+    claim = _evidence_claim(payload, frozenset({"idempotency_key"})
+                            | (_ASSURANCE_FIELDS if signed else frozenset()))
+    key = payload["idempotency_key"]
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "idempotency_key is invalid")
+    claimed_version, claimed_digest = (
+        _assurance_fields(payload, expected=_ASSURANCE_FIELDS, code="invalid_project_evidence")
+        if signed else (None, None))
+    project_id = claim["project_id"]
+    project = next((row for row in state_.projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    from ozagia.core.outcomes.operator_confirmation import confirm_local_evidence
+    policy = None
+    level = digest = None
+    if signed:
+        policy = _gate_policy_for(state_, project_id)
+        level = policy.evidence_level
+        _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
+        _level_allowed(level)
+    store = OutcomeStore(project.root, state_dir=project.state_dir,
+                         actor=_ACTOR.get())
+    try:
+        state = store.materialize()
+        intent = state.intent(claim["intent_id"])
+        if intent.revision_hash != claim["revision_hash"]:
+            raise OutcomeStaleError("intent revision changed; review current evidence context")
+        if not any(
+                link.intent_id == claim["intent_id"]
+                and link.payload.get("project_id") == project_id
+                for link in state.project_links.values()):
+            raise OutcomeTransitionError("intent is not actively linked to this project")
+        if signed:
+            digest = gate_policy.digest(_evidence_binding(claim, policy.policy_version))
+            _note_assurance(binding_digest=digest)
+            if claimed_version != policy.policy_version or claimed_digest != digest:
+                raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
+                                   "the evidence, its revision or its assurance policy changed since you "
+                                   "reviewed it; review it again")
+            # A retry of a recorded request: the store returns the same record.
+            if key not in state.idempotency:
+                _require_reauth(state_, caller, level, digest)
+            actor = _ACTOR.get()
+        else:
+            actor = confirm_local_evidence(
+                intent_id=claim["intent_id"], evidence_id=claim["evidence_id"], source=claim["source"],
+                method=claim["method"], freshness=claim["freshness"],
+                revision_hash=claim["revision_hash"], refs=claim["refs"],
+                artifact_digest=claim["artifact_digest"], coverage=claim["coverage"],
+                detail=claim["detail"])
+        result = store.record_evidence(
+            claim["intent_id"], evidence_id=claim["evidence_id"], source=claim["source"],
+            method=claim["method"], freshness=claim["freshness"],
+            revision_hash=claim["revision_hash"], refs=claim["refs"],
+            artifact_digest=claim["artifact_digest"], coverage=claim["coverage"],
+            detail=claim["detail"], require_current_revision=True, actor=actor,
+            idempotency_key=key)
+    except OutcomeStaleError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_project_evidence", str(exc)) from None
+    except OutcomeConflictError as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "project_evidence_conflict", str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "project_evidence_target_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except (OutcomeValidationError, OutcomeTransitionError) as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "project_evidence_refused", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_evidence_failed", str(exc)) from None
+    response = {"schema": "ozagia.console.project_evidence_result.v1",
+                "project_id": project_id, "read_only": False, **result}
+    if signed:
+        response.update(assurance_level=level, assurance_policy_version=policy.policy_version,
+                        binding_digest=digest)
+    return response
+
+
+def _gate_policy_payload(state_: ConsoleState, params: Mapping[str, str], caller: _Caller) -> dict[str, Any]:
+    """The project's gate policy and version, for anyone who can see the project."""
+    _only(params, {"project_id"})
+    project_id = _text_param(params, "project_id", default=None, pattern=_PROJECT_ID_RE, label="project_id")
+    if project_id is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_parameter", "project_id is required")
+    _require_role(caller, project_id, "viewer")
+    project = next((row for row in state_.projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    current = _gate_policy_for(state_, project_id)
+    return {"schema": "ozagia.console.gate_policy.v1", "project_id": project_id,
+            "project_name": project.name, "policy_version": current.policy_version,
+            "policy": current.policy.to_dict(), "at": current.at, "levels": list(gate_policy.LEVELS),
+            "editable": (caller.mode == "oidc" and _server_writes(state_)
+                         and caller.grants.allows(project_id, "owner"))}
+
+
+def _policy_fields(payload: Any, *, with_binding: bool) -> tuple[str, gate_policy.Policy, str, str | None]:
+    allowed = _POLICY_FIELDS | ({"binding_digest"} if with_binding else frozenset())
+    if not isinstance(payload, dict) or not _POLICY_FIELDS <= set(payload) or set(payload) - allowed:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy_request",
+                           "a gate policy request needs project_id, policy and expected_policy_version")
+    try:
+        project_id = gate_policy.check_project_id(payload["project_id"])
+        proposed = gate_policy.normalize_policy(payload["policy"])
+    except gate_policy.GatePolicyError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy", str(exc)) from None
+    expected = payload["expected_policy_version"]
+    if not isinstance(expected, str) or not _PROJECT_ID_RE.fullmatch(expected):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy_request",
+                           "expected_policy_version is invalid")
+    claimed = payload.get("binding_digest")
+    if claimed is not None and (not isinstance(claimed, str) or not _HASH_RE.fullmatch(claimed)):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy_request", "binding_digest is invalid")
+    return project_id, proposed, expected, claimed
+
+
+def _policy_refusal(caller: _Caller, level: str) -> str | None:
+    if caller.mode != "oidc":
+        return "policy_change_requires_cli"
+    refusal = _level_refusal(level)
+    return refusal[0] if refusal else None
+
+
+def _gate_policy_preview(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """What a policy change needs before it is made: the level, the digest and the reason it may not be made."""
+    project_id, proposed, expected, _ = _policy_fields(payload, with_binding=False)
+    _require_role(caller, project_id, "owner")
+    if not any(row.project_id == project_id for row in state_.projects):
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    current = _gate_policy_for(state_, project_id)
+    required = gate_policy.required_level(current.policy, proposed)
+    digest = gate_policy.policy_change_digest(project_id, expected, proposed)
+    unchanged = current.policy == proposed
+    reason = "policy_unchanged" if unchanged else _policy_refusal(caller, required)
+    reauth_ready = (required == "reauthenticate" and caller.mode == "oidc" and state_.oidc is not None
+                    and state_.oidc.has_reauth(caller.session.session_id, digest))
+    return {"schema": "ozagia.console.gate_policy_preview.v1", "project_id": project_id,
+            "policy_version": current.policy_version, "expected_policy_version": expected,
+            "current_policy": current.policy.to_dict(), "proposed_policy": proposed.to_dict(),
+            "required_level": required, "available": reason is None, "reason": reason,
+            "reauth_ready": reauth_ready, "binding_digest": digest}
+
+
+def _gate_policy_change(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    project_id, proposed, expected, claimed = _policy_fields(payload, with_binding=True)
+    _require_role(caller, project_id, "owner")
+    if caller.mode != "oidc":
+        raise RequestError(HTTPStatus.FORBIDDEN, "policy_change_requires_cli",
+                           "a local console changes gate policy from a terminal: "
+                           "ozagia access policy set --project PROJECT")
+    if not any(row.project_id == project_id for row in state_.projects):
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
+    current = _gate_policy_for(state_, project_id)
+    if expected != current.policy_version:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_policy_version",
+                           f"the policy is now {current.policy_version}; review it again")
+    required = gate_policy.required_level(current.policy, proposed)
+    digest = gate_policy.policy_change_digest(project_id, expected, proposed)
+    _note_assurance(assurance_level=required, binding_digest=digest)
+    if claimed is not None and claimed != digest:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
+                           "the policy change differs from the one you reviewed; review it again")
+    _level_allowed(required)
+    _require_reauth(state_, caller, required, digest)
+    try:
+        result = gate_policy.change(
+            state_.root, project_id, proposed.to_dict(), changed_by=_journal_actor(caller),
+            assurance=required, expected_policy_version=expected)
+    except gate_policy.GatePolicyConflict as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_policy_version", str(exc)) from None
+    except gate_policy.AssuranceTooWeak as exc:
+        raise RequestError(HTTPStatus.FORBIDDEN, "assurance_unavailable", str(exc)) from None
+    except (gate_policy.GatePolicyIntegrityError, OSError) as exc:
+        LOGGER.error("the gate policy cannot be verified: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "gate_policy_unavailable",
+                           "the gate policy cannot be verified; the owner can run 'ozagia access policy repair'") from None
+    except gate_policy.GatePolicyError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy", str(exc)) from None
+    _note_assurance(assurance_policy_version=result["policy_version"])
+    return {"schema": "ozagia.console.gate_policy_result.v1", "project_id": project_id,
+            "read_only": False, "policy_version": result["policy_version"],
+            "policy": result["policy"], "required_level": required}
 
 
 def _request_project_approval(projects: tuple[ProjectRegistration, ...],
@@ -1644,99 +2102,6 @@ def _request_project_approval(projects: tuple[ProjectRegistration, ...],
     return {"schema": "ozagia.console.approval_request_result.v1",
             "project_id": project_id, "read_only": False,
             "record_id": result["gate_ref"], **result}
-
-
-def _record_project_evidence(projects: tuple[ProjectRegistration, ...],
-                             payload: Any) -> dict[str, Any]:
-    required = {"project_id", "intent_id", "revision_hash", "evidence_id",
-                "source", "method", "freshness", "refs", "artifact_digest",
-                "coverage", "detail", "idempotency_key"}
-    if not isinstance(payload, dict) or set(payload) != required:
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
-                           "evidence request requires the documented fields")
-    project_id, intent_id = payload["project_id"], payload["intent_id"]
-    revision, evidence_id = payload["revision_hash"], payload["evidence_id"]
-    source, method, freshness = (payload["source"], payload["method"],
-                                 payload["freshness"])
-    refs, artifact = payload["refs"], payload["artifact_digest"]
-    coverage, detail, key = (payload["coverage"], payload["detail"],
-                             payload["idempotency_key"])
-    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "project_id is invalid")
-    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "intent_id is invalid")
-    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "revision_hash is invalid")
-    if evidence_id is not None and (
-            not isinstance(evidence_id, str) or not _REF_RE.fullmatch(evidence_id)):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "evidence_id is invalid")
-    if not isinstance(source, str) or not source.strip() or len(source) > 128:
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "source is required")
-    if method is not None and (not isinstance(method, str) or len(method) > 128):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "method is invalid")
-    if (not isinstance(freshness, str)
-            or freshness not in {"current", "stale", "unknown", "absent"}):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "freshness is invalid")
-    if (not isinstance(refs, list) or not refs or len(refs) > 32
-            or any(not isinstance(ref, str) or not _REF_RE.fullmatch(ref)
-                   for ref in refs)
-            or len(set(refs)) != len(refs)):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
-                           "refs must be a unique non-empty list of at most 32 references")
-    if artifact is not None and (
-            not isinstance(artifact, str) or not _REF_RE.fullmatch(artifact)):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "artifact_digest is invalid")
-    if coverage is not None and (not isinstance(coverage, str) or len(coverage) > 512):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "coverage is invalid")
-    if detail is not None and (not isinstance(detail, str) or len(detail) > 4000):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "detail is invalid")
-    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
-        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "idempotency_key is invalid")
-    project = next((row for row in projects if row.project_id == project_id), None)
-    if project is None:
-        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
-                           f"unknown project_id: {project_id}")
-    store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor=_ACTOR.get())
-    from ozagia.core.outcomes.operator_confirmation import confirm_local_evidence
-    try:
-        state = store.materialize()
-        intent = state.intent(intent_id)
-        if intent.revision_hash != revision:
-            raise OutcomeStaleError("intent revision changed; review current evidence context")
-        if not any(
-                link.intent_id == intent_id
-                and link.payload.get("project_id") == project_id
-                for link in state.project_links.values()):
-            raise OutcomeTransitionError("intent is not actively linked to this project")
-        actor = confirm_local_evidence(
-            intent_id=intent_id, evidence_id=evidence_id, source=source.strip(),
-            method=method.strip() if method else None, freshness=freshness,
-            revision_hash=revision, refs=refs, artifact_digest=artifact,
-            coverage=coverage.strip() if coverage else None,
-            detail=detail.strip() if detail else None)
-        result = store.record_evidence(
-            intent_id, evidence_id=evidence_id, source=source.strip(),
-            method=method.strip() if method else None, freshness=freshness,
-            revision_hash=revision, refs=refs, artifact_digest=artifact,
-            coverage=coverage.strip() if coverage else None,
-            detail=detail.strip() if detail else None,
-            require_current_revision=True, actor=actor,
-            idempotency_key=key)
-    except OutcomeStaleError as exc:
-        raise RequestError(HTTPStatus.CONFLICT, "stale_project_evidence", str(exc)) from None
-    except OutcomeConflictError as exc:
-        raise RequestError(HTTPStatus.CONFLICT, "project_evidence_conflict", str(exc)) from None
-    except OutcomeNotFoundError as exc:
-        raise RequestError(HTTPStatus.NOT_FOUND, "project_evidence_target_not_found", str(exc)) from None
-    except OutcomeIntegrityError as exc:
-        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
-    except (OutcomeValidationError, OutcomeTransitionError) as exc:
-        raise RequestError(HTTPStatus.BAD_REQUEST, "project_evidence_refused", str(exc)) from None
-    except OutcomeError as exc:
-        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "project_evidence_failed", str(exc)) from None
-    return {"schema": "ozagia.console.project_evidence_result.v1",
-            "project_id": project_id, "read_only": False, **result}
 
 
 def _project_registry_payload(root: Path) -> dict[str, Any]:
@@ -2301,7 +2666,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/work/start", "/api/work/queue-attempt",
                                   "/api/work/finish",
                                   "/api/project-registry", "/api/project-link",
-                                  "/api/evidence/record",
+                                  "/api/evidence/record", "/api/evidence/assurance",
+                                  "/api/gate/policy", "/api/gate/policy/preview",
+                                  "/api/assurance/reauth",
                                   "/api/attention/snooze", "/api/attention/presented",
                                   "/auth/logout"):
                 self._method_not_allowed()
@@ -2392,15 +2759,24 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                    "request body must be UTF-8 JSON") from None
             project_id = payload.get("project_id") if isinstance(payload, dict) else None
             token = _ACTOR.set(_journal_actor(caller))
+            audit_extra: dict[str, Any] = {}
+            audit_token = _AUDIT_EXTRA.set(audit_extra)
+            extra_headers: dict[str, str] | None = None
             try:
-                result = self._dispatch_write(split.path, payload, caller)
+                if split.path == "/api/assurance/reauth":
+                    result, extra_headers = self._start_reauth(caller, payload)
+                else:
+                    result = self._dispatch_write(split.path, payload, caller)
             except RequestError as exc:
-                _audit(state, caller, split.path, project_id, exc.status)
+                _audit(state, caller, split.path, project_id, exc.status, extra=audit_extra)
                 raise
             finally:
+                _AUDIT_EXTRA.reset(audit_token)
                 _ACTOR.reset(token)
-            _audit(state, caller, split.path, project_id, HTTPStatus.CREATED, result)
-            self._send_json(HTTPStatus.CREATED, result)
+            # Previews change nothing and answer 200; every other write answers 201.
+            success = HTTPStatus.OK if split.path in _UNAUDITED_ROUTES else HTTPStatus.CREATED
+            _audit(state, caller, split.path, project_id, success, result, extra=audit_extra)
+            self._send_json(success, result, headers=extra_headers)
         except RequestError as exc:
             # A rejected mutation may not have consumed the request body.
             # Do not reuse this HTTP/1.1 connection with unread bytes.
@@ -2424,16 +2800,12 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                           _WRITE_ROLES[path])
         elif path == "/api/project-registry":
             _require_system(caller)
-        if caller.mode == "oidc" and path in _TERMINAL_ROUTES:
-            raise RequestError(HTTPStatus.FORBIDDEN, "terminal_confirmation_unavailable",
-                               "evidence and decisions need the console's terminal confirmation, "
-                               "which a signed-in console cannot ask for yet")
         if path == "/api/intent/create":
             result = _create_project_intent(self.server.state.projects, payload)
         elif path == "/api/intent/revise":
             result = _revise_project_intent(self.server.state.projects, payload)
         elif path == "/api/decision/record":
-            result = _record_project_decision(self.server.state.projects, payload)
+            result = _record_project_decision(state, payload, caller)
         elif path == "/api/approval/request":
             result = _request_project_approval(self.server.state.projects, payload)
         elif path == "/api/work/add":
@@ -2451,8 +2823,13 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         elif path == "/api/project-link":
             result = _link_project_intent(self.server.state.projects, payload)
         elif path == "/api/evidence/record":
-            result = _record_project_evidence(
-                self.server.state.projects, payload)
+            result = _record_project_evidence(state, payload, caller)
+        elif path == "/api/evidence/assurance":
+            result = _evidence_assurance_payload(state, payload, caller)
+        elif path == "/api/gate/policy/preview":
+            result = _gate_policy_preview(state, payload, caller)
+        elif path == "/api/gate/policy":
+            result = _gate_policy_change(state, payload, caller)
         elif path in ("/api/attention/snooze", "/api/attention/presented"):
             result = _attention_write(self.server.state, path, payload, caller)
         else:
@@ -2550,6 +2927,16 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if path == "/api/attention":
                 _only(params, set())
                 payload = _attention_payload(self.server.state, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/gate/assurance":
+                payload = _gate_assurance_payload(self.server.state, params, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/gate/policy":
+                payload = _gate_policy_payload(self.server.state, params, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
@@ -2808,6 +3195,38 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         for cookie in cookies:
             self.send_header("Set-Cookie", cookie)
         self.end_headers()
+
+    def _start_reauth(self, caller: _Caller, payload: Any) -> tuple[dict[str, Any], dict[str, str]]:
+        """Start a fresh sign-in (max_age=0) bound to one binding digest.
+
+        The callback stores a single-use grant for that digest on the new
+        session. Only the same principal may complete it.
+        """
+        from ozagia.core.oidc import LOGIN_TTL_S, REAUTH_TTL_S, OidcError, safe_return
+        state = self.server.state
+        if caller.mode != "oidc" or state.oidc is None or caller.session is None:
+            raise RequestError(HTTPStatus.FORBIDDEN, "assurance_unavailable",
+                               "re-authentication needs a named sign-in")
+        if not caller.grants.roles:
+            raise RequestError(HTTPStatus.FORBIDDEN, "forbidden",
+                               "you have no role on any project, so there is nothing to approve")
+        if (not isinstance(payload, dict) or set(payload) - {"binding_digest", "return"}
+                or "binding_digest" not in payload):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_reauth_request",
+                               "binding_digest is required")
+        digest = payload["binding_digest"]
+        if not isinstance(digest, str) or not _HASH_RE.fullmatch(digest):
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_reauth_request", "binding_digest is invalid")
+        grant = {"session_id": caller.session.session_id, "issuer": caller.session.issuer,
+                 "subject": caller.session.subject, "digest": digest}
+        try:
+            browser, url = state.oidc.begin(safe_return(payload.get("return")), max_age=0, reauth=grant)
+        except OidcError as exc:
+            raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "signin_busy", str(exc)) from None
+        name, cookie_path = self._login_cookie()
+        result = {"schema": "ozagia.console.reauth_start.v1", "login_url": url,
+                  "grant_ttl_s": REAUTH_TTL_S, "binding_digest": digest}
+        return result, {"Set-Cookie": self._make_cookie(name, browser, cookie_path, LOGIN_TTL_S)}
 
     def _handle_auth(self, path: str, params: Mapping[str, str]) -> None:
         from ozagia.core.oidc import LOGIN_TTL_S, SESSION_MAX_S, OidcError

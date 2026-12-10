@@ -14,6 +14,8 @@ import pytest
 
 from ozagia import console
 from ozagia.core import access
+from ozagia.core import gate_policy
+from ozagia.core import oidc as oidc_module
 from ozagia.core.oidc import OidcClient, OidcConfig, OidcError
 from ozagia.core.outcomes import OutcomeStore
 from ozagia.core.outcomes import store as store_module
@@ -395,16 +397,6 @@ def test_logout_works_on_a_read_only_console(readonly_site, idp):
     assert request(readonly_site, "GET", "/api/session", cookies=cookies)[0] == 401
 
 
-@pytest.mark.parametrize("route", ["/api/decision/record", "/api/evidence/record"])
-def test_terminal_confirmed_writes_are_refused_when_signed_in(site, idp, route):
-    cookies, _, _ = sign_in(site, idp)
-    csrf = json.loads(request(site, "GET", "/api/session", cookies=cookies)[2])["csrf"]
-    access.grant(site.state.root, idp.issuer, "user-1", "proj", "owner")
-    status, _, body, _ = request(site, "POST", route, cookies=cookies, body={"project_id": "proj"},
-                                 headers={"Origin": "http://127.0.0.1:9", console.CSRF_HEADER: csrf})
-    assert status == 403 and json.loads(body)["error"]["code"] == "terminal_confirmation_unavailable"
-
-
 def test_non_ascii_csrf_and_login_cookies_are_refused_not_errors(site, idp):
     cookies, _, _ = sign_in(site, idp)
     access.grant(site.state.root, idp.issuer, "user-1", "proj", "contributor")
@@ -519,3 +511,465 @@ def test_refusals_from_principals_without_grants_are_not_audited(site, idp):
         assert _write(site, cookies, csrf)[0] == 403
     audit = site.state.root / ".ozagia" / "access" / "audit.jsonl"
     assert not audit.exists() or "stranger" not in audit.read_text()
+
+
+# --------------------------------------------------------------------------- #
+# gate assurance (R4b-1): levels, fences, re-authentication and policy changes
+# --------------------------------------------------------------------------- #
+ORIGIN = "http://127.0.0.1:9"
+
+
+def _csrf(server, cookies):
+    return json.loads(request(server, "GET", "/api/session", cookies=cookies)[2])["csrf"]
+
+
+def _post_json(server, path, cookies, body, *, csrf=None, origin=ORIGIN):
+    token = csrf if csrf is not None else _csrf(server, cookies)
+    return request(server, "POST", path, cookies=cookies, body=body,
+                   headers={"Origin": origin, console.CSRF_HEADER: token})
+
+
+def _json(response):
+    return json.loads(response[2])
+
+
+def _gate(server, gate_id="gate-review"):
+    store = OutcomeStore(server.state.root, actor="tester")
+    intent = store.materialize().intent("goal")
+    if gate_id not in store.materialize().gates:
+        store.record_gate("goal", gate_id, required=False, revision_hash=intent.revision_hash,
+                          target="console-review", policy_version="console-test.v1",
+                          detail="gate under test")
+    return gate_id
+
+
+def _set_policy(server, *, assurance="confirm", **changes):
+    """Change the project policy as the owner's terminal would."""
+    current = gate_policy.effective(server.state.root, "proj")
+    policy = current.policy.to_dict()
+    policy.update(changes)
+    return gate_policy.change(server.state.root, "proj", policy, changed_by="owner-tty",
+                              assurance=assurance, expected_policy_version=current.policy_version)
+
+
+def _assurance(server, cookies, gate_id, decision="rejected"):
+    return _json(request(server, "GET", f"/api/gate/assurance?project_id=proj&intent_id=goal"
+                         f"&gate_id={gate_id}&decision={decision}", cookies=cookies))
+
+
+def _decision_body(server, cookies, gate_id, *, decision="rejected", key="dec-1", digest=None,
+                   detail="reviewed"):
+    """The request the site sends after reviewing the gate, built from the preview."""
+    view = _assurance(server, cookies, gate_id, decision)
+    return {"project_id": "proj", "intent_id": "goal", "gate_id": gate_id,
+            "revision_hash": OutcomeStore(server.state.root).materialize().intent("goal").revision_hash,
+            "decision": decision, "detail": detail, "idempotency_key": key,
+            "assurance_policy_version": view["assurance_policy_version"],
+            "binding_digest": digest or view["binding_digest"]}
+
+
+def _signed(site, idp, role="approver", subject="user-1"):
+    cookies, _, _ = sign_in(site, idp, subject=subject)
+    access.grant(site.state.root, idp.issuer, subject, "proj", role)
+    return cookies
+
+
+def _reauthenticate(server, idp, cookies, digest, *, subject="user-1", return_to="/p/proj",
+                    auth_delay=1):
+    """Run the re-authentication flow against the fake provider; return the new session's cookies."""
+    start = request(server, "POST", "/api/assurance/reauth", cookies=cookies,
+                    body={"binding_digest": digest, "return": return_to},
+                    headers={"Origin": ORIGIN, console.CSRF_HEADER: _csrf(server, cookies)})
+    assert start[0] == 201, start[2]
+    reply = json.loads(start[2])
+    browser = cookie_value(start[3], console.LOGIN_COOKIE)
+    assert browser, "the sign-in binding cookie is set on the reply"
+    query = urllib.parse.parse_qs(urllib.parse.urlsplit(reply["login_url"]).query)
+    assert query["max_age"] == ["0"] and query["prompt"] == ["login"]
+    now = int(time.time())
+    idp.codes["code-r"] = {"iss": idp.issuer, "aud": CLIENT_ID, "sub": subject, "exp": now + 300,
+                           "iat": now, "nonce": query["nonce"][0], "auth_time": now + auth_delay}
+    status, headers, body, set_cookies = request(
+        server, "GET", f"/auth/callback?state={query['state'][0]}&code=code-r",
+        cookies={console.LOGIN_COOKIE: browser})
+    if status != 302:
+        return None, body
+    assert headers["Location"] == return_to
+    return {console.SESSION_COOKIE: cookie_value(set_cookies, console.SESSION_COOKIE)}, body
+
+
+def test_default_policy_asks_for_confirmation_and_names_the_binding(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    view = _assurance(site, cookies, gate_id)
+    assert view["schema"] == "ozagia.console.gate_assurance.v1"
+    assert view["level"] == "confirm" and view["available"] is True and view["reason"] is None
+    assert view["assurance_policy_version"] == "default.v0"
+    assert len(view["binding_digest"]) == 64
+    assert view["binding"]["gate_id"] == gate_id and view["binding"]["decision"] == "rejected"
+    assert view["binding"]["target"] == "console-review" and view["gate_status"] == "pending"
+    assert gate_policy.digest(view["binding"]) == view["binding_digest"]
+
+
+def test_confirm_records_the_decision_as_the_principal_and_audits_the_assurance(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    status, _, body, _ = _post_json(site, "/api/decision/record", cookies,
+                                    _decision_body(site, cookies, gate_id))
+    assert status == 201, body
+    result = json.loads(body)
+    assert result["decision"] == "rejected" and result["assurance_level"] == "confirm"
+    store = OutcomeStore(site.state.root)
+    decision = next(iter(store.materialize().decisions.values()))
+    assert decision.actor == f"oidc:user-1@{idp.issuer}"
+    audit = [json.loads(line) for line in
+             (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines()]
+    entry = next(row for row in audit if row["route"] == "/api/decision/record")
+    assert entry["status"] == 201 and entry["assurance_level"] == "confirm"
+    assert entry["assurance_policy_version"] == "default.v0" and len(entry["binding_digest"]) == 64
+    assert entry["duplicate"] is False and entry["reauth_grant_used"] is False
+
+
+def test_a_decision_without_the_assurance_fields_is_refused(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    body = _decision_body(site, cookies, gate_id)
+    del body["binding_digest"]
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, body)
+    assert status == 400 and json.loads(raw)["error"]["code"] == "invalid_project_decision"
+
+
+def test_a_stale_binding_is_refused_with_409(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    body = _decision_body(site, cookies, gate_id)
+    # A decision the person did not review: the digest covers the decision.
+    other = _assurance(site, cookies, gate_id, "approved")["binding_digest"]
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, {**body, "binding_digest": other})
+    assert status == 409 and json.loads(raw)["error"]["code"] == "stale_assurance"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_a_policy_change_between_view_and_submit_is_refused_with_409(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    body = _decision_body(site, cookies, gate_id)
+    _set_policy(site, assurance="confirm", gates={gate_id: "confirm"})
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, body)
+    assert status == 409 and json.loads(raw)["error"]["code"] == "stale_assurance"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_retrying_the_same_request_is_idempotent(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    body = _decision_body(site, cookies, gate_id)
+    assert _post_json(site, "/api/decision/record", cookies, body)[0] == 201
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, body)
+    assert status == 201 and json.loads(raw)["duplicate"] is True
+    assert len(OutcomeStore(site.state.root).materialize().decisions) == 1
+
+
+@pytest.mark.parametrize("policy,level,code", [
+    ({"gates": {"gate-review": "terminal"}}, "terminal", "terminal_confirmation_unavailable"),
+    ({"decision": "physical"}, "physical", "assurance_unavailable"),
+    ({"decision": "automatic"}, "automatic", "assurance_unavailable"),
+])
+def test_levels_a_signed_in_console_cannot_record_are_refused(site, idp, policy, level, code):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", **policy)
+    view = _assurance(site, cookies, gate_id)
+    assert view["level"] == level and view["available"] is False and view["reason"] == code
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, _decision_body(site, cookies, gate_id))
+    assert status == 403 and json.loads(raw)["error"]["code"] == code
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_evidence_at_a_refused_level_is_refused_before_anything_is_written(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    _set_policy(site, assurance="terminal", evidence="terminal")
+    body = _evidence_body(site)
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", cookies, {**body, "assurance_policy_version": "x",
+                                                                          "binding_digest": "0" * 64})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "terminal_confirmation_unavailable"
+    assert not OutcomeStore(site.state.root).materialize().evidence
+
+
+def _evidence_body(site, *, key="ev-1", detail="ran the suite"):
+    revision = OutcomeStore(site.state.root).materialize().intent("goal").revision_hash
+    return {"project_id": "proj", "intent_id": "goal", "revision_hash": revision, "evidence_id": None,
+            "source": "console-test", "method": "pytest", "freshness": "current", "refs": ["ref-one"],
+            "artifact_digest": None, "coverage": None, "detail": detail, "idempotency_key": key}
+
+
+def test_evidence_confirm_previews_then_records_with_the_digest(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    body = _evidence_body(site)
+    status, _, raw, _ = _post_json(site, "/api/evidence/assurance", cookies, body)
+    assert status == 200, raw
+    preview = json.loads(raw)
+    assert preview["level"] == "confirm" and preview["available"] is True
+    assert preview["assurance_policy_version"] == "default.v0"
+    assert preview["binding"]["evidence_claim_digest"]
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", cookies, {
+        **body, "assurance_policy_version": preview["assurance_policy_version"],
+        "binding_digest": preview["binding_digest"]})
+    assert status == 201, raw
+    evidence = next(iter(OutcomeStore(site.state.root).materialize().evidence.values()))
+    assert evidence.actor == f"oidc:user-1@{idp.issuer}"
+
+
+def test_evidence_with_a_changed_claim_is_stale(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    body = _evidence_body(site)
+    preview = _json(_post_json(site, "/api/evidence/assurance", cookies, body))
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", cookies, {
+        **body, "detail": "something else", "assurance_policy_version": preview["assurance_policy_version"],
+        "binding_digest": preview["binding_digest"]})
+    assert status == 409 and json.loads(raw)["error"]["code"] == "stale_assurance"
+
+
+def test_reauthenticate_needs_a_fresh_sign_in_and_a_single_use_grant(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    view = _assurance(site, cookies, gate_id)
+    assert view["level"] == "reauthenticate" and view["available"] is True and view["reauth_ready"] is False
+    body = _decision_body(site, cookies, gate_id)
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, body)
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+    fresh = _reauthenticate(site, idp, cookies, view["binding_digest"])
+    assert fresh[0] is not None, fresh[1]
+    assert _assurance(site, fresh[0], gate_id)["reauth_ready"] is True
+    assert request(site, "GET", "/api/session", cookies=cookies)[0] == 401   # the old session ended
+
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh[0], body)
+    assert status == 201, raw
+    assert json.loads(raw)["assurance_level"] == "reauthenticate"
+    decision = next(iter(OutcomeStore(site.state.root).materialize().decisions.values()))
+    assert decision.actor == f"oidc:user-1@{idp.issuer}"
+    # The grant was spent by that decision.
+    assert site.state.oidc.has_reauth(fresh[0][console.SESSION_COOKIE], view["binding_digest"]) is False
+
+    # A retry with the same key records nothing new and needs no second grant.
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh[0], body)
+    assert status == 201 and json.loads(raw)["duplicate"] is True
+    audit = [json.loads(line) for line in
+             (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines()]
+    recorded = [row for row in audit if row["route"] == "/api/decision/record" and row["status"] == 201]
+    assert [(row["duplicate"], row["reauth_grant_used"]) for row in recorded] == [(False, True), (True, False)]
+
+
+def test_a_reauthentication_grant_expires(site, idp, monkeypatch):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    digest = _assurance(site, cookies, gate_id)["binding_digest"]
+    fresh = _reauthenticate(site, idp, cookies, digest)[0]
+    body = _decision_body(site, fresh, gate_id)
+    monkeypatch.setattr(oidc_module, "REAUTH_TTL_S", -1)
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, body)
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+
+def test_a_grant_is_bound_to_its_decision(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    digest = _assurance(site, cookies, gate_id, "rejected")["binding_digest"]
+    fresh = _reauthenticate(site, idp, cookies, digest)[0]
+    # The grant covers rejecting this gate; approving it needs its own sign-in.
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh,
+                                   _decision_body(site, fresh, gate_id, decision="approved"))
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+def test_the_re_authentication_must_be_the_same_principal(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    digest = _assurance(site, cookies, gate_id)["binding_digest"]
+    fresh, body = _reauthenticate(site, idp, cookies, digest, subject="someone-else")
+    assert fresh is None and b"different account" in body
+    assert request(site, "GET", "/api/session", cookies=cookies)[0] == 200
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, _decision_body(site, cookies, gate_id))
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+
+def test_re_authentication_needs_a_named_sign_in_and_writes(readonly_site, idp):
+    status, _, raw, _ = request(readonly_site, "POST", "/api/assurance/reauth",
+                                body={"binding_digest": "0" * 64}, headers={"Origin": ORIGIN})
+    assert status == 401
+    cookies = _signed(readonly_site, idp)
+    status, _, raw, _ = _post_json(readonly_site, "/api/assurance/reauth", cookies,
+                                   {"binding_digest": "0" * 64})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "remote_write_disabled"
+
+def test_a_re_authentication_that_reports_the_earlier_sign_in_is_refused(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    digest = _assurance(site, cookies, gate_id)["binding_digest"]
+    fresh, body = _reauthenticate(site, idp, cookies, digest, auth_delay=-5)
+    assert fresh is None and b"did not ask you to sign in again" in body
+
+
+def test_re_authentication_needs_a_role_somewhere(site, idp):
+    cookies, _, _ = sign_in(site, idp, subject="nobody")
+    status, _, raw, _ = _post_json(site, "/api/assurance/reauth", cookies, {"binding_digest": "0" * 64})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "forbidden"
+
+
+def test_a_grant_can_be_taken_only_once(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="reauthenticate")
+    digest = _assurance(site, cookies, gate_id)["binding_digest"]
+    fresh = _reauthenticate(site, idp, cookies, digest)[0]
+    assert site.state.oidc.consume_reauth(fresh[console.SESSION_COOKIE], digest) is True
+    # Taken once, the grant cannot be taken again by a second request.
+    assert site.state.oidc.consume_reauth(fresh[console.SESSION_COOKIE], digest) is False
+
+
+def test_re_authentication_rejects_malformed_requests(site, idp):
+    cookies = _signed(site, idp)
+    for body in ({}, {"binding_digest": "xyz"}, {"binding_digest": "0" * 64, "extra": 1}):
+        status, _, raw, _ = _post_json(site, "/api/assurance/reauth", cookies, body)
+        assert status == 400 and json.loads(raw)["error"]["code"] == "invalid_reauth_request"
+
+
+def test_a_broken_policy_journal_pauses_decisions_with_503(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="confirm", gates={gate_id: "confirm"})
+    body = _decision_body(site, cookies, gate_id)
+    gate_policy.reference_path(site.state.root).write_text("{}")
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, body)
+    assert status == 503 and json.loads(raw)["error"]["code"] == "gate_policy_unavailable"
+    status, _, raw, _ = request(site, "GET", f"/api/gate/assurance?project_id=proj&intent_id=goal"
+                                f"&gate_id={gate_id}&decision=rejected", cookies=cookies)
+    assert status == 503 and json.loads(raw)["error"]["code"] == "gate_policy_unavailable"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_policy_is_visible_to_viewers_and_editable_only_by_owners(site, idp):
+    cookies = _signed(site, idp, role="viewer")
+    view = _json(request(site, "GET", "/api/gate/policy?project_id=proj", cookies=cookies))
+    assert view["policy_version"] == "default.v0" and view["editable"] is False
+    assert view["policy"] == {"decision": "confirm", "evidence": "confirm", "gates": {}}
+    assert "changed_by" not in view
+    status, _, raw, _ = _post_json(site, "/api/gate/policy/preview", cookies,
+                                   {"project_id": "proj", "policy": {"decision": "confirm"},
+                                    "expected_policy_version": "default.v0"})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "forbidden"
+    access.grant(site.state.root, idp.issuer, "user-1", "proj", "owner")
+    assert _json(request(site, "GET", "/api/gate/policy?project_id=proj", cookies=cookies))["editable"] is True
+
+
+def test_policy_changes_follow_the_strictest_level_they_touch(site, idp):
+    cookies = _signed(site, idp, role="owner")
+    gate_id = _gate(site)
+    preview_body = {"project_id": "proj", "expected_policy_version": "default.v0",
+                    "policy": {"decision": "confirm", "evidence": "confirm", "gates": {gate_id: "confirm"}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", cookies, preview_body))
+    assert preview["required_level"] == "confirm" and preview["available"] is True
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", cookies,
+                                   {**preview_body, "binding_digest": preview["binding_digest"]})
+    assert status == 201, raw
+    assert json.loads(raw)["policy_version"] == "proj.v1"
+    assert gate_policy.effective(site.state.root, "proj").policy_version == "proj.v1"
+    entry = next(row for row in (json.loads(line) for line in
+                 (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines())
+                 if row["route"] == "/api/gate/policy")
+    assert entry["policy_version"] == "proj.v1" and entry["assurance_level"] == "confirm"
+
+    stale = _post_json(site, "/api/gate/policy", cookies, {**preview_body, "expected_policy_version": "default.v0"})
+    assert stale[0] == 409 and json.loads(stale[2])["error"]["code"] == "stale_policy_version"
+
+
+def test_raising_the_decision_level_needs_a_fresh_sign_in(site, idp):
+    cookies = _signed(site, idp, role="owner")
+    body = {"project_id": "proj", "expected_policy_version": "default.v0",
+            "policy": {"decision": "reauthenticate", "evidence": "confirm", "gates": {}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", cookies, body))
+    assert preview["required_level"] == "reauthenticate" and preview["reauth_ready"] is False
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", cookies,
+                                   {**body, "binding_digest": preview["binding_digest"]})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+    fresh = _reauthenticate(site, idp, cookies, preview["binding_digest"])[0]
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", fresh,
+                                   {**body, "binding_digest": preview["binding_digest"]})
+    assert status == 201, raw
+    assert gate_policy.effective(site.state.root, "proj").policy.decision == "reauthenticate"
+
+
+def test_a_policy_change_to_a_stored_level_is_refused_on_the_site(site, idp):
+    cookies = _signed(site, idp, role="owner")
+    _set_policy(site, assurance="terminal", decision="terminal")
+    body = {"project_id": "proj", "expected_policy_version": "proj.v1",
+            "policy": {"decision": "confirm", "evidence": "confirm", "gates": {}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", cookies, body))
+    assert preview["required_level"] == "terminal" and preview["available"] is False
+    assert preview["reason"] == "terminal_confirmation_unavailable"
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", cookies, body)
+    assert status == 403 and json.loads(raw)["error"]["code"] == "terminal_confirmation_unavailable"
+    assert gate_policy.effective(site.state.root, "proj").policy.decision == "terminal"
+
+
+def test_a_local_token_console_keeps_its_terminal_and_refuses_site_policy_changes(tmp_path, monkeypatch):
+    root = tmp_path / "local"
+    root.mkdir()
+    server = console.create_server(root, port=0, token="local-token-value")
+    thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        cookies = {console.COOKIE_NAME: "local-token-value"}
+        status, _, raw, _ = request(server, "GET", "/api/gate/policy?project_id=local", cookies=cookies)
+        assert status == 200 and _json((status, None, raw, None))["editable"] is False
+        status, _, raw, _ = _post_json(server, "/api/gate/policy", cookies,
+                                       {"project_id": "local", "expected_policy_version": "default.v0",
+                                        "policy": {"decision": "confirm"}}, csrf="unused",
+                                       origin=f"http://127.0.0.1:{server.server_port}")
+        assert status == 403 and json.loads(raw)["error"]["code"] == "policy_change_requires_cli"
+        assert not gate_policy.journal_path(root).exists()
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join(timeout=3)
+
+
+def test_evidence_at_reauthenticate_uses_a_grant_and_retries_without_one(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    _set_policy(site, assurance="reauthenticate", evidence="reauthenticate")
+    body = _evidence_body(site)
+    preview = _json(_post_json(site, "/api/evidence/assurance", cookies, body))
+    assert preview["level"] == "reauthenticate" and preview["reauth_ready"] is False
+    record = {**body, "assurance_policy_version": preview["assurance_policy_version"],
+              "binding_digest": preview["binding_digest"]}
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", cookies, record)
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+
+    fresh = _reauthenticate(site, idp, cookies, preview["binding_digest"])[0]
+    assert _json(_post_json(site, "/api/evidence/assurance", fresh, body))["reauth_ready"] is True
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", fresh, record)
+    assert status == 201, raw
+    assert json.loads(raw)["assurance_level"] == "reauthenticate"
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", fresh, record)
+    assert status == 201 and json.loads(raw)["duplicate"] is True
+    assert len(OutcomeStore(site.state.root).materialize().evidence) == 1
+
+
+def test_the_assurance_view_needs_the_approver_role_and_levels_come_from_policy_only(site, idp):
+    cookies = _signed(site, idp, role="viewer")
+    gate_id = _gate(site)
+    status, _, raw, _ = request(site, "GET", f"/api/gate/assurance?project_id=proj&intent_id=goal"
+                                f"&gate_id={gate_id}&decision=rejected", cookies=cookies)
+    assert status == 403 and json.loads(raw)["error"]["code"] == "forbidden"
+    access.grant(site.state.root, idp.issuer, "user-1", "proj", "approver")
+    cookies = _signed(site, idp, role="approver")
+    body = _decision_body(site, cookies, gate_id)
+    # A level named by the client is not part of the request and is refused, never honoured.
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, {**body, "assurance_level": "confirm"})
+    assert status == 400 and json.loads(raw)["error"]["code"] == "invalid_project_decision"

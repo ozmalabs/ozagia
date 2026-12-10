@@ -1,5 +1,6 @@
 /** Who is signed in, their roles, and the CSRF token for writes. */
 import { getJson, setCsrf } from './api';
+import { setParkedPrincipal } from './assurance';
 
 export interface SessionInfo {
   mode: 'token' | 'oidc' | 'public' | 'anonymous';
@@ -21,8 +22,10 @@ export async function loadSession(): Promise<void> {
     const info = await getJson<SessionInfo>('/api/session');
     session.value = info;
     setCsrf(info.csrf);
+    setParkedPrincipal(info.principal ? `${info.principal.issuer} ${info.principal.subject}` : '');
   } catch {
     session.value = null;
+    setParkedPrincipal('');
   }
 }
 

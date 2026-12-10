@@ -26,6 +26,9 @@
     confirmLabel,
     waitingLabel = 'Recording…',
     terminal = null,
+    onreview = null,
+    assurance = null,
+    blocked = null,
     submit,
     ondone,
   }: {
@@ -41,6 +44,12 @@
     waitingLabel?: string;
     /** Instructions when the console's terminal must confirm the write. */
     terminal?: string | null;
+    /** Asked before the review opens (for example a preview from the console). Throwing keeps the form open. */
+    onreview?: (() => Promise<void>) | null;
+    /** Facts about the assurance level, shown in the review. */
+    assurance?: Snippet | null;
+    /** A reason the write cannot be confirmed; while set, confirming is disabled. */
+    blocked?: string | null;
     submit: () => Promise<unknown>;
     ondone?: (result: unknown) => void;
   } = $props();
@@ -51,6 +60,8 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let conflict = $state(false);
+  let previewing = $state(false);
+  let prepError = $state<string | null>(null);
 
   $effect(() => {
     if (!dialog) return;
@@ -58,6 +69,7 @@
       reviewing = false;
       error = null;
       conflict = false;
+      prepError = null;
       dialog.showModal();
       tick().then(() => dialog?.querySelector<HTMLElement>('input, textarea, select, button[data-variant="act"]')?.focus());
     } else if (!open && dialog.open) {
@@ -66,7 +78,19 @@
   });
 
   async function review() {
-    if (problem) return;
+    if (problem || previewing) return;
+    prepError = null;
+    if (onreview) {
+      previewing = true;
+      try {
+        await onreview();
+      } catch (failure) {
+        prepError = describeError(failure);
+        return;
+      } finally {
+        previewing = false;
+      }
+    }
     reviewing = true;
     await tick();
     dialog?.querySelector<HTMLElement>('.review-summary')?.focus();
@@ -103,9 +127,12 @@
     {#if !reviewing}
       <div class="fields">{@render fields?.()}</div>
       {#if problem}<p class="problem" role="status">{problem}</p>{/if}
+      {#if prepError}<p class="problem" role="alert">{prepError}</p>{/if}
       <div class="actions">
         <button type="button" class="button" onclick={() => (open = false)}>Cancel</button>
-        <button type="submit" class="button" data-variant="act" disabled={!!problem}>Review</button>
+        <button type="submit" class="button" data-variant="act" disabled={!!problem || previewing}>
+          {previewing ? 'Checking…' : 'Review'}
+        </button>
       </div>
     {:else}
       <section class="review-summary" tabindex="-1" aria-labelledby="{uid}-review">
@@ -116,9 +143,11 @@
             <dd>{effect.value || '—'}</dd>
           {/each}
         </dl>
+        {#if assurance}{@render assurance()}{/if}
         {#if terminal}
           <p class="terminal"><strong>Terminal confirmation:</strong> {terminal}</p>
         {/if}
+        {#if blocked}<p class="problem" role="status">{blocked}</p>{/if}
       </section>
       {#if error}
         <Alert urgent title="Nothing was recorded">
@@ -132,7 +161,7 @@
       {/if}
       <div class="actions">
         <button type="button" class="button" onclick={() => (reviewing = false)} disabled={busy}>Edit</button>
-        <button type="submit" class="button" data-variant="act" disabled={busy}>
+        <button type="submit" class="button" data-variant="act" disabled={busy || !!blocked}>
           {busy ? waitingLabel : confirmLabel}
         </button>
       </div>

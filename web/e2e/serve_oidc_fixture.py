@@ -1,15 +1,18 @@
 """Serve the site in signed-in mode against a fake identity provider.
 
 The provider approves every sign-in as subject ``e2e-user``. That principal
-is a viewer on ``viewing`` and a contributor on ``working``, and has no
-system access, so the browser tests can check both sides of each role.
+is a viewer on ``viewing`` and an owner on ``working``, and has no system
+access, so the browser tests can check both sides of each role. ``working``
+also has a goal with a pending gate for the decision test.
 Everything lives in a temporary directory removed on exit.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import hashlib
 import json
+import subprocess
 import secrets
 import shutil
 import signal
@@ -24,7 +27,13 @@ from pathlib import Path
 from ozagia import console
 from ozagia.core import access
 from ozagia.core.oidc import OidcClient, OidcConfig
-from ozagia.core.outcomes import OutcomeStore
+from ozagia.core.outcomes import (
+    EffectAdapter,
+    EffectRequest,
+    OutcomeStore,
+    create_gate,
+    validate_effect,
+)
 from ozagia.core.project_registry import active_registrations, add_project
 
 CLIENT_ID = "ozagia-e2e"
@@ -89,6 +98,39 @@ def start_idp(site_origin: str) -> tuple[ThreadingHTTPServer, str]:
     return server, issuer
 
 
+def pending_release_gate(repo: Path) -> None:
+    """A required gate waiting for a decision: a real edit, validated and gated.
+
+    Only a required gate with current validation counts as pending on the
+    site, so the fixture runs the same steps a person's edit would.
+    """
+    target = "app/base.py"
+    (repo / "app").mkdir(exist_ok=True)
+    (repo / target).write_text("def base():\n    return 1\n", encoding="utf-8")
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True)
+
+    git("init", "-q")
+    git("config", "user.email", "e2e@example.invalid")
+    git("config", "user.name", "E2E Fixture")
+    git("add", target)
+    git("commit", "-qm", "initial")
+    store = OutcomeStore(repo, actor="e2e-fixture")
+    store.submit_intent("Decide the release", intent_id="goal-deciding",
+                        criteria=["the release tag is decided"], idempotency_key="s-deciding")
+    store.link_project("goal-deciding", "working", primary=True, idempotency_key="l-deciding")
+    work = store.add_work("goal-deciding", "Tag the release")
+    attempt = store.start_attempt("goal-deciding", work["work_id"])
+    expected = hashlib.sha256((repo / target).read_bytes()).hexdigest()
+    effect = EffectAdapter(store).apply(EffectRequest(
+        intent_id="goal-deciding", attempt_id=attempt["attempt_id"], target=target,
+        expected_base=expected, new_text='"""Base module."""\n\n\ndef base():\n    return 1\n'))
+    validation = validate_effect(store, effect)
+    create_gate(store, "goal-deciding", "gate-e2e-decide", effect=effect, validation=validation,
+                detail="Tag the release")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
@@ -106,8 +148,9 @@ def main() -> int:
             store.submit_intent(title, intent_id=f"goal-{project}", idempotency_key=f"s-{project}")
             store.link_project(f"goal-{project}", project, primary=True, idempotency_key=f"l-{project}")
             add_project(root, project, project.title(), repo)
+        pending_release_gate(workdir / "working")
         access.grant(root, issuer, SUBJECT, "viewing", "viewer", label="E2E User")
-        access.grant(root, issuer, SUBJECT, "working", "contributor")
+        access.grant(root, issuer, SUBJECT, "working", "owner")
         config = OidcConfig(issuer=issuer, client_id=CLIENT_ID, client_secret="e2e-secret",
                             redirect_uri=origin + "/auth/callback", allow_loopback_http=True)
         config.discover()

@@ -9,6 +9,7 @@
   import { dropTokenFromUrl, navigate, restorePlace, route, startRouter } from './lib/router.svelte';
   import { href, matchRoute } from './lib/routes';
   import { postJson } from './lib/api';
+  import { clearParked } from './lib/assurance';
   import { loadSession, session } from './lib/session.svelte';
   import { canWrite, loadProject, loadSummary, projects, summary, writableProjects } from './lib/site.svelte';
   import { applyTheme, readPreference, savePreference, type ThemePreference } from './lib/theme';
@@ -79,6 +80,7 @@
   });
 
   async function signOut() {
+    clearParked();
     const result = await postJson<{ redirect: string }>('/auth/logout', {});
     location.assign(result.redirect || '/');
   }

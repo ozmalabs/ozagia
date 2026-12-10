@@ -57,3 +57,33 @@ test('signing out ends the session', async ({ page }) => {
   const session = await page.request.get('/api/session');
   expect(session.status()).toBe(401);
 });
+
+test('a project shows its gate assurance; only owners see the change control', async ({ page }) => {
+  await page.goto('/p/working');
+  await expect(page.getByRole('heading', { level: 2, name: 'Gate assurance' })).toBeVisible();
+  await expect(page.getByText('default.v0', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change gate policy' })).toBeVisible();
+  await page.goto('/p/viewing');
+  await expect(page.getByRole('heading', { level: 2, name: 'Gate assurance' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Change gate policy' })).toBeHidden();
+});
+
+test('an approver confirms a decision; the request carries its assurance binding', async ({ page }) => {
+  await page.goto('/p/working/g/goal-deciding');
+  await expect(page.getByRole('heading', { level: 1, name: 'Decide the release' })).toBeVisible();
+  await page.getByRole('button', { name: 'Decide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record a decision' });
+  await dialog.getByLabel('Reject').check();
+  await dialog.getByLabel('Reason').fill('Not ready to tag');
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await expect(dialog.getByText('Confirm', { exact: true })).toBeVisible();
+  const posted = page.waitForResponse((response) =>
+    response.url().endsWith('/api/decision/record') && response.request().method() === 'POST');
+  await dialog.getByRole('button', { name: 'Record decision' }).click();
+  const response = await posted;
+  expect(response.status()).toBe(201);
+  const body = await response.json();
+  expect(body.assurance_level).toBe('confirm');
+  expect(body.assurance_policy_version).toBe('default.v0');
+  await expect(page.locator('p.notice', { hasText: 'Recorded in the journal.' })).toBeVisible();
+});

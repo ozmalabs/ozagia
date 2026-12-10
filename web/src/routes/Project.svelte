@@ -4,6 +4,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import GoalRow from '../components/GoalRow.svelte';
   import Inspector from '../components/Inspector.svelte';
+  import GatePolicy from '../components/ops/GatePolicy.svelte';
   import ProjectAdmin, { type AdminMode } from '../components/ops/ProjectAdmin.svelte';
   import { navigate } from '../lib/router.svelte';
   import { href } from '../lib/routes';
@@ -103,6 +104,8 @@
         </EmptyState>
       {/if}
     </section>
+
+    <GatePolicy {projectId} />
 
     {#if detail.standalone_intents.length}
       <details class="standalone">

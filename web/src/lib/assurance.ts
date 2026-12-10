@@ -1,0 +1,106 @@
+/**
+ * Gate assurance on the site. A write that needs a fresh sign-in is parked in
+ * this tab's sessionStorage, the person signs in again, and the page resumes
+ * with the same request. The console checks the binding digest again, so a
+ * parked request cannot be replayed against a gate that has changed.
+ */
+import { postJson } from './api';
+import type { AssuranceLevel } from './types';
+
+const KEY = 'ozagia.pendingAssurance';
+/** Parked requests expire after this long; the console's grant lasts five minutes. */
+export const PARKED_MS = 10 * 60 * 1000;
+
+export const LEVEL_LABELS: Record<AssuranceLevel, string> = {
+  automatic: 'Automatic',
+  confirm: 'Confirm',
+  reauthenticate: 'Re-authenticate',
+  physical: 'Physical',
+  terminal: 'Terminal',
+};
+
+/** Why the site cannot take a write at this level, in the person's words. */
+export const REFUSAL_TEXT: Record<string, string> = {
+  terminal_confirmation_unavailable:
+    "This gate needs the owner's typed confirmation at the console's terminal. A signed-in console cannot record it.",
+  assurance_unavailable: 'This level needs an approval this console cannot give yet, so nothing can be recorded here.',
+  gate_not_pending: 'This gate is no longer waiting for a decision.',
+  policy_change_requires_cli:
+    'A local console changes gate policy from a terminal: run ozagia access policy set --project PROJECT.',
+  policy_unchanged: 'The policy is the same as the one in force.',
+};
+
+export interface ParkedAssurance {
+  kind: 'decision' | 'evidence' | 'policy';
+  scope: string;
+  digest: string;
+  endpoint: string;
+  /** The exact request to send once signed in; it keeps its idempotency key. */
+  body: Record<string, unknown>;
+  at: number;
+  /** Who parked it; another person signing in on this tab never sees it. */
+  principal?: string;
+}
+
+let principal = '';
+
+/** Set from the session: parked requests belong to the person who parked them. */
+export function setParkedPrincipal(value: string): void {
+  principal = value;
+}
+
+function store(): Storage | null {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function park(parked: ParkedAssurance): void {
+  store()?.setItem(KEY, JSON.stringify({ ...parked, principal }));
+}
+
+export function parkedFor(kind: ParkedAssurance['kind'], scope: string): ParkedAssurance | null {
+  try {
+    const raw = store()?.getItem(KEY);
+    if (!raw) return null;
+    const parked = JSON.parse(raw) as ParkedAssurance;
+    if (!principal || parked.principal !== principal) {
+      clearParked();
+      return null;
+    }
+    if (parked.kind !== kind || parked.scope !== scope || Date.now() - parked.at > PARKED_MS) return null;
+    return parked;
+  } catch {
+    return null;
+  }
+}
+
+export function clearParked(): void {
+  store()?.removeItem(KEY);
+}
+
+/**
+ * Park the request and send the person to sign in again. The promise never
+ * settles on success: the page leaves for the identity provider and returns.
+ */
+export async function signInAgain(parked: ParkedAssurance): Promise<void> {
+  park({ ...parked, at: Date.now() });
+  try {
+    const reply = await postJson<{ login_url: string }>('/api/assurance/reauth', {
+      binding_digest: parked.digest,
+      return: location.pathname,
+    });
+    location.assign(reply.login_url);
+  } catch (error) {
+    clearParked();
+    throw error;
+  }
+  await new Promise<void>(() => {});
+}
+
+/** The first characters of a digest, with the full value kept for the title. */
+export function shortDigest(digest: string): string {
+  return digest.length > 16 ? `${digest.slice(0, 12)}…` : digest;
+}
