@@ -646,13 +646,16 @@ Implemented:
 
 Not done in R4a:
 
-- **The hosted deployment is unchanged.** Moving
-  `ozagia.hrdwrbob.net` to sign-in needs three things: an Authentik OAuth2
-  provider and application for the console, the client secret mounted into
-  the container, and a writable mount for the owner state directory (the
-  audit log and attention logs). These changes are in `~/code/setup`
-  and Authentik, and are made only after review.
-  `--allow-remote-writes` stays off until then.
+- **Hosted deployment (done 2026-12-10, after R4a).** `ozagia.hrdwrbob.net`
+  now serves the new site with Authentik sign-in (application
+  `ozagia-console`, subject mode `hashed_user_id`). The client secret is a
+  mounted file. The owner `access/` and `attention/` directories are writable
+  mounts over the read-only checkout. Matt has owner on every registered
+  project and system access. NPM forward-auth stays in front as an outer
+  gate. `--allow-remote-writes` is still off, so the hosted site is read-only
+  for everyone. The service files and notes are in
+  `~/code/setup/services/ozagia/`. A headless sign-in with a principal that
+  has no grant completed the code exchange and returned an empty summary.
 - **Evidence and decisions** on a hosted console wait for R4b. The terminal
   confirmation cannot run there.
 - **Anonymous sign-in exhaustion.** Up to 1,000 pending sign-ins are
@@ -660,6 +663,75 @@ Not done in R4a:
   flood can delay others' sign-in by up to the 10-minute expiry. It cannot
   grant access.
 - **Web Push.**
+
+### R4b design (2026-12-10): gate assurance
+
+The owner decided that the policy is stored twice: a journal holds the audit
+trail and a file holds the reference copy.
+
+**Storage.** Both live in the owner state directory beside the access
+registry, because a hosted console mounts project repositories read-only:
+
+- `<owner state>/access/gate_policy.jsonl` is the journal. It is append-only
+  and hash-chained: each line has `seq`, `prev_hash`, `project_id`,
+  `policy_version`, the full new `policy`, `changed_by`, the `assurance`
+  level met, `at` and its own `hash`.
+- `<owner state>/access/gate_policy.json` is the reference copy: the current
+  policy per project with the `seq` and `hash` of the journal line that set
+  it. It is written atomically after the journal line is appended.
+- On read, the reference copy must match the journal tail for that project.
+  If they disagree, or the chain is broken, signed-in decisions and evidence
+  for every project are refused (`gate_policy_unavailable`) until
+  `ozagia access policy repair` rebuilds the file from the journal. A
+  project with no entry uses the defaults (`policy_version` `default.v0`).
+- The outcomes journal schema does not change, so Stream A's contract is
+  untouched. Each decision's level, assurance policy version and binding
+  digest go to the access audit log, and the decision's actor stays
+  `oidc:<sub>@<iss>`. Putting the assurance on the decision record itself is
+  a Stream A follow-up.
+
+**Policy v1.** Per project:
+
+- `decision`: the level for gate decisions. The default is `confirm`.
+- `evidence`: the level for recording evidence. The default is `confirm`.
+- `gates`: per-gate overrides, which may only be stricter than `decision`.
+
+Levels, weakest first: `automatic`, `confirm`, `reauthenticate`,
+`physical`, `terminal`. The plan's per-effect-class defaults wait until
+gates declare an effect class; today `gate.created` has none, so there is
+nothing to classify on. That also needs Stream A.
+
+**Phases.**
+
+- **R4b-1:** the policy store, `ozagia access policy show|set|repair`, and
+  the Confirm, Re-authenticate and Terminal levels for decisions and
+  evidence on a signed-in console. Gated policy changes from the site.
+  `automatic` and `physical` can be stored, but a gate at those levels is
+  refused with `assurance_unavailable` and never downgraded.
+- **R4b-2:** Physical. WebAuthn registration and per-decision assertions
+  through the optional `site` extra (`cryptography`).
+- **R4b-3:** Automatic. A policy evaluator decides pending gates whose stated
+  conditions hold, attributed to the policy and its version, and raises an
+  Aware-level attention entry.
+
+**Fences.** The site shows a gate with its level, the
+`assurance_policy_version` and a binding digest over project, intent, gate,
+revision, action digest, target, expected base, decision and policy
+version. A decision is refused if any of these changed since then. Retries
+with the same idempotency key stay idempotent.
+
+- **Confirm:** the request carries the binding digest the person saw.
+- **Re-authenticate:** the site starts a fresh sign-in with `max_age=0` for
+  one binding digest. The callback stores a single-use grant for that
+  digest, valid for five minutes, and the decision consumes it.
+- **Terminal:** refused on a signed-in console, as in R4a. A local token
+  console keeps the typed phrase for every decision, whatever the policy
+  says.
+
+**Changing the policy** needs the owner role on the project. The change is
+gated at the strictest level among the old and new values it touches, so
+lowering `terminal` can only be done with the CLI at a TTY. The CLI asks for
+a typed phrase and records `assurance: terminal`.
 
 ## Open questions
 
