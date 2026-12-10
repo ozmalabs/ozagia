@@ -733,6 +733,35 @@ gated at the strictest level among the old and new values it touches, so
 lowering `terminal` can only be done with the CLI at a TTY. The CLI asks for
 a typed phrase and records `assurance: terminal`.
 
+### R4b-1 checkpoint (2026-12-10)
+
+Done in `862bcd5`, following the R4b design above:
+
+- `src/ozagia/core/gate_policy.py` holds the policy journal and reference copy.
+- `ozagia access policy show|set|repair` manages the policy from a terminal.
+- A signed-in site records decisions and evidence at the Confirm and
+  Re-authenticate levels, and owners can change the policy from the project
+  page.
+- Details: `docs/console.md` and `docs/results/2026-12-10_r4b1_task_report.md`.
+
+An independent review (`docs/results/2026-12-10_r4b1_review.md`) found two
+blocking problems, both fixed before commit:
+
+- `repair` could roll the policy back from a journal that had lost its final
+  lines.
+- A resumed re-auth decision sent a stale rationale.
+
+The hosted site runs this code. It is still read-only because
+`--allow-remote-writes` is off.
+
+Next:
+
+- **R4b-2:** Physical (WebAuthn, `site` extra).
+- **R4b-3:** Automatic. Switching a project to Automatic must then need more
+  than Confirm.
+- **Enable hosted writes:** add `--allow-remote-writes` in `~/code/setup`
+  together with writable project journal mounts, once you agree.
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
