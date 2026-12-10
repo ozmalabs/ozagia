@@ -270,7 +270,6 @@ const plugin = {
       // banner row is centred on the logo's horizontal extent; the extra cell
       // of an odd difference goes to the right (floor).
       const logoWidth = maxX - minX + 1;
-      const centerX = minX + Math.max(0, Math.floor((logoWidth - 1) / 2));
       let rows;
       let baseY; // absolute y of the banner's first row
       if (banner.name === "min") {
@@ -320,7 +319,7 @@ const plugin = {
         const text = row.text;
         const width = [...text].length;
         // centre this row on the logo's horizontal extent
-        const x = centerX - Math.floor((width - 1) / 2) - containerX;
+        const x = minX + Math.floor((logoWidth - width) / 2) - containerX;
         const y = baseY + i - containerY;
         let node;
         try {
@@ -356,7 +355,8 @@ const plugin = {
       bannerNodes = created;
       bannerParent = container;
       bannerKey = posKey;
-      log(`banner ${banner.name} injected at (${created.length ? Math.round(centerX - Math.floor(([...rows[0].text].length - 1) / 2)) : 0},${baseY})`);
+      const firstX = minX + Math.floor((logoWidth - [...rows[0].text].length) / 2);
+      log(`banner ${banner.name} injected at (${firstX},${baseY})`);
     }
 
     // Poll: a bounded walk, only acts when the home logo is (re)present.

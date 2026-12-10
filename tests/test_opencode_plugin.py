@@ -1399,17 +1399,21 @@ try {
   cleanup = plugin.setup({ renderer: { root } });
   out.setup_ran = true;
   await new Promise(r => setTimeout(r, 600)); // let the first tick (400ms) fire
-  const brand = container._children.find(c => c.id === "ozagia-brand");
+  // One node per banner row, ids ozagia-brand-0..n.
+  const rows = container._children.filter(c => /^ozagia-brand-\d+$/.test(c.id));
+  const brand = rows[0];
   out.brand_present = !!brand;
   if (brand) {
+    out.brand_rows = rows.map(r => r.content);
+    out.brand_positions = rows.map(r => Object.fromEntries(r.calls)["setPosition"]);
     out.brand_content = brand.content;
-    out.brand_parent_is_container = brand.parent === container;
+    out.brand_parent_is_container = rows.every(r => r.parent === container);
     out.fg_green = !!(brand.fg && brand.fg.buffer && brand.fg.buffer[1] === 216);
     out.calls = brand.calls;
   }
 } catch (e) { out.error = String((e && e.stack) || e); }
 if (typeof cleanup === "function") { try { cleanup(); } catch (e) { out.cleanup_error = String(e); } }
-out.brand_removed = !container._children.some(c => c.id === "ozagia-brand");
+out.brand_removed = !container._children.some(c => /^ozagia-brand-/.test(c.id));
 process.stdout.write(JSON.stringify(out) + "\n");
 process.exit(0);
 """
@@ -1447,7 +1451,9 @@ def test_tui_brand_stub_injects_under_the_logo(tmp_path):
 def test_tui_brand_stub_finds_a_centred_logo_on_a_large_terminal(tmp_path):
     """The 2.3 home layout centres a 39-cell logo; at 297x90 it sits at (129, 39).
 
-    The 12-cell brand is centred under it, 13 cells in: (142, 43).
+    With 38 free rows above it, the tall 9-row banner stacks above the logo,
+    its bottom row two rows up (y=37) so OpenCode's accent row stays empty.
+    Each row is centred on the logo: the 13-cell ring starts 13 cells in.
     """
     doc = _run_brand_stub(tmp_path,
                           STUB_CONTAINER_WIDTH=297, STUB_CONTAINER_HEIGHT=87,
@@ -1455,8 +1461,10 @@ def test_tui_brand_stub_finds_a_centred_logo_on_a_large_terminal(tmp_path):
                           STUB_LOGO_ROWS=4, STUB_LOGO_CELLS=39)
     assert "error" not in doc, doc
     assert doc["brand_present"] is True, doc
-    calls = {name: arg for name, arg in doc["calls"]}
-    assert calls["setPosition"] == {"left": 142, "top": 43}
+    assert len(doc["brand_rows"]) == 9
+    assert doc["brand_rows"][5].strip() == "zma"
+    assert doc["brand_positions"][0] == {"left": 142, "top": 29}
+    assert doc["brand_positions"][-1] == {"left": 136, "top": 37}
 
 
 @needs_node
@@ -1469,7 +1477,9 @@ def test_tui_brand_stub_positions_relative_to_an_offset_container(tmp_path):
     assert "error" not in doc, doc
     assert doc["brand_present"] is True, doc
     calls = {name: arg for name, arg in doc["calls"]}
-    # absolute 51 + 13 = 64, minus the container's x=10; top 29 - 20.
+    # Four free rows is too few for a banner, so the label goes under the
+    # logo: absolute 51 + 13 = 64, minus the container's x=10; top 29 - 20.
+    assert doc["brand_content"] == "[ + ozAGIa ]"
     assert calls["setPosition"] == {"left": 54, "top": 9}
 
 
@@ -1485,16 +1495,20 @@ def test_tui_brand_stub_ignores_uncentred_text_rows(tmp_path):
 
 
 @pytest.mark.skipif(shutil.which("opencode") is None, reason="opencode not installed")
-@pytest.mark.parametrize("rows,cols", [(24, 80), (40, 120)])
-def test_tui_brand_renders_under_the_logo_in_a_real_pty(tmp_path, rows, cols):
-    """The real OpenCode TUI paints `[ + ozAGIa ]` under the home-screen logo.
+@pytest.mark.parametrize("rows,cols,marker,injected", [
+    (24, 80, "ozAGIa", "(34,10)"),       # no room above: the label under the logo
+    (40, 120, "zma", "banner tall injected at (54,4)"),
+])
+def test_tui_brand_renders_under_the_logo_in_a_real_pty(tmp_path, rows, cols, marker, injected):
+    """The real OpenCode TUI paints the brand around the home-screen logo.
 
     Runs `opencode` in a headless PTY in a workdir with the brand plugin
     installed, lets the home screen (and the plugin's first injection) render,
     then checks the captured stream. The small and large sizes cover both logo
-    positions: at 80x24 the 39-cell logo spans x=21..59 and the 12-cell brand
-    starts 13 cells in at (34, 10); at 120x40 the logo spans x=41..79 and the
-    brand is at (54, 18). This is a TUI render check, not a model call, so it
+    positions: at 80x24 the 39-cell logo spans x=21..59 and there is no room
+    above it, so the 12-cell label starts 13 cells in at (34, 10); at 120x40
+    the logo spans x=41..79 and the tall banner stacks above it, its 13-cell
+    first row at (54, 4). This is a TUI render check, not a model call, so it
     needs no live-model approval -- only the `opencode` binary.
     """
     work = tmp_path / "w"
@@ -1509,7 +1523,7 @@ def test_tui_brand_renders_under_the_logo_in_a_real_pty(tmp_path, rows, cols):
         data = proc.stdout.decode("utf-8", "replace")
     except subprocess.TimeoutExpired as e:
         data = (e.stdout or b"").decode("utf-8", "replace")
-    assert "ozAGIa" in data
+    assert marker in data
     # The brand fails silently: it must not log a hard failure.
     brand_log = work / ".opencode" / "ozagia-brand.log"
     assert brand_log.is_file(), "the brand plugin never logged its setup"
@@ -1518,9 +1532,8 @@ def test_tui_brand_renders_under_the_logo_in_a_real_pty(tmp_path, rows, cols):
             if ln.startswith(("construct failed", "inject failed",
                               "reposition failed", "tick:"))]
     assert not hard, hard
-    # Centred under the 39-cell logo: 13 cells in from its left edge.
-    injected = "(34,10)" if cols == 80 else "(54,18)"
-    assert f"injected at {injected}" in text, text
+    # Centred on the 39-cell logo: 13 cells in from its left edge.
+    assert injected in text, text
 
 
 # --------------------------------------------------------------------------- #
