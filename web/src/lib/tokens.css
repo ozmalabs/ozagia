@@ -1,0 +1,100 @@
+/*
+ * Design tokens. Components use these names only; they never pick colours.
+ *
+ * Visual weight follows attention level:
+ *   act      needs a decision or response: one accent, highest contrast
+ *   aware    running work and recent change: normal contrast, no accent
+ *   ambient  healthy state, counts, history: low contrast, smaller type
+ *   recessed provenance and diagnostics: only inside the inspector or System
+ *
+ * Every text pair below is checked for WCAG 2.2 AA in tests/tokens.test.ts.
+ * Keep each theme block's variable list identical.
+ */
+
+:root,
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --color-bg: #0d1117;
+  --color-surface: #141a22;
+  --color-surface-raised: #1b222c;
+  --color-border: #2b3440;
+  --color-border-strong: #67717d;
+  --color-text: #e6edf3;
+  --color-text-muted: #aab4bf;
+  --color-text-ambient: #8d98a5;
+  --color-act: #fcd34d;
+  --color-act-contrast: #1d1600;
+  --color-act-surface: #262010;
+  --color-brand: #7fd88f;
+  --color-ok: #7fd88f;
+  --color-danger: #ff8b84;
+  --color-running: #8cc8ff;
+  --color-focus: #e6edf3;
+  --color-scrim: rgb(0 0 0 / 0.55);
+  --shadow-raised: 0 8px 24px rgb(0 0 0 / 0.45);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-surface-raised: #ffffff;
+  --color-border: #d5dae1;
+  --color-border-strong: #7d8692;
+  --color-text: #14181f;
+  --color-text-muted: #4a5462;
+  --color-text-ambient: #5d6775;
+  --color-act: #8a5a00;
+  --color-act-contrast: #ffffff;
+  --color-act-surface: #fff6d6;
+  --color-brand: #1e7a3c;
+  --color-ok: #1e7a3c;
+  --color-danger: #b42318;
+  --color-running: #1d5fa8;
+  --color-focus: #14181f;
+  --color-scrim: rgb(20 24 31 / 0.35);
+  --shadow-raised: 0 8px 24px rgb(20 24 31 / 0.16);
+}
+
+:root {
+  --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', sans-serif;
+  --font-mono: ui-monospace, 'SFMono-Regular', 'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.375rem;
+  --leading: 1.5;
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+
+  --rail-width: 15rem;
+  --inspector-width: 26rem;
+  --topbar-height: 3.25rem;
+
+  --focus-ring: 0 0 0 2px var(--color-bg), 0 0 0 4px var(--color-focus);
+  --motion-fast: 120ms;
+  --motion-normal: 200ms;
+}
+
+:root[data-density='compact'] {
+  --space-3: 0.5rem;
+  --space-4: 0.75rem;
+  --space-5: 1rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-normal: 0ms;
+  }
+}

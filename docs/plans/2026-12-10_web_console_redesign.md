@@ -1,0 +1,414 @@
+# Ozagia site: one workspace for projects, agents and research
+
+Status: **direction agreed 2026-12-10; R0 implemented.** Owner decisions are recorded below. Remaining questions are
+listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
+
+Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
+(Stream B) and replaces its current console UI. It keeps Stream B's authority
+boundary: outcomes journals are the only workflow store, and the backend
+checks every effect at the time it happens.
+
+## Owner decisions (2026-12-10)
+
+1. **Technology:** a lightweight front-end framework is acceptable.
+   Selected: Svelte 5 with Vite (see [Front end](#front-end)).
+2. **Visual direction:** dark and light themes, dark by default. Form follows
+   attention first, then function.
+3. **Scope:** `ozagia.hrdwrbob.net` becomes a full site. It must support
+   authenticated writes and agent direction, not only a read-only window.
+4. **Research and goals:** both. An investigation can be linked to a goal and
+   can also stand alone as its own scope.
+5. **Needs-you ranking:** accepted as proposed. It is built on the Ozma
+   attention model in `ozma-sdk/spec/prose/core/attention.md`.
+6. **Attention records:** both. Acknowledgements are journaled; snoozes and
+   presentation records go in a per-principal attention log (see
+   [Storage](#attention-model)).
+7. **Roles:** viewer, contributor, approver and owner are enough for now.
+8. **Gate decisions:** the assurance level is configurable, from automatic
+   up to physical authentication (see [Gate assurance](#gate-assurance)).
+9. **Browser notifications:** allowed, opt-in, for urgent attention requests.
+
+## Problem
+
+The current console is a proof of concept. It shows that the data and
+operations work, but it is not built around what a person needs to do next.
+
+Observed on 2026-12-10 against a local copy with three registered projects
+(Firefox, 1440×900):
+
+- The Projects view takes 5.6 s to load and renders 543 buttons, 232 tables and
+  175 disclosures on one 3,700-pixel page.
+- The first content after load is a diagnostics table ("Torn journals 0",
+  "Stale snapshots 0"), shown before any work.
+- The portfolio queue repeats the same intent title as a button on every row.
+  Narrow columns wrap states mid-word ("que / ued", "suc / cee / ded").
+- Journal mechanics are primary content: cursors, sequence numbers,
+  "current-revision work".
+- The tabs follow subsystems (Graph, Status, Worktree, Testing, Actions), not
+  tasks. Research opens on an empty ID field with an error.
+- The page footer lists 25 API endpoints.
+- `console.py` holds the server and about 120 KB of JavaScript in one Python
+  string.
+
+The coordinator TUI (`src/ozagia/harness/terminal_screen.py`) has the better
+structure and is the reference for the site:
+
+| TUI element | What it does for attention |
+|---|---|
+| Goal line pinned under the title | The current purpose is always visible |
+| Status pane: coordinator state, active agent, folded plan (Ctrl+O) | What is happening now, in two or three lines; detail on request |
+| Worklog with Project / Agents tabs (Ctrl+T) | One stream of what changed, split by audience |
+| Projects side pane, shown only at ≥96 columns | Context without competing with the main task |
+| Composer always at the bottom ("Message Ozagia") | Intent is the entry point; structure is added later (`/save`, `/link`) |
+| Command palette (`/` or Ctrl+P), fuzzy-filtered | Every action reachable without menus |
+| Projects → Goals → Tasks drill-down with single-key actions | Navigation by object, actions where the object is |
+| Hint bar that changes with state | Teaches the next useful key, not every key |
+| Explicit confirmation before consequential steps | Authority stays visible |
+
+## Attention model
+
+The site adopts the Ozma attention model and maps it onto Ozagia records.
+
+| Ozma concept | Ozagia meaning |
+|---|---|
+| **Condition** | A journal-derived fact that may need a person: a required gate awaiting a decision, a failed attempt needing review, a tracker draft whose destination changed, a research contradiction, stale work. Conditions are computed from journals and are never stored as UI state. |
+| **Attention request** | A scoped request to make a principal aware of a condition: audience, reason, urgency, delivery window, permitted content, action links. |
+| **Presentation** | How the site shows a request: inbox row, badge count, live strip, in-page alert, browser notification. Each presentation has its own identity and records whether it was deferred, suppressed, grouped or replayed. |
+| **Receipt** | The strongest evidence actually available: rendered in an open page, explicitly acknowledged, or acted on. The site never records "seen". |
+
+Rules taken from the spec and applied here:
+
+- **A condition clears only through the workflow.** A gate stops needing
+  attention when it is decided, not when its row is dismissed. Acknowledging
+  means "I own this"; it neither clears the condition nor acknowledges it for
+  anyone else.
+- **Action buttons start separately admitted operations.** "Approve" on an
+  inbox row opens the same reviewed decision flow as the goal page. The
+  attention record grants no authority.
+- **Least intrusive presentation that meets the urgency.** The default is an
+  inbox row plus a badge. In-page alerts follow the WAI-ARIA alert pattern
+  and do not take focus. Browser notifications are opt-in per user and
+  device, and reserved for urgent requests within their delivery window.
+  - First, the Notifications API while a site tab is open. This needs no
+    third-party service.
+  - Later, optional Web Push for closed tabs. Web Push delivers through the
+    browser vendor's push service, so a push carries only a disclosure-safe
+    summary ("Ozagia: 1 decision needs you"). The site fetches detail after
+    the user opens it. Push subscription is a separate opt-in.
+  - A notification click opens the item. It never approves or acts.
+- **Delay, snooze and replay are separate.**
+  - Snooze changes when a request is presented again; it does not move a
+    deadline.
+  - Replay is a new presentation linked to the original occurrence.
+  - Reconnecting or refreshing rebuilds the list of active conditions without
+    re-firing old cues.
+- **Grouping keeps members.** Ten failed attempts on one goal can show as one
+  row. Acknowledging the group does not acknowledge each member, and every
+  member stays reachable.
+- **Recurrence is a new occurrence.** If a condition clears and returns, the
+  site shows the new occurrence and keeps the earlier one distinguishable.
+- **Disclosure follows the viewer's access.** A presentation shows only what
+  its audience may read. A shared or read-only surface can say "1 private
+  decision waiting" without the title.
+
+Ranking (owner-accepted): required gates and decisions, then failed attempts
+needing review, then tracker drafts whose destination changed, then research
+contradictions, then stale work. Within a rank, order by delivery deadline and
+then age.
+
+**Storage.** Conditions are derived from journals and never stored as UI
+state. The records about attention are split by what they mean:
+
+- **Acknowledgements are journaled** in the relevant project's outcomes
+  journal as attributable, idempotent events ("principal P took ownership of
+  occurrence O"). Other people can see who owns an item, and replay
+  reproduces it. An acknowledgement changes no workflow state.
+- **Snoozes, delays and presentation records** go in a per-principal
+  attention log under the state directory. They are personal schedule and
+  delivery history. Losing the log loses only that history.
+
+The acknowledgement event type is a contract change to the outcomes journal,
+so it is coordinated with Stream A before implementation.
+
+### Scope limits (apertures)
+
+Stream B already borrows Ozma's aperture vocabulary. The site uses the
+`aperture.proto` distinction between limits that were **chosen**, **forced**
+and **negotiated**, and the person's recourse (**relax**, **escalate**,
+**propose**). Expanding **Review scope** to more repositories, links or
+evidence must never expand authority. Every limit is stated with its recourse,
+for example: "You can read REL-42. Posting requires Jira write access.
+Keep a local draft, or request access."
+
+## Visual system: attention first, then function
+
+Visual weight is allocated by attention level. Each level has fixed tokens for
+contrast, colour, size and motion. A component chooses its level from the
+attention model; it does not choose colours directly.
+
+| Level | Used for | Treatment |
+|---|---|---|
+| **Act** | Needs-you items that require a decision or response | Highest contrast, single accent colour, primary action visible |
+| **Aware** | Running work, changes since last visit | Normal contrast, status chip, no accent |
+| **Ambient** | Healthy state, history, counts | Low contrast, small type, no motion |
+| **Recessed** | Provenance, journal records, diagnostics | Hidden in the inspector or System until requested |
+
+- **Themes:** dark by default, light available, plus a system-preference
+  option. Both themes meet WCAG 2.2 AA contrast at every level, including
+  Ambient.
+- **Colour carries meaning, never alone.** Every state also has text and a
+  shape or icon. The single Act accent is not reused for decoration.
+- **Motion only for change in progress.** A running agent may show a subtle
+  live indicator. Motion respects `prefers-reduced-motion`, as the TUI
+  respects `OZAGIA_REDUCED_MOTION`.
+- **Calm is the resting state.** With nothing at the Act level, the home view
+  shows one line ("Nothing needs you") and the Aware strip.
+- **Brand:** take the Ozma and ozAGIa marks and palette from
+  `src/ozagia/brand` and the TUI so the site and terminal feel like one
+  product.
+- **Type and density:** a system font stack, tabular numerals for counts and
+  times, and comfortable and compact density settings. IDs and hashes use
+  monospace and never wrap mid-token; they truncate with a copy action.
+
+## Shared object model
+
+The three surfaces meet at the **goal** (the canonical intent). Project
+management, agent work and research are lenses on the same goal.
+
+```
+Project ─┬─ Goal (intent, revision, success criteria)
+         │    ├─ Work items, dependencies, milestones         (Plan lens)
+         │    ├─ Agent sessions, attempts, worker transcripts (Run lens)
+         │    ├─ Linked investigations                        (Investigate lens)
+         │    ├─ Decisions and gates
+         │    └─ Tracker links and drafts
+         └─ Standalone goals
+Investigation ─ question, sources, references, claims, evidence, screening
+                (standalone scope; may be linked to one or more goals)
+```
+
+An investigation-to-goal link is a journal-recorded operation, like a project
+link: idempotent, revision-fenced and reversible by an explicit unlink. The
+research graph keeps the investigation's content. The link records only the
+association and who made it.
+
+## Layout
+
+```
+┌──────────────────────────────────────────────────────────────────────┐
+│ ozAGIa · Project ▾ · Goal: "What's holding up the release?"   ⌘K  ● │  top bar
+├────────────┬───────────────────────────────────────────┬─────────────┤
+│ Needs you 3│  Goal view                                │ Inspector   │
+│ Running  2 │  [Overview] [Plan] [Run] [Investigate]    │ (on demand) │
+│ ───────────│                                           │ evidence,   │
+│ Projects   │  Since you were last here: 2 tasks done,  │ provenance, │
+│ Goals      │  1 decision waiting.                      │ journal     │
+│ Research   │                                           │ record,     │
+│ System     │  …lens content…                           │ diff        │
+├────────────┴───────────────────────────────────────────┴─────────────┤
+│ › Message Ozagia…                         Enter send · / commands    │  composer
+└──────────────────────────────────────────────────────────────────────┘
+```
+
+- **Home is "Needs you":** the ranked attention inbox across the projects the
+  viewer can see, followed by the Running strip.
+- **Left rail:** scope (projects, goals, investigations) and System. It
+  collapses to icons on narrow screens and becomes a sheet on mobile.
+- **Goal view:** one header (outcome, state, project, last change) and the
+  lens tabs. Overview is the return-to-work summary plus this goal's attention
+  requests.
+  - **Plan:** list or board grouped by milestone, with dependencies and
+    blockers.
+  - **Run:** the TUI's Status and Worklog in the browser: coordinator phase,
+    active agents, the plan (folded by default), and a Project/Agents
+    worklog. Worker transcripts open in the inspector.
+  - **Investigate:** linked investigations, with the existing library,
+    screening, evidence, consensus and citation views as sub-tabs.
+- **Research section:** all investigations as standalone scopes, each with a
+  "linked goals" panel.
+- **Inspector:** a right-hand drawer for anything that explains or proves:
+  evidence, revision diff, journal events, tracker history, provenance.
+- **Composer:** creates a standalone goal or messages the coordinator for the
+  open goal. Same commands as the TUI.
+- **Command palette (⌘K / Ctrl+K, `/` in the composer):** TUI command names
+  (`/scope`, `/link`, `/draft`, `/review-draft`, `/open`, `/coordinate` …)
+  plus navigation.
+- **System:** operator tools (graph, status, worktree, testing, actions,
+  source health, API reference), out of the daily path.
+- **URLs:** every view and object has a stable, shareable URL
+  (`/p/ozagia/g/<intent>/plan`, `/r/<investigation>/evidence`). Place
+  (selection, scroll, open inspector) survives refresh.
+
+## Full site: identity, authority and agents
+
+Making the hosted site writable is the largest change. It completes the parts
+of Stream B B0, B2 and B4 that were deferred for the single-user pilot.
+
+- **Identity.** Authentik OIDC (authorization code with PKCE) issues a server
+  session. A principal is `(issuer, sub)`, as designed in the B0 interface map.
+  NPM forward-auth stays as an outer gate. Forwarded headers alone are not
+  trusted as identity.
+- **Authorization.** Default deny. The project access registry assigns roles
+  (viewer, contributor, approver, owner) per project and is audited. Every
+  read and write checks role and project scope on the server. Page access and
+  visible controls grant nothing.
+- **Operations.** Site writes call the existing canonical `OutcomeStore`
+  operations with the principal as the attributed actor, using the same
+  revision fences, previews and idempotency keys as today. Gate decisions
+  follow the configured assurance level ([Gate assurance](#gate-assurance)).
+- **Request safety.** CSRF tokens, same-origin checks, a strict CSP with no
+  inline script, rate limits on writes, and an audit log per principal.
+- **Agents.** The agent service currently listens on an owner-only Unix
+  socket and runs as the owner. The site reaches it through a narrow,
+  authenticated bridge:
+  - Every call carries the principal.
+  - The service enforces the principal's role for each operation (start,
+    message, cancel, watch).
+  - Workers keep running under the existing resource grants and approval
+    gates.
+  - Model spending and external effects stay behind those gates; a site role
+    does not bypass them.
+  - Live output streams to the browser over Server-Sent Events.
+- **Deployment.** The container needs write access to the outcomes journals
+  and attention store for the projects it serves, plus the agent bridge. The
+  current read-only mounts and `--public-read-only` flag change only once the
+  points above pass review. The deployment change lives in `~/code/setup` and
+  is made there separately.
+
+### Gate assurance
+
+Each gate has an assurance level, set by policy. A decision is accepted only
+if it meets the level in force when it is recorded.
+
+| Level | Who or what decides | Binding |
+|---|---|---|
+| **Automatic** | The gate policy, when its stated conditions hold (for example current passed validation, within budget, no unresolved effects) | The decision is attributed to the policy and its version, not to a person. It is journaled and listed for review like any other decision. |
+| **Confirm** | A signed-in principal with the approver role | In-page confirmation showing the gate summary, destination and digest |
+| **Re-authenticate** | An approver who has just signed in again | A fresh OIDC login (`max_age`) and a confirmation bound to the gate revision |
+| **Physical** | An approver holding any registered WebAuthn authenticator | A WebAuthn assertion with user verification, signed over a challenge derived from the intent, gate, revision and action digest |
+| **Terminal** | The owner at a local TTY | The existing exact gate-specific phrase, unchanged |
+
+- **Where levels are set:** per project, with defaults per effect class:
+  repository write, model spending, external publication, organization
+  publication. A gate can name a stricter level than its project default.
+  The default for new projects is **Confirm**; **Automatic** must be chosen
+  explicitly.
+- **Changing the policy is itself gated** at the strictest level the change
+  affects. Lowering external publication from Physical to Confirm needs a
+  Physical approval. Each policy change records a new `policy_version`,
+  which gates already carry.
+- **Every level is fenced.** A decision is refused if the gate revision,
+  action digest or policy version changed since it was presented. Retries
+  are idempotent.
+- **Physical binds to the content.** Authentik can require a security key at
+  sign-in, but that proves the login, not this decision. The site therefore
+  issues its own per-decision WebAuthn challenge. Verifying WebAuthn
+  signatures needs a crypto library the standard library lacks. It goes in an
+  optional `site` extra (for example `cryptography`). Without it, the site
+  reports that the Physical level is unavailable and refuses those gates.
+  It never falls back to a weaker level.
+- **Automatic still produces attention.** An automatic decision creates an
+  Aware-level entry ("Approved automatically by policy v3"), so automation
+  stays visible without interrupting anyone.
+
+## Front end
+
+- **Stack:** Svelte 5 and Vite, as a single-page app with a small router. It
+  compiles to plain static assets with no runtime framework server. Chosen
+  over Preact for smaller output and simpler local state.
+- **Location:** source in `web/`. Build output goes to package data under
+  `src/ozagia/console_web/` so the Python package and container need no Node
+  at runtime. The core keeps its standard-library-only rule; Node is a
+  development and release dependency only.
+- **Build output:** committed, with a check that a clean `npm ci && npm run
+  build` reproduces it. The hosted container runs from the checkout, so the
+  assets must be present there.
+- **Pinning:** lockfile committed; the Node version is pinned in
+  `.nvmrc`/`engines`. Node 20.5 is installed locally, which is older than
+  current Vite needs; the pin must be chosen to match.
+- **Server:** the existing stdlib HTTP server keeps the JSON API and serves
+  the assets. New endpoints: bounded attention summary, SSE event stream,
+  auth callback. Current endpoints remain until the new UI no longer uses them.
+- **Tests:** component tests (Vitest), Playwright end-to-end tests against
+  fixture journals in both themes, and axe accessibility checks in CI. The
+  Python console tests continue to cover the API.
+
+## Delivery
+
+Each phase leaves a working site. The current console stays available at
+`/classic` until R3. Until then `/` keeps serving it by default; the new
+site is served at `/` only with `ozagia.console --ui next`, so the hosted
+deployment does not change until it opts in.
+
+| Phase | Scope | Exit |
+|---|---|---|
+| R0: foundation | `web/` scaffold, build into package data, design tokens for both themes and the four attention levels, base components (row, chip, inspector, palette, alert, empty state), Playwright and axe harness on fixture journals, current UI moved to `/classic`. | Shell renders in both themes; build is reproducible; console tests pass. |
+| R1: shell and navigation | Top bar, left rail, composer, palette, inspector, stable URLs, persisted place, System section. | Keyboard-only walkthrough reaches every view; 320–1,920 px without overflow; first meaningful paint under 1 s with the six live projects. |
+| R2: attention | Condition derivation from journals, attention summary API, Needs-you inbox and badges, journaled acknowledgement (after Stream A contract review), per-principal snooze/replay log, grouping, in-tab browser notifications. | The spec's acceptance cases pass (clear-then-recur, snooze without resolving, reconnect without stale cues, no "seen" claims). A first-time user can say what needs them and why. |
+| R3: goal and plan | Goal header, Overview and Plan lenses, reviewed write flows from the current console, provenance in the inspector. `/classic` retired. | Every operation the current console offers is available, with the same previews and journal results. |
+| R4: identity and authority | Authentik OIDC, principal sessions, project access registry, default-deny roles, CSRF/CSP, audit, gate assurance levels (Automatic, Confirm, Re-authenticate; Physical with the `site` extra), gated policy changes, optional Web Push. | Role-denial tests on every route; each assurance level refuses a stale revision, digest or policy version and never downgrades; hosted writes enabled in `~/code/setup` only after review. |
+| R5: Run lens | Agent bridge with principal checks, SSE worklog, start/message/cancel from the browser. | Same information and controls as the TUI Status/Worklog; spend and external effects still gated. |
+| R6: Investigate | Research section, investigation-to-goal link operation, research views as lenses, contradictions as attention conditions. | Open an investigation without typing an ID; move from claim to source to evidence in the inspector. |
+| R7: acceptance | Representative user sessions (Stream B usability acceptance), full accessibility review, hosted recovery rehearsal. | Recorded in `docs/results/`. |
+
+R4 can be built in parallel with R1–R3, but hosted writes stay off until it
+passes.
+
+### R0 checkpoint (2026-12-10)
+
+Implemented:
+
+- **Front end.** `web/` scaffold: Svelte 5.60, Vite 6.4, TypeScript, with
+  exact pins and a lockfile. `npm audit` reports 0 vulnerabilities after
+  moving Vitest 3 to 4.1.12, because 3.x pulled a critical `tinypool`
+  advisory. The build goes to `src/ozagia/console_web/` (60 KB JS and 11 KB
+  CSS before gzip; 23 KB and 3 KB gzipped).
+- **Design tokens.** Dark (default) and light themes in
+  `web/src/lib/tokens.css`, with Act, Aware and Ambient levels.
+  `tests/tokens.test.ts` checks 76 WCAG AA contrast pairs. Breaking the
+  ambient text colour made it fail as expected.
+- **Components.** Row, Chip (text plus shape), Alert (WAI-ARIA alert
+  pattern, no focus steal), Inspector (non-modal, Escape returns focus),
+  Palette (native modal dialog with combobox/listbox and fuzzy filter), and
+  EmptyState. They are shown at `/system/components`.
+- **Shell.** Top bar, rail, history router with stable URLs, Ctrl/⌘ K
+  palette, skip link, focus moves to the page heading on navigation, theme
+  select, and the token removed from the address bar after the cookie is set.
+- **Server.** `ozagia.console --ui classic|next`:
+  - `/classic` always serves the classic console.
+  - App paths fall back to the site index; `/api` never does.
+  - Built files are served by an allow-list of names and types, with
+    symlinks out of the directory refused.
+  - Hashed assets are cached as immutable.
+  - The site CSP is `script-src 'self'; style-src 'self'`.
+  - If the site is not built, the console answers 503 with build
+    instructions.
+- **Tests.**
+  - `tests/test_console_web.py`: 21 tests.
+  - Vitest: 84 tests.
+  - Playwright with axe (WCAG 2.2 A/AA) in Firefox, 16 tests: both themes
+    on three pages, keyboard flow, focus return, deep links, CSP and page
+    errors, and no overflow at 320–1,920 px.
+  - `npm run verify-build` checks that the committed build matches a fresh
+    build.
+
+Known limits:
+
+- **Chromium** e2e is opt-in (`OZAGIA_E2E_CHROMIUM=1`). On this host its
+  headless shell crashes in the GPU process even with `--disable-gpu`.
+- **Node 20.5** is the local runtime. npm 9 crashes resolving Vitest 4's
+  peers, so the lockfile was produced with npm 10.9 (`npx npm@10 ci` also
+  works). Playwright runs from a CommonJS `e2e/` folder on this Node.
+- **Home** is an honest placeholder that links to `/classic`. No journal data
+  is shown until R1/R2.
+
+## Open questions
+
+None blocking R0. One needs an answer before R2: Stream A review of the
+journaled acknowledgement event.
+
+**Authenticator types (decided 2026-12-10):** Ozagia does not restrict the
+kind of authenticator. Any registered WebAuthn credential that performs user
+verification can satisfy the Physical level, whether it is a roaming hardware
+key or a platform authenticator. Ozagia makes the level available; which
+devices a person registers is their choice.

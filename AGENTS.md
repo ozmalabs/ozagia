@@ -11,6 +11,9 @@ Instructions for coding agents (and people) changing this repository.
 - `src/ozagia/edit/`: edit transaction (`txn.py`), lossless text, Python/CST/JSON/Markdown edit adapters, dispatch.
 - `src/ozagia/lsp.py`: language-server bridge.
 - `src/ozagia/integrations/mcp/`: the MCP server.
+- `web/`: the site front end (Svelte, Vite). Its build is committed in
+  `src/ozagia/console_web/` and served by `ozagia.console --ui next`. Node is a
+  development dependency only; see `web/README.md`.
 - `src/ozagia/eval/`: retrieval eval, break/fix agent eval, index bench.
 - `docs/`: design docs, `docs/plans/` (dated plans), `docs/results/`.
 
@@ -36,6 +39,14 @@ Instructions for coding agents (and people) changing this repository.
 uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -e '.[dev]'
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check src tests
+```
+
+Site front end, after changing `web/`:
+
+```
+npm --prefix web ci && npm --prefix web run build
+npm --prefix web run check && npm --prefix web test && npm --prefix web run e2e
+npm --prefix web run verify-build
 ```
 
 Live language-server tests: `OZAGIA_LIVE_LSP=1`.

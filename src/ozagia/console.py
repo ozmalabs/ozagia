@@ -86,6 +86,34 @@ COOKIE_NAME = "ozagia_console"
 COOKIE_MAX_AGE = 12 * 60 * 60
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 0
+# "classic" serves the embedded console at /; "next" serves the built site
+# from console_web/ at / and every app path. /classic always serves the
+# embedded console.
+UI_CHOICES = ("classic", "next")
+DEFAULT_UI = "classic"
+_WEB_DIR = Path(__file__).with_name("console_web")
+# The built site loads only same-origin files; no inline script or style.
+_WEB_CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; "
+            "img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+            "manifest-src 'self'; base-uri 'none'; form-action 'none'; "
+            "frame-ancestors 'none'")
+_CLASSIC_CSP = ("default-src 'none'; style-src 'unsafe-inline'; "
+                "script-src 'unsafe-inline'; img-src data:; connect-src 'self'; "
+                "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+_WEB_TYPES = {
+    ".js": "text/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".png": "image/png",
+    ".ico": "image/x-icon",
+    ".woff2": "font/woff2",
+    ".json": "application/json; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
+}
+_WEB_FILE_RE = re.compile(r"/(?:assets/)?([A-Za-z0-9_-][A-Za-z0-9._-]{0,127})")
+# App page paths have no file extension in any segment, so they never collide
+# with a static file. /api and /assets are excluded before this is checked.
+_WEB_PAGE_RE = re.compile(r"/(?:[A-Za-z0-9_~-]{1,128}(?:/[A-Za-z0-9_~-]{1,128}){0,15}/?)?")
 DEFAULT_TOP = 10
 DEFAULT_FILES_LIMIT = 200
 MAX_FILES_LIMIT = 1000
@@ -176,6 +204,7 @@ class ConsoleState:
     projects: tuple[ProjectRegistration, ...] = ()
     manage_registry: bool = True
     limiter: _RateLimiter = field(default_factory=_RateLimiter)
+    ui: str = DEFAULT_UI
 
 
 class ConsoleServer(ThreadingHTTPServer):
@@ -297,7 +326,8 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   runner_proxy: tuple[str, str] | None = None,
                   runner_projects: Iterable[ProjectRegistration] = (),
                   projects: Iterable[ProjectRegistration] | None = None,
-                  manage_registry: bool = True) -> ConsoleServer:
+                  manage_registry: bool = True,
+                  ui: str = DEFAULT_UI) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
 
     Binding a non-loopback address is refused unless ``allow_remote=True`` and
@@ -307,6 +337,8 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
     root_path = Path(root).expanduser().resolve()
     if not root_path.is_dir():
         raise ConsoleError(f"repository root does not exist: {root_path}")
+    if ui not in UI_CHOICES:
+        raise ConsoleError(f"ui must be one of: {', '.join(UI_CHOICES)}")
     project_rows = tuple(projects or ())
     if projects is None:
         project_rows = (ProjectRegistration(
@@ -353,6 +385,7 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         projects=project_rows,
         manage_registry=manage_registry,
         limiter=limiter,
+        ui=ui,
     )
 
     class _Server(ConsoleServer):
@@ -372,7 +405,8 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           runner_proxy: tuple[str, str] | None = None,
           runner_projects: Iterable[ProjectRegistration] = (),
           projects: Iterable[ProjectRegistration] | None = None,
-          manage_registry: bool = True) -> None:
+          manage_registry: bool = True,
+          ui: str = DEFAULT_UI) -> None:
     """Serve the project console until Ctrl-C or ``shutdown()``.
 
     The URL is printed with its token.  With ``open_browser`` the default
@@ -382,7 +416,7 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
                            allow_remote=allow_remote,
                            public_read_only=public_read_only, runner_proxy=runner_proxy, projects=projects,
                            runner_projects=runner_projects,
-                           manage_registry=manage_registry)
+                           manage_registry=manage_registry, ui=ui)
     url = server.url
     print(f"ozagia project console: {url}", flush=True)
     if server.state.public_read_only:
@@ -2064,17 +2098,25 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                     raise RequestError(
                         HTTPStatus.UNAUTHORIZED, "unauthorized",
                         "missing or invalid token")
-            elif (path == "/" and supplied is not None and not token_ok
-                  and not public_read):
+            page = self._page_kind(path)
+            if (page in {"classic", "web"} and supplied is not None
+                    and not token_ok and not public_read):
                 raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
                                    "invalid token")
             cookie_header = None
             if supplied is not None and token_ok:
                 cookie_header = self._cookie_header()
 
-            if path == "/":
+            if page == "classic":
                 self._send_html(_HTML_APP, headers=(
                     {"Set-Cookie": cookie_header} if cookie_header else None))
+                return
+            if page == "web":
+                self._send_web_index(headers=(
+                    {"Set-Cookie": cookie_header} if cookie_header else None))
+                return
+            if page == "static":
+                self._send_web_file(path)
                 return
             if path == "/api/projects":
                 payload = _projects_payload(self.server.state.projects, params)
@@ -2201,6 +2243,55 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                "request_body_not_allowed",
                                "request bodies are not accepted")
 
+    def _page_kind(self, path: str) -> str | None:
+        """Classify a non-API path: classic page, site page, static file or none."""
+        if path == "/api" or path.startswith("/api/"):
+            return None
+        if path == "/classic":
+            return "classic"
+        next_ui = self.server.state.ui == "next"
+        if path == "/":
+            return "web" if next_ui else "classic"
+        if _WEB_FILE_RE.fullmatch(path) and "." in path.rsplit("/", 1)[-1]:
+            return "static"
+        if next_ui and not path.startswith("/assets/") and _WEB_PAGE_RE.fullmatch(path):
+            return "web"
+        return None
+
+    def _send_web_index(self, *, headers: Mapping[str, str] | None = None) -> None:
+        try:
+            body = (_WEB_DIR / "index.html").read_bytes()
+        except OSError:
+            raise RequestError(
+                HTTPStatus.SERVICE_UNAVAILABLE, "web_ui_unavailable",
+                "the site is not built; run `npm --prefix web ci && npm --prefix web "
+                "run build`, or start the console with --ui classic") from None
+        self._send(HTTPStatus.OK, body, "text/html; charset=utf-8", headers,
+                   csp=_WEB_CSP)
+
+    def _send_web_file(self, path: str) -> None:
+        match = _WEB_FILE_RE.fullmatch(path)
+        name = match.group(1) if match else ""
+        suffix = Path(name).suffix.lower()
+        content_type = _WEB_TYPES.get(suffix)
+        if not match or name == "index.html" or content_type is None:
+            raise RequestError(HTTPStatus.NOT_FOUND, "not_found", "unknown file")
+        hashed = path.startswith("/assets/")
+        base = (_WEB_DIR / "assets") if hashed else _WEB_DIR
+        target = base / name
+        try:
+            # The name pattern has no separators; still refuse anything that
+            # resolves outside the built directory, such as a symlink.
+            resolved = target.resolve(strict=True)
+            if resolved.parent != base.resolve(strict=True) or not resolved.is_file():
+                raise FileNotFoundError(name)
+            body = resolved.read_bytes()
+        except OSError:
+            raise RequestError(HTTPStatus.NOT_FOUND, "not_found", "unknown file") from None
+        # Hashed asset names change with content, so they can be cached for good.
+        cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
+        self._send(HTTPStatus.OK, body, content_type, csp=_WEB_CSP, cache=cache)
+
     def _token_ok(self, value: str) -> bool:
         token = self.server.state.token
         if token is None:
@@ -2252,22 +2343,19 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                    "text/html; charset=utf-8", headers)
 
     def _send(self, status: int, body: bytes, content_type: str,
-              headers: Mapping[str, str] | None = None) -> None:
+              headers: Mapping[str, str] | None = None, *,
+              csp: str = _CLASSIC_CSP, cache: str = "no-store") -> None:
         self.send_response(int(status))
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("X-Frame-Options", "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         self.send_header("X-Ozagia-Workflow-Mutation",
                          "reviewed-local-project-workflow")
-        self.send_header(
-            "Content-Security-Policy",
-            "default-src 'none'; style-src 'unsafe-inline'; "
-            "script-src 'unsafe-inline'; img-src data:; connect-src 'self'; "
-            "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        self.send_header("Content-Security-Policy", csp)
         self.send_header("Permissions-Policy",
                          "camera=(), microphone=(), geolocation=()")
         if self.close_connection:
@@ -5163,6 +5251,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--project", action="append", default=[], metavar="ID|NAME|ROOT[|STATE_DIR]",
         help="override projects for this console process (repeatable); "
              "STATE_DIR is optional and relative paths are rooted at ROOT")
+    parser.add_argument(
+        "--ui", choices=UI_CHOICES, default=DEFAULT_UI,
+        help="site served at / (default: classic). 'next' serves the new site "
+             "built from web/; /classic always serves the classic console")
     return parser
 
 
@@ -5200,7 +5292,8 @@ def main(argv: list[str] | None = None) -> int:
               public_read_only=args.public_read_only,
               runner_proxy=tuple(args.runner_proxy.split("|", 1)) if args.runner_proxy else None,
               runner_projects=tuple(_parse_project(value) for value in args.runner_project),
-              projects=projects, manage_registry=not bool(args.project))
+              projects=projects, manage_registry=not bool(args.project),
+              ui=args.ui)
         return 0
     except ConsoleError as exc:
         print(f"error: {exc}", file=sys.stderr)

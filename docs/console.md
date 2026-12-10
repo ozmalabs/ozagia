@@ -346,7 +346,7 @@ reported state, apply canonical torn-tail recovery with the same command plus
 ```text
 python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
                          [--token TOKEN] [--open] [--allow-remote]
-                         [--public-read-only]
+                         [--public-read-only] [--ui classic|next]
                          [--project ID|NAME|ROOT[|STATE_DIR]]...
 ```
 
@@ -358,6 +358,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
 | `--token` | Explicit token. The default is `secrets.token_urlsafe(32)`. |
 | `--open` | Open the token URL in the default browser. |
 | `--allow-remote` | Allow a non-loopback bind. It requires an explicit `--token`. |
+| `--ui` | `classic` (default) serves the embedded console at `/`. `next` serves the new site built from `web/` at `/` and at every app path, under a CSP that allows only same-origin scripts and styles. `/classic` always serves the embedded console. If the site is not built, `next` answers 503 with build instructions. |
 | `--public-read-only` | With `--allow-remote`, allow unauthenticated GET/HEAD reads. All remote POST operations remain forbidden; cannot be combined with `--token`. |
 | `--project` | Override the registry with one project for this process; repeat to show several repositories. An optional state directory overrides the repository's default outcomes location. |
 
