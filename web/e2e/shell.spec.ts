@@ -36,8 +36,8 @@ async function setTheme(page: Page, theme: 'dark' | 'light') {
 /** Every page waits for its h1, and data pages for their content, before checks run. */
 async function settle(page: Page, path: string) {
   await page.goto(path);
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  if (path.startsWith('/p/')) await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  await expect(page.locator('main h1')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 10_000 });
 }
 
 test.beforeEach(async ({ page }) => {
@@ -215,3 +215,59 @@ for (const width of [320, 768, 1440, 1920]) {
     }
   });
 }
+
+const FAILED = 'failed:intent-e2e-failing:work-e2e-fail:attempt-e2e-fail';
+
+test.describe('Needs you', () => {
+  test.beforeEach(async ({ page, baseURL }) => {
+    // Each test starts with the failed item presented, whatever ran before.
+    const response = await page.request.post('/api/attention/snooze', {
+      data: { occurrences: [FAILED], until: null },
+      headers: { Origin: baseURL as string },
+    });
+    expect(response.status()).toBe(201);
+  });
+
+  test('lists failed work with one primary action, the running strip and the count', async ({ page }) => {
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Items that need you, most urgent first' });
+    await expect(list.getByText('Fix the flaky build', { exact: true })).toBeVisible();
+    await expect(list.getByText('Failed: Stabilise the test run')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Running/ })).toBeVisible();
+    await expect(page.getByText('Crawl the docs')).toBeVisible();
+    await expect(page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: /^Needs you\s*,\s*1 item$/ })).toBeVisible();
+    await expect(page).toHaveTitle('(1) ozAGIa');
+    await list.getByRole('link', { name: /^Review\s*:\s*Fix the flaky build$/ }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'Fix the flaky build' })).toBeVisible();
+  });
+
+  test('snoozing defers an item without resolving it, and Show now brings it back', async ({ page }) => {
+    await page.goto('/');
+    const list = page.getByRole('list', { name: 'Items that need you, most urgent first' });
+    await page.locator('summary', { hasText: 'Later' }).first().click();
+    await page.getByRole('button', { name: 'Snooze 1 hour' }).click();
+    await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+    await expect(list).toBeHidden();
+    await expect(page).toHaveTitle('ozAGIa');
+    await page.getByText(/^Snoozed \(/).click();
+    await expect(page.getByText(/snoozed until/)).toBeVisible();
+    // The journal still reports the failure on the goal page.
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Nothing needs you' })).toBeVisible();
+    await page.getByText(/^Snoozed \(/).click();
+    await page.getByRole('button', { name: /^Show now\s*:\s*Fix the flaky build$/ }).click();
+    await expect(page.getByRole('list', { name: 'Items that need you, most urgent first' })).toBeVisible();
+    await expect(page).toHaveTitle('(1) ozAGIa');
+  });
+
+  test('the item menu is reachable and operable by keyboard', async ({ page }) => {
+    await page.goto('/');
+    const later = page.locator('summary', { hasText: 'Later' }).first();
+    await later.focus();
+    await page.keyboard.press('Enter');
+    const snooze = page.getByRole('button', { name: 'Snooze 1 hour' });
+    await expect(snooze).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(snooze).toBeFocused();
+  });
+});

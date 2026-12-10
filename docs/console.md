@@ -486,6 +486,8 @@ rewrite core reports.
 | `/api/projects?project_id=ID&limit=N` | `core.outcomes.project_workspace.project_workspace` | Journal-backed linked and standalone intent rows for registered repositories. Bounded to 100 intents, 64 current-revision dependency candidates and five attempt summaries per work item; each source reports its own journal state, cursor and read time. |
 | `/api/project/intent-events?project_id=ID&intent_id=ID&limit=N` | `OutcomeStore.inspect()` | On-demand, read-only intent history from the selected project's journal. Returns at most 100 events, event count, cursor and truncation state; intents linked only to another project are hidden. |
 | `/api/project/return-to-work?project_id=ID&intent_id=ID&after=CURSOR` | `return_to_work_summary()` | Current work, blockers and decisions, plus a bounded page of intent updates after the exclusive journal cursor. Uses the same project visibility rules as history. |
+| `/api/site/summary` | `_site_summary()` | Registered project IDs and names, whether each outcomes journal exists (checked by stat, never read), and whether this console accepts writes. No repository paths. The new site paints its shell from this. |
+| `/api/attention` | `core.attention.inbox()` | The Needs you inbox: decisions, failed current work, blockers that need an operation and stale work on project-linked goals, ranked and grouped per goal, with this principal's snoozes and notification presentations applied; running attempts; and any source whose state makes the list incomplete. Conditions are recomputed from journals on each call. |
 | `/api/intent/revision-detail?project_id=ID&intent_id=ID` | `OutcomeStore.materialize()` | Returns current outcome text and criteria only when the intent is actively linked to the selected project. |
 | `/api/project-registry` | `core.project_registry` | Owner-local project metadata, recent audit history and presence/revision. `POST` accepts add, update, archive and restore operations in local single-operator mode. |
 | `POST /api/intent/create` | `OutcomeStore.submit_intent`, `OutcomeStore.link_project` | Creates an intent with criteria and a project reference, then appends its active project link using a second idempotency key. A failed link leaves a visible standalone intent that can be linked on retry. |
@@ -607,6 +609,15 @@ The console never:
 - runs tests or applies an action;
 - calls a model, installs packages or makes a network request;
 - serves arbitrary files from the repository or filesystem.
+
+The only other local write is personal attention state. `POST /api/attention/snooze`
+(`{occurrences, until}`; `until: null` presents them again now) and
+`POST /api/attention/presented` (`{occurrence, surface: "notification", replay_of}`)
+append to `<state>/attention/local-operator.jsonl`, mode 0600. They use the same
+loopback, token and same-origin checks as the workflow routes. The log records
+snoozes and that a notification was shown; it never records that anyone saw an
+item, and it never changes workflow state. A remote or read-only console has no
+personal state and refuses these routes.
 
 It reads existing graph, status, worktree, resource, ledger, research, action
 and outcomes state. The project workspace uses canonical journal views and

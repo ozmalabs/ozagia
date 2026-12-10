@@ -52,6 +52,7 @@ from typing import Any, Iterable, Mapping
 
 from ozagia.config import repo_root, state_path
 from ozagia.core import actions as core_actions
+from ozagia.core import attention as core_attention
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
 from ozagia.core import research_ui as core_research_ui
@@ -776,6 +777,51 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
     except ValueError as exc:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_request",
                            str(exc)) from None
+
+
+# The local console has one operator and no identity provider, so its
+# personal attention log belongs to this fixed principal. Named principals
+# arrive with authenticated sessions.
+LOCAL_PRINCIPAL = "local-operator"
+
+
+def _attention_log(state: ConsoleState) -> core_attention.AttentionLog | None:
+    if state.remote or state.public_read_only:
+        return None  # no personal state without an authenticated principal
+    return core_attention.AttentionLog(state_path(state.root), LOCAL_PRINCIPAL)
+
+
+def _attention_payload(state: ConsoleState) -> dict[str, Any]:
+    try:
+        payload = core_attention.inbox(state.projects, _attention_log(state))
+    except core_attention.AttentionError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attention_unavailable", str(exc)) from None
+    payload["personal"] = _attention_log(state) is not None
+    return payload
+
+
+def _attention_write(state: ConsoleState, path: str, payload: Any) -> dict[str, Any]:
+    log = _attention_log(state)
+    if log is None:
+        raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
+                           "personal attention state is local only")
+    now = int(time.time() * 1000)
+    if not isinstance(payload, dict):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attention_request", "a JSON object is required")
+    try:
+        if path.endswith("/snooze"):
+            if set(payload) != {"occurrences", "until"}:
+                raise core_attention.AttentionError("snooze takes occurrences and until")
+            log.snooze(payload["occurrences"], payload["until"], now)
+            return {"schema": "ozagia.attention.snooze_result.v1",
+                    "occurrences": payload["occurrences"], "until": payload["until"]}
+        if not set(payload) <= {"occurrence", "surface", "replay_of"} or "occurrence" not in payload:
+            raise core_attention.AttentionError("presented takes occurrence, surface and replay_of")
+        presentation = log.presented(payload["occurrence"], payload.get("surface", "notification"),
+                                     now, payload.get("replay_of"))
+        return {"schema": "ozagia.attention.presented_result.v1", "presentation": presentation}
+    except core_attention.AttentionError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attention_request", str(exc)) from None
 
 
 def _site_summary(state: ConsoleState) -> dict[str, Any]:
@@ -1982,7 +2028,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/work/start", "/api/work/queue-attempt",
                                   "/api/work/finish",
                                   "/api/project-registry", "/api/project-link",
-                                  "/api/evidence/record"):
+                                  "/api/evidence/record",
+                                  "/api/attention/snooze", "/api/attention/presented"):
                 self._method_not_allowed()
                 return
             if set(params) - {"token"}:
@@ -2064,6 +2111,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             elif split.path == "/api/evidence/record":
                 result = _record_project_evidence(
                     self.server.state.projects, payload)
+            elif split.path in ("/api/attention/snooze", "/api/attention/presented"):
+                result = _attention_write(self.server.state, split.path, payload)
             else:
                 state = self.server.state
                 if not state.manage_registry:
@@ -2142,6 +2191,12 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if path == "/api/projects":
                 payload = _projects_payload(self.server.state.projects, params)
                 payload["local_writes"] = not self.server.state.remote
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/attention":
+                _only(params, set())
+                payload = _attention_payload(self.server.state)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return

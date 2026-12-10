@@ -17,6 +17,7 @@
 
   const ENDPOINTS = [
     '/api/site/summary',
+    '/api/attention',
     '/api/projects',
     '/api/project-registry',
     '/api/project/intent-events',

@@ -58,3 +58,46 @@ export interface ProjectsPayload {
 export interface StatusPayload {
   [key: string]: unknown;
 }
+
+export interface AttentionMember {
+  occurrence: string;
+  label: string;
+  since: number;
+  presented: { presentation: string; at: number; surface: string; replay_of: string | null }[];
+  snoozed_until: number | null;
+}
+
+export interface AttentionItem {
+  id: string;
+  kind: 'decision' | 'blocker' | 'failed' | 'stale' | string;
+  rank: number;
+  urgent: boolean;
+  project_id: string;
+  project_name: string;
+  intent_id: string;
+  title: string;
+  since: number;
+  members: AttentionMember[];
+}
+
+export interface AttentionSource {
+  project_id: string;
+  name: string;
+  state: 'current' | 'absent' | 'unavailable';
+  affects_answer: boolean;
+  detail?: string;
+}
+
+export interface AttentionPayload {
+  schema: 'ozagia.attention.v1';
+  generated_at: number;
+  items: AttentionItem[];
+  snoozed: AttentionItem[];
+  count: number;
+  running: { project_id: string; intent_id: string; work_id: string; attempt_id: string; title: string; worker_ref: string | null; started_at: number | null }[];
+  sources: AttentionSource[];
+  unlinked_decisions: number;
+  coverage: { derived: string[]; not_yet_derived: string[] };
+  /** False when this console has no personal state (remote or read-only). */
+  personal: boolean;
+}

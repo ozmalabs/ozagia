@@ -28,6 +28,22 @@ def seed(root: Path) -> None:
     store.link_project(intent["intent_id"], "fixture", primary=True, idempotency_key="e2e-link")
     store.add_work(intent["intent_id"], "Render the shell", work_id="work-e2e",
                    idempotency_key="e2e-work")
+    # Attention: a linked goal whose current work failed, and one running.
+    failing = store.submit_intent("Fix the flaky build", intent_id="intent-e2e-failing",
+                                  idempotency_key="e2e-failing")["intent_id"]
+    store.link_project(failing, "fixture", primary=True, idempotency_key="e2e-failing-link")
+    store.add_work(failing, "Stabilise the test run", work_id="work-e2e-fail",
+                   idempotency_key="e2e-fail-work")
+    store.start_attempt(failing, "work-e2e-fail", attempt_id="attempt-e2e-fail",
+                        idempotency_key="e2e-fail-start")
+    store.finish_attempt(failing, "attempt-e2e-fail", "failed", detail="timeout",
+                         idempotency_key="e2e-fail-finish")
+    running = store.submit_intent("Index the documentation", intent_id="intent-e2e-running",
+                                  idempotency_key="e2e-running")["intent_id"]
+    store.link_project(running, "fixture", primary=True, idempotency_key="e2e-running-link")
+    store.add_work(running, "Crawl the docs", work_id="work-e2e-run", idempotency_key="e2e-run-work")
+    store.start_attempt(running, "work-e2e-run", attempt_id="attempt-e2e-run",
+                        worker_ref="fixture-worker", idempotency_key="e2e-run-start")
     # An unlinked goal whose ID needs URL encoding (dot and colon).
     store.submit_intent("Draft a standalone idea", intent_id="intent-e2e:standalone.v2",
                         idempotency_key="e2e-standalone")
@@ -46,6 +62,9 @@ def main() -> int:
             root, port=args.port, token=TOKEN, ui="next",
             projects=[ProjectRegistration("fixture", "Fixture project", root)],
             manage_registry=False)
+        # The browser suite navigates far faster than a person; keep the
+        # limiter but give this disposable server room for it.
+        server.state.limiter.limit = 5_000
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         print(f"fixture console on {server.url}", flush=True)
         try:

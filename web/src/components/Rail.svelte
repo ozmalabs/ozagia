@@ -1,5 +1,6 @@
 <script lang="ts">
   import { href, section, type Route } from '../lib/routes';
+  import { count } from '../lib/inbox.svelte';
   import { summary } from '../lib/site.svelte';
 
   let { current, activeProject = null }: { current: Route; activeProject?: string | null } = $props();
@@ -7,7 +8,14 @@
 </script>
 
 <ul class="sections">
-  <li><a href={href.home()} aria-current={active === 'home' ? 'page' : undefined}>Needs you</a></li>
+  <li>
+    <a href={href.home()} aria-current={active === 'home' ? 'page' : undefined}>
+      Needs you
+      {#if count()}<span class="badge num" aria-hidden="true">{count()}</span><span class="visually-hidden"
+          >, {count()} {count() === 1 ? 'item' : 'items'}</span
+        >{/if}
+    </a>
+  </li>
   <li>
     <a href={href.projects()} aria-current={current.name === 'projects' ? 'page' : undefined}>Projects</a>
     {#if summary.value.status === 'ready' && summary.value.data.projects.length}
@@ -96,6 +104,18 @@
 
   .note.warn {
     color: var(--color-danger);
+  }
+
+  .badge {
+    min-width: 1.5rem;
+    padding: 0 var(--space-2);
+    border-radius: 999px;
+    background: var(--color-act);
+    color: var(--color-act-contrast);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    text-align: center;
+    line-height: 1.5rem;
   }
 
   .classic {

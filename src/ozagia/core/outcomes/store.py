@@ -1120,6 +1120,15 @@ class OutcomeStore:
         recovered = _scan_journal(self.journal)
         return recovered, scan.torn_bytes
 
+    def read_snapshot(self) -> S.OutcomeState:
+        """The shared, validated read snapshot of the journal.
+
+        Cheap to call repeatedly. The returned state is shared with other
+        readers and must not be mutated; use :meth:`materialize` for a state
+        the caller owns.
+        """
+        return self._read_state()[1]
+
     def materialize(self) -> S.OutcomeState:
         """Read the journal and return validated materialized state.
 

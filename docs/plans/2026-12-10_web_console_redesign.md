@@ -1,6 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **direction agreed 2026-12-10; R0 and R1 implemented.** Owner decisions are recorded below. Remaining questions are
+Status: **direction agreed 2026-12-10; R0, R1 and the local part of R2 implemented.** Owner decisions are recorded below. Remaining questions are
 listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
@@ -456,6 +456,67 @@ Measured on the live six-project registry (Firefox, loopback, read-only):
 
 The project-page time is the main R2 server task: the Needs you inbox and
 the project page both need a bounded projection rather than a full replay.
+
+### R2 checkpoint (2026-12-10)
+
+Implemented:
+
+- **Fast reads.** The project projection replayed the whole journal once per
+  goal: 62 validated scans for 56 goals, 22 s on the Ozagia journal. Read
+  paths now share one validated snapshot, keyed by the journal's identity,
+  size, mtime and last 4 KiB, with a 5 s lifetime. Writes still rescan under
+  the lock. The projection now takes 0.12 s and its output is unchanged.
+- **Conditions** (`src/ozagia/core/attention.py`), recomputed from journals
+  on each request and limited to project-linked goals:
+  - pending decisions (urgent);
+  - failed current work;
+  - blockers that need an operation (finalize, uncertain attempt, waiting
+    work, failed outcome);
+  - work made stale by a revision with no current replacement.
+
+  Occurrence IDs come from the records that opened them, so a recurrence is
+  a new occurrence. Unlinked goals waiting for a decision are counted, not
+  listed.
+- **Inbox** (`GET /api/attention`): ranked by the agreed order, then age;
+  grouped per goal and kind with every member kept; the running attempts;
+  and only those sources whose state makes the list incomplete.
+- **Personal state.** Snooze, show-now and notification presentations
+  (including replays linked to the original) go to a per-principal log under
+  the owner state directory. No route or file records "seen". Remote and
+  read-only consoles have no personal state.
+- **Site.**
+  - The Needs you page shows one primary action per item (Review) and an
+    item menu (snooze 1 hour, until tomorrow 9:00, notify again).
+  - Snoozed items are collapsed. The calm state is a single line, and the
+    Running strip is shown below.
+  - The rail badge and the tab title show the count.
+  - New items that arrive while the page is open are announced politely.
+  - Opt-in browser notifications are per device, only for urgent items that
+    first appear while the page is open and have never been presented.
+- **Tests.**
+  - `tests/test_attention.py` (16) covers the spec's acceptance cases:
+    clear-then-recur, snoozing without resolving, a group snooze leaving
+    other members, expiry, presentations without a seen claim, and sources.
+  - `tests/test_console_attention.py`: 8 tests.
+  - `tests/test_outcomes_read_cache.py`: 5 tests.
+  - Vitest: inbox cue rules.
+  - Playwright: 35 tests.
+
+On the live registry, the inbox for six projects takes 96 ms. It lists the
+one failed work item on the Ozagia project plan.
+
+Not done in R2:
+
+- **Journaled acknowledgement.** "I own this" waits for the Stream A review
+  of the journal event, as the plan requires. With a single local operator
+  it has no one to inform; it becomes useful with named principals (R4).
+- **Tracker drafts and research contradictions** are not derived yet. The
+  inbox states this. Drafts live in the coordinator's session state, and
+  contradictions arrive with R6.
+- **Web Push** for closed tabs waits for R4, as planned.
+- **The console rate limiter** allows 240 requests per 10 s per client
+  address. Behind the hosted proxy, every user shares one address; R4 must
+  key the limit by principal.
 
 ## Open questions
 

@@ -4,6 +4,7 @@
   import GoalReview from './components/GoalReview.svelte';
   import Palette, { type Command } from './components/Palette.svelte';
   import Rail from './components/Rail.svelte';
+  import { count, startInbox } from './lib/inbox.svelte';
   import { lastProject } from './lib/place';
   import { dropTokenFromUrl, navigate, restorePlace, route, startRouter } from './lib/router.svelte';
   import { href, matchRoute } from './lib/routes';
@@ -69,6 +70,12 @@
     return list;
   });
 
+  // The tab title carries the count, so a background tab still shows it.
+  $effect(() => {
+    const n = count();
+    document.title = n ? `(${n}) ozAGIa` : 'ozAGIa';
+  });
+
   function setTheme(value: ThemePreference) {
     theme = value;
     savePreference(value);
@@ -96,11 +103,13 @@
     applyTheme(theme);
     loadSummary();
     const stop = startRouter();
+    const stopInbox = startInbox((item) => navigate(href.goal(item.project_id, item.intent_id)));
     const media = window.matchMedia?.('(prefers-color-scheme: light)');
     const onScheme = () => theme === 'system' && applyTheme('system');
     media?.addEventListener('change', onScheme);
     return () => {
       stop();
+      stopInbox();
       media?.removeEventListener('change', onScheme);
     };
   });
