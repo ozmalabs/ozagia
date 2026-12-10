@@ -101,3 +101,109 @@ export interface AttentionPayload {
   /** False when this console has no personal state (remote or read-only). */
   personal: boolean;
 }
+
+export interface GoalAttempt {
+  attempt_id: string;
+  state: 'queued' | 'running' | 'terminal' | string;
+  outcome: string | null;
+  worker_ref: string | null;
+  assignment_ref: string | null;
+  created_at: number;
+  started_at: number | null;
+  finished_at: number | null;
+  detail: string | null;
+  evidence_refs: string[];
+}
+
+export interface GoalWork {
+  work_id: string;
+  title: string;
+  kind: string;
+  state: string;
+  revision: number;
+  revision_hash: string;
+  revision_current: boolean;
+  description: string;
+  milestone_id: string | null;
+  depends_on: string[];
+  blocked_by: string[];
+  stale_reason: string | null;
+  created_at: number;
+  updated_at: number;
+  attempts: GoalAttempt[];
+}
+
+export interface Gate {
+  gate_id: string;
+  status: string;
+  revision_hash: string;
+  revision_current?: boolean;
+  target?: string | null;
+  action_digest?: string | null;
+  expected_base?: string | null;
+  policy_version?: string | null;
+  evidence_refs?: string[];
+  expires_at?: number | null;
+  record_id?: string;
+  decision?: { status: string; record_id?: string } | null;
+}
+
+export interface TrackerReference {
+  tracker: string;
+  item: string;
+  revision: string | null;
+  status: string;
+  title: string | null;
+  item_state: string | null;
+  url: string | null;
+  post_history: { record_id: string; source: string; result: string | null; permalink: string; timestamp: number }[];
+  post_history_count: number;
+}
+
+export interface GoalPayload {
+  schema: 'ozagia.console.goal.v1';
+  project_id: string;
+  project_name: string;
+  intent_id: string;
+  status: string;
+  intent: { revision: number; revision_hash: string; requested_outcome: string; criteria: string[]; updated_at: number; created_at: number; state: string };
+  revision: { revision: number; revision_hash: string; requested_outcome: string; criteria: string[]; record_id: string; reason: string };
+  criteria: { criterion: string; status: string; in_current_revision: boolean }[];
+  criteria_summary: { total: number; satisfied: number; pending: number };
+  evidence: { verified: { record_id?: string; source?: string; refs?: string[]; evidence_id?: string | null }[]; pending: { record_id?: string; source?: string; refs?: string[]; evidence_id?: string | null }[] };
+  work_summary: { by_state: Record<string, number>; queued_ready: number; queued_blocked: number };
+  pending_decision: (Gate & { record_id: string }) | null;
+  blocker: { kind: string; summary: string; gate_id?: string; next_operation?: string } | null;
+  operations: { id: string; label: string; enabled: boolean; reason?: string | null }[];
+  gates: Gate[];
+  decisions: { decision?: string; status?: string; gate_id: string; record_id: string; revision_hash: string; detail?: string }[];
+  last_event: { seq: number; record_id: string; event: string; timestamp: number } | null;
+  cursor: number;
+  linked: boolean;
+  project_link_ids: string[];
+  work: GoalWork[];
+  work_total: number;
+  work_truncated: boolean;
+  tracker_references: TrackerReference[];
+  writes: boolean;
+}
+
+export interface JournalEvent {
+  seq: number;
+  record_id: string;
+  event: string;
+  intent_id: string;
+  actor: string;
+  timestamp: number;
+  payload: Record<string, unknown>;
+}
+
+export interface ReturnToWork {
+  milestones: { seq: number; record_id: string; event: string; timestamp: number; summary: string }[];
+  blocked_steps: { seq: number; record_id: string; event: string; timestamp: number; summary: string; state?: string }[];
+  decisions: { seq: number; record_id: string; event: string; timestamp: number; summary: string }[];
+  approval_requests: { seq: number; record_id: string; event: string; timestamp: number; summary: string }[];
+  cursor: number;
+  next_cursor: number;
+  more: boolean;
+}

@@ -1,6 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **direction agreed 2026-12-10; R0, R1 and the local part of R2 implemented.** Owner decisions are recorded below. Remaining questions are
+Status: **direction agreed 2026-12-10; R0, R1, R3 and the local part of R2 implemented.** Owner decisions are recorded below. Remaining questions are
 listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
@@ -517,6 +517,59 @@ Not done in R2:
 - **The console rate limiter** allows 240 requests per 10 s per client
   address. Behind the hosted proxy, every user shares one address; R4 must
   key the limit by principal.
+
+### R3 checkpoint (2026-12-10)
+
+Implemented:
+
+- **Goal page** at `/p/ID/g/ID` with Overview, Plan and History tabs, each
+  with its own URL (`/plan`, `/history`). It reads one new bounded route,
+  `GET /api/goal`.
+  - Overview: the next step or a pending decision with a Decide action;
+    "Since you were last here" (the return-to-work summary since this
+    browser's last visit to the goal); criteria; evidence; gates and
+    decisions; and tracker references. Tracker links follow the classic
+    console's rules: only HTTPS GitHub issues or pull requests and Jira
+    Cloud browse URLs become links.
+  - Plan: current work with dependencies, its latest attempt, one primary
+    action per item and a More menu. Work from earlier revisions is
+    collapsed.
+  - History: journal events, newest first, with older pages on request.
+    Each record opens in the inspector.
+- **Every workflow write the classic console offers**, each as a reviewed
+  operation that shows exactly what will be recorded and in which journal:
+  - goal: revise (listing the work that goes stale), link to the project,
+    record evidence, request approval, record a decision;
+  - work: add (with dependencies), start by hand, assign to a worker, start
+    an assignment, cancel queued work, stop work, finish an attempt;
+  - projects: add, edit, archive and restore in the owner registry.
+
+  Each dialog uses one idempotency key while it is open, so a retry cannot
+  record twice. A 409 conflict tells the person to review the current state.
+  Evidence and decisions keep the console's terminal confirmation: the
+  dialog says which phrase to type, and nothing is written until it matches.
+- **Tests.**
+  - `tests/test_console_goal.py`: 9 tests.
+  - Playwright: 45 tests, including add → start → finish as failed (which
+    raises the Needs you count), a revision that lists stale work, evidence
+    refused without a terminal, linking an unlinked goal, history in the
+    inspector, and add/archive/restore of a project. The fixture now uses a
+    real disposable owner registry.
+
+Changed exit: **`/classic` stays** for now. The workflow operations no longer
+need it, but these operator views still live only there:
+
+- Graph, Status, Worktree, Testing and Actions;
+- Live Runs (R5);
+- Research (R6).
+
+It can be retired once those have a place under System. Two smaller gaps
+also remain:
+
+- The project page has no goal filter yet; the command palette's goal search
+  covers that.
+- The classic console's per-post tracker history table is shown only as a
+  count and the time of the latest post.
 
 ## Open questions
 

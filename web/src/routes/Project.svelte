@@ -4,15 +4,33 @@
   import EmptyState from '../components/EmptyState.svelte';
   import GoalRow from '../components/GoalRow.svelte';
   import Inspector from '../components/Inspector.svelte';
+  import ProjectAdmin, { type AdminMode } from '../components/ops/ProjectAdmin.svelte';
+  import { navigate } from '../lib/router.svelte';
+  import { href } from '../lib/routes';
+  import { loadRegistry, registry } from '../lib/registry.svelte';
   import { absoluteTime, plural } from '../lib/format';
   import { rememberProject } from '../lib/place';
   import { restorePlace } from '../lib/router.svelte';
-  import { canWrite, loadProject, projects, summary } from '../lib/site.svelte';
+  import { canWrite, loadProject, loadSummary, projects, summary } from '../lib/site.svelte';
   import type { IntentRow } from '../lib/types';
 
   let { projectId, oncompose }: { projectId: string; oncompose: () => void } = $props();
 
   let inspectorOpen = $state(false);
+  let adminOpen = $state(false);
+  let adminMode = $state<AdminMode>('update');
+  const registryRow = $derived(registry.rows?.find((row) => row.project_id === projectId) ?? null);
+
+  function admin(mode: AdminMode) {
+    adminMode = mode;
+    adminOpen = true;
+  }
+
+  async function changed() {
+    await Promise.all([loadRegistry(), loadSummary(true)]);
+    if (adminMode === 'archive') navigate(href.projects());
+    else loadProject(projectId, true);
+  }
   const entry = $derived(projects[projectId]);
   const registered = $derived(
     summary.value.status === 'ready' ? summary.value.data.projects.find((p) => p.id === projectId) : undefined,
@@ -25,6 +43,7 @@
     untrack(() => {
       rememberProject(id);
       loadProject(id).then(restorePlace);
+      if (registry.rows === null) loadRegistry();
     });
   });
 
@@ -38,9 +57,15 @@
 
 <header class="head">
   <h1 tabindex="-1">{name}</h1>
-  {#if entry?.status === 'ready'}
-    <button type="button" class="button" data-variant="quiet" onclick={() => (inspectorOpen = true)}>Source details</button>
-  {/if}
+  <div class="tools">
+    {#if canWrite() && registryRow}
+      <button type="button" class="button" data-variant="quiet" onclick={() => admin('update')}>Edit project</button>
+      <button type="button" class="button" data-variant="quiet" onclick={() => admin('archive')}>Archive</button>
+    {/if}
+    {#if entry?.status === 'ready'}
+      <button type="button" class="button" data-variant="quiet" onclick={() => (inspectorOpen = true)}>Source details</button>
+    {/if}
+  </div>
 </header>
 
 {#if !entry || entry.status === 'loading' || entry.status === 'idle'}
@@ -120,7 +145,14 @@
   </Inspector>
 {/if}
 
+<ProjectAdmin bind:open={adminOpen} mode={adminMode} row={registryRow} ondone={changed} />
+
 <style>
+  .tools {
+    display: flex;
+    gap: var(--space-2);
+  }
+
   .head {
     display: flex;
     align-items: center;

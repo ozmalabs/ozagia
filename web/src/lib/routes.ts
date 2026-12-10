@@ -1,9 +1,11 @@
+export type Lens = 'overview' | 'plan' | 'history';
+
 /** Route table. Every view and object has a stable, shareable URL. */
 export type Route =
   | { name: 'home' }
   | { name: 'projects' }
   | { name: 'project'; projectId: string }
-  | { name: 'goal'; projectId: string; intentId: string }
+  | { name: 'goal'; projectId: string; intentId: string; lens: Lens }
   | { name: 'research' }
   | { name: 'system' }
   | { name: 'components' }
@@ -16,7 +18,10 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
   [/^\/$/, () => ({ name: 'home' })],
   [/^\/projects\/?$/, () => ({ name: 'projects' })],
   [new RegExp(`^/p/${SEGMENT}/?$`), (m) => ({ name: 'project', projectId: decode(m[1]) })],
-  [new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}/?$`), (m) => ({ name: 'goal', projectId: decode(m[1]), intentId: decode(m[2]) })],
+  [
+    new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}(?:/(plan|history))?/?$`),
+    (m) => ({ name: 'goal', projectId: decode(m[1]), intentId: decode(m[2]), lens: (m[3] as Lens) ?? 'overview' }),
+  ],
   [/^\/research\/?$/, () => ({ name: 'research' })],
   [/^\/system\/?$/, () => ({ name: 'system' })],
   [/^\/system\/components\/?$/, () => ({ name: 'components' })],
@@ -47,7 +52,8 @@ export const href = {
   home: () => '/',
   projects: () => '/projects',
   project: (projectId: string) => `/p/${encode(projectId)}`,
-  goal: (projectId: string, intentId: string) => `/p/${encode(projectId)}/g/${encode(intentId)}`,
+  goal: (projectId: string, intentId: string, lens: Lens = 'overview') =>
+    `/p/${encode(projectId)}/g/${encode(intentId)}${lens === 'overview' ? '' : `/${lens}`}`,
   research: () => '/research',
   system: () => '/system',
   components: () => '/system/components',

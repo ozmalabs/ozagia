@@ -201,7 +201,7 @@
         {:else if current.name === 'project'}
           <Project projectId={current.projectId} oncompose={focusComposer} />
         {:else if current.name === 'goal'}
-          <Goal projectId={current.projectId} intentId={current.intentId} />
+          <Goal projectId={current.projectId} intentId={current.intentId} lens={current.lens} />
         {:else if current.name === 'research'}
           <Research />
         {:else if current.name === 'system'}

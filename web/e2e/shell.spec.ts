@@ -10,6 +10,8 @@ const PAGES = [
   '/projects',
   '/p/fixture',
   '/p/fixture/g/intent-e2e',
+  '/p/fixture/g/intent-e2e-running/plan',
+  '/p/fixture/g/intent-e2e/history',
   '/research',
   '/system',
   '/system/components',
@@ -84,8 +86,10 @@ test('rail to project to goal, with provenance in the inspector', async ({ page 
   await expect(page.getByRole('heading', { level: 1, name: 'Fixture project' })).toBeFocused();
   await page.getByRole('link', { name: LINKED }).click();
   await expect(page.getByRole('heading', { level: 1, name: LINKED })).toBeVisible();
-  await expect(page.getByText('Render the shell')).toBeVisible();
-  await expect(page.getByText('Queued')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Goal views' }).getByRole('link', { name: 'Plan' }).click();
+  await expect(page).toHaveURL(/\/g\/intent-e2e\/plan$/);
+  await expect(page.getByText('Render the shell', { exact: true })).toBeVisible();
+  await expect(page.getByRole('list', { name: 'Current work' }).getByText('Queued')).toBeVisible();
 
   const opener = page.getByRole('button', { name: 'Provenance' });
   await opener.click();
@@ -269,5 +273,122 @@ test.describe('Needs you', () => {
     await expect(snooze).toBeVisible();
     await page.keyboard.press('Tab');
     await expect(snooze).toBeFocused();
+  });
+});
+
+test.describe('Goal operations', () => {
+  async function plan(page: Page, intent: string) {
+    await settle(page, `/p/fixture/g/${intent}/plan`);
+  }
+
+  async function confirmIn(page: Page, dialogName: string | RegExp, button: string | RegExp) {
+    const dialog = page.getByRole('dialog', { name: dialogName });
+    await dialog.getByRole('button', { name: 'Review' }).click();
+    await expect(dialog.getByRole('heading', { name: 'What will be recorded' })).toBeVisible();
+    await dialog.getByRole('button', { name: button }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  test('add work, start it by hand, then finish it as failed', async ({ page }) => {
+    await plan(page, 'intent-e2e');
+    const title = `Write the docs ${Date.now()}`;
+    await page.getByRole('button', { name: 'Add work' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add work' });
+    await expect(dialog.getByRole('button', { name: 'Review' })).toBeDisabled();
+    await dialog.getByLabel('Title').fill(title);
+    await dialog.getByRole('button', { name: 'Review' }).click();
+    await expect(dialog.getByText(title).last()).toBeVisible();
+    await expect(dialog.getByText('Fixture project outcomes journal')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Add work' }).click();
+    await expect(dialog).toBeHidden();
+    const list = page.getByRole('list', { name: 'Current work' });
+    await expect(list.getByText(title, { exact: true })).toBeVisible();
+
+    await list.getByRole('button', { name: new RegExp(`^Start\\s*:\\s*${title}$`) }).click();
+    await confirmIn(page, 'Start work', 'Record start');
+    await expect(list.getByRole('button', { name: new RegExp(`^Finish\\s*:\\s*${title}$`) })).toBeVisible();
+
+    await list.getByRole('button', { name: new RegExp(`^Finish\\s*:\\s*${title}$`) }).click();
+    const finish = page.getByRole('dialog', { name: 'Finish the attempt' });
+    await expect(finish.getByText('Add a short note on how it ended.')).toBeVisible();
+    await finish.getByLabel('Note').fill('The build broke');
+    // Success needs evidence; a failure does not.
+    await expect(finish.getByText(/at least one of the evidence references/)).toBeVisible();
+    await finish.getByLabel('Outcome').selectOption('failed');
+    await confirmIn(page, 'Finish the attempt', 'Record failed');
+    await expect(page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: /^Needs you\s*,\s*2 items$/ })).toBeVisible();
+  });
+
+  test('revising the goal shows which work goes stale', async ({ page }) => {
+    await plan(page, 'intent-e2e-running');
+    await page.getByText('Goal actions').click();
+    await page.getByRole('button', { name: 'Revise goal' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Revise goal' });
+    await expect(dialog.getByText('Change the outcome or the criteria to revise the goal.')).toBeVisible();
+    await dialog.getByLabel('Outcome').fill('Index the documentation and the API');
+    await dialog.getByLabel('Why is it changing?').fill('The API reference was missing');
+    await dialog.getByRole('button', { name: 'Review' }).click();
+    await expect(dialog.getByText('Crawl the docs')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Record revision 2' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1, name: 'Index the documentation and the API' })).toBeVisible();
+    await page.getByText(/^Earlier revisions/).click();
+    await expect(page.getByText('Crawl the docs')).toBeVisible();
+  });
+
+  test('evidence needs the terminal and records nothing without it', async ({ page }) => {
+    await settle(page, '/p/fixture/g/intent-e2e');
+    await page.getByText('Goal actions').click();
+    await page.getByRole('button', { name: 'Record evidence' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Record evidence' });
+    await dialog.getByLabel('Source').fill('ci');
+    await dialog.getByLabel(/^References/).fill('build-123');
+    await dialog.getByRole('button', { name: 'Review' }).click();
+    await expect(dialog.getByText(/Terminal confirmation/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Send for terminal confirmation' }).click();
+    await expect(dialog.getByText('Nothing was recorded')).toBeVisible();
+    await expect(dialog.getByText(/interactive terminal/)).toBeVisible();
+  });
+
+  test('an unlinked goal can be linked to the project', async ({ page }) => {
+    await settle(page, '/p/fixture/g/intent-e2e-loose');
+    await expect(page.getByText('Not linked to this project')).toBeVisible();
+    await page.getByRole('button', { name: 'Link to Fixture project' }).click();
+    await confirmIn(page, 'Link to this project', 'Record link');
+    await expect(page.getByText('Not linked to this project')).toBeHidden();
+    await expect(page.getByText('Goal actions')).toBeVisible();
+  });
+
+  test('history lists journal records and opens one in the inspector', async ({ page }) => {
+    await settle(page, '/p/fixture/g/intent-e2e/history');
+    const first = page.getByRole('button', { name: /Intent submitted/ });
+    await first.click();
+    const inspector = page.getByRole('complementary', { name: 'Journal record' });
+    await expect(inspector.getByText('intent.submitted')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(first).toBeFocused();
+  });
+
+  test('a project can be added, edited and archived, and archived projects restored', async ({ page }) => {
+    await settle(page, '/projects');
+    await page.getByRole('button', { name: 'Add a project' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Add a project' });
+    await dialog.getByLabel('Project ID').fill('extra');
+    await dialog.getByLabel('Name').fill('Extra project');
+    await dialog.getByLabel('Repository path').fill('extra-repo');
+    await dialog.getByRole('button', { name: 'Review' }).click();
+    await dialog.getByRole('button', { name: 'Add project' }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('main').getByRole('link', { name: 'Extra project' })).toBeVisible();
+
+    await page.getByRole('main').getByRole('link', { name: 'Extra project' }).click();
+    await page.getByRole('button', { name: 'Archive' }).click();
+    await confirmIn(page, 'Archive Extra project', 'Archive project');
+    await expect(page).toHaveURL(/\/projects$/);
+    await expect(page.getByRole('main').getByRole('link', { name: 'Extra project' })).toBeHidden();
+    await page.getByText(/^Archived/).click();
+    await page.getByRole('button', { name: /^Restore\s*:\s*Extra project$/ }).click();
+    await confirmIn(page, 'Restore Extra project', 'Restore project');
+    await expect(page.getByRole('main').getByRole('link', { name: 'Extra project' })).toBeVisible();
   });
 });

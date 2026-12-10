@@ -1,0 +1,84 @@
+<script lang="ts">
+  import { postJson } from '../../lib/api';
+  import { lines, requestKey } from '../../lib/ops';
+  import type { GoalPayload } from '../../lib/types';
+  import OperationDialog from '../OperationDialog.svelte';
+
+  let { open = $bindable(false), goal, ondone }: { open?: boolean; goal: GoalPayload; ondone: () => void } = $props();
+
+  let outcome = $state('');
+  let criteriaText = $state('');
+  let reason = $state('');
+  let key = $state('');
+
+  $effect(() => {
+    if (open) {
+      outcome = goal.revision.requested_outcome;
+      criteriaText = goal.revision.criteria.join('\n');
+      reason = '';
+      key = requestKey('revise');
+    }
+  });
+
+  const criteria = $derived(lines(criteriaText));
+  const staling = $derived(
+    goal.work.filter((w) => w.revision_current && (w.state === 'queued' || w.state === 'running' || w.state === 'waiting')),
+  );
+  const problem = $derived(
+    !outcome.trim()
+      ? 'Describe the outcome.'
+      : outcome.length > 4000
+        ? 'Keep the outcome under 4,000 characters.'
+        : outcome.trim() === goal.revision.requested_outcome &&
+            criteria.join('\n') === goal.revision.criteria.join('\n')
+          ? 'Change the outcome or the criteria to revise the goal.'
+          : criteria.length > 32 || criteria.some((c) => c.length > 300)
+            ? 'Use at most 32 criteria of 300 characters each.'
+            : new Set(criteria).size !== criteria.length
+              ? 'Each success criterion must be different.'
+              : !reason.trim()
+                ? 'Say why the goal is changing.'
+                : reason.length > 300
+                  ? 'Keep the reason under 300 characters.'
+                  : null,
+  );
+</script>
+
+<OperationDialog
+  bind:open
+  title="Revise goal"
+  intro="A revision replaces the goal's current wording. The journal keeps every earlier revision."
+  {problem}
+  confirmLabel="Record revision {goal.revision.revision + 1}"
+  effects={[
+    { label: 'Journal', value: `${goal.project_name} outcomes journal` },
+    { label: 'Revision', value: `${goal.revision.revision} → ${goal.revision.revision + 1}` },
+    { label: 'Outcome', value: outcome.trim() },
+    { label: 'Criteria', value: criteria.join('\n') || 'none' },
+    { label: 'Reason', value: reason.trim() },
+    {
+      label: 'Becomes stale',
+      value: staling.length ? staling.map((w) => w.title).join('\n') : 'no open work',
+    },
+  ]}
+  submit={() =>
+    postJson('/api/intent/revise', {
+      project_id: goal.project_id,
+      intent_id: goal.intent_id,
+      expected_revision: goal.revision.revision,
+      requested_outcome: outcome.trim(),
+      criteria,
+      reason: reason.trim(),
+      idempotency_key: key,
+    })}
+  {ondone}
+>
+  {#snippet fields()}
+    <label for="revise-outcome">Outcome</label>
+    <textarea id="revise-outcome" rows="3" bind:value={outcome} maxlength="4000"></textarea>
+    <label for="revise-criteria">Success criteria <span class="hint">one per line</span></label>
+    <textarea id="revise-criteria" rows="4" bind:value={criteriaText}></textarea>
+    <label for="revise-reason">Why is it changing?</label>
+    <input id="revise-reason" bind:value={reason} maxlength="300" />
+  {/snippet}
+</OperationDialog>

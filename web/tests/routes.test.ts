@@ -11,7 +11,11 @@ describe('routes', () => {
       name: 'goal',
       projectId: 'ozagia',
       intentId: 'console-intent-1',
+      lens: 'overview',
     });
+    expect(matchRoute('/p/ozagia/g/console-intent-1/plan')).toMatchObject({ lens: 'plan' });
+    expect(matchRoute('/p/ozagia/g/console-intent-1/history/')).toMatchObject({ lens: 'history' });
+    expect(matchRoute('/p/ozagia/g/x/other')).toEqual({ name: 'not-found' });
     expect(matchRoute('/system/components/')).toEqual({ name: 'components' });
     expect(matchRoute('/p/../etc')).toEqual({ name: 'not-found' });
     expect(matchRoute('/nowhere')).toEqual({ name: 'not-found' });
@@ -21,7 +25,8 @@ describe('routes', () => {
     for (const intentId of ['intent:with:colons', 'a.b.c', 'path/like@ref~1', 'x{y}^z']) {
       const url = href.goal('proj.a:b', intentId);
       expect(url).not.toContain('.');
-      expect(matchRoute(url)).toEqual({ name: 'goal', projectId: 'proj.a:b', intentId });
+      expect(matchRoute(url)).toEqual({ name: 'goal', projectId: 'proj.a:b', intentId, lens: 'overview' });
+      expect(matchRoute(href.goal('p', intentId, 'plan'))).toMatchObject({ intentId, lens: 'plan' });
     }
   });
 

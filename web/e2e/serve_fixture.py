@@ -14,7 +14,7 @@ from pathlib import Path
 
 from ozagia import console
 from ozagia.core.outcomes import OutcomeStore
-from ozagia.core.outcomes.project_workspace import ProjectRegistration
+from ozagia.core.project_registry import active_registrations, add_project
 
 TOKEN = "e2e-fixture-token"
 
@@ -44,6 +44,8 @@ def seed(root: Path) -> None:
     store.add_work(running, "Crawl the docs", work_id="work-e2e-run", idempotency_key="e2e-run-work")
     store.start_attempt(running, "work-e2e-run", attempt_id="attempt-e2e-run",
                         worker_ref="fixture-worker", idempotency_key="e2e-run-start")
+    store.submit_intent("Sketch a loose idea", intent_id="intent-e2e-loose",
+                        idempotency_key="e2e-loose")
     # An unlinked goal whose ID needs URL encoding (dot and colon).
     store.submit_intent("Draft a standalone idea", intent_id="intent-e2e:standalone.v2",
                         idempotency_key="e2e-standalone")
@@ -58,10 +60,13 @@ def main() -> int:
         root = workdir / "repo"
         root.mkdir()
         seed(root)
+        # A real owner registry in the disposable repository, so project
+        # administration is exercised too.
+        add_project(root, "fixture", "Fixture project", root)
+        (root / "extra-repo").mkdir()  # for the add-a-project browser test
         server = console.create_server(
             root, port=args.port, token=TOKEN, ui="next",
-            projects=[ProjectRegistration("fixture", "Fixture project", root)],
-            manage_registry=False)
+            projects=active_registrations(root), manage_registry=True)
         # The browser suite navigates far faster than a person; keep the
         # limiter but give this disposable server room for it.
         server.state.limiter.limit = 5_000

@@ -77,6 +77,7 @@ from ozagia.core.outcomes.project_workspace import (
 )
 from ozagia.core.outcomes.return_summary import return_to_work_summary
 from ozagia.core.outcomes.store import OutcomeStore
+from ozagia.core.outcomes.view import view as outcomes_view
 from ozagia.harness.runner_activity import runner_activity
 from ozagia.integrations.outcomes.tracker import comment_id
 
@@ -141,6 +142,8 @@ _TASK_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _APERTURE_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")
 _NAME_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,128}$")
 _PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
+# The outcomes store's own intent identifier grammar (records.identifier).
+_INTENT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _HASH_RE = re.compile(r"^[0-9a-f]{64}$")
 _IDEMPOTENCY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 _CLASSIFICATION_RE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
@@ -841,6 +844,89 @@ def _site_summary(state: ConsoleState) -> dict[str, Any]:
         rows.append({"id": project.project_id, "name": project.name, "journal": status})
     return {"schema": "ozagia.console.site_summary.v1", "projects": rows,
             "writes": not state.remote and not state.public_read_only}
+
+
+MAX_GOAL_WORK = 500
+
+
+def _goal_payload(state_: ConsoleState, params: Mapping[str, str]) -> dict[str, Any]:
+    """Everything the site's goal page reads, from one validated snapshot.
+
+    Visibility matches the history route: a goal linked only to other
+    projects is not visible here; an unlinked goal in this journal is.
+    """
+    _only(params, {"project_id", "intent_id"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    intent_id = _text_param(params, "intent_id", default=None,
+                            pattern=_INTENT_ID_RE, label="intent_id")
+    if project_id is None or intent_id is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_goal_request",
+                           "project_id and intent_id are required")
+    project = next((row for row in state_.projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    store = OutcomeStore(project.root, state_dir=project.state_dir)
+    try:
+        state = store.read_snapshot()
+        intent = state.intent(intent_id)
+        links = state.project_links_for(intent_id)
+        own_links = [link for link in links if link.payload.get("project_id") == project_id]
+        if links and not own_links:
+            raise RequestError(HTTPStatus.NOT_FOUND, "goal_not_found",
+                               "this goal is not visible in this project")
+        detail = outcomes_view(intent_id, store, events_limit=1)
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "goal_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "goal_unavailable", str(exc)) from None
+    current = intent.revision_hash
+    work_items = sorted(state.work_for(intent_id), key=lambda item: item.created_at)
+    completed = {item.work_id for item in work_items if item.state == "completed"}
+    attempts: dict[str, list[dict[str, Any]]] = {}
+    for attempt in sorted(state.attempts_for(intent_id), key=lambda item: item.created_at):
+        attempts.setdefault(attempt.work_id, []).append({
+            "attempt_id": attempt.attempt_id, "state": attempt.state, "outcome": attempt.outcome,
+            "worker_ref": attempt.worker_ref, "assignment_ref": attempt.assignment_ref,
+            "created_at": attempt.created_at, "started_at": attempt.started_at,
+            "finished_at": attempt.finished_at, "detail": attempt.detail,
+            "evidence_refs": list(attempt.evidence_refs)})
+    work = [{
+        "work_id": item.work_id, "title": item.title, "kind": item.kind, "state": item.state,
+        "revision": item.revision, "revision_hash": item.revision_hash,
+        "revision_current": item.revision_hash == current,
+        "description": (item.details.get("description", "")[:4000]
+                        if isinstance(item.details.get("description"), str) else ""),
+        "milestone_id": item.details.get("milestone_id") if isinstance(
+            item.details.get("milestone_id"), str) else None,
+        "depends_on": list(item.depends_on),
+        "blocked_by": [dep for dep in item.depends_on if dep not in completed],
+        "stale_reason": item.stale_reason, "created_at": item.created_at,
+        "updated_at": item.updated_at, "attempts": attempts.get(item.work_id, [])[-20:],
+    } for item in work_items[-MAX_GOAL_WORK:]]
+    keep = ("status", "intent", "revision", "criteria", "criteria_summary", "evidence",
+            "current_work", "current_attempt", "work_summary", "pending_decision",
+            "blocker", "operations", "gates", "decisions", "outcome", "latest_outcome",
+            "last_event", "cursor")
+    tracker = []
+    if own_links:
+        tracker = _project_intent_revision_detail(
+            state_.projects, {"project_id": project_id, "intent_id": intent_id})["tracker_references"]
+    return {
+        "schema": "ozagia.console.goal.v1", "read_only": True,
+        "project_id": project_id, "project_name": project.name, "intent_id": intent_id,
+        **{key: detail.get(key) for key in keep},
+        "linked": bool(own_links),
+        "project_link_ids": [link.payload.get("link_id") for link in own_links
+                             if isinstance(link.payload.get("link_id"), str)],
+        "work": work, "work_total": len(work_items),
+        "work_truncated": len(work_items) > MAX_GOAL_WORK,
+        "tracker_references": tracker,
+        "writes": not state_.remote and not state_.public_read_only,
+    }
 
 
 def _project_intent_revision_detail(
@@ -2191,6 +2277,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if path == "/api/projects":
                 payload = _projects_payload(self.server.state.projects, params)
                 payload["local_writes"] = not self.server.state.remote
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/goal":
+                payload = _goal_payload(self.server.state, params)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
