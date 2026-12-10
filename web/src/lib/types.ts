@@ -6,6 +6,7 @@ export interface SiteProject {
   id: string;
   name: string;
   journal: JournalState;
+  role: 'viewer' | 'contributor' | 'approver' | 'owner' | null;
 }
 
 export interface SiteSummary {
@@ -186,6 +187,7 @@ export interface GoalPayload {
   work_truncated: boolean;
   tracker_references: TrackerReference[];
   writes: boolean;
+  role: 'viewer' | 'contributor' | 'approver' | 'owner' | null;
 }
 
 export interface JournalEvent {

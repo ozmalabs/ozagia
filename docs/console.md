@@ -469,6 +469,84 @@ The server sends no CORS headers, has no external asset or static-file route,
 and answers unknown paths and traversal attempts with `404`. Every response
 carries `X-Ozagia-Read-Only: true`. Request logs redact `token=` values.
 
+## Named sign-in (OpenID Connect)
+
+For a shared or hosted console, sign-in replaces the token. People sign in
+with an OpenID Connect provider such as Authentik, and what they can see and
+change follows the owner's access registry:
+
+```text
+python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
+    --oidc-issuer https://auth.example.org/application/o/ozagia/ \
+    --oidc-client-id ozagia-site --oidc-client-secret-file /run/secrets/ozagia-oidc \
+    --public-url https://ozagia.example.org
+```
+
+- **Provider setup.** Register a confidential client with the authorization
+  code flow, PKCE (S256), and the redirect URI `<public-url>/auth/callback`.
+  The client secret comes from `--oidc-client-secret-file` or
+  `OZAGIA_OIDC_CLIENT_SECRET`; it is never logged.
+- **Network calls.** At start the console reads the issuer's discovery
+  document. At each sign-in it calls the token endpoint. Both go over HTTPS
+  with certificate verification. Every endpoint must be on the issuer's own
+  host, and redirects from the provider are refused, never followed.
+- **ID tokens.** The ID token arrives directly from the token endpoint over
+  verified TLS, so the console checks its claims rather than its signature
+  (OpenID Connect Core 1.0, section 3.1.3.7, step 6). It checks issuer,
+  audience, authorized party, expiry, issue time and nonce.
+- **Principals.** A principal is the token's `(iss, sub)`.
+- **Access is default-deny.** A signed-in person with no grant sees no
+  project. Grant roles with `ozagia access`:
+
+  ```text
+  ozagia access grant --issuer ISSUER --subject SUB --project ozagia --role approver --label Matt
+  ozagia access system --issuer ISSUER --subject SUB --allow
+  ozagia access list
+  ```
+
+  Roles are viewer, contributor, approver and owner. Each includes the ones
+  before it:
+
+  | Role | Adds |
+  | --- | --- |
+  | viewer | Read the project |
+  | contributor | Create and change goals and work, record evidence, request approval |
+  | approver | Record decisions |
+  | owner | Reserved for later per-project administration |
+
+  `system` access allows the operator views (graph, status, worktree,
+  testing, actions, files, live runs, `/classic`) and project registry
+  changes. The registry is `<state>/access/registry.json`, mode 0600, with a
+  bounded change history. If it cannot be read, everyone is denied.
+- **Sessions.** Sessions live in memory: a restart signs everyone out. A
+  session ends after an hour idle or 12 hours in total.
+  - The session cookie is `HttpOnly; SameSite=Lax`. With an HTTPS public URL
+    it is `__Host-ozagia_session` and `Secure`.
+  - Sign-in state is single-use, expires after 10 minutes, and is bound to
+    the browser that started it.
+  - The return path after sign-in must be a plain site path; anything else
+    returns to `/`.
+  - Signing out works even on a console that refuses writes.
+- **Writes.** Every write needs the session's CSRF token in the
+  `X-Ozagia-CSRF` header and an `Origin` equal to `--public-url`.
+  - A signed-in console refuses every write unless `--allow-remote-writes` is
+    given, whatever address it is bound to. Behind a TLS proxy the bind is
+    usually loopback, so the bind cannot decide.
+  - The journal records each signed-in change with the actor
+    `oidc:<subject>@<issuer>`, so the journal itself says who made it.
+  - Write attempts that pass the origin and CSRF checks are also appended to
+    `<state>/access/audit.jsonl`, allowed or refused. Refusals from people
+    with no grant at all are not logged. The log keeps one previous file
+    once it passes 10 MiB.
+  - Evidence and decisions are refused when signed in. They need a phrase
+    typed at the console's own terminal, which would block a server thread
+    and credit the terminal user rather than the approver. Configurable
+    approval levels replace this in a later phase.
+  - The classic console does not send the CSRF header, so its writes fail
+    when signed in. Use the new site.
+- **Rate limits** are counted per principal when signed in, so people behind
+  one proxy do not share a limit.
+
 ## Endpoints
 
 All errors use a JSON envelope:

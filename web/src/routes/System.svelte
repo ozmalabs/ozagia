@@ -1,6 +1,7 @@
 <script lang="ts">
   import Row from '../components/Row.svelte';
   import { href } from '../lib/routes';
+  import { session } from '../lib/session.svelte';
   import { summary } from '../lib/site.svelte';
 
   // Operator tools from the classic console. They stay there, out of the
@@ -43,9 +44,11 @@
   <h2 id="system-access">This console</h2>
   {#if summary.value.status === 'ready'}
     <p>
-      {summary.value.data.writes
-        ? 'Reviewed writes are enabled: this console is on loopback and you opened it with its token.'
-        : 'Read-only: this console refuses every write. Changes are made from a local workspace.'}
+      {session.value?.mode === 'oidc'
+        ? `Signed in as ${session.value.principal?.name || session.value.principal?.subject}. ${summary.value.data.writes ? 'Changes follow your role on each project.' : 'This console refuses every write.'}`
+        : summary.value.data.writes
+          ? 'Reviewed writes are enabled: this console is on loopback and you opened it with its token.'
+          : 'Read-only: this console refuses every write. Changes are made from a local workspace.'}
     </p>
   {:else}
     <p class="muted">Reading console settings…</p>

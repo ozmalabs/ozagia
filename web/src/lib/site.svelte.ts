@@ -51,6 +51,13 @@ export function readyProject(projectId: string): ProjectDetail | null {
   return entry?.status === 'ready' ? entry.data : null;
 }
 
+/** Whether the composer and project-level writes are available at all. */
 export function canWrite(): boolean {
-  return summary.value.status === 'ready' && summary.value.data.writes;
+  return summary.value.status === 'ready' && summary.value.data.writes && writableProjects().length > 0;
+}
+
+/** Projects where the caller may create goals (contributor or above). */
+export function writableProjects() {
+  if (summary.value.status !== 'ready' || !summary.value.data.writes) return [];
+  return summary.value.data.projects.filter((p) => p.role && p.role !== 'viewer');
 }

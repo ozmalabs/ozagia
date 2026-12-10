@@ -8,7 +8,9 @@
   import { lastProject } from './lib/place';
   import { dropTokenFromUrl, navigate, restorePlace, route, startRouter } from './lib/router.svelte';
   import { href, matchRoute } from './lib/routes';
-  import { canWrite, loadProject, loadSummary, projects, summary } from './lib/site.svelte';
+  import { postJson } from './lib/api';
+  import { loadSession, session } from './lib/session.svelte';
+  import { canWrite, loadProject, loadSummary, projects, summary, writableProjects } from './lib/site.svelte';
   import { applyTheme, readPreference, savePreference, type ThemePreference } from './lib/theme';
   import ComponentsPage from './routes/Components.svelte';
   import Goal from './routes/Goal.svelte';
@@ -76,6 +78,11 @@
     document.title = n ? `(${n}) ozAGIa` : 'ozAGIa';
   });
 
+  async function signOut() {
+    const result = await postJson<{ redirect: string }>('/auth/logout', {});
+    location.assign(result.redirect || '/');
+  }
+
   function setTheme(value: ThemePreference) {
     theme = value;
     savePreference(value);
@@ -101,6 +108,7 @@
   onMount(() => {
     dropTokenFromUrl();
     applyTheme(theme);
+    loadSession();
     loadSummary();
     const stop = startRouter();
     const stopInbox = startInbox((item) => navigate(href.goal(item.project_id, item.intent_id)));
@@ -172,6 +180,17 @@
     <button type="button" class="button" data-variant="quiet" onclick={() => (paletteOpen = true)}>
       Commands <kbd class="shortcut">{isMac ? '⌘' : 'Ctrl'} K</kbd>
     </button>
+    {#if session.value?.mode === 'oidc' && session.value.principal}
+      <details class="user">
+        <summary class="button" data-variant="quiet">{session.value.principal.name || session.value.principal.email || 'Signed in'}</summary>
+        <div class="menu">
+          <p class="who">
+            {session.value.principal.email || session.value.principal.subject}
+          </p>
+          <button type="button" class="button" data-variant="quiet" onclick={signOut}>Sign out</button>
+        </div>
+      </details>
+    {/if}
     <label class="theme">
       <span class="visually-hidden">Theme</span>
       <select value={theme} onchange={(e) => setTheme(e.currentTarget.value as ThemePreference)}>
@@ -234,7 +253,7 @@
   <GoalReview
     bind:open={reviewOpen}
     bind:outcome={reviewText}
-    projects={siteProjects}
+    projects={writableProjects()}
     defaultProject={activeProject ?? lastProject()}
     onsaved={saved}
   />
@@ -325,6 +344,40 @@
     align-items: center;
     gap: var(--space-2);
     flex-shrink: 0;
+  }
+
+  .user {
+    position: relative;
+  }
+
+  .user summary {
+    list-style: none;
+  }
+
+  .user summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .user .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + var(--space-1));
+    z-index: 20;
+    display: grid;
+    gap: var(--space-1);
+    min-width: 14rem;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-surface-raised);
+    box-shadow: var(--shadow-raised);
+  }
+
+  .who {
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+    padding: 0 var(--space-2);
+    overflow-wrap: anywhere;
   }
 
   .frame {

@@ -7,6 +7,7 @@
   import { relativeTime } from '../lib/format';
   import { inbox, loadInbox, notificationsSupported, setNotify } from '../lib/inbox.svelte';
   import { href } from '../lib/routes';
+  import { session } from '../lib/session.svelte';
 
   const data = $derived(inbox.value.status === 'ready' ? inbox.value.data : null);
   const problems = $derived(data?.sources.filter((s) => s.affects_answer) ?? []);
@@ -25,7 +26,15 @@
   </Alert>
 {/each}
 
-{#if inbox.value.status === 'error'}
+{#if session.value?.mode === 'oidc' && Object.keys(session.value.roles).length === 0 && !session.value.system}
+  <EmptyState title="You have no project access yet">
+    <p>
+      You are signed in, but no project has been shared with you. Ask a project owner to grant you a role. They will
+      need your account ID:
+    </p>
+    <p><code class="id">{session.value.principal?.subject}</code></p>
+  </EmptyState>
+{:else if inbox.value.status === 'error'}
   <Alert urgent title="What needs you could not be read">
     <p>{inbox.value.message}</p>
   </Alert>

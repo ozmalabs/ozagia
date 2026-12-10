@@ -14,6 +14,18 @@ export class ApiError extends Error {
 
 type Params = Record<string, string | number | undefined>;
 
+let csrf: string | null = null;
+
+/** Set by the session: signed-in writes carry this header (X-Ozagia-CSRF). */
+export function setCsrf(value: string | null): void {
+  csrf = value;
+}
+
+function signIn(): never {
+  location.assign(`/auth/login?${new URLSearchParams({ return: location.pathname })}`);
+  throw new ApiError(401, 'signin_required', 'Signing in…');
+}
+
 function url(path: string, params?: Params): string {
   const query = new URLSearchParams();
   for (const [key, value] of Object.entries(params ?? {})) {
@@ -32,6 +44,7 @@ async function parse<T>(response: Response): Promise<T> {
   }
   if (!response.ok) {
     const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    if (response.status === 401 && error?.code === 'signin_required') signIn();
     if (response.status === 401) {
       throw new ApiError(401, 'unauthorized',
         'This console needs its access token. Open the address it printed when it started, which ends in ?token=.');
@@ -50,7 +63,7 @@ export async function postJson<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-Ozagia-CSRF': csrf } : {}) },
     body: JSON.stringify(body),
   });
   return parse<T>(response);

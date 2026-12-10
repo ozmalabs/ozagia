@@ -47,7 +47,11 @@
   <section class="next act" aria-labelledby="next-title">
     <h2 id="next-title">Decision needed</h2>
     <p>Gate <code>{pending.gate_id}</code>{#if pending.target}{' '}on {pending.target}{/if} is waiting for a decision.</p>
-    {#if goal.writes}<p><button type="button" class="button" data-variant="act" onclick={ondecide}>Decide</button></p>{/if}
+    {#if goal.writes && (goal.role === 'approver' || goal.role === 'owner')}
+      <p><button type="button" class="button" data-variant="act" onclick={ondecide}>Decide</button></p>
+    {:else if goal.writes}
+      <p class="muted">Deciding needs the approver role on this project.</p>
+    {/if}
   </section>
 {:else if goal.blocker}
   <section class="next" aria-labelledby="next-title">

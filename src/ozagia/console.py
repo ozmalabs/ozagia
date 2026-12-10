@@ -29,9 +29,12 @@ there is no directory traversal surface.
 from __future__ import annotations
 
 import argparse
+import contextvars
+import hashlib
 import ipaddress
 import json
 import logging
+import os
 import re
 import secrets
 import socket
@@ -52,6 +55,7 @@ from typing import Any, Iterable, Mapping
 
 from ozagia.config import repo_root, state_path
 from ozagia.core import actions as core_actions
+from ozagia.core import access as core_access
 from ozagia.core import attention as core_attention
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
@@ -211,6 +215,11 @@ class ConsoleState:
     manage_registry: bool = True
     limiter: _RateLimiter = field(default_factory=_RateLimiter)
     ui: str = DEFAULT_UI
+    # Named sign-in (OpenID Connect). When set, every page and API call needs
+    # a signed-in principal, and access follows the owner access registry.
+    oidc: Any = None
+    public_origin: str | None = None
+    allow_remote_writes: bool = False
 
 
 class ConsoleServer(ThreadingHTTPServer):
@@ -238,6 +247,8 @@ class ConsoleServer(ThreadingHTTPServer):
         base = f"http://{host}:{self.port}/"
         if self.state.public_read_only:
             return base
+        if self.state.oidc is not None:
+            return (self.state.public_origin or base.rstrip("/")) + "/"
         query = urllib.parse.urlencode({"token": self.state.token})
         return f"{base}?{query}"
 
@@ -333,7 +344,10 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   runner_projects: Iterable[ProjectRegistration] = (),
                   projects: Iterable[ProjectRegistration] | None = None,
                   manage_registry: bool = True,
-                  ui: str = DEFAULT_UI) -> ConsoleServer:
+                  ui: str = DEFAULT_UI,
+                  oidc: Any = None,
+                  public_url: str | None = None,
+                  allow_remote_writes: bool = False) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
 
     Binding a non-loopback address is refused unless ``allow_remote=True`` and
@@ -345,6 +359,20 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         raise ConsoleError(f"repository root does not exist: {root_path}")
     if ui not in UI_CHOICES:
         raise ConsoleError(f"ui must be one of: {', '.join(UI_CHOICES)}")
+    public_origin = None
+    if oidc is not None:
+        if public_read_only:
+            raise ConsoleError("--oidc-issuer cannot be combined with --public-read-only")
+        if not public_url:
+            raise ConsoleError("--oidc-issuer requires --public-url")
+        parsed = urllib.parse.urlsplit(public_url)
+        if parsed.scheme not in ("https", "http") or not parsed.netloc or parsed.path not in ("", "/"):
+            raise ConsoleError("--public-url must be the site's origin, e.g. https://ozagia.example.org")
+        if parsed.scheme == "http" and not _loopback_host(parsed.hostname or ""):
+            raise ConsoleError("--public-url must use https unless it is a loopback address")
+        public_origin = f"{parsed.scheme}://{parsed.netloc}".lower()
+    if allow_remote_writes and oidc is None:
+        raise ConsoleError("--allow-remote-writes requires --oidc-issuer")
     project_rows = tuple(projects or ())
     if projects is None:
         project_rows = (ProjectRegistration(
@@ -376,10 +404,11 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         except (ValueError, IndexError) as exc:
             raise ConsoleError("--runner-proxy requires IP|HOSTNAME") from exc
         runner_proxy = peer, authority
-    if remote and token is None and not public_read_only:
+    if remote and token is None and not public_read_only and oidc is None:
         raise ConsoleError(
             "a non-loopback host requires an explicit --token value")
-    token_value = (None if public_read_only else _token(token, remote=remote))
+    token_value = (None if public_read_only or oidc is not None
+                   else _token(token, remote=remote))
     bind_host, family = _bind_host(host)
     limiter = _RateLimiter()
     state = ConsoleState(
@@ -392,6 +421,9 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         manage_registry=manage_registry,
         limiter=limiter,
         ui=ui,
+        oidc=oidc,
+        public_origin=public_origin,
+        allow_remote_writes=allow_remote_writes,
     )
 
     class _Server(ConsoleServer):
@@ -412,7 +444,10 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           runner_projects: Iterable[ProjectRegistration] = (),
           projects: Iterable[ProjectRegistration] | None = None,
           manage_registry: bool = True,
-          ui: str = DEFAULT_UI) -> None:
+          ui: str = DEFAULT_UI,
+          oidc: Any = None,
+          public_url: str | None = None,
+          allow_remote_writes: bool = False) -> None:
     """Serve the project console until Ctrl-C or ``shutdown()``.
 
     The URL is printed with its token.  With ``open_browser`` the default
@@ -422,7 +457,8 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
                            allow_remote=allow_remote,
                            public_read_only=public_read_only, runner_proxy=runner_proxy, projects=projects,
                            runner_projects=runner_projects,
-                           manage_registry=manage_registry, ui=ui)
+                           manage_registry=manage_registry, ui=ui, oidc=oidc,
+                           public_url=public_url, allow_remote_writes=allow_remote_writes)
     url = server.url
     print(f"ozagia project console: {url}", flush=True)
     if server.state.public_read_only:
@@ -782,29 +818,170 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
                            str(exc)) from None
 
 
+# The journal actor for this request's writes: the local operator in token
+# mode, the signed-in principal otherwise, so the journal itself records who
+# made each change.
+_ACTOR: contextvars.ContextVar[str] = contextvars.ContextVar(
+    "console_actor", default="local-console-operator")
+_AUDIT_LOCK = threading.Lock()
+SESSION_COOKIE = "ozagia_session"
+MAX_AUDIT_BYTES = 10 * 1024 * 1024
+LOGIN_COOKIE = "ozagia_login"
+CSRF_HEADER = "X-Ozagia-CSRF"
+
+
+@dataclass(frozen=True)
+class _Caller:
+    """Who is asking and what they may do, resolved once per request."""
+
+    mode: str  # "token", "oidc", "public" or "anonymous"
+    grants: core_access.Grants
+    key: str | None = None  # stable principal key for logs and limits
+    session: Any = None
+
+    @property
+    def signed_in(self) -> bool:
+        return self.mode in {"token", "oidc"}
+
+
+def _journal_actor(caller: "_Caller") -> str:
+    if caller.mode != "oidc" or caller.session is None:
+        return "local-console-operator"
+    actor = f"oidc:{caller.session.subject}@{caller.session.issuer}"
+    printable = actor.isprintable() and len(actor) <= 200
+    return actor if printable else f"oidc:{caller.key}"
+
+
+def _principal_key(issuer: str, subject: str) -> str:
+    digest = hashlib.sha256(f"{issuer}\n{subject}".encode()).hexdigest()[:32]
+    return f"oidc-{digest}"
+
+
+def _server_writes(state: ConsoleState) -> bool:
+    """Whether this console accepts any write at all, before roles."""
+    if state.public_read_only:
+        return False
+    if state.oidc is not None:
+        # Behind a TLS proxy a signed-in console is usually bound to loopback,
+        # so the bind says nothing about who can reach it: the flag decides.
+        return state.allow_remote_writes
+    return not state.remote
+
+
+def _visible_projects(state: ConsoleState, caller: _Caller) -> tuple[ProjectRegistration, ...]:
+    return tuple(p for p in state.projects if caller.grants.role(p.project_id) is not None)
+
+
+def _require_role(caller: _Caller, project_id: Any, role: str) -> None:
+    if not isinstance(project_id, str) or not caller.grants.allows(project_id, role):
+        # Same answer whether the project exists or not, so access does not
+        # reveal which projects are registered.
+        raise RequestError(HTTPStatus.FORBIDDEN, "forbidden",
+                           f"this needs the {role} role on the project")
+
+
+def _require_system(caller: _Caller) -> None:
+    if not caller.grants.system_allowed:
+        raise RequestError(HTTPStatus.FORBIDDEN, "forbidden",
+                           "this needs operator (system) access")
+
+
+# Roles needed for each write. Personal attention state needs only a
+# signed-in principal; project registry changes need system access.
+# Routes whose write is confirmed by typing a phrase at the console's own
+# terminal. A signed-in console refuses them: the prompt would block a request
+# thread on the server and credit the terminal user, not the signed-in
+# approver. R4b replaces this with configurable assurance levels.
+_TERMINAL_ROUTES = frozenset({"/api/evidence/record", "/api/decision/record"})
+
+_WRITE_ROLES = {
+    "/api/intent/create": "contributor", "/api/intent/revise": "contributor",
+    "/api/project-link": "contributor", "/api/work/add": "contributor",
+    "/api/work/cancel": "contributor", "/api/work/interrupt": "contributor",
+    "/api/work/start": "contributor", "/api/work/queue-attempt": "contributor",
+    "/api/work/finish": "contributor", "/api/evidence/record": "contributor",
+    "/api/approval/request": "contributor", "/api/decision/record": "approver",
+}
+
+
+def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
+           status: int, result: Any = None) -> None:
+    """Append one line per signed-in write attempt to the owner audit log."""
+    if caller.mode != "oidc" or caller.session is None:
+        return
+    if status >= 400 and not caller.grants.roles and not caller.grants.system_allowed:
+        # A principal with no grant at all cannot change anything; recording
+        # each refusal would only let them flush the log of real changes.
+        return
+    entry = {"at": int(time.time() * 1000), "issuer": caller.session.issuer,
+             "subject": caller.session.subject, "route": route,
+             "project_id": project_id if isinstance(project_id, str) else None,
+             "status": int(status)}
+    if isinstance(result, dict):
+        for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id"):
+            if isinstance(result.get(key), str):
+                entry[key] = result[key]
+    path = state_path(state.root, "access", "audit.jsonl")
+    try:
+        with _AUDIT_LOCK:
+            if path.exists() and path.stat().st_size > MAX_AUDIT_BYTES:
+                # Keep one previous file. The journal records each change's
+                # actor too, so rotation never loses who made a change.
+                os.replace(path, path.with_suffix(".jsonl.1"))
+            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n")
+    except OSError:
+        LOGGER.exception("could not append to the access audit log")
+
+
+def _session_payload(state: ConsoleState, caller: _Caller) -> dict[str, Any]:
+    roles = {p.project_id: caller.grants.role(p.project_id) for p in state.projects
+             if caller.grants.role(p.project_id) is not None}
+    session = caller.session
+    return {
+        "schema": "ozagia.console.session.v1", "mode": caller.mode,
+        "signed_in": caller.signed_in,
+        "principal": ({"issuer": session.issuer, "subject": session.subject,
+                       "name": session.name, "email": session.email} if session else None),
+        "roles": roles, "system": caller.grants.system_allowed,
+        "writes": _server_writes(state) and caller.signed_in,
+        "csrf": session.csrf if session else None,
+        "signin": state.oidc is not None,
+    }
+
+
 # The local console has one operator and no identity provider, so its
 # personal attention log belongs to this fixed principal. Named principals
 # arrive with authenticated sessions.
 LOCAL_PRINCIPAL = "local-operator"
 
 
-def _attention_log(state: ConsoleState) -> core_attention.AttentionLog | None:
-    if state.remote or state.public_read_only:
-        return None  # no personal state without an authenticated principal
+def _attention_log(state: ConsoleState, caller: _Caller | None = None) -> core_attention.AttentionLog | None:
+    """The caller's personal log, or None where there is no signed-in principal."""
+    caller = caller or _Caller("token", core_access.LOCAL_OPERATOR)
+    if not _server_writes(state) or not caller.signed_in:
+        return None
+    if caller.mode == "oidc":
+        return core_attention.AttentionLog(state_path(state.root), caller.key)
     return core_attention.AttentionLog(state_path(state.root), LOCAL_PRINCIPAL)
 
 
-def _attention_payload(state: ConsoleState) -> dict[str, Any]:
+def _attention_payload(state: ConsoleState, caller: _Caller | None = None) -> dict[str, Any]:
+    caller = caller or _Caller("token", core_access.LOCAL_OPERATOR)
+    log = _attention_log(state, caller)
     try:
-        payload = core_attention.inbox(state.projects, _attention_log(state))
+        payload = core_attention.inbox(_visible_projects(state, caller), log)
     except core_attention.AttentionError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attention_unavailable", str(exc)) from None
-    payload["personal"] = _attention_log(state) is not None
+    payload["personal"] = log is not None
     return payload
 
 
-def _attention_write(state: ConsoleState, path: str, payload: Any) -> dict[str, Any]:
-    log = _attention_log(state)
+def _attention_write(state: ConsoleState, path: str, payload: Any,
+                     caller: _Caller | None = None) -> dict[str, Any]:
+    log = _attention_log(state, caller)
     if log is None:
         raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
                            "personal attention state is local only")
@@ -827,29 +1004,32 @@ def _attention_write(state: ConsoleState, path: str, payload: Any) -> dict[str, 
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_attention_request", str(exc)) from None
 
 
-def _site_summary(state: ConsoleState) -> dict[str, Any]:
+def _site_summary(state: ConsoleState, caller: _Caller | None = None) -> dict[str, Any]:
     """Registered projects and whether each journal exists, without reading it.
 
     The site paints its shell from this before any journal is replayed. It
     reports no repository paths, so it is safe for public read-only mode.
     """
+    caller = caller or _Caller("token", core_access.LOCAL_OPERATOR)
     rows = []
-    for project in state.projects:
+    for project in _visible_projects(state, caller):
         try:
             journal = OutcomeStore(project.root, state_dir=project.state_dir).journal
             present = journal.is_file()
             status = "present" if present else ("absent" if not journal.exists() else "unavailable")
         except (OutcomeError, OSError, ValueError):
             status = "unavailable"
-        rows.append({"id": project.project_id, "name": project.name, "journal": status})
+        rows.append({"id": project.project_id, "name": project.name, "journal": status,
+                     "role": caller.grants.role(project.project_id)})
     return {"schema": "ozagia.console.site_summary.v1", "projects": rows,
-            "writes": not state.remote and not state.public_read_only}
+            "writes": _server_writes(state) and caller.signed_in}
 
 
 MAX_GOAL_WORK = 500
 
 
-def _goal_payload(state_: ConsoleState, params: Mapping[str, str]) -> dict[str, Any]:
+def _goal_payload(state_: ConsoleState, params: Mapping[str, str],
+                  caller: _Caller | None = None) -> dict[str, Any]:
     """Everything the site's goal page reads, from one validated snapshot.
 
     Visibility matches the history route: a goal linked only to other
@@ -863,6 +1043,8 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str]) -> dict[str, 
     if project_id is None or intent_id is None:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_goal_request",
                            "project_id and intent_id are required")
+    caller = caller or _Caller("token", core_access.LOCAL_OPERATOR)
+    _require_role(caller, project_id, "viewer")
     project = next((row for row in state_.projects if row.project_id == project_id), None)
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
@@ -925,7 +1107,9 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str]) -> dict[str, 
         "work": work, "work_total": len(work_items),
         "work_truncated": len(work_items) > MAX_GOAL_WORK,
         "tracker_references": tracker,
-        "writes": not state_.remote and not state_.public_read_only,
+        "writes": (_server_writes(state_) and caller.signed_in
+                   and caller.grants.allows(project_id, "contributor")),
+        "role": caller.grants.role(project_id),
     }
 
 
@@ -945,7 +1129,7 @@ def _project_intent_revision_detail(
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         state = store.materialize()
         intent = state.intent(intent_id)
@@ -1061,7 +1245,7 @@ def _project_intent_event_history(
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         state = store.materialize()
         intent = state.intent(intent_id)
@@ -1132,11 +1316,11 @@ def _link_project_intent(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         result = store.link_project(
             intent_id, project_id, primary=True, provenance="local-console",
-            actor="local-console-operator", idempotency_key=idempotency_key)
+            actor=_ACTOR.get(), idempotency_key=idempotency_key)
     except OutcomeConflictError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "project_link_conflict",
                            str(exc)) from None
@@ -1184,12 +1368,12 @@ def _create_project_intent(projects: tuple[ProjectRegistration, ...],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         submitted = store.submit_intent(
             requested.strip(), criteria=[item.strip() for item in criteria],
             project_ref=project_id, intent_id=intent_id,
-            actor="local-console-operator", idempotency_key=submit_key)
+            actor=_ACTOR.get(), idempotency_key=submit_key)
     except OutcomeConflictError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "project_intent_conflict", str(exc)) from None
     except OutcomeIntegrityError as exc:
@@ -1201,7 +1385,7 @@ def _create_project_intent(projects: tuple[ProjectRegistration, ...],
     try:
         linked = store.link_project(
             intent_id, project_id, primary=True, provenance="local-console",
-            actor="local-console-operator", idempotency_key=link_key)
+            actor=_ACTOR.get(), idempotency_key=link_key)
     except OutcomeError as exc:
         raise RequestError(
             HTTPStatus.SERVICE_UNAVAILABLE, "project_intent_link_pending",
@@ -1255,7 +1439,7 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         state = store.materialize()
         state.intent(intent_id)
@@ -1269,7 +1453,7 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
         result = store.revise_intent(
             intent_id, requested.strip(), criteria=[item.strip() for item in criteria],
             reason=reason.strip(), expected_revision=expected_revision,
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_intent_revision",
                            str(exc)) from None
@@ -1325,7 +1509,7 @@ def _record_project_decision(projects: tuple[ProjectRegistration, ...],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     from ozagia.core.outcomes.gates import decide_gate, gate_status
     from ozagia.core.outcomes.operator_confirmation import (
         confirm_local_gate_decision,
@@ -1422,7 +1606,7 @@ def _request_project_approval(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         state = store.materialize()
         intent = state.intent(intent_id)
@@ -1441,7 +1625,7 @@ def _request_project_approval(projects: tuple[ProjectRegistration, ...],
             target=target, action_digest=action_digest,
             expected_base=expected_base, policy_version=policy.strip(),
             evidence_refs=evidence_refs, detail=detail.strip(),
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_approval_request", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1510,7 +1694,7 @@ def _record_project_evidence(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     from ozagia.core.outcomes.operator_confirmation import confirm_local_evidence
     try:
         state = store.materialize()
@@ -1668,14 +1852,14 @@ def _add_project_work(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         result = store.add_work(
             intent_id, title.strip(), kind=kind.strip(),
             revision_hash=revision_hash, project_ref=project_id,
             project_link_id=project_link_id, depends_on=dependencies,
             details={"description": description.strip()} if description.strip() else None,
-            actor="local-console-operator", idempotency_key=idempotency_key)
+            actor=_ACTOR.get(), idempotency_key=idempotency_key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_revision", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1738,13 +1922,13 @@ def _cancel_queued_project_work(projects: tuple[ProjectRegistration, ...],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         _require_project_work_scope(store, project_id, intent_id, work_id)
         result = store.transition_work(
             intent_id, work_id, "cancelled", reason=reason.strip(),
             expected_state="queued", expected_revision_hash=revision_hash,
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1791,13 +1975,13 @@ def _interrupt_project_work(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         _require_project_work_scope(store, project_id, intent_id, work_id)
         result = store.interrupt_work(
             intent_id, work_id, "operator_stop", reason=reason.strip(),
             expected_revision_hash=revision_hash,
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1846,12 +2030,12 @@ def _start_project_attempt(projects: tuple[ProjectRegistration, ...],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         _require_project_work_scope(store, project_id, intent_id, work_id)
         result = store.start_attempt(
             intent_id, work_id, attempt_id=attempt_id, revision_hash=revision,
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1912,7 +2096,7 @@ def _queue_project_attempt(projects: tuple[ProjectRegistration, ...],
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
                            f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         _require_project_work_scope(store, project_id, intent_id, work_id)
         result = store.queue_attempt(
@@ -1920,7 +2104,7 @@ def _queue_project_attempt(projects: tuple[ProjectRegistration, ...],
             assignment_ref=assignment_ref, baseline_ref=baseline_ref,
             lease_generation=generation, lease_ref=lease_ref,
             expected_revision_hash=revision,
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_work", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -1972,7 +2156,7 @@ def _finish_project_attempt(projects: tuple[ProjectRegistration, ...],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     store = OutcomeStore(project.root, state_dir=project.state_dir,
-                         actor="local-console-operator")
+                         actor=_ACTOR.get())
     try:
         state = store.materialize()
         attempt_state = state.attempts.get(attempt_id)
@@ -1984,7 +2168,7 @@ def _finish_project_attempt(projects: tuple[ProjectRegistration, ...],
         result = store.finish_attempt(
             intent_id, attempt_id, outcome, detail=detail.strip(),
             evidence_refs=refs, require_current_evidence=(outcome == "succeeded"),
-            actor="local-console-operator", idempotency_key=key)
+            actor=_ACTOR.get(), idempotency_key=key)
     except OutcomeStaleError as exc:
         raise RequestError(HTTPStatus.CONFLICT, "stale_attempt", str(exc)) from None
     except OutcomeConflictError as exc:
@@ -2097,7 +2281,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                              "uri_too_long", "request target is too long")
             return
         client = str(self.client_address[0]) if self.client_address else "unknown"
-        if not self.server.state.limiter.allow(client):
+        if not self.server.state.limiter.allow(self._limit_key(client)):
             self.close_connection = True
             self._send_error(HTTPStatus.TOO_MANY_REQUESTS, "rate_limited",
                              "too many requests; retry shortly",
@@ -2115,21 +2299,27 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/work/finish",
                                   "/api/project-registry", "/api/project-link",
                                   "/api/evidence/record",
-                                  "/api/attention/snooze", "/api/attention/presented"):
+                                  "/api/attention/snooze", "/api/attention/presented",
+                                  "/auth/logout"):
                 self._method_not_allowed()
                 return
             if set(params) - {"token"}:
                 raise RequestError(HTTPStatus.BAD_REQUEST,
                                    "unsupported_parameter",
                                    "mutations accept no query parameters except token")
-            if self.server.state.remote:
-                raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
-                                   "project, work and decision writes are available only on loopback")
+            state = self.server.state
             token = params.get("token")
             cookie = self._cookie()
             token_ok = ((token is not None and self._token_ok(token))
                         or (cookie is not None and self._token_ok(cookie)))
-            if not token_ok:
+            caller = self._caller(token_ok)
+            if state.oidc is None and not _server_writes(state):
+                raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
+                                   "project, work and decision writes are available only on loopback")
+            if not caller.signed_in:
+                if state.oidc is not None:
+                    raise RequestError(HTTPStatus.UNAUTHORIZED, "signin_required",
+                                       "sign in to make changes")
                 raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
                                    "missing or invalid token")
             origin = self.headers.get("Origin")
@@ -2138,13 +2328,38 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 parsed_origin = urllib.parse.urlsplit(origin or "")
             except ValueError:
                 parsed_origin = urllib.parse.SplitResult("", "", "", "", "")
-            if (not host or parsed_origin.scheme != "http"
-                    or parsed_origin.netloc.lower() != host.lower()
-                    or parsed_origin.path not in ("", "/")
-                    or parsed_origin.query or parsed_origin.fragment
-                    or parsed_origin.username or parsed_origin.password):
+            if state.public_origin is not None:
+                # Behind a TLS proxy the Host header may not be the public
+                # name, so compare with the configured public origin exactly.
+                same_origin = (isinstance(origin, str)
+                               and origin.lower() == state.public_origin)
+            else:
+                same_origin = not (not host or parsed_origin.scheme != "http"
+                                   or parsed_origin.netloc.lower() != host.lower()
+                                   or parsed_origin.path not in ("", "/")
+                                   or parsed_origin.query or parsed_origin.fragment
+                                   or parsed_origin.username or parsed_origin.password)
+            if not same_origin:
                 raise RequestError(HTTPStatus.FORBIDDEN, "cross_origin_write",
                                    "mutations require a same-origin browser request")
+            if caller.mode == "oidc":
+                sent = self.headers.get(CSRF_HEADER) or ""
+                if not sent.isascii() or not secrets.compare_digest(sent, caller.session.csrf):
+                    raise RequestError(HTTPStatus.FORBIDDEN, "csrf_failed",
+                                       "the request is missing this session's CSRF token")
+            if split.path == "/auth/logout" and caller.mode == "oidc":
+                # Signing out is allowed even where writes are not.
+                state.oidc.end(caller.session.session_id)
+                post_logout = (state.public_origin or "") + "/"
+                self._send_json(HTTPStatus.OK, {
+                    "schema": "ozagia.console.logout.v1",
+                    "redirect": state.oidc.logout_url(post_logout) or "/"},
+                    headers={"Set-Cookie": self._expired_cookie(self._session_cookie_name(), "/")})
+                return
+            if not _server_writes(state):
+                raise RequestError(HTTPStatus.FORBIDDEN, "remote_write_disabled",
+                                   "this console does not accept writes")
+
             if self.headers.get("Transfer-Encoding"):
                 raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                                    "invalid_request_body",
@@ -2172,44 +2387,16 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             except (UnicodeError, json.JSONDecodeError):
                 raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_json",
                                    "request body must be UTF-8 JSON") from None
-            if split.path == "/api/intent/create":
-                result = _create_project_intent(self.server.state.projects, payload)
-            elif split.path == "/api/intent/revise":
-                result = _revise_project_intent(self.server.state.projects, payload)
-            elif split.path == "/api/decision/record":
-                result = _record_project_decision(self.server.state.projects, payload)
-            elif split.path == "/api/approval/request":
-                result = _request_project_approval(self.server.state.projects, payload)
-            elif split.path == "/api/work/add":
-                result = _add_project_work(self.server.state.projects, payload)
-            elif split.path == "/api/work/cancel":
-                result = _cancel_queued_project_work(self.server.state.projects, payload)
-            elif split.path == "/api/work/interrupt":
-                result = _interrupt_project_work(self.server.state.projects, payload)
-            elif split.path == "/api/work/start":
-                result = _start_project_attempt(self.server.state.projects, payload)
-            elif split.path == "/api/work/queue-attempt":
-                result = _queue_project_attempt(self.server.state.projects, payload)
-            elif split.path == "/api/work/finish":
-                result = _finish_project_attempt(self.server.state.projects, payload)
-            elif split.path == "/api/project-link":
-                result = _link_project_intent(self.server.state.projects, payload)
-            elif split.path == "/api/evidence/record":
-                result = _record_project_evidence(
-                    self.server.state.projects, payload)
-            elif split.path in ("/api/attention/snooze", "/api/attention/presented"):
-                result = _attention_write(self.server.state, split.path, payload)
-            else:
-                state = self.server.state
-                if not state.manage_registry:
-                    raise RequestError(HTTPStatus.FORBIDDEN,
-                                       "project_override_active",
-                                       "project registry changes are disabled while --project overrides are active")
-                result = _mutate_project_registry(state.root, payload)
-                from ozagia.core.project_registry import active_registrations
-                self.server.state = replace(
-                    state, projects=_resolve_project_state_dirs(
-                        state.root, active_registrations(state.root)))
+            project_id = payload.get("project_id") if isinstance(payload, dict) else None
+            token = _ACTOR.set(_journal_actor(caller))
+            try:
+                result = self._dispatch_write(split.path, payload, caller)
+            except RequestError as exc:
+                _audit(state, caller, split.path, project_id, exc.status)
+                raise
+            finally:
+                _ACTOR.reset(token)
+            _audit(state, caller, split.path, project_id, HTTPStatus.CREATED, result)
             self._send_json(HTTPStatus.CREATED, result)
         except RequestError as exc:
             # A rejected mutation may not have consumed the request body.
@@ -2225,6 +2412,58 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             self._send_error(HTTPStatus.INTERNAL_SERVER_ERROR, "internal_error",
                              "the work item could not be added")
 
+    def _dispatch_write(self, path: str, payload: Any, caller: _Caller) -> Any:
+        state = self.server.state
+        if path == "/auth/logout":
+            raise RequestError(HTTPStatus.NOT_FOUND, "not_found", "sign-in is not enabled")
+        if path in _WRITE_ROLES:
+            _require_role(caller, payload.get("project_id") if isinstance(payload, dict) else None,
+                          _WRITE_ROLES[path])
+        elif path == "/api/project-registry":
+            _require_system(caller)
+        if caller.mode == "oidc" and path in _TERMINAL_ROUTES:
+            raise RequestError(HTTPStatus.FORBIDDEN, "terminal_confirmation_unavailable",
+                               "evidence and decisions need the console's terminal confirmation, "
+                               "which a signed-in console cannot ask for yet")
+        if path == "/api/intent/create":
+            result = _create_project_intent(self.server.state.projects, payload)
+        elif path == "/api/intent/revise":
+            result = _revise_project_intent(self.server.state.projects, payload)
+        elif path == "/api/decision/record":
+            result = _record_project_decision(self.server.state.projects, payload)
+        elif path == "/api/approval/request":
+            result = _request_project_approval(self.server.state.projects, payload)
+        elif path == "/api/work/add":
+            result = _add_project_work(self.server.state.projects, payload)
+        elif path == "/api/work/cancel":
+            result = _cancel_queued_project_work(self.server.state.projects, payload)
+        elif path == "/api/work/interrupt":
+            result = _interrupt_project_work(self.server.state.projects, payload)
+        elif path == "/api/work/start":
+            result = _start_project_attempt(self.server.state.projects, payload)
+        elif path == "/api/work/queue-attempt":
+            result = _queue_project_attempt(self.server.state.projects, payload)
+        elif path == "/api/work/finish":
+            result = _finish_project_attempt(self.server.state.projects, payload)
+        elif path == "/api/project-link":
+            result = _link_project_intent(self.server.state.projects, payload)
+        elif path == "/api/evidence/record":
+            result = _record_project_evidence(
+                self.server.state.projects, payload)
+        elif path in ("/api/attention/snooze", "/api/attention/presented"):
+            result = _attention_write(self.server.state, path, payload, caller)
+        else:
+            if not state.manage_registry:
+                raise RequestError(HTTPStatus.FORBIDDEN,
+                                   "project_override_active",
+                                   "project registry changes are disabled while --project overrides are active")
+            result = _mutate_project_registry(state.root, payload)
+            from ozagia.core.project_registry import active_registrations
+            self.server.state = replace(
+                state, projects=_resolve_project_state_dirs(
+                    state.root, active_registrations(state.root)))
+        return result
+
     def _handle(self) -> None:
         if len(self.requestline) > MAX_REQUEST_TARGET:
             self.close_connection = True
@@ -2232,7 +2471,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                              "uri_too_long", "request target is too long")
             return
         client = str(self.client_address[0]) if self.client_address else "unknown"
-        if not self.server.state.limiter.allow(client):
+        if not self.server.state.limiter.allow(self._limit_key(client)):
             self.close_connection = True
             self._send_error(
                 HTTPStatus.TOO_MANY_REQUESTS, "rate_limited",
@@ -2249,20 +2488,38 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             token_ok = ((supplied is not None and self._token_ok(supplied))
                         or (cookie is not None and self._token_ok(cookie)))
             public_read = self.server.state.public_read_only
+            oidc = self.server.state.oidc
+            if oidc is not None and path.startswith("/auth/"):
+                self._handle_auth(path, params)
+                return
+            caller = self._caller(token_ok)
+            page = self._page_kind(path)
             if path == "/api" or path.startswith("/api/"):
-                if not token_ok and not public_read:
+                if not caller.signed_in and not public_read:
+                    if oidc is not None:
+                        raise RequestError(HTTPStatus.UNAUTHORIZED, "signin_required",
+                                           "sign in to use this console")
                     raise RequestError(
                         HTTPStatus.UNAUTHORIZED, "unauthorized",
                         "missing or invalid token")
-            page = self._page_kind(path)
             if (page in {"classic", "web"} and supplied is not None
-                    and not token_ok and not public_read):
+                    and not token_ok and not public_read and oidc is None):
                 raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
                                    "invalid token")
+            if page in {"classic", "web"} and oidc is not None and not caller.signed_in:
+                from ozagia.core.oidc import safe_return
+                self._redirect("/auth/login?" + urllib.parse.urlencode({"return": safe_return(path)}))
+                return
+            if page == "classic" and oidc is not None:
+                _require_system(caller)
             cookie_header = None
             if supplied is not None and token_ok:
                 cookie_header = self._cookie_header()
 
+            if path == "/api/session":
+                _only(params, set())
+                self._send_json(HTTPStatus.OK, _session_payload(self.server.state, caller))
+                return
             if page == "classic":
                 self._send_html(_HTML_APP, headers=(
                     {"Set-Cookie": cookie_header} if cookie_header else None))
@@ -2275,25 +2532,27 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 self._send_web_file(path)
                 return
             if path == "/api/projects":
-                payload = _projects_payload(self.server.state.projects, params)
-                payload["local_writes"] = not self.server.state.remote
+                if params.get("project_id") is not None:
+                    _require_role(caller, params.get("project_id"), "viewer")
+                payload = _projects_payload(_visible_projects(self.server.state, caller), params)
+                payload["local_writes"] = _server_writes(self.server.state) and caller.signed_in
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             if path == "/api/goal":
-                payload = _goal_payload(self.server.state, params)
+                payload = _goal_payload(self.server.state, params, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             if path == "/api/attention":
                 _only(params, set())
-                payload = _attention_payload(self.server.state)
+                payload = _attention_payload(self.server.state, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             if path == "/api/site/summary":
                 _only(params, set())
-                payload = _site_summary(self.server.state)
+                payload = _site_summary(self.server.state, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
@@ -2301,7 +2560,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 # Only the observed TCP peer, not forwarded identity headers,
                 # may exercise this grant. The named proxy vhost must enforce SSO.
                 proxy_ok = self.server.state.runner_proxy == (client, self.headers.get("Host", "").lower())
-                if not token_ok and not proxy_ok:
+                if oidc is not None:
+                    _require_system(caller)
+                elif not token_ok and not proxy_ok:
                     raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized",
                                        "live runner activity requires a console token or the authenticated proxy")
                 _only(params, {"project_id"})
@@ -2327,6 +2588,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
+            if path in {"/api/intent/revision-detail", "/api/project/intent-events",
+                        "/api/project/return-to-work"}:
+                _require_role(caller, params.get("project_id"), "viewer")
             if path == "/api/intent/revision-detail":
                 payload = _project_intent_revision_detail(
                     self.server.state.projects, params)
@@ -2340,6 +2604,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             if path == "/api/project-registry":
+                _require_system(caller)
                 if not self.server.state.manage_registry:
                     raise RequestError(HTTPStatus.FORBIDDEN,
                                        "project_override_active",
@@ -2353,6 +2618,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             if handler is None:
                 raise RequestError(HTTPStatus.NOT_FOUND, "not_found",
                                    "unknown endpoint")
+            _require_system(caller)
             payload = handler(self.server.state.root, params)
             extra = {"Set-Cookie": cookie_header} if cookie_header else None
             self._send_json(HTTPStatus.OK, payload, headers=extra)
@@ -2464,6 +2730,119 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         # Hashed asset names change with content, so they can be cached for good.
         cache = "public, max-age=31536000, immutable" if hashed else "no-cache"
         self._send(HTTPStatus.OK, body, content_type, csp=_WEB_CSP, cache=cache)
+
+    # -- callers and sign-in -------------------------------------------- #
+    def _cookie_value(self, name: str) -> str | None:
+        raw = self.headers.get("Cookie")
+        if not raw or len(raw) > 4_096:
+            return None
+        try:
+            jar = SimpleCookie()
+            jar.load(raw)
+        except CookieError:
+            return None
+        morsel = jar.get(name)
+        return morsel.value if morsel is not None else None
+
+    def _limit_key(self, client: str) -> str:
+        """Signed-in principals get their own limit; others share their address."""
+        oidc = self.server.state.oidc
+        if oidc is not None:
+            session = oidc.session(self._cookie_value(self._session_cookie_name()))
+            if session is not None:
+                return _principal_key(session.issuer, session.subject)
+        return client
+
+    def _caller(self, token_ok: bool) -> _Caller:
+        state = self.server.state
+        if state.oidc is not None:
+            session = state.oidc.session(self._cookie_value(self._session_cookie_name()))
+            if session is None:
+                return _Caller("anonymous", core_access.NOBODY)
+            try:
+                grants = core_access.grants_for(state.root, session.issuer, session.subject)
+            except core_access.AccessError:
+                LOGGER.exception("the access registry could not be read; denying access")
+                grants = core_access.NOBODY
+            return _Caller("oidc", grants, _principal_key(session.issuer, session.subject), session)
+        if token_ok:
+            return _Caller("token", core_access.LOCAL_OPERATOR, LOCAL_PRINCIPAL)
+        if state.public_read_only:
+            return _Caller("public", core_access.Grants(
+                roles={p.project_id: "viewer" for p in state.projects}, system=True))
+        return _Caller("anonymous", core_access.NOBODY)
+
+    def _login_cookie(self) -> tuple[str, str]:
+        """Name and path of the sign-in binding cookie (``__Host-`` needs Path=/)."""
+        if self._secure_cookies():
+            return f"__Host-{LOGIN_COOKIE}", "/"
+        return LOGIN_COOKIE, "/auth"
+
+    def _session_cookie_name(self) -> str:
+        # The __Host- prefix makes browsers refuse the cookie unless it is
+        # Secure, host-only and Path=/, so a sibling host cannot plant one.
+        return f"__Host-{SESSION_COOKIE}" if self._secure_cookies() else SESSION_COOKIE
+
+    def _secure_cookies(self) -> bool:
+        return bool(self.server.state.public_origin
+                    and self.server.state.public_origin.startswith("https://"))
+
+    def _make_cookie(self, name: str, value: str, path: str, max_age: int) -> str:
+        secure = "; Secure" if self._secure_cookies() else ""
+        return f"{name}={value}; Path={path}; Max-Age={max_age}; HttpOnly; SameSite=Lax{secure}"
+
+    def _expired_cookie(self, name: str, path: str) -> str:
+        return self._make_cookie(name, "", path, 0)
+
+    def _redirect(self, location: str, cookies: Iterable[str] = ()) -> None:
+        if any(char in location for char in "\r\n\\") or not location.isascii():
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_redirect", "refusing an unsafe redirect")
+        self.send_response(HTTPStatus.FOUND)
+        self.send_header("Location", location)
+        self.send_header("Content-Length", "0")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for cookie in cookies:
+            self.send_header("Set-Cookie", cookie)
+        self.end_headers()
+
+    def _handle_auth(self, path: str, params: Mapping[str, str]) -> None:
+        from ozagia.core.oidc import LOGIN_TTL_S, SESSION_MAX_S, OidcError
+        oidc = self.server.state.oidc
+        if path == "/auth/login":
+            from ozagia.core.oidc import safe_return
+            try:
+                browser, url = oidc.begin(safe_return(params.get("return")))
+            except OidcError as exc:
+                self._auth_page(HTTPStatus.SERVICE_UNAVAILABLE, "Sign-in is busy", str(exc))
+                return
+            name, cookie_path = self._login_cookie()
+            self._redirect(url, [self._make_cookie(name, browser, cookie_path, LOGIN_TTL_S)])
+            return
+        if path == "/auth/callback":
+            if params.get("error"):
+                self._auth_page(HTTPStatus.FORBIDDEN, "Sign-in was not completed",
+                                f"The identity provider said: {params.get('error')[:200]}.")
+                return
+            try:
+                session, return_to = oidc.complete(params.get("state", ""), params.get("code", ""),
+                                                   self._cookie_value(self._login_cookie()[0]))
+            except OidcError as exc:
+                self._auth_page(HTTPStatus.BAD_REQUEST, "Sign-in failed", str(exc))
+                return
+            self._redirect(return_to, [
+                self._make_cookie(self._session_cookie_name(), session.session_id, "/", SESSION_MAX_S),
+                self._expired_cookie(*self._login_cookie())])
+            return
+        raise RequestError(HTTPStatus.NOT_FOUND, "not_found", "unknown endpoint")
+
+    def _auth_page(self, status: int, title: str, message: str) -> None:
+        import html
+        body = (f"<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">"
+                f"<title>{html.escape(title)}</title></head><body>"
+                f"<main><h1>{html.escape(title)}</h1><p>{html.escape(message)}</p>"
+                f"<p><a href=\"/auth/login\">Sign in again</a></p></main></body></html>")
+        self._send(status, body.encode(), "text/html; charset=utf-8", csp=_WEB_CSP)
 
     def _token_ok(self, value: str) -> bool:
         token = self.server.state.token
@@ -5424,6 +5803,19 @@ def build_parser() -> argparse.ArgumentParser:
         "--project", action="append", default=[], metavar="ID|NAME|ROOT[|STATE_DIR]",
         help="override projects for this console process (repeatable); "
              "STATE_DIR is optional and relative paths are rooted at ROOT")
+    signin = parser.add_argument_group(
+        "named sign-in", "OpenID Connect sign-in with per-project roles from "
+        "`ozagia access`. The client secret is read from "
+        "OZAGIA_OIDC_CLIENT_SECRET or --oidc-client-secret-file.")
+    signin.add_argument("--oidc-issuer", metavar="URL", default=None,
+                        help="OpenID Connect issuer, e.g. https://auth.example.org/application/o/ozagia/")
+    signin.add_argument("--oidc-client-id", metavar="ID", default=None)
+    signin.add_argument("--oidc-client-secret-file", metavar="PATH", default=None)
+    signin.add_argument("--public-url", metavar="URL", default=None,
+                        help="the site's public origin; the redirect URI is <URL>/auth/callback")
+    signin.add_argument("--allow-remote-writes", action="store_true",
+                        help="accept writes from signed-in principals on a non-loopback bind "
+                             "(requires --oidc-issuer; roles still apply)")
     parser.add_argument(
         "--ui", choices=UI_CHOICES, default=DEFAULT_UI,
         help="site served at / (default: classic). 'next' serves the new site "
@@ -5443,6 +5835,35 @@ def _parse_project(value: str) -> ProjectRegistration:
     return ProjectRegistration(parts[0], parts[1], root, state_dir)
 
 
+def _oidc_client(args: argparse.Namespace) -> Any:
+    """Build and discover the OpenID Connect client, or None without --oidc-issuer."""
+    if not args.oidc_issuer:
+        if args.oidc_client_id or args.oidc_client_secret_file:
+            raise ConsoleError("--oidc-client-id needs --oidc-issuer")
+        return None
+    from ozagia.core.oidc import OidcClient, OidcConfig, OidcError
+    if not args.oidc_client_id or not args.public_url:
+        raise ConsoleError("--oidc-issuer needs --oidc-client-id and --public-url")
+    secret = os.environ.get("OZAGIA_OIDC_CLIENT_SECRET")
+    if args.oidc_client_secret_file:
+        try:
+            secret = Path(args.oidc_client_secret_file).read_text(encoding="utf-8").strip()
+        except OSError as exc:
+            raise ConsoleError(f"cannot read the client secret file: {exc}") from None
+    if not secret:
+        raise ConsoleError("set OZAGIA_OIDC_CLIENT_SECRET or --oidc-client-secret-file")
+    issuer = urllib.parse.urlsplit(args.oidc_issuer)
+    config = OidcConfig(
+        issuer=args.oidc_issuer, client_id=args.oidc_client_id, client_secret=secret,
+        redirect_uri=args.public_url.rstrip("/") + "/auth/callback",
+        allow_loopback_http=_loopback_host(issuer.hostname or ""))
+    try:
+        config.discover()
+    except OidcError as exc:
+        raise ConsoleError(f"OpenID Connect discovery failed: {exc}") from None
+    return OidcClient(config)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -5460,13 +5881,15 @@ def main(argv: list[str] | None = None) -> int:
         print("ozagia console: project metadata updates are local; reviewed "
               "intent, decision and work operations append to outcomes journals. No repository-file writes, model "
               "calls or outbound network requests.", flush=True)
+        oidc = _oidc_client(args)
         serve(root, host=args.host, port=args.port, token=args.token,
               open_browser=args.open_browser, allow_remote=args.allow_remote,
               public_read_only=args.public_read_only,
               runner_proxy=tuple(args.runner_proxy.split("|", 1)) if args.runner_proxy else None,
               runner_projects=tuple(_parse_project(value) for value in args.runner_project),
               projects=projects, manage_registry=not bool(args.project),
-              ui=args.ui)
+              ui=args.ui, oidc=oidc, public_url=args.public_url,
+              allow_remote_writes=args.allow_remote_writes)
         return 0
     except ConsoleError as exc:
         print(f"error: {exc}", file=sys.stderr)

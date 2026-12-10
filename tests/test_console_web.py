@@ -233,8 +233,8 @@ def test_site_summary_reports_projects_without_reading_journals(tmp_path, web_di
         payload = _json.loads(body)
         assert payload == {
             "schema": "ozagia.console.site_summary.v1",
-            "projects": [{"id": "with", "name": "With journal", "journal": "present"},
-                         {"id": "without", "name": "No journal", "journal": "absent"}],
+            "projects": [{"id": "with", "name": "With journal", "journal": "present", "role": "owner"},
+                         {"id": "without", "name": "No journal", "journal": "absent", "role": "owner"}],
             "writes": True}
         assert str(tmp_path) not in body.decode()
         assert not (without / ".ozagia").exists(), "the summary must not create state"

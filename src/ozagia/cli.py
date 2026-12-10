@@ -180,6 +180,11 @@ def _daemon_main(argv: list[str]) -> int:
     from ozagia.daemon.__main__ import main
     return main(argv)
 
+def _access_main(argv: list[str]) -> int:
+    from ozagia.access_cli import main
+    return main(argv, prog=f"{PROG} access")
+
+
 def _service_main(argv: list[str]) -> int:
     from ozagia.harness.agent_service import main
     return main(argv)
@@ -237,6 +242,8 @@ def _profile_run_main(argv: list[str]) -> int:
 
 # name -> (main(argv) -> int, help). Looked up at call time so tests can patch.
 DELEGATES: dict[str, tuple[str, str]] = {
+    "access": ("_access_main", "who may see and change which projects on a signed-in console "
+                               "(list|grant|revoke|system)"),
     "agent-service": ("_service_main", "local persistent agent service: serve|status|submit|session|drain|stop"),
     "daemon": ("_daemon_main", "the graph daemon: serve|ensure|ping|stats|shutdown "
                                "(python -m ozagia.daemon)"),

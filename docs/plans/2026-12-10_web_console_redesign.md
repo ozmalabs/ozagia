@@ -571,6 +571,96 @@ also remain:
 - The classic console's per-post tracker history table is shown only as a
   count and the time of the latest post.
 
+### R4a checkpoint (2026-12-10): sign-in, roles and audit
+
+R4 is split in two. R4a (this checkpoint) adds named sign-in and authority.
+R4b adds the configurable gate assurance levels (Automatic, Confirm,
+Re-authenticate, Physical, Terminal); Physical needs WebAuthn signature
+checks and so the optional `site` extra.
+
+Implemented:
+
+- **Sign-in.** `ozagia.console --oidc-issuer … --oidc-client-id …
+  --public-url …` adds OpenID Connect sign-in, standard library only
+  (`src/ozagia/core/oidc.py`):
+  - authorization code flow with PKCE S256 and a confidential client;
+  - sign-in state that is single-use, bound to the browser and expires;
+  - ID token claims checked as received over verified TLS (OIDC Core
+    3.1.3.7, step 6);
+  - no redirects followed when talking to the provider;
+  - in-memory sessions with idle and absolute lifetimes, and a CSRF token
+    per session.
+- **Authority.** A principal is `(issuer, subject)`. The owner access
+  registry (`src/ozagia/core/access.py`, `ozagia access
+  list|grant|revoke|system`) holds per-project roles (viewer, contributor,
+  approver, owner) and a `system` flag, with a change history.
+  - Access is default-deny, and an unreadable registry denies everyone.
+  - Every GET route checks the role it needs. Summaries, attention and
+    project lists include only visible projects.
+  - Every write checks its role: contributor for goals, work, evidence and
+    approval requests; approver for decisions; system for the registry, the
+    operator views and `/classic`.
+- **Request safety.**
+  - Writes need the session CSRF header and an `Origin` that exactly equals
+    the public URL.
+  - A signed-in console accepts writes only with `--allow-remote-writes`,
+    whatever it is bound to.
+  - Signed-in write attempts are appended to `<state>/access/audit.jsonl`.
+  - Rate limits are per principal.
+- **Site.**
+  - A user menu with sign-out.
+  - The composer offers only projects where the person can create goals.
+  - Viewer-only goals show no change controls, and Decide needs the
+    approver role.
+  - Signed-in people with no grant get a "no access yet" page that shows
+    the account ID to give an owner.
+- **Security review.** An independent review of this code found four
+  blocking problems, all fixed before commit:
+  - the sign-in return path allowed header injection and open redirects;
+  - sign-out failed where writes were off;
+  - a loopback-bound signed-in console accepted writes without the flag;
+  - the token request followed redirects with the client secret.
+
+  It also raised hardening items, now done:
+  - `__Host-` session and sign-in cookies on HTTPS;
+  - endpoints pinned to the issuer host, and `azp` always checked;
+  - non-ASCII credentials refused safely;
+  - evidence and decisions refused when signed in;
+  - each change journaled with the signed-in principal as its actor;
+  - audit rotation under a lock, without refusals from principals with no
+    grant.
+
+  A second review confirmed the fixes and found no regressions in token or
+  read-only mode.
+- **Tests.**
+  - `tests/test_console_oidc.py` (40) runs against a loopback fake provider.
+    It covers redirects to sign-in, PKCE and client authentication,
+    default-deny then grants, roles on writes, CSRF and origin, approver
+    for decisions, single-use and browser-bound sign-in state, logout,
+    return-path safety, per-principal limits, every ID-token claim check,
+    re-authentication, refused HTTP issuers and redirects, and option
+    combinations.
+  - Playwright: 6 more tests in signed-in mode (`signin.spec.ts`, against
+    `serve_oidc_fixture.py`), 51 in total.
+  - Token mode and public read-only behave as before.
+
+Not done in R4a:
+
+- **The hosted deployment is unchanged.** Moving
+  `ozagia.hrdwrbob.net` to sign-in needs three things: an Authentik OAuth2
+  provider and application for the console, the client secret mounted into
+  the container, and a writable mount for the owner state directory (the
+  audit log and attention logs). These changes are in `~/code/setup`
+  and Authentik, and are made only after review.
+  `--allow-remote-writes` stays off until then.
+- **Evidence and decisions** on a hosted console wait for R4b. The terminal
+  confirmation cannot run there.
+- **Anonymous sign-in exhaustion.** Up to 1,000 pending sign-ins are
+  allowed, and anonymous clients behind the proxy share one rate limit, so a
+  flood can delay others' sign-in by up to the 10-minute expiry. It cannot
+  grant access.
+- **Web Push.**
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
