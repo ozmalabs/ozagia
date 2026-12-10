@@ -120,9 +120,6 @@ Repository = "https://github.com/ozmalabs/ozagia"
 [tool.hatch.build.targets.wheel]
 packages = ["src/ozagia"]
 
-[tool.hatch.build.targets.wheel.force-include]
-"src/ozagia/brand/terminal" = "ozagia/brand/terminal"
-
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-p no:cacheprovider"
