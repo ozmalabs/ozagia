@@ -1,19 +1,27 @@
-// ozAGIa TUI brand for OpenCode 2.3: renders "[ + ozAGIa ]" (green) centred
-// under the main logo on the home screen.
+// ozAGIa TUI brand for OpenCode 2.3/2.4: renders the ozAGIa + ozma banner on
+// the home screen, above the OpenCode logo when there is room, or as the
+// single-line "[ + ozAGIa ]" label under the logo when there is not.
 //
-// OpenCode 2.3 publishes no logo slot (`ctx.ui.slot` has home.footer and
-// friends, nothing at the logo), so this takes the render tree directly: it
-// walks `ctx.renderer.root` (the OpenTUI root renderable) to find the home
-// logo, then injects a text renderable -- the same class as the logo's own
-// cells, borrowed from a live node -- absolutely positioned in the free row
-// between the logo and the prompt box. It re-anchors when the logo moves
-// (terminal resize) and re-injects when the home screen is rebuilt.
+// OpenCode publishes no logo slot (`ctx.ui.slot` has home.footer and friends,
+// nothing at the logo), so this takes the render tree directly: it walks
+// `ctx.renderer.root` (the OpenTUI root renderable) to find the home logo,
+// then injects text renderables -- the same class as the logo's own cells,
+// borrowed from a live node -- absolutely positioned around it. One node per
+// banner row (multi-line content in a single node is not supported). It
+// re-anchors when the logo moves (terminal resize) and re-injects when the
+// home screen is rebuilt.
+//
+// Banner variants, chosen by the free rows above the logo (the row immediately
+// above the logo is left empty: OpenCode parks a stray `▄` accent cell there):
+//   tall  (9 rows): ozma hex ring + gold "zma" + ozAGIa wordmark
+//   short (6 rows): compact hex ring with "zma" inside + wordmark
+//   min   (1 row):  "[ + ozAGIa ]" under the logo (the original label)
 //
 // Fails silent: every step is guarded; errors go to
 // `.opencode/ozagia-brand.log` in the project directory and the base TUI is
 // left untouched.
 //
-// API notes, verified empirically against the 2.3.0 binary:
+// API notes, verified empirically against the 2.3.0/2.4.5 binaries:
 // - renderables expose getChildren()/getChildrenCount()/add(child)/
 //   remove(child); children are not a plain `children` property.
 // - the text renderable constructor is (rendererCtx, { id, content, ... });
@@ -26,9 +34,33 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import path from "node:path";
 
-const BRAND = "[ + ozAGIa ]";
+const MIN_BRAND = "[ + ozAGIa ]";
 const NODE_ID = "ozagia-brand";
 const ABSOLUTE = 2; // OpenTUI PositionType enum, verified empirically on 2.3.0
+
+// The banner art. Each row is { text, color }; color is "green" (the theme
+// green) or "gold" (the ozma "zma" accent, #fcd34d-ish). The hex ring echoes
+// website/logo.svg (emerald hexagonal ring, gold "zma"); the wordmark is the
+// ozAGIa name in OpenCode's own block-glyph family.
+const TALL = [
+  { text: "    ▄▀▀▀▄    ", color: "green" },
+  { text: "   █     █   ", color: "green" },
+  { text: "  █       █  ", color: "green" },
+  { text: "   █     █   ", color: "green" },
+  { text: "    ▀▄▄▄▀    ", color: "green" },
+  { text: "     zma     ", color: "gold" },
+  { text: " █▀█ ▀▀█ █▀█ █▀▀ ▀█▀ █▀█", color: "green" },
+  { text: " █ █ ▄▀  █▀█ █ █  █  █▀█", color: "green" },
+  { text: " ▀▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀ ▀", color: "green" },
+];
+const SHORT = [
+  { text: "  ▄▀▀▄  ", color: "green" },
+  { text: " █ zma █", color: "green" },
+  { text: "  ▀▄▄▀  ", color: "green" },
+  { text: " █▀█ ▀▀█ █▀█ █▀▀ ▀█▀ █▀█", color: "green" },
+  { text: " █ █ ▄▀  █▀█ █ █  █  █▀█", color: "green" },
+  { text: " ▀▀▀ ▀▀▀ ▀ ▀ ▀▀▀ ▀▀▀ ▀ ▀", color: "green" },
+];
 
 function log(line) {
   try {
@@ -56,11 +88,12 @@ function walk(node, depth, fn, budget) {
   for (const c of childrenOf(node)) walk(c, depth + 1, fn, budget);
 }
 
-// Find the home-screen logo. Returns { container, minX, maxX, mainMaxY } or
-// null. container = the box that holds the logo AND the prompt box (has a
-// textarea descendant). mainMaxY = bottom row of the logo, so the brand lands
-// in the free row between logo and prompt box. minX..maxX is the logo's
-// horizontal extent: the brand is centred under it.
+// Find the home-screen logo. Returns { container, minX, maxX, mainMinY,
+// mainMaxY } or null. container = the box that holds the logo AND the prompt
+// box (has a textarea descendant). mainMinY..mainMaxY = the logo's row extent,
+// so a banner can be placed above it (the row at mainMinY - 1 is OpenCode's
+// stray `▄` accent and is left empty) or the label below it (mainMaxY + 1).
+// minX..maxX is the logo's horizontal extent: the banner is centred on it.
 //
 // The logo is the only text drawn one renderable per character, so find it by
 // shape: at least three stacked rows of cell-sized text, overlapping
@@ -112,6 +145,7 @@ function findLogo(root) {
       rows: run.length,
       minX: Math.min(...run.map((r) => r.minX)),
       maxX: Math.max(...run.map((r) => r.maxX)),
+      minY: Math.min(...run.map((r) => r.y)),
       maxY: Math.max(...run.map((r) => r.y)),
       node: run[0].node,
     });
@@ -154,12 +188,17 @@ function findLogo(root) {
           Math.abs((best.minX + best.maxX) / 2 - (x0 + w / 2)) > CENTER_SLACK) {
         break;
       }
-      return { container: n, minX: best.minX, maxX: best.maxX, mainMaxY: best.maxY };
+      return { container: n, minX: best.minX, maxX: best.maxX,
+               mainMinY: best.minY, mainMaxY: best.maxY };
     }
   }
   return null;
 }
 
+// The theme colour objects are opaque; the renderer accepts whatever the
+// theme's own cells hold, so hand back the theme value untouched. If the
+// theme is unavailable, fall back to the terminal's own green/yellow palette
+// entries (SGR 32/33) rather than a made-up colour.
 function pickGreen(ctx) {
   try {
     const g = ctx && ctx.theme && ctx.theme.hue && ctx.theme.hue.green && ctx.theme.hue.green["200"];
@@ -169,17 +208,42 @@ function pickGreen(ctx) {
   return { buffer: { 0: 127, 1: 216, 2: 143, 3: 255 } };
 }
 
+function pickGold(ctx) {
+  try {
+    // The theme has no yellow; orange is the closest warm accent and the
+    // renderer quantizes it to the terminal palette without complaint.
+    const o = ctx && ctx.theme && ctx.theme.hue && ctx.theme.hue.orange && ctx.theme.hue.orange["200"];
+    if (o) return o;
+  } catch {}
+  // ozma "zma" gold, website/logo.svg #fcd34d (approximated as orange)
+  return { buffer: { 0: 250, 1: 178, 2: 131, 3: 255 } };
+}
+
+// Pick the tallest banner variant that fits in `avail` free rows above the
+// logo (the row immediately above the logo is reserved for OpenCode's stray
+// `▄` accent). Falls back to the single-line label under the logo.
+function pickBanner(avail) {
+  if (avail >= TALL.length) return { name: "tall", rows: TALL };
+  if (avail >= SHORT.length) return { name: "short", rows: SHORT };
+  return { name: "min", rows: [{ text: MIN_BRAND, color: "green" }] };
+}
+
 const plugin = {
   id: "ozagia-brand",
   setup(ctx) {
     let timer = null;
-    let brand = null;
-    let brandParent = null;
-    let lastPos = null;
+    let bannerNodes = [];      // the injected text nodes, one per banner row
+    let bannerParent = null;   // the container they were added to
+    let bannerKey = null;      // variant + position signature, for no-op ticks
     let textCtor = null;
 
-    function reposition(node, x, y) {
-      node.setPosition({ left: x, top: y });
+    function clearBanner() {
+      for (const node of bannerNodes) {
+        try { if (!node._isDestroyed && bannerParent) bannerParent.remove(node); } catch {}
+      }
+      bannerNodes = [];
+      bannerParent = null;
+      bannerKey = null;
     }
 
     function tick() {
@@ -187,51 +251,56 @@ const plugin = {
       if (!r || !r.root) return;
       const logo = findLogo(r.root);
       if (!logo) {
-        // not on the home screen: drop the reference if the container died
-        if (brand && brandParent) {
+        // not on the home screen: drop the nodes if the container died
+        if (bannerParent) {
           try {
-            if (brandParent._isDestroyed) { brand = null; brandParent = null; lastPos = null; }
-          } catch { brand = null; brandParent = null; lastPos = null; }
+            if (bannerParent._isDestroyed) clearBanner();
+          } catch { clearBanner(); }
         }
         return;
       }
-      const { container, minX, maxX, mainMaxY } = logo;
-      // setPosition is parent-relative; logo coordinates are absolute. The
-      // brand is centred under the logo: the wordmark is 39 cells wide on a
-      // large terminal, so starting at the logo's left edge left the 12-cell
-      // label visibly off to one side. The extra cell of an odd difference
-      // goes to the right (floor).
+      const { container, minX, maxX, mainMinY, mainMaxY } = logo;
+      const containerX = typeof container.x === "number" ? container.x : 0;
+      const containerY = typeof container.y === "number" ? container.y : 0;
+      // Free rows above the logo, minus the row OpenCode parks its stray `▄`
+      // accent on (mainMinY - 1), which is left empty.
+      const avail = mainMinY - 1 - containerY;
+      const banner = pickBanner(avail);
+      // setPosition is parent-relative; logo coordinates are absolute. Each
+      // banner row is centred on the logo's horizontal extent; the extra cell
+      // of an odd difference goes to the right (floor).
       const logoWidth = maxX - minX + 1;
-      const indent = Math.max(0, Math.floor((logoWidth - BRAND.length) / 2));
-      const x = minX + indent - (typeof container.x === "number" ? container.x : 0);
-      const y = mainMaxY + 1 - (typeof container.y === "number" ? container.y : 0);
-      const posKey = `${x},${y}`;
-      const attached = brand && brandParent === container && !brand._isDestroyed;
-      if (attached && lastPos === posKey) return; // in place, nothing to do
+      const centerX = minX + Math.max(0, Math.floor((logoWidth - 1) / 2));
+      let rows;
+      let baseY; // absolute y of the banner's first row
+      if (banner.name === "min") {
+        // the single-line label goes under the logo, between it and the prompt
+        rows = banner.rows;
+        baseY = mainMaxY + 1;
+      } else {
+        // banners stack above the logo, bottom row at mainMinY - 2
+        rows = banner.rows;
+        baseY = mainMinY - 2 - (rows.length - 1);
+      }
+      const posKey = `${banner.name}:${baseY}:${containerX},${containerY}`;
+      const attached = bannerNodes.length > 0 && bannerParent === container &&
+        bannerNodes.every((n) => !n._isDestroyed);
+      if (attached && bannerKey === posKey) return; // in place, nothing to do
 
-      if (brand && brandParent && brandParent !== container) {
-        // the home screen was rebuilt around a new container: drop the old node
-        try { if (!brand._isDestroyed) brandParent.remove(brand); } catch {}
-        brand = null;
-        brandParent = null;
-        lastPos = null;
+      if (bannerParent && bannerParent !== container) {
+        // the home screen was rebuilt around a new container: drop the old nodes
+        clearBanner();
       }
 
-      if (attached) {
-        // the logo moved (e.g. resize): re-place the existing node
-        try {
-          reposition(brand, x, y);
-          lastPos = posKey;
-          return;
-        } catch (e) {
-          log("reposition failed: " + e.message);
-          try { container.remove(brand); } catch {}
-          brand = null;
-          brandParent = null;
-        }
-      }
-      // create a fresh node, borrowing the text renderable class from a live
-      // cell (the class is not importable: OpenTUI is baked into the binary)
+      if (attached && bannerKey === posKey) return;
+
+      // The variant or position changed: rebuild the nodes. (Repositioning
+      // node-by-node is not worth it: the row count can change with the
+      // variant, and a fresh set is simpler and always consistent.)
+      clearBanner();
+
+      // borrow the text renderable class from a live cell (the class is not
+      // importable: OpenTUI is baked into the binary)
       if (!textCtor) {
         const probe = { n: 0 };
         let c = null;
@@ -243,30 +312,51 @@ const plugin = {
         if (!c) return;
         textCtor = c.constructor;
       }
-      let node;
-      try {
-        node = new textCtor(r, { id: NODE_ID, content: BRAND });
-      } catch (e) {
-        log("construct failed: " + e.message);
+
+      const created = [];
+      let failed = false;
+      for (let i = 0; i < rows.length; i++) {
+        const row = rows[i];
+        const text = row.text;
+        const width = [...text].length;
+        // centre this row on the logo's horizontal extent
+        const x = centerX - Math.floor((width - 1) / 2) - containerX;
+        const y = baseY + i - containerY;
+        let node;
+        try {
+          node = new textCtor(r, { id: `${NODE_ID}-${i}`, content: text });
+        } catch (e) {
+          log("construct failed: " + e.message);
+          failed = true;
+          break;
+        }
+        try {
+          try { node.fg = row.color === "gold" ? pickGold(ctx) : pickGreen(ctx); }
+          catch (e) { log("fg failed: " + e.message); }
+          // add first: a position set before the node has a scene handle
+          // zeroes its layout
+          container.add(node);
+          node.setPositionType(ABSOLUTE);
+          node.setPosition({ left: x, top: y });
+          created.push(node);
+        } catch (e) {
+          log("inject failed: " + e.message);
+          try { node.destroy && node.destroy(); } catch {}
+          failed = true;
+          break;
+        }
+      }
+      if (failed) {
+        // roll back any nodes created in this attempt
+        for (const node of created) {
+          try { if (!node._isDestroyed) container.remove(node); } catch {}
+        }
         return;
       }
-      try {
-        try { node.fg = pickGreen(ctx); } catch (e) { log("fg failed: " + e.message); }
-        // add first: a position set before the node has a scene handle
-        // zeroes its layout
-        container.add(node);
-        node.setPositionType(ABSOLUTE);
-        node.setPosition({ left: x, top: y });
-        brand = node;
-        brandParent = container;
-        lastPos = posKey;
-        log(`injected at (${x},${y})`);
-      } catch (e) {
-        log("inject failed: " + e.message);
-        try { node.destroy && node.destroy(); } catch {}
-        brand = null;
-        brandParent = null;
-      }
+      bannerNodes = created;
+      bannerParent = container;
+      bannerKey = posKey;
+      log(`banner ${banner.name} injected at (${created.length ? Math.round(centerX - Math.floor(([...rows[0].text].length - 1) / 2)) : 0},${baseY})`);
     }
 
     // Poll: a bounded walk, only acts when the home logo is (re)present.
@@ -280,11 +370,7 @@ const plugin = {
     log("setup done");
     return () => {
       try { if (timer) clearTimeout(timer); } catch {}
-      try {
-        if (brand && brandParent && !brand._isDestroyed) brandParent.remove(brand);
-      } catch {}
-      brand = null;
-      brandParent = null;
+      clearBanner();
     };
   },
 };

@@ -1,0 +1,1 @@
+"""Ozagia brand assets."""

@@ -7,10 +7,12 @@ writes two of them:
 - `ozagia.js` -- the server plugin (a top-level file). It does nothing unless
   `OZAGIA_DAEMON_SOCK` is set in OpenCode's environment.
 - `ozagia/tui.js` -- the TUI brand plugin (in a subdirectory, the only place
-  the TUI process loads a plugin from). It renders `[ + ozAGIa ]` (green) centred
-  under
-  the home-screen logo. It fails silently: if the render tree it pokes at has
-  changed, it leaves the base TUI untouched.
+  the TUI process loads a plugin from). It renders a banner on the home screen
+  above the OpenCode logo when there is room (a tall 9-row ozma hex ring +
+  "zma" + ozAGIa wordmark, or a compact 6-row variant), or falls back to the
+  single-line `[ + ozAGIa ]` label under the logo on small terminals. It fails
+  silently: if the render tree it pokes at has changed, it leaves the base TUI
+  untouched.
 
 The server plugin is the one `check_loads` and `self_test` verify; the brand
 plugin is a companion that has no daemon to talk to.

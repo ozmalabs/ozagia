@@ -188,8 +188,10 @@
   (`OzAGIa G:building D:waiting 4s` → `G:fresh D:ready`). A session that ends
   first cancels the preparation. A non-interactive run still waits and reports
   the synchronous phases on stderr with a ticking status line (and a build
-  says why it rebuilt). The TUI brand is centred under the home-screen logo
-  instead of starting at the logo's left edge.
+  says why it rebuilt). The TUI brand now renders a banner above the home-screen
+  logo when there is room (a tall 9-row ozma hex ring + "zma" + ozAGIa wordmark,
+  or a compact 6-row variant), or falls back to the single-line `[ + ozAGIa ]`
+  label under the logo on small terminals.
 
 - Model metadata sources (`ozagia.core.model_sources`, docs/model_sources.md):
   an explicit source registry and cache for models.dev, LiteLLM, OpenRouter
