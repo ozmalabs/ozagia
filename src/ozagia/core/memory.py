@@ -75,6 +75,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Iterable
 from ozagia.config import load_project_config, repo_root, state_path, state_rel
 from ozagia.core import git_safety as GS
+from ozagia.core.bounded_read import open_regular, read_bytes
 from ozagia.core.keys import format_key, parse_key
 
 ROOT = repo_root()
@@ -829,7 +830,8 @@ def _walked(root: Path, rel: str) -> bool:
         return False
 
 
-def _is_pristine_generated_opencode_output(root: Path, rel: str) -> bool:
+def _is_pristine_generated_opencode_output(root: Path, rel: str, *,
+                                           scoped_reads: bool = False) -> bool:
     """Ignore untouched plugin outputs that OpenCode installs into a repo.
 
     These JavaScript files are outside the graph indexer's source formats. The
@@ -847,9 +849,11 @@ def _is_pristine_generated_opencode_output(root: Path, rel: str) -> bool:
         }
         if rel not in generated:
             return False
-        source = (root / rel).read_text(encoding="utf-8")
+        path = root / rel
+        source = (read_bytes(root, path, MAX_PARSE_BYTES).decode("utf-8")
+                  if scoped_reads else path.read_text(encoding="utf-8"))
         return install.is_generated_plugin(rel, source)
-    except (OSError, UnicodeError):
+    except (OSError, ValueError):
         return False
 
 
@@ -1782,6 +1786,7 @@ def _tree_digest(root: Path, *, dump: str | Path | None = None,
                  include_docs: str = "features",
                  adapter_paths: Iterable[str] = (),
                  watch_globs: Iterable[str] | None = None,
+                 scoped_reads: bool = False,
                  ) -> tuple[str | None, str | None]:
     """(digest, error) for the working tree under `root`.
 
@@ -1794,7 +1799,7 @@ def _tree_digest(root: Path, *, dump: str | Path | None = None,
     skipped directories, in the state directory and next to the snapshot
     `dump` are left out: the build and the journal write there.
     """
-    root = root.resolve()
+    root = root.absolute() if scoped_reads else root.resolve()
     adapter_paths = tuple(adapter_paths)
     for rel in adapter_paths:
         try:
@@ -1808,7 +1813,7 @@ def _tree_digest(root: Path, *, dump: str | Path | None = None,
             root, ["diff", "HEAD", "--no-color", "--no-ext-diff",
                    "--no-textconv"], timeout=60)
         paths = _build_untracked_paths(root, dump=dump,
-                                       include_docs=include_docs)
+                                       include_docs=include_docs, scoped_reads=scoped_reads)
         if paths is None:
             return None, "cannot enumerate build-indexed untracked files"
         # Files an adapter indexer reads from disk (`watch`), ignored or not.
@@ -1834,21 +1839,34 @@ def _tree_digest(root: Path, *, dump: str | Path | None = None,
         h.update(b"\0")
         path = root / rel
         try:
-            st = path.stat()
+            if scoped_reads:
+                with open_regular(root, path) as stream:
+                    st = os.fstat(stream.fileno())
+                    if st.st_size <= MAX_PARSE_BYTES:
+                        data = stream.read(MAX_PARSE_BYTES + 1)
+                        if len(data) > MAX_PARSE_BYTES:
+                            return None, "working-tree file changed during verification"
+            else:
+                st = path.stat()
+                if st.st_size <= MAX_PARSE_BYTES:
+                    data = path.read_bytes()
             if st.st_size > MAX_PARSE_BYTES:
                 h.update(f"big:{st.st_size}:{st.st_mtime_ns}:{st.st_ctime_ns}".encode())
             else:
-                data = path.read_bytes()
                 h.update(f"{len(data)}:".encode())
                 h.update(hashlib.sha256(data).hexdigest().encode())
+        except FileNotFoundError:
+            h.update(b"missing-or-unreadable")
         except OSError:
+            if scoped_reads:
+                return None, "working-tree file cannot be read safely"
             h.update(b"missing-or-unreadable")
         h.update(b"\0")
     return h.hexdigest(), None
 
 
 def _build_untracked_paths(root: Path, *, dump: str | Path | None,
-                           include_docs: str) -> list[str] | None:
+                           include_docs: str, scoped_reads: bool = False) -> list[str] | None:
     """Untracked and ignored paths that the configured build can index.
 
     Git collapses fully ignored directories with --directory. Expand only
@@ -1923,7 +1941,7 @@ def _build_untracked_paths(root: Path, *, dump: str | Path | None,
                                 for p in check.stdout.split(b"\0") if p}
         output = []
         for rel in sorted(candidates):
-            if _is_pristine_generated_opencode_output(root, rel):
+            if _is_pristine_generated_opencode_output(root, rel, scoped_reads=scoped_reads):
                 continue
             if rel in expanded_ignored and rel not in ignored_expanded:
                 continue
@@ -2344,7 +2362,16 @@ class DevMemory:
         return [self.view(nid) for _, nid in scored[:limit]]
 
     # -- snippets ----------------------------------------------------------- #
-    def _read(self, rel: str) -> str:
+    def _read(self, rel: str, *, scoped_root: Path | None = None,
+              limit: int = 1_000_000) -> str:
+        if scoped_root is not None:
+            if Path(rel).is_absolute():
+                return ""
+            try:
+                raw = read_bytes(scoped_root, scoped_root / rel, limit)
+            except (OSError, ValueError):
+                return ""
+            return raw.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
         p = Path(self.raw_repo_root) / rel
         try:
             st = p.stat()
@@ -2382,15 +2409,17 @@ class DevMemory:
                 return self.label(p)
         return None
 
-    def snippet(self, nid: int, *, max_lines: int = 60) -> dict[str, Any]:
+    def snippet(self, nid: int, *, max_lines: int = 60,
+                allow_project_adapters: bool = True,
+                scoped_root: Path | None = None) -> dict[str, Any]:
         n = self.node(nid) or {}
         attrs = n.get("attrs") or {}
         typ = n.get("type")
         rel = self._file_for(nid)
         if typ == "Seed":
-            return self._seed_snippet(attrs, max_lines=max_lines)
+            return self._seed_snippet(attrs, max_lines=max_lines, scoped_root=scoped_root)
         if typ == "Rule" or (attrs.get("seed") and typ not in ("Seed", "File")):
-            return self._rule_snippet(attrs, max_lines=max_lines)
+            return self._rule_snippet(attrs, max_lines=max_lines, scoped_root=scoped_root)
         if typ in ("Failure",):
             return {"path": attrs.get("file", ""), "lines": "",
                     "text": attrs.get("message", "")}
@@ -2407,14 +2436,16 @@ class DevMemory:
         # structural metadata in automatic context; explicit file reads remain
         # available to the caller through the normal read tools.
         if rel in (self._adapter_info.get("files") or ()):
-            from ozagia.adapters import registry
-            if any(getattr(fn, "__module__", "") == "ozagia.integrations.iac.adapter"
-                   for fn in registry(self.raw_repo_root).indexers):
-                from ozagia.core.infra_discovery import env_file_name, source_kind
-                if source_kind(str(rel)) or env_file_name(str(rel)):
+            from ozagia.core.infra_discovery import env_file_name, source_kind
+            if source_kind(str(rel)) or env_file_name(str(rel)):
+                from ozagia.adapters import registry
+                if not allow_project_adapters or any(
+                    getattr(fn, "__module__", "") == "ozagia.integrations.iac.adapter"
+                    for fn in registry(self.raw_repo_root).indexers
+                ):
                     return {"path": str(rel), "lines": "", "text": "",
                             "note": "Infrastructure source omitted from automatic snippets"}
-        text = self._read(str(rel))
+        text = self._read(str(rel), scoped_root=scoped_root)
         lines = text.splitlines()
         if typ in ("Symbol", "Test"):
             start = max(1, int(attrs.get("start_line") or 1) - 2)
@@ -2521,10 +2552,12 @@ class DevMemory:
         return {"path": rel, "lines": "outline", "text": text,
                 "kind": "file", "estimated_tokens": self._estimate_tokens(text)}
 
-    def _doc_outline(self, nid: int) -> dict[str, Any]:
+    def _doc_outline(self, nid: int, *, scoped_root: Path | None = None) -> dict[str, Any]:
         attrs = (self.node(nid) or {}).get("attrs", {})
         rel = str(attrs.get("path") or "")
-        text = self._read(rel)
+        text = self._read(rel, scoped_root=scoped_root)
+        if scoped_root is not None and not text:
+            return {"path": rel, "lines": "outline", "text": ""}
         out: list[str] = []
         title = str(attrs.get("title") or "")
         if title:
@@ -2549,7 +2582,8 @@ class DevMemory:
         return {"path": rel, "lines": "outline", "text": body,
                 "kind": "doc", "estimated_tokens": self._estimate_tokens(body)}
 
-    def outline(self, nid: int) -> dict[str, Any]:
+    def outline(self, nid: int, *, allow_project_adapters: bool = True,
+                scoped_root: Path | None = None) -> dict[str, Any]:
         """A compact structural view: signatures/docstrings/headings, no bodies.
         Use for context; edit the real file, never this view."""
         typ = (self.node(nid) or {}).get("type")
@@ -2566,10 +2600,12 @@ class DevMemory:
                     "text": text, "kind": "test",
                     "estimated_tokens": self._estimate_tokens(text)}
         if typ == "Seed":
-            return self._seed_snippet((self.node(nid) or {}).get("attrs", {}))
+            return self._seed_snippet((self.node(nid) or {}).get("attrs", {}),
+                                      scoped_root=scoped_root)
         if typ == "Doc":
-            return self._doc_outline(nid)
-        return self.snippet(nid)
+            return self._doc_outline(nid, scoped_root=scoped_root)
+        return self.snippet(nid, allow_project_adapters=allow_project_adapters,
+                            scoped_root=scoped_root)
 
     def outline_target(self, target: str) -> dict[str, Any]:
         """Resolve a file/symbol/seed/doc and return its outline."""
@@ -2699,13 +2735,12 @@ class DevMemory:
         return matches
 
     def _seed_snippet(self, attrs: dict[str, Any], *,
-                      max_lines: int = 60) -> dict[str, Any]:
+                      max_lines: int = 60, scoped_root: Path | None = None) -> dict[str, Any]:
         rel = str(attrs.get("path") or "")
         if not rel:
             return {"path": "", "lines": "", "text": ""}
         try:
-            d = json.loads((Path(self.raw_repo_root) / rel).read_text(
-                encoding="utf-8", errors="replace"))
+            d = self._read_seed_manifest(rel, scoped_root)
         except (OSError, json.JSONDecodeError):
             return {"path": rel, "lines": "", "text": ""}
         lines = [
@@ -2732,7 +2767,7 @@ class DevMemory:
         return {"path": rel, "lines": "", "text": "\n".join(lines[:max_lines])}
 
     def _rule_snippet(self, attrs: dict[str, Any], *,
-                      max_lines: int = 80) -> dict[str, Any]:
+                      max_lines: int = 80, scoped_root: Path | None = None) -> dict[str, Any]:
         seed_id = str(attrs.get("seed") or "")
         name = str(attrs.get("name") or "")
         sid = self._seed_node(seed_id)
@@ -2740,8 +2775,7 @@ class DevMemory:
             return {"path": "", "lines": "", "text": ""}
         rel = str((self.node(sid) or {}).get("attrs", {}).get("path") or "")
         try:
-            d = json.loads((Path(self.raw_repo_root) / rel).read_text(
-                encoding="utf-8", errors="replace"))
+            d = self._read_seed_manifest(rel, scoped_root)
         except (OSError, json.JSONDecodeError):
             return {"path": rel, "lines": "", "text": ""}
         for key in ("rules", "nodes", "reflexes", "concepts", "productions"):
@@ -2762,6 +2796,12 @@ class DevMemory:
             return {"path": rel, "lines": "",
                     "text": "\n".join(body.splitlines()[:max_lines])}
         return {"path": rel, "lines": "", "text": ""}
+
+    def _read_seed_manifest(self, rel: str, scoped_root: Path | None) -> Any:
+        if scoped_root is not None:
+            return json.loads(self._read(rel, scoped_root=scoped_root, limit=MAX_PARSE_BYTES))
+        return json.loads((Path(self.raw_repo_root) / rel).read_text(
+            encoding="utf-8", errors="replace"))
 
     # -- resolvers ---------------------------------------------------------- #
     def _file_node(self, path: str) -> int | None:
@@ -3039,7 +3079,14 @@ class DevMemory:
 
     def context(self, task: str, *, max_items: int = 8,
                 max_chars: int = 24000, mode: str = "auto",
-                budget_tokens: int = 6000) -> dict[str, Any]:
+                budget_tokens: int = 6000,
+                allow_project_adapters: bool = True,
+                scoped_root: Path | None = None) -> dict[str, Any]:
+        """Assemble context; adapter-free callers own checkout verification.
+
+        Without adapters, omit checkout status, journal and freshness
+        metadata. Checkout status normally includes adapter-aware refresh checks.
+        """
         anchors = self._anchor_nodes(task)
         hits = [{"id": nid, "type": (self.node(nid) or {}).get("type", "?"),
                  "label": self.label(nid), "why": "named in task"}
@@ -3117,9 +3164,16 @@ class DevMemory:
         # A project's explicit key-doc list is evidence of intended reading
         # priority. Promote matching indexed docs ahead of fuzzy document
         # hits; this does not infer freshness or mark other docs historical.
-        from ozagia.config import load_project_config
+        from ozagia.config import ConfigError, load_project_config
         from ozagia.core.project_invariants import meaningful_terms
-        key_doc_paths = load_project_config(self.raw_repo_root).key_docs
+        context_root = scoped_root if scoped_root is not None else self.raw_repo_root
+        try:
+            key_doc_paths = load_project_config(
+                context_root, scoped_reads=scoped_root is not None).key_docs
+        except ConfigError:
+            if scoped_root is None:
+                raise
+            key_doc_paths = ()
         task_terms = {
             _stem(token) for token in meaningful_terms(task)
             if token not in _STOPWORDS | _GENERIC_QUERY_TOKENS
@@ -3131,7 +3185,7 @@ class DevMemory:
                 if attrs.get("path") != path or doc_id in seen_ids:
                     continue
                 text = " ".join((str(attrs.get("title") or ""),
-                                 self._read(path))).lower()
+                                 self._read(path, scoped_root=scoped_root))).lower()
                 doc_terms = {
                     _stem(token) for token in meaningful_terms(text)
                     if token not in _STOPWORDS | _GENERIC_QUERY_TOKENS
@@ -3161,7 +3215,7 @@ class DevMemory:
         # source/check paths are useful task context, so they count against
         # the same token budget as graph snippets.
         from ozagia.core.project_invariants import declarations
-        invariant_context = declarations(self.raw_repo_root, task)
+        invariant_context = declarations(context_root, task, scoped_reads=scoped_root is not None)
         total_budget = max(0, int(budget_tokens))
         invariant_budget = min(total_budget // 4, 1200)
         selected_invariants: list[dict[str, Any]] = []
@@ -3195,7 +3249,9 @@ class DevMemory:
             # source of truth (we never write this text back).
             use_outline = (mode == "outline"
                            or (mode == "auto" and len(picked) >= 2))
-            snap = self.outline(nid) if use_outline else self.snippet(nid)
+            render = self.outline if use_outline else self.snippet
+            snap = render(nid, allow_project_adapters=allow_project_adapters,
+                          scoped_root=scoped_root)
             text = snap.get("text", "")
             # Adapter graph nodes can be useful search hits without having a
             # readable source snippet. Do not let those empty entries consume
@@ -3229,16 +3285,18 @@ class DevMemory:
         repo = {}
         for nid in self._nodes_of("Repo"):
             repo = self.view(nid) | {"attrs": (self.node(nid) or {}).get("attrs", {})}
-        changed = self.changed(limit=20)
-        return {"task": task, "repo": repo, "items": picked,
+        pack = {"task": task, "repo": repo, "items": picked,
                 "invariants": invariant_context,
-                "changed": (changed.get("files") if changed.get("ok") else []),
                 "budget": {"mode": mode, "budget_tokens": int(budget_tokens),
                            "estimated_tokens": total_tokens + invariant_tokens,
                            "items": len(picked),
-                           "invariants": len(selected_invariants)},
-                "journal": self.journal_decisions(5),
-                "snapshot": self.staleness()}
+                           "invariants": len(selected_invariants)}}
+        if allow_project_adapters:
+            changed = self.changed(limit=20)
+            pack["changed"] = changed.get("files") if changed.get("ok") else []
+            pack["journal"] = self.journal_decisions(5)
+            pack["snapshot"] = self.staleness()
+        return pack
 
     def _build_commands(self) -> list[str]:
         """Mechanical extraction of build/test commands from the root docs."""
@@ -3486,7 +3544,8 @@ class DevMemory:
     _STALENESS_TTL_S = 5.0
 
     def staleness(self, *, force: bool = False,
-                  allow_project_adapters: bool = True) -> dict[str, Any]:
+                  allow_project_adapters: bool = True,
+                  scoped_root: Path | None = None) -> dict[str, Any]:
         """Whether the snapshot still describes this checkout.
 
         Compares the snapshot's recorded root and HEAD with the process root
@@ -3496,7 +3555,8 @@ class DevMemory:
         """
         now = time.monotonic()
         memo = self._staleness_memo
-        if (allow_project_adapters and not force and memo is not None
+        scoped_reads = scoped_root is not None
+        if (allow_project_adapters and not scoped_reads and not force and memo is not None
                 and now - memo[0] < self._STALENESS_TTL_S):
             return dict(memo[1])
         repo: dict[str, Any] = {}
@@ -3505,7 +3565,12 @@ class DevMemory:
         snapshot_root = repo.get("root")
         root = self.raw_repo_root
         root_mismatch = bool(snapshot_root) and (
-            Path(str(snapshot_root)).resolve() != Path(root).resolve())
+            (Path(str(snapshot_root)).absolute() if scoped_reads
+             else Path(str(snapshot_root)).resolve()) != Path(root))
+        if scoped_root is not None and (root_mismatch or Path(root) != scoped_root
+                                        or not snapshot_root):
+            return {"root": root, "snapshot_root": snapshot_root,
+                    "root_mismatch": root_mismatch, "freshness": "unknown"}
         head: str | None = None
         try:
             proc = subprocess.run(
@@ -3533,7 +3598,7 @@ class DevMemory:
             try:
                 from importlib.metadata import entry_points
                 from ozagia.config import load_project_config
-                config = load_project_config(root)
+                config = load_project_config(root, scoped_reads=scoped_reads)
                 adapter_inputs_unknown = bool(
                     config.adapters or os.environ.get("OZAGIA_ADAPTERS")
                     or entry_points(group="ozagia.adapters"))
@@ -3544,8 +3609,10 @@ class DevMemory:
             Path(root), dump=self.dump,
             include_docs=self._build_opts.get("include_docs", "features"),
             adapter_paths=(set(self._adapter_info.get("files", ()))
-                           | set((self._adapter_info.get("stamps") or {}).keys())),
-            watch_globs=watch_globs)
+                           | set(self._adapter_info.get("stamps") or {})
+                           | (set(self._adapter_info.get("watch_stamps") or {})
+                              if not allow_project_adapters else set())),
+            watch_globs=watch_globs, scoped_reads=scoped_reads)
         tree_changed = bool(snapshot_tree and tree_now
                             and snapshot_tree != tree_now)
         verification_errors: list[str] = []
@@ -3582,7 +3649,7 @@ class DevMemory:
         }
         # Forced checks are independent observations. Do not clear or replace
         # the shared memo: another thread may be using its prior snapshot.
-        if not force and allow_project_adapters:
+        if not force and allow_project_adapters and not scoped_reads:
             self._staleness_memo = (now, result)
         return dict(result)
 

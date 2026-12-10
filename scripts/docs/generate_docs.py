@@ -92,6 +92,9 @@ def _type_name(action: argparse.Action) -> str:
         return ""
     if t in (int, float, str, bool):
         return t.__name__
+    if t is Path:
+        # Python 3.13 can report the private module pathlib._local.
+        return "pathlib.Path"
     name = getattr(t, "__name__", str(t))
     mod = getattr(t, "__module__", "")
     if mod in ("builtins", "__main__"):

@@ -1,4 +1,63 @@
-# Ozma context integration
+# Ozma SDK repository context
+
+Ozagia implements the Ozma SDK's read-only `repository-context/draft-1`
+operation, `taskContext`, over authenticated loopback HTTPS/JSON v1. The SDK owns the
+[service declaration and Python bindings](https://github.com/ozmalabs/ozma-sdk/tree/main/python);
+Ozagia owns indexing, freshness checks, ranking, and snippet assembly. The SDK
+client does not need Ozagia installed in its environment.
+
+Install `./python` from a pinned SDK checkout containing the authenticated
+binding ([`f5a6d27`](https://github.com/ozmalabs/ozma-sdk/commit/f5a6d2714d3ea06dbc78903e7f00ae27cdcd7d2b)
+or a compatible newer revision). Review the exact file bytes you intend to share,
+then start the provider with a provisioned TLS certificate and private key:
+
+```bash
+ozagia engine token --root /path/to/repo
+ozagia engine serve --root /path/to/repo --port 8765 \
+  --tls-cert /trusted/provider.pem --tls-key /trusted/provider.key \
+  --context-approve 'src/retry.py=<sha256-of-reviewed-file-bytes>'
+```
+
+Use the same checkout root when building the index and serving it. The
+operator supplies the client with the numeric loopback origin, the SHA-256
+fingerprint of the DER leaf certificate, the canonical checkout path, and
+the repository bearer token through trusted configuration. The SDK verifies
+the leaf pin before sending either the token or task.
+
+```python
+import os
+from pathlib import Path
+from ozma_sdk.repository_context import RepositoryContextClient
+
+client = RepositoryContextClient(
+    "https://127.0.0.1:8765",
+    token=os.environ["OZAGIA_ENGINE_TOKEN"],
+    certificate_sha256=os.environ["OZMA_CONTEXT_CERT_SHA256"],
+    repository_id=str(Path("/path/to/repo").resolve()),
+)
+context = client.task_context("find the retry loop", budget_tokens=1500)
+if context["ok"]:
+    for item in context["items"]:
+        print(item["snippet"]["path"])
+```
+
+No graph session is created. A current observation can include dirty or
+untracked files: a path, line marker, and Git HEAD do not pin a Git blob.
+Treat returned text as untrusted data.
+
+The SDK listener discloses no files by default. Repeat `--context-approve`
+for indexed source paths whose exact bytes an operator has reviewed for
+disclosure. The provider verifies the digest at delivery, checks Git ignore
+rules (even for tracked files), refuses symlinks, private path classes and
+common credential patterns, and does not export cached outlines, adapter
+attributes or failure summaries. Pattern checks are defense in depth, not a
+substitute for review. Edits require a new approval; `allow_stale` does not
+bypass this policy. The HTTPS listener is separate from the legacy graph
+endpoint and is not a remote mesh binding. Do not reuse the SDK bearer grant
+on a legacy listener; keep legacy listeners off or use a separate token and
+access policy. A legacy endpoint does not enforce the SDK allowlist.
+
+## Existing in-process Python API
 
 Ozagia provides a read-only Python boundary for an Ozma context assembler or
 another local client. Install ozagia in the caller's environment and build the
@@ -20,22 +79,29 @@ else:
     items = []  # caller can fall back to its existing retrieval path
 ```
 
-Version 1 is a Python contract. The optional local HTTP transport described
-below exposes the same provider for a client that cannot import ozagia; it is
-not full Ozma protocol conformance. It rejects stale or unverifiable snapshots
-by default; `allow_stale` permits them and preserves the freshness label.
+The existing version 1 result also backs the SDK's local HTTP binding. It
+rejects stale or unverifiable snapshots by default; `allow_stale` permits them
+and preserves the freshness label.
 Freshness is a point-in-time Git-based check and does not lock the worktree. It
 includes untracked and Git-ignored source, test, selected documentation, and
-known adapter-owned paths. Newly added ignored adapter inputs outside configured
-roots cannot be discovered until an adapter or rebuild records them. Snapshots
-made with an older digest may need a rebuild. The snippet text budget is a
-four-characters-per-token approximation; JSON and metadata are outside it.
+known adapter-owned paths. The provider does not execute project adapters.
+Because new adapter watch matches cannot be verified from a snapshot alone,
+configured adapters can make freshness unverifiable even after indexing.
+`allow_stale` cannot override missing or mismatched snapshot repository identity
+or a detected concurrent change. Older snapshots may need rebuilding. The
+snippet text budget is a four-characters-per-token approximation; JSON and
+metadata are outside it.
+
+The provider reads source files within the selected checkout. Symlinks and
+non-regular files are not opened for snippets, even with `allow_stale` enabled.
+Source reads require platform support for no-follow directory handles. An
+external config override is not used by this context provider.
 Callers must account for their full prompt, arrange their own timeout, and
 choose whether to include output. Relationships are graph evidence, not proof
 of semantic correctness. Compare retrieval quality and end-to-end outcomes
 before enabling it by default.
 
-## Optional local HTTP transport
+## Legacy local HTTP transport (not the SDK binding)
 
 For a local caller that cannot import ozagia, `ozagia engine serve` exposes the
 same read-only provider plus the stateful graph engine over loopback HTTP/JSON:
@@ -81,13 +147,9 @@ reference](graph_engine.md#ozma-task-context).
 loopback server for an indexed checkout, calls `task_context`, and prints only
 metadata (never the token or snippets).
 
-This HTTP path is **optional local transport for the existing provider and
-engine**. It does not implement the full Ozma protocol, an Ozma server, a
-discovery/handshake contract, authentication beyond a local bearer token, or a
-network-safe remote deployment. The Python `task_context` provider remains the
-canonical contract; see [The `graph` engine
-surface](graph_engine.md#http-transport-optional) for the transport details and
-bounds.
+These legacy HTTP clients do not implement the SDK's authenticated binding
+or its separate disclosure policy. See [the graph engine](graph_engine.md#http-transport-optional)
+for existing transport details and bounds.
 
 ## Selected API specifications
 
@@ -110,14 +172,9 @@ configuration and parser availability. It reports whether language-server
 binaries are present; it does not start them or establish server readiness.
 The command does not build a graph or load project adapters.
 
-The Ozma backend's assembler supports this provider behind
-`OZMA_OZAGIA_CONTEXT=1` or `assemble(..., use_ozagia=True)`. A separate
-isolated Python process loads each repository's configuration; configure
-`OZMA_OZAGIA_PYTHON` when Ozagia is installed in a different environment.
-At most four workers run concurrently, with a busy fallback. Timeout terminates
-the worker. The default is five seconds; `OZMA_OZAGIA_CONTEXT_TIMEOUT_SECONDS`
-accepts 0.05–30 seconds, and the per-call argument overrides it. The provider checks freshness on both sides of context assembly;
-this detects ordinary concurrent changes but is not a filesystem lock.
+The SDK conformance suite runs the independent Python client against a real
+Ozagia process. This does not certify a production Ozma assembler deployment
+or enable graph-only inference dispatch.
 
 See [API mappings](api-mappings.md) for explicit, provenance-bearing links
 from producer, consumer, and test locations to indexed OpenAPI operations.

@@ -7,11 +7,15 @@ run and no model or external network is involved.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import logging
 import os
 import select
+import shutil
+import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -119,7 +123,8 @@ def server(repo: Path, memory: DevMemory):
 
 def _request(server: engine_http.EngineHTTPServer, method: str, path: str, *,
              body: Any = None, token: str | None = TOKEN,
-             raw: bytes | None = None) -> tuple[int, dict[str, str], bytes]:
+             raw: bytes | None = None, tls_pin: str | None = None,
+             content_type: str | None = "application/json") -> tuple[int, dict[str, str], bytes]:
     host = server.server_address[0]
     connection = http.client.HTTPConnection(host, server.port, timeout=10)
     headers: dict[str, str] = {}
@@ -127,10 +132,19 @@ def _request(server: engine_http.EngineHTTPServer, method: str, path: str, *,
         headers["Authorization"] = f"Bearer {token}"
     if body is not None:
         raw = json.dumps(body).encode("utf-8")
-        headers["Content-Type"] = "application/json"
-    if raw is not None:
-        headers.setdefault("Content-Type", "application/json")
+    if raw is not None and content_type is not None:
+        headers["Content-Type"] = content_type
     try:
+        if tls_pin is not None:
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            tls.check_hostname = False
+            tls.verify_mode = ssl.CERT_NONE
+            tls.minimum_version = tls.maximum_version = ssl.TLSVersion.TLSv1_2
+            connection.connect()
+            connection.sock = tls.wrap_socket(connection.sock)
+            assert connection.sock.version() == "TLSv1.2"
+            der = connection.sock.getpeercert(binary_form=True)
+            assert hashlib.sha256(der).hexdigest() == tls_pin
         connection.request(method, path, body=raw, headers=headers)
         response = connection.getresponse()
         payload = response.read()
@@ -158,6 +172,40 @@ def _context(server: engine_http.EngineHTTPServer,
     status, _headers, payload = _request(server, "POST",
                                          engine_http.CONTEXT_PATH, body=body)
     return status, _json(payload)
+
+
+@pytest.fixture()
+def tls_files(tmp_path):
+    openssl = shutil.which("openssl")
+    if openssl is None:
+        pytest.skip("openssl is needed to generate a test certificate")
+    cert = tmp_path / "provider.pem"
+    key = tmp_path / "provider.key"
+    subprocess.run([openssl, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                    "-subj", "/CN=ozagia-test", "-out", str(cert), "-keyout", str(key)],
+                   check=True, capture_output=True)
+    der = ssl.PEM_cert_to_DER_cert(cert.read_text(encoding="ascii"))
+    return cert, key, hashlib.sha256(der).hexdigest()
+
+
+@pytest.fixture()
+def native_server(repo, memory, tls_files):
+    cert, key, pin = tls_files
+    engine = GraphEngine(memory, spec_enabled=False)
+    digest = hashlib.sha256((repo / "pkg/core.py").read_bytes()).hexdigest()
+    instance = engine_http.create_server(repo, port=0, token=TOKEN, engine=engine,
+                                         tls_cert=cert, tls_key=key,
+                                         approved_paths=[f"pkg/core.py={digest}"])
+    thread = threading.Thread(target=instance.serve_forever,
+                              kwargs={"poll_interval": 0.01}, daemon=True)
+    thread.start()
+    try:
+        yield instance, pin, digest
+    finally:
+        instance.shutdown()
+        instance.server_close()
+        thread.join(timeout=3)
+        engine.close()
 
 
 # --------------------------------------------------------------------------- #
@@ -223,6 +271,143 @@ def test_http_serving_surface_defaults_to_auto_known(repo: Path) -> None:
         assert plain.auto_known is False
     finally:
         plain.close()
+
+
+def test_native_requires_explicit_loopback_tls(repo, tls_files):
+    cert, key, _pin = tls_files
+    with pytest.raises(engine_http.EngineHTTPError, match="supplied together"):
+        engine_http.create_server(repo, port=0, token=TOKEN, tls_cert=cert)
+    with pytest.raises(engine_http.EngineHTTPError, match="requires SDK HTTPS"):
+        engine_http.create_server(repo, port=0, token=TOKEN, approved_paths=["path"])
+    tls = {"tls_cert": cert, "tls_key": key}
+    for bind in ({"host": "0.0.0.0"}, {"host": "127.0.0.1", "allow_remote": True}):
+        with pytest.raises(engine_http.EngineHTTPError, match="requires a loopback host"):
+            engine_http.create_server(repo, port=0, token=TOKEN, **bind, **tls)
+    with pytest.raises(engine_http.EngineHTTPError, match="ASCII"):
+        engine_http.create_server(repo, port=0, token="non-ascii-é", **tls)
+    with pytest.raises(engine_http.EngineHTTPError, match="cannot load TLS certificate"):
+        engine_http.create_server(repo, port=0, token=TOKEN, tls_cert=key, tls_key=key)
+
+
+def test_native_routes_only_to_sdk_context_and_checks_binding(repo, native_server, monkeypatch):
+    instance, pin, digest = native_server
+    calls = []
+    task = " \x1c\U0001f680 "
+
+    def provider(memory, task, **body):
+        calls.append((memory, task, body))
+        return {"ok": True, "task": task, "items": [],
+                "snapshot": {"root": str(repo), "snapshot_root": str(repo)}}
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("the SDK route must not reach a legacy provider")
+
+    monkeypatch.setattr(engine_http, "sdk_task_context", provider)
+    monkeypatch.setattr(engine_http, "task_context", unexpected)
+    monkeypatch.setattr(instance.engine, "handle", unexpected)
+    assert instance.certificate_sha256 == pin
+    assert instance.base_url == f"https://127.0.0.1:{instance.port}"
+
+    options = {"body": {"task": task, "max_items": 1, "allow_stale": True}, "tls_pin": pin}
+    for path in (engine_http.GRAPH_PATH, engine_http.CONTEXT_PATH + "?repo=other",
+                 "/" + engine_http.CONTEXT_PATH):
+        status, _, _ = _request(instance, "POST", path, **options)
+        assert status == 404
+    for token in (None, "wrong-token"):
+        status, headers, payload = _request(instance, "POST", engine_http.CONTEXT_PATH,
+                                            token=token, **options)
+        assert status == 401 and headers["WWW-Authenticate"] == "Bearer"
+        assert _json(payload)["error"]["code"] == "denied"
+    assert calls == []
+
+    status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH,
+                                  content_type='Application/JSON; Charset="UTF-8"', **options)
+    assert status == 200 and _json(payload)["task"] == task
+    assert calls == [(instance.engine.mem, task, {"approved_paths": {"pkg/core.py": digest},
+                                                   "max_items": 1, "allow_stale": True})]
+
+    monkeypatch.setattr(instance.engine.mem, "root", repo.parent)
+    status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH, **options)
+    assert status == 500 and _json(payload)["error"]["code"] == "unavailable"
+    assert len(calls) == 1
+
+
+@pytest.mark.parametrize("snapshot", [{}, {"root": "other", "snapshot_root": "other"}])
+def test_native_does_not_serialize_unbound_results(native_server, monkeypatch, snapshot):
+    instance, pin, _digest = native_server
+    monkeypatch.setattr(engine_http, "sdk_task_context", lambda *a, **kw: {
+        "ok": True, "snapshot": snapshot, "items": ["PRIVATE_CANARY"],
+    })
+    status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH, tls_pin=pin,
+                                  body={"task": "anything", "allow_stale": True})
+    assert status == 500 and b"PRIVATE_CANARY" not in payload
+
+
+def test_native_stalled_handshake_does_not_block_the_listener(native_server):
+    instance, pin, _digest = native_server
+    with socket.create_connection(instance.server_address, timeout=2):
+        status, _, payload = _request(instance, "GET", engine_http.HEALTH_PATH, token=None, tls_pin=pin)
+        assert status == 200 and _json(payload)["version"] == engine_http.SDK_PROTOCOL
+    with pytest.raises((ConnectionResetError, BrokenPipeError, http.client.RemoteDisconnected)):
+        _request(instance, "POST", engine_http.CONTEXT_PATH, body={"task": "plaintext"})
+
+
+def test_native_rejects_malformed_content_type_and_input(native_server, monkeypatch):
+    instance, pin, _digest = native_server
+
+    def unexpected(*args, **kwargs):
+        pytest.fail("invalid native request reached the provider")
+
+    monkeypatch.setattr(engine_http, "sdk_task_context", unexpected)
+    for content_type in (None, "text/plain", "application/json; charset=iso-8859-1",
+                         "application/json; charset=utf-8; charset=utf-8", "application/json, text/plain"):
+        status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH,
+                                      tls_pin=pin, body={"task": "valid"}, content_type=content_type)
+        assert status == 400 and _json(payload)["error"]["code"] == "invalid_request"
+    for body in ({}, {"task": "\u2000\u0085"}, {"task": "🚀" * 4097},
+                 {"task": "valid", "repo": "private"}, {"task": "valid", "session": "private"},
+                 {"task": "valid", "allow_stale": 1}, {"task": "valid", "max_items": 101},
+                 {"task": "valid", "max_items": 1.0}, {"task": "valid", "budget_tokens": True},
+                 {"task": "valid", "budget_tokens": 32001}):
+        status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH, tls_pin=pin, body=body)
+        assert status == 400 and _json(payload)["error"]["code"] == "invalid_request"
+    for raw in (b'{"task":"valid","task":"duplicate"}', b'{"task":"\xff"}', b'{"task":"\\ud800"}',
+                b'{"task":"valid","max_items":NaN}', b'[' * 1024, b'[]'):
+        status, _, payload = _request(instance, "POST", engine_http.CONTEXT_PATH, tls_pin=pin, raw=raw)
+        assert status == 400 and _json(payload)["error"]["code"] == "invalid_request"
+
+
+def test_native_rejects_ambiguous_http_headers(native_server):
+    instance, pin, _digest = native_server
+    invalid_headers = [
+        ("Content-Type", "application/json", 400),
+        ("Content-Length", "16", 400),
+        ("Content-Encoding", "gzip", 400),
+        ("Transfer-Encoding", "chunked", 400),
+        ("Expect", "100-continue", 400),
+        ("Authorization", f"Bearer {TOKEN}", 401),
+    ]
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    for extra_name, extra_value, expected_status in invalid_headers:
+        connection = http.client.HTTPConnection(instance.display_host, instance.port, timeout=2)
+        try:
+            connection.connect()
+            connection.sock = tls.wrap_socket(connection.sock)
+            assert hashlib.sha256(connection.sock.getpeercert(binary_form=True)).hexdigest() == pin
+            connection.putrequest("POST", engine_http.CONTEXT_PATH)
+            connection.putheader("Content-Type", "application/json")
+            connection.putheader("Content-Length", "16")
+            connection.putheader("Authorization", f"Bearer {TOKEN}")
+            connection.putheader(extra_name, extra_value)
+            connection.endheaders()  # Invalid headers are rejected without reading a body.
+            with connection.getresponse() as response:
+                assert response.status == expected_status
+                assert _json(response.read())["error"]["code"] == (
+                    "invalid_request" if expected_status == 400 else "denied")
+        finally:
+            connection.close()
 
 
 # --------------------------------------------------------------------------- #
@@ -327,6 +512,16 @@ def test_stale_snapshot_withholds_structure_over_http(repo: Path, server) -> Non
 
 def test_ozma_context_endpoint_fresh_stale_and_bounded(repo: Path, server) -> None:
     instance, _engine = server
+    status, defaults = _context(instance, {"task": " add "})
+    assert status == 200 and defaults["ok"] is True
+    assert defaults["task"] == " add "
+    assert defaults["budget"]["estimated_tokens_requested"] == 1500
+    assert len(defaults["items"]) <= 8
+    status, unicode_result = _context(instance, {"task": "add \U0001f680"})
+    assert status == 200 and unicode_result["task"] == "add \U0001f680"
+    long_task = "x" * 4097  # The standalone HTTP route has no SDK task-length limit.
+    status, long_result = _context(instance, {"task": long_task})
+    assert status == 200 and long_result["task"] == long_task
     status, fresh = _context(instance, {
         "task": "add", "budget_tokens": 80, "max_items": 2,
         "allow_stale": False})
@@ -348,10 +543,86 @@ def test_ozma_context_endpoint_fresh_stale_and_bounded(repo: Path, server) -> No
         instance, "POST", engine_http.CONTEXT_PATH,
         body={"task": "add", "unexpected": 1})
     assert status == 400
-    assert _json(payload)["error"]["code"] == "invalid_context_request"
+    assert _json(payload)["error"] == {
+        "code": "invalid_context_request",
+        "message": "the context request has unsupported fields",
+    }
     status, _headers, payload = _request(
         instance, "POST", engine_http.CONTEXT_PATH, body={"task": " "})
     assert status == 400
+
+
+@pytest.mark.parametrize("surrogate", ["\\ud800", "\\udfff"])
+def test_ozma_context_rejects_unpaired_surrogates(server, surrogate):
+    instance, _engine = server
+    status, _headers, payload = _request(
+        instance, "POST", engine_http.CONTEXT_PATH,
+        raw=('{"task":"' + surrogate + '"}').encode("ascii"))
+    assert status == 400
+    assert _json(payload)["error"] == {
+        "code": "invalid_context_request",
+        "message": "task must be valid UTF-8 text",
+    }
+
+
+def test_ozma_context_http_and_local_avoid_adapter_loading(repo, server, monkeypatch):
+    from ozagia import adapters
+    from ozagia.integrations.ozma.context import task_context
+
+    instance, engine = server
+    assert engine.mem.staleness()["freshness"] == "fresh"
+    memo = engine.mem._staleness_memo
+    _write(repo, ".ozagia.toml", '[adapters]\nmodules = ["project_adapter:register"]\n')
+
+    def unexpected_registry(*args, **kwargs):
+        pytest.fail("task context must not load the adapter registry")
+
+    monkeypatch.setattr(adapters, "registry", unexpected_registry)
+    status, withheld = _context(instance, {"task": "add"})
+    assert status == 200 and withheld["ok"] is False
+    assert withheld["freshness"] != "current" and withheld["items"] == []
+    assert any("adapter watch inputs" in error
+               for error in withheld["snapshot"]["verification_errors"])
+
+    status, allowed = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 200 and allowed["ok"] is True
+    assert allowed["items"]
+    assert allowed == task_context(engine.mem, "add", allow_stale=True)
+    assert engine.mem._staleness_memo is memo
+
+
+def test_ozma_context_http_rejects_memory_bound_to_another_checkout(repo, server, monkeypatch):
+    instance, engine = server
+    monkeypatch.setattr(engine.mem, "root", repo.parent)
+    status, result = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 500 and result["error"]["code"] == "context_unavailable"
+
+
+def test_ozma_context_http_withholds_snapshot_from_another_checkout(repo, server):
+    instance, engine = server
+    repo_node = next(node for node in engine.mem.nodes.values() if node["type"] == "Repo")
+    repo_node["attrs"]["root"] = str(repo.parent)
+    status, result = _context(instance, {"task": "add", "allow_stale": True})
+    assert status == 200 and result["ok"] is False and result["items"] == []
+    assert result["snapshot"] == {
+        "freshness": "unknown",
+        "root_mismatch": True,
+        "verification_errors": ["snapshot does not belong to the selected repository"],
+    }
+
+
+def test_ozma_context_never_reads_outside_symlink_replacing_indexed_source(repo, server):
+    instance, _engine = server
+    outside = repo.parent / "outside.py"
+    outside.write_text("OUTSIDE_CONTEXT_CANARY = 'private'\n", encoding="utf-8")
+    source = repo / "pkg/core.py"
+    source.unlink()
+    source.symlink_to(outside)
+
+    status, result = _context(instance, {"task": "add core.py", "allow_stale": True})
+    assert status == 200 and result["ok"] is True
+    assert result["freshness"] == "stale"
+    assert "OUTSIDE_CONTEXT_CANARY" not in json.dumps(result)
 
 
 def test_saturation_returns_503_and_health_still_works(repo: Path) -> None:
@@ -505,10 +776,9 @@ def test_owned_engine_and_server_close_cleanly(repo: Path,
     assert engine.spec_worker is None
 
 
-@pytest.mark.parametrize("ready_json", [False, True])
+@pytest.mark.parametrize("mode", ["http", "http-json", "https-json"])
 def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
-        repo: Path, monkeypatch: pytest.MonkeyPatch,
-        ready_json: bool) -> None:
+        repo: Path, request: pytest.FixtureRequest, mode: str) -> None:
     build_index(repo, state_path(repo, "graph.json"), include_docs="features",
                 include_git=False)
     env = os.environ.copy()
@@ -517,6 +787,11 @@ def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
     env.pop("OZAGIA_STATE_DIR", None)
     command = [sys.executable, "-m", "ozagia", "engine", "serve",
                "--root", str(repo), "--port", "0"]
+    ready_json = mode.endswith("-json")
+    pin = None
+    if mode == "https-json":
+        cert, key, pin = request.getfixturevalue("tls_files")
+        command.extend(["--tls-cert", str(cert), "--tls-key", str(key)])
     if ready_json:
         command.append("--ready-json")
     proc = subprocess.Popen(
@@ -542,14 +817,18 @@ def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
                 except json.JSONDecodeError:
                     continue
                 if readiness.get("event") == "ready":
-                    assert readiness == {
+                    expected = {
                         "schema": engine_http.READINESS_SCHEMA,
                         "event": "ready",
-                        "protocol": engine_http.PROTOCOL,
+                        "protocol": engine_http.PROTOCOL if pin is None else engine_http.SDK_PROTOCOL,
                         "pid": proc.pid,
                         "host": "127.0.0.1",
                         "port": readiness["port"],
                     }
+                    if pin is not None:
+                        expected.update(origin=f"https://127.0.0.1:{readiness['port']}",
+                                        certificate_sha256=pin, repository_id=str(repo))
+                    assert readiness == expected
                     port = readiness["port"]
                     break
             elif "http://127.0.0.1:" in line:
@@ -562,11 +841,17 @@ def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
                 break
         assert port is not None, "".join(lines)
         assert port > 0
-        status, _headers, payload = _request(
-            type("S", (), {"server_address": ("127.0.0.1", port),
-                           "port": port})(),
-            "GET", engine_http.HEALTH_PATH, token=None)
+        live_server = type("S", (), {"server_address": ("127.0.0.1", port), "port": port})()
+        status, _headers, payload = _request(live_server, "GET", engine_http.HEALTH_PATH,
+                                             token=None, tls_pin=pin)
         assert status == 200 and _json(payload)["ok"] is True
+        if pin is not None:
+            status, _, payload = _request(live_server, "POST", engine_http.CONTEXT_PATH,
+                                          tls_pin=pin, body={"task": "add", "allow_stale": True})
+            result = _json(payload)
+            assert status == 200 and result["ok"] is True, result
+            assert result["snapshot"]["root"] == result["snapshot"]["snapshot_root"] == str(repo)
+            assert result["items"] == []  # No files were approved.
         proc.terminate()
         proc.wait(timeout=10)
         assert proc.returncode == 0
@@ -574,7 +859,8 @@ def test_cli_serve_port_zero_prints_the_chosen_port_and_stops_on_sigterm(
         combined = "".join(lines) + remainder
         assert TOKEN not in combined
         if ready_json:
-            assert str(repo) not in combined
+            if pin is None:
+                assert str(repo) not in combined
             assert len(lines) == 1
             assert json.loads(lines[0])["port"] == port
     finally:

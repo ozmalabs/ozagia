@@ -167,7 +167,7 @@ usage: ozagia index [-h] [--root ROOT] [--rebuild] [--dump DUMP] [--json]
 ## `ozagia agent`
 
 ```
-usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT |
+usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT | --opencode-ui |
                     --prompt-file PROMPT_FILE] [--model MODEL]
                     [--opencode-config PATH] [--clone] [--base BASE]
                     [--keep-plugin] [--timeout TIMEOUT] [--sample-process-tree]
@@ -186,6 +186,7 @@ usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT |
 |---|---|---|---|---|
 | `--workdir`, `--root` |  |  |  | repository (default: OZAGIA_ROOT or the git top level of the cwd) |
 | `--prompt` |  |  |  | run non-interactively with this prompt (sent on stdin, never in opencode's argv) |
+| `--opencode-ui` |  |  |  | open OpenCode's own terminal interface |
 | `--prompt-file` |  |  |  | read the prompt from a file (its contents go to stdin; the path is not passed to opencode) |
 | `--model`, `-m` |  |  |  | provider/model, e.g. vllm/qwen3.8-27b |
 | `--opencode-config` |  |  |  | layer provider settings from this OpenCode JSON config (provider, providers, model, small_model only) into the generated harness config; --model wins. Plugins, MCP servers, permissions, agents and tools are never copied, and the global config is not read implicitly |
@@ -1322,6 +1323,8 @@ usage: ozagia engine [-h] {serve,token} ...
 ```
 usage: ozagia engine serve [-h] [--root ROOT] [--host HOST] [--port PORT]
                            [--allow-remote] [--no-auto-known] [--ready-json]
+                           [--tls-cert TLS_CERT] [--tls-key TLS_KEY]
+                           [--context-approve POSIX-PATH=SHA256]
 ```
 
 | option | type | values | default | help |
@@ -1332,6 +1335,9 @@ usage: ozagia engine serve [-h] [--root ROOT] [--host HOST] [--port PORT]
 | `--allow-remote` |  |  |  | allow a non-loopback bind; HTTP has no TLS and the caller owns the network/auth perimeter |
 | `--no-auto-known` |  |  |  | return full find/outline/context rows when a request omits known (default: remember hashes in the session and return u handles) |
 | `--ready-json` |  |  |  | print one versioned JSON readiness record after binding; omit human startup lines |
+| `--tls-cert` | pathlib.Path |  |  | enable SDK HTTPS with this PEM leaf certificate (optionally with chain) |
+| `--tls-key` | pathlib.Path |  |  | PEM private key for --tls-cert |
+| `--context-approve` |  |  | [] | approve an exact source file and SHA-256 for native HTTPS context (repeatable; default: no source disclosure) |
 
 ### `ozagia engine token`
 

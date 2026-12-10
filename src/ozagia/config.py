@@ -710,22 +710,33 @@ def repo_config_path(root: str | Path) -> Path:
     return Path(root).resolve() / REPO_CONFIG_DIRNAME / REPO_CONFIG_FILENAME
 
 
-def _legacy_config(root: Path) -> tuple[Path | None, str | None]:
+def _legacy_config(root: Path, *, scoped_reads: bool = False) -> tuple[Path | None, str | None]:
     """The legacy config path and its kind: env, root or state."""
     env = os.environ.get(ENV_CONFIG)
     if env:
-        p = Path(env).expanduser().resolve()
-        if not p.is_file():
-            raise ConfigError(f"${ENV_CONFIG} names {p}, which is not a file")
-        return p, "env"
+        p = Path(env).expanduser()
+        if scoped_reads:
+            p = p.absolute()
+            if p.is_relative_to(root) and ".." not in p.parts:
+                return p, "env"
+        else:
+            p = p.resolve()
+            if not p.is_file():
+                raise ConfigError(f"${ENV_CONFIG} names {p}, which is not a file")
+            return p, "env"
+    if scoped_reads:
+        state_override = os.environ.get(ENV_STATE_DIR)
+        state = root / state_override if state_override else root / STATE_DIRNAME
+    else:
+        state = state_dir(root)
     for p, kind in ((root / CONFIG_FILENAME, "root"),
-                    (state_path(root, STATE_CONFIG_FILENAME), "state")):
+                    (state / STATE_CONFIG_FILENAME, "state")):
         if p.is_file():
             return p, kind
     return None, None
 
 
-def config_sources(root: str | Path) -> ConfigSources:
+def config_sources(root: str | Path, *, scoped_reads: bool = False) -> ConfigSources:
     """Both configuration locations and the precedence that applies to `root`.
 
     The legacy file (``$OZAGIA_CONFIG``, ``<root>/.ozagia.toml`` or the state
@@ -734,9 +745,9 @@ def config_sources(root: str | Path) -> ConfigSources:
     names the versioned file itself, it keeps the registry schema instead of
     becoming a legacy layer. Reads only.
     """
-    root_p = Path(root).resolve()
-    repo = repo_config_path(root_p)
-    legacy, kind = _legacy_config(root_p)
+    root_p = Path(root).absolute() if scoped_reads else Path(root).resolve()
+    repo = root_p / REPO_CONFIG_DIRNAME / REPO_CONFIG_FILENAME
+    legacy, kind = _legacy_config(root_p, scoped_reads=scoped_reads)
     if legacy is not None and legacy == repo:
         # A subprocess can receive the versioned file through OZAGIA_CONFIG.
         # Its schema is the registry, not the legacy one.
@@ -802,7 +813,8 @@ class ConfigSection:
         return self.sources.get(key)
 
 
-def load_config_section(root: str | Path, section: str) -> ConfigSection:
+def load_config_section(root: str | Path, section: str, *,
+                        scoped_reads: bool = False) -> ConfigSection:
     """Merge one named table from both configuration files, legacy keys first.
 
     The legacy file (``$OZAGIA_CONFIG``, ``<root>/.ozagia.toml`` or the state
@@ -813,8 +825,8 @@ def load_config_section(root: str | Path, section: str) -> ConfigSection:
     with their kind and path rather than raised: each caller keeps the error
     policy it needs.
     """
-    root_p = Path(root).resolve()
-    sources = config_sources(root_p)
+    root_p = Path(root).absolute() if scoped_reads else Path(root).resolve()
+    sources = config_sources(root_p, scoped_reads=scoped_reads)
     values: dict[str, Any] = {}
     origins: dict[str, str] = {}
     values_by_source: dict[str, dict[str, Any]] = {}
@@ -829,8 +841,8 @@ def load_config_section(root: str | Path, section: str) -> ConfigSection:
         if path is None:
             continue
         try:
-            raw = path.read_bytes()
-        except OSError as exc:
+            raw = (_read_scoped_config(root_p, path) if scoped_reads else path.read_bytes())
+        except (OSError, ValueError) as exc:
             errors.append(ConfigSectionError(kind, path, f"cannot read: {exc}"))
             continue
         try:
@@ -1568,12 +1580,21 @@ def _parse(root: Path, source: Path | None, data: dict[str, Any], *,
 _CONFIG_CACHE: dict[tuple[Any, ...], ProjectConfig] = {}
 
 
-def _read_source(path: Path | None) -> bytes | None:
+def _read_scoped_config(root: Path, path: Path) -> bytes:
+    from ozagia.core.bounded_read import read_bytes
+
+    return read_bytes(root, path, 2 * 1024 * 1024)
+
+
+def _read_source(path: Path | None, *, scoped_root: Path | None = None) -> bytes | None:
     if path is None:
         return None
     try:
-        return path.read_bytes()
-    except OSError as exc:
+        return (_read_scoped_config(scoped_root, path) if scoped_root is not None
+                else path.read_bytes())
+    except (OSError, ValueError) as exc:
+        if scoped_root is not None:
+            raise ConfigError("repository configuration cannot be read safely") from None
         raise ConfigError(f"{path}: {exc}") from exc
 
 
@@ -1876,7 +1897,8 @@ def _adapter_base(legacy_data: dict[str, Any], legacy: Path | None,
     return None
 
 
-def load_project_config(root: str | Path | None = None) -> ProjectConfig:
+def load_project_config(root: str | Path | None = None, *,
+                        scoped_reads: bool = False) -> ProjectConfig:
     """The project configuration for `root` (default `repo_root()`).
 
     The legacy file supplies every key it defines; the versioned
@@ -1889,11 +1911,13 @@ def load_project_config(root: str | Path | None = None) -> ProjectConfig:
     `$OZAGIA_CONFIG` takes effect on the next call. Raises ConfigError for a
     malformed file.
     """
-    root_p = Path(root).resolve() if root is not None else repo_root()
-    sources = config_sources(root_p)
+    root_p = Path(root) if root is not None else repo_root()
+    root_p = root_p.absolute() if scoped_reads else root_p.resolve()
+    sources = config_sources(root_p, scoped_reads=scoped_reads)
     repo_path = sources.repo_config if sources.repo_exists else None
-    legacy_raw = _read_source(sources.legacy)
-    new_raw = _read_source(repo_path)
+    scoped_root = root_p if scoped_reads else None
+    legacy_raw = _read_source(sources.legacy, scoped_root=scoped_root)
+    new_raw = _read_source(repo_path, scoped_root=scoped_root)
     legacy_signature = _source_signature(sources.legacy, legacy_raw)
     repo_signature = _source_signature(sources.repo_config, new_raw)
     key = (str(root_p), legacy_signature, repo_signature)

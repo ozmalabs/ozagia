@@ -45,7 +45,8 @@ quota. Work outside local permissions pauses with an explanation.
 When the report has one clear, authorized next step, show its exact scope
 and a visible countdown, for example:
 
-> Next: run the recovery tests in this workspace · continuing in 10s  
+> Next: run the recovery tests in this workspace · continuing in 10s
+>
 > Continue now · Pause · type to redirect
 
 Use ten seconds as a starting default for usability testing. **Continue now**
