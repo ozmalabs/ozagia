@@ -13,6 +13,7 @@
   import { loadSession, session } from './lib/session.svelte';
   import { canWrite, loadProject, loadSummary, projects, summary, writableProjects } from './lib/site.svelte';
   import { applyTheme, readPreference, savePreference, type ThemePreference } from './lib/theme';
+  import Account from './routes/Account.svelte';
   import ComponentsPage from './routes/Components.svelte';
   import Goal from './routes/Goal.svelte';
   import Home from './routes/Home.svelte';
@@ -189,6 +190,7 @@
           <p class="who">
             {session.value.principal.email || session.value.principal.subject}
           </p>
+          <a class="button" data-variant="quiet" href={href.account()}>Security keys</a>
           <button type="button" class="button" data-variant="quiet" onclick={signOut}>Sign out</button>
         </div>
       </details>
@@ -229,6 +231,8 @@
           <System />
         {:else if current.name === 'components'}
           <ComponentsPage />
+        {:else if current.name === 'account'}
+          <Account />
         {:else}
           <NotFound />
         {/if}

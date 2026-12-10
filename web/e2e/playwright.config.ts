@@ -39,5 +39,15 @@ export default defineConfig({
     ...(process.env.OZAGIA_E2E_CHROMIUM === '1'
       ? [{ name: 'chromium', testMatch: 'shell.spec.ts', use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--disable-gpu'] } } }]
       : []),
+    // Physical approval needs a virtual security key, which only Chromium offers. It
+    // runs after the sign-in tests because it changes the fixture's principal.
+    ...(process.env.OZAGIA_E2E_CHROMIUM === '1'
+      ? [{
+          name: 'chromium-physical',
+          testMatch: 'physical.spec.ts',
+          dependencies: ['firefox-signin'],
+          use: { ...devices['Desktop Chrome'], baseURL: `http://127.0.0.1:${signinPort}`, launchOptions: { args: ['--disable-gpu'] } },
+        }]
+      : []),
   ],
 });

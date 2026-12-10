@@ -540,8 +540,9 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
     once it passes 10 MiB.
   - Evidence and decisions on a signed-in console follow the project's gate
     assurance policy, described in [Gate assurance](#gate-assurance-signed-in-console).
-    A level the signed-in console cannot give (Terminal, Physical, Automatic)
-    is refused, and no decision or evidence is recorded at a weaker level.
+    A level the signed-in console cannot give (Terminal, Automatic, or Physical
+    without a registered security key) is refused, and no decision or evidence
+    is recorded at a weaker level.
   - The classic console does not send the CSRF header, so its writes fail
     when signed in. Use the new site.
 - **Rate limits** are counted per principal when signed in, so people behind
@@ -569,7 +570,7 @@ with the CLI or, for owners, from the site.
 | Automatic | Stored, but refused for a person to record | Not used |
 | Confirm | Records after the approver confirms the previewed binding | The terminal phrase |
 | Re-authenticate | Records after a fresh sign-in for that exact binding, once | The terminal phrase |
-| Physical | Stored, but refused: WebAuthn is not implemented yet | The terminal phrase |
+| Physical | Records with a security key's assertion for the exact binding. Refused with a reason when no key is registered or the library is missing | The terminal phrase |
 | Terminal | Refused: the typed phrase needs the console's terminal | The terminal phrase |
 
 The policy is `decision` (gate decisions, default `confirm`), `evidence`
@@ -620,6 +621,17 @@ confirm, reauthenticate, physical, terminal.
   the project's `decision` level, not the override. Use the project level
   for anything that must always be strict. Overrides by effect class wait
   until gates declare one.
+- **Physical (security keys).** The approver's security key signs a
+  challenge for one binding. Ozagia does not restrict the authenticator:
+  any registered WebAuthn credential that performs user verification counts,
+  a roaming key or a platform authenticator. The site needs the optional
+  `site` extra (`pip install 'ozagia[site]'`, which provides `cryptography`)
+  and an https public URL, or loopback http for local testing. The details
+  are in "Security keys" below.
+  A Physical gate is refused with `no_security_key` when the approver has
+  no key, and with `physical_unavailable` or `physical_origin_unavailable`
+  when this console cannot verify one. It is never downgraded to a lower
+  level.
 - **Automatic** can be stored at Confirm today because nothing decides gates
   automatically yet; such gates are refused. When the automatic evaluator
   arrives, switching to Automatic will need a stronger level.
@@ -630,6 +642,62 @@ confirm, reauthenticate, physical, terminal.
   rationale edited after the sign-in is the one recorded. A parked request
   belongs to the person who parked it and is discarded on sign-out or when
   someone else signs in on that tab.
+
+### Security keys
+
+Anyone signed in adds keys on the **Security keys** page, reached from the
+user menu. Physical can apply to evidence, which contributors record, so the
+page is not limited to approvers. The page lists each key with its label, when it was added and when
+it was last used, and offers Remove.
+
+- **Adding or removing a key needs a fresh sign-in** for that action. The
+  console issues a single-use grant for the digest of ("webauthn-register",
+  issuer, subject), or of ("webauthn-remove", issuer, subject, credential ID),
+  valid five minutes, in the same way as Re-authenticate. A stolen session
+  cookie alone cannot enrol a key.
+- **Once an account has a key, one of its keys must also approve** adding
+  another (`webauthn` on `register/begin`, an assertion over the register
+  digest) or removing one (`webauthn` on `credentials/remove`; the key being
+  removed may approve its own removal). Without this, anyone who passed the
+  identity provider's sign-in could enrol a software key and then approve at
+  Physical. The first key needs only the fresh sign-in.
+- **Lost keys.** Someone who has lost every key cannot remove them from the
+  site. The owner removes them at the terminal:
+  `ozagia access keys list` and
+  `ozagia access keys remove --issuer ISS --subject SUB --credential ID`,
+  which asks for the typed phrase `REMOVE KEY <first 12 characters>`.
+- **Registration** is WebAuthn with user verification required, attestation
+  `none`, algorithms ES256, EdDSA and RS256 (at least 2048 bits), and up to
+  16 keys per principal. Credential IDs longer than WebAuthn's 1023 bytes and
+  public keys over 2 KiB are refused. A ceremony run inside another site's
+  frame (`crossOrigin: true`) is refused.
+  Each key's public key is stored; the attestation statement of any other
+  format is not verified, because Ozagia does not restrict authenticator
+  types. The browser's signed origin must equal the public origin exactly,
+  and the relying party is the public host.
+- **Approval.** For a decision, evidence record or policy change at Physical,
+  the site asks the console for a challenge
+  (`POST /api/assurance/physical/begin`). The challenge is
+  `SHA-256("ozagia-physical-v1" || binding digest || 32-byte server nonce)`,
+  it is single use, and it expires after five minutes. The key signs it; the
+  request then carries `webauthn: {id, rawId, response: {clientDataJSON,
+  authenticatorData, signature, userHandle?}}`. The console checks that the
+  credential belongs to the signed-in principal, the type, challenge and
+  origin, the RP ID hash, user presence and verification, the signature with
+  the stored key, and that the signature counter advances whenever either
+  the stored or the new counter is non-zero (checked again under the store
+  lock, so two assertions from a copied key cannot both pass). It then
+  records the new counter
+  and `last_used_at`, spends the challenge, and writes the record. A retry of
+  a recorded request needs no new assertion.
+- **Audit.** Each write records `credential_id` in the access audit log.
+  Registrations, removals and approvals are all listed there.
+- **Storage.** `<state>/access/webauthn.json`: owner-only (0600, directory
+  0700), replaced atomically under a lock file, and refused if it is a
+  symbolic link or cannot be parsed. An unreadable store answers
+  `webauthn_unavailable` (503) and pauses Physical approval; it never
+  downgrades. A registration that would make the file larger than the 1 MiB
+  the reader accepts is refused with `security_key_registry_full` (409).
 
 ```text
 ozagia access policy show [--project ID] [--json]
@@ -653,6 +721,15 @@ as other writes):
 
 | Endpoint | Role | Purpose |
 | --- | --- | --- |
+| `POST /api/assurance/physical/begin` | a role on some project | Body `{binding_digest}`. Returns `publicKey` (request options) for one challenge. Answers 200 and records nothing else |
+| `POST /api/webauthn/register/begin` | any named sign-in | Body `{}` or `{webauthn}`. Needs a fresh sign-in for registration, and an existing key's assertion when the account has one (see Security keys). Returns `publicKey` (creation options). Answers 200 |
+| `POST /api/webauthn/register/finish` | any named sign-in | Body is the registration (`id`, `rawId`, `response`) plus an optional `label`. Spends the registration grant and stores the key. Answers 201 |
+| `POST /api/webauthn/credentials/remove` | any named sign-in | Body `{credential_id, webauthn}`. Needs a removal grant and an assertion from one of the account's keys; audited. Answers 201 |
+| `GET /api/webauthn/credentials` | any named sign-in | The principal's keys (no public keys or counters), `max_credentials`, and `physical.reason` for this console |
+| `GET /api/webauthn/binding?purpose=register` or `purpose=remove&credential_id=` | any named sign-in | The digest to re-authenticate for, and `reauth_ready` |
+
+| Endpoint | Role | Purpose |
+| --- | --- | --- |
 | `GET /api/gate/assurance?project_id&intent_id&gate_id&decision` | approver | Level, `available`, `reason`, `reauth_ready`, `assurance_policy_version`, `binding` and `binding_digest` for one gate decision |
 | `POST /api/evidence/assurance` | contributor | The same for an evidence claim (the record body; the key is ignored). Answers 200 and records nothing |
 | `GET /api/gate/policy?project_id` | viewer | The policy, its version and whether this session may edit it |
@@ -666,7 +743,19 @@ reply names `assurance_level`, `assurance_policy_version` and `binding_digest`.
 Error codes: `stale_assurance` (409), `reauthentication_required` (403),
 `terminal_confirmation_unavailable` (403), `assurance_unavailable` (403),
 `gate_policy_unavailable` (503), `stale_policy_version` (409),
-`invalid_gate_policy` (400).
+`invalid_gate_policy` (400). Physical adds `no_security_key` (403),
+`physical_unavailable` (403, the `site` extra is missing),
+`physical_origin_unavailable` (403, no https public URL), `webauthn_required`
+(403), `webauthn_challenge_missing` (403, expired, spent or never issued),
+`webauthn_challenge_mismatch` (403, issued for another binding),
+`webauthn_challenge` (403, the signed challenge is not the issued one),
+`webauthn_origin`, `webauthn_rp_id`, `webauthn_type`, `webauthn_user_presence`,
+`webauthn_user_verification`, `webauthn_signature`, `webauthn_credential`
+(403, not this principal's key), `webauthn_sign_count` (403, counter did not
+advance), `webauthn_user_handle`, `webauthn_algorithm`, `webauthn_malformed`,
+`webauthn_unavailable` (503),
+`unexpected_webauthn` (400, the field sent below Physical), and
+`too_many_security_keys` or `security_key_exists` (409) at registration.
 
 Each signed-in write attempt in `<state>/access/audit.jsonl` also records
 `assurance_level`, `assurance_policy_version` and `binding_digest` where they
@@ -891,6 +980,16 @@ tamper detection, fail-closed reads, repair, required levels and the policy
 CLI) and by the signed-in cases in `tests/test_console_oidc.py` (each level,
 binding and policy-version fences, re-authentication with a fake provider,
 single use, expiry, principal mismatch, integrity failure and token mode).
+
+Physical approval is covered by `tests/test_webauthn.py` (CBOR bounds, each
+registration and assertion check, the sign-count rule, the store's privacy,
+locking and refusals, and the relying-party rules) with a software authenticator
+from `tests/webauthn_authenticator.py`, and by the Physical cases in
+`tests/test_console_oidc.py`. On the site, `web/tests/webauthn.test.ts` covers
+the byte conversions and the cancelled or unsupported paths. Playwright covers
+the Security keys page and the no-key message on Firefox. `web/e2e/physical.spec.ts`
+drives a virtual key through Chromium's DevTools protocol and runs only with
+`OZAGIA_E2E_CHROMIUM=1`.
 
 Existing tests cover token and cookie authentication, unauthorized and
 traversal responses, same-origin enforcement, read API paths, missing graph

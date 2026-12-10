@@ -17,6 +17,8 @@ describe('routes', () => {
     expect(matchRoute('/p/ozagia/g/console-intent-1/history/')).toMatchObject({ lens: 'history' });
     expect(matchRoute('/p/ozagia/g/x/other')).toEqual({ name: 'not-found' });
     expect(matchRoute('/system/components/')).toEqual({ name: 'components' });
+    expect(matchRoute('/account')).toEqual({ name: 'account' });
+    expect(href.account()).toBe('/account');
     expect(matchRoute('/p/../etc')).toEqual({ name: 'not-found' });
     expect(matchRoute('/nowhere')).toEqual({ name: 'not-found' });
   });

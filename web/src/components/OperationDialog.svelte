@@ -29,6 +29,7 @@
     onreview = null,
     assurance = null,
     blocked = null,
+    blockedLink = null,
     submit,
     ondone,
   }: {
@@ -50,6 +51,8 @@
     assurance?: Snippet | null;
     /** A reason the write cannot be confirmed; while set, confirming is disabled. */
     blocked?: string | null;
+    /** Where the person can fix the reason, shown after it. */
+    blockedLink?: { href: string; label: string } | null;
     submit: () => Promise<unknown>;
     ondone?: (result: unknown) => void;
   } = $props();
@@ -147,7 +150,12 @@
         {#if terminal}
           <p class="terminal"><strong>Terminal confirmation:</strong> {terminal}</p>
         {/if}
-        {#if blocked}<p class="problem" role="status">{blocked}</p>{/if}
+        {#if blocked}
+          <p class="problem" role="status">
+            {blocked}
+            {#if blockedLink}<a href={blockedLink.href}>{blockedLink.label}</a>{/if}
+          </p>
+        {/if}
       </section>
       {#if error}
         <Alert urgent title="Nothing was recorded">

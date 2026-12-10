@@ -28,6 +28,13 @@ export const REFUSAL_TEXT: Record<string, string> = {
   policy_change_requires_cli:
     'A local console changes gate policy from a terminal: run ozagia access policy set --project PROJECT.',
   policy_unchanged: 'The policy is the same as the one in force.',
+  physical_unavailable:
+    'Physical approval needs the optional site extra on this server, so nothing can be recorded here.',
+  physical_origin_unavailable:
+    "Physical approval needs this console's public address to be https, so nothing can be recorded here.",
+  no_security_key:
+    'Physical approval needs a security key on your account. Add one on the Security keys page, then approve again.',
+  webauthn_unavailable: 'The security key registry cannot be read right now, so Physical approval is paused.',
 };
 
 export interface ParkedAssurance {

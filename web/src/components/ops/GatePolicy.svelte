@@ -10,6 +10,7 @@
     signInAgain,
     type ParkedAssurance,
   } from '../../lib/assurance';
+  import { physicalAssertion, webauthnSupported, UNSUPPORTED_TEXT } from '../../lib/webauthn';
   import type { AssuranceLevel, GatePolicyPreview, GatePolicyView } from '../../lib/types';
   import Alert from '../Alert.svelte';
   import OperationDialog from '../OperationDialog.svelte';
@@ -65,11 +66,19 @@
     if (!preview) return null;
     if (preview.reason === 'policy_unchanged') return REFUSAL_TEXT.policy_unchanged;
     if (!preview.available) return REFUSAL_TEXT[preview.reason ?? ''] ?? `This change cannot be made here (${preview.reason ?? 'refused'}).`;
-    return null;
+    return preview.required_level === 'physical' && !webauthnSupported() ? UNSUPPORTED_TEXT : null;
   });
+
+  /** A missing key is fixed on the account page, so the dialog links there. */
+  const blockedLink = $derived(
+    preview && !preview.available && preview.reason === 'no_security_key'
+      ? { href: '/account', label: 'Open Security keys' }
+      : null,
+  );
 
   const confirmLabel = $derived.by(() => {
     if (preview?.required_level === 'reauthenticate' && !preview.reauth_ready) return 'Sign in again to change the policy';
+    if (preview?.required_level === 'physical') return 'Change the policy with security key';
     if (parked) return 'Signed in again — change the policy';
     return 'Change the policy';
   });
@@ -123,7 +132,7 @@
 
   async function submit(): Promise<unknown> {
     if (!preview) throw new Error('Review the change first.');
-    const sent = { ...body, binding_digest: preview.binding_digest };
+    const sent: Record<string, unknown> = { ...body, binding_digest: preview.binding_digest };
     if (preview.required_level === 'reauthenticate' && !preview.reauth_ready) {
       await signInAgain({
         kind: 'policy',
@@ -134,6 +143,10 @@
         at: Date.now(),
       });
       return undefined;
+    }
+    if (preview.required_level === 'physical') {
+      // The change is signed by a security key over this exact change digest.
+      sent.webauthn = await physicalAssertion(preview.binding_digest);
     }
     try {
       const result = await postJson('/api/gate/policy', sent);
@@ -172,7 +185,8 @@
   {:else if view}
     <p class="muted">
       Decisions and evidence on this project need the level shown below. Confirm asks the approver to confirm;
-      Re-authenticate also asks them to sign in again; Terminal and Physical need approvals this site cannot give.
+      Re-authenticate also asks them to sign in again. Physical needs a security key on the approver's account;
+      Terminal needs the console's own terminal.
     </p>
     <dl class="facts">
       <dt>Policy version</dt>
@@ -215,6 +229,7 @@
   problem={overrides.problem}
   onreview={prepare}
   blocked={blocked}
+  {blockedLink}
   assurance={preview ? assuranceFacts : null}
   submit={submit}
   ondone={() => load()}
@@ -238,6 +253,10 @@
     <dl class="assurance">
       <dt>Level this change needs</dt>
       <dd>{LEVEL_LABELS[preview.required_level]}</dd>
+      {#if preview.required_level === 'physical'}
+        <dt>Security key</dt>
+        <dd>Your key signs this change. Nothing is changed until it does.</dd>
+      {/if}
       <dt>Binding digest</dt>
       <dd><abbr title={preview.binding_digest}>{shortDigest(preview.binding_digest)}</abbr></dd>
     </dl>

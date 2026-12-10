@@ -37,6 +37,8 @@ CLOCK_SKEW_S = 120
 TIMEOUT_S = 10
 # A re-authentication grant lasts this long and works for one binding only.
 REAUTH_TTL_S = 300
+# A security key challenge (WebAuthn) lasts this long and works once.
+WEBAUTHN_TTL_S = 300
 
 
 # Where a sign-in may return to: a plain site path. No scheme, host,
@@ -175,11 +177,22 @@ class Session:
     reauth: dict[str, float] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class WebAuthnPending:
+    """A challenge issued to one session: a registration, or an assertion for one binding."""
+
+    purpose: str
+    digest: str | None
+    nonce: bytes
+    created: float
+
+
 @dataclass
 class OidcClient:
     config: OidcConfig
     _pending: dict[str, _Pending] = field(default_factory=dict)
     _sessions: dict[str, Session] = field(default_factory=dict)
+    _webauthn: dict[str, WebAuthnPending] = field(default_factory=dict)
     _lock: threading.Lock = field(default_factory=threading.Lock)
 
     # -- sign-in ----------------------------------------------------------- #
@@ -330,11 +343,26 @@ class OidcClient:
                 raise OidcError("the identity provider did not ask you to sign in again")
         return claims
 
+    # -- security key challenges ------------------------------------------- #
+    def begin_webauthn(self, session_id: str | None, purpose: str, digest: str | None, nonce: bytes) -> None:
+        """Issue the session's one pending challenge. A newer one replaces an older one."""
+        with self._lock:
+            self._webauthn[session_id or ""] = WebAuthnPending(purpose, digest, nonce, time.monotonic())
+
+    def take_webauthn(self, session_id: str | None) -> WebAuthnPending | None:
+        """Spend the session's pending challenge. Single use, whatever the check that follows says."""
+        with self._lock:
+            pending = self._webauthn.pop(session_id or "", None)
+        if pending is None or time.monotonic() - pending.created > WEBAUTHN_TTL_S:
+            return None
+        return pending
+
     # -- sessions ---------------------------------------------------------- #
     def _expire(self, now: float) -> None:
         for key in [k for k, s in self._sessions.items()
                     if now - s.seen > SESSION_IDLE_S or now - s.created > SESSION_MAX_S]:
             del self._sessions[key]
+            self._webauthn.pop(key, None)
 
     def session(self, session_id: str | None) -> Session | None:
         if not session_id:
@@ -353,6 +381,7 @@ class OidcClient:
     def end(self, session_id: str | None) -> None:
         with self._lock:
             self._sessions.pop(session_id or "", None)
+            self._webauthn.pop(session_id or "", None)
 
     def logout_url(self, post_logout: str) -> str | None:
         if not self.config.end_session_endpoint:

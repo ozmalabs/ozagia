@@ -9,6 +9,7 @@ export type Route =
   | { name: 'research' }
   | { name: 'system' }
   | { name: 'components' }
+  | { name: 'account' }
   | { name: 'not-found' };
 
 // Segments are percent-encoded IDs. Page URLs never contain a dot, so the
@@ -25,6 +26,7 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
   [/^\/research\/?$/, () => ({ name: 'research' })],
   [/^\/system\/?$/, () => ({ name: 'system' })],
   [/^\/system\/components\/?$/, () => ({ name: 'components' })],
+  [/^\/account\/?$/, () => ({ name: 'account' })],
 ];
 
 function decode(value: string): string {
@@ -57,6 +59,7 @@ export const href = {
   research: () => '/research',
   system: () => '/system',
   components: () => '/system/components',
+  account: () => '/account',
 };
 
 /** The rail section a route belongs to, for aria-current. */

@@ -213,6 +213,24 @@ export interface ReturnToWork {
 /** Gate assurance levels, weakest first (ozagia.core.gate_policy.LEVELS). */
 export type AssuranceLevel = 'automatic' | 'confirm' | 'reauthenticate' | 'physical' | 'terminal';
 
+/** A security key on the account page. The key itself never reaches the site. */
+export interface SecurityKey {
+  credential_id: string;
+  label: string;
+  alg: string;
+  created_at: number;
+  last_used_at: number | null;
+  transports: string[];
+}
+
+/** The account's security keys, and whether this console can use them for Physical approval. */
+export interface SecurityKeysView {
+  schema: string;
+  credentials: SecurityKey[];
+  max_credentials: number;
+  physical: { available: boolean; reason: string | null };
+}
+
 /** What a decision or evidence write is bound to, from the console's preview. */
 export interface AssurancePreview {
   level: AssuranceLevel;

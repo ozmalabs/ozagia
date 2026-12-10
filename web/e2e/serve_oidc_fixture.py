@@ -26,6 +26,7 @@ from pathlib import Path
 
 from ozagia import console
 from ozagia.core import access
+from ozagia.core import gate_policy
 from ozagia.core.oidc import OidcClient, OidcConfig
 from ozagia.core.outcomes import (
     EffectAdapter,
@@ -131,6 +132,27 @@ def pending_release_gate(repo: Path) -> None:
                 detail="Tag the release")
 
 
+def pending_physical_gate(repo: Path) -> None:
+    """A second pending gate, on its own goal, whose policy override requires a security key."""
+    target = "app/physical.py"
+    (repo / target).write_text("def physical():\n    return 2\n", encoding="utf-8")
+    subprocess.run(["git", "add", target], cwd=repo, capture_output=True, check=True)
+    subprocess.run(["git", "commit", "-qm", "physical target"], cwd=repo, capture_output=True, check=True)
+    store = OutcomeStore(repo, actor="e2e-fixture")
+    store.submit_intent("Release with a key", intent_id="goal-physical",
+                        criteria=["the release is signed off with a key"], idempotency_key="s-physical")
+    store.link_project("goal-physical", "working", primary=True, idempotency_key="l-physical")
+    work = store.add_work("goal-physical", "Sign the release")
+    attempt = store.start_attempt("goal-physical", work["work_id"])
+    expected = hashlib.sha256((repo / target).read_bytes()).hexdigest()
+    effect = EffectAdapter(store).apply(EffectRequest(
+        intent_id="goal-physical", attempt_id=attempt["attempt_id"], target=target,
+        expected_base=expected, new_text='def physical():\n    return 3\n'))
+    validation = validate_effect(store, effect)
+    create_gate(store, "goal-physical", "gate-e2e-physical", effect=effect, validation=validation,
+                detail="Sign the release")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
@@ -149,6 +171,12 @@ def main() -> int:
             store.link_project(f"goal-{project}", project, primary=True, idempotency_key=f"l-{project}")
             add_project(root, project, project.title(), repo)
         pending_release_gate(workdir / "working")
+        pending_physical_gate(workdir / "working")
+        # Only this gate needs a security key; the other decisions keep Confirm.
+        gate_policy.change(root, "working", {"decision": "confirm", "evidence": "confirm",
+                                             "gates": {"gate-e2e-physical": "physical"}},
+                           changed_by="e2e-fixture", assurance="terminal",
+                           expected_policy_version="default.v0")
         access.grant(root, issuer, SUBJECT, "viewing", "viewer", label="E2E User")
         access.grant(root, issuer, SUBJECT, "working", "owner")
         config = OidcConfig(issuer=issuer, client_id=CLIENT_ID, client_secret="e2e-secret",

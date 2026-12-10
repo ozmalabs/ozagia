@@ -61,7 +61,8 @@ test('signing out ends the session', async ({ page }) => {
 test('a project shows its gate assurance; only owners see the change control', async ({ page }) => {
   await page.goto('/p/working');
   await expect(page.getByRole('heading', { level: 2, name: 'Gate assurance' })).toBeVisible();
-  await expect(page.getByText('default.v0', { exact: true })).toBeVisible();
+  // The fixture stores a per-gate override for this project, so its policy is version 1.
+  await expect(page.getByText('working.v1', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Change gate policy' })).toBeVisible();
   await page.goto('/p/viewing');
   await expect(page.getByRole('heading', { level: 2, name: 'Gate assurance' })).toBeVisible();
@@ -84,6 +85,26 @@ test('an approver confirms a decision; the request carries its assurance binding
   expect(response.status()).toBe(201);
   const body = await response.json();
   expect(body.assurance_level).toBe('confirm');
-  expect(body.assurance_policy_version).toBe('default.v0');
+  expect(body.assurance_policy_version).toBe('working.v1');
   await expect(page.locator('p.notice', { hasText: 'Recorded in the journal.' })).toBeVisible();
+});
+
+test('the security keys page is reached from the user menu and starts with no keys', async ({ page }) => {
+  await page.goto('/p/working');
+  await page.locator('summary', { hasText: 'E2E User' }).click();
+  await page.getByRole('link', { name: 'Security keys' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Security keys' })).toBeVisible();
+  await expect(page.getByText('No security keys yet. Physical approval needs at least one.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add a security key' })).toBeEnabled();
+});
+
+test('a Physical decision with no security key says how to add one, and cannot be recorded', async ({ page }) => {
+  await page.goto('/p/working/g/goal-physical');
+  await page.getByRole('button', { name: 'Decide' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Record a decision' });
+  await dialog.getByLabel('Reason').fill('Signed off');
+  await dialog.getByRole('button', { name: 'Review' }).click();
+  await expect(dialog.getByText('Physical approval needs a security key on your account.')).toBeVisible();
+  await expect(dialog.getByRole('link', { name: 'Open Security keys' })).toHaveAttribute('href', '/account');
+  await expect(dialog.getByRole('button', { name: 'Record decision' })).toBeDisabled();
 });

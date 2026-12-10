@@ -672,7 +672,7 @@ def test_retrying_the_same_request_is_idempotent(site, idp):
 
 @pytest.mark.parametrize("policy,level,code", [
     ({"gates": {"gate-review": "terminal"}}, "terminal", "terminal_confirmation_unavailable"),
-    ({"decision": "physical"}, "physical", "assurance_unavailable"),
+    ({"decision": "physical"}, "physical", "no_security_key"),
     ({"decision": "automatic"}, "automatic", "assurance_unavailable"),
 ])
 def test_levels_a_signed_in_console_cannot_record_are_refused(site, idp, policy, level, code):
@@ -973,3 +973,312 @@ def test_the_assurance_view_needs_the_approver_role_and_levels_come_from_policy_
     # A level named by the client is not part of the request and is refused, never honoured.
     status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, {**body, "assurance_level": "confirm"})
     assert status == 400 and json.loads(raw)["error"]["code"] == "invalid_project_decision"
+
+
+# --------------------------------------------------------------------------- #
+# Physical gate assurance (R4b-2): security keys, challenges and fences
+# --------------------------------------------------------------------------- #
+import sys  # noqa: E402
+
+from webauthn_authenticator import SoftAuthenticator  # noqa: E402
+
+PHYSICAL_RP = "127.0.0.1"
+
+
+def _hide_cryptography(monkeypatch):
+    for name in [name for name in sys.modules if name == "cryptography" or name.startswith("cryptography.")]:
+        monkeypatch.setitem(sys.modules, name, None)
+    monkeypatch.setitem(sys.modules, "cryptography", None)
+
+
+def _error_code(raw):
+    return json.loads(raw)["error"]["code"]
+
+
+def _enrol(site, idp, cookies, *, subject="user-1", flags=None, label="Desk key", auth=None):
+    """Add a security key through the re-authentication flow; return (fresh cookies, authenticator)."""
+    auth = auth or SoftAuthenticator("ES256")
+    digest = _json(request(site, "GET", "/api/webauthn/binding?purpose=register", cookies=cookies))["binding_digest"]
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", cookies, {})
+    assert status == 403 and _error_code(raw) == "reauthentication_required", raw
+    fresh = _reauthenticate(site, idp, cookies, digest, subject=subject)[0]
+    assert fresh, "the fresh sign-in is accepted"
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", fresh, {})
+    assert status == 200, raw
+    options = json.loads(raw)["publicKey"]
+    payload = auth.register(options, origin=ORIGIN, rp_id=PHYSICAL_RP, label=label,
+                            **({"flags": flags} if flags is not None else {}))
+    return fresh, auth, payload
+
+
+def _physical_signed(site, idp, *, role="approver", subject="user-1"):
+    """A signed-in principal with one security key, enrolled through the re-auth flow."""
+    cookies = _signed(site, idp, role=role, subject=subject)
+    fresh, auth, payload = _enrol(site, idp, cookies, subject=subject)
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/finish", fresh, payload)
+    assert status == 201, raw
+    return fresh, auth
+
+
+def _physical_assertion(site, cookies, auth, digest):
+    status, _, raw, _ = _post_json(site, "/api/assurance/physical/begin", cookies, {"binding_digest": digest})
+    assert status == 200, raw
+    options = json.loads(raw)["publicKey"]
+    assert options["rpId"] == PHYSICAL_RP and options["userVerification"] == "required"
+    return auth.assert_(options, origin=ORIGIN, rp_id=PHYSICAL_RP)
+
+
+def _physical_decision(site, cookies, auth, gate_id, *, decision="rejected", key="dec-p", digest=None):
+    body = _decision_body(site, cookies, gate_id, decision=decision, key=key, digest=digest)
+    return {**body, "webauthn": _physical_assertion(site, cookies, auth, body["binding_digest"])}
+
+
+def test_a_key_is_enrolled_only_after_a_fresh_sign_in(site, idp):
+    cookies = _signed(site, idp)
+    fresh, auth, payload = _enrol(site, idp, cookies)
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/finish", fresh, payload)
+    assert status == 201, raw
+    listed = _json(request(site, "GET", "/api/webauthn/credentials", cookies=fresh))
+    assert [row["label"] for row in listed["credentials"]] == ["Desk key"]
+    assert listed["physical"] == {"available": True, "reason": None}
+    assert "public_key" not in listed["credentials"][0] and "sign_count" not in listed["credentials"][0]
+    # The grant was spent by that registration: a second key needs another sign-in.
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", fresh, {})
+    assert status == 403 and _error_code(raw) == "reauthentication_required"
+    store = (site.state.root / ".ozagia" / "access" / "webauthn.json").read_text()
+    assert auth.credential_b64 in store
+
+
+def test_a_registration_without_user_verification_is_refused_and_stores_nothing(site, idp):
+    cookies = _signed(site, idp)
+    fresh, _, payload = _enrol(site, idp, cookies, flags=0x41)  # touch only: UP | AT
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/finish", fresh, payload)
+    assert status == 403 and _error_code(raw) == "webauthn_user_verification"
+    assert _json(request(site, "GET", "/api/webauthn/credentials", cookies=fresh))["credentials"] == []
+
+
+def test_a_key_is_listed_only_for_its_own_principal(site, idp):
+    fresh, _ = _physical_signed(site, idp, subject="user-1")
+    other = _signed(site, idp, subject="user-2")
+    assert _json(request(site, "GET", "/api/webauthn/credentials", cookies=other))["credentials"] == []
+    assert len(_json(request(site, "GET", "/api/webauthn/credentials", cookies=fresh))["credentials"]) == 1
+
+
+def test_a_physical_decision_is_recorded_with_the_security_key_assertion(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    view = _assurance(site, fresh, gate_id)
+    assert view["level"] == "physical" and view["available"] is True and view["reason"] is None
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh,
+                                   _physical_decision(site, fresh, auth, gate_id))
+    assert status == 201, raw
+    result = json.loads(raw)
+    assert result["assurance_level"] == "physical" and result["decision"] == "rejected"
+    decision = next(iter(OutcomeStore(site.state.root).materialize().decisions.values()))
+    assert decision.actor == f"oidc:user-1@{idp.issuer}"
+    audit = [json.loads(line) for line in
+             (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines()]
+    entry = next(row for row in audit if row["route"] == "/api/decision/record" and row["status"] == 201)
+    assert entry["assurance_level"] == "physical" and entry["credential_id"] == auth.credential_b64
+    stored = _json(request(site, "GET", "/api/webauthn/credentials", cookies=fresh))["credentials"][0]
+    assert stored["last_used_at"] is not None
+
+
+def test_a_security_key_assertion_is_used_once(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    _gate(site, "gate-one")
+    _gate(site, "gate-two")
+    _set_policy(site, assurance="terminal", decision="physical")
+    first = _physical_decision(site, fresh, auth, "gate-one")
+    assert _post_json(site, "/api/decision/record", fresh, first)[0] == 201
+    # The first assertion's challenge was spent, so no challenge is pending for the second request.
+    second = _decision_body(site, fresh, "gate-two", key="dec-two")
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**second, "webauthn": first["webauthn"]})
+    assert status == 403 and _error_code(raw) == "webauthn_challenge_missing"
+    # With a new challenge issued, the old assertion signs the wrong challenge.
+    _physical_assertion(site, fresh, auth, second["binding_digest"])
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**second, "webauthn": first["webauthn"]})
+    assert status == 403 and _error_code(raw) == "webauthn_challenge"
+    # That refusal spent the challenge; a new assertion for the same request is accepted.
+    fresh_assertion = _physical_assertion(site, fresh, auth, second["binding_digest"])
+    assert _post_json(site, "/api/decision/record", fresh, {**second, "webauthn": fresh_assertion})[0] == 201
+    assert len(OutcomeStore(site.state.root).materialize().decisions) == 2
+
+
+def test_a_challenge_issued_for_another_binding_is_refused(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    approve = _decision_body(site, fresh, gate_id, decision="approved", key="dec-a")
+    assertion = _physical_assertion(site, fresh, auth, approve["binding_digest"])
+    reject = _decision_body(site, fresh, gate_id, decision="rejected", key="dec-r")
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**reject, "webauthn": assertion})
+    assert status == 403 and _error_code(raw) == "webauthn_challenge_mismatch"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_an_expired_challenge_is_refused(site, idp, monkeypatch):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    body = _decision_body(site, fresh, gate_id)
+    assertion = _physical_assertion(site, fresh, auth, body["binding_digest"])
+    monkeypatch.setattr(oidc_module, "WEBAUTHN_TTL_S", -1)
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**body, "webauthn": assertion})
+    assert status == 403 and _error_code(raw) == "webauthn_challenge_missing"
+
+
+def test_a_signature_from_another_key_is_refused_and_a_retry_needs_no_assertion(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    impostor = SoftAuthenticator("ES256")
+    body = _decision_body(site, fresh, gate_id)
+    bad = _physical_assertion(site, fresh, impostor, body["binding_digest"])
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**body, "webauthn": bad})
+    assert status == 403 and _error_code(raw) == "webauthn_credential"
+    good = _physical_decision(site, fresh, auth, gate_id, key="dec-ok")
+    assert _post_json(site, "/api/decision/record", fresh, good)[0] == 201
+    # The same decision retried with its key needs no new touch.
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**body, "idempotency_key": "dec-ok"})
+    assert status == 201 and json.loads(raw)["duplicate"] is True
+
+
+def test_a_physical_decision_without_an_assertion_is_refused(site, idp):
+    fresh, _ = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, _decision_body(site, fresh, gate_id))
+    assert status == 403 and _error_code(raw) == "webauthn_required"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_a_stale_digest_at_physical_is_refused_before_any_touch(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    other = _assurance(site, fresh, gate_id, "approved")["binding_digest"]
+    body = _decision_body(site, fresh, gate_id, digest=other)
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**body, "webauthn": {"id": "x"}})
+    assert status == 409 and _error_code(raw) == "stale_assurance"
+
+
+def test_a_webauthn_field_is_refused_below_the_physical_level(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    body = _decision_body(site, fresh, gate_id)
+    assertion = _physical_assertion(site, fresh, auth, body["binding_digest"])
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, {**body, "webauthn": assertion})
+    assert status == 400 and _error_code(raw) == "unexpected_webauthn"
+
+
+def test_physical_is_refused_not_downgraded_without_the_library(site, idp, monkeypatch):
+    fresh, auth = _physical_signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    _hide_cryptography(monkeypatch)
+    view = _assurance(site, fresh, gate_id)
+    assert view["level"] == "physical" and view["available"] is False and view["reason"] == "physical_unavailable"
+    status, _, raw, _ = _post_json(site, "/api/decision/record", fresh, _decision_body(site, fresh, gate_id))
+    assert status == 403 and _error_code(raw) == "physical_unavailable"
+    assert b"site" in raw
+    status, _, raw, _ = _post_json(site, "/api/assurance/physical/begin", fresh,
+                                   {"binding_digest": view["binding_digest"]})
+    assert status == 403 and _error_code(raw) == "physical_unavailable"
+    assert not OutcomeStore(site.state.root).materialize().decisions
+
+
+def test_physical_without_a_registered_key_is_refused_with_a_pointer_to_the_account_page(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    view = _assurance(site, cookies, gate_id)
+    assert view["reason"] == "no_security_key" and view["available"] is False
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, _decision_body(site, cookies, gate_id))
+    assert status == 403 and _error_code(raw) == "no_security_key"
+    assert _json(request(site, "GET", "/api/webauthn/credentials", cookies=cookies))["credentials"] == []
+
+
+def test_removing_a_key_needs_a_fresh_sign_in_and_is_audited(site, idp):
+    fresh, auth = _physical_signed(site, idp)
+    credential = auth.credential_b64
+    status, _, raw, _ = _post_json(site, "/api/webauthn/credentials/remove", fresh, {"credential_id": credential})
+    assert status == 403 and _error_code(raw) == "reauthentication_required"
+    digest = _json(request(site, "GET", f"/api/webauthn/binding?purpose=remove&credential_id={credential}",
+                           cookies=fresh))["binding_digest"]
+    # A later sign-in: the provider must report a newer auth_time than the session it replaces.
+    renewed = _reauthenticate(site, idp, fresh, digest, auth_delay=5)[0]
+    assert renewed
+    # A fresh sign-in alone is not enough: a registered key must approve the removal.
+    status, _, raw, _ = _post_json(site, "/api/webauthn/credentials/remove", renewed, {"credential_id": credential})
+    assert status == 403 and _error_code(raw) == "webauthn_required"
+    assertion = _physical_assertion(site, renewed, auth, digest)
+    status, _, raw, _ = _post_json(site, "/api/webauthn/credentials/remove", renewed,
+                                   {"credential_id": credential, "webauthn": assertion})
+    assert status == 201 and json.loads(raw)["remaining"] == 0
+    audit = [json.loads(line) for line in
+             (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines()]
+    removed = [row for row in audit if row["route"] == "/api/webauthn/credentials/remove"]
+    assert removed[-1]["status"] == 201 and removed[-1]["credential_id"] == credential
+    gate_id = _gate(site)
+    _set_policy(site, assurance="terminal", decision="physical")
+    assert _assurance(site, renewed, gate_id)["reason"] == "no_security_key"
+
+
+def test_a_policy_change_to_physical_needs_a_security_key_assertion(site, idp):
+    fresh, auth = _physical_signed(site, idp, role="owner")
+    body = {"project_id": "proj", "expected_policy_version": "default.v0",
+            "policy": {"decision": "physical", "evidence": "confirm", "gates": {}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", fresh, body))
+    assert preview["required_level"] == "physical" and preview["available"] is True
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", fresh, {**body, "binding_digest": preview["binding_digest"]})
+    assert status == 403 and _error_code(raw) == "webauthn_required"
+    assertion = _physical_assertion(site, fresh, auth, preview["binding_digest"])
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", fresh,
+                                   {**body, "binding_digest": preview["binding_digest"], "webauthn": assertion})
+    assert status == 201, raw
+    assert gate_policy.effective(site.state.root, "proj").policy.decision == "physical"
+    # Lowering it again is itself a physical change: the old level is still in force.
+    lower = {"project_id": "proj", "expected_policy_version": "proj.v1",
+             "policy": {"decision": "confirm", "evidence": "confirm", "gates": {}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", fresh, lower))
+    assert preview["required_level"] == "physical"
+    assertion = _physical_assertion(site, fresh, auth, preview["binding_digest"])
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", fresh,
+                                   {**lower, "binding_digest": preview["binding_digest"], "webauthn": assertion})
+    assert status == 201, raw
+
+
+def test_physical_begin_needs_a_role_and_a_named_sign_in(site, idp):
+    cookies, _, _ = sign_in(site, idp, subject="nobody")
+    status, _, raw, _ = _post_json(site, "/api/assurance/physical/begin", cookies, {"binding_digest": "0" * 64})
+    assert status == 403 and _error_code(raw) == "forbidden"
+    status, _, raw, _ = _post_json(site, "/api/assurance/physical/begin", _signed(site, idp),
+                                   {"binding_digest": "xyz"})
+    assert status == 400 and _error_code(raw) == "invalid_physical_request"
+    status, _, raw, _ = request(site, "POST", "/api/assurance/physical/begin",
+                                body={"binding_digest": "0" * 64}, headers={"Origin": ORIGIN})
+    assert status == 401
+
+
+def test_a_second_key_needs_a_signature_from_the_first(site, idp):
+    fresh, first = _physical_signed(site, idp)
+    second = SoftAuthenticator("EdDSA")
+    digest = _json(request(site, "GET", "/api/webauthn/binding?purpose=register", cookies=fresh))["binding_digest"]
+    renewed = _reauthenticate(site, idp, fresh, digest, auth_delay=5)[0]
+    # A fresh identity-provider sign-in alone cannot enrol another key.
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", renewed, {})
+    assert status == 403 and _error_code(raw) == "webauthn_required"
+    # A key that is not registered cannot approve it either.
+    stranger = _physical_assertion(site, renewed, second, digest)
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", renewed, {"webauthn": stranger})
+    assert status == 403 and _error_code(raw) == "webauthn_credential"
+    approval = _physical_assertion(site, renewed, first, digest)
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/begin", renewed, {"webauthn": approval})
+    assert status == 200, raw
+    payload = second.register(json.loads(raw)["publicKey"], origin=ORIGIN, rp_id=PHYSICAL_RP, label="Spare")
+    status, _, raw, _ = _post_json(site, "/api/webauthn/register/finish", renewed, payload)
+    assert status == 201, raw
+    keys = _json(request(site, "GET", "/api/webauthn/credentials", cookies=renewed))["credentials"]
+    assert len(keys) == 2

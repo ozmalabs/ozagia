@@ -15,6 +15,8 @@ Examples::
     ozagia access policy show --project ozagia
     ozagia access policy set --project ozagia --decision reauthenticate --gate gate-release=terminal
     ozagia access policy repair
+    ozagia access keys list
+    ozagia access keys remove --issuer ... --subject ... --credential CREDENTIAL_ID
 """
 from __future__ import annotations
 
@@ -28,6 +30,7 @@ from pathlib import Path
 from ozagia.config import repo_root
 from ozagia.core import access
 from ozagia.core import gate_policy
+from ozagia.core import webauthn
 
 
 def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
@@ -70,7 +73,44 @@ def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
     changed.add_argument("--clear-gate", action="append", default=[], metavar="GATE",
                          help="remove a gate's override (repeatable)")
     policy_sub.add_parser("repair", help="rebuild the reference copy from the journal")
+    keys = sub.add_parser("keys", help="security keys registered for Physical approval")
+    keys_sub = keys.add_subparsers(dest="keys_action", required=True)
+    keys_list = keys_sub.add_parser("list", help="every principal's security keys")
+    keys_list.add_argument("--json", action="store_true")
+    removed = keys_sub.add_parser(
+        "remove", help="remove a lost key; needs a terminal and a typed phrase")
+    removed.add_argument("--issuer", required=True)
+    removed.add_argument("--subject", required=True)
+    removed.add_argument("--credential", required=True, help="credential id, as shown by 'keys list'")
     return parser
+
+
+def _keys_main(args: argparse.Namespace, root: Path) -> int:
+    if args.keys_action == "list":
+        rows = webauthn.listing(root)
+        if args.json:
+            print(json.dumps(rows, indent=2, sort_keys=True))
+            return 0
+        if not rows:
+            print("No security keys are registered.")
+        for row in rows:
+            print(f"{row['subject']} @ {row['issuer']}:")
+            for key in row["credentials"]:
+                print(f"  {key['credential_id']}  {key['label']}  {key['alg']}")
+        return 0
+    # The owner's way out when someone has lost every key: the site needs a
+    # registered key to approve a removal, so a lost last key ends here.
+    if webauthn.find_credential(root, args.issuer, args.subject, args.credential) is None:
+        raise webauthn.WebAuthnError("security_key_not_found", "no such security key is registered for that principal")
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        raise webauthn.WebAuthnError("terminal_required", "removing a key needs an interactive terminal; nothing was removed")
+    phrase = f"REMOVE KEY {args.credential[:12]}"
+    print(f"Type exactly {phrase!r} to remove this security key: ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().rstrip("\r\n") != phrase:
+        raise webauthn.WebAuthnError("confirmation_mismatch", "confirmation did not match; nothing was removed")
+    remaining = webauthn.remove_credential(root, args.issuer, args.subject, args.credential)
+    print(f"removed; {remaining} key(s) left for that principal")
+    return 0
 
 
 def _describe(row: gate_policy.Effective, *, label: str | None = None) -> str:
@@ -148,6 +188,8 @@ def main(argv: list[str] | None = None, prog: str = "ozagia access") -> int:
     try:
         if args.action == "policy":
             return _policy_main(args, root)
+        if args.action == "keys":
+            return _keys_main(args, root)
         if args.action == "list":
             data = access.read_registry(root)
             if args.json:
@@ -173,6 +215,9 @@ def main(argv: list[str] | None = None, prog: str = "ozagia access") -> int:
         return 2
     except gate_policy.GatePolicyError as exc:
         print(f"error: {exc}", file=sys.stderr)
+        return 2
+    except (webauthn.WebAuthnError, webauthn.WebAuthnStoreError) as exc:
+        print(f"error: {getattr(exc, 'message', exc)}", file=sys.stderr)
         return 2
     print(f"access registry revision {result['revision']}")
     return 0

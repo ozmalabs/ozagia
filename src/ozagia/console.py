@@ -61,6 +61,7 @@ from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
 from ozagia.core import gate_policy
 from ozagia.core import research_ui as core_research_ui
+from ozagia.core import webauthn as core_webauthn
 from ozagia.core import resources as core_resources
 from ozagia.core import status as core_status
 from ozagia.core import testing as core_testing
@@ -921,7 +922,7 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
         for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id", "policy_version"):
             if isinstance(result.get(key), str):
                 entry[key] = result[key]
-    for key in ("assurance_level", "assurance_policy_version", "binding_digest"):
+    for key in ("assurance_level", "assurance_policy_version", "binding_digest", "credential_id"):
         if extra and isinstance(extra.get(key), str):
             entry[key] = extra[key]
     if extra and "assurance_level" in extra:
@@ -1493,16 +1494,17 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
 # A signed-in console records at confirm and reauthenticate. The other levels
 # are refused with the reason below. A local token console is not bound by the
 # policy: its decisions and evidence keep the typed terminal phrase.
+# Physical is signed-in only when a security key is registered and the WebAuthn
+# library is present; see _physical_refusal.
 _SIGNED_IN_LEVELS = frozenset({"confirm", "reauthenticate"})
 _LEVEL_REFUSALS = {
     "terminal": ("terminal_confirmation_unavailable",
                  "this gate needs the owner's typed confirmation at the console's terminal, "
                  "which a signed-in console cannot ask for"),
-    "physical": ("assurance_unavailable",
-                 "this gate needs a hardware-key approval, which this console cannot verify yet"),
     "automatic": ("assurance_unavailable",
                   "this gate is decided by policy, not by a person, so this console cannot record it"),
 }
+_CREDENTIAL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,1366}$")
 _ASSURANCE_FIELDS = frozenset({"assurance_policy_version", "binding_digest"})
 _DECISION_FIELDS = frozenset({"project_id", "intent_id", "gate_id", "revision_hash",
                               "decision", "detail", "idempotency_key"})
@@ -1511,7 +1513,8 @@ _EVIDENCE_FIELDS = frozenset({"project_id", "intent_id", "revision_hash", "evide
                               "coverage", "detail"})
 _POLICY_FIELDS = frozenset({"project_id", "policy", "expected_policy_version"})
 # Previews describe what would happen; they change nothing, so they are not audited.
-_UNAUDITED_ROUTES = frozenset({"/api/evidence/assurance", "/api/gate/policy/preview"})
+_UNAUDITED_ROUTES = frozenset({"/api/evidence/assurance", "/api/gate/policy/preview",
+                               "/api/assurance/physical/begin", "/api/webauthn/register/begin"})
 _AUDIT_EXTRA: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "ozagia_audit_extra", default=None)
 
@@ -1533,17 +1536,114 @@ def _gate_policy_for(state_: ConsoleState, project_id: str) -> gate_policy.Effec
                            "the owner can run 'ozagia access policy repair'") from None
 
 
-def _level_refusal(level: str) -> tuple[str, str] | None:
-    """Why a signed-in console cannot record at ``level``, or None."""
+def _level_refusal(level: str, state_: "ConsoleState | None" = None,
+                    caller: "_Caller | None" = None) -> tuple[str, str] | None:
+    """Why a signed-in console cannot record at ``level``, or None. Never downgrades."""
     if level in _SIGNED_IN_LEVELS:
         return None
+    if level == "physical":
+        if state_ is None or caller is None:
+            return ("physical_unavailable", "Physical approval needs a named sign-in.")
+        return _physical_refusal(state_, caller)
     return _LEVEL_REFUSALS[level]
 
 
-def _level_allowed(level: str) -> None:
-    refusal = _level_refusal(level)
+def _level_allowed(level: str, state_: "ConsoleState", caller: "_Caller") -> None:
+    refusal = _level_refusal(level, state_, caller)
     if refusal is not None:
         raise RequestError(HTTPStatus.FORBIDDEN, refusal[0], refusal[1])
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _named_principal(caller: "_Caller") -> Any:
+    """The session of a named sign-in. Security keys belong to a principal, not a token."""
+    if caller.mode != "oidc" or caller.session is None:
+        raise RequestError(HTTPStatus.FORBIDDEN, "assurance_unavailable",
+                           "security keys need a named sign-in")
+    return caller.session
+
+
+def _user_handle(session: Any) -> bytes:
+    """The WebAuthn user handle for a principal: a digest of (issuer, subject), never the subject itself."""
+    return hashlib.sha256(f"{session.issuer}\n{session.subject}".encode()).digest()
+
+
+def _require_webauthn_available(state_: "ConsoleState") -> None:
+    unavailable = core_webauthn.availability(state_.public_origin)
+    if unavailable is not None:
+        raise RequestError(HTTPStatus.FORBIDDEN, unavailable[0], unavailable[1])
+
+
+def _physical_refusal(state_: "ConsoleState", caller: "_Caller") -> tuple[str, str] | None:
+    """Why Physical cannot be recorded for this principal right now, or None."""
+    session = _named_principal(caller) if caller.mode == "oidc" else None
+    if session is None or state_.oidc is None:
+        return ("physical_unavailable", "Physical approval needs a named sign-in.")
+    unavailable = core_webauthn.availability(state_.public_origin)
+    if unavailable is not None:
+        return unavailable
+    try:
+        registered = core_webauthn.credentials_for(state_.root, session.issuer, session.subject)
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be read: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be read, so Physical approval is paused") from None
+    if not registered:
+        return ("no_security_key", "Add a security key on your account page, then approve again.")
+    return None
+
+
+def _require_physical(state_: "ConsoleState", caller: "_Caller", digest: str, assertion: Any) -> None:
+    """Verify the security key assertion for ``digest`` and spend the challenge issued for it.
+
+    The challenge is taken in one step, before the write, so a second request
+    cannot reuse it. The stored signature counter advances only when the
+    assertion verifies.
+    """
+    if not isinstance(assertion, dict):
+        raise RequestError(HTTPStatus.FORBIDDEN, "webauthn_required",
+                           "approve with your security key; it signs this gate, its revision and your decision")
+    session = _named_principal(caller)
+    pending = state_.oidc.take_webauthn(session.session_id)
+    if pending is None or pending.purpose != "assert":
+        raise RequestError(HTTPStatus.FORBIDDEN, "webauthn_challenge_missing",
+                           "the security key challenge has expired or was already used; approve again")
+    if pending.digest != digest:
+        raise RequestError(HTTPStatus.FORBIDDEN, "webauthn_challenge_mismatch",
+                           "the security key challenge was issued for a different request; approve again")
+    try:
+        rp = core_webauthn.relying_party(state_.public_origin)
+        claimed = assertion.get("id")
+        record = (core_webauthn.find_credential(state_.root, session.issuer, session.subject, claimed)
+                  if isinstance(claimed, str) else None)
+        if record is None:
+            raise core_webauthn.WebAuthnError("webauthn_credential",
+                                              "this security key is not registered for this account")
+        sign_count = core_webauthn.verify_assertion(
+            assertion, rp=rp, challenge=core_webauthn.physical_challenge(digest, pending.nonce),
+            record=record, user_handle=_user_handle(session))
+        core_webauthn.record_use(state_.root, session.issuer, session.subject, record["credential_id"],
+                                 sign_count=sign_count, now_ms=_now_ms())
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be used: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be used, so Physical approval is paused") from None
+    except core_webauthn.WebAuthnError as exc:
+        raise RequestError(HTTPStatus.FORBIDDEN, exc.code, exc.message) from None
+    _note_assurance(credential_id=record["credential_id"])
+
+
+def _check_assertion_field(level: str, payload: Mapping[str, Any]) -> Any:
+    """The ``webauthn`` field belongs to the Physical level only."""
+    if "webauthn" not in payload:
+        return None
+    if level != "physical":
+        raise RequestError(HTTPStatus.BAD_REQUEST, "unexpected_webauthn",
+                           "a security key approval is used only at the Physical level")
+    return payload["webauthn"]
 
 
 def _require_reauth(state_: ConsoleState, caller: _Caller, level: str, digest: str) -> None:
@@ -1605,7 +1705,7 @@ def _assurance_reply(schema: str, caller: _Caller, level: str, policy_version: s
                      *, reason_extra: str | None = None) -> dict[str, Any]:
     """The shape the site reads before it asks for a write."""
     if caller.mode == "oidc":
-        refusal = _level_refusal(level)
+        refusal = _level_refusal(level, state_, caller)
         reason = refusal[0] if refusal else reason_extra
         reauth_ready = (level == "reauthenticate" and state_.oidc is not None
                         and state_.oidc.has_reauth(caller.session.session_id, digest))
@@ -1730,7 +1830,8 @@ def _evidence_assurance_payload(state_: ConsoleState, payload: Any, caller: _Cal
 def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
     signed = caller.mode == "oidc"
     required = _DECISION_FIELDS | (_ASSURANCE_FIELDS if signed else frozenset())
-    if not isinstance(payload, dict) or set(payload) != required:
+    allowed = required | ({"webauthn"} if signed else frozenset())
+    if not isinstance(payload, dict) or not required <= set(payload) or set(payload) - allowed:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_decision",
                            "decision request requires the documented fields")
     projects = state_.projects
@@ -1767,11 +1868,13 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
     )
     policy = None
     level = digest = None
+    assertion = None
     if signed:
         policy = _gate_policy_for(state_, project_id)
         level = policy.level_for_gate(gate_id)
         _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
-        _level_allowed(level)
+        _level_allowed(level, state_, caller)
+        assertion = _check_assertion_field(level, payload)
     try:
         state = store.materialize()
         intent = state.intent(intent_id)
@@ -1801,6 +1904,8 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
         elif status.status == "pending":
             if signed:
                 _require_reauth(state_, caller, level, digest)
+                if level == "physical":
+                    _require_physical(state_, caller, digest, assertion)
                 operator = _ACTOR.get()
             else:
                 operator = confirm_local_gate_decision(gate_id, decision, gate.payload)
@@ -1834,7 +1939,10 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
 
 def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
     signed = caller.mode == "oidc"
-    claim = _evidence_claim(payload, frozenset({"idempotency_key"})
+    # The security key assertion is not part of the evidence claim itself.
+    body = ({key: value for key, value in payload.items() if key != "webauthn"}
+            if signed and isinstance(payload, dict) else payload)
+    claim = _evidence_claim(body, frozenset({"idempotency_key"})
                             | (_ASSURANCE_FIELDS if signed else frozenset()))
     key = payload["idempotency_key"]
     if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
@@ -1850,11 +1958,13 @@ def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller
     from ozagia.core.outcomes.operator_confirmation import confirm_local_evidence
     policy = None
     level = digest = None
+    assertion = None
     if signed:
         policy = _gate_policy_for(state_, project_id)
         level = policy.evidence_level
         _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
-        _level_allowed(level)
+        _level_allowed(level, state_, caller)
+        assertion = _check_assertion_field(level, payload)
     store = OutcomeStore(project.root, state_dir=project.state_dir,
                          actor=_ACTOR.get())
     try:
@@ -1877,6 +1987,8 @@ def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller
             # A retry of a recorded request: the store returns the same record.
             if key not in state.idempotency:
                 _require_reauth(state_, caller, level, digest)
+                if level == "physical":
+                    _require_physical(state_, caller, digest, assertion)
             actor = _ACTOR.get()
         else:
             actor = confirm_local_evidence(
@@ -1931,7 +2043,7 @@ def _gate_policy_payload(state_: ConsoleState, params: Mapping[str, str], caller
 
 
 def _policy_fields(payload: Any, *, with_binding: bool) -> tuple[str, gate_policy.Policy, str, str | None]:
-    allowed = _POLICY_FIELDS | ({"binding_digest"} if with_binding else frozenset())
+    allowed = _POLICY_FIELDS | ({"binding_digest", "webauthn"} if with_binding else frozenset())
     if not isinstance(payload, dict) or not _POLICY_FIELDS <= set(payload) or set(payload) - allowed:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_gate_policy_request",
                            "a gate policy request needs project_id, policy and expected_policy_version")
@@ -1950,10 +2062,10 @@ def _policy_fields(payload: Any, *, with_binding: bool) -> tuple[str, gate_polic
     return project_id, proposed, expected, claimed
 
 
-def _policy_refusal(caller: _Caller, level: str) -> str | None:
+def _policy_refusal(state_: ConsoleState, caller: _Caller, level: str) -> str | None:
     if caller.mode != "oidc":
         return "policy_change_requires_cli"
-    refusal = _level_refusal(level)
+    refusal = _level_refusal(level, state_, caller)
     return refusal[0] if refusal else None
 
 
@@ -1967,7 +2079,7 @@ def _gate_policy_preview(state_: ConsoleState, payload: Any, caller: _Caller) ->
     required = gate_policy.required_level(current.policy, proposed)
     digest = gate_policy.policy_change_digest(project_id, expected, proposed)
     unchanged = current.policy == proposed
-    reason = "policy_unchanged" if unchanged else _policy_refusal(caller, required)
+    reason = "policy_unchanged" if unchanged else _policy_refusal(state_, caller, required)
     reauth_ready = (required == "reauthenticate" and caller.mode == "oidc" and state_.oidc is not None
                     and state_.oidc.has_reauth(caller.session.session_id, digest))
     return {"schema": "ozagia.console.gate_policy_preview.v1", "project_id": project_id,
@@ -1996,8 +2108,11 @@ def _gate_policy_change(state_: ConsoleState, payload: Any, caller: _Caller) -> 
     if claimed is not None and claimed != digest:
         raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
                            "the policy change differs from the one you reviewed; review it again")
-    _level_allowed(required)
+    _level_allowed(required, state_, caller)
+    assertion = _check_assertion_field(required, payload)
     _require_reauth(state_, caller, required, digest)
+    if required == "physical":
+        _require_physical(state_, caller, digest, assertion)
     try:
         result = gate_policy.change(
             state_.root, project_id, proposed.to_dict(), changed_by=_journal_actor(caller),
@@ -2016,6 +2131,186 @@ def _gate_policy_change(state_: ConsoleState, payload: Any, caller: _Caller) -> 
     return {"schema": "ozagia.console.gate_policy_result.v1", "project_id": project_id,
             "read_only": False, "policy_version": result["policy_version"],
             "policy": result["policy"], "required_level": required}
+
+
+def _physical_begin(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Issue the challenge a Physical assertion must sign for one binding digest."""
+    if not isinstance(payload, dict) or set(payload) != {"binding_digest"}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_physical_request", "binding_digest is required")
+    digest = payload["binding_digest"]
+    if not isinstance(digest, str) or not _HASH_RE.fullmatch(digest):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_physical_request", "binding_digest is invalid")
+    session = _named_principal(caller)
+    if not caller.grants.roles:
+        raise RequestError(HTTPStatus.FORBIDDEN, "forbidden",
+                           "you have no role on any project, so there is nothing to approve")
+    refusal = _physical_refusal(state_, caller)
+    if refusal is not None:
+        raise RequestError(HTTPStatus.FORBIDDEN, refusal[0], refusal[1])
+    rp = core_webauthn.relying_party(state_.public_origin)
+    records = core_webauthn.credentials_for(state_.root, session.issuer, session.subject)
+    nonce = core_webauthn.new_challenge()
+    state_.oidc.begin_webauthn(session.session_id, "assert", digest, nonce)
+    return {"schema": "ozagia.console.physical_options.v1", "binding_digest": digest,
+            "publicKey": core_webauthn.assertion_options(
+                rp=rp, allow=records, challenge=core_webauthn.physical_challenge(digest, nonce))}
+
+
+def _register_digest(session: Any) -> str:
+    return gate_policy.digest(["webauthn-register", session.issuer, session.subject])
+
+
+def _remove_digest(session: Any, credential_id: str) -> str:
+    return gate_policy.digest(["webauthn-remove", session.issuer, session.subject, credential_id])
+
+
+def _credentials_payload(state_: ConsoleState, caller: _Caller) -> dict[str, Any]:
+    """The principal's security keys, and whether this console can use them."""
+    session = _named_principal(caller)
+    if state_.oidc is None:
+        raise RequestError(HTTPStatus.FORBIDDEN, "assurance_unavailable", "security keys need a named sign-in")
+    try:
+        records = core_webauthn.credentials_for(state_.root, session.issuer, session.subject)
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be read: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be read") from None
+    unavailable = core_webauthn.availability(state_.public_origin)
+    return {"schema": "ozagia.console.webauthn_credentials.v1",
+            "credentials": [core_webauthn.public_view(record) for record in records],
+            "max_credentials": core_webauthn.MAX_CREDENTIALS,
+            "physical": {"available": unavailable is None, "reason": unavailable[0] if unavailable else None}}
+
+
+def _binding_payload(state_: ConsoleState, params: Mapping[str, str], caller: _Caller) -> dict[str, Any]:
+    """The digest a re-authentication must cover before adding or removing a key, and whether it is ready."""
+    _only(params, {"purpose", "credential_id"})
+    session = _named_principal(caller)
+    purpose = _text_param(params, "purpose", default=None, label="purpose")
+    if purpose == "register":
+        digest = _register_digest(session)
+    elif purpose == "remove":
+        credential_id = _text_param(params, "credential_id", default=None,
+                                    pattern=_CREDENTIAL_ID_RE, label="credential_id")
+        if credential_id is None:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_webauthn_request", "credential_id is required")
+        digest = _remove_digest(session, credential_id)
+    else:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_webauthn_request",
+                           "purpose must be register or remove")
+    ready = state_.oidc is not None and state_.oidc.has_reauth(session.session_id, digest)
+    return {"schema": "ozagia.console.webauthn_binding.v1", "purpose": purpose,
+            "binding_digest": digest, "reauth_ready": ready}
+
+
+def _register_begin(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Options for navigator.credentials.create().
+
+    Adding a key needs a fresh sign-in first. Once the account has a key,
+    it also needs a signature from one of them over this addition, so an
+    identity-provider sign-in alone cannot enrol a software key and then
+    approve at Physical. A person who lost every key asks the owner to
+    remove them at the terminal (``ozagia access keys remove``).
+    """
+    if not isinstance(payload, dict) or set(payload) - {"webauthn"}:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_webauthn_request",
+                           "only a security key approval may be sent here")
+    session = _named_principal(caller)
+    _require_webauthn_available(state_)
+    try:
+        existing = core_webauthn.credentials_for(state_.root, session.issuer, session.subject)
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be read: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be read") from None
+    if len(existing) >= core_webauthn.MAX_CREDENTIALS:
+        raise RequestError(HTTPStatus.CONFLICT, "too_many_security_keys",
+                           f"each account may register at most {core_webauthn.MAX_CREDENTIALS} security keys")
+    digest = _register_digest(session)
+    if not state_.oidc.has_reauth(session.session_id, digest):
+        raise RequestError(HTTPStatus.FORBIDDEN, "reauthentication_required",
+                           "sign in again to add a security key; the sign-in lasts five minutes and works once")
+    if existing:
+        _require_physical(state_, caller, digest, payload.get("webauthn"))
+    rp = core_webauthn.relying_party(state_.public_origin)
+    challenge = core_webauthn.new_challenge()
+    state_.oidc.begin_webauthn(session.session_id, "register", digest, challenge)
+    name = session.email or session.subject
+    options = core_webauthn.registration_options(
+        rp=rp, user_id=_user_handle(session), user_name=name[:200],
+        display_name=(session.name or name)[:200],
+        exclude=[record["credential_id"] for record in existing], challenge=challenge)
+    return {"schema": "ozagia.console.webauthn_register_options.v1", "publicKey": options}
+
+
+def _register_finish(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Store a verified security key. The re-authentication grant is spent here, once."""
+    session = _named_principal(caller)
+    _require_webauthn_available(state_)
+    label = payload.get("label") if isinstance(payload, dict) else None
+    label = core_webauthn.DEFAULT_LABEL if label is None else core_webauthn.check_label(label)
+    pending = state_.oidc.take_webauthn(session.session_id)
+    digest = _register_digest(session)
+    if pending is None or pending.purpose != "register":
+        raise RequestError(HTTPStatus.FORBIDDEN, "webauthn_challenge_missing",
+                           "the registration expired or was already used; start again")
+    if pending.digest != digest:
+        raise RequestError(HTTPStatus.FORBIDDEN, "webauthn_challenge_mismatch",
+                           "the registration was started for a different account; start again")
+    rp = core_webauthn.relying_party(state_.public_origin)
+    try:
+        record = core_webauthn.verify_registration(payload, rp=rp, challenge=pending.nonce)
+        if not state_.oidc.consume_reauth(session.session_id, digest):
+            raise RequestError(HTTPStatus.FORBIDDEN, "reauthentication_required",
+                               "sign in again to add a security key; the sign-in lasts five minutes and works once")
+        view = core_webauthn.add_credential(state_.root, session.issuer, session.subject, record,
+                                            label=label, now_ms=_now_ms())
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be written: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be written") from None
+    except core_webauthn.WebAuthnError as exc:
+        status = (HTTPStatus.CONFLICT if exc.code in {"security_key_exists", "too_many_security_keys",
+                                                      "security_key_registry_full"}
+                  else HTTPStatus.FORBIDDEN)
+        raise RequestError(status, exc.code, exc.message) from None
+    _note_assurance(credential_id=view["credential_id"])
+    return {"schema": "ozagia.console.webauthn_credential.v1", "credential": view}
+
+
+def _remove_credential(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Remove one security key. Needs a fresh sign-in for this removal, and it is audited."""
+    if (not isinstance(payload, dict) or "credential_id" not in payload
+            or set(payload) - {"credential_id", "webauthn"}):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_webauthn_request", "credential_id is required")
+    credential_id = payload["credential_id"]
+    if not isinstance(credential_id, str) or not _CREDENTIAL_ID_RE.fullmatch(credential_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_webauthn_request", "credential_id is invalid")
+    session = _named_principal(caller)
+    try:
+        if core_webauthn.find_credential(state_.root, session.issuer, session.subject, credential_id) is None:
+            raise RequestError(HTTPStatus.NOT_FOUND, "security_key_not_found",
+                               "no such security key is registered for this account")
+        digest = _remove_digest(session, credential_id)
+        if not state_.oidc.has_reauth(session.session_id, digest):
+            raise RequestError(HTTPStatus.FORBIDDEN, "reauthentication_required",
+                               "sign in again to remove a security key; the sign-in lasts five minutes and works once")
+        # Any of the account's keys may approve the removal, including the
+        # one being removed. With none left, the owner removes it at the terminal.
+        _require_physical(state_, caller, digest, payload.get("webauthn"))
+        if not state_.oidc.consume_reauth(session.session_id, digest):
+            raise RequestError(HTTPStatus.FORBIDDEN, "reauthentication_required",
+                               "sign in again to remove a security key; the sign-in lasts five minutes and works once")
+        remaining = core_webauthn.remove_credential(state_.root, session.issuer, session.subject, credential_id)
+    except core_webauthn.WebAuthnStoreError as exc:
+        LOGGER.error("the security key registry cannot be written: %s", exc)
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "webauthn_unavailable",
+                           "the security key registry cannot be written") from None
+    except core_webauthn.WebAuthnError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, exc.code, exc.message) from None
+    _note_assurance(credential_id=credential_id)
+    return {"schema": "ozagia.console.webauthn_removed.v1", "credential_id": credential_id,
+            "remaining": remaining}
 
 
 def _request_project_approval(projects: tuple[ProjectRegistration, ...],
@@ -2669,6 +2964,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/evidence/record", "/api/evidence/assurance",
                                   "/api/gate/policy", "/api/gate/policy/preview",
                                   "/api/assurance/reauth",
+                                  "/api/assurance/physical/begin",
+                                  "/api/webauthn/register/begin", "/api/webauthn/register/finish",
+                                  "/api/webauthn/credentials/remove",
                                   "/api/attention/snooze", "/api/attention/presented",
                                   "/auth/logout"):
                 self._method_not_allowed()
@@ -2830,6 +3128,14 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             result = _gate_policy_preview(state, payload, caller)
         elif path == "/api/gate/policy":
             result = _gate_policy_change(state, payload, caller)
+        elif path == "/api/assurance/physical/begin":
+            result = _physical_begin(state, payload, caller)
+        elif path == "/api/webauthn/register/begin":
+            result = _register_begin(state, payload, caller)
+        elif path == "/api/webauthn/register/finish":
+            result = _register_finish(state, payload, caller)
+        elif path == "/api/webauthn/credentials/remove":
+            result = _remove_credential(state, payload, caller)
         elif path in ("/api/attention/snooze", "/api/attention/presented"):
             result = _attention_write(self.server.state, path, payload, caller)
         else:
@@ -2937,6 +3243,17 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 return
             if path == "/api/gate/policy":
                 payload = _gate_policy_payload(self.server.state, params, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/webauthn/credentials":
+                _only(params, set())
+                payload = _credentials_payload(self.server.state, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/webauthn/binding":
+                payload = _binding_payload(self.server.state, params, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return

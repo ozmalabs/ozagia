@@ -15,6 +15,7 @@
   } from '../../lib/assurance';
   import { lines, refsProblem, REF_RE, requestKey } from '../../lib/ops';
   import { session } from '../../lib/session.svelte';
+  import { UNSUPPORTED_TEXT, physicalAssertion, webauthnSupported } from '../../lib/webauthn';
   import type { AssurancePreview, Gate, GoalPayload } from '../../lib/types';
   import OperationDialog from '../OperationDialog.svelte';
   import { untrack } from 'svelte';
@@ -164,7 +165,7 @@
     if (!preview) throw new Error('Review the request first.');
     // Always send what the form shows now: a rationale edited after the
     // sign-in is what gets recorded, and the digest is the preview's.
-    const body = {
+    const body: Record<string, unknown> = {
       ...recordBody,
       assurance_policy_version: preview.assurance_policy_version,
       binding_digest: preview.binding_digest,
@@ -179,6 +180,10 @@
         at: Date.now(),
       });
       return undefined;
+    }
+    if (preview.level === 'physical') {
+      // The security key signs this request's digest; the console checks the signature.
+      body.webauthn = await physicalAssertion(preview.binding_digest);
     }
     try {
       const result = await postJson(endpoint, body);
@@ -199,13 +204,24 @@
     if (!preview) return `Record ${noun}`;
     if (preview.level === 'reauthenticate' && !preview.reauth_ready) return `Sign in again to record ${noun}`;
     if (parked) return `Signed in again — record ${noun}`;
+    if (preview.level === 'physical') return `Record ${noun} with security key`;
     return `Record ${noun}`;
   });
 
   const blockedReason = $derived.by((): string | null => {
-    if (!assured || !preview || preview.available) return null;
-    return REFUSAL_TEXT[preview.reason ?? ''] ?? `This write cannot be recorded here (${preview.reason ?? 'refused'}).`;
+    if (!assured || !preview) return null;
+    if (!preview.available) {
+      return REFUSAL_TEXT[preview.reason ?? ''] ?? `This write cannot be recorded here (${preview.reason ?? 'refused'}).`;
+    }
+    return preview.level === 'physical' && !webauthnSupported() ? UNSUPPORTED_TEXT : null;
   });
+
+  /** A missing key is fixed on the account page, so the dialog links there. */
+  const blockedLink = $derived(
+    assured && preview && !preview.available && preview.reason === 'no_security_key'
+      ? { href: '/account', label: 'Open Security keys' }
+      : null,
+  );
 
   const spec = $derived.by(() => {
     switch (mode) {
@@ -330,6 +346,11 @@
         <dd>{preview.reauth_ready ? 'yes, for this request' : 'not yet'}</dd>
       {/if}
     </dl>
+    {#if preview.available && preview.level === 'physical'}
+      <p class="terminal">
+        <strong>Security key:</strong> your key will ask you to confirm. Nothing is recorded until it signs {mode === 'decision' ? 'this gate, its revision and your decision' : 'this evidence claim for the current revision'}.
+      </p>
+    {/if}
     {#if preview.available && preview.level === 'reauthenticate' && !preview.reauth_ready}
       <p class="terminal">
         <strong>Sign in again:</strong> this level needs a fresh sign-in. You will return here to finish.
@@ -351,6 +372,7 @@
   onreview={assured ? prepare : null}
   assurance={assured ? assuranceFacts : null}
   blocked={blockedReason}
+  {blockedLink}
   {ondone}
 >
   {#snippet fields()}
