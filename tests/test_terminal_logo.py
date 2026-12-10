@@ -43,10 +43,10 @@ def test_get_header_lines_wide_terminal():
 
 
 def test_get_header_lines_medium_terminal():
-    """Test header selection for medium terminals (30-49 chars)."""
+    """Below the combined mark's width, text keeps both brands visible."""
     header = get_header_lines(40)
-    assert header == OZAGIA_LOGO
-    assert len(header) == 3
+    assert header == [SIMPLE_HEADER]
+    assert 'ozAGIa' in header[0] and 'Ozma' in header[0]
 
 
 def test_get_header_lines_narrow_terminal():
