@@ -111,6 +111,18 @@ describe('inbox cues', () => {
     expect(shown).toEqual([]);
   });
 
+  it('never notifies about an automatic approval, even one that is new', async () => {
+    const { loadInbox, inbox } = await import('../src/lib/inbox.svelte');
+    const aware: AttentionItem = { ...item('aware:f', false), kind: 'aware', title: 'Ship it' };
+    aware.members[0].label = 'Approved automatically by policy proj.v1';
+    responses.push(payload([]), payload([aware]));
+    await loadInbox();
+    await loadInbox();
+    expect(shown).toEqual([]);
+    expect(posts).toEqual([]);
+    expect(inbox.announcement).toMatch(/New: Approved automatically by policy proj.v1/);
+  });
+
   it('does not notify when the person has not opted in', async () => {
     localStorage.setItem('ozagia.notifyDecisions', '0');
     const { loadInbox } = await import('../src/lib/inbox.svelte');

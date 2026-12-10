@@ -4587,8 +4587,14 @@ class OutcomeStore:
             policy_version: Any = None, evidence_refs: Any = (),
             detail: Any = None, actor: Any = None,
             idempotency_key: str | None = None,
-            now_ms: int | None = None) -> dict[str, Any]:
+            now_ms: int | None = None,
+            precondition: Any = None) -> dict[str, Any]:
         """Append a decision from a trusted caller after identity checks.
+
+        ``precondition``, if given, is called with the journal state under
+        the journal lock, just before the decision is appended, and may raise
+        to refuse. Callers use it to re-check conditions that a check made
+        before the lock could miss (a decision or effect that landed meanwhile).
 
         This canonical store primitive validates the gate and its bindings but
         does not authenticate the caller. User-facing integrations must
@@ -4640,6 +4646,8 @@ class OutcomeStore:
             if resolved_revision != gate_revision:
                 raise OutcomeStaleError(
                     "the decision revision does not match its gate")
+            if precondition is not None:
+                precondition(state)
             payload = {
                 "schema": R.DECISION_SCHEMA,
                 "gate_id": gate,

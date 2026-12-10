@@ -104,7 +104,7 @@ def test_ranking_puts_decisions_first_then_action_then_stale():
                "unlinked_decisions": 0}
     original = A.derive
     try:
-        A.derive = lambda projects: derived
+        A.derive = lambda projects, now_ms=None: derived
         result = A.inbox([project], None, NOW)
     finally:
         A.derive = original
@@ -210,3 +210,91 @@ def test_running_attempts_are_listed_separately(tmp_path):
     assert result["items"] == []
     assert result["running"][0]["title"] == "Build"
     assert result["running"][0]["worker_ref"] == "worker-1"
+
+
+# --------------------------------------------------------------------------- #
+# aware entries: gates the policy approved automatically
+# --------------------------------------------------------------------------- #
+def _aware(result):
+    return [item for item in result["items"] + result["snoozed"] if item["kind"] == "aware"]
+
+
+def _automatically_approved(tmp_path):
+    from auto_gate_fixtures import linked_goal, owner, registration, repo, set_policy, validated_gate
+    from ozagia.core import auto_gates
+
+    root = repo(tmp_path)
+    store = linked_goal(root, "goal-auto")
+    validated_gate(root, store, "goal-auto", "gate-auto")
+    home = owner(tmp_path)
+    set_policy(home, decision="automatic")
+    [row] = auto_gates.evaluate([registration(root)], home)
+    assert row["decided"]
+    return registration(root), row
+
+
+def test_a_policy_approval_shows_as_an_aware_entry_that_is_not_urgent(tmp_path):
+    import time
+
+    project, _ = _automatically_approved(tmp_path)
+    now = int(time.time() * 1000)
+    # The approved gate also raises the existing "finalize" blocker; the aware entry is separate.
+    [item] = _aware(A.inbox([project], None, now))
+    assert item["kind"] == "aware" and item["rank"] == A.RANK_AWARE
+    assert item["urgent"] is False and item["intent_id"] == "goal-auto"
+    assert item["title"] == "Ship it" and item["project_id"] == "proj"
+    assert item["members"][0]["label"] == "Approved automatically by policy proj.v1"
+    assert A.inbox([project], None, now)["coverage"]["derived"][-1] == "aware"
+
+
+def test_aware_entries_rank_after_stale_work(tmp_path):
+    project = ProjectRegistration("p", "P", Path("/nonexistent"))
+    occurrences = [
+        A.Occurrence("aware:i1:r1", "aware", A.RANK_AWARE, "p", "i1", "Approved", 1),
+        A.Occurrence("stale:i2:x", "stale", A.RANK_STALE, "p", "i2", "Stale", 2),
+        A.Occurrence("decision:i3:r", "decision", A.RANK_DECISION, "p", "i3", "Decide", 3),
+    ]
+    derived = {"occurrences": occurrences, "titles": {}, "running": [], "sources": [],
+               "unlinked_decisions": 0}
+    original = A.derive
+    try:
+        A.derive = lambda projects, now_ms=None: derived
+        result = A.inbox([project], None, NOW)
+    finally:
+        A.derive = original
+    assert [item["kind"] for item in result["items"]] == ["decision", "stale", "aware"]
+    assert result["items"][2]["urgent"] is False and A.RANK_AWARE > A.RANK_STALE
+
+
+def test_a_policy_approval_older_than_a_week_is_no_longer_shown(tmp_path):
+    import time
+
+    project, _ = _automatically_approved(tmp_path)
+    later = int(time.time() * 1000) + A.AWARE_WINDOW_MS + 60_000
+    assert _aware(A.inbox([project], None, later)) == []
+
+
+def test_a_person_approval_is_never_an_aware_entry(tmp_path):
+    project, store = _project(tmp_path)
+    intent = _linked_goal(store, project.project_id)
+    store.record_gate(intent, "gate-human", required=False, revision_hash=store.read_snapshot().intent(intent).revision_hash,
+                      detail="by hand", actor="tester", idempotency_key="g-human")
+    store.record_decision(intent, "gate-human", "approved", detail="reviewed", actor="oidc:alice@issuer",
+                          idempotency_key="d-human")
+    import time
+
+    assert A.inbox([project], None, int(time.time() * 1000))["items"] == []
+
+
+def test_an_aware_entry_can_be_snoozed_per_principal(tmp_path):
+    import time
+
+    project, _ = _automatically_approved(tmp_path)
+    now = int(time.time() * 1000)
+    [item] = _aware(A.inbox([project], None, now))
+    occurrence = item["members"][0]["occurrence"]
+    log = A.AttentionLog(tmp_path / "owner-state", "oidc-alice")
+    log.snooze([occurrence], now + 3_600_000, now)
+    result = A.inbox([project], log, now)
+    assert [row for row in result["items"] if row["kind"] == "aware"] == []
+    assert [row["kind"] for row in result["snoozed"]] == ["aware"]

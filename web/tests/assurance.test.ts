@@ -75,3 +75,20 @@ describe('shortDigest', () => {
     expect(shortDigest('abc')).toBe('abc');
   });
 });
+
+describe('automatic gates', () => {
+  it('explains an automatic decision and says evidence is never automatic', async () => {
+    const { automaticNote, AUTOMATIC_CONDITIONS } = await import('../src/lib/assurance');
+    expect(automaticNote('decision')).toBe('Approved automatically when its conditions hold; you may also decide it.');
+    expect(automaticNote('evidence')).toMatch(/never recorded automatically/);
+    expect(AUTOMATIC_CONDITIONS).toHaveLength(7);
+    expect(AUTOMATIC_CONDITIONS.join(' ')).toMatch(/current, passed validation/);
+  });
+
+  it('names a policy actor by its policy version, and leaves a person as written', async () => {
+    const { actorLabel } = await import('../src/lib/assurance');
+    expect(actorLabel('policy:proj@proj.v3')).toBe('Gate policy proj.v3');
+    expect(actorLabel('oidc:user-1@https://issuer.example/')).toBe('oidc:user-1@https://issuer.example/');
+    expect(actorLabel('policy:')).toBe('policy:');
+  });
+});

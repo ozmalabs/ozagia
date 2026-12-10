@@ -57,6 +57,7 @@ from ozagia.config import repo_root, state_path
 from ozagia.core import actions as core_actions
 from ozagia.core import access as core_access
 from ozagia.core import attention as core_attention
+from ozagia.core import auto_gates as core_auto_gates
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
 from ozagia.core import gate_policy
@@ -235,6 +236,8 @@ class ConsoleServer(ThreadingHTTPServer):
                  handler_class: type[BaseHTTPRequestHandler], *,
                  state: ConsoleState) -> None:
         self.state = state
+        # Set by create_server when --auto-decide-interval is given; started by serve().
+        self.auto_decider: AutoDecider | None = None
         super().__init__(server_address, handler_class)
 
     @property
@@ -255,9 +258,69 @@ class ConsoleServer(ThreadingHTTPServer):
         return f"{base}?{query}"
 
 
+class AutoDecider:
+    """Runs the automatic gate evaluator over the console's projects every ``interval`` seconds.
+
+    It runs only when the console can write (see ``_checked_auto_decide_interval``)
+    and only while :func:`serve` runs it. Each approval is journaled and audited
+    by the evaluator itself; this class only schedules passes and logs them.
+    """
+
+    def __init__(self, server: "ConsoleServer", interval: int) -> None:
+        self.server = server
+        self.interval = interval
+        self._stop = threading.Event()
+        self._thread: threading.Thread | None = None
+
+    def tick(self) -> list[dict[str, Any]]:
+        """One evaluation pass. A failure is logged, and the next pass tries again."""
+        state_ = self.server.state
+        try:
+            rows = core_auto_gates.evaluate(state_.projects, state_.root)
+        except Exception:
+            LOGGER.exception("automatic gate evaluation failed; the next pass tries again")
+            return []
+        for row in rows:
+            where = f"gate {row['gate_id']} in project {row['project_id']}"
+            if row["error"]:
+                LOGGER.warning("automatic gate evaluation could not read %s: %s", where, row["error"])
+            elif row["decided"]:
+                LOGGER.info("approved %s automatically by %s", where, row["policy_version"])
+            else:
+                LOGGER.debug("left %s pending: %s", where, "; ".join(row["unmet"]))
+        return rows
+
+    def start(self) -> None:
+        if self._thread is None:
+            self._thread = threading.Thread(target=self._run, name="ozagia-auto-decide", daemon=True)
+            self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+
+    def _run(self) -> None:
+        while not self._stop.wait(self.interval):
+            self.tick()
+
+
 # --------------------------------------------------------------------------- #
 # validation and configuration
 # --------------------------------------------------------------------------- #
+def _checked_auto_decide_interval(value: Any, state_: "ConsoleState") -> int:
+    """The evaluator's interval, if this console may run it. It never runs read-only or without writes."""
+    minimum = core_auto_gates.MIN_INTERVAL_S
+    if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
+        raise ConsoleError(f"--auto-decide-interval must be a whole number of seconds, at least {minimum}")
+    if state_.public_read_only:
+        raise ConsoleError("--auto-decide-interval cannot run on a public read-only console")
+    if not _server_writes(state_):
+        raise ConsoleError("--auto-decide-interval needs a console that accepts writes: a local token console, "
+                           "or --oidc-issuer with --allow-remote-writes")
+    return value
+
+
 def _loopback_host(host: str) -> bool:
     name = host.strip()
     if name.startswith("[") and name.endswith("]"):
@@ -349,7 +412,8 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   ui: str = DEFAULT_UI,
                   oidc: Any = None,
                   public_url: str | None = None,
-                  allow_remote_writes: bool = False) -> ConsoleServer:
+                  allow_remote_writes: bool = False,
+                  auto_decide_interval: int | None = None) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
 
     Binding a non-loopback address is refused unless ``allow_remote=True`` and
@@ -428,13 +492,19 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         allow_remote_writes=allow_remote_writes,
     )
 
+    interval = (None if auto_decide_interval is None
+                else _checked_auto_decide_interval(auto_decide_interval, state))
+
     class _Server(ConsoleServer):
         address_family = family
 
     try:
-        return _Server((bind_host, _port(port)), _ConsoleHandler, state=state)
+        server = _Server((bind_host, _port(port)), _ConsoleHandler, state=state)
     except OSError as exc:
         raise ConsoleError(f"cannot bind {bind_host}:{port}: {exc}") from None
+    if interval is not None:
+        server.auto_decider = AutoDecider(server, interval)
+    return server
 
 
 def serve(root: str | Path, *, host: str = DEFAULT_HOST,
@@ -449,18 +519,22 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           ui: str = DEFAULT_UI,
           oidc: Any = None,
           public_url: str | None = None,
-          allow_remote_writes: bool = False) -> None:
+          allow_remote_writes: bool = False,
+          auto_decide_interval: int | None = None) -> None:
     """Serve the project console until Ctrl-C or ``shutdown()``.
 
     The URL is printed with its token.  With ``open_browser`` the default
-    browser is asked to open that exact loopback URL.
+    browser is asked to open that exact loopback URL.  With
+    ``auto_decide_interval`` the automatic gate evaluator runs in a background
+    thread until the server stops.
     """
     server = create_server(root, host=host, port=port, token=token,
                            allow_remote=allow_remote,
                            public_read_only=public_read_only, runner_proxy=runner_proxy, projects=projects,
                            runner_projects=runner_projects,
                            manage_registry=manage_registry, ui=ui, oidc=oidc,
-                           public_url=public_url, allow_remote_writes=allow_remote_writes)
+                           public_url=public_url, allow_remote_writes=allow_remote_writes,
+                           auto_decide_interval=auto_decide_interval)
     url = server.url
     print(f"ozagia project console: {url}", flush=True)
     if server.state.public_read_only:
@@ -477,6 +551,11 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
               "use only on a trusted network.", file=sys.stderr, flush=True)
     else:
         print("Binding: loopback only.", flush=True)
+    decider = server.auto_decider
+    if decider is not None:
+        print(f"Automatic gate decisions: every {decider.interval} seconds, when a gate's automatic-v1 "
+              "conditions hold. Each decision is journaled and audited.", flush=True)
+        decider.start()
     print("Press Ctrl-C to stop.", flush=True)
     if open_browser:
         try:
@@ -488,6 +567,8 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
     except KeyboardInterrupt:
         print("\nozagia console stopped.")
     finally:
+        if decider is not None:
+            decider.stop()
         server.server_close()
 
 
@@ -1491,18 +1572,19 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
 # --------------------------------------------------------------------------- #
 # Gate assurance (R4b-1): levels, bindings, previews and policy changes
 # --------------------------------------------------------------------------- #
-# A signed-in console records at confirm and reauthenticate. The other levels
-# are refused with the reason below. A local token console is not bound by the
-# policy: its decisions and evidence keep the typed terminal phrase.
-# Physical is signed-in only when a security key is registered and the WebAuthn
-# library is present; see _physical_refusal.
-_SIGNED_IN_LEVELS = frozenset({"confirm", "reauthenticate"})
+# A signed-in console records at automatic, confirm and reauthenticate. The
+# other levels are refused with the reason below. Automatic gates are decided
+# by the policy evaluator (ozagia.core.auto_gates); a person may still decide
+# them at Confirm, which is stronger, so the write path treats automatic like
+# confirm. Evidence has no automatic form, so people record it at Confirm.
+# A local token console is not bound by the policy: its decisions and evidence
+# keep the typed terminal phrase. Physical is signed-in only when a security key
+# is registered and the WebAuthn library is present; see _physical_refusal.
+_SIGNED_IN_LEVELS = frozenset({"automatic", "confirm", "reauthenticate"})
 _LEVEL_REFUSALS = {
     "terminal": ("terminal_confirmation_unavailable",
                  "this gate needs the owner's typed confirmation at the console's terminal, "
                  "which a signed-in console cannot ask for"),
-    "automatic": ("assurance_unavailable",
-                  "this gate is decided by policy, not by a person, so this console cannot record it"),
 }
 _CREDENTIAL_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,1366}$")
 _ASSURANCE_FIELDS = frozenset({"assurance_policy_version", "binding_digest"})
@@ -1534,6 +1616,16 @@ def _gate_policy_for(state_: ConsoleState, project_id: str) -> gate_policy.Effec
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "gate_policy_unavailable",
                            "the gate policy cannot be verified, so decisions and evidence are paused; "
                            "the owner can run 'ozagia access policy repair'") from None
+
+
+def _gate_level(policy: gate_policy.Effective, store: OutcomeStore, gate_id: str) -> str:
+    """The level for ``gate_id``, counting overrides on other gates for the same action."""
+    try:
+        gates = store.materialize().gates
+    except (OutcomeError, OSError):
+        # The decision path reads the journal again and refuses; never guess lower.
+        return "terminal"
+    return policy.level_for_gate_in(gates, gate_id)
 
 
 def _level_refusal(level: str, state_: "ConsoleState | None" = None,
@@ -1663,13 +1755,13 @@ def _require_reauth(state_: ConsoleState, caller: _Caller, level: str, digest: s
 
 def _decision_binding(intent: Any, gate: Any, project_id: str, intent_id: str, gate_id: str,
                       decision: str, policy_version: str) -> dict[str, Any]:
-    """What a gate decision is bound to. A change to any field makes the digest stale."""
-    payload = gate.payload
-    return {"project_id": project_id, "intent_id": intent_id, "gate_id": gate_id,
-            "revision_hash": intent.revision_hash, "action_digest": payload.get("action_digest"),
-            "target": payload.get("target"), "expected_base": payload.get("expected_base"),
-            "gate_policy_version": payload.get("policy_version"), "decision": decision,
-            "assurance_policy_version": policy_version}
+    """What a gate decision is bound to. A change to any field makes the digest stale.
+
+    The automatic evaluator computes the same binding, so the audit line of an
+    automatic decision carries the digest a person would have confirmed.
+    """
+    return gate_policy.decision_binding(intent.revision_hash, gate.payload, project_id, intent_id,
+                                        gate_id, decision, policy_version)
 
 
 def _evidence_binding(claim: Mapping[str, Any], policy_version: str) -> dict[str, Any]:
@@ -1733,8 +1825,8 @@ def _gate_assurance_payload(state_: ConsoleState, params: Mapping[str, str],
     if project is None:
         raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project", f"unknown project_id: {project_id}")
     policy = _gate_policy_for(state_, project_id)
-    level = policy.level_for_gate(gate_id)
     store = OutcomeStore(project.root, state_dir=project.state_dir)
+    level = _gate_level(policy, store, gate_id)
     from ozagia.core.outcomes.gates import gate_status
     try:
         snapshot = store.materialize()
@@ -1784,6 +1876,13 @@ def _evidence_claim(payload: Any, extra: frozenset[str]) -> dict[str, Any]:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "evidence_id is invalid")
     if not isinstance(source, str) or not source.strip() or len(source) > 128:
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "source is required")
+    from ozagia.core.outcomes.validation import VALIDATION_SOURCE
+    if source.strip() == VALIDATION_SOURCE:
+        # Validation evidence comes from the validator, bound to an applied
+        # change. Accepting it here would let anyone attach a passing
+        # validation to their own goal.
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence",
+                           f"{VALIDATION_SOURCE!r} evidence is recorded by the validator, not from the console")
     if method is not None and (not isinstance(method, str) or len(method) > 128):
         raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_project_evidence", "method is invalid")
     if (not isinstance(freshness, str)
@@ -1871,8 +1970,10 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
     assertion = None
     if signed:
         policy = _gate_policy_for(state_, project_id)
-        level = policy.level_for_gate(gate_id)
-        _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
+        level = _gate_level(policy, store, gate_id)
+        # A person deciding an automatic gate confirms it; audit what they did.
+        _note_assurance(assurance_level="confirm" if level == "automatic" else level,
+                        assurance_policy_version=policy.policy_version)
         _level_allowed(level, state_, caller)
         assertion = _check_assertion_field(level, payload)
     try:
@@ -1932,7 +2033,7 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
                 "project_id": project_id, "read_only": False,
                 "record_id": result["decision_ref"], **result}
     if signed:
-        response.update(assurance_level=level, assurance_policy_version=policy.policy_version,
+        response.update(assurance_level="confirm" if level == "automatic" else level, assurance_policy_version=policy.policy_version,
                         binding_digest=digest)
     return response
 
@@ -1962,7 +2063,9 @@ def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller
     if signed:
         policy = _gate_policy_for(state_, project_id)
         level = policy.evidence_level
-        _note_assurance(assurance_level=level, assurance_policy_version=policy.policy_version)
+        # A person deciding an automatic gate confirms it; audit what they did.
+        _note_assurance(assurance_level="confirm" if level == "automatic" else level,
+                        assurance_policy_version=policy.policy_version)
         _level_allowed(level, state_, caller)
         assertion = _check_assertion_field(level, payload)
     store = OutcomeStore(project.root, state_dir=project.state_dir,
@@ -2019,7 +2122,7 @@ def _record_project_evidence(state_: ConsoleState, payload: Any, caller: _Caller
     response = {"schema": "ozagia.console.project_evidence_result.v1",
                 "project_id": project_id, "read_only": False, **result}
     if signed:
-        response.update(assurance_level=level, assurance_policy_version=policy.policy_version,
+        response.update(assurance_level="confirm" if level == "automatic" else level, assurance_policy_version=policy.policy_version,
                         binding_digest=digest)
     return response
 
@@ -6556,6 +6659,11 @@ def build_parser() -> argparse.ArgumentParser:
                         help="accept writes from signed-in principals on a non-loopback bind "
                              "(requires --oidc-issuer; roles still apply)")
     parser.add_argument(
+        "--auto-decide-interval", type=int, metavar="SECONDS", default=None,
+        help="let the gate policy decide pending gates whose automatic-v1 conditions hold, "
+             "checking every SECONDS (at least 15). Off by default. Needs a console that accepts "
+             "writes: a local token console, or --oidc-issuer with --allow-remote-writes")
+    parser.add_argument(
         "--ui", choices=UI_CHOICES, default=DEFAULT_UI,
         help="site served at / (default: classic). 'next' serves the new site "
              "built from web/; /classic always serves the classic console")
@@ -6630,7 +6738,8 @@ def main(argv: list[str] | None = None) -> int:
               runner_projects=tuple(_parse_project(value) for value in args.runner_project),
               projects=projects, manage_registry=not bool(args.project),
               ui=args.ui, oidc=oidc, public_url=args.public_url,
-              allow_remote_writes=args.allow_remote_writes)
+              allow_remote_writes=args.allow_remote_writes,
+              auto_decide_interval=args.auto_decide_interval)
         return 0
     except ConsoleError as exc:
         print(f"error: {exc}", file=sys.stderr)

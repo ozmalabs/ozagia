@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { describeError, getJson } from '../lib/api';
+  import { actorLabel } from '../lib/assurance';
   import { absoluteTime } from '../lib/format';
   import type { JournalEvent } from '../lib/types';
   import Inspector from './Inspector.svelte';
@@ -91,7 +92,7 @@
       <dt>Record</dt>
       <dd><span class="id">{selected.record_id}</span></dd>
       <dt>Actor</dt>
-      <dd>{selected.actor}</dd>
+      <dd title={selected.actor}>{actorLabel(selected.actor)}</dd>
       <dt>Time</dt>
       <dd>{absoluteTime(selected.timestamp)}</dd>
     </dl>

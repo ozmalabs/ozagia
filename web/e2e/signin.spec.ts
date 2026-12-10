@@ -36,7 +36,7 @@ test('the composer offers only projects where the user can create goals', async 
   await composer.fill('Write release notes');
   await composer.press('Enter');
   const select = page.getByRole('dialog', { name: 'Save as a goal' }).getByLabel('Project');
-  await expect(select.locator('option')).toHaveText(['Working']);
+  await expect(select.locator('option')).toHaveText(['Working', 'Policy']);
 });
 
 test('operator views and project administration need system access', async ({ page }) => {

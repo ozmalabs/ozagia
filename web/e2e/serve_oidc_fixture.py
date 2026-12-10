@@ -1,9 +1,12 @@
 """Serve the site in signed-in mode against a fake identity provider.
 
 The provider approves every sign-in as subject ``e2e-user``. That principal
-is a viewer on ``viewing`` and an owner on ``working``, and has no system
-access, so the browser tests can check both sides of each role. ``working``
-also has a goal with a pending gate for the decision test.
+is a viewer on ``viewing``, an owner on ``working`` and an approver on
+``policy``, and has no system access, so the browser tests can check both
+sides of each role. ``working`` also has a goal with a pending gate for the
+decision test. ``policy`` decides automatically: one gate was approved by the
+automatic-v1 evaluator before the server started (an aware inbox entry), and
+another is still pending, so an approver can preview an automatic decision.
 Everything lives in a temporary directory removed on exit.
 """
 from __future__ import annotations
@@ -26,6 +29,7 @@ from pathlib import Path
 
 from ozagia import console
 from ozagia.core import access
+from ozagia.core import auto_gates
 from ozagia.core import gate_policy
 from ozagia.core.oidc import OidcClient, OidcConfig
 from ozagia.core.outcomes import (
@@ -153,6 +157,28 @@ def pending_physical_gate(repo: Path) -> None:
                 detail="Sign the release")
 
 
+def validated_pending_gate(repo: Path, intent_id: str, gate_id: str, title: str) -> None:
+    """A required gate on ``policy`` backed by a real validated edit; it stays pending until decided."""
+    target = f"app/{gate_id}.py"
+    (repo / "app").mkdir(exist_ok=True)
+    path = repo / target
+    path.write_text("def f():\n    return 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", target], cwd=repo, capture_output=True, check=True)
+    subprocess.run(["git", "commit", "-qm", f"base {gate_id}"], cwd=repo, capture_output=True, check=True)
+    store = OutcomeStore(repo, actor="e2e-fixture")
+    store.submit_intent(title, intent_id=intent_id, criteria=["the notes are published"],
+                        idempotency_key=f"s-{intent_id}")
+    store.link_project(intent_id, "policy", primary=True, idempotency_key=f"l-{intent_id}")
+    work = store.add_work(intent_id, "Edit the notes")
+    attempt = store.start_attempt(intent_id, work["work_id"])
+    effect = EffectAdapter(store).apply(EffectRequest(
+        intent_id=intent_id, attempt_id=attempt["attempt_id"], target=target,
+        expected_base=hashlib.sha256(path.read_bytes()).hexdigest(),
+        new_text='def f():\n    return 2\n'))
+    validation = validate_effect(store, effect)
+    create_gate(store, intent_id, gate_id, effect=effect, validation=validation, detail=title)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
@@ -177,8 +203,23 @@ def main() -> int:
                                              "gates": {"gate-e2e-physical": "physical"}},
                            changed_by="e2e-fixture", assurance="terminal",
                            expected_policy_version="default.v0")
+        policy_repo = workdir / "policy"
+        policy_repo.mkdir()
+        subprocess.run(["git", "init", "-q"], cwd=policy_repo, check=True)
+        for key, value in (("user.email", "e2e@example.invalid"), ("user.name", "E2E Fixture")):
+            subprocess.run(["git", "config", key, value], cwd=policy_repo, check=True)
+        add_project(root, "policy", "Policy", policy_repo)
+        validated_pending_gate(policy_repo, "goal-auto", "gate-auto", "Publish the notes")
+        # The policy says automatic before the evaluator runs, so it approves the gate above.
+        gate_policy.change(root, "policy", {"decision": "automatic", "evidence": "confirm", "gates": {}},
+                           changed_by="e2e-fixture", assurance="terminal",
+                           expected_policy_version="default.v0")
+        auto_gates.evaluate([row for row in active_registrations(root) if row.project_id == "policy"], root)
+        # Created after the evaluator ran, so it is still pending for the preview test.
+        validated_pending_gate(policy_repo, "goal-auto-pending", "gate-auto-pending", "Publish the next notes")
         access.grant(root, issuer, SUBJECT, "viewing", "viewer", label="E2E User")
         access.grant(root, issuer, SUBJECT, "working", "owner")
+        access.grant(root, issuer, SUBJECT, "policy", "approver")
         config = OidcConfig(issuer=issuer, client_id=CLIENT_ID, client_secret="e2e-secret",
                             redirect_uri=origin + "/auth/callback", allow_loopback_http=True)
         config.discover()

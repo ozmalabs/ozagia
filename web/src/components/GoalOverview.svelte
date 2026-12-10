@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { getJson } from '../lib/api';
+  import { actorLabel } from '../lib/assurance';
   import { absoluteTime, relativeTime } from '../lib/format';
   import { lastCursor, saveCursor } from '../lib/goal.svelte';
   import { trackerUrl } from '../lib/tracker';
@@ -8,6 +9,12 @@
   import Chip from './Chip.svelte';
 
   let { goal, ondecide }: { goal: GoalPayload; ondecide: () => void } = $props();
+
+  /** Who recorded a gate's decision: a person, or the gate policy for automatic approvals. */
+  function decidedBy(gate: GoalPayload['gates'][number]): string | undefined {
+    const ref = gate.decision?.record_id;
+    return ref ? goal.decisions.find((d) => d.record_id === ref)?.actor : undefined;
+  }
 
   let since = $state<ReturnToWork | null>(null);
   let sinceFrom = $state<number | null>(null);
@@ -116,7 +123,7 @@
       {#each goal.gates as gate (gate.gate_id + (gate.record_id ?? ''))}
         <li>
           <Chip label={gate.decision?.status ?? gate.status} tone={gate.status === 'pending' ? 'act' : 'neutral'} />
-          <span><code>{gate.gate_id}</code>{#if gate.target}{' '}· {gate.target}{/if}{#if gate.revision_current === false}{' '}· earlier revision{/if}</span>
+          <span><code>{gate.gate_id}</code>{#if gate.target}{' '}· {gate.target}{/if}{#if gate.revision_current === false}{' '}· earlier revision{/if}{#if decidedBy(gate)}{' '}· decided by <span title={decidedBy(gate)}>{actorLabel(decidedBy(gate) ?? '')}</span>{/if}</span>
         </li>
       {/each}
     </ul>

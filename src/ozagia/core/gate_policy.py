@@ -42,6 +42,8 @@ CHANGE_SCHEMA = "ozagia.gate_policy_change.v1"
 REFERENCE_SCHEMA = "ozagia.gate_policy.v1"
 LEVELS = ("automatic", "confirm", "reauthenticate", "physical", "terminal")
 RANK = {level: index for index, level in enumerate(LEVELS)}
+AUTOMATIC = "automatic"
+REAUTHENTICATE = "reauthenticate"
 DEFAULT_DECISION = "confirm"
 DEFAULT_EVIDENCE = "confirm"
 DEFAULT_VERSION = "default.v0"
@@ -109,6 +111,23 @@ class Effective:
 
     def level_for_gate(self, gate_id: str) -> str:
         return self.policy.level_for_gate(gate_id)
+
+    def level_for_gate_in(self, gates: Mapping[str, Any], gate_id: str) -> str:
+        """The strictest level among this gate and every gate for the same action.
+
+        Contributors choose gate IDs, so a per-gate override would otherwise be
+        evaded by requesting the same target and action digest under a new ID.
+        ``gates`` maps gate IDs to journal records with a ``payload``.
+        """
+        ids = {gate_id}
+        record = gates.get(gate_id)
+        payload = getattr(record, "payload", None) or {}
+        target, action = payload.get("target"), payload.get("action_digest")
+        if target and action:
+            ids |= {gid for gid, other in gates.items()
+                    if (getattr(other, "payload", None) or {}).get("target") == target
+                    and (getattr(other, "payload", None) or {}).get("action_digest") == action}
+        return max((self.level_for_gate(gid) for gid in ids), key=RANK.__getitem__)
 
     @property
     def decision_level(self) -> str:
@@ -178,19 +197,41 @@ def required_level(old: Policy, new: Policy) -> str:
     A gate override is compared by its effective level, so an override that
     is added, removed or changed counts, and an absent override counts as the
     decision level. A change that alters nothing needs ``confirm``.
+
+    Making a level ``automatic`` (a setting or a gate override whose new value
+    is automatic and whose old value was not) needs at least ``reauthenticate``:
+    once automatic gates are decided by policy, switching to them must need
+    more than the approver's confirmation.
     """
     touched: list[str] = []
+    makes_automatic = False
     if old.decision != new.decision:
         touched += [old.decision, new.decision]
+        makes_automatic |= new.decision == AUTOMATIC and old.decision != AUTOMATIC
     if old.evidence != new.evidence:
         touched += [old.evidence, new.evidence]
+        makes_automatic |= new.evidence == AUTOMATIC and old.evidence != AUTOMATIC
     for gate_id in sorted(set(old.gates) | set(new.gates)):
         before, after = old.level_for_gate(gate_id), new.level_for_gate(gate_id)
         if before != after:
             touched += [before, after]
+            makes_automatic |= after == AUTOMATIC and before != AUTOMATIC
     if not touched:
         return DEFAULT_DECISION
-    return max(touched, key=RANK.__getitem__)
+    needed = max(touched, key=RANK.__getitem__)
+    if makes_automatic:
+        needed = max(needed, REAUTHENTICATE, key=RANK.__getitem__)
+    return needed
+
+
+def decision_binding(revision_hash: str, gate_payload: Mapping[str, Any], project_id: str,
+                     intent_id: str, gate_id: str, decision: str, policy_version: str) -> dict[str, Any]:
+    """What a gate decision is bound to. A change to any field makes the digest stale."""
+    return {"project_id": project_id, "intent_id": intent_id, "gate_id": gate_id,
+            "revision_hash": revision_hash, "action_digest": gate_payload.get("action_digest"),
+            "target": gate_payload.get("target"), "expected_base": gate_payload.get("expected_base"),
+            "gate_policy_version": gate_payload.get("policy_version"), "decision": decision,
+            "assurance_policy_version": policy_version}
 
 
 def policy_change_digest(project_id: str, expected_policy_version: str, policy: Policy) -> str:
@@ -387,6 +428,19 @@ def effective(root: str | Path, project_id: str) -> Effective:
     return _effective_from(project_id, latest.get(project_id))
 
 
+@contextlib.contextmanager
+def held_effective(root: str | Path, project_id: str) -> Iterator[Effective]:
+    """The policy in force, read while holding the policy lock.
+
+    A caller that checks the policy and then writes a decision holds the lock
+    across both, so :func:`change` cannot land in between. Without a policy
+    directory nothing can change, so no lock is taken.
+    """
+    check_project_id(project_id)
+    with _locked(root, create=False):
+        yield _effective_from(project_id, _cached_latest(root).get(project_id))
+
+
 def listing(root: str | Path) -> list[Effective]:
     """Every project that has a recorded policy, sorted by project ID."""
     with _locked(root, create=False):
@@ -540,6 +594,7 @@ def _reference_rows(raw: bytes | None) -> dict[str, dict[str, Any]]:
 __all__ = [
     "AssuranceTooWeak", "CHANGE_SCHEMA", "DEFAULT_VERSION", "Effective", "GatePolicyConflict",
     "GatePolicyError", "GatePolicyIntegrityError", "LEVELS", "Policy", "RANK", "REFERENCE_SCHEMA",
-    "change", "check_project_id", "digest", "effective", "listing", "normalize_policy",
+    "change", "check_project_id", "decision_binding", "digest", "effective", "held_effective", "listing",
+    "normalize_policy",
     "policy_change_digest", "repair", "required_level",
 ]

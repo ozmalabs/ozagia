@@ -15,6 +15,7 @@ Examples::
     ozagia access policy show --project ozagia
     ozagia access policy set --project ozagia --decision reauthenticate --gate gate-release=terminal
     ozagia access policy repair
+    ozagia access policy decide [--project ozagia] [--dry-run]
     ozagia access keys list
     ozagia access keys remove --issuer ... --subject ... --credential CREDENTIAL_ID
 """
@@ -29,8 +30,11 @@ from pathlib import Path
 
 from ozagia.config import repo_root
 from ozagia.core import access
+from ozagia.core import auto_gates
 from ozagia.core import gate_policy
 from ozagia.core import webauthn
+from ozagia.core.outcomes.project_workspace import ProjectRegistration
+from ozagia.core.project_registry import active_registrations, read_registry
 
 
 def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
@@ -73,6 +77,11 @@ def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
     changed.add_argument("--clear-gate", action="append", default=[], metavar="GATE",
                          help="remove a gate's override (repeatable)")
     policy_sub.add_parser("repair", help="rebuild the reference copy from the journal")
+    decided = policy_sub.add_parser(
+        "decide", help="approve pending gates whose policy is automatic and whose conditions hold; "
+                       "needs no terminal, and only acts where the policy already says automatic")
+    decided.add_argument("--project", default=None, help="only this registered project (default: all)")
+    decided.add_argument("--dry-run", action="store_true", help="report what would be approved; record nothing")
     keys = sub.add_parser("keys", help="security keys registered for Physical approval")
     keys_sub = keys.add_subparsers(dest="keys_action", required=True)
     keys_list = keys_sub.add_parser("list", help="every principal's security keys")
@@ -121,7 +130,40 @@ def _describe(row: gate_policy.Effective, *, label: str | None = None) -> str:
             f"gate overrides: {gates}")
 
 
+def _decide_main(args: argparse.Namespace, root: Path) -> int:
+    if not read_registry(root)["present"]:
+        raise gate_policy.GatePolicyError("no projects are registered; nothing to decide")
+    projects: list[ProjectRegistration] = active_registrations(root)
+    if args.project is not None:
+        projects = [row for row in projects if row.project_id == args.project]
+        if not projects:
+            raise gate_policy.GatePolicyError(f"project {args.project!r} is not registered")
+    rows = auto_gates.evaluate(projects, root, dry_run=args.dry_run)
+    approved = pending = errors = 0
+    for row in rows:
+        where = f"{row['project_id']} {row['intent_id']} {row['gate_id']}"
+        if row["error"]:
+            errors += 1
+            print(f"error: {where}: {row['error']}")
+        elif row["decided"]:
+            approved += 1
+            print(f"approved {where} as {auto_gates.actor_for(row['project_id'], row['policy_version'])}")
+        elif row["eligible"]:
+            approved += 1
+            print(f"would approve {where} as {auto_gates.actor_for(row['project_id'], row['policy_version'])}"
+                  " (dry run)")
+        else:
+            pending += 1
+            print(f"left pending {where}: {'; '.join(row['unmet'])}")
+    if not rows:
+        print("No pending gates on automatic policies.")
+    print(f"{approved} {'would be ' if args.dry_run else ''}approved, {pending} left pending, {errors} error(s)")
+    return 2 if errors else 0
+
+
 def _policy_main(args: argparse.Namespace, root: Path) -> int:
+    if args.policy_action == "decide":
+        return _decide_main(args, root)
     if args.policy_action == "show":
         rows = ([gate_policy.effective(root, args.project)] if args.project
                 else gate_policy.listing(root))

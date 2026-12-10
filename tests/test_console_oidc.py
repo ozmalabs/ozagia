@@ -673,7 +673,6 @@ def test_retrying_the_same_request_is_idempotent(site, idp):
 @pytest.mark.parametrize("policy,level,code", [
     ({"gates": {"gate-review": "terminal"}}, "terminal", "terminal_confirmation_unavailable"),
     ({"decision": "physical"}, "physical", "no_security_key"),
-    ({"decision": "automatic"}, "automatic", "assurance_unavailable"),
 ])
 def test_levels_a_signed_in_console_cannot_record_are_refused(site, idp, policy, level, code):
     cookies = _signed(site, idp)
@@ -1282,3 +1281,74 @@ def test_a_second_key_needs_a_signature_from_the_first(site, idp):
     assert status == 201, raw
     keys = _json(request(site, "GET", "/api/webauthn/credentials", cookies=renewed))["credentials"]
     assert len(keys) == 2
+
+
+def test_a_person_can_still_decide_an_automatic_gate_at_confirm(site, idp):
+    cookies = _signed(site, idp)
+    gate_id = _gate(site)
+    _set_policy(site, assurance="reauthenticate", decision="automatic")
+    view = _assurance(site, cookies, gate_id)
+    assert view["level"] == "automatic" and view["available"] is True and view["reason"] is None
+    assert view["reauth_ready"] is False
+    status, _, raw, _ = _post_json(site, "/api/decision/record", cookies, _decision_body(site, cookies, gate_id))
+    assert status == 201, raw
+    # The person confirmed it; the response and the audit say so.
+    assert json.loads(raw)["assurance_level"] == "confirm"
+    decision = next(iter(OutcomeStore(site.state.root).materialize().decisions.values()))
+    assert decision.actor == f"oidc:user-1@{idp.issuer}"
+
+
+def test_switching_a_project_to_automatic_needs_a_fresh_sign_in(site, idp):
+    cookies = _signed(site, idp, role="owner")
+    body = {"project_id": "proj", "expected_policy_version": "default.v0",
+            "policy": {"decision": "automatic", "evidence": "confirm", "gates": {}}}
+    preview = _json(_post_json(site, "/api/gate/policy/preview", cookies, body))
+    assert preview["required_level"] == "reauthenticate" and preview["available"] is True
+    assert preview["reauth_ready"] is False
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", cookies,
+                                   {**body, "binding_digest": preview["binding_digest"]})
+    assert status == 403 and json.loads(raw)["error"]["code"] == "reauthentication_required"
+    assert gate_policy.effective(site.state.root, "proj").policy_version == "default.v0"
+
+    fresh = _reauthenticate(site, idp, cookies, preview["binding_digest"])[0]
+    status, _, raw, _ = _post_json(site, "/api/gate/policy", fresh,
+                                   {**body, "binding_digest": preview["binding_digest"]})
+    assert status == 201, raw
+    assert gate_policy.effective(site.state.root, "proj").policy.decision == "automatic"
+    entry = next(row for row in (json.loads(line) for line in
+                 (site.state.root / ".ozagia" / "access" / "audit.jsonl").read_text().splitlines())
+                 if row["route"] == "/api/gate/policy" and row["status"] == 201)
+    assert entry["assurance_level"] == "reauthenticate"
+
+
+def test_evidence_at_automatic_is_recorded_by_a_person_at_confirm(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    _set_policy(site, assurance="reauthenticate", evidence="automatic")
+    body = _evidence_body(site)
+    preview = _json(_post_json(site, "/api/evidence/assurance", cookies, body))
+    assert preview["level"] == "automatic" and preview["available"] is True
+    status, _, raw, _ = _post_json(site, "/api/evidence/record", cookies, {
+        **body, "assurance_policy_version": preview["assurance_policy_version"],
+        "binding_digest": preview["binding_digest"]})
+    assert status == 201, raw
+    assert len(OutcomeStore(site.state.root).materialize().evidence) == 1
+
+
+def test_a_gate_override_applies_to_the_same_action_under_another_gate_id(site, idp):
+    cookies = _signed(site, idp)
+    store = OutcomeStore(site.state.root, actor="tester")
+    revision = store.materialize().intent("goal").revision_hash
+    action = "sha256:" + "2" * 64
+    for gate_id in ("gate-original", "gate-twin"):
+        store.record_gate("goal", gate_id, required=False, revision_hash=revision, target="console-review",
+                          action_digest=action, policy_version="console-test.v1", detail="twin")
+    _set_policy(site, assurance="terminal", gates={"gate-original": "terminal"})
+    assert _assurance(site, cookies, "gate-twin")["level"] == "terminal"
+
+
+def test_validation_source_evidence_is_refused_from_the_console(site, idp):
+    cookies = _signed(site, idp, role="contributor")
+    body = {**_evidence_body(site), "source": "ozagia.outcomes.validation"}
+    status, _, raw, _ = _post_json(site, "/api/evidence/assurance", cookies,
+                                   {k: v for k, v in body.items() if k not in ("assurance_policy_version", "binding_digest")})
+    assert status == 400 and b"recorded by the validator" in raw

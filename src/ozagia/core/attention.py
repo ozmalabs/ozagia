@@ -18,8 +18,9 @@ This follows the Ozma attention model (``ozma-sdk``
 
 Ranking (owner decision, 2026-12-10): decisions first, then failed work and
 blockers that need an operation, then tracker drafts whose destination
-changed, research contradictions, and stale work. Tracker drafts and research
-contradictions are not derived yet; ``coverage`` says so.
+changed, research contradictions, and stale work. Gates the policy approved
+automatically in the last seven days come last, as aware entries. Tracker
+drafts and research contradictions are not derived yet; ``coverage`` says so.
 """
 from __future__ import annotations
 
@@ -33,6 +34,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ozagia.core.auto_gates import policy_version_of
 from ozagia.core.outcomes.errors import OutcomeError
 from ozagia.core.outcomes.project_workspace import ProjectRegistration
 from ozagia.core.outcomes.records import ACTIVE_INTENT_STATES
@@ -47,6 +49,10 @@ RANK_ACTION = 2
 RANK_DRAFT = 3
 RANK_RESEARCH = 4
 RANK_STALE = 5
+# Aware: a gate the policy approved automatically. Quiet, never urgent, never a notification.
+RANK_AWARE = 6
+AWARE_WINDOW_MS = 7 * 24 * 3600 * 1000
+MAX_AWARE_PER_PROJECT = 50
 
 TERMINAL_WORK_STATES = frozenset({"completed", "failed", "cancelled", "stale", "skipped"})
 
@@ -152,6 +158,23 @@ def _intent_conditions(project: ProjectRegistration, row: Mapping[str, Any],
     return found
 
 
+def _automatic_approvals(project: ProjectRegistration, linked_ids: set[str], state: Any,
+                         now_ms: int) -> list[Occurrence]:
+    """Aware entries for gates the policy decided automatically within the window."""
+    found: list[Occurrence] = []
+    cutoff = now_ms - AWARE_WINDOW_MS
+    # Bounded: the newest automatic approvals only.
+    for decision in state.decisions.values():
+        version = policy_version_of(decision.actor)
+        if version is None or decision.intent_id not in linked_ids or decision.timestamp < cutoff:
+            continue
+        found.append(Occurrence(
+            f"aware:{decision.intent_id}:{decision.record_id}", "aware", RANK_AWARE, project.project_id,
+            decision.intent_id, f"Approved automatically by policy {version}", decision.timestamp))
+    found.sort(key=lambda item: item.since, reverse=True)
+    return found[:MAX_AWARE_PER_PROJECT]
+
+
 def _running(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]],
              state: Any) -> list[dict[str, Any]]:
     out = []
@@ -168,8 +191,9 @@ def _running(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]]
     return sorted(out, key=lambda row: row["started_at"] or 0, reverse=True)
 
 
-def derive(projects: Iterable[ProjectRegistration]) -> dict[str, Any]:
+def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None) -> dict[str, Any]:
     """Recompute every condition from the registered journals (read only)."""
+    now = int(time.time() * 1000) if now_ms is None else now_ms
     occurrences: list[Occurrence] = []
     titles: dict[tuple[str, str], str] = {}
     running: list[dict[str, Any]] = []
@@ -197,6 +221,7 @@ def derive(projects: Iterable[ProjectRegistration]) -> dict[str, Any]:
                 occurrences.extend(_intent_conditions(project, row, state))
             elif row.get("pending_decision") or (row.get("blocker") or {}).get("kind") == "decision":
                 unlinked += 1
+        occurrences.extend(_automatic_approvals(project, linked_ids, state, now))
         running.extend(_running(project, rows, state))
         truncated = bool(listing.get("truncated"))
         sources.append({**source, "state": "current", "cursor": listing.get("cursor"),
@@ -316,7 +341,7 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
     """Ranked, grouped attention items with this principal's snoozes applied."""
     now = int(time.time() * 1000) if now_ms is None else now_ms
     names = {project.project_id: project.name for project in projects}
-    derived = derive(projects)
+    derived = derive(projects, now_ms=now)
     personal = log.state(now) if log is not None else {"snoozed": {}, "presented": {}}
     groups: dict[tuple[str, str, str], list[Occurrence]] = {}
     for occurrence in derived["occurrences"]:
@@ -344,11 +369,14 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
     return {
         "schema": SCHEMA, "generated_at": now,
         "items": active, "snoozed": snoozed,
-        "count": sum(len(item["members"]) for item in active),
+        # Aware entries say what happened without asking anything of anyone,
+        # so they do not count toward "Needs you" or the tab title.
+        "count": sum(len(item["members"]) for item in active if item["rank"] != RANK_AWARE),
+        "aware_count": sum(len(item["members"]) for item in active if item["rank"] == RANK_AWARE),
         "running": derived["running"],
         "sources": derived["sources"],
         "unlinked_decisions": derived["unlinked_decisions"],
-        "coverage": {"derived": ["decision", "blocker", "failed", "stale"],
+        "coverage": {"derived": ["decision", "blocker", "failed", "stale", "aware"],
                      "not_yet_derived": ["tracker_draft", "research_contradiction"]},
     }
 

@@ -7,6 +7,7 @@
   import {
     LEVEL_LABELS,
     REFUSAL_TEXT,
+    automaticNote,
     clearParked,
     parkedFor,
     shortDigest,
@@ -355,6 +356,9 @@
       <p class="terminal">
         <strong>Sign in again:</strong> this level needs a fresh sign-in. You will return here to finish.
       </p>
+    {/if}
+    {#if preview.available && preview.level === 'automatic'}
+      <p class="terminal">{automaticNote(mode === 'decision' ? 'decision' : 'evidence')}</p>
     {/if}
   {/if}
 {/snippet}

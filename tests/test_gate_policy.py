@@ -94,9 +94,25 @@ def test_a_gate_override_may_equal_but_not_loosen_the_decision_level():
     ({"decision": "reauthenticate"}, {"decision": "reauthenticate", "gates": {"g": "reauthenticate"}},
      "confirm"),
     ({}, {}, "confirm"),
+    # Making a level automatic needs a fresh sign-in, whatever else the change touches.
+    ({}, {"decision": "automatic"}, "reauthenticate"),
+    ({"decision": "confirm"}, {"decision": "automatic"}, "reauthenticate"),
+    ({}, {"evidence": "automatic"}, "reauthenticate"),
+    ({"decision": "automatic"}, {"decision": "automatic", "gates": {"g": "automatic"}}, "confirm"),
+    ({"decision": "automatic"}, {"decision": "automatic"}, "confirm"),
+    # Leaving automatic needs the stricter of the two values, so confirm.
+    ({"decision": "automatic"}, {"decision": "confirm"}, "confirm"),
+    ({"decision": "automatic"}, {"decision": "automatic", "gates": {"g": "physical"}}, "physical"),
 ])
 def test_required_level_is_the_strictest_value_the_change_touches(old, new, expected):
     assert gp.required_level(gp.normalize_policy(_policy(**old)), gp.normalize_policy(_policy(**new))) == expected
+
+
+def test_switching_to_automatic_needs_reauthentication_even_for_a_confirm_owner():
+    old = gp.normalize_policy(_policy())
+    new = gp.normalize_policy(_policy(decision="automatic"))
+    assert gp.required_level(old, new) == "reauthenticate"
+    assert gp.required_level(new, old) == "confirm"
 
 
 def test_lowering_a_decision_level_needs_the_stricter_old_level():

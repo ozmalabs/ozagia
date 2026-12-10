@@ -70,7 +70,8 @@ export interface AttentionMember {
 
 export interface AttentionItem {
   id: string;
-  kind: 'decision' | 'blocker' | 'failed' | 'stale' | string;
+  /** 'aware' is an automatic approval by the gate policy: quiet, never urgent, never a notification. */
+  kind: 'decision' | 'blocker' | 'failed' | 'stale' | 'aware' | string;
   rank: number;
   urgent: boolean;
   project_id: string;
@@ -177,7 +178,15 @@ export interface GoalPayload {
   blocker: { kind: string; summary: string; gate_id?: string; next_operation?: string } | null;
   operations: { id: string; label: string; enabled: boolean; reason?: string | null }[];
   gates: Gate[];
-  decisions: { decision?: string; status?: string; gate_id: string; record_id: string; revision_hash: string; detail?: string }[];
+  decisions: {
+    decision?: string;
+    status?: string;
+    gate_id: string;
+    record_id: string;
+    revision_hash: string;
+    detail?: string;
+    actor?: string;
+  }[];
   last_event: { seq: number; record_id: string; event: string; timestamp: number } | null;
   cursor: number;
   linked: boolean;

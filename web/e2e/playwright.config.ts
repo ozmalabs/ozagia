@@ -32,7 +32,7 @@ export default defineConfig({
     { name: 'firefox', testMatch: 'shell.spec.ts', use: { ...devices['Desktop Firefox'] } },
     {
       name: 'firefox-signin',
-      testMatch: 'signin.spec.ts',
+      testMatch: ['signin.spec.ts', 'automatic.spec.ts'],
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signinPort}` },
     },
     // Chromium's headless shell crashes on some hosts; opt in where it runs.

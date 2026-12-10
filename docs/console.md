@@ -348,6 +348,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
                          [--token TOKEN] [--open] [--allow-remote]
                          [--public-read-only] [--ui classic|next]
                          [--project ID|NAME|ROOT[|STATE_DIR]]...
+                         [--auto-decide-interval SECONDS]
 ```
 
 | Option | Meaning |
@@ -361,6 +362,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
 | `--ui` | `classic` (default) serves the embedded console at `/`. `next` serves the new site built from `web/` at `/` and at every app path, under a CSP that allows only same-origin scripts and styles. `/classic` always serves the embedded console. If the site is not built, `next` answers 503 with build instructions. |
 | `--public-read-only` | With `--allow-remote`, allow unauthenticated GET/HEAD reads. All remote POST operations remain forbidden; cannot be combined with `--token`. |
 | `--project` | Override the registry with one project for this process; repeat to show several repositories. An optional state directory overrides the repository's default outcomes location. |
+| `--auto-decide-interval` | Off by default. Every SECONDS (at least 15), approve the pending gates whose project policy is automatic and whose `automatic-v1` conditions hold. It needs a console that accepts writes: a local token console, or `--oidc-issuer` with `--allow-remote-writes`. It is refused on a `--public-read-only` console. See [Automatic](#automatic). |
 
 Project registry commands:
 
@@ -540,9 +542,9 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
     once it passes 10 MiB.
   - Evidence and decisions on a signed-in console follow the project's gate
     assurance policy, described in [Gate assurance](#gate-assurance-signed-in-console).
-    A level the signed-in console cannot give (Terminal, Automatic, or Physical
-    without a registered security key) is refused, and no decision or evidence
-    is recorded at a weaker level.
+    A level the signed-in console cannot give (Terminal, or Physical without a
+    registered security key) is refused, and no decision or evidence is
+    recorded at a weaker level.
   - The classic console does not send the CSRF header, so its writes fail
     when signed in. Use the new site.
 - **Rate limits** are counted per principal when signed in, so people behind
@@ -567,7 +569,7 @@ with the CLI or, for owners, from the site.
 
 | Level | Signed-in console | Local token console |
 | --- | --- | --- |
-| Automatic | Stored, but refused for a person to record | Not used |
+| Automatic | The policy approves the gate when `automatic-v1` holds. A person may also decide it, at Confirm | Not used |
 | Confirm | Records after the approver confirms the previewed binding | The terminal phrase |
 | Re-authenticate | Records after a fresh sign-in for that exact binding, once | The terminal phrase |
 | Physical | Records with a security key's assertion for the exact binding. Refused with a reason when no key is registered or the library is missing | The terminal phrase |
@@ -614,7 +616,9 @@ confirm, reauthenticate, physical, terminal.
   change needs is the strictest of the old and new values it touches (a
   gate override counts by its effective level). Raising the decision level to
   Re-authenticate needs a fresh sign-in; lowering a Terminal level needs the
-  CLI at a terminal. The site refuses a change the signed-in console cannot
+  CLI at a terminal. A change that makes any level automatic (the decision
+  level, the evidence level, or a gate override) needs at least
+  Re-authenticate, so Confirm alone cannot turn on policy decisions. The site refuses a change the signed-in console cannot
   make with `terminal_confirmation_unavailable`.
 - **Per-gate overrides name a gate ID.** Contributors choose gate IDs when
   they request approval, so the same action requested under a new ID gets
@@ -632,9 +636,10 @@ confirm, reauthenticate, physical, terminal.
   no key, and with `physical_unavailable` or `physical_origin_unavailable`
   when this console cannot verify one. It is never downgraded to a lower
   level.
-- **Automatic** can be stored at Confirm today because nothing decides gates
-  automatically yet; such gates are refused. When the automatic evaluator
-  arrives, switching to Automatic will need a stronger level.
+- **Automatic.** A gate whose policy level is automatic is approved by the
+  policy when every condition of `automatic-v1` holds. The rules are below.
+  Switching any level to automatic needs a fresh sign-in (see "Changing the
+  policy").
 - **Fences.** A stale binding, or a policy version that moved since the
   preview, is refused with `409`. The site keeps a parked request in its tab's
   session storage while it signs in again and reopens it on return with the
@@ -642,6 +647,94 @@ confirm, reauthenticate, physical, terminal.
   rationale edited after the sign-in is the one recorded. A parked request
   belongs to the person who parked it and is discarded on sign-out or when
   someone else signs in on that tab.
+
+### Automatic
+
+A gate at the automatic level is decided by the project's gate policy, not by a
+person. The evaluator (`src/ozagia/core/auto_gates.py`) approves it when every
+condition of the fixed set `automatic-v1` holds. It never rejects. A gate whose
+conditions do not hold stays pending, and the reason is reported.
+
+The conditions are read from the current journal and the current policy:
+
+- **Gate state.** The gate is required, pending, and bound to the goal's current
+  revision. Staleness and expiry come from `gate_status`.
+- **Goal and link.** The goal is in an active state (accepted, running or waiting
+  for a decision) and linked to the project. An unlinked goal is not considered.
+- **Validation evidence.** The gate names at least one evidence reference, and
+  each reference resolves to current, passed validation for the current
+  revision. The check is the same one the satisfaction path runs
+  (`_validation_records` in `core/outcomes/gates.py`), which also hashes the
+  target. A gate with no evidence references never qualifies. The console
+  refuses evidence records with the validator's source
+  (`ozagia.outcomes.validation`), so such evidence only comes from the
+  validator.
+- **Applied change.** An applied (or reconciled-as-applied) effect on this
+  goal, for the current revision, has the gate's target and action digest.
+  Effects come only from the edit and worker machinery, never from the site,
+  so a contributor cannot pair a self-requested gate with borrowed
+  validation.
+- **Ordinary gate.** The gate's own policy label is `stage1-policy.v1` or
+  `project-operator.v1`. Integration gates, such as telemetry baseline
+  reviews, carry other labels and are never decided automatically.
+- **Effects.** The goal has no effect waiting for reconciliation
+  (`_unresolved_effects` in `core/outcomes/store.py`).
+- **Policy.** The policy in force, read with integrity verification, still says
+  automatic for this gate.
+
+The evaluator reads the policy under the policy lock and checks the conditions
+again on a fresh read, at the time of writing. It records the approval while it
+still holds the lock, so a policy change cannot land between the check and the
+write. Inside the journal lock, as the approval is appended, it checks once
+more that the goal is on the same revision, active and linked, that nobody has
+decided the gate meanwhile, and that no effect needs reconciliation. A person's
+decision that lands first stands. A failed check or an
+unreadable policy records nothing and reports the reason.
+
+Each approval is an ordinary journaled decision with these properties:
+
+- Its actor is `policy:<project>@<policy version>`, so the decision history
+  shows "Gate policy proj.v3", not a person.
+- Its rationale says it was approved automatically and which validation
+  it relied on.
+- Its idempotency key is derived from the project, goal, gate, revision and
+  policy version. A repeated pass records nothing more.
+- It appends a line to `<state>/access/audit.jsonl` with route
+  `policy:auto-decide`, `assurance_level: automatic`, the assurance policy
+  version, the binding digest and the status (201 recorded, 409 or 503 refused
+  at the write).
+
+Automatic does not satisfy the goal. Finishing the goal is still a separate
+step, as it is for a person's decision.
+
+- **A person at an automatic gate.** The preview reports level `automatic` and
+  `available: true`. The person's decision is recorded at Confirm, as its own
+  decision with its own actor. The site says it was approved automatically when
+  its conditions hold, and that the person may decide it too.
+- **Evidence.** Evidence has no automatic form. A person records it at Confirm,
+  even when the evidence level is automatic.
+- **Running it.** `ozagia access policy decide [--project ID] [--dry-run]`
+  runs one pass over the registered projects from a terminal, with no
+  confirmation phrase. It prints each approval, each pending gate with its
+  unmet conditions, and each error. `--dry-run` records nothing.
+  The console runs the same pass every `--auto-decide-interval` seconds (at
+  least 15) when it is started with that flag. It runs in a background thread,
+  logs each approval, and stops when the server stops. It is off by default.
+- **What choosing Automatic means.** No approver is involved. Once a worker's
+  change and its validation pass, the approval follows, whoever requested the
+  gate. A per-gate override also applies to every other gate for the same
+  target and action digest (for people and for the evaluator), because gate
+  IDs are chosen by whoever requests approval.
+- **Attention.** A decision by a policy actor in the last seven days appears
+  in the Needs you inbox as an aware entry (at most 50 per project, newest
+  first). Aware entries do not count toward the Needs you badge or the tab
+  title; the summary reports them as `aware_count`. Each entry is titled "Approved automatically by
+  policy <version>" and links to the goal. It ranks after stale work, is never
+  urgent, and never causes a browser notification. A person can acknowledge or
+  snooze it like other entries, in their own attention log.
+- **Not built yet.** Effect-class defaults and spending budgets are not
+  conditions. Gates have no effect class yet, so `automatic-v1` does not check
+  one.
 
 ### Security keys
 
@@ -704,6 +797,7 @@ ozagia access policy show [--project ID] [--json]
 ozagia access policy set --project ID [--decision LEVEL] [--evidence LEVEL] \
     [--gate GATE=LEVEL ...] [--clear-gate GATE ...]
 ozagia access policy repair
+ozagia access policy decide [--project ID] [--dry-run]
 ```
 
 `set` needs an interactive terminal. It prints the current and proposed
@@ -780,7 +874,7 @@ rewrite core reports.
 | `/api/project/intent-events?project_id=ID&intent_id=ID&limit=N` | `OutcomeStore.inspect()` | On-demand, read-only intent history from the selected project's journal. Returns at most 100 events, event count, cursor and truncation state; intents linked only to another project are hidden. |
 | `/api/project/return-to-work?project_id=ID&intent_id=ID&after=CURSOR` | `return_to_work_summary()` | Current work, blockers and decisions, plus a bounded page of intent updates after the exclusive journal cursor. Uses the same project visibility rules as history. |
 | `/api/site/summary` | `_site_summary()` | Registered project IDs and names, whether each outcomes journal exists (checked by stat, never read), and whether this console accepts writes. No repository paths. The new site paints its shell from this. |
-| `/api/attention` | `core.attention.inbox()` | The Needs you inbox: decisions, failed current work, blockers that need an operation and stale work on project-linked goals, ranked and grouped per goal, with this principal's snoozes and notification presentations applied; running attempts; and any source whose state makes the list incomplete. Conditions are recomputed from journals on each call. |
+| `/api/attention` | `core.attention.inbox()` | The Needs you inbox: decisions, failed current work, blockers that need an operation, stale work and automatic approvals (aware, for seven days) on project-linked goals, ranked and grouped per goal, with this principal's snoozes and notification presentations applied; running attempts; and any source whose state makes the list incomplete. Conditions are recomputed from journals on each call. |
 | `/api/goal?project_id=ID&intent_id=ID` | `_goal_payload()` | One goal for the site's goal page, read from a single validated snapshot: current revision and criteria, evidence, gates and decisions, every work item with its dependencies and latest attempts (newest 500), project link IDs, tracker references, and whether this console accepts writes. A goal linked only to other projects is not visible; an unlinked goal in this journal is. |
 | `/api/intent/revision-detail?project_id=ID&intent_id=ID` | `OutcomeStore.materialize()` | Returns current outcome text and criteria only when the intent is actively linked to the selected project. |
 | `/api/project-registry` | `core.project_registry` | Owner-local project metadata, recent audit history and presence/revision. `POST` accepts add, update, archive and restore operations in local single-operator mode. |

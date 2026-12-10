@@ -17,6 +17,7 @@
     blocker: 'Needs an operation',
     failed: 'Failed',
     stale: 'Out of date',
+    aware: 'Approved automatically',
   };
   const tone = $derived(item.kind === 'decision' ? 'act' : item.kind === 'failed' ? 'danger' : 'neutral');
   const first = $derived(item.members[0]);
@@ -41,7 +42,7 @@
   }
 </script>
 
-<Row title={item.title} level={snoozed ? 'ambient' : item.urgent ? 'act' : 'aware'}>
+<Row title={item.title} level={snoozed || item.kind === 'aware' ? 'ambient' : item.urgent ? 'act' : 'aware'}>
   {#snippet meta()}
     {#if item.members.length === 1}{first.label}{:else}{item.members.length} items: {item.members
         .map((m) => m.label)

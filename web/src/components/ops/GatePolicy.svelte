@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { describeError, getJson, postJson } from '../../lib/api';
   import {
+    AUTOMATIC_CONDITIONS,
     LEVEL_LABELS,
     REFUSAL_TEXT,
     clearParked,
@@ -60,6 +61,11 @@
     policy: { decision, evidence, gates: overrides.gates },
     expected_policy_version: view?.policy_version ?? '',
   });
+
+  /** Automatic is chosen anywhere in the new policy: the conditions are shown before the change. */
+  const choosesAutomatic = $derived(
+    decision === 'automatic' || evidence === 'automatic' || Object.values(overrides.gates).includes('automatic'),
+  );
 
   const blocked = $derived.by((): string | null => {
     if (overrides.problem) return overrides.problem;
@@ -245,6 +251,22 @@
     </select>
     <label for="policy-gates">Stricter gates <span class="hint">one per line: gate-id level</span></label>
     <textarea id="policy-gates" rows="4" bind:value={overridesText}></textarea>
+    {#if choosesAutomatic}
+      <div class="automatic" role="note">
+        <p>
+          <strong>Automatic:</strong> the policy approves a pending gate when all of these hold. Ozagia records the
+          approval under this policy's version, not under a person, and it appears in the inbox as an entry for review.
+        </p>
+        <ol>
+          {#each AUTOMATIC_CONDITIONS as condition (condition)}<li>{condition}</li>{/each}
+        </ol>
+        <p>
+          No approver is involved: once a worker's change and its validation pass, the approval follows, whoever
+          requested the gate. A stricter level for one gate also covers any other gate for the same target and action.
+        </p>
+        <p>Switching a level to automatic needs a fresh sign-in. Evidence is always recorded by a person.</p>
+      </div>
+    {/if}
   {/snippet}
 </OperationDialog>
 
@@ -286,6 +308,17 @@
   .overrides {
     margin: 0;
     padding-left: var(--space-4);
+  }
+
+  .automatic {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+  }
+
+  .automatic p,
+  .automatic ol {
+    margin: 0;
   }
 
   .assurance {

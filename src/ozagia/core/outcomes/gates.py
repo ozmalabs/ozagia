@@ -429,8 +429,13 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
                 expected_base: Any = None, policy_version: Any = None,
                 evidence_refs: Any = None, detail: Any = None,
                 actor: Any = None, idempotency_key: str | None = None,
-                now_ms: int | None = None) -> dict[str, Any]:
-    """Record an exact approve/reject decision for a current gate."""
+                now_ms: int | None = None,
+                precondition: Any = None) -> dict[str, Any]:
+    """Record an exact approve/reject decision for a current gate.
+
+    ``precondition`` is passed to ``record_decision`` and runs under the
+    journal lock with the state the decision is appended to.
+    """
     if not isinstance(store, OutcomeStore):
         raise OutcomeValidationError("store must be an OutcomeStore")
     intent_value = R.identifier(intent_id, "intent_id")
@@ -512,7 +517,7 @@ def decide_gate(store: OutcomeStore, intent_id: str, gate_id: str,
         target=expected["target"], expected_base=expected["expected_base"],
         policy_version=expected["policy_version"], evidence_refs=refs,
         detail=detail, actor=actor, idempotency_key=idempotency_key,
-        now_ms=now_ms)
+        now_ms=now_ms, precondition=precondition)
     return {
         "intent_id": intent_value,
         "gate_id": gate_value,

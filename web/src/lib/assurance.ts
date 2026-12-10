@@ -19,6 +19,34 @@ export const LEVEL_LABELS: Record<AssuranceLevel, string> = {
   terminal: 'Terminal',
 };
 
+/**
+ * The conditions the automatic-v1 evaluator checks before the policy approves a
+ * gate. The policy editor lists them when a project is switched to automatic.
+ */
+export const AUTOMATIC_CONDITIONS: readonly string[] = [
+  'The gate is required, still pending, and bound to the goal’s current revision.',
+  'The goal is active and linked to this project.',
+  'Every evidence reference names current, passed validation for the current revision, recorded by the validator.',
+  'A change applied on this goal matches the gate’s target and action digest.',
+  'The gate is an ordinary operator review, not an integration gate such as a telemetry baseline review.',
+  'The goal has no effects waiting for reconciliation.',
+  'The policy still says automatic for this gate when the decision is recorded.',
+];
+
+/** What an automatic level means to the person reviewing a write at that level. */
+export function automaticNote(mode: 'decision' | 'evidence'): string {
+  return mode === 'decision'
+    ? 'Approved automatically when its conditions hold; you may also decide it.'
+    : 'Evidence is never recorded automatically. You record it now.';
+}
+
+/** Who made a journal change, in words. A policy actor is named by its policy version, not a person. */
+export function actorLabel(actor: string): string {
+  const at = actor.lastIndexOf('@');
+  if (actor.startsWith('policy:') && at > 'policy:'.length) return `Gate policy ${actor.slice(at + 1)}`;
+  return actor;
+}
+
 /** Why the site cannot take a write at this level, in the person's words. */
 export const REFUSAL_TEXT: Record<string, string> = {
   terminal_confirmation_unavailable:
