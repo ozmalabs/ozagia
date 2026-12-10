@@ -6,8 +6,8 @@
   "additionalProperties": false,
   "properties": {
     "schema_version": {"const": "1.0"},
-    "provider": {"const": "HyperQwen local"},
-    "model": {"const": "qwen3.8-27b"},
+    "provider": {"const": "Qwen4 local"},
+    "model": {"const": "qwen4-35b-a3b"},
     "endpoint": {"type": "string", "format": "uri", "pattern": "^http://(127\\.0\\.0\\.1|localhost)(:[0-9]+)?/"},
     "messages": {
       "type": "array",
@@ -23,7 +23,13 @@
     "max_completion_tokens": {"const": 8192},
     "timeout_seconds": {"const": 300},
     "tools": {"const": []},
-    "stream": {"const": false}
+    "stream": {"const": false},
+    "chat_template_kwargs": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {"enable_thinking": {"const": false}},
+      "required": ["enable_thinking"]
+    }
   },
-  "required": ["schema_version", "provider", "model", "endpoint", "messages", "temperature", "max_completion_tokens", "timeout_seconds", "tools", "stream"]
+  "required": ["schema_version", "provider", "model", "endpoint", "messages", "temperature", "max_completion_tokens", "timeout_seconds", "tools", "stream", "chat_template_kwargs"]
 }

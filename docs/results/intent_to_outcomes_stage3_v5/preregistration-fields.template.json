@@ -4,6 +4,7 @@
   "study_id": null,
   "static_package_manifest_sha256": null,
   "treatment_procedure_sha256": "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590",
+  "treatment_procedure_sha256_status": "candidate_pin_pending_fresh_task_fit_review",
   "worker_settings_sha256": null,
   "seed_hex": null,
   "case_order": null,

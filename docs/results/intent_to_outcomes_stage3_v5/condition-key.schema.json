@@ -16,6 +16,7 @@
     },
     "entries": {
       "type": "array",
+      "maxItems": 4,
       "items": {
         "type": "object",
         "additionalProperties": false,

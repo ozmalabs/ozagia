@@ -1,7 +1,7 @@
 {
   "status": "candidate_reference_pending_fresh_task_fit_review",
-  "path": "docs/results/intent_to_outcomes_resume_expertise_v3.txt",
+  "path": "docs/results/intent_to_outcomes_stage3_v5/treatment-procedure.txt",
   "sha256": "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590",
   "bytes": 1580,
-  "notes": "The file states the return card contains no content digests; the v5 card template is consistent with that statement. Reuse is still conditional on independent task-fit review. Any byte change requires a new digest and review."
+  "notes": "The path is project-root-relative. The exact candidate procedure bytes are included in this package and pinned by the package manifest and this content digest. Reuse remains conditional on independent task-fit review. Any byte change requires a new digest and review."
 }

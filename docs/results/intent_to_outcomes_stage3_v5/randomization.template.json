@@ -6,5 +6,6 @@
   "case_order": null,
   "condition_order_by_case": null,
   "neutral_label_mapping": null,
-  "recorded_before_dispatch": null
+  "recorded_before_dispatch": null,
+  "independence_rationale": "Each draw uses the same fresh 256-bit seed with a distinct domain string. Under the SHA-256 random-oracle model, the domain-separated digest outputs are treated as independent uniform bits."
 }

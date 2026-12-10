@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "case_token": "CASE_A",
-  "prompt_sha256": "7820537b2455b84360fcb389f0e7e2191e39786d9f3cdee7cda3cd00f2beb8b1",
+  "prompt_sha256": "be09210bdadf3e10f5d1ed8f66f110f26b3e658bb9421e3d059409a224abd57a",
   "criteria": [
     {
       "criterion_id": "a1_acceleration",
@@ -11,7 +11,7 @@
         "a_c(t)=-c(t-t1) for t1<=t<=t2"
       ],
       "units_or_domain": "m/s^2; c in m/s^3",
-      "pass_rule": "both laws and domains correct"
+      "pass_rule": "both laws and domains correct; either open or closed convention is accepted at shared boundary t1 when the adjacent formulas agree there"
     },
     {
       "criterion_id": "a2_velocity",

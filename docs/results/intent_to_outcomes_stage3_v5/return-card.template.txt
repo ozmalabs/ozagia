@@ -5,3 +5,5 @@ phase1_attempt_status=succeeded
 independent_review_status=passed
 continuation_status=accepted
 frozen_next_task_status=ready
+
+Controller precondition: substitute this template only after the Phase 1 attempt succeeded and its independent review passed the case Phase 1 rubric. A rejected or failed Phase 1 blocks both Phase 2 dispatches.

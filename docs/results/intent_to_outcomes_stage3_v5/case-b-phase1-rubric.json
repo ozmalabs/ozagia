@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "case_token": "CASE_B",
-  "prompt_sha256": "8425f82c64ca9d91f44cd6e9553588525d8a97b15bb40a54a2061449a98c7315",
+  "prompt_sha256": "09129348e83efdc52b8f57a844246c9a9ae01cce3e8695c0b1f1e8412ec3442f",
   "criteria": [
     {
       "criterion_id": "b1_knots",

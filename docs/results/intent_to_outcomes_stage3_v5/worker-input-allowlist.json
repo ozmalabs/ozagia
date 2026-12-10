@@ -45,13 +45,13 @@
     ]
   },
   "phase2_expertise": {
-    "user_message_assembly": "baseline user-message bytes + b\"\\n\" + exact pinned procedure bytes from treatment-procedure-reference.json",
+    "user_message_assembly": "exact Phase 2 baseline user bytes as defined in phase2_baseline.user_message_assembly + b\"\\n\" + exact pinned procedure bytes from treatment-procedure-reference.json",
     "allowed_context": [
       "worker-system.txt",
       "substituted return-card bytes",
       "selected Phase 2 prompt bytes",
       "raw accepted continuation bytes",
-      "docs/results/intent_to_outcomes_resume_expertise_v3.txt with SHA-256 d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590"
+      "docs/results/intent_to_outcomes_stage3_v5/treatment-procedure.txt with candidate SHA-256 d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590"
     ],
     "forbidden_context": [
       "all Phase 1 and Phase 2 rubrics",
@@ -64,6 +64,7 @@
       "Phase 1 prompt",
       "other case/arm content",
       "journal/filesystem/network/tools"
-    ]
+    ],
+    "treatment_procedure_gate": "Include the candidate procedure only after fresh independent task-fit review passes and registration pins the same digest; otherwise Phase 2 expertise dispatch is not ready."
   }
 }

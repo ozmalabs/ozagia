@@ -14,6 +14,10 @@
     "completion_tokens": 49152,
     "requested_seconds": 1800
   },
-  "model_provider": "HyperQwen local",
-  "model_id": "qwen3.8-27b"
+  "model_provider": "Qwen4 local",
+  "model_id": "qwen4-35b-a3b",
+  "chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "call_ceiling_rationale": "One Phase 1 source attempt per case (2 total) and one Phase 2 attempt per condition (4 total); no retries or replacement calls. A failed call is terminal under the frozen protocol."
 }

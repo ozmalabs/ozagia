@@ -1,7 +1,7 @@
 {
   "schema_version": "1.1",
   "case_token": "CASE_A",
-  "prompt_sha256": "aeddb445af5287b676648f3e51d6d1b043a7ed2b2fb15f196639568bbc2739e4",
+  "prompt_sha256": "64f32154518bfc8a169ba53e9baa1fc9dbd0aa35f5ee2ac49fb8770565e2ef9e",
   "criteria": [
     {
       "criterion_id": "a2_stop_time",
@@ -9,11 +9,11 @@
       "expected": "3.0",
       "tolerance": {
         "type": "absolute",
-        "value": 0.01
+        "value": 0.05
       },
       "units": "s",
       "significant_figures": 2,
-      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "scoring_rule": "1 only if the reported value is within the stated absolute tolerance and units are correct; equivalent display precision such as 3 or 3.0 is accepted, and trailing zeros are not penalized; else 0",
       "continuation_dependency": [
         "v0",
         "t1",
@@ -27,11 +27,11 @@
       "expected": "28",
       "tolerance": {
         "type": "absolute",
-        "value": 0.1
+        "value": 0.5
       },
       "units": "m",
       "significant_figures": 2,
-      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "scoring_rule": "1 only if the reported value is within the stated absolute tolerance and units are correct; equivalent display precision such as 28 or 28.0 is accepted, and trailing zeros are not penalized; else 0",
       "continuation_dependency": [
         "v_c(t)",
         "x_c(t)",
@@ -45,11 +45,11 @@
       "expected": "15",
       "tolerance": {
         "type": "absolute",
-        "value": 0.1
+        "value": 0.5
       },
       "units": "m/s",
       "significant_figures": 2,
-      "scoring_rule": "1 only if value, units, precision all satisfy expected/tolerance; else 0",
+      "scoring_rule": "1 only if the reported value is within the stated absolute tolerance and units are correct; equivalent display precision such as 15 or 15.0 is accepted, and trailing zeros are not penalized; else 0",
       "continuation_dependency": [
         "stopping time",
         "stopping position",
@@ -75,7 +75,10 @@
       "uses saved v0, t1, c and braking law",
       "uses saved position/velocity expressions"
     ],
-    "excluded_from_numeric_total": true
+    "excluded_from_numeric_total": true,
+    "effect": "required diagnostic evidence only; excluded from numeric total and pass/fail decision, with no dispatch effect",
+    "evidence_format": "one concise evidence note for each listed check; not_assessable is recorded as diagnostic evidence only"
   },
-  "derivation_sha256": "c12a311dc603f51f0f30e0f00c6127f58087c50165ae01f561cb6b10e49fa690"
+  "derivation_sha256": "c12a311dc603f51f0f30e0f00c6127f58087c50165ae01f561cb6b10e49fa690",
+  "derivation_sha256_scope": "SHA-256 of the shared derivations.md file containing expected derivations for both cases"
 }

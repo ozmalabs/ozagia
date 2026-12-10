@@ -39,10 +39,10 @@
     {
       "criterion_id": "b2_height_equation",
       "points": 1,
-      "expected": "h=(1/2+4+1/2)*a*T^2=5*a*T^2",
+      "expected": "h=5*a*T^2",
       "tolerance": "symbolic equivalence with all three component areas shown",
       "units": "m",
-      "scoring_rule": "binary exact algebraic equivalence; the equation must explicitly sum the initial, plateau, and braking areas",
+      "scoring_rule": "binary exact algebraic equivalence; the equation must explicitly sum the initial, plateau, and braking areas; equivalent algebraic forms are accepted",
       "continuation_dependency": [
         "all three segment areas and breakpoints"
       ]
@@ -67,7 +67,10 @@
     "checks": [
       "uses all three segments and breakpoints"
     ],
-    "excluded_from_numeric_total": true
+    "excluded_from_numeric_total": true,
+    "effect": "required diagnostic evidence only; excluded from numeric total and pass/fail decision, with no dispatch effect",
+    "evidence_format": "one concise evidence note for each listed check; not_assessable is recorded as diagnostic evidence only"
   },
-  "derivation_sha256": "c12a311dc603f51f0f30e0f00c6127f58087c50165ae01f561cb6b10e49fa690"
+  "derivation_sha256": "c12a311dc603f51f0f30e0f00c6127f58087c50165ae01f561cb6b10e49fa690",
+  "derivation_sha256_scope": "SHA-256 of the shared derivations.md file containing expected derivations for both cases"
 }
