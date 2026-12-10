@@ -1,0 +1,43 @@
+{
+  "adapter_result": "second attempt failed closed on multiple matching resources; no create receipt was written and the reservation remained held",
+  "billing": "Moto has no AWS billing or credit simulation",
+  "capacity_claim": {
+    "claim_id": "claim-f31bbbd7f8cedaf0aeed4a40a1f7c9d4",
+    "released": false,
+    "state_after_cleanup": "active"
+  },
+  "duplicate_instance_ids": [
+    "i-4383488ddabf735ca",
+    "i-674eb368ecd9015fc"
+  ],
+  "emulator": {
+    "api": "EC2",
+    "endpoint": "http://127.0.0.1:5017",
+    "name": "Moto Server",
+    "version": "5.2.6"
+  },
+  "journal": {
+    "path": "state/journal.jsonl",
+    "record_count": 3,
+    "sha256": "775ae4b700bc8d333bbfba70b6618425aefcaf02ac93dcc266f38ea2c80a32a8"
+  },
+  "manual_cleanup": {
+    "action": "terminate exact two emulator resources by their Ozagia resource tag",
+    "adapter_release_receipt": false,
+    "final_describe_states": [
+      "terminated",
+      "terminated"
+    ],
+    "response_states": [
+      "shutting-down",
+      "shutting-down"
+    ]
+  },
+  "scenario": "A first create reached the emulator, then adapter identity validation raised before a create receipt. Retrying provision without a pre-create ownership lookup caused Moto to return a second instance despite the same ClientToken.",
+  "schema": "ozagia.stage6.aws_emulator_ambiguous_create_incident.v1",
+  "state_before_cleanup": [
+    "running",
+    "running"
+  ],
+  "status": "duplicate_detected_fail_closed_manual_cleanup"
+}

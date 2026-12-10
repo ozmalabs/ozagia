@@ -1,0 +1,139 @@
+{
+  "ambiguous_create": {
+    "duplicate_created": false,
+    "fault": "RunInstances response lost after successful create",
+    "reconciliation": "pre-create lookup empty; post-error ownership-tag lookup adopted exactly one instance",
+    "reservation_held_until_release": true,
+    "run_instances_calls": 1
+  },
+  "billing": {
+    "AWS_credits": null,
+    "emulator_cost": null,
+    "meaning": "not modeled"
+  },
+  "capacity_return": {
+    "adapter_slot": "released",
+    "enrolled_host_claim": "active",
+    "enrolled_host_claim_id": "host-claim",
+    "enrolled_host_preserved": true
+  },
+  "emulator": {
+    "commit": "b781565bf7905b502dfd7e495b136ef677cac3cc",
+    "endpoint": "https://127.0.0.1:9297",
+    "name": "AWS Emulator",
+    "service_api": "EC2",
+    "telemetry": "disabled",
+    "version": "1.0.1046"
+  },
+  "intent_id": "s6-aws-emulator-smoke",
+  "journal": {
+    "path": "state/journal.jsonl",
+    "provider_receipt_record_ids": [
+      "or-00000004-66bbf47e7de8",
+      "or-00000007-c672f63cf1dc",
+      "or-00000008-6a8f1ba02d60",
+      "or-00000013-03fe5a103d77",
+      "or-00000016-0c5b0e1a6b16",
+      "or-00000017-bc48210029f7"
+    ],
+    "record_count": 18,
+    "replay_state": "current",
+    "sha256": "4c32c5d6a7764059717fe9c836c9a3b6e5c6e014d6fd0e909a622f689dd28861"
+  },
+  "launch": {
+    "image_id": "ami-000000000000000eb",
+    "instance_type": "t3.micro",
+    "public_ip": null,
+    "region": "us-east-1",
+    "security_group_ids": [
+      "sg-000000000000000e9"
+    ],
+    "subnet_id": "subnet-000000000000000e7"
+  },
+  "limits": [
+    "AWS Emulator release-specific EC2 behavior only; IAM and cross-account/region fidelity are not verified here",
+    "No AWS cloud operation, credit, billing, real shared pool, or real host used",
+    "Timing is local emulator time only"
+  ],
+  "package": {
+    "sha256": "cddf7eca2489453c07352a0803f34ed14ee51062d064d142f7e864dab069cb1e",
+    "signature": "AWS SSM Publishing key fingerprint 98BCF336A3BE53B734E967C52E5BF49BD940F624 verified"
+  },
+  "prior_release_recovery": {
+    "capacity_claim_released": true,
+    "fresh_session_zero_work_observation_required": true,
+    "recovered_existing_terminated_instance": true
+  },
+  "receipts": [
+    {
+      "operation": "created",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "created-839bb785bc4f4ac21e5ab8c04e2f20e7",
+      "resource_id": "i-01e8aea0a23f9128a",
+      "status": "running"
+    },
+    {
+      "operation": "drained",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "drained-839bb785bc4f4ac21e5ab8c04e2f20e7",
+      "resource_id": "i-01e8aea0a23f9128a",
+      "status": "stopped"
+    },
+    {
+      "operation": "released",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "released-839bb785bc4f4ac21e5ab8c04e2f20e7",
+      "resource_id": "i-01e8aea0a23f9128a",
+      "status": "terminated"
+    },
+    {
+      "operation": "created",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool-v2",
+      "receipt_id": "created-a17944d4f1680b5fd8ac5e6f8b9b2fc1",
+      "resource_id": "i-01e8aea2de033a447",
+      "status": "running"
+    },
+    {
+      "operation": "drained",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool-v2",
+      "receipt_id": "drained-a17944d4f1680b5fd8ac5e6f8b9b2fc1",
+      "resource_id": "i-01e8aea2de033a447",
+      "status": "stopped"
+    },
+    {
+      "operation": "released",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool-v2",
+      "receipt_id": "released-a17944d4f1680b5fd8ac5e6f8b9b2fc1",
+      "resource_id": "i-01e8aea2de033a447",
+      "status": "terminated"
+    }
+  ],
+  "resource_id": "i-01e8aea2de033a447",
+  "schema": "ozagia.stage6.aws_emulator_smoke.v1",
+  "sdk": {
+    "name": "boto3",
+    "version": "1.44.19"
+  },
+  "started_utc": "2026-12-05T03:12:46.505815+00:00",
+  "status": "passed_aws_emulator_ec2_lifecycle",
+  "teardown": {
+    "confirmed_terminated": true,
+    "instance_state": "terminated"
+  },
+  "timings": {
+    "meaning": "local emulator method durations only; not AWS billed startup or idle time",
+    "provision_call_seconds": 15.04698,
+    "zero_work_to_drain_call_seconds": 1.024262
+  },
+  "workload": {
+    "execution": "none",
+    "note": "lifecycle smoke only; no task suite ran on the instance",
+    "work_count_observed": 0
+  }
+}

@@ -1,0 +1,100 @@
+{
+  "ambiguous_create": {
+    "duplicate_created": false,
+    "fault": "client response lost after Moto accepted RunInstances",
+    "reconciliation": "pre-create ownership lookup was empty; post-error lookup adopted exactly one tagged instance",
+    "reservation_held_until_release": true,
+    "run_instances_calls": 1
+  },
+  "billing": {
+    "AWS_credit_usage": null,
+    "Moto_cost": null,
+    "meaning": "not modeled"
+  },
+  "emulator": {
+    "api": "EC2",
+    "endpoint": "http://127.0.0.1:5017",
+    "name": "Moto Server",
+    "scope": "loopback-only; no AWS API or credentials",
+    "version": "5.2.6"
+  },
+  "intent_id": "s6-moto-smoke-v3",
+  "journal": {
+    "path": "state/journal.jsonl",
+    "receipt_record_ids": [
+      "or-00000004-10f303e7000b",
+      "or-00000007-70d83cb8f230",
+      "or-00000008-40d204e27a1b"
+    ],
+    "record_count": 9,
+    "replay_state": "current",
+    "sha256": "f611a93ac56ebd0e41d9950f585168cb3b71244bd3979145cbcfc68571e2094b"
+  },
+  "launch": {
+    "image_id": "ami-98bb530ea83312704",
+    "instance_type": "t3.micro",
+    "network_association": {},
+    "private_ip": "10.55.1.4",
+    "public_ip": null,
+    "region": "ap-southeast-2",
+    "security_group_ids": [
+      "sg-153f0de0e1ab5a595"
+    ],
+    "subnet_id": "subnet-b903fd26e3ff857bf"
+  },
+  "limits": [
+    "Moto EC2 only; the full emulator mentioned by the user was not discoverable at a runtime endpoint",
+    "No live AWS credits, billed cost, or shared cloud pool was exercised",
+    "Timing is emulator-only"
+  ],
+  "pool_return": {
+    "adapter_slot_state": "released",
+    "enrolled_host_claim_id": "host-claim",
+    "enrolled_host_state": "active",
+    "preserved": true
+  },
+  "receipts": [
+    {
+      "operation": "created",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "created-4aa75fa37d726590af7d0987e4fffa7b",
+      "resource_id": "i-efd5cb65841cdd46d",
+      "status": "running"
+    },
+    {
+      "operation": "drained",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "drained-4aa75fa37d726590af7d0987e4fffa7b",
+      "resource_id": "i-efd5cb65841cdd46d",
+      "status": "stopped"
+    },
+    {
+      "operation": "released",
+      "provider": "aws-emulator",
+      "provider_id": "aws-emulator-pool",
+      "receipt_id": "released-4aa75fa37d726590af7d0987e4fffa7b",
+      "resource_id": "i-efd5cb65841cdd46d",
+      "status": "terminated"
+    }
+  ],
+  "resource_id": "i-efd5cb65841cdd46d",
+  "schema": "ozagia.stage6.aws_emulator_smoke.v1",
+  "sdk": {
+    "name": "boto3",
+    "version": "1.44.19"
+  },
+  "started_utc": "2026-12-05T02:56:36.536936+00:00",
+  "status": "passed_moto_ec2_lifecycle",
+  "teardown": {
+    "confirmed_terminated": true,
+    "describe_instances_state": "terminated",
+    "moto_server_stopped_after_run": true
+  },
+  "timings": {
+    "meaning": "local emulator timing, not cloud billed startup or idle time",
+    "provision_call_seconds": 0.029802,
+    "zero_work_to_drain_call_seconds": 0.044398
+  }
+}

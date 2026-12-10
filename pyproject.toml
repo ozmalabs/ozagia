@@ -58,6 +58,8 @@ research = ["sympy>=1.14,<2", "lark>=1.2,<2"]
 keyring = ["keyring>=24"]
 outcomes-host = ["cryptography>=43"]
 outcomes-signing = ["cryptography>=43"]
+aws = ["boto3>=1.35"]
+aws-moto = ["boto3>=1.35", "moto[server]>=5"]
 all = ["ozagia[treesitter,lsp,research,iac-yaml,iac-hcl,openapi-yaml]"]
 dev = ["ozagia[all,outcomes-host]", "pytest>=8", "ruff>=0.6"]
 # Optional, task-specific libraries. These are deliberately not part of
