@@ -446,14 +446,15 @@ def extract_tags_status(path: str | Path,
                 path = "".join(_node_text(item) for item in path_nodes)
                 # For unterminated tags, tree-sitter may not provide a proper
                 # end_point. Fall back to the last line of the file.
+                start_line = int(node.start_point[0]) + 1
                 end_line = int(outer.end_point[0]) + 1 if outer.end_point else None
-                if end_line is None or end_line < line:
+                if end_line is None or end_line < start_line:
                     end_line = len(source.splitlines())
                 spans.append(_Span(
                     name=name,
                     kind=kind,
                     detail=kind_capture,
-                    line=int(node.start_point[0]) + 1,
+                    line=start_line,
                     name_start=int(node.start_byte),
                     def_start=int(outer.start_byte),
                     def_end=int(outer.end_byte),

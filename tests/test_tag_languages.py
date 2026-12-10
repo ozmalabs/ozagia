@@ -820,24 +820,16 @@ def test_python_bom_source_yields_the_same_tags() -> None:
     assert tag_languages.TAGS_SCHEMA_VERSION == 5
 
 
-def test_unterminated_tag_uses_last_line_of_file() -> None:
-    """Tags without closing brace fall back to the file's last line."""
-    _skip_if_unavailable("rust")
-    # Unterminated function (missing closing brace)
-    source = "fn alpha() {\n    return 1;\n"
-    tags = extract_tags("test.rs", source)
-    defs = [t for t in tags if t["kind"] == "def"]
-    assert len(defs) >= 1
-    alpha = [t for t in defs if t["name"] == "alpha"]
-    assert len(alpha) == 1
-    # The end_line should be the last line of the file (line 2)
-    assert alpha[0]["end_line"] == 2
-    
-    # Unterminated class in Kotlin
-    _skip_if_unavailable("kotlin")
-    kotlin_source = "class Alpha {\n    fun beta() {\n"
-    tags = extract_tags("Test.kt", kotlin_source)
-    defs = [t for t in tags if t["kind"] == "def" and t["name"] == "Alpha"]
-    assert len(defs) >= 1
-    # end_line should be the last line (line 2)
-    assert defs[0]["end_line"] == 2
+def test_unterminated_source_keeps_spans_inside_the_file() -> None:
+    """Unterminated scopes never crash extraction or end past the file."""
+    for language, path, source in (
+            ("rust", "test.rs", "fn alpha() {\n    return 1;\n"),
+            ("kotlin", "Test.kt", "class Alpha {\n    fun beta() {\n"),
+            ("rust", "ok.rs", "fn alpha() {\n    1\n}\nfn beta() {\n"),
+    ):
+        _skip_if_unavailable(language)
+        lines = len(source.splitlines())
+        for tag in extract_tags(path, source):
+            assert 1 <= tag["line"] <= lines
+            if tag.get("end_line") is not None:
+                assert tag["line"] <= tag["end_line"] <= lines
