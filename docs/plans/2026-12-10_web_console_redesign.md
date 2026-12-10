@@ -788,6 +788,37 @@ crashes on this host.
 Next: R4b-3 (Automatic, with a stricter level for switching to it), then
 R5.
 
+### R4b-3 checkpoint (2026-12-11)
+
+Done in this checkpoint's commit: the Automatic level.
+
+- **Evaluator.** `src/ozagia/core/auto_gates.py` approves pending gates whose
+  fixed `automatic-v1` conditions hold, and never rejects. The decision is
+  attributed to `policy:<project>@<version>`.
+- **Where it runs.**
+  - From a terminal with `ozagia access policy decide [--dry-run]`.
+  - Optionally on a console timer, `--auto-decide-interval`. It is off by
+    default, and off on the hosted site.
+- **Switching a level to Automatic** needs at least Re-authenticate.
+- **Inbox.** Automatic approvals appear as quiet aware entries outside the
+  Needs you count.
+
+An independent review (`docs/results/2026-12-11_r4b3_review.md`) found two
+blocking problems, both fixed before commit:
+
+- A person's rejection could be overwritten. A precondition now runs under
+  the journal lock.
+- A contributor could get approval with borrowed validation. Three fixes:
+  - the site refuses validator-source evidence;
+  - `automatic-v1` needs an applied effect matching the gate;
+  - per-gate overrides cover every gate for the same action.
+
+The outcomes store gained only an opt-in `precondition` on
+`record_decision`/`decide_gate`; the journal schema is unchanged.
+
+R4 is complete. Next: R5, the Run lens (agent bridge, live output over
+Server-Sent Events).
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
