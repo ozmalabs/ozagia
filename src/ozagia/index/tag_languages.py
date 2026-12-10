@@ -411,6 +411,11 @@ def extract_tags_status(path: str | Path,
                     if not name:
                         continue
                     outer = outers[0] if outers else node
+                    # For unterminated scopes, tree-sitter may not provide a proper
+                    # end_point. Fall back to the last line of the file.
+                    end_line = int(outer.end_point[0]) + 1 if outer.end_point else None
+                    if end_line is None:
+                        end_line = len(source.splitlines())
                     spans.append(_Span(
                         name=name,
                         kind="scope",
@@ -419,7 +424,7 @@ def extract_tags_status(path: str | Path,
                         name_start=int(node.start_byte),
                         def_start=int(outer.start_byte),
                         def_end=int(outer.end_byte),
-                        end_line=int(outer.end_point[0]) + 1,
+                        end_line=end_line,
                     ))
                 continue
             kind_capture = next(
@@ -439,6 +444,11 @@ def extract_tags_status(path: str | Path,
                 outer = def_nodes[0] if (kind == "def" and def_nodes) else node
                 path_nodes = captures.get("path") or []
                 path = "".join(_node_text(item) for item in path_nodes)
+                # For unterminated tags, tree-sitter may not provide a proper
+                # end_point. Fall back to the last line of the file.
+                end_line = int(outer.end_point[0]) + 1 if outer.end_point else None
+                if end_line is None or end_line < line:
+                    end_line = len(source.splitlines())
                 spans.append(_Span(
                     name=name,
                     kind=kind,
@@ -447,7 +457,7 @@ def extract_tags_status(path: str | Path,
                     name_start=int(node.start_byte),
                     def_start=int(outer.start_byte),
                     def_end=int(outer.end_byte),
-                    end_line=int(outer.end_point[0]) + 1,
+                    end_line=end_line,
                     path=path,
                 ))
         tags = _nest_tree_sitter_tags(spans)
