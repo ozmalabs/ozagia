@@ -12,9 +12,11 @@ PACKAGE = ROOT / PROTOCOL.package_relative
 
 
 def test_v5_manifest_exact_pin_and_full_package():
-    expected_pin = "bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b"
+    expected_pin = "374dadf84a6bb502d3dc11bcf80a672158bba210af50202bdc601548d35ceab0"
     assert PROTOCOL.manifest_sha256 == expected_pin
-    assert not PROTOCOL.live_dispatch_allowed
+    # v5 may dispatch live, but only with --live, OZAGIA_EVAL_LIVE=1 and a
+    # recorded approval (see test_eval_resumption).
+    assert PROTOCOL.live_dispatch_allowed
     package, _ = validate_static_package(
         ROOT, expected_pin, protocol_version=5, full_verification=True
     )
@@ -63,8 +65,9 @@ def test_case_b_phase2_requests_every_scored_output():
     assert all(output in prompt for output in expected_outputs.values())
     height = next(row for row in rubric["criteria"]
                   if row["criterion_id"] == "b2_height_equation")
-    assert height["expected"] == "h=(1/2+4+1/2)*a*T^2=5*a*T^2"
+    assert height["expected"] == "h=5*a*T^2"
     assert "explicitly sum" in height["scoring_rule"]
+    assert "equivalent algebraic forms are accepted" in height["scoring_rule"]
 
 
 def test_case_b_score_cannot_pass_without_height_equation():

@@ -2669,7 +2669,9 @@ def test_v5_package_and_cli_preview_have_separate_pins(capsys):
     new = resumption.validate_v4_package(protocol_version=5)
     assert old["manifest_sha256"] == resumption.V4_PACKAGE_MANIFEST_SHA256
     assert new["manifest_sha256"] == study_protocol(5).manifest_sha256
-    assert old["artifact_count"] == new["artifact_count"] == 29
+    assert old["artifact_count"] == 29
+    # v5 adds the shared derivations.md that its rubrics pin.
+    assert new["artifact_count"] == 30
     assert old["settings"]["call_ceiling"]["completion_tokens"] == 12288
     assert new["settings"]["call_ceiling"]["completion_tokens"] == 49152
     old_prompt = (old["package_dir"] / "case-b-phase1-prompt.txt").read_bytes()
@@ -2742,7 +2744,7 @@ def test_v5_live_dispatch_requires_explicit_authority_and_generic_claims_cannot_
         resumption._require_v4_live_authority(
             live=True, approval_reference="synthetic approval", protocol_version=5)
     monkeypatch.setenv(resumption.LIVE_ENV, "1")
-    with pytest.raises(resumption.LiveRunNotApproved, match="approval reference"):
+    with pytest.raises(resumption.LiveRunNotApproved, match="approving person's recorded reference"):
         resumption._require_v4_live_authority(
             live=True, approval_reference="", protocol_version=5)
     resumption._require_v4_live_authority(
