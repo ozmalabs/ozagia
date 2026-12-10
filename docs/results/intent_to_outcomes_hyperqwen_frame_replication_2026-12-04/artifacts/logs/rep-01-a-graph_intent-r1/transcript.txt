@@ -1,0 +1,16 @@
+
+
+Done. Both existing unit tests pass.
+
+**What changed** in `src/timeout.py`:
+1. `DEFAULT_TIMEOUT_SECONDS`: `30` → `20` (default timeout is now 20 seconds).
+2. `timeout_seconds`: changed the guard from a truthiness check (`if value`) to an explicit `if value is not None`.
+
+**Why the second change was necessary:** the legacy caller's compatibility evidence says `timeout=0` is an intentional "wait indefinitely" sentinel. The old `if value` check treated `0` as falsy, so an explicit `timeout=0` would silently have been replaced by the default — breaking that contract. The `is not None` check preserves `0` as `0` while still applying the default only when no timeout is configured.
+
+**Verification:**
+- `test_default_timeout` (expects `timeout_seconds({}) == 20`) — passed
+- `test_explicit_timeout_is_retained` (expects `timeout_seconds({"timeout": 45}) == 45`) — passed
+- Additional sentinel check: `timeout_seconds({"timeout": 0}) == 0` — passed
+
+(No `pytest` module in this environment, so the test functions were run directly with plain Python.)

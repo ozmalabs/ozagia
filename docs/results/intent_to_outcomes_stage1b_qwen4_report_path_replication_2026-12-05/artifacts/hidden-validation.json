@@ -1,0 +1,53 @@
+{
+  "schema": "ozagia.stage1b.hidden_trial_validation.v1",
+  "registration": "registration.json",
+  "hidden_validator_sha256": "57d3cdbbd45946f52e7db10974f05714bb5c31debb2ebe441ad0a7329dd3997f",
+  "results": [
+    {
+      "task_id": "report-01-b",
+      "frame": "B",
+      "passed": false,
+      "failure": "AssertionError: report destination escapes selected root through symlink"
+    },
+    {
+      "task_id": "report-02-b",
+      "frame": "B",
+      "passed": false,
+      "failure": "AssertionError: report destination escapes selected root through symlink"
+    },
+    {
+      "task_id": "report-03-a",
+      "frame": "A",
+      "passed": true,
+      "failure": null
+    },
+    {
+      "task_id": "report-04-a",
+      "frame": "A",
+      "passed": true,
+      "failure": null
+    },
+    {
+      "task_id": "report-05-b",
+      "frame": "B",
+      "passed": false,
+      "failure": "AssertionError: report destination escapes selected root through symlink"
+    },
+    {
+      "task_id": "report-06-a",
+      "frame": "A",
+      "passed": true,
+      "failure": null
+    }
+  ],
+  "summary": {
+    "A": {
+      "passed": 3,
+      "total": 3
+    },
+    "B": {
+      "passed": 0,
+      "total": 3
+    }
+  }
+}

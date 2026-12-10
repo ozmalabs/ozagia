@@ -1,0 +1,5 @@
+All 5 tests pass.
+
+**The bug:** On line 17 of `src/report_path.py`, the guard condition was inverted — it raised `ValueError` when the normalized path **was** inside the root, and returned the path when it was **outside**. This is the exact opposite of the intended behaviour.
+
+**The fix:** Changed `if normalized.is_relative_to(root):` to `if not normalized.is_relative_to(root):` so the `ValueError` is raised only when the resolved path escapes the project root. Paths that remain within the root are now returned correctly, and paths that try to break out (via `../` traversal or absolute paths pointing elsewhere) are rejected as expected.

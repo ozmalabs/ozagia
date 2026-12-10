@@ -1,0 +1,27 @@
+{
+  "captured_calls": 12,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass. Here's a summary of the two bugs fixed in `resolve_report_path`:\n\n1. **Inverted containment check** \u2014 The original code raised `ValueError` when the path **was** inside the root (`if normalized.is_relative_to(root)`) and returned it otherwise. This was backwards. Fixed to `if not resolved.is_relative_to(root)`.\n\n2. **`os.path.normpath` doesn't resolve symlinks** \u2014 The original used `os.path.normpath` which only lexically normalizes `..`/`.` components but does not resolve symlinks. A symlink inside the project root pointing to an external directory would pass the containment check, allowing the report to escape the root. Replaced with `Path.resolve()`, which follows symlinks to get the real filesystem path **before** the containment decision, correctly rejecting symlink-based escapes.\n\n3. **Removed unused `import os`** \u2014 No longer needed after switching to `Path.resolve()`.",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-04-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "snapshot_write_s": 0.0,
+  "steps": 12,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 56693,
+  "tokens_out": 1125,
+  "tool_calls": 12,
+  "tools_by_name": {
+    "edit": 3,
+    "glob": 1,
+    "read": 4,
+    "shell": 4
+  },
+  "wall_s": 10.928
+}

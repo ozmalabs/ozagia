@@ -1,0 +1,11 @@
+1beda4f9cf7c02d9b0bc71680fd3fbb452887d5b71f8deb2aee7a8215179e123  README.md
+28f836e726dc248a6528cb63cb2b264602fbbed0778dd86243f3e58bb16ef411  artifacts/registration.json
+566677934eba3f1b119f1619b1c1eba0b81b89c13d0ceb91695816ad5e9e54fb  artifacts/run.json
+0d34cdc1e546e6e0aa7eccd46c31c9648bd86bf3cd362bddafdd575b744e4704  artifacts/run.md
+46b76bb1bfde94e40131e760e39c2ec85ad47b40880f90f042b591cd1fb17060  artifacts/hidden-validation.json
+333c0b5e068e77543a64dcfd3843b8d5e81567901c6a49a6cebb2d294b37ea83  artifacts/compatibility-smoke.json
+36b8167f08c982c7d03baea77ee555304c967795d6922ae9c75651f53eea6056  artifacts/logs/SHA256SUMS.txt
+4f840c908ddc94915cffb033a25546d881c9709196988689888b560cf10e3712  ../../plans/2026-11-27_intent_to_outcomes_delivery.md
+b74d4917a643b55c55338cfb76a93866fdfb840234b23ff9700b49aa94b356a3  ../../native_loop.md
+be358e2284399886dc79d14ffc5b8bc2350fb92b1f2bf3c5a3a65bc7d6e67c45  ../../../src/ozagia/eval/agent.py
+556477e29205b6458e84ca2bce4fff7ef47b243338dafdce3e3be9b45f823b86  ../../../src/ozagia/harness/native.py

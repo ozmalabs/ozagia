@@ -1,0 +1,845 @@
+{
+  "amortize_n": 6,
+  "arms": [
+    "graph_intent"
+  ],
+  "backend": {
+    "backend": "native",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen4-35b-a3b"
+  },
+  "base": "main",
+  "base_commit": "fbef3a1530658ffa67249aa90055c9f1cbe57c06",
+  "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "driver": "native",
+  "index_repeat_s": 0.084,
+  "per_task": {
+    "state-01-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    },
+    "state-02-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    },
+    "state-03-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    },
+    "state-04-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    },
+    "state-05-b": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    },
+    "state-06-a": {
+      "graph_intent": {
+        "invalid": 0,
+        "outcomes": [
+          false
+        ],
+        "repeats": 1,
+        "successes": 0
+      }
+    }
+  },
+  "repeats": 1,
+  "run_root": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run",
+  "runs": [
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.163,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391607.683,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-555/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-555/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-555/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-555/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-01-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_repeat_error": null,
+      "prep_repeat_ok": true,
+      "prep_repeat_parts": {
+        "load_s": 0.0,
+        "pending": 0,
+        "refresh_s": 0.077,
+        "tags_s": 0.007
+      },
+      "prep_repeat_s": 0.084,
+      "prep_s": 0.149,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-01-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.163
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.149,
+          "ok": true,
+          "repeat_parts": {
+            "load_s": 0.0,
+            "pending": 0,
+            "refresh_s": 0.077,
+            "tags_s": 0.007
+          },
+          "repeat_s": 0.084,
+          "s": 0.149
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.162,
+        "per_task_s": 3.113,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.113
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.113,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-01-a-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.162,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391611.108,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-556/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-556/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-556/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-556/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-02-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.128,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-02-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.162
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.128,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.128
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.141,
+        "per_task_s": 3.086,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.086
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.086,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-02-b-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.196,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391614.509,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-557/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-557/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-557/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-557/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-03-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.131,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-03-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.196
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.131,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.131
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.144,
+        "per_task_s": 3.086,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.086
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.086,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-03-b-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.16,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391617.938,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-558/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-558/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-558/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-558/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-04-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.126,
+      "repeat": 1,
+      "setup_workdir_s": 0.014,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-04-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.16
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.126,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.126
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.14,
+        "per_task_s": 3.088,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.014,
+          "workdir_s": 0.014
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.088
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.088,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-04-a-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.159,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391621.341,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-559/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-559/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-559/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-559/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-05-b-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.133,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-05-b",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.159
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.133,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.133
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.146,
+        "per_task_s": 3.086,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.086
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.086,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-05-b-graph_intent-r1"
+    },
+    {
+      "agent_test_class": null,
+      "agent_test_summary": null,
+      "arm": "graph_intent",
+      "captured_calls": 0,
+      "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+      "check_python_reason": "explicit --python",
+      "check_returncode": 1,
+      "check_s": 0.175,
+      "cleanup_warnings": [],
+      "cost_usd": null,
+      "daemon_error": null,
+      "daemon_ok": null,
+      "daemon_ready_s": null,
+      "daemon_stats": null,
+      "daemon_stop_error": null,
+      "diff_vs_base": [
+        "src/project_state.py"
+      ],
+      "driver": "native",
+      "driver_error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+      "driver_started_at": 1796391624.737,
+      "exit_code": 1,
+      "failure_class": "assertion",
+      "failure_detail": "1 failed with assertion output",
+      "failure_evidence": [
+        "E   AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-560/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-560/test_explicit_project_path_is_0/selected-outcomes')",
+        "FAILED tests/test_project_state.py::test_explicit_project_path_is_preserved - AssertionError: assert PosixPath('/tmp/pytest-of-matt/pytest-560/test_explicit_project_path_is_0/owner-outcomes') == PosixPath('/tmp/pytest-of-matt/pytest-560/...",
+        "exit 1"
+      ],
+      "failure_items": [
+        {
+          "class": "assertion",
+          "node": "tests/test_project_state.py::test_explicit_project_path_is_preserved"
+        }
+      ],
+      "fallbacks": 0,
+      "files_changed": [],
+      "invalid_reason": null,
+      "localized": false,
+      "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-06-a-graph_intent-r1",
+      "mcp_calls": 0,
+      "passthrough_calls": 0,
+      "plugin_install_s": null,
+      "plugin_loaded": null,
+      "prep_error": null,
+      "prep_ok": true,
+      "prep_s": 0.13,
+      "repeat": 1,
+      "setup_workdir_s": 0.013,
+      "steps": 0,
+      "stopped": "error",
+      "success": false,
+      "task": "state-06-a",
+      "timed_out": false,
+      "timing": {
+        "check": {
+          "s": 0.175
+        },
+        "daemon_ops": null,
+        "driver": "native",
+        "index": {
+          "cold_s": 0.13,
+          "ok": true,
+          "repeat_s": null,
+          "s": 0.13
+        },
+        "model": null,
+        "model_excl_hint_s": null,
+        "other": null,
+        "pay_once_partial": false,
+        "pay_once_s": 0.143,
+        "per_task_s": 3.086,
+        "reasons": {
+          "model": "native/transcript.jsonl missing or empty",
+          "other": "model time unknown",
+          "tools": "native/transcript.jsonl missing or empty"
+        },
+        "setup": {
+          "daemon_start_s": null,
+          "missing": [],
+          "partial": false,
+          "plugin_install_s": null,
+          "s": 0.013,
+          "workdir_s": 0.013
+        },
+        "timed_out": false,
+        "timeout_tail_s": null,
+        "tools": null,
+        "version": 2,
+        "wall_s": 3.086
+      },
+      "tokens_in": 0,
+      "tokens_out": 0,
+      "tool_calls": 0,
+      "tools_by_name": {},
+      "valid": true,
+      "validity_basis": "check class assertion",
+      "wall_s": 3.086,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-06-a-graph_intent-r1"
+    }
+  ],
+  "stopped": null,
+  "summary": [
+    {
+      "amortize_n": 6,
+      "amortized_s": 3.196,
+      "arm": "graph_intent",
+      "breakdown_runs": 0,
+      "codemode_tools": [],
+      "daemon_failures": 0,
+      "driver_errors": 6,
+      "index_repeat_s": 0.084,
+      "invalid_runs": 0,
+      "localization_rate": 0.0,
+      "mean_captured_calls": 0.0,
+      "mean_check_s": 0.169,
+      "mean_cost_usd": null,
+      "mean_daemon_overhead_s": null,
+      "mean_hint_in_model_s": null,
+      "mean_hint_s": null,
+      "mean_index_s": 0.133,
+      "mean_input_cached": null,
+      "mean_input_uncached": null,
+      "mean_mcp_calls": 0.0,
+      "mean_model_excl_hint_s": null,
+      "mean_model_s": null,
+      "mean_other_s": null,
+      "mean_passthrough_calls": 0.0,
+      "mean_prep_s": 0.1,
+      "mean_setup_s": 0.013,
+      "mean_timeout_tail_s": null,
+      "mean_tokens_in": 0.0,
+      "mean_tokens_out": 0.0,
+      "mean_tool_calls": 0.0,
+      "mean_tools_builtin_s": null,
+      "mean_tools_by_name": {},
+      "mean_tools_ozagia_s": null,
+      "mean_tools_s": null,
+      "mean_wall_s": 3.091,
+      "paired_rate": 0.0,
+      "paired_runs": 6,
+      "paired_successes": 0,
+      "paired_timing": {
+        "amortize_n": 6,
+        "amortized_s": 3.196,
+        "mean_hint_in_model_s": null,
+        "mean_model_excl_hint_s": null,
+        "mean_model_s": null,
+        "mean_setup_s": 0.013,
+        "per_task_s": 3.091,
+        "repeat_assumed_zero": false,
+        "setup_missing": [],
+        "setup_partial": false,
+        "timed_out_runs": 0,
+        "timeout_tail_with_head_runs": 0,
+        "timing_runs": 6
+      },
+      "pay_once_s": 0.146,
+      "per_task_all_runs_s": 3.091,
+      "per_task_s": 3.091,
+      "plugin_load_failures": 0,
+      "prep_failures": 0,
+      "repeat_assumed_zero": false,
+      "runs": 6,
+      "setup_missing": [],
+      "setup_partial": false,
+      "shell_capture_rate": null,
+      "success_rate": 0.0,
+      "successes": 0,
+      "timed_out_runs": 0,
+      "timeout_tail_with_head_runs": 0,
+      "timing_invalid_excluded": 0,
+      "timing_runs": 6,
+      "tokens_known_runs": 6,
+      "total_affected_runs": 0,
+      "total_bytes_saved": 0,
+      "total_cached_passes": 0,
+      "total_fallbacks": 0,
+      "total_full_runs_forced": 0,
+      "total_job_wait_seconds": 0.0,
+      "total_job_waits": 0,
+      "total_jobs_started": 0,
+      "total_jq_captures": 0,
+      "total_key_edits": 0,
+      "total_lint_findings": 0,
+      "total_lint_runs": 0,
+      "total_lint_timeouts": 0,
+      "total_notes_served": 0,
+      "total_ops_after_annotations": 0,
+      "total_outlines_served": 0,
+      "total_ownership_warnings": 0,
+      "total_patch_checks": 0,
+      "total_patch_misses_caught": 0,
+      "total_path_suggestions": 0,
+      "total_polls_avoided": 0,
+      "total_region_replies": 0,
+      "total_repeats_seen": 0,
+      "total_replace_applies": 0,
+      "total_replace_files": 0,
+      "total_replace_previews": 0,
+      "total_ruff_captures": 0,
+      "total_structured_outlines": 0,
+      "total_structured_queries": 0,
+      "total_stubs_served": 0,
+      "total_tests_skipped_unaffected": 0,
+      "total_working_set_chars": 0,
+      "total_working_sets_served": 0,
+      "unmatched_tool_runs": 0,
+      "valid_runs": 6
+    }
+  ],
+  "tasks": [
+    "state-01-a",
+    "state-02-b",
+    "state-03-b",
+    "state-04-a",
+    "state-05-b",
+    "state-06-a"
+  ],
+  "total_cost_usd": 0.0,
+  "validated": true,
+  "validated_tasks": [
+    "state-01-a",
+    "state-02-b",
+    "state-03-b",
+    "state-04-a",
+    "state-05-b",
+    "state-06-a"
+  ],
+  "validation": {
+    "base": "main",
+    "base_commit": "fbef3a1530658ffa67249aa90055c9f1cbe57c06",
+    "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+    "check_python_reason": "explicit --python",
+    "failed": [],
+    "ok": true,
+    "passed": 6,
+    "ran": true,
+    "source": "docs/results/intent_to_outcomes_stage1b_qwen4_independent_frame_2026-12-05/artifacts/validation.json",
+    "tasks": 6
+  },
+  "version": 1
+}

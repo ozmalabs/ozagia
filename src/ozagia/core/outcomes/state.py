@@ -20,6 +20,13 @@ from . import records as R
 from . import workflow_contracts as W
 from . import quota as Q
 from .study_protocol_v4 import (
+    STAGE3_V5_EXACT_REVIEW_FILES,
+    STAGE3_V5_EXACT_REVIEW_REQUEST,
+    STAGE3_V6_LEGACY_EXACT_REVIEW_FILES,
+    STAGE3_V6_EXACT_REVIEW_FILES,
+    STAGE3_V6_EXACT_REVIEW_REQUEST,
+    STAGE3_V7_EXACT_REVIEW_FILES,
+    STAGE3_V7_EXACT_REVIEW_REQUEST,
     is_paired_study_version,
     study_protocol,
     validate_expertise_task_fit as _validate_v4_expertise_task_fit,
@@ -805,8 +812,8 @@ def _apply_work_transitioned(state: OutcomeState,
     item = state.work.get(work_id)
     if item is None or item.intent_id != intent.intent_id:
         raise OutcomeNotFoundError(f"work item {work_id!r} does not exist")
-    if item.details.get("study_protocol_version") == 5 and record.event == R.WORK_TRANSITIONED:
-        raise OutcomeTransitionError("v5 study work requires its versioned lifecycle")
+    if item.details.get("study_protocol_version") in {5, 6, 7} and record.event == R.WORK_TRANSITIONED:
+        raise OutcomeTransitionError("paired-study work requires its versioned lifecycle")
     if any(request.intent_id == intent.intent_id
            and request.payload.get("work_id") == work_id
            and request.payload.get("status") == "pending"
@@ -1172,6 +1179,62 @@ def _apply_study_registration_committed(state: OutcomeState,
                        "static_manifest_sha256")
     approval = R.text(payload.get("approval_reference"),
                       "approval_reference", limit=500)
+    if protocol.version in {5, 6, 7}:
+        review_pin = registration.get("exact_hash_review")
+        if (not isinstance(review_pin, dict)
+                or set(review_pin) != {"evidence_ref", "review_request_sha256"}):
+            raise OutcomeTransitionError(
+                "v5 registration commit has no exact-hash review pin")
+        review_ref = R.ref(review_pin.get("evidence_ref"),
+                           "exact_hash_review.evidence_ref")
+        review_record = state.evidence.get(review_ref)
+        try:
+            review = json.loads(review_record.payload.get("detail") or "{}")
+        except (AttributeError, TypeError, json.JSONDecodeError):
+            raise OutcomeTransitionError(
+                "v5 registration exact-hash review evidence is missing or malformed") from None
+        version = protocol.version
+        if version == 5:
+            review_file_sets = ((STAGE3_V5_EXACT_REVIEW_FILES,
+                                 STAGE3_V5_EXACT_REVIEW_REQUEST),)
+        elif version == 6:
+            review_file_sets = (
+                (STAGE3_V6_EXACT_REVIEW_FILES,
+                 STAGE3_V6_EXACT_REVIEW_REQUEST),
+                (STAGE3_V6_LEGACY_EXACT_REVIEW_FILES,
+                 STAGE3_V6_LEGACY_EXACT_REVIEW_FILES[0]),
+            )
+        else:
+            review_file_sets = ((STAGE3_V7_EXACT_REVIEW_FILES,
+                                 STAGE3_V7_EXACT_REVIEW_REQUEST),)
+        reviewed_hashes = review.get("reviewed_hashes")
+        matching_set = next((item for item in review_file_sets
+                             if isinstance(reviewed_hashes, dict)
+                             and set(reviewed_hashes) == set(item[0])
+                             and review.get("review_request_sha256")
+                             == reviewed_hashes.get(item[1])), None)
+        if (review_record.payload.get("source") != f"stage3_v{version}_exact_hash_review"
+                or review_record.payload.get("method") != "independent_exact_hash_review"
+                or review_record.intent_id != owner
+                or review_record.payload.get("revision_hash")
+                != registration.get("registration_intent_revision_hash")
+                or review_record.actor != review.get("reviewer")
+                or review_record.actor == record.actor
+                or review_record.payload.get("artifact_digest") is not None
+                or review_record.payload.get("refs") != []
+                or review.get("schema") != f"ozagia.stage3_v{version}_exact_hash_review.v1"
+                or review.get("reviewer_type") != "independent_agent"
+                or review.get("verdict") != "pass"
+                or review.get("findings") != []
+                or review.get("review_request_sha256")
+                != review_pin.get("review_request_sha256")
+                or matching_set is None
+                or any(not isinstance(value, str)
+                       or len(value) != 64
+                       or any(ch not in "0123456789abcdef" for ch in value)
+                       for value in reviewed_hashes.values())):
+            raise OutcomeTransitionError(
+                "paired-study registration exact-hash review does not satisfy its evidence contract")
     if (record.intent_id != owner or payload.get("artifact_digest") != digest
             or hashlib.sha256(canonical).hexdigest() != digest
             or ref != f"study/sha256/{digest}" or payload.get("refs") != [ref]
@@ -1747,7 +1810,7 @@ def _apply_study_preclaim_failed(state: OutcomeState,
         bindings = []
         for candidate in state.evidence.values():
             if (candidate.payload.get("source") != "study_runtime_binding_committed"
-                    or (registration_object["protocol_version"] == 5
+                    or (registration_object["protocol_version"] in {5, 6, 7}
                         and candidate.payload.get("schema") != R.STUDY_RUNTIME_BINDING_SCHEMA)):
                 continue
             try:
@@ -1798,7 +1861,7 @@ def _apply_study_preclaim_failed(state: OutcomeState,
                               if binding is not None else None)
             if (binding is None or binding.intent_id != record.intent_id
                     or binding.payload.get("source") != "study_runtime_binding_committed"
-                    or (registration_object["protocol_version"] == 5
+                    or (registration_object["protocol_version"] in {5, 6, 7}
                         and binding.payload.get("schema") != R.STUDY_RUNTIME_BINDING_SCHEMA)
                     or binding_detail.get("study_id") != study
                     or binding_detail.get("case_token") != case
@@ -1962,7 +2025,7 @@ def _apply_work_interrupted(state: OutcomeState,
         raise OutcomeStaleError(
             "work interruption does not match the active attempt")
     if (attempt is not None
-            and item.details.get("study_protocol_version") == 5):
+            and item.details.get("study_protocol_version") in {5, 6, 7}):
         raise OutcomeTransitionError(
             "v5 study attempts cannot be terminalized by generic interruption")
     if _has_unresolved_effect(state, intent.intent_id, work_id):
@@ -2388,7 +2451,7 @@ def _apply_attempt_queued(state: OutcomeState,
     item = state.work.get(work_id)
     if item is None or item.intent_id != intent.intent_id:
         raise OutcomeNotFoundError(f"work item {work_id!r} does not exist")
-    if item.details.get("study_protocol_version") == 5:
+    if item.details.get("study_protocol_version") in {5, 6, 7}:
         raise OutcomeTransitionError("v5 study attempts must use the atomic start claim")
     _check_claimable(state, intent, item)
     revision_hash = R._hash(payload.get("revision_hash"), "revision_hash")
@@ -2428,14 +2491,16 @@ def _apply_attempt_queued(state: OutcomeState,
 def _check_v5_claim_replay(state: OutcomeState, item: WorkItem,
                           claim: dict[str, Any], previous: str | None,
                           study_request: Any) -> None:
-    """Bind a replayed claim to the canonical v5 registration and order."""
+    """Bind a replayed v5/v6 claim to its canonical registration and order."""
+    version = item.details.get("study_protocol_version")
     committed = state.study_registrations.get(item.details.get("study_id"))
     if (set(claim) != {"registration_evidence_ref", "phase", "case_token",
                       "condition", "runtime_binding_evidence_ref"}
             or committed is None
             or claim["registration_evidence_ref"] != committed.record_id
-            or committed.payload["registration"]["protocol_version"] != 5):
-        raise OutcomeTransitionError("v5 claim lacks its canonical registration")
+            or committed.payload["registration"]["protocol_version"] != version
+            or version not in {5, 6, 7}):
+        raise OutcomeTransitionError("paired-study claim lacks its canonical registration")
     if previous is not None or any(a.work_id == item.work_id for a in state.attempts.values()):
         raise OutcomeTransitionError("v5 work already has an attempt; retries are prohibited")
     registration = committed.payload["registration"]
@@ -2581,7 +2646,7 @@ def _apply_attempt_started(state: OutcomeState,
                 or study_claim.get("phase") != item.details.get("phase")
                 or study_claim.get("condition") != item.details.get("condition")):
             raise OutcomeTransitionError("v4 attempt is missing its durable matching study claim")
-        if version == 5:
+        if version in {5, 6, 7}:
             _check_v5_claim_replay(
                 state, item, study_claim, previous, payload.get("study_request"))
         expected_expertise = (["resume-canonical-state"]
@@ -2740,15 +2805,22 @@ def _apply_attempt_finished(state: OutcomeState,
         raise OutcomeStaleError(
             "the lease generation does not match the running attempt")
     work = state.work.get(attempt.work_id)
-    if work is not None and work.details.get("study_protocol_version") == 5:
+    if work is not None and work.details.get("study_protocol_version") in {5, 6, 7}:
+        version = work.details["study_protocol_version"]
         receipt = payload.get("native_dispatch_receipt")
         if not isinstance(receipt, dict) or set(receipt) != {
                 "schema", "protocol_version", "registration_evidence_ref",
                 "request_envelope_sha256", "request_body_sha256", "outcome",
                 "evidence_ref", "artifact_digest"}:
             raise OutcomeIntegrityError("v5 attempt finish lacks an exact native dispatch receipt")
-        if (receipt.get("schema") != "ozagia.study_native_dispatch_receipt.v1"
-                or receipt.get("protocol_version") != 5
+        expected_receipt_schemas = {
+            f"ozagia.stage3_v{version}_native_dispatch_receipt.v1"}
+        # Earlier v5 studies used this unversioned receipt tag. Keep it
+        # replayable while new v5/v6 calls emit protocol-specific tags.
+        if version == 5:
+            expected_receipt_schemas.add("ozagia.study_native_dispatch_receipt.v1")
+        if (receipt.get("schema") not in expected_receipt_schemas
+                or receipt.get("protocol_version") != version
                 or receipt.get("outcome") != outcome):
             raise OutcomeIntegrityError("v5 native dispatch receipt schema or outcome is invalid")
         starts = [prior for prior in state.records
@@ -2793,11 +2865,11 @@ def _apply_attempt_finished(state: OutcomeState,
                 raise OutcomeIntegrityError(str(exc)) from None
             if (attempt.revision_hash != intent.current_revision.revision_hash
                     or evidence.payload.get("source") != "model_output"
-                    or evidence.payload.get("method") != "stage3_v5_tools_off_transport"
+                    or evidence.payload.get("method") != f"stage3_v{version}_tools_off_transport"
                     or evidence.payload.get("freshness") != "current"
                     or evidence.payload.get("artifact_digest") != digest
                     or evidence.payload.get("refs") != [f"study/sha256/{digest}"]
-                    or detail.get("protocol_version") != 5
+                    or detail.get("protocol_version") != version
                     or detail.get("request_envelope_sha256") != receipt["request_envelope_sha256"]
                     or detail.get("request_body_sha256") != receipt["request_body_sha256"]):
                 raise OutcomeIntegrityError("v5 success receipt does not match model output evidence")
@@ -2811,10 +2883,10 @@ def _apply_attempt_finished(state: OutcomeState,
                     or evidence.payload.get("source") not in {
                         expected_failure_source, "study_dispatch_precondition_failure"}
                     or (preflight and evidence.payload.get("method") != "canonical_pin_preflight")
-                    or (preflight and detail.get("protocol_version") != 5)
+                    or (preflight and detail.get("protocol_version") != version)
                     or (not preflight and (
-                        evidence.payload.get("method") != "stage3_v5_tools_off_dispatch"
-                        or detail.get("protocol_version") != 5
+                        evidence.payload.get("method") != f"stage3_v{version}_tools_off_dispatch"
+                        or detail.get("protocol_version") != version
                         or detail.get("request_envelope_sha256")
                             != receipt["request_envelope_sha256"]
                         or detail.get("request_body_sha256")
@@ -3364,14 +3436,14 @@ def _apply_study_runtime_binding_committed(
     registration = state.study_registrations.get(study)
     if (registration is None or registration.intent_id != record.intent_id
             or registration.record_id != detail.get("registration_evidence_ref")
-            or registration.payload["registration"]["protocol_version"] != 5):
+            or registration.payload["registration"]["protocol_version"] not in {5, 6, 7}):
         raise OutcomeTransitionError("v5 runtime binding requires its committed registration")
     registered_revision = registration.payload["registration"]["registration_intent_revision_hash"]
     if (payload["revision_hash"] != registered_revision
             or state.intent(record.intent_id).revision_hash != registered_revision):
         raise OutcomeStaleError("v5 runtime binding registration owner revision is stale")
     if (payload.get("source") != "study_runtime_binding_committed"
-            or payload.get("method") != "stage3_v5_runtime_binding_commit"
+            or payload.get("method") != f"stage3_v{registration.payload['registration']['protocol_version']}_runtime_binding_commit"
             or payload.get("artifact_digest") != digest
             or detail.get("runtime_binding_sha256") != digest
             or detail.get("runtime_binding_ref") != artifact_ref

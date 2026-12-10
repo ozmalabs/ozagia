@@ -1,0 +1,10 @@
+{
+  "schema": "ozagia.stage1b.hidden_validation_precheck.v1",
+  "purpose": "Check the frozen hidden validator against the pinned base and the registered break patch before any model dispatch.",
+  "base_source_sha256": "ed6b09124dc2c0a8c2d2f34d9da9cb0781d7b048e88762c620baa624aaa1b1f9",
+  "base_result": "passed",
+  "broken_source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/src/project_state.py",
+  "break_patch_sha256": "3e3533e5118fc11a6eaafd21f6da1bdbdeac3d0037fb43cf06831e438bf0998e",
+  "broken_result": "rejected by the hidden non-owner isolation assertion",
+  "interpretation": "The hidden check detects a cross-project state-path alias while the registered visible tests verify the explicit-path and owner-path behavior. Results are not part of any trial and are not exposed to the model."
+}

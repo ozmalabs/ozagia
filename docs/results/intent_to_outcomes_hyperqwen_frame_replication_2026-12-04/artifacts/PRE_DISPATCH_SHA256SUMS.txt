@@ -1,0 +1,11 @@
+2a31ac271cd69305e8b1f69db4c68dfb84d439f305d77da6eafb3249fdc7c68a  registration.json
+98c347c45002bdd96340fcefe1abf7af3b7a7ad568003559cd53ccb24995e20d  registration.SHA256
+bffa155c5ff857e5adb72d3ff0e500b80dc177e0e48c90b662348e005e8c7dc8  tasks/timeout_tasks.json
+79313734dc073858e42c55dca0e9b5ed43dbebda7700067dd1061ebf6f8f5495  tasks/break_timeout.patch
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  source/src/__init__.py
+25bf58a8f43f5a648621982af064d009ada2a6b984337892da3d7e70895ca8e2  source/src/timeout.py
+7503ef81092a5a36df7ed21b7b7111eaae0209a822ce044e6f6fb600d353f6f6  source/tests/test_timeout.py
+27d704f3795ee47176f67dd20e029a91b167f1f881e390a810b0eab16adccbad  hidden/validator_timeout.py
+27bb4aaa3b98009f0a9d6bc9ac574cf598cec3ed9eed9d6ce494bd1ec3d4f063  validation.json
+e5706e6259380efed4fdbdb754e4e89228789023c7cd721589a6f72d028a9fd0  ../../../../src/ozagia/eval/agent.py
+da10502a1661a6a13c873a199a068c0b5e18f0d140a50c737888133d1d961ab7  ../../../../src/ozagia/harness/native.py

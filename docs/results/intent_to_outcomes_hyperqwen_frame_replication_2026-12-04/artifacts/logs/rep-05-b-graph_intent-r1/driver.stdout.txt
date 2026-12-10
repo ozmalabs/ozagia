@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone.\n\n**What changed**\n- `src/timeout.py`: `DEFAULT_TIMEOUT_SECONDS` changed from `30` to `20`. No other code needed changing \u2014 `timeout_seconds()` already returns the explicitly configured value (`int(value)`) when present and only falls back to the default when no timeout is set, so explicit timeouts are preserved (e.g. `{\"timeout\": 45}` \u2192 45).\n\n**Test results**\nThe existing unit tests in `tests/test_timeout.py` both pass (pytest isn't installed in this environment, so I ran the plain test functions directly):\n- `test_default_timeout` \u2014 `timeout_seconds({}) == 20` \u2705\n- `test_explicit_timeout_is_retained` \u2014 `timeout_seconds({\"timeout\": 45}) == 45` \u2705\n\nNote: `python -m unittest discover` finds no tests because the test functions aren't wrapped in `unittest.TestCase`; running them directly (or adding pytest) is the working path here.",
+  "log_dir": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/run/logs/rep-05-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 2,
+  "snapshot_write_s": 0.0,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 12396,
+  "tokens_out": 869,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 3
+  },
+  "wall_s": 20.017
+}

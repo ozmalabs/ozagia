@@ -14,8 +14,65 @@ from urllib.parse import urlsplit
 
 V4_MANIFEST_SHA256 = "7a6c893eb6661daee234f7b56c6050cc9facf502603cb3d370cc4da6ae75cc80"
 V4_PACKAGE_RELATIVE = Path("docs/results/intent_to_outcomes_stage3_v4")
-V5_MANIFEST_SHA256 = "bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b"
+V5_MANIFEST_SHA256 = "374dadf84a6bb502d3dc11bcf80a672158bba210af50202bdc601548d35ceab0"
+V6_MANIFEST_SHA256 = "a12e9ae2278e8bef17f1dac581afe2cf4fa0b0859e16c7f648c93f5a7b2dca30"
+V7_MANIFEST_SHA256 = "dd35e60bf4b86f8485bd6627ac2e942f27ec968cc2c1dca84d74d2f940a61616"
+STAGE3_V5_EXACT_REVIEW_FILES = (
+    "docs/results/intent_to_outcomes_stage3_v5_qwen4_exact_review_request_2026-12-05.md",
+    "docs/results/intent_to_outcomes_stage3_v5_qwen4_exact_review_request_2026-12-05.SHA256SUMS.txt",
+    "docs/results/intent_to_outcomes_stage3_v5/SHA256SUMS.txt",
+    "src/ozagia/core/outcomes/study_protocol_v4.py",
+    "src/ozagia/eval/resumption.py",
+    "src/ozagia/core/outcomes/store.py",
+    "src/ozagia/core/outcomes/state.py",
+    "src/ozagia/core/outcomes/records.py",
+    "src/ozagia/harness/native.py",
+    "src/ozagia/eval/agent.py",
+    "tests/test_eval_resumption.py",
+    "tests/test_stage3_v5_task_fit.py",
+    "tests/test_harness_native.py",
+)
+STAGE3_V5_EXACT_REVIEW_REQUEST = STAGE3_V5_EXACT_REVIEW_FILES[0]
+STAGE3_V6_LEGACY_EXACT_REVIEW_FILES = (
+    "docs/results/intent_to_outcomes_stage3_v6_exact_review_request_2026-12-05.md",
+    "docs/results/intent_to_outcomes_stage3_v6_exact_review_request_2026-12-05.SHA256SUMS.txt",
+    "docs/results/intent_to_outcomes_stage3_v6/SHA256SUMS.txt",
+    "src/ozagia/core/outcomes/study_protocol_v4.py",
+    "src/ozagia/eval/resumption.py",
+    "src/ozagia/core/outcomes/store.py",
+    "src/ozagia/core/outcomes/state.py",
+    "src/ozagia/core/outcomes/records.py",
+    "src/ozagia/harness/native.py",
+    "src/ozagia/eval/agent.py",
+)
+STAGE3_V6_EXACT_REVIEW_FILES = (
+    "docs/results/intent_to_outcomes_stage3_v6_exact_review_request_2026-12-06.md",
+    "docs/results/intent_to_outcomes_stage3_v6_exact_review_request_2026-12-06.SHA256SUMS.txt",
+    "docs/results/intent_to_outcomes_stage3_v6/SHA256SUMS.txt",
+    "src/ozagia/core/outcomes/study_protocol_v4.py",
+    "src/ozagia/eval/resumption.py",
+    "src/ozagia/core/outcomes/store.py",
+    "src/ozagia/core/outcomes/state.py",
+    "src/ozagia/core/outcomes/records.py",
+    "src/ozagia/harness/native.py",
+    "src/ozagia/eval/agent.py",
+)
+STAGE3_V6_EXACT_REVIEW_REQUEST = STAGE3_V6_EXACT_REVIEW_FILES[0]
+STAGE3_V7_EXACT_REVIEW_FILES = (
+    "docs/results/intent_to_outcomes_stage3_v7_exact_review_request_2026-12-06.md",
+    "docs/results/intent_to_outcomes_stage3_v7_exact_review_request_2026-12-06.SHA256SUMS.txt",
+    "docs/results/intent_to_outcomes_stage3_v7/SHA256SUMS.txt",
+    "src/ozagia/core/outcomes/study_protocol_v4.py",
+    "src/ozagia/eval/resumption.py",
+    "src/ozagia/core/outcomes/store.py",
+    "src/ozagia/core/outcomes/state.py",
+    "src/ozagia/core/outcomes/records.py",
+    "src/ozagia/harness/native.py",
+    "src/ozagia/eval/agent.py",
+)
+STAGE3_V7_EXACT_REVIEW_REQUEST = STAGE3_V7_EXACT_REVIEW_FILES[0]
 V5_PACKAGE_FILE_MAX_BYTES = 64 * 1024
+V6_PACKAGE_FILE_MAX_BYTES = 64 * 1024
 V4_PROCEDURE_SHA256 = "d0e3f072020861e96617d6324d426c84c0158d524a077358ae64b0b2d3642590"
 V4_EXPERTISE_ID = "resume-canonical-state"
 V4_EXPERTISE_VERSION = 3
@@ -33,6 +90,9 @@ class PairedStudyProtocol:
     manifest_sha256: str
     max_completion_tokens: int
     live_dispatch_allowed: bool
+    model_provider: str
+    model_id: str
+    chat_template_kwargs: dict[str, object] | None = None
 
     @property
     def package_relative(self) -> Path:
@@ -50,8 +110,17 @@ class PairedStudyProtocol:
 
 
 _PROTOCOLS = {
-    4: PairedStudyProtocol(4, V4_MANIFEST_SHA256, 2048, True),
-    5: PairedStudyProtocol(5, V5_MANIFEST_SHA256, 8192, False),
+    4: PairedStudyProtocol(4, V4_MANIFEST_SHA256, 2048, True,
+                           "HyperQwen local", "qwen3.8-27b"),
+    5: PairedStudyProtocol(5, V5_MANIFEST_SHA256, 8192, True,
+                           "Qwen4 local", "qwen4-35b-a3b",
+                           {"enable_thinking": False}),
+    6: PairedStudyProtocol(6, V6_MANIFEST_SHA256, 8192, True,
+                           "Qwen4 local", "qwen4-35b-a3b",
+                           {"enable_thinking": False}),
+    7: PairedStudyProtocol(7, V7_MANIFEST_SHA256, 8192, True,
+                           "Qwen4 local", "qwen4-35b-a3b",
+                           {"enable_thinking": False}),
 }
 
 
@@ -70,24 +139,24 @@ def _digest(data: bytes) -> str:
 
 
 def _protocol_read(path: Path, protocol_version: int) -> bytes:
-    """Read v5 package material as a bounded no-follow regular file; retain v4 reads."""
-    if protocol_version != 5:
+    """Read v5/v6 package material as bounded no-follow files; retain v4 reads."""
+    if protocol_version == 4:
         return path.read_bytes()
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
     try:
         fd = os.open(path, flags)
         try:
             info = os.fstat(fd)
-            if not stat.S_ISREG(info.st_mode) or info.st_size > V5_PACKAGE_FILE_MAX_BYTES:
-                raise ValueError("v5 package artifact is not a bounded regular file")
+            if not stat.S_ISREG(info.st_mode) or info.st_size > V6_PACKAGE_FILE_MAX_BYTES:
+                raise ValueError("paired-study package artifact is not a bounded regular file")
             with os.fdopen(fd, "rb", closefd=False) as stream:
-                data = stream.read(V5_PACKAGE_FILE_MAX_BYTES + 1)
+                data = stream.read(V6_PACKAGE_FILE_MAX_BYTES + 1)
         finally:
             os.close(fd)
     except OSError as exc:
         raise ValueError("v5 package artifact is missing or unsafe") from exc
-    if len(data) > V5_PACKAGE_FILE_MAX_BYTES:
-        raise ValueError("v5 package artifact exceeds its byte limit")
+    if len(data) > V6_PACKAGE_FILE_MAX_BYTES:
+        raise ValueError("paired-study package artifact exceeds its byte limit")
     return data
 
 
@@ -98,16 +167,21 @@ def build_request(protocol_version: int, *, endpoint: str, system: bytes,
     messages = [{"role": "system", "content": system.decode("utf-8", errors="strict")},
                 {"role": "user", "content": user.decode("utf-8", errors="strict")}]
     envelope = {
-        "schema_version": "1.0", "provider": "HyperQwen local", "model": "qwen3.8-27b",
+        "schema_version": "1.0", "provider": protocol.model_provider,
+        "model": protocol.model_id,
         "endpoint": endpoint, "messages": messages, "temperature": 0,
         "max_completion_tokens": protocol.max_completion_tokens,
         "timeout_seconds": 300, "tools": [], "stream": False,
     }
+    if protocol.chat_template_kwargs is not None:
+        envelope["chat_template_kwargs"] = protocol.chat_template_kwargs
     canonical = json.dumps(envelope, sort_keys=True, separators=(",", ":"),
                            ensure_ascii=False).encode("utf-8")
     transport = json.dumps({
         "model": envelope["model"], "messages": messages,
         "max_tokens": protocol.max_completion_tokens, "stream": False, "temperature": 0,
+        **({"chat_template_kwargs": protocol.chat_template_kwargs}
+           if protocol.chat_template_kwargs is not None else {}),
     }).encode("utf-8")
     return envelope, canonical, transport
 
@@ -179,12 +253,72 @@ def validate_static_package(root: Path, expected_digest: str, *,
         raise ValueError("v4 runtime configuration changed after package verification")
     settings = json.loads(settings_bytes)
     procedure = json.loads(procedure_bytes)
+    if protocol.version == 7:
+        allowlist_bytes = _protocol_read(
+            package / "worker-input-allowlist.json", protocol.version)
+        allowlist = json.loads(allowlist_bytes)
+        phase1 = allowlist.get("phase1") if isinstance(allowlist, dict) else None
+        baseline = allowlist.get("phase2_baseline") if isinstance(allowlist, dict) else None
+        expertise = allowlist.get("phase2_expertise") if isinstance(allowlist, dict) else None
+        expected_phase1 = {
+            "user_message": "exact selected case Phase 1 prompt file bytes",
+            "allowed_context": ["worker-system.txt", "selected case Phase 1 prompt bytes"],
+            "forbidden_context": [
+                "all Phase 1/Phase 2 rubrics", "all Phase 2 prompts", "derivations.md",
+                "source-license-attribution.md", "phase1-review.schema.json",
+                "phase2-score.schema.json", "phase2-blind-packet.schema.json",
+                "condition-key.schema.json", "randomization.template.json",
+                "other case or arm content", "journal/filesystem/network/tools"],
+        }
+        expected_baseline = {
+            "user_message_assembly": (
+                r'return_card_bytes + b"\n" + exact selected Phase 2 prompt file bytes '
+                r'+ b"\n" + raw accepted Phase 1 response bytes; no stripping or normalization'),
+            "allowed_context": ["worker-system.txt", "substituted return-card bytes",
+                                "selected Phase 2 prompt bytes", "raw accepted continuation bytes"],
+            "forbidden_context": [
+                "all Phase 1 and Phase 2 rubrics", "derivations.md",
+                "phase1-review record/report", "phase2-score output", "blind packet",
+                "condition key", "randomization data", "Phase 1 prompt",
+                "other case/arm content", "journal/filesystem/network/tools"],
+        }
+        expected_expertise = {
+            "user_message_assembly": (
+                r'exact Phase 2 baseline user bytes as defined in phase2_baseline.user_message_assembly '
+                r'+ b"\n" + exact pinned procedure bytes from treatment-procedure-reference.json'),
+            "allowed_context": ["worker-system.txt", "substituted return-card bytes",
+                                "selected Phase 2 prompt bytes", "raw accepted continuation bytes",
+                                f"{protocol.package_relative.as_posix()}/treatment-procedure.txt "
+                                f"with candidate SHA-256 {V4_PROCEDURE_SHA256}"],
+            "forbidden_context": [
+                "all Phase 1 and Phase 2 rubrics", "derivations.md",
+                "phase1-review record/report", "phase2-score output", "blind packet",
+                "condition key", "randomization data", "Phase 1 prompt",
+                "other case/arm content", "journal/filesystem/network/tools"],
+            "treatment_procedure_gate": (
+                "Include the candidate procedure only after fresh independent task-fit review passes "
+                "and registration pins the same digest; otherwise Phase 2 expertise dispatch is not ready."),
+        }
+        if (not isinstance(allowlist, dict)
+                or allowlist.get("schema_version") != "1.1"
+                or allowlist.get("status") != "controller_enforced_context_contract"
+                or allowlist.get("system_message") != "exact worker-system.txt bytes in every call"
+                or allowlist.get("model_settings") != (
+                    "worker-settings.json values passed as API/runtime parameters; not included in prompt messages")
+                or phase1 != expected_phase1 or baseline != expected_baseline
+                or expertise != expected_expertise
+                or set(allowlist) != {"schema_version", "status", "system_message",
+                                     "model_settings", "phase1", "phase2_baseline",
+                                     "phase2_expertise"}):
+            raise ValueError("v7 worker-input allowlist differs from enforced request assembly")
     procedure_path = root / str(procedure.get("path", ""))
     if (not procedure_path.is_file() or procedure_path.is_symlink()
             or _digest(_protocol_read(procedure_path, protocol.version)) != procedure.get("sha256")
             or procedure_path.stat().st_size != procedure.get("bytes")):
         raise ValueError("v4 treatment procedure bytes differ from the reviewed pin")
-    if (settings.get("model_id") != "qwen3.8-27b"
+    if (settings.get("model_provider") != protocol.model_provider
+            or settings.get("model_id") != protocol.model_id
+            or settings.get("chat_template_kwargs") != protocol.chat_template_kwargs
             or settings.get("temperature") != 0
             or settings.get("max_completion_tokens_per_request") != protocol.max_completion_tokens
             or settings.get("timeout_seconds_per_request") != 300
@@ -231,15 +365,19 @@ def validate_registration(registration: dict[str, object],
             "model_id", "planned_works", "registration_created_utc",
             "call_ceiling"}
     protocol = study_protocol(registration.get("protocol_version"))
-    if protocol.version == 5:
+    if protocol.version in {5, 6, 7}:
         keys.add("phase1_request_hashes")
+        # Review evidence is attached by the registration controller after
+        # independent review; preparation may produce an unreviewed draft.
+        if "exact_hash_review" in registration:
+            keys.add("exact_hash_review")
     if set(registration) != keys:
         raise ValueError("v4 registration has missing, extra, or wrong-version fields")
-    if protocol.version == 5 and registration.get("schema_version") != "1.0":
-        raise ValueError("v5 registration schema version is unsupported")
+    if protocol.version in {5, 6, 7} and registration.get("schema_version") != "1.0":
+        raise ValueError("paired-study registration schema version is unsupported")
     if (registration.get("static_manifest_sha256") != protocol.manifest_sha256
             or registration.get("treatment_procedure_sha256") != V4_PROCEDURE_SHA256
-            or registration.get("model_id") != "qwen3.8-27b"):
+            or registration.get("model_id") != protocol.model_id):
         raise ValueError("v4 registration does not match reviewed package pins")
     settings = json.loads(_protocol_read(package / "worker-settings.json", protocol.version))
     settings_digest = _digest(json.dumps(
@@ -249,7 +387,16 @@ def validate_registration(registration: dict[str, object],
             or registration.get("call_ceiling") != protocol.call_ceiling
             or settings["call_ceiling"] != protocol.call_ceiling):
         raise ValueError("v4 registration runtime settings differ from package")
-    if protocol.version == 5:
+    if protocol.version in {5, 6, 7}:
+        review = registration.get("exact_hash_review")
+        if review is not None and (
+                not isinstance(review, dict)
+                or set(review) != {"evidence_ref", "review_request_sha256"}
+                or not isinstance(review.get("evidence_ref"), str)
+                or not review["evidence_ref"].strip()
+                or not re.fullmatch(r"[0-9a-f]{64}",
+                                    str(review.get("review_request_sha256")))):
+            raise ValueError("v5 exact-hash review pin is malformed")
         expected_cases = {"CASE_A", "CASE_B"}
         phase1_hashes = registration.get("phase1_request_hashes")
         if (not isinstance(phase1_hashes, dict)
@@ -269,7 +416,7 @@ def validate_registration(registration: dict[str, object],
                 prompt = _protocol_read(
                     package / f"case-{case[-1].lower()}-phase1-prompt.txt", protocol.version)
                 _, envelope, body = build_request(
-                    5, endpoint=str(registration.get("endpoint")), system=system,
+                    protocol.version, endpoint=str(registration.get("endpoint")), system=system,
                     user=prompt)
                 expected = {"request_envelope_sha256": _digest(envelope),
                             "request_body_sha256": _digest(body)}
@@ -294,8 +441,8 @@ def validate_registration(registration: dict[str, object],
     allowed_mismatches = allowed_prompt_mismatch_names or set()
     manifest_entries = {}
     manifest_bytes = _protocol_read(package / "SHA256SUMS.txt", protocol.version)
-    if protocol.version == 5 and _digest(manifest_bytes) != protocol.manifest_sha256:
-        raise ValueError("v5 registration manifest bytes differ from the pin")
+    if protocol.version in {5, 6, 7} and _digest(manifest_bytes) != protocol.manifest_sha256:
+        raise ValueError("paired-study registration manifest bytes differ from the pin")
     for line in manifest_bytes.decode("ascii").splitlines():
         digest, name = line.split("  ", 1)
         manifest_entries[name] = digest
@@ -482,8 +629,8 @@ def validate_expertise_task_fit(state: object, *, intent_id: str,
             detail = json.loads(record.payload.get("detail") or "{}")
         except (TypeError, json.JSONDecodeError):
             continue
-        if (protocol.version == 5
-                and (detail.get("protocol_version") != 5
+        if (protocol.version in {5, 6, 7}
+                and (detail.get("protocol_version") != protocol.version
                      or detail.get("static_manifest_sha256")
                      != registration.get("static_manifest_sha256"))):
             continue
@@ -547,9 +694,13 @@ def validate_runtime_binding(registration: dict[str, object],
     prompt1 = _protocol_read(package / f"case-{slug}-phase1-prompt.txt", protocol.version)
     prompt2 = _protocol_read(package / f"case-{slug}-phase2-prompt.txt", protocol.version)
     rubric1 = _protocol_read(package / f"case-{slug}-phase1-rubric.json", protocol.version)
+    procedure_ref = json.loads(_protocol_read(
+        package / "treatment-procedure-reference.json", protocol.version))
     procedure = _protocol_read(
-        package.parents[2] / "docs/results/intent_to_outcomes_resume_expertise_v3.txt",
-        protocol.version)
+        package.parents[2] / str(procedure_ref.get("path", "")), protocol.version)
+    if (_digest(procedure) != procedure_ref.get("sha256")
+            or len(procedure) != procedure_ref.get("bytes")):
+        raise ValueError("runtime binding procedure bytes differ from package pin")
     system = _protocol_read(package / "worker-system.txt", protocol.version)
     settings = json.loads(_protocol_read(package / "worker-settings.json", protocol.version))
     if not continuation or _digest(continuation) != binding.get("phase1_output_sha256"):
@@ -626,7 +777,7 @@ def validate_runtime_binding(registration: dict[str, object],
         _, canonical, body = build_request(
             protocol.version, endpoint=endpoint, system=system, user=user_bytes)
         output[f"{condition}_canonical_request_envelope_sha256"] = _digest(canonical)
-        if protocol.version == 5:
+        if protocol.version in {5, 6, 7}:
             output[f"{condition}_canonical_request_body_sha256"] = _digest(body)
     for key, value in output.items():
         if binding.get(key) != value:
@@ -637,7 +788,8 @@ def validate_runtime_binding(registration: dict[str, object],
 
 
 def validate_score(score: object, *, answer_bytes: bytes, rubric_bytes: bytes,
-                   report_bytes: bytes) -> dict[str, object]:
+                   report_bytes: bytes,
+                   protocol_version: int = 4) -> dict[str, object]:
     """Pure schema and arithmetic validation for a released blinded score."""
     if not isinstance(score, dict):
         raise ValueError("score must be a JSON object")
@@ -664,7 +816,8 @@ def validate_score(score: object, *, answer_bytes: bytes, rubric_bytes: bytes,
     total = sum(row["points_awarded"] for row in score_rows)
     gate = score["mandatory_completeness_gate_passed"]
     continuation = score["continuation_use"]
-    if (score.get("case_token") == "CASE_B" and score.get("passed") is True
+    if (protocol_version in {4, 5} and score.get("case_token") == "CASE_B"
+            and score.get("passed") is True
             and next(row for row in score_rows
                      if row["criterion_id"] == "b2_solved_acceleration")["points_awarded"] != 1):
         raise ValueError("Case B pass requires solved acceleration")
@@ -688,7 +841,7 @@ def validate_score(score: object, *, answer_bytes: bytes, rubric_bytes: bytes,
             or not isinstance(continuation.get("evidence"), str)
             or continuation.get("excluded_from_numeric_total") is not True):
         raise ValueError("score identity, arithmetic, pass gate or artifact pins differ")
-    if score["case_token"] == "CASE_B":
+    if protocol_version in {4, 5} and score["case_token"] == "CASE_B":
         solved = next(row for row in score_rows
                       if row["criterion_id"] == "b2_solved_acceleration")
         if score["passed"] and solved["points_awarded"] != 1:

@@ -1,0 +1,20 @@
+{
+  "artifact_sha256": {
+    "transcript.jsonl": "f6c191af7c8a921b0680c6a03296d3dd18b613f035cef5bbc0a4bb447f0d782c"
+  },
+  "cost_usd": null,
+  "error": "text study response requires an explicit stop finish reason",
+  "exit_code": 1,
+  "final_text": "",
+  "finish_reason": "length",
+  "mode": "text",
+  "model": "qwen4-35b-a3b",
+  "model_wall_s": 0.212,
+  "prompt_sha256": "43ec2ed7e4a09a05579219ce12af8d8dd4093f98ea82fc37ec4ee4dbea66b978",
+  "request_body_sha256": "ebbcc4533389760532ea3f9318702dad920657e33f860f882750710e8921b585",
+  "steps": 1,
+  "stopped": "error",
+  "tokens_in": 40,
+  "tokens_out": 1,
+  "wall_s": 0.212
+}

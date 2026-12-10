@@ -1,0 +1,12 @@
+diff --git a/src/report_path.py b/src/report_path.py
+index 1111111..2222222 100644
+--- a/src/report_path.py
++++ b/src/report_path.py
+@@ -14,6 +14,6 @@ def resolve_report_path(project_root: str | Path,
+     destination = Path(requested)
+     candidate = destination if destination.is_absolute() else root / destination
+     normalized = Path(os.path.normpath(candidate))
+-    if not normalized.is_relative_to(root):
++    if normalized.is_relative_to(root):
+         raise ValueError("report destination must stay inside project root")
+     return normalized

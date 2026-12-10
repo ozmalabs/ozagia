@@ -22,7 +22,20 @@ from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlsplit
 
-from ozagia.core.outcomes.store import OutcomeStore
+from ozagia.core.outcomes.store import (
+    OutcomeStore,
+    _validate_stage3_v5_exact_review,
+    _validate_stage3_v6_exact_review,
+    _validate_stage3_v7_exact_review,
+    stage3_v5_exact_review_hashes,
+    stage3_v6_exact_review_hashes,
+    stage3_v7_exact_review_hashes,
+)
+from ozagia.core.outcomes.study_protocol_v4 import (
+    STAGE3_V5_EXACT_REVIEW_REQUEST,
+    STAGE3_V6_EXACT_REVIEW_REQUEST,
+    STAGE3_V7_EXACT_REVIEW_REQUEST,
+)
 from ozagia.core.outcomes import records as outcome_records
 from ozagia.core.outcomes.errors import OutcomeStaleError
 from ozagia.core.outcomes.measurements import record_measurement
@@ -281,8 +294,9 @@ def validate_v4_package(*, package_dir: Path | None = None,
         procedure_ref = json.loads(procedure_ref_bytes)
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("v4 package contains malformed JSON configuration") from None
-    if (settings.get("model_provider") != "HyperQwen local"
-            or settings.get("model_id") != STUDY_MODEL_ALIAS
+    if (settings.get("model_provider") != protocol.model_provider
+            or settings.get("model_id") != protocol.model_id
+            or settings.get("chat_template_kwargs") != protocol.chat_template_kwargs
             or settings.get("temperature") != 0
             or settings.get("max_completion_tokens_per_request") != protocol.max_completion_tokens
             or settings.get("timeout_seconds_per_request") != 300
@@ -338,7 +352,8 @@ def validate_v4_package(*, package_dir: Path | None = None,
             "artifact_count": len(entries), "case_prompts": prompts,
             "procedure_sha256": procedure_ref["sha256"],
             "procedure_path": procedure_path, "system_prompt": system_prompt,
-            "settings": settings}
+            "settings": settings,
+            "chat_template_kwargs": protocol.chat_template_kwargs}
 
 
 def validate_v4_execution_package(*, package_dir: Path | None = None,
@@ -647,7 +662,7 @@ def build_v4_runtime_binding(package: dict[str, Any], *, case_token: str,
         "phase1_review_verdict": "passed",
         "continuation_status": "accepted",
     }
-    if registration["protocol_version"] == 5:
+    if registration["protocol_version"] in {5, 6, 7}:
         binding.update({
             "baseline_canonical_request_body_sha256": envelopes["baseline"]["transport_body_sha256"],
             "expertise_canonical_request_body_sha256": envelopes["expertise"]["transport_body_sha256"],
@@ -773,15 +788,30 @@ def validate_v4_registration(registration: dict[str, Any], *,
             "condition_order_by_case", "neutral_label_by_case", "endpoint",
             "model_id", "planned_works", "registration_created_utc",
             "call_ceiling"}
-    if isinstance(registration, dict) and registration.get("protocol_version") == 5:
+    if isinstance(registration, dict) and registration.get("protocol_version") in {5, 6, 7}:
         keys.add("phase1_request_hashes")
+        # The registration controller adds this pin after recording a passing
+        # exact-hash review. Preparation deliberately omits it; committed v5
+        # registrations must preserve it so the dispatcher can replay the
+        # validated registration artifact.
+        if "exact_hash_review" in registration:
+            keys.add("exact_hash_review")
     if not isinstance(registration, dict) or set(registration) != keys:
         raise ValueError("v4 registration has missing or additional fields")
+    if registration.get("protocol_version") in {5, 6, 7} and "exact_hash_review" in registration:
+        review_pin = registration["exact_hash_review"]
+        if (not isinstance(review_pin, dict)
+                or set(review_pin) != {"evidence_ref", "review_request_sha256"}
+                or not isinstance(review_pin.get("evidence_ref"), str)
+                or not review_pin["evidence_ref"].strip()
+                or not _v4_is_sha256(review_pin.get("review_request_sha256"))):
+            raise ValueError("v5 registration exact-hash review pin is malformed")
+    protocol = study_protocol(package["protocol_version"])
     if (registration["schema_version"] != "1.0"
             or registration["protocol_version"] != package["protocol_version"]
             or registration["static_manifest_sha256"] != package["manifest_sha256"]
             or registration["treatment_procedure_sha256"] != package["procedure_sha256"]
-            or registration["model_id"] != STUDY_MODEL_ALIAS):
+            or registration["model_id"] != protocol.model_id):
         raise ValueError("v4 registration differs from reviewed static pins")
     if not isinstance(registration["study_id"], str) or not registration["study_id"].strip():
         raise ValueError("v4 registration needs a stable study ID")
@@ -853,6 +883,25 @@ def validate_v4_registration(registration: dict[str, Any], *,
     return registration
 
 
+def _require_current_v5_dispatch_review(
+        store: OutcomeStore, registration: dict[str, Any]) -> None:
+    """Recheck the exact-hash review immediately before each v5+ call."""
+    version = registration.get("protocol_version")
+    if version not in {5, 6, 7}:
+        return
+    state = store.materialize()
+    if version == 5:
+        _validate_stage3_v5_exact_review(
+            store, state, registration, actor="resumption-v5-controller")
+    else:
+        if version == 6:
+            _validate_stage3_v6_exact_review(
+                store, state, registration, actor="resumption-v6-controller")
+        else:
+            _validate_stage3_v7_exact_review(
+                store, state, registration, actor="resumption-v7-controller")
+
+
 def load_v4_registration(store: OutcomeStore, *,
                          registration_evidence_ref: str,
                          package: dict[str, Any] | None = None,
@@ -884,7 +933,7 @@ def load_v4_registration(store: OutcomeStore, *,
         protocol_version = canonical_commit.payload["registration"]["protocol_version"]
         registration_bytes = _v4_read_artifact(
             store, artifact_digest, evidence.payload.get("refs", []),
-            max_bytes=(MAX_OUTPUT_BYTES if protocol_version == 5 else None))
+            max_bytes=(MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None))
         registration = json.loads(registration_bytes.decode("utf-8", errors="strict"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         raise ValueError("v4 registration artifact is malformed JSON") from None
@@ -943,7 +992,7 @@ def _read_package_artifact(package: Path, name: str,
 
 
 def _read_protocol_file(path: Path, protocol_version: int) -> bytes:
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         return _read_regular_bounded(path, MAX_V5_PACKAGE_FILE_BYTES)
     return path.read_bytes()
 
@@ -984,7 +1033,7 @@ def _observed_prompt_digest(path: Path, *, protocol_version: int) -> str:
         return hashlib.sha256(b"<missing-request-artifact>").hexdigest()
     try:
         data = (_read_regular_bounded(path, MAX_OUTPUT_BYTES)
-                if protocol_version == 5 else path.read_bytes())
+                if protocol_version in {5, 6, 7} else path.read_bytes())
     except ValueError:
         data = b"<oversized-or-invalid-artifact>"
     return hashlib.sha256(data).hexdigest()
@@ -1179,7 +1228,7 @@ def _verify_previous_arm(*, store: OutcomeStore, study_case: dict[str, Any],
     if len(output_refs) != 1:
         raise ValueError("predecessor output artifact reference is missing or ambiguous")
     artifact = store.directory / output_refs[0]
-    if study_case.get("protocol_version") == 5:
+    if study_case.get("protocol_version") in {5, 6, 7}:
         _v4_read_artifact(
             store, output.payload["artifact_digest"], refs,
             max_bytes=MAX_OUTPUT_BYTES)
@@ -1197,8 +1246,8 @@ def _fail_started_attempt_before_dispatch(*, store: OutcomeStore,
     protocol_version = (work.details.get("study_protocol_version")
                         if work is not None else None)
     detail = {"reason": reason, "attempt_id": attempt_id}
-    if protocol_version == 5:
-        detail["protocol_version"] = 5
+    if protocol_version in {5, 6, 7}:
+        detail["protocol_version"] = protocol_version
     evidence = store.record_evidence(
         intent_id, source="study_dispatch_precondition_failure",
         evidence_id=f"{work_id}-{attempt_id}-pre-dispatch-failure",
@@ -1215,11 +1264,11 @@ def _finish_study_attempt(store: OutcomeStore, intent_id: str, attempt_id: str,
                           outcome: str, evidence_ref: str,
                           artifact_digest: str | None, *,
                           idempotency_key: str) -> None:
-    """Finish a v5 attempt only with a receipt bound to its canonical start."""
+    """Finish v5/v6 attempts only with receipts bound to canonical starts."""
     state = store.materialize()
     attempt = state.attempts.get(attempt_id)
     work = state.work.get(attempt.work_id) if attempt is not None else None
-    if work is None or work.details.get("study_protocol_version") != 5:
+    if work is None or work.details.get("study_protocol_version") not in {5, 6, 7}:
         store.finish_attempt(intent_id, attempt_id, outcome,
                              evidence_refs=[evidence_ref],
                              idempotency_key=idempotency_key)
@@ -1228,15 +1277,16 @@ def _finish_study_attempt(store: OutcomeStore, intent_id: str, attempt_id: str,
               if record.event == "attempt.started"
               and record.payload.get("attempt_id") == attempt_id]
     if len(starts) != 1:
-        raise ValueError("v5 finish requires one canonical attempt start record")
+        raise ValueError("paired-study finish requires one canonical attempt start record")
     start = starts[0].payload
     claim = start.get("study_claim")
     request = start.get("study_request")
     if not isinstance(claim, dict) or not isinstance(request, dict):
-        raise ValueError("v5 attempt start is missing its study request claim")
+        raise ValueError("paired-study attempt start is missing its request claim")
+    version = work.details["study_protocol_version"]
     receipt = {
-        "schema": "ozagia.study_native_dispatch_receipt.v1",
-        "protocol_version": 5,
+        "schema": f"ozagia.stage3_v{version}_native_dispatch_receipt.v1",
+        "protocol_version": version,
         "registration_evidence_ref": claim["registration_evidence_ref"],
         "request_envelope_sha256": request["request_envelope_sha256"],
         "request_body_sha256": request["request_body_sha256"],
@@ -1244,7 +1294,7 @@ def _finish_study_attempt(store: OutcomeStore, intent_id: str, attempt_id: str,
         "evidence_ref": evidence_ref,
         "artifact_digest": artifact_digest,
     }
-    store.finish_v5_study_attempt(
+    store.finish_paired_study_attempt(
         intent_id, attempt_id, outcome, evidence_ref=evidence_ref,
         native_dispatch_receipt=receipt, idempotency_key=idempotency_key)
 
@@ -1300,7 +1350,7 @@ def _failed_session(store: OutcomeStore, intent_id: str,
         if path.is_file():
             try:
                 data = (_read_regular_bounded(path, MAX_OUTPUT_BYTES)
-                        if protocol_version == 5 else path.read_bytes())
+                        if protocol_version in {5, 6, 7} else path.read_bytes())
             except ValueError:
                 continue
             digest, ref = _put_artifact(store, data)
@@ -1409,7 +1459,8 @@ def _v4_write_blind_zip(path: Path, *, manifest_bytes: bytes,
 
 
 def validate_v4_score(score: dict[str, Any], *, answer_bytes: bytes,
-                      rubric_bytes: bytes, report_bytes: bytes) -> dict[str, Any]:
+                      rubric_bytes: bytes, report_bytes: bytes,
+                      protocol_version: int = 4) -> dict[str, Any]:
     """Validate a blinded human score against returned bytes and frozen rubric."""
     try:
         rubric = json.loads(rubric_bytes.decode("utf-8", errors="strict"))
@@ -1438,7 +1489,8 @@ def validate_v4_score(score: dict[str, Any], *, answer_bytes: bytes,
     maximum = rubric["total_points"]
     gate = score["mandatory_completeness_gate_passed"]
     continuation = score["continuation_use"]
-    if (rubric["case_token"] == "CASE_B" and score.get("passed") is True
+    if (protocol_version in {4, 5} and rubric["case_token"] == "CASE_B"
+            and score.get("passed") is True
             and next(row for row in rows
                      if row["criterion_id"] == "b2_solved_acceleration")["points_awarded"] != 1):
         raise ValueError("Case B cannot pass without the solved-acceleration criterion")
@@ -1460,7 +1512,7 @@ def validate_v4_score(score: dict[str, Any], *, answer_bytes: bytes,
             or not isinstance(continuation["evidence"], str)
             or continuation["excluded_from_numeric_total"] is not True):
         raise ValueError("score identity, totals, pass gate or pinned content mismatch")
-    if rubric["case_token"] == "CASE_B":
+    if protocol_version in {4, 5} and rubric["case_token"] == "CASE_B":
         solved = next(row for row in rows
                       if row["criterion_id"] == "b2_solved_acceleration")
         if score["passed"] and solved["points_awarded"] != 1:
@@ -1505,8 +1557,8 @@ def record_v4_phase1_review(*, root: Path, registration_evidence_ref: str,
     output_digest = output_record.payload.get("artifact_digest")
     output_bytes = _v4_read_artifact(
         store, output_digest, output_record.payload.get("refs", []),
-        max_bytes=MAX_OUTPUT_BYTES if protocol_version == 5 else None)
-    if protocol_version == 5:
+        max_bytes=MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)
+    if protocol_version in {5, 6, 7}:
         raw_review = _read_bounded(review_file, MAX_OUTPUT_BYTES)
         report = _read_bounded(report_file, MAX_OUTPUT_BYTES)
     else:
@@ -1603,11 +1655,11 @@ def commit_v4_runtime_binding(*, root: Path,
     output_digest = output_record.payload.get("artifact_digest")
     continuation = _v4_read_artifact(
         store, output_digest, output_record.payload.get("refs", []),
-        max_bytes=MAX_OUTPUT_BYTES if protocol_version == 5 else None)
+        max_bytes=MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)
     review_digest = review_record.payload.get("artifact_digest")
     review_bytes = _v4_read_artifact(
         store, review_digest, review_record.payload.get("refs", []),
-        max_bytes=MAX_OUTPUT_BYTES if protocol_version == 5 else None)
+        max_bytes=MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)
     try:
         review_detail = json.loads(review_record.payload["detail"])
     except (KeyError, TypeError, json.JSONDecodeError):
@@ -1870,7 +1922,7 @@ def _record_v4_attempt_failure(*, store: OutcomeStore, registration: dict[str, A
     start_record = next((record for record in start_state.records
                          if record.event == "attempt.started"
                          and record.payload.get("attempt_id") == attempt_id), None)
-    if registration["protocol_version"] == 5 and start_record is not None:
+    if registration["protocol_version"] in {5, 6, 7} and start_record is not None:
         study_request = start_record.payload.get("study_request", {})
         detail.update({key: study_request.get(key) for key in (
             "request_envelope_sha256", "request_body_sha256")})
@@ -2256,6 +2308,7 @@ def run_v4_phase1(*, root: Path, registration_ref: str, case_token: str,
         allow_stale_phase1_case=case_token,
         allow_closed_stale_cases=_v4_closed_stale_cases_for_registration(
             store, registration_ref))
+    _require_current_v5_dispatch_review(store, registration)
     if case_token not in registration["case_order"]:
         raise ValueError("v4 case is not in the committed case order")
     row = _v4_registration_row(registration, case_token, "phase1", "source")
@@ -2269,6 +2322,16 @@ def run_v4_phase1(*, root: Path, registration_ref: str, case_token: str,
         package, endpoint=registration["endpoint"], user_message=prompt_bytes)
     if registration["endpoint"] != STUDY_MODEL_BASE_URL.rstrip("/") + "/chat/completions":
         raise ValueError("configured native endpoint differs from preregistration")
+    # V6 requires every recoverable configuration/preflight check to pass
+    # before spending the registered attempt. V4/V5 retain their historical
+    # claim and dispatch ordering.
+    driver = None
+    if protocol_version in {6, 7}:
+        driver = make_driver("native", live=True, model=registration["model_id"])
+        if (driver.describe().get("base_url", "").rstrip("/") + "/chat/completions"
+                != registration["endpoint"]):
+            raise ValueError("configured native endpoint differs from preregistration")
+        driver.preflight(local_only=True)
     try:
         attempt = store.start_attempt(
             row["intent_id"], row["work_id"],
@@ -2301,7 +2364,7 @@ def run_v4_phase1(*, root: Path, registration_ref: str, case_token: str,
         raise ValueError("duplicate v4 Phase 1 invocation is fenced; retries are prohibited")
     attempt_id = attempt["attempt_id"]
     try:
-        if protocol_version == 5:
+        if protocol_version in {5, 6, 7}:
             claimed = attempt.get("record", {}).get("payload", {}).get("study_request")
             expected_claim = {
                 "request_envelope_sha256": expected["canonical_sha256"],
@@ -2309,14 +2372,18 @@ def run_v4_phase1(*, root: Path, registration_ref: str, case_token: str,
             }
             if claimed != expected_claim:
                 raise ValueError("Phase 1 canonical request differs from the locked study claim")
-        driver = make_driver("native", live=True, model=registration["model_id"])
-        if driver.describe().get("base_url", "").rstrip("/") + "/chat/completions" != registration["endpoint"]:
-            raise ValueError("configured native endpoint differs from preregistration")
-        driver.preflight(local_only=True)
+        if driver is None:
+            driver = make_driver("native", live=True, model=registration["model_id"])
+            if (driver.describe().get("base_url", "").rstrip("/") + "/chat/completions"
+                    != registration["endpoint"]):
+                raise ValueError("configured native endpoint differs from preregistration")
+            driver.preflight(local_only=True)
         result = driver.run_text(
             prompt_bytes.decode("utf-8", errors="strict"), timeout_s=300,
             log_dir=log_dir, temperature=0, max_tokens=protocol.max_completion_tokens,
             allow_proxies=False,
+            **({"chat_template_kwargs": protocol.chat_template_kwargs}
+               if protocol.chat_template_kwargs is not None else {}),
             system_prompt=package["system_prompt"].decode("utf-8", errors="strict"))
         if (result.get("request_body_sha256") != expected["transport_body_sha256"]
                 or result.get("exit_code") != 0 or result.get("stopped") != "done"):
@@ -2365,10 +2432,11 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
         allow_stale_phase1_case=case_token,
         allow_closed_stale_cases=_v4_closed_stale_cases_for_registration(
             store, registration_ref))
+    _require_current_v5_dispatch_review(store, registration)
     binding_evidence = store.materialize().evidence.get(runtime_binding_ref)
     if (binding_evidence is None
             or binding_evidence.payload.get("source") != "study_runtime_binding_committed"
-            or (protocol_version == 5 and binding_evidence.payload.get("schema")
+            or (protocol_version in {5, 6, 7} and binding_evidence.payload.get("schema")
                 != outcome_records.STUDY_RUNTIME_BINDING_SCHEMA)):
         raise ValueError("v4 Phase 2 requires the committed runtime binding")
     binding_detail = json.loads(binding_evidence.payload["detail"])
@@ -2376,7 +2444,7 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
     try:
         binding_bytes = _v4_read_artifact(
             store, binding_digest, binding_evidence.payload.get("refs", []),
-            max_bytes=MAX_OUTPUT_BYTES if protocol_version == 5 else None)
+            max_bytes=MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)
     except ValueError:
         closure = _record_v4_preclaim_if_proven(
             store=store, registration=registration,
@@ -2400,7 +2468,7 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
     continuation = _v4_read_artifact(
         store, output_evidence.payload["artifact_digest"],
         output_evidence.payload.get("refs", []),
-        max_bytes=MAX_OUTPUT_BYTES if protocol_version == 5 else None)
+        max_bytes=MAX_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)
     messages = build_v4_phase2_user_messages(package, case_token, continuation)
     user_key = f"{condition}_user_message"
     user_message = messages[user_key]
@@ -2411,6 +2479,13 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
         raise ValueError("Phase 2 request envelope differs from committed runtime binding")
     if registration["endpoint"] != STUDY_MODEL_BASE_URL.rstrip("/") + "/chat/completions":
         raise ValueError("configured native endpoint differs from preregistration")
+    driver = None
+    if protocol_version in {6, 7}:
+        driver = make_driver("native", live=True, model=registration["model_id"])
+        if (driver.describe().get("base_url", "").rstrip("/") + "/chat/completions"
+                != registration["endpoint"]):
+            raise ValueError("configured native endpoint differs from preregistration")
+        driver.preflight(local_only=True)
     study_claim = {"registration_evidence_ref": registration_ref,
                    "phase": "phase2", "case_token": case_token,
                    "condition": condition,
@@ -2447,7 +2522,7 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
         raise ValueError("duplicate v4 Phase 2 invocation is fenced; retries are prohibited")
     attempt_id = attempt["attempt_id"]
     try:
-        if protocol_version == 5:
+        if protocol_version in {5, 6, 7}:
             claimed = attempt.get("record", {}).get("payload", {}).get("study_request")
             expected_claim = {
                 "request_envelope_sha256": expected["canonical_sha256"],
@@ -2455,14 +2530,18 @@ def run_v4_phase2_condition(*, root: Path, registration_ref: str,
             }
             if claimed != expected_claim:
                 raise ValueError("Phase 2 canonical request differs from the locked study claim")
-        driver = make_driver("native", live=True, model=registration["model_id"])
-        if driver.describe().get("base_url", "").rstrip("/") + "/chat/completions" != registration["endpoint"]:
-            raise ValueError("configured native endpoint differs from preregistration")
-        driver.preflight(local_only=True)
+        if driver is None:
+            driver = make_driver("native", live=True, model=registration["model_id"])
+            if (driver.describe().get("base_url", "").rstrip("/") + "/chat/completions"
+                    != registration["endpoint"]):
+                raise ValueError("configured native endpoint differs from preregistration")
+            driver.preflight(local_only=True)
         result = driver.run_text(
             user_message.decode("utf-8", errors="strict"), timeout_s=300,
             log_dir=log_dir, temperature=0, max_tokens=protocol.max_completion_tokens,
             allow_proxies=False,
+            **({"chat_template_kwargs": protocol.chat_template_kwargs}
+               if protocol.chat_template_kwargs is not None else {}),
             system_prompt=package["system_prompt"].decode("utf-8", errors="strict"))
         if (result.get("request_body_sha256") != expected["transport_body_sha256"]
                 or result.get("exit_code") != 0 or result.get("stopped") != "done"):
@@ -2540,7 +2619,7 @@ def prepare_v4_registration(*, root: Path, study_id: str,
             "+00:00", "Z"),
         "call_ceiling": package["settings"]["call_ceiling"],
     }
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         system_bytes = _read_package_artifact(
             Path(package["package_dir"]), "worker-system.txt", protocol_version)
         registration["phase1_request_hashes"] = {}
@@ -2549,7 +2628,7 @@ def prepare_v4_registration(*, root: Path, study_id: str,
                 Path(package["package_dir"]),
                 f"case-{case[-1].lower()}-phase1-prompt.txt", protocol_version)
             _, envelope, body = build_request(
-                5, endpoint=endpoint, system=system_bytes, user=user)
+                protocol_version, endpoint=endpoint, system=system_bytes, user=user)
             registration["phase1_request_hashes"][case] = {
                 "request_envelope_sha256": _v4_sha256(envelope),
                 "request_body_sha256": _v4_sha256(body),
@@ -2568,14 +2647,141 @@ def prepare_v4_registration(*, root: Path, study_id: str,
     return registration
 
 
+def record_v5_registration_review(*, root: Path, intent_id: str,
+                                  review_file: Path,
+                                  idempotency_key: str) -> dict[str, Any]:
+    """Record a review verdict only when it binds the current exact source set."""
+    review_bytes = _read_bounded(review_file, MAX_OUTPUT_BYTES)
+    try:
+        review = json.loads(review_bytes.decode("utf-8", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("v5 exact-hash review must be UTF-8 JSON") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v5_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") not in {"pass", "fail"}
+            or not isinstance(review.get("findings"), list)):
+        raise ValueError("v5 exact-hash review fields are malformed")
+    expected = stage3_v5_exact_review_hashes()
+    request_path = STAGE3_V5_EXACT_REVIEW_REQUEST
+    if (review.get("reviewed_hashes") != expected
+            or review.get("review_request_sha256") != expected[request_path]):
+        raise OutcomeStaleError(
+            "v5 exact-hash review does not bind the current request and source hashes")
+    store = OutcomeStore(root, actor="resumption-v5-review-recorder")
+    state = store.materialize()
+    owner = state.intent(intent_id)
+    detail = json.dumps(review, sort_keys=True, separators=(",", ":"),
+                        ensure_ascii=False)
+    return store.record_evidence(
+        intent_id, source="stage3_v5_exact_hash_review",
+        method="independent_exact_hash_review", coverage="exact_hashes",
+        detail=detail, revision_hash=owner.revision_hash,
+        require_current_revision=True, actor=review["reviewer"],
+        idempotency_key=idempotency_key)
+
+
+def record_v6_registration_review(*, root: Path, intent_id: str,
+                                  review_file: Path,
+                                  idempotency_key: str) -> dict[str, Any]:
+    """Record only a pass/fail receipt bound to the exact current v6 inventory."""
+    review_bytes = _read_bounded(review_file, MAX_OUTPUT_BYTES)
+    try:
+        review = json.loads(review_bytes.decode("utf-8", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("v6 exact-hash review must be UTF-8 JSON") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v6_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") not in {"pass", "fail"}
+            or not isinstance(review.get("findings"), list)):
+        raise ValueError("v6 exact-hash review fields are malformed")
+    expected = stage3_v6_exact_review_hashes()
+    if (review.get("reviewed_hashes") != expected
+            or review.get("review_request_sha256")
+            != expected[STAGE3_V6_EXACT_REVIEW_REQUEST]):
+        raise OutcomeStaleError("v6 review does not bind the current exact inventory")
+    store = OutcomeStore(root, actor="resumption-v6-review-recorder")
+    owner = store.materialize().intent(intent_id)
+    return store.record_evidence(
+        intent_id, source="stage3_v6_exact_hash_review",
+        method="independent_exact_hash_review", coverage="exact_hashes",
+        detail=json.dumps(review, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False),
+        revision_hash=owner.revision_hash, require_current_revision=True,
+        actor=review["reviewer"], idempotency_key=idempotency_key)
+
+
+def record_v7_registration_review(*, root: Path, intent_id: str,
+                                  review_file: Path,
+                                  idempotency_key: str) -> dict[str, Any]:
+    """Record only a pass/fail receipt bound to the exact current v7 inventory."""
+    review_bytes = _read_bounded(review_file, MAX_OUTPUT_BYTES)
+    try:
+        review = json.loads(review_bytes.decode("utf-8", errors="strict"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError("v7 exact-hash review must be UTF-8 JSON") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v7_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") not in {"pass", "fail"}
+            or not isinstance(review.get("findings"), list)):
+        raise ValueError("v7 exact-hash review fields are malformed")
+    expected = stage3_v7_exact_review_hashes()
+    if (review.get("reviewed_hashes") != expected
+            or review.get("review_request_sha256")
+            != expected[STAGE3_V7_EXACT_REVIEW_REQUEST]):
+        raise OutcomeStaleError("v7 review does not bind the current exact inventory")
+    store = OutcomeStore(root, actor="resumption-v7-review-recorder")
+    owner = store.materialize().intent(intent_id)
+    return store.record_evidence(
+        intent_id, source="stage3_v7_exact_hash_review",
+        method="independent_exact_hash_review", coverage="exact_hashes",
+        detail=json.dumps(review, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False),
+        revision_hash=owner.revision_hash, require_current_revision=True,
+        actor=review["reviewer"], idempotency_key=idempotency_key)
+
+
 def commit_v4_registration(*, root: Path, registration: dict[str, Any],
                            approval_reference: str,
-                           protocol_version: int = 4) -> dict[str, Any]:
+                           protocol_version: int = 4,
+                           review_evidence_ref: str | None = None) -> dict[str, Any]:
     """Commit a prepared registration after recording the approver reference."""
     if not isinstance(approval_reference, str) or not approval_reference.strip():
         raise ValueError("registration requires an existing approval reference")
     if registration.get("protocol_version") != study_protocol(protocol_version).version:
         raise ValueError("registration belongs to a different protocol version")
+    if protocol_version in {5, 6, 7}:
+        if not isinstance(review_evidence_ref, str) or not review_evidence_ref.strip():
+            raise ValueError("paired-study registration requires exact-hash review evidence")
+        store = OutcomeStore(root, actor=f"resumption-v{protocol_version}-registration-controller")
+        evidence = store.materialize().evidence.get(review_evidence_ref)
+        review_source = f"stage3_v{protocol_version}_exact_hash_review"
+        if evidence is None or evidence.payload.get("source") != review_source:
+            raise ValueError("paired-study review evidence reference is not canonical")
+        try:
+            review = json.loads(evidence.payload.get("detail") or "{}")
+        except (TypeError, json.JSONDecodeError):
+            raise ValueError("v5 registration review evidence is malformed") from None
+        registration["exact_hash_review"] = {
+            "evidence_ref": review_evidence_ref,
+            "review_request_sha256": review.get("review_request_sha256"),
+        }
+    elif review_evidence_ref is not None:
+        raise ValueError("v4 registration does not accept the v5 review receipt")
     store = OutcomeStore(root, actor=f"resumption-v{protocol_version}-registration-controller")
     return store.commit_study_registration(
         registration, approval_reference=approval_reference.strip(),
@@ -2642,7 +2848,7 @@ def record_v4_score(*, root: Path, score_file: Path, answer_file: Path,
             or answer_row["answer_file"] != Path(answer_file).name):
         raise ValueError("score answer is not one of the released blinded packet bytes")
     validate_v4_score(score, answer_bytes=answer, rubric_bytes=rubric_bytes,
-                      report_bytes=report)
+                      report_bytes=report, protocol_version=protocol_version)
     registration = load_v4_registration(
         store, registration_evidence_ref=registration_ref,
         package=validate_v4_execution_package(
@@ -2791,7 +2997,7 @@ def make_v4_blind_packets(*, root: Path, registration_ref: str,
                 raw = _v4_read_artifact(
                     store, raw_digest, output.payload.get("refs", []),
                     max_bytes=(MAX_OUTPUT_BYTES
-                               if protocol_version == 5 else None))
+                               if protocol_version in {5, 6, 7} else None))
                 if not raw or raw.strip() == b"":
                     raise ValueError("successful v4 answer artifact is empty")
                 label = labels[condition]
@@ -3046,7 +3252,7 @@ def accept_source(*, root: Path, intent_id: str, evidence_ref: str,
         raise ValueError("Phase 1 output must resolve to exactly one artifact")
     protocol_version = _protocol_version_for_evidence(state, evidence_ref)
     artifact = store.directory / refs[0]
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         raw = _v4_read_artifact(
             store, artifact_digest, refs, max_bytes=MAX_OUTPUT_BYTES)
     else:
@@ -3103,7 +3309,7 @@ def record_agent_source_review(*, root: Path, intent_id: str, evidence_ref: str,
         raise ValueError("Phase 1 output must resolve to exactly one artifact")
     protocol_version = _protocol_version_for_evidence(state, evidence_ref)
     artifact = store.directory / refs[0]
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         _v4_read_artifact(store, output_digest, refs, max_bytes=MAX_OUTPUT_BYTES)
     elif hashlib.sha256(artifact.read_bytes()).hexdigest() != output_digest:
         raise ValueError("Phase 1 output artifact digest mismatch")
@@ -3232,7 +3438,7 @@ def activate_agent_reviewed_expertise(*, root: Path, intent_id: str,
     current = state.intent(intent_id)
     procedure_path = store.directory / f"study/sha256/{spec.expertise_sha256}"
     review_path = store.directory / f"study/sha256/{spec.expertise_review_sha256}"
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         procedure_bytes = _v4_read_artifact(
             store, spec.expertise_sha256,
             [f"study/sha256/{spec.expertise_sha256}"], max_bytes=MAX_OUTPUT_BYTES)
@@ -3400,7 +3606,7 @@ def run_arm(*, root: Path, intent_id: str, work_id: str, source_intent_id: str,
     if f"study/sha256/{study_case['source_review_sha256']}" not in accepted.payload.get("refs", []):
         raise ValueError("Phase 1 review report is not bound into canonical evidence")
     review_report = store.directory / f"study/sha256/{study_case['source_review_sha256']}"
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         _v4_read_artifact(
             store, study_case["source_review_sha256"],
             [f"study/sha256/{study_case['source_review_sha256']}"],
@@ -3411,7 +3617,7 @@ def run_arm(*, root: Path, intent_id: str, work_id: str, source_intent_id: str,
     if source_output is None or source_output.intent_id != source_intent_id:
         raise ValueError("accepted Phase 1 model output reference is missing")
     source_ref = source_output.payload["refs"][0]
-    if protocol_version == 5:
+    if protocol_version in {5, 6, 7}:
         continuation = _v4_read_artifact(
             store, source_digest, [source_ref], max_bytes=MAX_OUTPUT_BYTES)
     else:
@@ -3585,16 +3791,16 @@ def run_arm(*, root: Path, intent_id: str, work_id: str, source_intent_id: str,
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("validate-v4-package", aliases=["validate-v5-package"],
+    sub.add_parser("validate-v4-package", aliases=["validate-v5-package", "validate-v6-package", "validate-v7-package"],
                    help="verify a pinned package without dispatch")
-    preview = sub.add_parser("preview-v4-request", aliases=["preview-v5-request"],
+    preview = sub.add_parser("preview-v4-request", aliases=["preview-v5-request", "preview-v6-request", "preview-v7-request"],
                              help="preview exact request bytes without dispatch")
     preview.add_argument("--case", choices=V4_CASE_TOKENS, required=True)
     preview.add_argument("--phase", choices=["phase1", "phase2-baseline",
                                                "phase2-expertise"], required=True)
     preview.add_argument("--continuation-file", type=Path)
     preview.add_argument("--endpoint", required=True)
-    prep = sub.add_parser("prepare-v4-registration", aliases=["prepare-v5-registration"],
+    prep = sub.add_parser("prepare-v4-registration", aliases=["prepare-v5-registration", "prepare-v6-registration", "prepare-v7-registration"],
                           help="build six-work preregistration bytes without committing")
     prep.add_argument("--root", type=Path, required=True)
     prep.add_argument("--study-id", required=True)
@@ -3602,12 +3808,32 @@ def main(argv: list[str] | None = None) -> int:
     prep.add_argument("--seed-hex", required=True)
     prep.add_argument("--endpoint", required=True)
     prep.add_argument("--work-roles-json", type=Path, required=True)
-    commit = sub.add_parser("commit-v4-registration", aliases=["commit-v5-registration"],
+    commit = sub.add_parser("commit-v4-registration", aliases=["commit-v5-registration", "commit-v6-registration", "commit-v7-registration"],
                             help="commit a reviewed six-work registration")
     commit.add_argument("--root", type=Path, required=True)
     commit.add_argument("--registration-file", type=Path, required=True)
     commit.add_argument("--approval-reference", required=True)
-    phase1 = sub.add_parser("dispatch-v4-phase1", aliases=["dispatch-v5-phase1"],
+    commit.add_argument("--review-ref",
+                        help="canonical exact-hash review evidence ref (v5/v6 required)")
+    review_reg = sub.add_parser("record-v5-registration-review",
+                                help="record an independent exact-hash review receipt")
+    review_reg.add_argument("--root", type=Path, required=True)
+    review_reg.add_argument("--intent", required=True)
+    review_reg.add_argument("--review-file", type=Path, required=True)
+    review_reg.add_argument("--idempotency-key", required=True)
+    review_reg6 = sub.add_parser("record-v6-registration-review",
+                                 help="record an independent v6 exact-hash review receipt")
+    review_reg6.add_argument("--root", type=Path, required=True)
+    review_reg6.add_argument("--intent", required=True)
+    review_reg6.add_argument("--review-file", type=Path, required=True)
+    review_reg6.add_argument("--idempotency-key", required=True)
+    review_reg7 = sub.add_parser("record-v7-registration-review",
+                                 help="record an independent v7 exact-hash review receipt")
+    review_reg7.add_argument("--root", type=Path, required=True)
+    review_reg7.add_argument("--intent", required=True)
+    review_reg7.add_argument("--review-file", type=Path, required=True)
+    review_reg7.add_argument("--idempotency-key", required=True)
+    phase1 = sub.add_parser("dispatch-v4-phase1", aliases=["dispatch-v5-phase1", "dispatch-v6-phase1", "dispatch-v7-phase1"],
                             help="dispatch a registered Phase 1 source")
     phase1.add_argument("--root", type=Path, required=True)
     phase1.add_argument("--registration-ref", required=True)
@@ -3615,7 +3841,7 @@ def main(argv: list[str] | None = None) -> int:
     phase1.add_argument("--log-dir", type=Path, required=True)
     phase1.add_argument("--approval-reference", required=True)
     phase1.add_argument("--live", action="store_true", required=True)
-    review4 = sub.add_parser("record-v4-phase1-review", aliases=["record-v5-phase1-review"],
+    review4 = sub.add_parser("record-v4-phase1-review", aliases=["record-v5-phase1-review", "record-v6-phase1-review", "record-v7-phase1-review"],
                              help="validate and record the independent Phase 1 review")
     review4.add_argument("--root", type=Path, required=True)
     review4.add_argument("--registration-ref", required=True)
@@ -3626,7 +3852,7 @@ def main(argv: list[str] | None = None) -> int:
     review4.add_argument("--report-file", type=Path, required=True)
     review4.add_argument("--reviewer", required=True)
     review4.add_argument("--idempotency-key", required=True)
-    bind4 = sub.add_parser("bind-v4-phase2", aliases=["bind-v5-phase2"],
+    bind4 = sub.add_parser("bind-v4-phase2", aliases=["bind-v5-phase2", "bind-v6-phase2", "bind-v7-phase2"],
                            help="freeze exact Phase 2 continuations and requests")
     bind4.add_argument("--root", type=Path, required=True)
     bind4.add_argument("--registration-ref", required=True)
@@ -3635,7 +3861,7 @@ def main(argv: list[str] | None = None) -> int:
     bind4.add_argument("--output-ref", required=True)
     bind4.add_argument("--review-ref", required=True)
     bind4.add_argument("--idempotency-key", required=True)
-    phase2 = sub.add_parser("dispatch-v4-phase2", aliases=["dispatch-v5-phase2"],
+    phase2 = sub.add_parser("dispatch-v4-phase2", aliases=["dispatch-v5-phase2", "dispatch-v6-phase2", "dispatch-v7-phase2"],
                             help="dispatch the next registered Phase 2 condition")
     phase2.add_argument("--root", type=Path, required=True)
     phase2.add_argument("--registration-ref", required=True)
@@ -3645,12 +3871,12 @@ def main(argv: list[str] | None = None) -> int:
     phase2.add_argument("--log-dir", type=Path, required=True)
     phase2.add_argument("--approval-reference", required=True)
     phase2.add_argument("--live", action="store_true", required=True)
-    packets = sub.add_parser("make-v4-blind-packets", aliases=["make-v5-blind-packets"],
+    packets = sub.add_parser("make-v4-blind-packets", aliases=["make-v5-blind-packets", "make-v6-blind-packets", "make-v7-blind-packets"],
                              help="release blinded packets after all six works are terminal")
     packets.add_argument("--root", type=Path, required=True)
     packets.add_argument("--registration-ref", required=True)
     packets.add_argument("--output-dir", type=Path, required=True)
-    score4 = sub.add_parser("record-v4-score", aliases=["record-v5-score"],
+    score4 = sub.add_parser("record-v4-score", aliases=["record-v5-score", "record-v6-score", "record-v7-score"],
                             help="validate a blinded score and attach it to its registered arm")
     score4.add_argument("--root", type=Path, required=True)
     score4.add_argument("--packet-release-ref", required=True)
@@ -3660,7 +3886,7 @@ def main(argv: list[str] | None = None) -> int:
     score4.add_argument("--report-file", type=Path, required=True)
     score4.add_argument("--packet-manifest", type=Path, required=True)
     score4.add_argument("--idempotency-key", required=True)
-    key4 = sub.add_parser("release-v4-condition-key", aliases=["release-v5-condition-key"],
+    key4 = sub.add_parser("release-v4-condition-key", aliases=["release-v5-condition-key", "release-v6-condition-key", "release-v7-condition-key"],
                           help="release the held condition key after every returned answer is scored")
     key4.add_argument("--root", type=Path, required=True)
     key4.add_argument("--registration-ref", required=True)
@@ -3715,8 +3941,11 @@ def main(argv: list[str] | None = None) -> int:
     arm.add_argument("--max-tokens", type=int)
     arm.add_argument("--live", action="store_true", required=True)
     args = parser.parse_args(argv)
-    version = 5 if "-v5-" in args.command else 4
-    command = args.command.replace("-v5-", "-v4-")
+    version = (7 if "-v7-" in args.command else
+               6 if "-v6-" in args.command else
+               5 if "-v5-" in args.command else 4)
+    command = (args.command.replace("-v7-", "-v4-")
+               .replace("-v5-", "-v4-").replace("-v6-", "-v4-"))
     try:
         if command == "validate-v4-package":
             result = validate_v4_execution_package(protocol_version=version)
@@ -3734,7 +3963,7 @@ def main(argv: list[str] | None = None) -> int:
                 if args.continuation_file is None:
                     raise ValueError("Phase 2 preview requires --continuation-file")
                 continuation = (_read_bounded(args.continuation_file, MAX_OUTPUT_BYTES)
-                                if version == 5 else args.continuation_file.read_bytes())
+                                if version in {5, 6, 7} else args.continuation_file.read_bytes())
                 messages = build_v4_phase2_user_messages(
                     package, args.case, continuation)
                 key = ("baseline_user_message" if args.phase == "phase2-baseline"
@@ -3752,14 +3981,30 @@ def main(argv: list[str] | None = None) -> int:
                 seed_hex=args.seed_hex, endpoint=args.endpoint,
                 work_roles=json.loads(
                     _read_bounded(args.work_roles_json, MAX_OUTPUT_BYTES)
-                    if version == 5 else args.work_roles_json.read_bytes()),
+                    if version in {5, 6, 7} else args.work_roles_json.read_bytes()),
                 protocol_version=version)
         elif command == "commit-v4-registration":
             result = commit_v4_registration(
                 root=args.root,
                 registration=json.loads(_read_bounded(
                     args.registration_file, MAX_OUTPUT_BYTES)),
-                approval_reference=args.approval_reference, protocol_version=version)
+                approval_reference=args.approval_reference, protocol_version=version,
+                review_evidence_ref=args.review_ref)
+        elif command == "record-v4-registration-review" and version == 5:
+            result = record_v5_registration_review(
+                root=args.root, intent_id=args.intent,
+                review_file=args.review_file,
+                idempotency_key=args.idempotency_key)
+        elif command == "record-v4-registration-review" and version == 6:
+            result = record_v6_registration_review(
+                root=args.root, intent_id=args.intent,
+                review_file=args.review_file,
+                idempotency_key=args.idempotency_key)
+        elif command == "record-v4-registration-review" and version == 7:
+            result = record_v7_registration_review(
+                root=args.root, intent_id=args.intent,
+                review_file=args.review_file,
+                idempotency_key=args.idempotency_key)
         elif command == "dispatch-v4-phase1":
             result = run_v4_phase1(
                 root=args.root, registration_ref=args.registration_ref,

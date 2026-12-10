@@ -1,0 +1,205 @@
+{
+  "base": "main",
+  "base_commit": "d06fc737884bd2e8e6e55d3c93311ad4f5fbb569",
+  "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {
+      "pytest": true
+    },
+    "signature": {
+      "cfg": 1795670029390771482,
+      "dirs": {
+        "/applications/data/projects/ozmadev/ozagia/.venv/lib/python3.14/site-packages": 1796039552219314939,
+        "/home/matt/ozmadev/ozagia/src": 1794706449330377972
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": true,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-01-b-base.log",
+          "returncode": 0,
+          "seconds": 0.15
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-01-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.163
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-01-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.323,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-01-b"
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-02-b-base.log",
+          "returncode": 0,
+          "seconds": 0.154
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-02-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.165
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-02-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.329,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-02-b"
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-03-a-base.log",
+          "returncode": 0,
+          "seconds": 0.15
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-03-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.164
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-03-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.325,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-03-a"
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-04-a-base.log",
+          "returncode": 0,
+          "seconds": 0.153
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-04-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.172
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-04-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.335,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-04-a"
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-05-b-base.log",
+          "returncode": 0,
+          "seconds": 0.152
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-05-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.173
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-05-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.335,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-05-b"
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-06-a-base.log",
+          "returncode": 0,
+          "seconds": 0.151
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "4 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/logs/validate-report-06-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.164
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "bdeb926a9bc03554",
+      "id": "report-06-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.326,
+      "workdir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2/work/validate-report-06-a"
+    }
+  ],
+  "run_root": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/validation2",
+  "version": 1
+}

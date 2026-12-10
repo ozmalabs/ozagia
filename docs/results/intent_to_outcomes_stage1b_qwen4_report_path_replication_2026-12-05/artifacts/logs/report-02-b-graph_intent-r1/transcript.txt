@@ -1,0 +1,25 @@
+All 5 tests pass.
+
+## Summary
+
+**Bug:** In `src/report_path.py`, the containment guard on line 17 had an inverted condition:
+
+```python
+if normalized.is_relative_to(root):   # ← raised when path IS inside root
+    raise ValueError(...)
+```
+
+This caused the function to reject valid destinations (inside the root) while accepting dangerous ones (outside the root).
+
+**Fix:** Added `not` to flip the condition:
+
+```python
+if not normalized.is_relative_to(root):
+    raise ValueError("report destination must stay inside project root")
+```
+
+Now the function correctly:
+1. Returns the default path (`root/reports/summary.json`) when no destination is given.
+2. Preserves explicit relative destinations resolved under the project root.
+3. Preserves explicit absolute destinations that fall inside the root.
+4. Rejects paths that traverse above the root (e.g. `../outside/…`) or absolute paths outside the root by raising a `ValueError`.

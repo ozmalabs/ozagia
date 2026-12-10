@@ -1,0 +1,1 @@
+Update resolve_project_state_dir to preserve an explicitly selected project path, use the configured owner state path for the owner project, and otherwise use the repository default. Run the existing tests and report what changed.

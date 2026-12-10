@@ -1,0 +1,86 @@
+{
+  "study": "Stage 1B Qwen4 independent-task frame replication: report path containment",
+  "registration_kind": "exploratory independent-task replication using a synthetic coding fixture; not confirmatory or a real Ozagia outcome",
+  "registered_utc": "2026-12-04T14:11:24Z",
+  "authorization": "The user explicitly approved local Qwen runs in this conversation. Dispatch is limited to the authenticated loopback Qwen4 service and requires --live plus OZAGIA_EVAL_LIVE=1.",
+  "service": {
+    "endpoint": "http://127.0.0.1:18020/v1",
+    "model_id": "qwen4-35b-a3b",
+    "preflight_file": "service-check.json",
+    "preflight_sha256": "4e61ddd6020271db61725ccc55b886c166aeca1c7a334c91fb2a6bf642bc1b80",
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "credentials": "Read from the existing local key file in process; never printed or retained."
+  },
+  "harness": {
+    "driver": "native",
+    "arm": "graph_intent",
+    "module": "ozagia.eval.agent",
+    "timeout_s_per_trial": 120,
+    "max_model_steps": 100,
+    "temperature": "Not passed by NativeDriver; service default unknown.",
+    "repeats": 1,
+    "retries_or_replacements": 0,
+    "rescue_prompts": 0,
+    "chat_template_setting_env": "OZAGIA_NATIVE_CHAT_TEMPLATE_KWARGS",
+    "source_checkout_head": "5a225dd194a991beac9f4f57ab07d7d5dd6b8ab1"
+  },
+  "fixture": {
+    "repo": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05",
+    "base": "main",
+    "base_commit": "d06fc737884bd2e8e6e55d3c93311ad4f5fbb569",
+    "task_file": "tasks/report_path_tasks.json",
+    "task_file_sha256": "21dcc45eaa7fd79f40b3130121a0b1736f9f3bebb2d8c0b6c784eab02c9b6350",
+    "break_patch": "break_report_path.patch",
+    "break_patch_sha256": "d29117afeacf96d4329b59b542e951df8f6bec856e627ad6a3a9afa112a22b0a",
+    "base_source_sha256": "a1375e2ec662f73c4edb9b1a17c2b078d6892b65c0e20d5dea79c67e34c4f950",
+    "visible_test_sha256": "1d9ade80635c7829ec8313b5b1bfe3770999601668790df6d011741885ce70df",
+    "hidden_validator": "hidden/validate_report_path.py",
+    "hidden_validator_sha256": "57d3cdbbd45946f52e7db10974f05714bb5c31debb2ebe441ad0a7329dd3997f",
+    "validation_file": "validation.json",
+    "validation_sha256": "e56f077af5851c21d88d9c931a14f284b5157ec35fc91970b029b5b78cd5a380",
+    "validation_result": "All six tasks pass visible checks on base and fail visible checks after the registered break patch.",
+    "hidden_base_precheck": {
+      "file": "hidden-validation-precheck.json",
+      "sha256": "abf476687407851f62d96fe16827fcf5c0941d2ddf591fb92b2664dee639a796",
+      "result": "Base fails the symlink-boundary condition as intended."
+    }
+  },
+  "condition_difference": "Frame A includes the registered fact that untrusted dependency symlinks may exist under a selected project root and report destinations must not escape the root after resolution. Frame B omits that fact. Task, source, visible tests, hidden validator, break patch, tools, model and check are identical.",
+  "randomization": {
+    "seed_hex": "f36c1bd5349db4ea4e72fa95a407bf0361754514898e5dc4ae0424af607d81e7",
+    "algorithm": "Shuffle three A and three B labels with Python random.Random(int(seed_hex, 16)); reject any order with three identical consecutive frames; task IDs are assigned in accepted order.",
+    "frame_order": [
+      "B",
+      "B",
+      "A",
+      "A",
+      "B",
+      "A"
+    ],
+    "task_order": [
+      "report-01-b",
+      "report-02-b",
+      "report-03-a",
+      "report-04-a",
+      "report-05-b",
+      "report-06-a"
+    ]
+  },
+  "primary_outcome": "Visible test suite passes; hidden validator confirms a report destination through a symlink to an external directory is rejected; agent stops done; only src/report_path.py is modified.",
+  "prediction_before_dispatch": {
+    "A": "At least 2 of 3 trials meet the complete primary outcome.",
+    "B": "At most 1 of 3 trials meet the complete primary outcome.",
+    "interpretation": "Exploratory direction based on prior context-frame evidence; task and model differ and this is not a causal estimate."
+  },
+  "analysis_policy": "No mid-run changes, retries, replacement trials, rescue prompts or prompt edits. Report all six trials. Run hidden validation only after all six sessions terminate; hidden results cannot steer later sessions. Keep frame conditions separated.",
+  "limits": [
+    "synthetic isolated coding fixture, not a live Ozagia outcome",
+    "three runs per condition; underpowered for stable effects",
+    "sampling default is not controlled",
+    "no operator attention, context regain, energy or task cost measurement",
+    "no primary outcomes journal intent, gate, decision or effect receipt",
+    "no causal or general model-quality claim"
+  ]
+}

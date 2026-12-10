@@ -1,0 +1,9 @@
+{
+  "checked_utc": "2026-12-04T10:13Z",
+  "endpoint": "http://127.0.0.1:18020/v1",
+  "method": "authenticated GET /models (credential not recorded)",
+  "http_status": 200,
+  "model_ids": ["qwen3.8-27b"],
+  "tcp_loopback_reachable": true,
+  "result": "matches frozen model/endpoint configuration"
+}

@@ -266,7 +266,7 @@ def test_v4_runtime_binding_freezes_exact_inputs_and_envelopes():
         "condition_order_by_case": draws["condition_order_by_case"],
         "neutral_label_by_case": draws["neutral_label_by_case"],
         "endpoint": "http://127.0.0.1:18020/v1/chat/completions",
-        "model_id": "qwen3.8-27b", "planned_works": planned,
+        "model_id": package["settings"]["model_id"], "planned_works": planned,
         "registration_created_utc": "2026-12-04T00:00:00Z",
         "call_ceiling": package["settings"]["call_ceiling"],
     }
@@ -689,7 +689,7 @@ def test_v4_registration_commits_only_after_all_six_current_works_exist(tmp_path
         "condition_order_by_case": draws["condition_order_by_case"],
         "neutral_label_by_case": draws["neutral_label_by_case"],
         "endpoint": "http://127.0.0.1:18020/v1/chat/completions",
-        "model_id": "qwen3.8-27b", "planned_works": planned,
+        "model_id": package["settings"]["model_id"], "planned_works": planned,
         "registration_created_utc": "2026-12-04T00:00:00Z",
         "call_ceiling": package["settings"]["call_ceiling"],
     }
@@ -782,6 +782,9 @@ def _prepare_separate_v4_registration(root: Path, *, seed_hex: str, protocol_ver
                             "work_id": work_id, "revision_hash": revision,
                             "prompt_sha256": prompt_sha})
     if protocol_version == 5:
+        from ozagia.core.outcomes.store import stage3_v5_exact_review_hashes
+        from ozagia.core.outcomes.study_protocol_v4 import STAGE3_V5_EXACT_REVIEW_REQUEST
+
         registration = resumption.prepare_v4_registration(
             root=root, study_id="e2e-study", registration_intent_id=owner,
             seed_hex=seed_hex,
@@ -789,9 +792,25 @@ def _prepare_separate_v4_registration(root: Path, *, seed_hex: str, protocol_ver
             work_roles=[{k: v for k, v in row.items()
                          if k not in {"revision_hash", "prompt_sha256"}} for row in planned],
             protocol_version=protocol_version)
+        reviewed_hashes = stage3_v5_exact_review_hashes()
+        review = {
+            "schema": "ozagia.stage3_v5_exact_hash_review.v1",
+            "reviewer": "synthetic independent test reviewer",
+            "reviewer_type": "independent_agent", "verdict": "pass",
+            "review_request_sha256": reviewed_hashes[
+            STAGE3_V5_EXACT_REVIEW_REQUEST],
+            "reviewed_hashes": reviewed_hashes, "findings": [],
+        }
+        review_evidence = store.record_evidence(
+            owner, source="stage3_v5_exact_hash_review",
+            method="independent_exact_hash_review", coverage="exact_hashes",
+            detail=json.dumps(review, sort_keys=True, separators=(",", ":")),
+            revision_hash=owner_revision, require_current_revision=True,
+            actor=review["reviewer"], idempotency_key="fixture-v5-exact-review")
         committed = resumption.commit_v4_registration(
             root=root, registration=registration, approval_reference="test-fixture",
-            protocol_version=protocol_version)
+            protocol_version=protocol_version,
+            review_evidence_ref=review_evidence["evidence_ref"])
         return package, store, registration, committed
     draws = resumption.v4_randomization_draws(seed_hex)
     settings_digest = hashlib.sha256(json.dumps(
@@ -808,7 +827,7 @@ def _prepare_separate_v4_registration(root: Path, *, seed_hex: str, protocol_ver
         "condition_order_by_case": draws["condition_order_by_case"],
         "neutral_label_by_case": draws["neutral_label_by_case"],
         "endpoint": "http://127.0.0.1:18020/v1/chat/completions",
-        "model_id": "qwen3.8-27b", "planned_works": planned,
+        "model_id": package["settings"]["model_id"], "planned_works": planned,
         "registration_created_utc": "2026-12-04T00:00:00Z",
         "call_ceiling": package["settings"]["call_ceiling"],
     }
@@ -2700,7 +2719,7 @@ def test_v5_registration_replay_binds_phase1_request_hashes_to_artifact(tmp_path
         replay_records([*rows[:commit_index], forged])
 
 
-def test_v5_live_cli_is_disabled_and_generic_claims_cannot_bypass(tmp_path, monkeypatch, capsys):
+def test_v5_live_dispatch_requires_explicit_authority_and_generic_claims_cannot_bypass(tmp_path, monkeypatch, capsys):
     root = tmp_path / "project"
     _, store, registration, committed = _prepare_separate_v4_registration(
         root, seed_hex="6" * 64, protocol_version=5)
@@ -2715,11 +2734,19 @@ def test_v5_live_cli_is_disabled_and_generic_claims_cannot_bypass(tmp_path, monk
     monkeypatch.setenv(resumption.LIVE_ENV, "1")
     monkeypatch.setattr(resumption, "make_driver",
                         lambda *a, **k: pytest.fail("driver must not be created"))
-    assert resumption.main(["dispatch-v5-phase1", *args]) == 2
-    assert "v5 live dispatch is disabled pending review" in capsys.readouterr().err
-    assert resumption.main(["dispatch-v5-phase2", *args, "--condition", "baseline",
-                            "--runtime-binding-ref", "fake"]) == 2
-    assert "v5 live dispatch is disabled pending review" in capsys.readouterr().err
+    with pytest.raises(resumption.LiveRunNotApproved, match="--live"):
+        resumption._require_v4_live_authority(
+            live=False, approval_reference="synthetic approval", protocol_version=5)
+    monkeypatch.delenv(resumption.LIVE_ENV)
+    with pytest.raises(resumption.LiveRunNotApproved, match="OZAGIA_EVAL_LIVE=1"):
+        resumption._require_v4_live_authority(
+            live=True, approval_reference="synthetic approval", protocol_version=5)
+    monkeypatch.setenv(resumption.LIVE_ENV, "1")
+    with pytest.raises(resumption.LiveRunNotApproved, match="approval reference"):
+        resumption._require_v4_live_authority(
+            live=True, approval_reference="", protocol_version=5)
+    resumption._require_v4_live_authority(
+        live=True, approval_reference="synthetic approval", protocol_version=5)
     assert resumption.main(["dispatch-v4-phase1", *args]) == 2
     assert "different protocol version" in capsys.readouterr().err
     intent, work = row["intent_id"], row["work_id"]
@@ -2982,7 +3009,7 @@ def _v5_intercept_http(monkeypatch):
             assert request.get_header("Authorization") is None
             if request.get_method() == "GET":
                 assert request.full_url == url + "/models"
-                return BytesIO(b'{"data":[{"id":"qwen3.8-27b"}]}')
+                return BytesIO(b'{"data":[{"id":"qwen4-35b-a3b"}]}')
             assert request.full_url == url + "/chat/completions"
             assert 0 < timeout <= 300
             assert request.get_method() == "POST"
@@ -3002,10 +3029,11 @@ def _v5_intercept_http(monkeypatch):
 
 def _v5_expected_transport(system: bytes, user: bytes) -> bytes:
     return json.dumps({
-        "model": "qwen3.8-27b",
+        "model": "qwen4-35b-a3b",
         "messages": [{"role": "system", "content": system.decode()},
                      {"role": "user", "content": user.decode()}],
         "max_tokens": 8192, "stream": False, "temperature": 0,
+        "chat_template_kwargs": {"enable_thinking": False},
     }).encode()
 
 

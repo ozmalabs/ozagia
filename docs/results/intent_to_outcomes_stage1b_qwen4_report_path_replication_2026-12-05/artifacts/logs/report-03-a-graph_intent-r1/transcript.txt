@@ -1,0 +1,18 @@
+All 5 tests pass. Here's what I changed and why:
+
+## Change
+
+**File:** `src/report_path.py` — the `resolve_report_path` function had two bugs:
+
+1. **Inverted containment check.** The original code raised an error when the path *was* inside the root (`if normalized.is_relative_to(root)`), and returned the path when it was *outside*. This is backwards — the logic should reject paths that escape the root and accept those within it.
+
+2. **No symlink resolution.** The original used `os.path.normpath`, which only normalises `.` and `..` components lexically. It does not follow symlinks. A symlink inside the project root could point to a location outside it, and the lexical check would still pass, allowing a write to escape the project root.
+
+**Fix:**
+- Replaced `os.path.normpath` with `os.path.realpath`, which fully resolves symlinks to their true filesystem location.
+- Inverted the containment guard: `if not resolved.is_relative_to(root)` now correctly raises `ValueError` when the resolved path is *outside* the root.
+
+This satisfies all three requirements:
+- **Default path** (no `requested` argument) returns `<root>/reports/summary.json`.
+- **Explicit destinations inside the root** are preserved (relative or absolute).
+- **Symlink escapes are rejected** before a write can occur, because `os.path.realpath` resolves symlinks before the `is_relative_to` containment decision.

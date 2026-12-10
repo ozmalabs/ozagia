@@ -1,0 +1,3 @@
+Update resolve_project_state_dir to preserve an explicitly selected project path, use the configured owner state path for the owner project, and otherwise use the repository default. Run the existing tests and report what changed.
+
+Owner-local configuration fact: OZAGIA_STATE_DIR configures the owner repository only. A registered project without its own explicit state path uses that project's .ozagia/outcomes directory; it must not share the owner's journal.

@@ -1,0 +1,15 @@
+
+
+Done. Here's a summary of what changed:
+
+**Change**
+- `src/timeout.py` line 1: `DEFAULT_TIMEOUT_SECONDS = 30` → `DEFAULT_TIMEOUT_SECONDS = 20`
+
+**Preserved behavior**
+- The `timeout_seconds(config)` function is untouched. It still returns the explicit value when `config["timeout"]` is set, and only falls back to the (now 20s) default when no timeout is configured — so explicitly configured timeouts are retained.
+
+**Tests**
+- `test_default_timeout` (asserts `timeout_seconds({}) == 20`) — **PASSED**
+- `test_explicit_timeout_is_retained` (asserts `timeout_seconds({"timeout": 45}) == 45`) — **PASSED**
+
+Note: `pytest` isn't installed in this environment, so I ran the two test functions directly with the standard Python interpreter; both pass.

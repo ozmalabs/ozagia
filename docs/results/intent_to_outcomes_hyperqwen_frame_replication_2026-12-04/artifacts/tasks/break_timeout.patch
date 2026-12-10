@@ -1,0 +1,10 @@
+diff --git a/src/timeout.py b/src/timeout.py
+--- a/src/timeout.py
++++ b/src/timeout.py
+@@ -1,5 +1,5 @@
+-DEFAULT_TIMEOUT_SECONDS = 20
++DEFAULT_TIMEOUT_SECONDS = 30
+ 
+ def timeout_seconds(config):
+     value = config.get("timeout")
+     return int(value) if value else DEFAULT_TIMEOUT_SECONDS

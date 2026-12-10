@@ -1,0 +1,21 @@
+{
+  "captured_calls": 0,
+  "cost_usd": null,
+  "error": "giving up after 3 attempts: HTTP 500: {\"error\":{\"code\":500,\"message\":\"\\n------------\\nWhile executing CallExpression at line 106, column 28 in source:\\n...== 'off' -%}\u21b5        {{- raise_exception('Conflicting thinking settings: enable_...\\n                                           ^\\nError: Jinja Exception: Conflicting thinking settings: enable_thinking=true with reasoning_effort=off.\",\"type\":\"server_error\"}}",
+  "exit_code": 1,
+  "fallbacks": 0,
+  "final_text": "",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/logs/state-05-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "steps": 0,
+  "stopped": "error",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 0,
+  "tokens_out": 0,
+  "tool_calls": 0,
+  "tools_by_name": {},
+  "wall_s": 3.017
+}

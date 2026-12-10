@@ -35,6 +35,14 @@ from ozagia.core import contracts as C
 
 from . import records as R
 from . import state as S
+from .study_protocol_v4 import (
+    STAGE3_V5_EXACT_REVIEW_FILES,
+    STAGE3_V5_EXACT_REVIEW_REQUEST,
+    STAGE3_V6_EXACT_REVIEW_FILES,
+    STAGE3_V6_EXACT_REVIEW_REQUEST,
+    STAGE3_V7_EXACT_REVIEW_FILES,
+    STAGE3_V7_EXACT_REVIEW_REQUEST,
+)
 from .study_protocol_v4 import validate_registration as _validate_v4_registration
 from .study_protocol_v4 import validate_phase1_review as _validate_v4_phase1_review
 from .study_protocol_v4 import validate_runtime_binding as _validate_v4_runtime_binding
@@ -67,6 +75,35 @@ DEFAULT_EVENTS = 50
 MAX_EVENTS = 500
 DEFAULT_ACTIVE = 100
 MAX_ACTIVE = 500
+
+def stage3_v5_exact_review_hashes() -> dict[str, str]:
+    """Return the fixed, current source inventory required for v5 review."""
+    source_root = Path(__file__).resolve().parents[4]
+    hashes: dict[str, str] = {}
+    for relative in STAGE3_V5_EXACT_REVIEW_FILES:
+        data = _regular_path_bytes(source_root / relative, max_bytes=5_000_000)
+        hashes[relative] = hashlib.sha256(data).hexdigest()
+    return hashes
+
+
+def stage3_v6_exact_review_hashes() -> dict[str, str]:
+    """Return the fixed, current source inventory required for v6 review."""
+    source_root = Path(__file__).resolve().parents[4]
+    return {
+        relative: hashlib.sha256(_regular_path_bytes(
+            source_root / relative, max_bytes=5_000_000)).hexdigest()
+        for relative in STAGE3_V6_EXACT_REVIEW_FILES
+    }
+
+
+def stage3_v7_exact_review_hashes() -> dict[str, str]:
+    """Return the fixed, current source inventory required for v7 review."""
+    source_root = Path(__file__).resolve().parents[4]
+    return {
+        relative: hashlib.sha256(_regular_path_bytes(
+            source_root / relative, max_bytes=5_000_000)).hexdigest()
+        for relative in STAGE3_V7_EXACT_REVIEW_FILES
+    }
 
 _INHERIT = object()
 _THREAD_LOCK = threading.Lock()
@@ -389,6 +426,160 @@ def _study_artifact(store: "OutcomeStore", ref: str, digest: str, *,
     return data
 
 
+def _validate_stage3_v5_exact_review(
+        store: "OutcomeStore", state: S.OutcomeState,
+        registration: Mapping[str, Any], *, actor: str) -> dict[str, Any]:
+    """Require a passing independent review of the current exact v5 sources."""
+    pin = registration.get("exact_hash_review")
+    if not isinstance(pin, dict) or set(pin) != {
+            "evidence_ref", "review_request_sha256"}:
+        raise OutcomeTransitionError(
+            "v5 registration requires a current exact-hash review receipt")
+    evidence_ref = R.ref(pin.get("evidence_ref"), "exact_hash_review.evidence_ref")
+    evidence = state.evidence.get(evidence_ref)
+    if (evidence is None
+            or evidence.payload.get("source") != "stage3_v5_exact_hash_review"
+            or evidence.payload.get("method") != "independent_exact_hash_review"):
+        raise OutcomeTransitionError(
+            "v5 registration exact-hash review evidence is missing or invalid")
+    try:
+        review = json.loads(evidence.payload.get("detail") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        raise OutcomeValidationError("v5 exact-hash review receipt is malformed") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v5_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") != "pass"
+            or not isinstance(review.get("findings"), list)
+            or review["findings"]):
+        raise OutcomeTransitionError(
+            "v5 registration requires a passing independent review with no open findings")
+    owner = R.identifier(registration.get("registration_intent_id"),
+                         "registration_intent_id")
+    if (evidence.intent_id != owner
+            or evidence.payload.get("revision_hash")
+            != state.intent(owner).revision_hash
+            or evidence.actor != review["reviewer"]
+            or evidence.payload.get("artifact_digest") is not None
+            or evidence.payload.get("refs") != []):
+        raise OutcomeTransitionError(
+            "v5 exact-hash review is not current, independent, or canonically recorded")
+    expected_hashes = stage3_v5_exact_review_hashes()
+    if (review.get("reviewed_hashes") != expected_hashes
+            or review.get("review_request_sha256")
+            != expected_hashes[STAGE3_V5_EXACT_REVIEW_REQUEST]
+            or pin.get("review_request_sha256")
+            != review.get("review_request_sha256")):
+        raise OutcomeStaleError(
+            "v5 exact-hash review does not match the current package/controller snapshot")
+    if review["reviewer"] == actor:
+        raise OutcomeTransitionError(
+            "v5 exact-hash reviewer and registration controller must differ")
+    return review
+
+
+def _validate_stage3_v6_exact_review(
+        store: "OutcomeStore", state: S.OutcomeState,
+        registration: Mapping[str, Any], *, actor: str) -> dict[str, Any]:
+    """Require a passing independent review of the current exact v6 sources."""
+    pin = registration.get("exact_hash_review")
+    if not isinstance(pin, dict) or set(pin) != {
+            "evidence_ref", "review_request_sha256"}:
+        raise OutcomeTransitionError(
+            "v6 registration requires a current exact-hash review receipt")
+    evidence_ref = R.ref(pin.get("evidence_ref"), "exact_hash_review.evidence_ref")
+    evidence = state.evidence.get(evidence_ref)
+    if (evidence is None
+            or evidence.payload.get("source") != "stage3_v6_exact_hash_review"
+            or evidence.payload.get("method") != "independent_exact_hash_review"):
+        raise OutcomeTransitionError("v6 exact-hash review evidence is missing or invalid")
+    try:
+        review = json.loads(evidence.payload.get("detail") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        raise OutcomeValidationError("v6 exact-hash review receipt is malformed") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v6_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") != "pass"
+            or not isinstance(review.get("findings"), list)
+            or review["findings"]):
+        raise OutcomeTransitionError(
+            "v6 registration requires a passing independent review with no open findings")
+    owner = R.identifier(registration.get("registration_intent_id"),
+                         "registration_intent_id")
+    if (evidence.intent_id != owner
+            or evidence.payload.get("revision_hash") != state.intent(owner).revision_hash
+            or evidence.actor != review["reviewer"]
+            or evidence.payload.get("artifact_digest") is not None
+            or evidence.payload.get("refs") != []):
+        raise OutcomeTransitionError("v6 exact-hash review is not current or canonical")
+    expected = stage3_v6_exact_review_hashes()
+    if (review.get("reviewed_hashes") != expected
+            or review.get("review_request_sha256") != expected[STAGE3_V6_EXACT_REVIEW_REQUEST]
+            or pin.get("review_request_sha256") != review.get("review_request_sha256")):
+        raise OutcomeStaleError("v6 exact-hash review does not match current source hashes")
+    if review["reviewer"] == actor:
+        raise OutcomeTransitionError("v6 exact-hash reviewer and controller must differ")
+    return review
+
+
+def _validate_stage3_v7_exact_review(
+        store: "OutcomeStore", state: S.OutcomeState,
+        registration: Mapping[str, Any], *, actor: str) -> dict[str, Any]:
+    """Require a passing independent review of the current exact v7 sources."""
+    pin = registration.get("exact_hash_review")
+    if not isinstance(pin, dict) or set(pin) != {
+            "evidence_ref", "review_request_sha256"}:
+        raise OutcomeTransitionError(
+            "v7 registration requires a current exact-hash review receipt")
+    evidence_ref = R.ref(pin.get("evidence_ref"), "exact_hash_review.evidence_ref")
+    evidence = state.evidence.get(evidence_ref)
+    if (evidence is None
+            or evidence.payload.get("source") != "stage3_v7_exact_hash_review"
+            or evidence.payload.get("method") != "independent_exact_hash_review"):
+        raise OutcomeTransitionError("v7 exact-hash review evidence is missing or invalid")
+    try:
+        review = json.loads(evidence.payload.get("detail") or "{}")
+    except (TypeError, json.JSONDecodeError):
+        raise OutcomeValidationError("v7 exact-hash review receipt is malformed") from None
+    required = {"schema", "reviewer", "reviewer_type", "verdict",
+                "review_request_sha256", "reviewed_hashes", "findings"}
+    if (not isinstance(review, dict) or set(review) != required
+            or review.get("schema") != "ozagia.stage3_v7_exact_hash_review.v1"
+            or not isinstance(review.get("reviewer"), str)
+            or not review["reviewer"].strip()
+            or review.get("reviewer_type") != "independent_agent"
+            or review.get("verdict") != "pass"
+            or not isinstance(review.get("findings"), list)
+            or review["findings"]):
+        raise OutcomeTransitionError(
+            "v7 registration requires a passing independent review with no open findings")
+    owner = R.identifier(registration.get("registration_intent_id"),
+                         "registration_intent_id")
+    if (evidence.intent_id != owner
+            or evidence.payload.get("revision_hash") != state.intent(owner).revision_hash
+            or evidence.actor != review["reviewer"]
+            or evidence.payload.get("artifact_digest") is not None
+            or evidence.payload.get("refs") != []):
+        raise OutcomeTransitionError("v7 exact-hash review is not current or canonical")
+    expected = stage3_v7_exact_review_hashes()
+    if (review.get("reviewed_hashes") != expected
+            or review.get("review_request_sha256") != expected[STAGE3_V7_EXACT_REVIEW_REQUEST]
+            or pin.get("review_request_sha256") != review.get("review_request_sha256")):
+        raise OutcomeStaleError("v7 exact-hash review does not match current source hashes")
+    if review["reviewer"] == actor:
+        raise OutcomeTransitionError("v7 exact-hash reviewer and controller must differ")
+    return review
+
+
 def _regular_path_bytes(path: Path, *, max_bytes: int | None = None) -> bytes:
     """Read a regular file without following links, optionally under a cap."""
     flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
@@ -437,7 +628,7 @@ def _v4_closed_prompt_mismatches(state: S.OutcomeState,
     manifest_bytes = (
         _regular_path_bytes(package / "SHA256SUMS.txt",
                             max_bytes=MAX_V5_PACKAGE_FILE_BYTES)
-        if protocol.version == 5 else
+        if protocol.version in {5, 6, 7} else
         (package / "SHA256SUMS.txt").read_bytes())
     if hashlib.sha256(manifest_bytes).hexdigest() != registration.get(
             "static_manifest_sha256"):
@@ -459,7 +650,7 @@ def _v4_closed_prompt_mismatches(state: S.OutcomeState,
         expected = manifest.get(name)
         path = package / name
         observed = _observed_file_digest(
-            path, max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version == 5 else None))
+            path, max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version in {5, 6, 7} else None))
         proof = payload.get("failure_proof", {})
         if (expected is not None and row.get("prompt_sha256") == expected
                 and proof.get("expected_sha256") == expected
@@ -505,7 +696,7 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
         registration_bytes = _study_artifact(
             store, reg_ref_path, reg_digest,
             max_bytes=(MAX_V5_OUTPUT_BYTES
-                       if commit.payload.get("registration", {}).get("protocol_version") == 5
+                       if commit.payload.get("registration", {}).get("protocol_version") in {5, 6, 7}
                        else None))
         registration = json.loads(registration_bytes)
         event_registration = commit.payload.get("registration")
@@ -600,13 +791,13 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
     if phase == "phase1":
         if condition != "source" or claim["runtime_binding_evidence_ref"] is not None:
             raise OutcomeValidationError("v4 Phase 1 claim is malformed")
-        if registration["protocol_version"] == 5:
+        if registration["protocol_version"] in {5, 6, 7}:
             prompt_name = f"case-{case[-1].lower()}-phase1-prompt.txt"
             user_bytes = _regular_path_bytes(
                 package / prompt_name, max_bytes=MAX_V5_PACKAGE_FILE_BYTES)
             if hashlib.sha256(user_bytes).hexdigest() != matches[0]["prompt_sha256"]:
                 raise OutcomeIntegrityError("v5 Phase 1 prompt changed before the atomic claim")
-            return _v5_request_hashes(package, registration, user_bytes)
+            return _paired_request_hashes(package, registration, user_bytes)
         return None
     if phase != "phase2" or condition not in {"baseline", "expertise"}:
         raise OutcomeValidationError("v4 study phase/condition is invalid")
@@ -626,7 +817,7 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
     binding_evidence = state.evidence.get(binding_ref)
     if (binding_evidence is None
             or binding_evidence.payload.get("source") != "study_runtime_binding_committed"
-            or (registration["protocol_version"] == 5
+            or (registration["protocol_version"] in {5, 6, 7}
                 and binding_evidence.payload.get("schema") != R.STUDY_RUNTIME_BINDING_SCHEMA)):
         raise OutcomeTransitionError("v4 Phase 2 requires a committed runtime binding")
     try:
@@ -635,7 +826,7 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
         binding = json.loads(_study_artifact(
             store, binding_detail["runtime_binding_ref"], binding_digest,
             max_bytes=(MAX_V5_OUTPUT_BYTES
-                       if registration["protocol_version"] == 5 else None)))
+                       if registration["protocol_version"] in {5, 6, 7} else None)))
     except (KeyError, TypeError, json.JSONDecodeError):
         raise OutcomeIntegrityError("v4 runtime binding is malformed") from None
     expected_bindings = {
@@ -679,15 +870,15 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
         output_bytes = _study_artifact(
             store, f"study/sha256/{output_digest}", output_digest,
             max_bytes=(MAX_V5_OUTPUT_BYTES
-                       if registration["protocol_version"] == 5 else None))
+                       if registration["protocol_version"] in {5, 6, 7} else None))
         review_bytes = _study_artifact(
             store, f"study/sha256/{review_digest}", review_digest,
             max_bytes=(MAX_V5_OUTPUT_BYTES
-                       if registration["protocol_version"] == 5 else None))
+                       if registration["protocol_version"] in {5, 6, 7} else None))
         report_bytes = _study_artifact(
             store, f"study/sha256/{report_digest}", report_digest,
             max_bytes=(MAX_V5_OUTPUT_BYTES
-                       if registration["protocol_version"] == 5 else None))
+                       if registration["protocol_version"] in {5, 6, 7} else None))
         source_attempt_detail = json.loads(output_record.payload.get("detail") or "{}")
         package, _ = _validate_v4_static_package(
             store.root, registration["static_manifest_sha256"],
@@ -745,19 +936,20 @@ def _validate_v4_study_claim(store: "OutcomeStore", state: S.OutcomeState,
                 or len(attempts) != 1 or attempts[0].state != "terminal"
                 or attempts[0].outcome != "succeeded"):
             raise OutcomeTransitionError("v4 second arm requires a successful first arm")
-        if registration["protocol_version"] == 5:
+        if registration["protocol_version"] in {5, 6, 7}:
             _verify_v5_predecessor_output(store, state, attempts[0])
-    if registration["protocol_version"] == 5:
-        return _v5_request_hashes(package, registration, inputs[f"{condition}_user_message"])
+    if registration["protocol_version"] in {5, 6, 7}:
+        return _paired_request_hashes(package, registration, inputs[f"{condition}_user_message"])
     return None
 
 
-def _v5_request_hashes(package: Path, registration: dict[str, Any],
-                       user_bytes: bytes) -> dict[str, str]:
+def _paired_request_hashes(package: Path, registration: dict[str, Any],
+                           user_bytes: bytes) -> dict[str, str]:
     system = _regular_path_bytes(
         package / "worker-system.txt", max_bytes=MAX_V5_PACKAGE_FILE_BYTES)
     _, envelope, body = build_request(
-        5, endpoint=registration["endpoint"], system=system, user=user_bytes)
+        registration["protocol_version"], endpoint=registration["endpoint"],
+        system=system, user=user_bytes)
     return {"request_envelope_sha256": hashlib.sha256(envelope).hexdigest(),
             "request_body_sha256": hashlib.sha256(body).hexdigest()}
 
@@ -1799,7 +1991,7 @@ class OutcomeStore:
                         f"study/sha256/{registration_commit['registration_artifact_sha256']}",
                         registration_commit["registration_artifact_sha256"],
                         max_bytes=(MAX_V5_OUTPUT_BYTES
-                                   if item.details.get("study_protocol_version") == 5
+                                   if item.details.get("study_protocol_version") in {5, 6, 7}
                                    else None)))
             elif study_claim is not None:
                 raise OutcomeValidationError(
@@ -1833,7 +2025,7 @@ class OutcomeStore:
                     review_bytes = _study_artifact(
                         self, f"study/sha256/{review_digest}", review_digest,
                         max_bytes=(MAX_V5_OUTPUT_BYTES
-                                   if registration["protocol_version"] == 5 else None))
+                                   if registration["protocol_version"] in {5, 6, 7} else None))
                     review = json.loads(review_bytes.decode("utf-8", errors="strict"))
                     if (review.get("verdict") != "pass"
                             or review.get("phase2_prompt_sha256") != {
@@ -1845,8 +2037,8 @@ class OutcomeStore:
                             or any(item.get("verdict") != "pass"
                                    for item in review["criteria"])):
                         raise ValueError("task-fit report content differs from its evidence")
-                    if (registration["protocol_version"] == 5
-                            and (review.get("protocol_version") != 5
+                    if (registration["protocol_version"] in {5, 6, 7}
+                            and (review.get("protocol_version") != registration["protocol_version"]
                                  or review.get("static_manifest_sha256")
                                  != registration["static_manifest_sha256"])):
                         raise ValueError("task-fit report does not bind the v5 package")
@@ -2007,8 +2199,18 @@ class OutcomeStore:
             evidence_ref: str, native_dispatch_receipt: Mapping[str, Any],
             idempotency_key: str) -> dict[str, Any]:
         """Internal controller surface for receipt-bound v5 study completion."""
+        return self.finish_paired_study_attempt(
+            intent_id, attempt_id, outcome, evidence_ref=evidence_ref,
+            native_dispatch_receipt=native_dispatch_receipt,
+            idempotency_key=idempotency_key)
+
+    def finish_paired_study_attempt(
+            self, intent_id: str, attempt_id: str, outcome: str, *,
+            evidence_ref: str, native_dispatch_receipt: Mapping[str, Any],
+            idempotency_key: str) -> dict[str, Any]:
+        """Internal controller surface for receipt-bound v5/v6 completion."""
         if not isinstance(native_dispatch_receipt, Mapping):
-            raise OutcomeValidationError("v5 study completion requires a native dispatch receipt")
+            raise OutcomeValidationError("paired-study completion requires a native receipt")
         return self._finish_attempt(
             intent_id, attempt_id, outcome, evidence_refs=[evidence_ref],
             _native_dispatch_receipt=native_dispatch_receipt,
@@ -2066,7 +2268,7 @@ class OutcomeStore:
             if item is None or item.intent_id != intent_value:
                 raise OutcomeNotFoundError(
                     f"attempt {attempt!r} does not exist")
-            if state.work[item.work_id].details.get("study_protocol_version") == 5:
+            if state.work[item.work_id].details.get("study_protocol_version") in {5, 6, 7}:
                 if _native_dispatch_receipt is None:
                     raise OutcomeTransitionError("v5 study attempts require a native dispatch receipt")
                 if not isinstance(_native_dispatch_receipt, Mapping):
@@ -2193,6 +2395,15 @@ class OutcomeStore:
         package, _settings = _validate_v4_static_package(
             self.root, manifest, protocol_version=version)
         _validate_v4_registration(registration, package)
+        if version == 5:
+            _validate_stage3_v5_exact_review(
+                self, self.materialize(), registration, actor=actor or self.actor)
+        elif version == 6:
+            _validate_stage3_v6_exact_review(
+                self, self.materialize(), registration, actor=actor or self.actor)
+        elif version == 7:
+            _validate_stage3_v7_exact_review(
+                self, self.materialize(), registration, actor=actor or self.actor)
         planned = registration.get("planned_works")
         if not isinstance(planned, list) or len(planned) != 6:
             raise OutcomeValidationError("study registration must enumerate six planned works")
@@ -2245,6 +2456,15 @@ class OutcomeStore:
                 self.root, manifest, protocol_version=version)
             _validate_v4_registration(registration, package)
             owner_state = state.intent(owner)
+            if version == 5:
+                _validate_stage3_v5_exact_review(
+                    self, state, registration, actor=actor or self.actor)
+            elif version == 6:
+                _validate_stage3_v6_exact_review(
+                    self, state, registration, actor=actor or self.actor)
+            elif version == 7:
+                _validate_stage3_v7_exact_review(
+                    self, state, registration, actor=actor or self.actor)
             if registration.get("registration_intent_revision_hash") != owner_state.revision_hash:
                 raise OutcomeStaleError("study registration owner revision is stale")
             identities: set[str] = set()
@@ -2441,7 +2661,7 @@ class OutcomeStore:
                 prompt_path = self.root / protocol.package_relative / prompt_name
                 observed = _observed_file_digest(
                     prompt_path,
-                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version == 5 else None))
+                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version in {5, 6, 7} else None))
                 if observed == proof.get("expected_sha256"):
                     continue
                 if observed != proof.get("observed_sha256"):
@@ -2457,7 +2677,7 @@ class OutcomeStore:
                         (_regular_path_bytes(
                             package / manifest["rubric_file"],
                             max_bytes=MAX_V5_PACKAGE_FILE_BYTES)
-                         if protocol.version == 5 else
+                         if protocol.version in {5, 6, 7} else
                          (package / manifest["rubric_file"]).read_bytes())).hexdigest()):
                 raise OutcomeTransitionError("packet rubric differs from frozen scoring rubric")
             expected_labels = compact["neutral_label_by_case"][case]
@@ -2495,7 +2715,7 @@ class OutcomeStore:
             if labels_in_order not in ([], ["X"], ["Y"], ["X", "Y"]):
                 raise OutcomeValidationError("packet answer labels must be unique and X before Y")
             if archive_bytes is not None:
-                if protocol.version == 5 and len(archive_bytes) > 4 * MAX_V5_OUTPUT_BYTES:
+                if protocol.version in {5, 6, 7} and len(archive_bytes) > 4 * MAX_V5_OUTPUT_BYTES:
                     raise OutcomeIntegrityError("v5 scorer packet archive exceeds its byte cap")
                 import zipfile
                 from io import BytesIO
@@ -2524,7 +2744,7 @@ class OutcomeStore:
                             self, f"study/sha256/{expected['answer_sha256']}",
                             expected["answer_sha256"],
                             max_bytes=(MAX_V5_OUTPUT_BYTES
-                                       if protocol.version == 5 else None))
+                                       if protocol.version in {5, 6, 7} else None))
                         if (hashlib.sha256(zip_answer).hexdigest() != expected["answer_sha256"]
                                 or zip_answer != original):
                             raise OutcomeIntegrityError("ZIP answer bytes differ from registered output")
@@ -2614,14 +2834,14 @@ class OutcomeStore:
                 raise OutcomeTransitionError("score registration event is missing")
             protocol_for_cap = study_protocol(
                 registration_for_cap.payload["registration"]["protocol_version"])
-            if (protocol_for_cap.version == 5
+            if (protocol_for_cap.version in {5, 6, 7}
                     and (len(score_bytes) > MAX_V5_OUTPUT_BYTES
                          or len(report_bytes) > MAX_V5_OUTPUT_BYTES)):
                 raise OutcomeIntegrityError("v5 score or report exceeds its byte cap")
             archive_bytes = _study_artifact(
                 self, released.payload["archive_ref"], released.payload["archive_sha256"],
                 max_bytes=(4 * MAX_V5_OUTPUT_BYTES
-                           if protocol_for_cap.version == 5 else None))
+                           if protocol_for_cap.version in {5, 6, 7} else None))
             registration_evidence = state.evidence[released.payload["registration_ref"]]
             registration_detail = json.loads(registration_evidence.payload["detail"])
             registration_event = state.study_registrations.get(
@@ -2640,7 +2860,7 @@ class OutcomeStore:
             rubric_bytes = (
                 _regular_path_bytes(package / rubric_name,
                                     max_bytes=MAX_V5_PACKAGE_FILE_BYTES)
-                if registration_event.payload["registration"]["protocol_version"] == 5
+                if registration_event.payload["registration"]["protocol_version"] in {5, 6, 7}
                 else (package / rubric_name).read_bytes())
             import zipfile
             from io import BytesIO
@@ -2652,7 +2872,9 @@ class OutcomeStore:
                 if hashlib.sha256(archive.read(rubric_name)).hexdigest() != released.payload["rubric_sha256"]:
                     raise OutcomeIntegrityError("released rubric ZIP bytes changed")
             _validate_v4_score(score, answer_bytes=answer_bytes,
-                               rubric_bytes=rubric_bytes, report_bytes=report_bytes)
+                               rubric_bytes=rubric_bytes, report_bytes=report_bytes,
+                               protocol_version=registration_event.payload[
+                                   "registration"]["protocol_version"])
             for ref, data in ((score_ref, score_bytes), (report_ref, report_bytes)):
                 path = self.directory / ref
                 path.parent.mkdir(parents=True, exist_ok=True)
@@ -2804,12 +3026,12 @@ class OutcomeStore:
                 registration_bytes = _study_artifact(
                     self, registration_ref_path, registration_digest,
                     max_bytes=(MAX_V5_OUTPUT_BYTES
-                               if committed_protocol == 5 else None))
+                               if committed_protocol in {5, 6, 7} else None))
                 full_registration = json.loads(
                     registration_bytes.decode("utf-8", errors="strict"))
             except (OutcomeIntegrityError, json.JSONDecodeError, UnicodeDecodeError):
                 raise OutcomeIntegrityError("committed registration artifact is malformed") from None
-            if v5_binding != (committed_protocol == 5):
+            if v5_binding != (committed_protocol in {5, 6, 7}):
                 raise OutcomeValidationError("runtime binding fields differ from the registered protocol")
             source_for_package = next(
                 row for row in full_registration["planned_works"]
@@ -2877,7 +3099,7 @@ class OutcomeStore:
             output_bytes = _study_artifact(
                 self, f"study/sha256/{output_digest}", output_digest,
                 max_bytes=(MAX_V5_OUTPUT_BYTES
-                           if full_registration["protocol_version"] == 5 else None))
+                           if full_registration["protocol_version"] in {5, 6, 7} else None))
             review_evidence = state.evidence.get(review_ref)
             if (review_evidence is None or review_evidence.intent_id != attempt.intent_id
                     or review_evidence.payload.get("source") != "study_phase1_review"
@@ -2898,7 +3120,7 @@ class OutcomeStore:
                     or f"study/sha256/{review_digest}" not in review_evidence.payload.get("refs", [])):
                 raise OutcomeIntegrityError("Phase 1 review record artifact is missing or corrupt")
             artifact_limit = (MAX_V5_OUTPUT_BYTES
-                              if full_registration["protocol_version"] == 5 else None)
+                              if full_registration["protocol_version"] in {5, 6, 7} else None)
             review_bytes = _study_artifact(
                 self, f"study/sha256/{review_digest}", review_digest,
                 max_bytes=artifact_limit)
@@ -3006,7 +3228,7 @@ class OutcomeStore:
                     "protocol_version")
                 registration = json.loads(_study_artifact(
                     self, ref, digest,
-                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol_version == 5 else None)))
+                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol_version in {5, 6, 7} else None)))
             except (KeyError, TypeError, json.JSONDecodeError, ValueError) as exc:
                 raise OutcomeIntegrityError(
                     f"preclaim registration cannot be verified: {exc}") from None
@@ -3046,7 +3268,7 @@ class OutcomeStore:
                 prompt_path = self.root / protocol.package_relative / prompt_name
                 observed_digest = _observed_file_digest(
                     prompt_path,
-                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version == 5 else None))
+                    max_bytes=(MAX_V5_OUTPUT_BYTES if protocol.version in {5, 6, 7} else None))
                 expected_digest = R._hash(row["prompt_sha256"], "registered prompt pin")
                 if observed_digest == expected_digest:
                     raise OutcomeTransitionError("registered request bytes still match")
@@ -3069,7 +3291,7 @@ class OutcomeStore:
                 observed_digest = _observed_file_digest(
                     binding_path,
                     max_bytes=(MAX_V5_OUTPUT_BYTES
-                               if registration["protocol_version"] == 5 else None),
+                               if registration["protocol_version"] in {5, 6, 7} else None),
                     missing_marker=b"<missing-binding-artifact>")
                 if observed_digest == expected_digest:
                     raise OutcomeTransitionError("runtime binding artifact still matches")
@@ -3185,12 +3407,12 @@ class OutcomeStore:
                 registration_bytes = _study_artifact(
                     self, f"study/sha256/{registration_digest}", registration_digest,
                     max_bytes=(MAX_V5_OUTPUT_BYTES
-                               if protocol_version == 5
+                               if protocol_version in {5, 6, 7}
                                else None))
                 registration = json.loads(registration_bytes)
                 prompt_mismatches = (_v4_closed_prompt_mismatches(
                     state, registration, None, self.root)
-                    if registration["protocol_version"] == 5 else None)
+                    if registration["protocol_version"] in {5, 6, 7} else None)
                 package, _ = _validate_v4_static_package(
                     self.root, manifest_value, protocol_version=registration["protocol_version"],
                     allowed_prompt_mismatch_names=prompt_mismatches)
@@ -3215,7 +3437,7 @@ class OutcomeStore:
                         raise OutcomeTransitionError("Phase 1 review evidence is missing")
                     try:
                         phase1_artifact_limit = (MAX_V5_OUTPUT_BYTES
-                                                 if registration["protocol_version"] == 5
+                                                 if registration["protocol_version"] in {5, 6, 7}
                                                  else None)
                         detail = json.loads(gate.payload.get("detail") or "{}")
                         review_digest = detail["review_record_sha256"]
@@ -3332,7 +3554,7 @@ class OutcomeStore:
                         binding_bytes = _study_artifact(
                             self, binding_detail["runtime_binding_ref"], binding_digest,
                             max_bytes=(MAX_V5_OUTPUT_BYTES
-                                       if registration.get("protocol_version") == 5
+                                       if registration.get("protocol_version") in {5, 6, 7}
                                        else None))
                         binding = json.loads(binding_bytes)
                     except (AttributeError, KeyError, TypeError,
@@ -3421,7 +3643,7 @@ class OutcomeStore:
                     f"work state changed from expected {expected_state_value!r} to {item.state!r}")
             if expected_revision is not None and item.revision_hash != expected_revision:
                 raise OutcomeStaleError("work revision changed before transition")
-            if (item.details.get("study_protocol_version") == 5
+            if (item.details.get("study_protocol_version") in {5, 6, 7}
                     and event == R.WORK_TRANSITIONED):
                 raise OutcomeTransitionError("v5 study work requires its versioned lifecycle")
             if target == "running":
@@ -3576,7 +3798,7 @@ class OutcomeStore:
                     "work has multiple active attempts")
             attempt = active_attempts[0] if active_attempts else None
             if (attempt is not None and attempt.state == "running"
-                    and state.work[work_value].details.get("study_protocol_version") == 5):
+                    and state.work[work_value].details.get("study_protocol_version") in {5, 6, 7}):
                 raise OutcomeTransitionError(
                     "running v5 study attempts must close through the study controller")
             target = R.WORK_INTERRUPTION_TARGETS[cause]

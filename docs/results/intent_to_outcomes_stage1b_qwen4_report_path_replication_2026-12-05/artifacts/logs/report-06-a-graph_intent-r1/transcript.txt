@@ -1,0 +1,22 @@
+All 5 tests pass. Here's a summary of the fix:
+
+**Problems in the original code:**
+
+1. **Inverted containment check** — The guard used `if normalized.is_relative_to(root): raise`, which rejected paths *inside* the root and *allowed* paths that escaped it. The condition was simply backwards.
+
+2. **`os.path.normpath` instead of `.resolve()`** — `normpath` only collapses `..`/`.` lexically; it does **not** follow symlinks. This meant a symlinked entry inside the project root could point to a location outside the root, and the check would still pass. Using `Path.resolve()` dereferences symlinks before the containment test, so any symlink that escapes the project root is caught.
+
+**What the fix does (single edit to `resolve_report_path`):**
+
+```python
+resolved = candidate.resolve()
+if not resolved.is_relative_to(root):
+    raise ValueError("report destination must stay inside project root")
+return resolved
+```
+
+- **`candidate.resolve()`** — resolves the full absolute path, following symlinks and collapsing `..` segments.
+- **`if not resolved.is_relative_to(root)`** — rejects any path whose real location falls outside the project root (traversal, absolute escapes, or symlink escapes).
+- **`return resolved`** — returns the fully-resolved path for valid destinations.
+
+This ensures report paths always stay under the selected project root, even when the project directory contains symlinks to external locations.

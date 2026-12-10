@@ -1,0 +1,20 @@
+All 5 tests pass. Here's the summary:
+
+## Change
+
+**File:** `src/report_path.py`, line 17
+
+**Bug:** The `is_relative_to` check was inverted. The condition `if normalized.is_relative_to(root)` was raising an error when the path **was** inside the project root (the good case) and silently accepting paths that were **outside** the root (the bad case).
+
+**Fix:** Added `not` to flip the condition:
+
+```python
+if not normalized.is_relative_to(root):
+    raise ValueError("report destination must stay inside project root")
+```
+
+This makes `resolve_report_path` behave correctly:
+1. **When `requested` is `None`** — returns the default `root / "reports" / "summary.json"`.
+2. **When `requested` is a relative path** — joins it to the resolved root.
+3. **When `requested` is absolute or relative** — normalizes the candidate, then raises `ValueError` if it escapes the project root.
+4. **When the resolved path stays inside the root** — returns it (preserving explicit destinations).

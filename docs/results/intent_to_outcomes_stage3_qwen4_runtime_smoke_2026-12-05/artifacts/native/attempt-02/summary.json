@@ -1,0 +1,20 @@
+{
+  "artifact_sha256": {
+    "transcript.jsonl": "2fd622beadb53e796827de44dfdec3648f307431980dc59cc131a5b9f93f7f76"
+  },
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "final_text": "OK",
+  "finish_reason": "stop",
+  "mode": "text",
+  "model": "qwen4-35b-a3b",
+  "model_wall_s": 0.125,
+  "prompt_sha256": "43ec2ed7e4a09a05579219ce12af8d8dd4093f98ea82fc37ec4ee4dbea66b978",
+  "request_body_sha256": "745ae5b410aaaa845757581066d795ec337dad409a8477ae0d10da04756da487",
+  "steps": 1,
+  "stopped": "done",
+  "tokens_in": 40,
+  "tokens_out": 2,
+  "wall_s": 0.125
+}

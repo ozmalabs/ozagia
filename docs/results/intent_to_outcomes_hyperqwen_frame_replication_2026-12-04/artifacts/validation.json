@@ -1,0 +1,199 @@
+{
+  "base": "main",
+  "base_commit": "30bbfcd916a938fe0d846035216e55e7eac79a8e",
+  "check_python": "/applications/data/projects/ozmadev/ozagia/.venv/bin/python",
+  "check_python_reason": "explicit --python",
+  "check_python_state": {
+    "modules": {
+      "pytest": true
+    },
+    "signature": {
+      "cfg": 1795670029390771482,
+      "dirs": {
+        "/applications/data/projects/ozmadev/ozagia/.venv/lib/python3.14/site-packages": 1796039552219314939,
+        "/home/matt/ozmadev/ozagia/src": 1794706449330377972
+      },
+      "mtime_ns": 1790937292665981192,
+      "real": "/home/matt/.local/share/uv/python/cpython-3.14.8-linux-x86_64-gnu/bin/python3.14"
+    }
+  },
+  "ok": true,
+  "results": [
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-01-a-base.log",
+          "returncode": 0,
+          "seconds": 0.156
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-01-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.165
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-01-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.331
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-02-b-base.log",
+          "returncode": 0,
+          "seconds": 0.156
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-02-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.168
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-02-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.333
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-03-b-base.log",
+          "returncode": 0,
+          "seconds": 0.154
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-03-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.173
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-03-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.336
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-04-a-base.log",
+          "returncode": 0,
+          "seconds": 0.155
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-04-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.162
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-04-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.326
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-05-b-base.log",
+          "returncode": 0,
+          "seconds": 0.161
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-05-b-broken.log",
+          "returncode": 1,
+          "seconds": 0.166
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-05-b",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.337
+    },
+    {
+      "cleanup_warnings": [],
+      "details": {
+        "base_check": {
+          "failure_class": "passed",
+          "failure_detail": "exit 0",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-06-a-base.log",
+          "returncode": 0,
+          "seconds": 0.153
+        },
+        "break_apply": {
+          "ok": true,
+          "output": ""
+        },
+        "broken_check": {
+          "failure_class": "assertion",
+          "failure_detail": "1 failed with assertion output",
+          "log": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2/logs/validate-rep-06-a-broken.log",
+          "returncode": 1,
+          "seconds": 0.162
+        }
+      },
+      "fail_after_break": true,
+      "fingerprint": "be090b7e086f3f2a",
+      "id": "rep-06-a",
+      "ok": true,
+      "pass_on_base": true,
+      "seconds": 0.325
+    }
+  ],
+  "run_root": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/validation2",
+  "version": 1
+}

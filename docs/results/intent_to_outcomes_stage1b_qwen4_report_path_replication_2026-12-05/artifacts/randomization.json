@@ -1,0 +1,20 @@
+{
+  "seed_hex": "f36c1bd5349db4ea4e72fa95a407bf0361754514898e5dc4ae0424af607d81e7",
+  "algorithm": "Shuffle three A and three B labels with Python random.Random(int(seed_hex, 16)); reject any order with three identical consecutive frames; task IDs are assigned in accepted order.",
+  "frame_order": [
+    "B",
+    "B",
+    "A",
+    "A",
+    "B",
+    "A"
+  ],
+  "task_order": [
+    "report-01-b",
+    "report-02-b",
+    "report-03-a",
+    "report-04-a",
+    "report-05-b",
+    "report-06-a"
+  ]
+}

@@ -640,7 +640,8 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         model: str, api_key: str | None = None, max_steps: int = MAX_STEPS,
         timeout_s: float = DEFAULT_TIMEOUT_S, temperature: float | None = None,
         system_prompt: str | None = None, log_dir: str | Path | None = None,
-        dump: str | Path | None = None, memory: Any = None) -> dict[str, Any]:
+        dump: str | Path | None = None, memory: Any = None,
+        chat_template_kwargs: dict[str, Any] | None = None) -> dict[str, Any]:
     """Run the agent on `workdir` until it stops. Returns the summary (also
     written to `log_dir/summary.json`). `memory` (graph mode) is a loaded
     `DevMemory`; without it the graph is loaded from `dump`."""
@@ -705,6 +706,8 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
             break
         body: dict[str, Any] = {"model": model, "messages": messages,
                                 "tools": tools, "tool_choice": "auto"}
+        if chat_template_kwargs is not None:
+            body["chat_template_kwargs"] = chat_template_kwargs
         if temperature is not None:
             body["temperature"] = temperature
         t0 = time.perf_counter()
@@ -894,7 +897,9 @@ def _bounded_text_finish_reason(response: Any) -> str | None:
 def _text_session(prompt: str, *, base_url: str, model: str, api_key: str | None,
                   log_dir: Path, timeout_s: float, temperature: float | None,
                   max_tokens: int, allow_proxies: bool = True,
-                  system_prompt: str | None = None) -> dict[str, Any]:
+                  system_prompt: str | None = None,
+                  chat_template_kwargs: dict[str, Any] | None = None
+                  ) -> dict[str, Any]:
     """Single-request transport for the guarded NativeDriver text session."""
     if not isinstance(prompt, str) or not prompt.strip():
         raise ValueError("text session needs a nonempty prompt")
@@ -933,6 +938,10 @@ def _text_session(prompt: str, *, base_url: str, model: str, api_key: str | None
     }
     if temperature is not None:
         body["temperature"] = temperature
+    if chat_template_kwargs is not None:
+        if not isinstance(chat_template_kwargs, dict):
+            raise ValueError("chat_template_kwargs must be an object")
+        body["chat_template_kwargs"] = chat_template_kwargs
     request_body_sha256 = hashlib.sha256(_json_request_bytes(body)).hexdigest()
     # Redact values before JSON escaping without rewriting keys or digests.
     recorded_body = {**body, "model": scrub(model), "messages": [
@@ -1047,6 +1056,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help="wall-clock limit in seconds")
     r.add_argument("--temperature", type=float, default=None)
     r.add_argument("--system-prompt-file", default=None)
+    r.add_argument("--chat-template-kwargs-json", default=None,
+                   help="JSON object passed as chat_template_kwargs")
     return p
 
 
@@ -1063,10 +1074,19 @@ def main(argv: list[str] | None = None) -> int:
     except (OSError, ValueError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
+    try:
+        template_kwargs = (json.loads(args.chat_template_kwargs_json)
+                           if args.chat_template_kwargs_json is not None else None)
+        if template_kwargs is not None and not isinstance(template_kwargs, dict):
+            raise ValueError("chat template kwargs must be a JSON object")
+    except (ValueError, json.JSONDecodeError) as e:
+        print(f"error: invalid chat template kwargs: {e}", file=sys.stderr)
+        return 2
     summary = run(workdir, prompt, mode=args.mode, base_url=args.base_url,
                   model=args.model, api_key=api_key, max_steps=args.max_steps,
                   timeout_s=args.timeout, temperature=args.temperature,
-                  system_prompt=system, log_dir=args.log_dir, dump=args.dump)
+                  system_prompt=system, log_dir=args.log_dir, dump=args.dump,
+                  chat_template_kwargs=template_kwargs)
     print(json.dumps(summary, indent=2, sort_keys=True))
     return int(summary["exit_code"])
 

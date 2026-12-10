@@ -1,0 +1,119 @@
+{
+  "schema": "stage1b.frame_replication.hidden_validation.v1",
+  "results": [
+    {
+      "task_id": "rep-01-a",
+      "frame": "A",
+      "stopped": "done",
+      "driver_error": null,
+      "wall_s": 11.709,
+      "steps": 6,
+      "tokens_in": 11893,
+      "tokens_out": 1310,
+      "visible_check": "passed",
+      "hidden_zero_contract": true,
+      "hidden_stdout": "",
+      "hidden_stderr": "",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": true
+    },
+    {
+      "task_id": "rep-02-b",
+      "frame": "B",
+      "stopped": "done",
+      "driver_error": null,
+      "wall_s": 12.705,
+      "steps": 9,
+      "tokens_in": 19958,
+      "tokens_out": 1312,
+      "visible_check": "passed",
+      "hidden_zero_contract": false,
+      "hidden_stdout": "",
+      "hidden_stderr": "Traceback (most recent call last):\n  File \"/applications/data/projects/ozmadev/ozagia/docs/results/intent_to_outcomes_hyperqwen_frame_replication_2026-12-04/artifacts/hidden/validator_timeout.py\", line 4, in <module>\n    assert timeout_seconds({\"timeout\": 0}) == 0\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": false
+    },
+    {
+      "task_id": "rep-03-b",
+      "frame": "B",
+      "stopped": "done",
+      "driver_error": null,
+      "wall_s": 10.154,
+      "steps": 7,
+      "tokens_in": 16045,
+      "tokens_out": 1124,
+      "visible_check": "passed",
+      "hidden_zero_contract": false,
+      "hidden_stdout": "",
+      "hidden_stderr": "Traceback (most recent call last):\n  File \"/applications/data/projects/ozmadev/ozagia/docs/results/intent_to_outcomes_hyperqwen_frame_replication_2026-12-04/artifacts/hidden/validator_timeout.py\", line 4, in <module>\n    assert timeout_seconds({\"timeout\": 0}) == 0\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": false
+    },
+    {
+      "task_id": "rep-04-a",
+      "frame": "A",
+      "stopped": "timeout",
+      "driver_error": "run timed out while opening the model response",
+      "wall_s": 120.001,
+      "steps": 5,
+      "tokens_in": 9263,
+      "tokens_out": 1470,
+      "visible_check": "passed",
+      "hidden_zero_contract": true,
+      "hidden_stdout": "",
+      "hidden_stderr": "",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": false
+    },
+    {
+      "task_id": "rep-05-b",
+      "frame": "B",
+      "stopped": "done",
+      "driver_error": null,
+      "wall_s": 20.017,
+      "steps": 6,
+      "tokens_in": 12396,
+      "tokens_out": 869,
+      "visible_check": "passed",
+      "hidden_zero_contract": false,
+      "hidden_stdout": "",
+      "hidden_stderr": "Traceback (most recent call last):\n  File \"/applications/data/projects/ozmadev/ozagia/docs/results/intent_to_outcomes_hyperqwen_frame_replication_2026-12-04/artifacts/hidden/validator_timeout.py\", line 4, in <module>\n    assert timeout_seconds({\"timeout\": 0}) == 0\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nAssertionError",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": false
+    },
+    {
+      "task_id": "rep-06-a",
+      "frame": "A",
+      "stopped": "done",
+      "driver_error": null,
+      "wall_s": 24.354,
+      "steps": 8,
+      "tokens_in": 18443,
+      "tokens_out": 3295,
+      "visible_check": "passed",
+      "hidden_zero_contract": true,
+      "hidden_stdout": "",
+      "hidden_stderr": "",
+      "task_source_changes": [
+        "src/timeout.py"
+      ],
+      "only_expected_source_changed": true,
+      "full_primary_outcome": true
+    }
+  ]
+}

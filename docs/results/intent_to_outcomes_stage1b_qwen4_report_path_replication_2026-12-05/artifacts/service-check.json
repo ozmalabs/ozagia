@@ -1,0 +1,10 @@
+{
+  "http_status": 200,
+  "endpoint": "http://127.0.0.1:18020/v1",
+  "model_ids": [
+    "qwen4-35b-a3b"
+  ],
+  "selected_model": "qwen4-35b-a3b",
+  "selected_model_listed": true,
+  "credential_handling": "Read in process; never printed or saved."
+}

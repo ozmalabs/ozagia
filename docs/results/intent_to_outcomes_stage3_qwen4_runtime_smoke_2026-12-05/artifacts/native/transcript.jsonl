@@ -1,0 +1,2 @@
+{"request": {"model": "qwen4-35b-a3b", "messages": [{"role": "system", "content": "Reply to the user in one word."}, {"role": "user", "content": "Reply with OK."}], "max_tokens": 1, "stream": false, "temperature": 0, "chat_template_kwargs": {"enable_thinking": false}}}
+{"final_text": "", "tokens_in": 40, "tokens_out": 1, "finish_reason": "length", "stopped": "error", "error": "text study response requires an explicit stop finish reason", "model_wall_s": 0.212, "request_body_sha256": "ebbcc4533389760532ea3f9318702dad920657e33f860f882750710e8921b585"}

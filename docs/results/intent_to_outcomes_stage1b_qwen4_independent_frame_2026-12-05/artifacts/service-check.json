@@ -1,0 +1,9 @@
+{
+  "checked_utc": "2026-12-04T13:35:51Z",
+  "service": "qwen4.service",
+  "systemd_active": true,
+  "endpoint": "http://127.0.0.1:18020/v1",
+  "models_endpoint": "GET /v1/models",
+  "models_listed": ["qwen4-35b-a3b"],
+  "credential_handling": "Authorization credential read only in process; not printed or retained."
+}

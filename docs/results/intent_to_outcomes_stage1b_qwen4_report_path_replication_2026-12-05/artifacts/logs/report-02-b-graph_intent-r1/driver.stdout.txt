@@ -1,0 +1,28 @@
+{
+  "captured_calls": 7,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass.\n\n## Summary\n\n**Bug:** In `src/report_path.py`, the containment guard on line 17 had an inverted condition:\n\n```python\nif normalized.is_relative_to(root):   # \u2190 raised when path IS inside root\n    raise ValueError(...)\n```\n\nThis caused the function to reject valid destinations (inside the root) while accepting dangerous ones (outside the root).\n\n**Fix:** Added `not` to flip the condition:\n\n```python\nif not normalized.is_relative_to(root):\n    raise ValueError(\"report destination must stay inside project root\")\n```\n\nNow the function correctly:\n1. Returns the default path (`root/reports/summary.json`) when no destination is given.\n2. Preserves explicit relative destinations resolved under the project root.\n3. Preserves explicit absolute destinations that fall inside the root.\n4. Rejects paths that traverse above the root (e.g. `../outside/\u2026`) or absolute paths outside the root by raising a `ValueError`.",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-02-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "snapshot_write_s": 0.0,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 12734,
+  "tokens_out": 594,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "glob": 1,
+    "grep": 1,
+    "read": 3,
+    "shell": 1
+  },
+  "wall_s": 5.401
+}

@@ -2,12 +2,19 @@
 
 2026-11-27. The [product specification](../intent_to_outcomes_spec.md) governs behavior. This plan gives each stage a usable increment and an exit test. Stages are dependency milestones, with no calendar or release commitment.
 
-Status: plan state refreshed 2026-12-04. Stage 0 complete; Stage 1A complete; Stage 1B local approval and
+Status: plan state refreshed 2026-12-06. Stage 0 complete; Stage 1A complete; Stage 1B local approval and
 application complete on 2026-12-02. The user approved the exact proposed
 `docs/ops.md` change, which was applied through the edit transaction and
 recorded in the primary checkout's canonical outcomes journal. Stage 2's
 local/offline exit passed on 2026-12-02; Stage 5's stated exit passed on
-2026-12-03. Stage 1B's evidence/store-boundary decision retains the outcomes
+2026-12-03. **Latest Stage 3 status (2026-12-06):** the v7 six-call Qwen4
+study completed, both cases passed independent Phase 1 review, and all four
+blinded Phase 2 answers scored 3/3. Two matched pairs showed equal rubric
+outcomes; they do not establish a general expertise effect. Stage 3 remains
+open pending the forecast/backtest and quota-calibration exit evidence; cost
+is unknown and human attention/correction was not observed. See the [v7 study
+report](../results/intent_to_outcomes_stage3_v7_qwen4_study_2026-12-06/README.md).
+Stage 1B's evidence/store-boundary decision retains the outcomes
 journal as the sole canonical workflow store; pilot characterization is
 provisional, not a production or productivity claim. Stage 3 has two
 single-case software-library runs without resume expertise and two
@@ -66,8 +73,11 @@ hashes rather than reopening the binding artifact to recompute them. The previou
 was stopped at the user's request at about 32% while system I/O was severely
 throttled; one failure marker appeared before interruption, so this tree has
 no completed full-suite result. The isolated resource-monitor test passed.
-V5 remains disabled and unregistered; no Stage 3 outcome or live call is
-authorized. See the [current v5 status](../results/intent_to_outcomes_stage3_v5_current_status_2026-12-04.md), [predecessor Sol review](../results/intent_to_outcomes_stage3_v5_sol_review_2026-12-04.md), [receipt-hardening
+V5 received a fresh passing exact-hash Qwen4 review and completed the
+non-retryable r11 study under the user's separate run approval. One case
+produced a scored pair; the other was rejected at Phase 1, so Stage 3 remains
+open. New cases require a new registration and fresh current-hash review
+before dispatch. See the [r11 report](../results/intent_to_outcomes_stage3_v5_qwen4_final_exact_review_r11_2026-12-05/README.md), [current v5 status](../results/intent_to_outcomes_stage3_v5_current_status_2026-12-04.md), [predecessor Sol review](../results/intent_to_outcomes_stage3_v5_sol_review_2026-12-04.md), [receipt-hardening
 record](../results/intent_to_outcomes_stage3_v5_receipt_hardening_2026-12-04.md),
 [replay-pin hardening record](../results/intent_to_outcomes_stage3_v5_replay_pin_hardening_2026-12-04.md),
 [implementation record](../results/intent_to_outcomes_stage3_v5_implementation_2026-12-04.md),
@@ -92,11 +102,15 @@ required gate, and sent one receipt-bearing notice to a local ntfy container;
 a duplicate poll made no further write or send. The prior revision remains a
 reconstruction, and the journal was temporary. Manager/host restart recovery,
 a named human response, and a provenance-linked staffing snapshot remain
-unverified. Stage 6 has an
-AWS/Kiro identity lead and tested local Podman lifecycle/caps, but no approved
-cloud capacity provider, covered credits, or cloud lifecycle receipts. Stage
-7 has Matthew Parslow (`matt@ozmalabs.com`) as the organization contact, with
-publisher/key and policy details pending. Stages 3, 4, 6 and 7 remain open. A
+unverified. Stage 6 has an AWS/Kiro identity lead and tested local Podman
+lifecycle/caps, plus an EC2 adapter smoke against AWS's local Emulator. These
+emulator receipts do not prove real cloud cost, credits, shared-pool behavior,
+or teardown. No approved cloud capacity provider or spend cap is recorded.
+Stage 7 has Matthew Parslow (`matt@ozmalabs.com`) as the organization contact, with
+publisher/key and policy details pending. A current-source reconciliation
+resolved the local persisted-comparison file-boundary finding; no tests were
+rerun for that reconciliation. Organization trust, hosted publication/fetch,
+and withdrawal evidence remain open. Stages 3, 4, 6 and 7 remain open. A
 separate OpenCode Go DeepSeek V4.1 baseline on the NumPy issue passed the two
 accepted PR tests; it used an abbreviated prompt and the accepted merge with
 its production fix reverted, so it is a task variant, not an exact
@@ -108,6 +122,39 @@ skipped 40 and emitted 6 multiprocessing fork warnings in 1,347.80s on Python
 target-enabled SSH executor suite passed 20 tests against `matt@192.168.40.19`.
 Full Ruff, generated docs and `git diff --check` also pass. See the
 [verification record](../results/intent_to_outcomes_repository_verification_2026-12-04.md).
+**Stream A update (2026-12-05):** the preregistered Stage 1B Qwen4
+independent-task replication completed in its frozen six-session order. All six
+visible checks passed; full registered outcomes were A 3/3 and B 0/3, meeting
+the exploratory prediction on one synthetic task. The result does not close
+Stage 1B's broader characterization exit. The preregistration, run records,
+post-run audit and hashes are preserved in the [replication bundle](../results/intent_to_outcomes_stage1b_qwen4_report_path_replication_2026-12-05/POST_RUN_AUDIT.md).
+Stage 3 v5 received a fresh passing Qwen4 exact-hash review, was registered
+with the user's approval, and completed one non-retryable study. CASE_A
+produced one scored baseline/expertise pair with equal 3/3 outcomes; CASE_B
+Phase 1 was rejected for omitting an explicit velocity unit, so its Phase 2
+arms were skipped. Only one held-out pair yielded results, cost remains
+unknown, and Stage 3 remains open. See the [r11 study report](../results/intent_to_outcomes_stage3_v5_qwen4_final_exact_review_r11_2026-12-05/README.md).
+
+The v6 candidate has independent source screening, a passing Qwen4 static
+task-fit/package review, and corrected prompt/rubric sign and unit bindings.
+The separately versioned v6 controller and replay/score path now preserve v4/v5
+semantics. A fresh Qwen4 exact-hash implementation/package review passed with
+no findings. Read-only replay found and fixed a legacy v5 receipt-schema
+compatibility gap; replay passed at 253 records/38 intents after the fix and
+at 267 records/45 intents after recording the review and six-work draft. The review is
+recorded on the accepted v6 registration-owner intent, but no study registration
+or model dispatch has occurred. An uncommitted six-work registration draft is
+prepared on the accepted owner intent. A specific-study approval reference
+remains required before registration or dispatch. The user determined that
+this study is local inference only, without model training or fine-tuning, and
+is intended as non-commercial use; canonical evidence is
+`or-00000268-162f4bb5ffcf`. This is an owner-stated intended-use decision, not
+an independent legal opinion. The prepared MIT inquiry was not sent. These
+results do not close Stage 3. See the [v6
+implementation review](../results/intent_to_outcomes_stage3_v6_qwen4_exact_review_2026-12-05/README.md), [static task-fit review](../results/intent_to_outcomes_stage3_v6_task_fit_review_r3_2026-12-05/README.md), [source screen](../results/intent_to_outcomes_stage3_v6/source-screening-evidence.md), and [candidate package](../results/intent_to_outcomes_stage3_v6/README.md).
+
+See the [license terms recheck and recorded owner decision](../results/intent_to_outcomes_stage3_v6_license_terms_recheck_2026-12-05.md).
+
 Empirical, operational and external integration evidence remains open;
 see the
 [provisional starting baseline](../results/intent_to_outcomes_starting_baseline_2026-12-01.md),
@@ -131,9 +178,15 @@ Stages 3, 4, 6 and 7 remain open as described in the status above. Keep the
 canonical `<state>/outcomes/` journal as the sole workflow-state writer, and
 retain the existing human approval gates for live model calls, external
 effects, spending and organization-controlled publication. The immediate
-work stays on Stage 3's offline v5 review/readiness, then the specific missing
-exit evidence for Stages 3, 4, 6 and 7; an open external gate is reported as
-open rather than simulated as passed.
+Stage 3 work is to obtain the specific-study approval reference before
+committing the prepared v6 registration; the implementation review alone does
+not authorize a v6 call. The v6 package passed source/task-fit/rubric review,
+and its separately versioned controller passed fresh exact-hash review with
+canonical evidence on intent `s3v6q4-20261205-reg`
+(`or-00000255-a13a357bdfe1`). Preserve v4/v5 replay and require current-hash,
+registration, and live-call gates. Advance the specific missing exit evidence
+for Stages 3, 4, 6 and 7; report open external gates as open rather than
+simulating a pass.
 
 ### Stream B — Ozagia website and project management
 
@@ -3154,7 +3207,7 @@ them from synthetic fixtures or generated signing keys:
 
 | Stage | Next work that can start when the input exists | Required evidence to close the exit | Missing input / current boundary |
 | --- | --- | --- | --- |
-| **3** | Select at least two completed tasks whose acceptance criteria fit the resume-from-canonical-state expertise candidate; eligible sources may include reviewed repository work, non-coding science/engineering tasks with independent acceptance criteria, and multi-step textbook or authoritative website exercises with stable references and answer keys/rubrics. Preregister with independent reviewers and run isolated baseline/with-expertise arms. | Independently reviewed expected outcomes and case provenance; matched baseline/with-expertise results on held-out real cases; exact expertise reuse/pin/revocation trace; direct attention and correction measures where observed; justified forecast follow-up; real quota/meter evidence. Unknown cost remains unknown. | Pytest #15284 and NumPy #32401 are separate issue/PR instrumentation cases, each run without resume expertise; both candidate patches fail accepted regression checks. The NumPy HyperQwen run fixes the issue reproduction and its own test but fails both accepted PR tests; the accepted merge passes those tests. NumPy's prompt and base are frozen and the run/evidence are in the canonical journal. The two OpenStax physics runs score 4/4 and 5/5 with independent model-agent review, but their self-contained prompts do not test genuine resumption; neither has human review or operator-attention measurement. Two MIT OCW phase-split candidates passed independent Sol model-agent review with corrected rubrics. On 2026-12-03, two common Phase 1 source intents and four Phase 2 arm intents (baseline and expertise for each case) were preregistered in the primary canonical journal. Prompt hashes and randomized condition order are frozen; the identical v2 definitions remain inactive historical records, while v3 definitions are registered and active on the current expertise-arm revisions. The original Phase 1 arm work was explicitly staled before dispatch. Both Phase 1 outputs now have passing digest-bound independent-agent reviews in the canonical journal (`or-00000077-f5659072eec4`, `or-00000078-b65bb5854ab7`); this is agent review, not human sign-off. The v2 treatment was independently found unfit for these tools-off tasks. The redesigned v3 procedure is now frozen, independently reviewed, registered on revised current intents, and activated on both expertise arms by agent `stage3_treatment` (activation events `or-00000103-0766188bc7dd` and `or-00000104-f022ef77f803`). The previous v2 Phase 2 work items are stale; the v3 expertise and angular baseline works are completed, the cart baseline is failed, and the cart expertise work remains queued. The first guarded preflight stopped before attempt creation because HyperQwen had only 20.36/23.56 GiB free against its documented 21.91-GiB startup requirement. After temporarily stopping the two authorized GPU services, direct preflight passed. Pair A expertise and baseline succeeded; pair B baseline exhausted the 8,192-token output cap without final text, so pair B expertise was not dispatched. A separate one-case exploratory review later found both Pair A responses pass the frozen 0–4 s requested-interval criteria; the general all-time distance branch is absent but outside that rubric. No saved-state use or expertise effect is established, and no matched two-case result exists. See the [exploratory score JSON](../results/intent_to_outcomes_stage3_pair_a_exploratory_score_2026-12-04.json). Preflight, failed-session, and partial-status evidence are `or-00000105-ba1cd10b3cba`, `or-00000120-2212484849b1`, and `or-00000122-cd73fce2a99f`. See the [partial v3 run](../results/intent_to_outcomes_stage3_v3_partial_run_2026-12-04.md) and [frozen v3 preregistration](../results/intent_to_outcomes_stage3_paired_preregistration_v3_2026-12-03.md). The initial angular source call failed at its 4,096-token cap, followed by a successful retry. The preregistration is [here](../results/intent_to_outcomes_stage3_paired_preregistration_2026-12-03.md). The local GPU energy sample is not a cost meter. No paired outcome, operator-attention observation or quota/meter cohort is available. |
+| **3** | Select at least two completed tasks whose acceptance criteria fit the resume-from-canonical-state expertise candidate; eligible sources may include reviewed repository work, non-coding science/engineering tasks with independent acceptance criteria, and multi-step textbook or authoritative website exercises with stable references and answer keys/rubrics. Preregister with independent reviewers and run isolated baseline/with-expertise arms. | Independently reviewed expected outcomes and case provenance; matched baseline/with-expertise results on held-out real cases; exact expertise reuse/pin/revocation trace; direct attention and correction measures where observed; justified forecast follow-up; real quota/meter evidence. Unknown cost remains unknown. | Pytest #15284 and NumPy #32401 are separate issue/PR instrumentation cases, each run without resume expertise; both candidate patches fail accepted regression checks. The NumPy HyperQwen run fixes the issue reproduction and its own test but fails both accepted PR tests; the accepted merge passes those tests. NumPy's prompt and base are frozen and the run/evidence are in the canonical journal. The two OpenStax physics runs score 4/4 and 5/5 with independent model-agent review, but their self-contained prompts do not test genuine resumption; neither has human review or operator-attention measurement. Two MIT OCW phase-split candidates passed independent Sol model-agent review with corrected rubrics. On 2026-12-03, two common Phase 1 source intents and four Phase 2 arm intents (baseline and expertise for each case) were preregistered in the primary canonical journal. Prompt hashes and randomized condition order are frozen; the identical v2 definitions remain inactive historical records, while v3 definitions are registered and active on the current expertise-arm revisions. The original Phase 1 arm work was explicitly staled before dispatch. Both Phase 1 outputs now have passing digest-bound independent-agent reviews in the canonical journal (`or-00000077-f5659072eec4`, `or-00000078-b65bb5854ab7`); this is agent review, not human sign-off. The v2 treatment was independently found unfit for these tools-off tasks. The redesigned v3 procedure is now frozen, independently reviewed, registered on revised current intents, and activated on both expertise arms by agent `stage3_treatment` (activation events `or-00000103-0766188bc7dd` and `or-00000104-f022ef77f803`). The previous v2 Phase 2 work items are stale; the v3 expertise and angular baseline works are completed, the cart baseline is failed, and the cart expertise work remains queued. The first guarded preflight stopped before attempt creation because HyperQwen had only 20.36/23.56 GiB free against its documented 21.91-GiB startup requirement. After temporarily stopping the two authorized GPU services, direct preflight passed. Pair A expertise and baseline succeeded; pair B baseline exhausted the 8,192-token output cap without final text, so pair B expertise was not dispatched. A separate one-case exploratory review later found both Pair A responses pass the frozen 0–4 s requested-interval criteria; the general all-time distance branch is absent but outside that rubric. No saved-state use or expertise effect is established, and no matched two-case result exists. See the [exploratory score JSON](../results/intent_to_outcomes_stage3_pair_a_exploratory_score_2026-12-04.json). Preflight, failed-session, and partial-status evidence are `or-00000105-ba1cd10b3cba`, `or-00000120-2212484849b1`, and `or-00000122-cd73fce2a99f`. See the [partial v3 run](../results/intent_to_outcomes_stage3_v3_partial_run_2026-12-04.md) and [frozen v3 preregistration](../results/intent_to_outcomes_stage3_paired_preregistration_v3_2026-12-03.md). The initial angular source call failed at its 4,096-token cap, followed by a successful retry. The preregistration is [here](../results/intent_to_outcomes_stage3_paired_preregistration_2026-12-03.md). The local GPU energy sample is not a cost meter. Historical v3/v5/v6 statements above are superseded for current paired outcomes by the completed v7 study: two matched pairs scored 3/3 in both arms; local usage tokens and elapsed time are measured; a score-event forecast replays but is explicitly insufficient at four observations. Monetary cost/provider allowance readings and empirical quota calibration remain unavailable, and no operator-attention/correction observation was collected. See the [v7 study report](../results/intent_to_outcomes_stage3_v7_qwen4_study_2026-12-06/README.md). |
 | **4** | Select a live event/calendar source and a named approver route. Extend the verified timer-stop catch-up through actual user-manager restart/host restart where feasible, using the same canonical journal. | Provider-backed reschedule and correct reevaluation; no duplicate effects; service recovery across downtime; required gates remain held; configured identity/intake limits; provenance/freshness-linked staffing estimate; recorded response from the named approver. | Local ICS `SEQUENCE:1→2` reschedule now passes through an actual user-manager `Persistent=true` timer catch-up; replay produces no stale notification, attempt, effect or decision. The public Global School Calendar VIC subscription feed is selected and 42 events were fetched over bounded HTTPS and imported idempotently into an isolated canonical journal both through the source adapter and the `calendar-notify-supervise-local --ics-url` CLI. The CLI smoke used empty routes, so it caused no notifications or workflow effects. Its publisher documents stable UIDs and higher `SEQUENCE` values for corrected dates. A separate PostgreSQL community event feed showed a real PGDay Boston date change (2027-04-12 to 2027-04-10) in the curator’s dated posts and the current live ICS, but that ICS omitted `SEQUENCE`; a bounded same-UID import correctly failed closed rather than accepting an unordered revision. A source-history-normalized replay then assigned event-local `SEQUENCE:0→1` from the dated posts and imported revision 2 with zero attempts, effects or decisions. This is replay evidence, not raw provider-version conformance or live provider-triggered reevaluation. The VIC feed re-poll remained unchanged (42 events with `SEQUENCE:20260921`). Manager/host recovery from a feed change, named approver response and provenance-linked real staffing estimate remain open. The feed content is subscription-licensed and is not retained. See the [VIC feed run](../results/intent_to_outcomes_stage4_live_public_feed_2026-12-03.md) and [provider correction audit](../results/intent_to_outcomes_stage4_provider_correction_2026-12-03.md). User-manager IP filters may not be enforced in unprivileged runs; see the Stage 4 runtime results. |
 | **6** | Name a credit-covered cloud provider/service and an explicit hard spend ceiling before provisioning. Then exercise ambiguous-create recovery, shared-pool return with enrolled-host preservation, and teardown. | Provider receipts for create/reconciliation/return/release; reservation safety through ambiguity; measured credits or billed cost plus startup/idle time; confirmed teardown under the declared cap. | User specified OpenCode Go with DeepSeek V4.1 and a $10 limit for model-provider work. This is a model-run ceiling, not the Docker/cloud capacity service or its lifecycle. Rootless Podman proves local lifecycle only. A read-only audit found a documented AWS/Kiro Identity Center identity in `ap-southeast-2`, but no capacity project, covered credit grant, billing/receipt integration or approved cloud spend ceiling. Credential contents were not opened. No cloud call or spend has occurred. See the [provider readiness audit](../results/intent_to_outcomes_stage6_provider_readiness_audit_2026-12-03.md). |
 | **7** | Obtain the organization-controlled trust key and publisher/disclosure policy. Exercise publication, opt-out/queue clearing and independently scoped cross-journal release controls before any estimator/routing use. | Authenticated cohort publication meeting disclosure rules; enforced opt-out and retention; trusted key provisioning/rotation/revocation; aggregate comparison and reviewed estimator use; cross-journal differencing limits; historical expertise pins remain intact. | The user identified Matthew Parslow (`matt@ozmalabs.com`) as the organization contact and will provide more details later. Current trust keys remain caller-supplied fixture pins. Local membership records retain opaque pseudonymous principal IDs for replay but exclude them from aggregate outputs. The organization-controlled key, publisher, disclosure/retention/opt-out policy, external fetch and cross-journal coordinator are not yet available. |
@@ -3662,3 +3715,212 @@ existing multiprocessing fork deprecation warnings in 945.04 seconds. Ruff
 and `git diff --check` pass. The generated reference docs were subsequently
 regenerated for the current CLI entry points; their check is recorded with
 the final verification.
+
+**Stage 1B HyperQwen same-task replication (2026-12-04).** Because the original
+three-per-frame smoke and its one related holdout were already complete, this
+was registered as a new exploratory replication before dispatch; it is not
+confirmatory or a new held-out case. The fresh fixture passed base/break
+validation for all six tasks. The local HyperQwen `qwen3.8-27b` native
+graph-intent run used six isolated worktrees in preregistered order A,B,B,A,B,A
+with a 120-second per-session limit, no retries and no rescue prompts. All six
+visible checks passed. Post-run hidden validation found timeout-zero preserved
+in all three A runs and none of the B runs; full registered outcomes were A
+2/3 (one A timed out before final text) and B 0/3. This repeats the original
+direction (A 3/3, B 0/3) on the same synthetic task, not an independent-task
+effect. No primary-journal write, project edit, operator-attention measure or
+new real outcome was made. The first-three-real-outcomes characterization,
+independent-task replication, cost/energy metering and attention/context
+observations remain open. Full run details, tasks, logs, validators and hashes
+are in the [replication report](../results/intent_to_outcomes_hyperqwen_frame_replication_2026-12-04/README.md).
+
+**Stage 1B Qwen4 independent-frame attempt (2026-12-04).** The newly
+registered six-session independent-task frame attempt failed before inference:
+the Qwen4 chat template rejected the service's `reasoning_effort=off` setting
+because the native request omitted `chat_template_kwargs.enable_thinking=false`.
+All six sessions recorded zero model steps, tokens and tool calls. The unchanged
+fixtures then failed visible and hidden checks; this is infrastructure failure,
+not model outcome evidence. The registration's no-retry/no-replacement rule
+stands, so its trials will not be repeated. A one-token compatibility smoke
+using the missing template option succeeded. The native driver now has a
+hashable per-run configuration path for this provider option. A separate,
+newly preregistered study would be required for any future frame trials; the
+smoke does not authorize or count toward them. This independent-task evidence,
+real-outcome characterization, operator-attention/context measures and
+cost/energy observations remain open. See the [attempt report](../results/intent_to_outcomes_stage1b_qwen4_independent_frame_2026-12-05/README.md).
+
+**Stage 3 v5 review preparation (2026-12-05).** Revalidated the proposed
+29-artifact package at manifest SHA-256
+`bde4aa0b154c608c3f1bea5f10134bec6b0562538e28a68d266b50f3d84eab1b` and
+prepared a fresh exact-source-hash review request. The package still pins
+`qwen3.8-27b`, while the currently approved local model is Qwen4 35B A3B; the
+package is therefore not dispatch-ready. The documented registration review
+hold is also still unenforced. No review approval, registration, journal write
+or dispatch is claimed. The new [review request](../results/intent_to_outcomes_stage3_v5_fresh_review_request_2026-12-05.md)
+identifies the current code/package hashes and requires both issues to be
+resolved and reviewed before new registration. Stage 3 remains open.
+
+**Stage 3 v5 Qwen4 request binding (2026-12-05).** The preceding review
+request was superseded after adapting the unregistered v5 candidate to the
+current model. V5 now pins `qwen4-35b-a3b` and
+`chat_template_kwargs.enable_thinking=false` in package settings, the exact
+request envelope and native text transport; v4's historical model pin is
+unchanged. The new manifest is
+`bd96bfe5ea8e79220b7cfc71a9e5384a3ca1ca1f32efcb9dd8f28ed7aa723e8f`. Package
+validation and request preview pass. A separate, non-study smoke preflighted
+Qwen4 and completed through `NativeDriver.run_text` with an explicit stop; a
+one-token preliminary response ended at its cap and was correctly rejected as
+incomplete. The new snapshot has not received fresh exact-hash independent
+review. No Stage 3 registration or dispatch occurred. See the [runtime
+smoke](../results/intent_to_outcomes_stage3_qwen4_runtime_smoke_2026-12-05/README.md)
+and [current review request](../results/intent_to_outcomes_stage3_v5_qwen4_exact_review_request_2026-12-05.md).
+
+**Stage 3 v5 exact-hash registration hold (2026-12-05).** The v5 canonical
+registration commit now requires current review evidence with a passing
+independent-agent verdict, an empty findings list, and hashes for the fixed
+13-file review inventory. The commit recomputes every hash from the current
+tree; journal replay requires the same review evidence to precede the
+registration. `record-v5-registration-review` records the review against the
+current registration-intent revision, and `commit-v5-registration --review-ref`
+binds that receipt while retaining the separate user approval reference.
+V4 replay and registration remain unchanged. Ruff and Python AST parsing pass;
+the pytest suite was not run for this checkpoint. The local journal records
+evidence actor strings but does not cryptographically authenticate reviewer
+identity. Stage 3 remains open pending fresh independent review of these exact
+hashes; no registration or dispatch is authorized by this implementation.
+
+**Stage 1B Qwen4 independent-task replication (2026-12-05).** The separately
+preregistered report-path symlink-containment fixture completed six fresh
+Qwen4 sessions in frozen order B,B,A,A,B,A, without retry or rescue. All six
+visible checks passed, every run stopped `done`, and every run changed only
+`src/report_path.py`. Hidden validation passed in all three Frame A runs and
+failed in all three Frame B runs; complete registered outcomes were A 3/3 and
+B 0/3, meeting the exploratory prediction. This is one synthetic task with
+three trials per frame: sampling defaults remain unknown, and it supplies no
+real outcome, operator-attention/context, energy, or defensible cost evidence.
+Harness/runner source hashes were not part of the pre-dispatch checksum list.
+The pre-dispatch list itself verifies; final artifacts are covered by the
+post-run checksum manifest. This adds independent-task evidence but does not
+close Stage 1B's wider characterization exit. The immutable pre-dispatch
+README is retained alongside the [post-run audit](../results/intent_to_outcomes_stage1b_qwen4_report_path_replication_2026-12-05/POST_RUN_AUDIT.md).
+
+**Stage 3 v5 Qwen4 registered study r11 (2026-12-05).** Fresh exact-hash
+review passed for the implemented registration hold and Qwen4 dispatch paths;
+the reviewed package was registered as `s3v5r11-20261205` under the user's
+Qwen-run approval. CASE_B Phase 1 was rejected by independent review for
+omitting explicit `velocity in m/s`, and its Phase 2 arms were skipped without
+retry. CASE_A Phase 1 passed review; its baseline and expertise calls were
+independently released and both blinded answers scored 3/3 with completeness
+gates passing. Continuation use was not assessable, the outcomes were equal,
+and cost is unknown. One paired case is insufficient for the Stage 3 exit;
+new held-out cases require a separate registration and fresh current-hash
+review before dispatch. Journal refs: exact review
+`or-00000227-e1bdb5d873b5`; registration `or-00000228-8cc901f9bbd7`; CASE_B
+output/review `or-00000230-1030cc3e4da7` / `or-00000232-3098b478da52`; CASE_A
+output/review `or-00000235-b430e7848d4b` / `or-00000237-e921a8a45c5f`;
+runtime binding `or-00000238-d21b7510f425`; Phase 2 outputs
+`or-00000240-6ab59c0ee233` / `or-00000248-9bf2c2ec55f7`; scores
+`or-00000252-2ad85cc85e0b` / `or-00000253-c75090162e1d`. Full protocol,
+call, review, and scoring artifacts are in the [r11 study bundle](../results/intent_to_outcomes_stage3_v5_qwen4_final_exact_review_r11_2026-12-05/README.md).
+
+**Stage 6 official AWS Emulator EC2 adapter smoke (2026-12-05).**
+`integrations/outcomes/aws_ec2_emulator.py` now loads the official emulator's
+per-run SigV4 credentials and CA, verifies loopback-only endpoints, checks
+tagged resources before create, and restores a current-session zero-work fence
+before slot release after recovery. AWS Emulator 1.0.1046 exercised private
+VPC/subnet/security-group launch, no public IP, injected lost-create-response
+reconciliation with a single `RunInstances` call, zero-work drain, stop and
+termination receipts, and slot return while a separate enrolled-host claim
+stayed active. The replay-valid canonical journal has 18 records. Receipt refs
+for the fresh run are `or-00000013-03fe5a103d77`,
+`or-00000016-0c5b0e1a6b16`, and `or-00000017-bc48210029f7`. Emulator method
+timings were 15.046980s to provision and 1.024262s from zero-work observation
+through drain; these are not AWS startup or billed idle measurements. The
+emulator was signature-verified, telemetry-disabled, and stopped after use.
+The run executed no task workload and provides no real cloud costs, credits,
+billable usage, real shared-pool return, or cloud teardown. Stage 6 remains
+open. A separate Moto incident found and retained the duplicate-create
+recovery bug before the pre-create lookup fix. See the [official AWS Emulator
+smoke](../results/intent_to_outcomes_stage6_aws_emulator_smoke_2026-12-05/README.md),
+[Moto incident](../results/intent_to_outcomes_stage6_moto_smoke_v2_2026-12-05/README.md),
+and [adapter notes](../results/intent_to_outcomes_stage6_aws_emulator_adapter_2026-12-05/README.md).
+
+
+**Stage 3 v6 Qwen4 registered study (2026-12-05).** The six-work study
+`s3v6q4-20261205` was registered under the specific approval reference
+`or-00000269-675a5c1459eb` after fresh exact-hash review. CASE_B completed
+one Qwen4 Phase 1 call; independent review rejected its reversed differential
+and integrated signs, and the controller skipped both Phase 2 arms. CASE_A
+then reached a terminal preflight failure before inference because the
+configured native endpoint differed from the registered endpoint; the
+controller skipped both Phase 2 arms. The preregistered no-retry ceiling was
+preserved. No CASE_A output or paired outcome exists, and this study does not
+satisfy Stage 3 exit evidence. Journal refs: registration
+`or-00000270-6579caf16a30`; CASE_B output/review
+`or-00000272-db790d4a0519` / `or-00000274-1e1164189401`; CASE_B Phase 2 skip
+`or-00000275-e241e9f38370`; CASE_A dispatch failure `or-00000277-cd20904800b7`
+and Phase 2 skip `or-00000279-d33b8441429b`. Independent review files and
+CASE_B transcript are in the [v6 study evidence](../results/intent_to_outcomes_stage3_v6_qwen4_study_2026-12-05/phase1-case-b/).
+The endpoint mismatch requires diagnosis in a separately reviewed and
+registered future study; this registration cannot be retried.
+
+
+**Stage 3 v6 dispatch preclaim correction (2026-12-06).** Review of the
+terminal CASE_A preflight failure found that v6 constructed the configured
+native driver and checked its endpoint only after claiming the registered
+attempt. A missing or mismatched local endpoint could therefore consume an
+attempt without inference. V6 Phase 1 and Phase 2 now construct the driver,
+verify the exact registered endpoint, and complete the local endpoint/model
+preflight before the attempt claim; v4/v5 ordering is unchanged. The
+non-retryable `s3v6q4-20261205` study remains terminal and was not retried. The
+correction has only been syntax-parsed and checked with `git diff --check`; no
+tests were run. It has not received fresh exact-hash independent review and
+cannot authorize a Stage 3 dispatch. A future study requires corrected current
+hashes, fresh exact-hash review, and a separate registration/approval.
+
+
+**Stage 3 v6 dispatch preclaim correction and compatibility review (2026-12-06).**
+The earlier CASE_A terminal failure was caused by a missing configured native
+base URL in the dispatch shell; the driver compared an empty configuration to
+the registered loopback endpoint after consuming the attempt. V6 Phase 1 and
+Phase 2 now check the exact endpoint and local endpoint/model preflight before
+claiming an attempt; v4/v5 ordering is unchanged. Updating the v6 exact-review
+inventory initially made the prior committed registration fail replay. The
+replay validator now accepts the legacy v6 inventory key set for historical
+registration evidence while current review recording and future registration
+still validate every current hash. The canonical journal then replayed
+successfully at 280 records and 45 intents. Fresh Qwen4 exact-hash review
+passed with no findings and was recorded as `or-00000280-d82e6729cc37`; see the
+[dispatch review bundle](../results/intent_to_outcomes_stage3_v6_qwen4_dispatch_preclaim_review_2026-12-06/README.md).
+This does not retry or reopen `s3v6q4-20261205`, authorize a new study, or close
+Stage 3. No tests were run; syntax parsing and `git diff --check` passed.
+
+**Stage 3 v7 candidate package and task-fit review (2026-12-06).** Prepared a new
+attributed two-case package using MIT OCW 8.01SC PSet 10 Problem 6 (massive
+pulley) and PSet 11 Problem 5 (elliptical orbit), with distinct Phase 1 and
+Phase 2 prompts, scoring rubrics, restricted derivations, source notes, and
+package digest pins. The declared terms context is local noncommercial
+inference without training; it is not represented as legal advice or separate
+permission evidence. Qwen4 task-fit review passed both cases and the procedure.
+V7 controller paths were implemented with live gates, exact request pins,
+review-receipt enforcement, replay handling, and preclaim endpoint/model
+checks. Static package validation and manifest/prompt-pin checks passed. The
+first exact-hash review failed on package consistency findings, which were
+corrected; its failed report is retained. Fresh exact-hash review then passed,
+registration was committed with the user's specific study/dispatch approval,
+and all six one-attempt study calls completed. Both Phase 1 outputs passed
+independent digest-bound review; all four blinded Phase 2 answers scored 3/3;
+the condition key was released after scores were recorded. The two matched
+pairs showed equal rubric outcomes and do not establish a treatment effect.
+Local model token/time readings are recorded; monetary cost is unknown, and
+human attention/correction was not observed. Canonical expertise pins are
+preserved on both expertise attempts. The v7 scoring path exposed and fixed a
+v5-only CASE_B criterion guard after dispatch; all four unchanged score
+artifacts then committed successfully. A forecast over the four score events
+was recorded and replayed, but at the registered minimum of five it remains
+insufficient for a duration or verification-probability estimate. Monetary
+cost/provider allowance readings and empirical quota calibration remain
+unavailable, so this run does not close Stage 3.
+See the [v7 study report](../results/intent_to_outcomes_stage3_v7_qwen4_study_2026-12-06/README.md),
+[fresh exact-hash review](../results/intent_to_outcomes_stage3_v7_qwen4_exact_hash_review_2026-12-06_r3/README.md),
+[task-fit review](../results/intent_to_outcomes_stage3_v7_qwen4_task_fit_review_2026-12-06/README.md),
+and [candidate package](../results/intent_to_outcomes_stage3_v7/README.md).

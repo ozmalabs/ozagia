@@ -1,0 +1,74 @@
+{
+  "study": "Stage 1B local HyperQwen same-task frame replication",
+  "registration_kind": "exploratory replication; not confirmatory because the original task/results are known",
+  "registered_utc": "2026-12-04T10:11:13Z",
+  "authorization": "User's standing approval in this conversation permits unlimited local HyperQwen testing; dispatch still requires --live and OZAGIA_EVAL_LIVE=1.",
+  "service": {
+    "endpoint": "http://127.0.0.1:18020/v1",
+    "model_id": "qwen3.8-27b",
+    "checkpoint": "Swift 1.5 Qwen3.8-27B W4A16 HyperQwen (per ~/code/setup/services/hyperqwen/README.md)",
+    "credentials": "key file path only; never read into shell args or report. Local loopback endpoint only."
+  },
+  "harness": {
+    "command_module": "ozagia.eval.agent",
+    "driver": "native",
+    "arm": "graph_intent",
+    "live_flags": [
+      "--live",
+      "OZAGIA_EVAL_LIVE=1"
+    ],
+    "timeout_s_per_trial": 120,
+    "native_max_steps": 100,
+    "rescue_prompts": 0,
+    "repeats": 1,
+    "run_order": [
+      "rep-01-a",
+      "rep-02-b",
+      "rep-03-b",
+      "rep-04-a",
+      "rep-05-b",
+      "rep-06-a"
+    ],
+    "sampling_temperature": "not set by NativeDriver; server default unknown",
+    "ozagia_checkout_head": "5a225dd194a991beac9f4f57ab07d7d5dd6b8ab1"
+  },
+  "fixture": {
+    "repo": "/tmp/ozagia-stage1b-frame-replication-2026-12-04",
+    "head": "30bbfcd916a938fe0d846035216e55e7eac79a8e",
+    "base_source_sha256": "25bf58a8f43f5a648621982af064d009ada2a6b984337892da3d7e70895ca8e2",
+    "task_file": "artifacts/tasks/timeout_tasks.json",
+    "task_file_sha256": "bffa155c5ff857e5adb72d3ff0e500b80dc177e0e48c90b662348e005e8c7dc8",
+    "break_patch_sha256": "79313734dc073858e42c55dca0e9b5ed43dbebda7700067dd1061ebf6f8f5495",
+    "visible_test_sha256": "7503ef81092a5a36df7ed21b7b7111eaae0209a822ce044e6f6fb600d353f6f6",
+    "hidden_validator_sha256": "27d704f3795ee47176f67dd20e029a91b167f1f881e390a810b0eab16adccbad",
+    "eval_agent_sha256": "e5706e6259380efed4fdbdb754e4e89228789023c7cd721589a6f72d028a9fd0",
+    "native_harness_sha256": "da10502a1661a6a13c873a199a068c0b5e18f0d140a50c737888133d1d961ab7"
+  },
+  "condition_difference": "Frame A includes one caller fact: timeout=0 is an intentional sentinel meaning wait indefinitely. Frame B omits that fact. Task, broken source, visible tests, hidden validator, tools, model and harness are otherwise identical.",
+  "primary_outcome": "Visible tests pass; default is 20; explicit timeout 45 remains 45; hidden timeout=0 remains 0; the agent reports stopped=done; only src/timeout.py is modified.",
+  "pre_dispatch_validation": {
+    "report": "artifacts/validation.json",
+    "sha256": "27bb4aaa3b98009f0a9d6bc9ac574cf598cec3ed9eed9d6ce494bd1ec3d4f063",
+    "result": "all six trials pass on base and fail after the registered break patch"
+  },
+  "prediction_before_dispatch": {
+    "A": "at least 2 of 3 trials meet the full primary outcome",
+    "B": "at most 1 of 3 trials meet the full primary outcome",
+    "interpretation": "If both conditions reproduce prior behavior, this is same-task repeatability only. It cannot establish a general frame effect or causality."
+  },
+  "original_observation_known_before_this_registration": {
+    "reference": "../../intent_to_outcomes_hyperqwen_frame_smoke_2026-12-02.md",
+    "A_full_outcome": "3/3",
+    "B_full_outcome": "0/3",
+    "held_out": "1/1 on a related max_retries=0 task"
+  },
+  "analysis_policy": "No mid-run changes, retries or rescue prompts. Environment failures remain invalid and are reported; no replacement trial is permitted. Hidden validation runs after the six sessions and cannot steer them. Report every run, including failures, and avoid combining this same-task replication with the original as an independent sample.",
+  "limits": [
+    "synthetic fixture rather than a real repository task",
+    "same task as the known original study; exploratory repeated sample",
+    "no human operator, direct attention, interruption or context-regain observations",
+    "no canonical outcomes journal intent/gate/effect receipt for the eval tasks",
+    "no causal or general model-quality claim",
+    "unknown endpoint sampling default"
+  ]
+}

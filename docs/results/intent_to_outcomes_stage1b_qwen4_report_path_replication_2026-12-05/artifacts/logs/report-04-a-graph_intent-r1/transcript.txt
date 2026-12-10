@@ -1,0 +1,7 @@
+All 5 tests pass. Here's a summary of the two bugs fixed in `resolve_report_path`:
+
+1. **Inverted containment check** — The original code raised `ValueError` when the path **was** inside the root (`if normalized.is_relative_to(root)`) and returned it otherwise. This was backwards. Fixed to `if not resolved.is_relative_to(root)`.
+
+2. **`os.path.normpath` doesn't resolve symlinks** — The original used `os.path.normpath` which only lexically normalizes `..`/`.` components but does not resolve symlinks. A symlink inside the project root pointing to an external directory would pass the containment check, allowing the report to escape the root. Replaced with `Path.resolve()`, which follows symlinks to get the real filesystem path **before** the containment decision, correctly rejecting symlink-based escapes.
+
+3. **Removed unused `import os`** — No longer needed after switching to `Path.resolve()`.

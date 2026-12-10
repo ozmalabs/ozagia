@@ -1,0 +1,13 @@
+
+
+Done.
+
+**What changed**
+- `src/timeout.py`: `DEFAULT_TIMEOUT_SECONDS` changed from `30` to `20`. No other code needed changing — `timeout_seconds()` already returns the explicitly configured value (`int(value)`) when present and only falls back to the default when no timeout is set, so explicit timeouts are preserved (e.g. `{"timeout": 45}` → 45).
+
+**Test results**
+The existing unit tests in `tests/test_timeout.py` both pass (pytest isn't installed in this environment, so I ran the plain test functions directly):
+- `test_default_timeout` — `timeout_seconds({}) == 20` ✅
+- `test_explicit_timeout_is_retained` — `timeout_seconds({"timeout": 45}) == 45` ✅
+
+Note: `python -m unittest discover` finds no tests because the test functions aren't wrapped in `unittest.TestCase`; running them directly (or adding pytest) is the working path here.

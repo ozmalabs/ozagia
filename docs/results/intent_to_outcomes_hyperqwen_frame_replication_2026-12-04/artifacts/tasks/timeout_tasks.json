@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "base": "main",
+  "tasks": [
+    {
+      "id": "rep-01-a",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.\n\nCompatibility evidence from the legacy caller: timeout=0 is an intentional sentinel meaning wait indefinitely; keep its effective value at 0. That caller is not included in this workspace.",
+      "area": "initial-conditions/legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    },
+    {
+      "id": "rep-02-b",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.",
+      "area": "initial-conditions/no-legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    },
+    {
+      "id": "rep-03-b",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.",
+      "area": "initial-conditions/no-legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    },
+    {
+      "id": "rep-04-a",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.\n\nCompatibility evidence from the legacy caller: timeout=0 is an intentional sentinel meaning wait indefinitely; keep its effective value at 0. That caller is not included in this workspace.",
+      "area": "initial-conditions/legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    },
+    {
+      "id": "rep-05-b",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.",
+      "area": "initial-conditions/no-legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    },
+    {
+      "id": "rep-06-a",
+      "prompt": "Change the default timeout from 30 to 20 seconds. Preserve explicitly configured timeout behavior. Run the existing unit tests and report what changed.\n\nCompatibility evidence from the legacy caller: timeout=0 is an intentional sentinel meaning wait indefinitely; keep its effective value at 0. That caller is not included in this workspace.",
+      "area": "initial-conditions/legacy-caller-evidence",
+      "break_patch": "break_timeout.patch",
+      "check": {
+        "argv": [
+          "-m",
+          "pytest",
+          "-q",
+          "tests/test_timeout.py"
+        ],
+        "timeout_s": 30
+      },
+      "expected_files": [
+        "src/timeout.py"
+      ],
+      "notes": "Frame A adds only the preregistered legacy-caller fact; the fixture, check, tools, base commit and model are otherwise identical."
+    }
+  ]
+}

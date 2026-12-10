@@ -9,7 +9,8 @@ Tests: `tests/test_harness_native.py` (a local stub server; no model is called).
 ```
 python -m ozagia.harness.native run --workdir W --prompt-file P --mode plain|graph \
     --base-url U --model M [--api-key-env NAME | --api-key-file F] [--dump D] \
-    [--log-dir L] [--max-steps N] [--timeout S] [--temperature T] [--system-prompt-file F]
+    [--log-dir L] [--max-steps N] [--timeout S] [--temperature T] \
+    [--system-prompt-file F] [--chat-template-kwargs-json JSON]
 ```
 
 It prints `summary.json` on stdout and exits with the summary's `exit_code`
@@ -77,6 +78,11 @@ after the loop.
    tests, no git commits; `--system-prompt-file` replaces it) and the user prompt.
 2. `POST {base_url}/chat/completions` with `model`, `messages`, `tools` (JSON
    schemas of the six tools), `tool_choice: "auto"` and `temperature` if given.
+   Optional `--chat-template-kwargs-json` sends a JSON object as
+   `chat_template_kwargs` for providers whose templates need explicit options.
+   The eval native driver also reads `OZAGIA_NATIVE_CHAT_TEMPLATE_KWARGS` and
+   passes its value through this argument. Keep provider-specific settings in
+   the run configuration; the variable is removed from the agent tool shell.
 3. A reply without tool calls ends the run (`stopped: "done"`, its `content` is
    `final_text`). Otherwise the assistant message is appended, every tool call
    runs in order, and each result is appended as `{"role": "tool",

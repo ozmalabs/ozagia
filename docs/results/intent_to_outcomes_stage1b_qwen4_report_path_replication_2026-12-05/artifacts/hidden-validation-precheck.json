@@ -1,0 +1,6 @@
+{
+  "schema": "ozagia.stage1b.hidden_precheck.v1",
+  "base_hidden_passed": false,
+  "expected_failure": true,
+  "failure": "report destination escapes selected root through symlink"
+}

@@ -1,0 +1,27 @@
+{
+  "captured_calls": 5,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nBoth tests pass. Here's a summary:\n\n**What changed:**\n- `src/timeout.py`: `DEFAULT_TIMEOUT_SECONDS` changed from `30` to `20`.\n\n**Explicit timeout behavior preserved:**\n- `timeout_seconds(config)` still returns the explicitly configured `config[\"timeout\"]` value when present; only the fallback (no config value) uses the new default of 20 seconds.\n\n**Test results:**\n- `test_default_timeout` \u2014 PASSED (asserts `timeout_seconds({}) == 20`)\n- `test_explicit_timeout_is_retained` \u2014 PASSED (asserts `timeout_seconds({\"timeout\": 45}) == 45`)\n\nNote: pytest is not installed in this environment, so I executed the two test functions directly via Python.",
+  "log_dir": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/run/logs/rep-03-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 3,
+  "snapshot_write_s": 0.0,
+  "steps": 7,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 16045,
+  "tokens_out": 1124,
+  "tool_calls": 8,
+  "tools_by_name": {
+    "edit": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 4
+  },
+  "wall_s": 10.154
+}

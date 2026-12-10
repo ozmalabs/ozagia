@@ -30,3 +30,28 @@
 | Worker config | `6d5e959891a954264f5a4392b9adfa7fc88ed62b28ea2b574189d79cf0786385` |
 | D1 migration | `115ebe36287392f99c787eec0852f7562b6e78342a014285f8080ea45897b9d7` |
 | Worker cohort tests | `7be22a2e79f86f7ae252047b119dc96b016aece67c9d9fd199e284b80be461d7` |
+
+## Current-source reconciliation (2026-12-05)
+
+The earlier persisted-comparison read finding is resolved in the current
+checkout. `_verify_comparison_manifest` reads the canonical comparison through
+`_read_local_file`; that helper opens with `O_NOFOLLOW`/`O_NONBLOCK`, requires a
+regular file, and enforces `MAX_ARTIFACT_BYTES` (64 KiB) both from file metadata
+and while reading. Gate evidence revalidation resolves the recorded target and
+uses `sha256_file`, which also opens without following symlinks, requires a
+regular file, and has a fixed 8 MiB bound. This is a source inspection only;
+the tests were not rerun for this reconciliation, and the earlier test results
+remain attached to their recorded hashes.
+
+Current source hashes:
+
+| File | SHA-256 |
+| --- | --- |
+| `src/ozagia/core/outcomes/telemetry_baseline.py` | `5a8f9967396876cb6d7e0cec5943eee77e40de0d4be5f2e39a5d9cfed71dbcfe` |
+| `src/ozagia/core/outcomes/gates.py` | `90764c306554e24b12df567c8e6be929b2dfbee905964c1f0e6b3943b9c70e35` |
+| `src/ozagia/core/outcomes/effects.py` | `857d244059a3c2fee53ab574c5f139d89eeeed1257a7cefb7d0b7fe57432749b` |
+
+This resolves that local file-boundary finding only. Organization release and
+withdrawal policy, authenticated cohort membership across journals, hosted
+publication/fetch, and deployment/retention evidence remain unverified; keep
+the publisher disabled and Stage 7 open.

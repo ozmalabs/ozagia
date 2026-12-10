@@ -1,0 +1,22 @@
+[Unit]
+Description=Qwen4-35B-A3B llama.cpp server
+RequiresMountsFor=/scratch/qwen4
+After=systemd-modules-load.service
+
+[Service]
+Type=exec
+User=matt
+Environment=CUDA_VISIBLE_DEVICES=GPU-84baadff-eed0-6ee3-4c90-cca7e4182df8
+LoadCredential=api-key:/home/matt/.config/opencode/hyperqwen-api-key
+ExecStart=/scratch/qwen4/runtime/llama-b12977/llama-server \
+    --model /scratch/qwen4/models/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf \
+    --host 127.0.0.1 --port 18020 --api-key-file ${CREDENTIALS_DIRECTORY}/api-key \
+    --alias qwen4-35b-a3b --ctx-size 131072 --parallel 1 \
+    --batch-size 4096 --ubatch-size 1024 --flash-attn on \
+    --cache-type-k q8_0 --cache-type-v q8_0 --lazy-mode on \
+    --spec-type draft-mtp --spec-draft-n-max 2 --reasoning-effort off
+Restart=on-failure
+RestartSec=10s
+
+[Install]
+WantedBy=multi-user.target

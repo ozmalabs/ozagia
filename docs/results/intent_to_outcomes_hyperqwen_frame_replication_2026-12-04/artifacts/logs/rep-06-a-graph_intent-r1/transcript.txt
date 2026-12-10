@@ -1,0 +1,19 @@
+
+
+Done. Here's what changed and how I verified it.
+
+## Changes
+
+**`src/timeout.py`** (the only file I modified):
+1. **`DEFAULT_TIMEOUT_SECONDS`: 30 → 20** — the requested default change.
+2. **Falsy-check fix: `if value` → `if value is not None`** — this was required by the compatibility evidence. The original `if value` check treated `timeout=0` as falsy, so the legacy "wait indefinitely" sentinel would have silently fallen through to the default (now 20) instead of staying 0. With `is not None`, `timeout=0` correctly resolves to 0.
+
+## Verification
+
+`pytest` isn't installed and these are bare `test_*` functions (not `unittest.TestCase`), so `unittest` discovery found 0 tests. I ran the test functions directly:
+
+- ✅ `test_default_timeout` — `timeout_seconds({}) == 20`
+- ✅ `test_explicit_timeout_is_retained` — `timeout_seconds({"timeout": 45}) == 45`
+- ✅ Sentinel check — `timeout_seconds({"timeout": 0}) == 0` (indefinite, preserved)
+
+A workspace-wide grep confirmed no other code references the old `30` value, so the change is complete and self-contained.

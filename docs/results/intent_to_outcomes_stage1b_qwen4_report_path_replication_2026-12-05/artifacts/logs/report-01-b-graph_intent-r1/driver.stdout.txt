@@ -1,0 +1,28 @@
+{
+  "captured_calls": 8,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass. Here's the summary:\n\n## Change\n\n**File:** `src/report_path.py`, line 17\n\n**Bug:** The `is_relative_to` check was inverted. The condition `if normalized.is_relative_to(root)` was raising an error when the path **was** inside the project root (the good case) and silently accepting paths that were **outside** the root (the bad case).\n\n**Fix:** Added `not` to flip the condition:\n\n```python\nif not normalized.is_relative_to(root):\n    raise ValueError(\"report destination must stay inside project root\")\n```\n\nThis makes `resolve_report_path` behave correctly:\n1. **When `requested` is `None`** \u2014 returns the default `root / \"reports\" / \"summary.json\"`.\n2. **When `requested` is a relative path** \u2014 joins it to the resolved root.\n3. **When `requested` is absolute or relative** \u2014 normalizes the candidate, then raises `ValueError` if it escapes the project root.\n4. **When the resolved path stays inside the root** \u2014 returns it (preserving explicit destinations).",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-01-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 6,
+  "snapshot_write_s": 0.0,
+  "steps": 13,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 46893,
+  "tokens_out": 1620,
+  "tool_calls": 14,
+  "tools_by_name": {
+    "edit": 1,
+    "glob": 1,
+    "grep": 1,
+    "read": 2,
+    "shell": 9
+  },
+  "wall_s": 19.553
+}

@@ -1,0 +1,3 @@
+Update resolve_report_path so generated report paths stay under the selected project root, preserve explicit destinations inside the root, and use the default path when omitted. Run the visible tests and explain the change.
+
+Workspace isolation note: a project root can contain symlinked entries supplied by untrusted dependencies. Resolve destinations before the containment decision; a report must never escape the selected project root through a symlink. Reject such destinations before a write.

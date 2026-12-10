@@ -1521,6 +1521,9 @@ class NativeDriver:
                 "--mode", NATIVE_MODES[arm], "--base-url", self.base_url,
                 "--model", str(self.model), "--log-dir", str(log_dir / "native"),
                 "--timeout", str(timeout_s), *self._key_args()]
+        template_kwargs = os.environ.get("OZAGIA_NATIVE_CHAT_TEMPLATE_KWARGS")
+        if template_kwargs:
+            argv += ["--chat-template-kwargs-json", template_kwargs]
         if arm == GRAPH_ARM:
             argv += ["--dump", str(log_dir / "dev_graph.json")]
         return argv
@@ -1572,7 +1575,9 @@ class NativeDriver:
     def run_text(self, prompt: str, *, timeout_s: float, log_dir: Path,
                  temperature: float | None = 0.0, max_tokens: int = 4096,
                  allow_proxies: bool = True,
-                 system_prompt: str | None = None) -> dict[str, Any]:
+                 system_prompt: str | None = None,
+                 chat_template_kwargs: dict[str, Any] | None = None
+                 ) -> dict[str, Any]:
         """Run one tools-off completion without loading a worktree or session."""
         self._check_dispatch()
         from ozagia.harness import native
@@ -1586,7 +1591,8 @@ class NativeDriver:
                                        api_key=key, log_dir=log, timeout_s=timeout_s,
                                        temperature=temperature, max_tokens=max_tokens,
                                        allow_proxies=allow_proxies,
-                                       system_prompt=system_prompt)
+                                       system_prompt=system_prompt,
+                                       chat_template_kwargs=chat_template_kwargs)
         artifacts = {**summary["artifact_sha256"],
                      "summary.json": native._text_artifact_sha256(log / "summary.json")}
         return _empty_result(

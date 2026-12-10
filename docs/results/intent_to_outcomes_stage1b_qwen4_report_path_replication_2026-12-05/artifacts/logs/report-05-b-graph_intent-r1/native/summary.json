@@ -1,0 +1,26 @@
+{
+  "captured_calls": 7,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass.\n\n**The bug:** On line 17 of `src/report_path.py`, the guard condition was inverted \u2014 it raised `ValueError` when the normalized path **was** inside the root, and returned the path when it was **outside**. This is the exact opposite of the intended behaviour.\n\n**The fix:** Changed `if normalized.is_relative_to(root):` to `if not normalized.is_relative_to(root):` so the `ValueError` is raised only when the resolved path escapes the project root. Paths that remain within the root are now returned correctly, and paths that try to break out (via `../` traversal or absolute paths pointing elsewhere) are rejected as expected.",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-05-b-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "snapshot_write_s": 0.0,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 11096,
+  "tokens_out": 451,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 5,
+    "shell": 1
+  },
+  "wall_s": 4.68
+}

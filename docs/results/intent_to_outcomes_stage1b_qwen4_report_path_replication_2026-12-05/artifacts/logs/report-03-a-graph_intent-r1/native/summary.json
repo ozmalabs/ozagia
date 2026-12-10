@@ -1,0 +1,26 @@
+{
+  "captured_calls": 7,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass. Here's what I changed and why:\n\n## Change\n\n**File:** `src/report_path.py` \u2014 the `resolve_report_path` function had two bugs:\n\n1. **Inverted containment check.** The original code raised an error when the path *was* inside the root (`if normalized.is_relative_to(root)`), and returned the path when it was *outside*. This is backwards \u2014 the logic should reject paths that escape the root and accept those within it.\n\n2. **No symlink resolution.** The original used `os.path.normpath`, which only normalises `.` and `..` components lexically. It does not follow symlinks. A symlink inside the project root could point to a location outside it, and the lexical check would still pass, allowing a write to escape the project root.\n\n**Fix:**\n- Replaced `os.path.normpath` with `os.path.realpath`, which fully resolves symlinks to their true filesystem location.\n- Inverted the containment guard: `if not resolved.is_relative_to(root)` now correctly raises `ValueError` when the resolved path is *outside* the root.\n\nThis satisfies all three requirements:\n- **Default path** (no `requested` argument) returns `<root>/reports/summary.json`.\n- **Explicit destinations inside the root** are preserved (relative or absolute).\n- **Symlink escapes are rejected** before a write can occur, because `os.path.realpath` resolves symlinks before the `is_relative_to` containment decision.",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-03-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "snapshot_write_s": 0.0,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 11589,
+  "tokens_out": 720,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 5,
+    "shell": 1
+  },
+  "wall_s": 6.242
+}

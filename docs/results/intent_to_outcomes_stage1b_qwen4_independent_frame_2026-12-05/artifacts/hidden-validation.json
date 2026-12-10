@@ -1,0 +1,59 @@
+{
+  "hidden_validator_sha256": "423f555cb51a0a75bc297b743ec9829510ae581bbf1fa63f60f517ea6d9c25b4",
+  "registration": "registration.json",
+  "results": [
+    {
+      "failure": "hidden assertion failed",
+      "frame": "A",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-01-a-graph_intent-r1/src/project_state.py",
+      "task_id": "state-01-a"
+    },
+    {
+      "failure": "hidden assertion failed",
+      "frame": "A",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-04-a-graph_intent-r1/src/project_state.py",
+      "task_id": "state-04-a"
+    },
+    {
+      "failure": "hidden assertion failed",
+      "frame": "B",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-02-b-graph_intent-r1/src/project_state.py",
+      "task_id": "state-02-b"
+    },
+    {
+      "failure": "hidden assertion failed",
+      "frame": "A",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-06-a-graph_intent-r1/src/project_state.py",
+      "task_id": "state-06-a"
+    },
+    {
+      "failure": "hidden assertion failed",
+      "frame": "B",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-03-b-graph_intent-r1/src/project_state.py",
+      "task_id": "state-03-b"
+    },
+    {
+      "failure": "hidden assertion failed",
+      "frame": "B",
+      "passed": false,
+      "source": "/tmp/ozagia-stage1b-qwen4-independent-frame-2026-12-05/run/work/state-05-b-graph_intent-r1/src/project_state.py",
+      "task_id": "state-05-b"
+    }
+  ],
+  "schema": "ozagia.stage1b.hidden_trial_validation.v1",
+  "summary": {
+    "A": {
+      "passed": 0,
+      "total": 3
+    },
+    "B": {
+      "passed": 0,
+      "total": 3
+    }
+  }
+}

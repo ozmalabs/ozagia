@@ -1,0 +1,26 @@
+{
+  "captured_calls": 9,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "All 5 tests pass. Here's a summary of the fix:\n\n**Problems in the original code:**\n\n1. **Inverted containment check** \u2014 The guard used `if normalized.is_relative_to(root): raise`, which rejected paths *inside* the root and *allowed* paths that escaped it. The condition was simply backwards.\n\n2. **`os.path.normpath` instead of `.resolve()`** \u2014 `normpath` only collapses `..`/`.` lexically; it does **not** follow symlinks. This meant a symlinked entry inside the project root could point to a location outside the root, and the check would still pass. Using `Path.resolve()` dereferences symlinks before the containment test, so any symlink that escapes the project root is caught.\n\n**What the fix does (single edit to `resolve_report_path`):**\n\n```python\nresolved = candidate.resolve()\nif not resolved.is_relative_to(root):\n    raise ValueError(\"report destination must stay inside project root\")\nreturn resolved\n```\n\n- **`candidate.resolve()`** \u2014 resolves the full absolute path, following symlinks and collapsing `..` segments.\n- **`if not resolved.is_relative_to(root)`** \u2014 rejects any path whose real location falls outside the project root (traversal, absolute escapes, or symlink escapes).\n- **`return resolved`** \u2014 returns the fully-resolved path for valid destinations.\n\nThis ensures report paths always stay under the selected project root, even when the project directory contains symlinks to external locations.",
+  "log_dir": "/tmp/ozagia-stage1b-qwen4-report-path-2026-12-05/registered-run-v1/logs/report-06-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": 0,
+  "snapshot_write_s": 0.0,
+  "steps": 9,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 22135,
+  "tokens_out": 815,
+  "tool_calls": 9,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 5,
+    "shell": 3
+  },
+  "wall_s": 7.454
+}

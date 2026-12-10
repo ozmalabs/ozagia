@@ -1,0 +1,23 @@
+{
+  "kind": "provider compatibility smoke; not a registered study trial",
+  "checked_utc": "2026-12-04T13:46:05Z",
+  "endpoint": "http://127.0.0.1:18020/v1/chat/completions",
+  "model": "qwen4-35b-a3b",
+  "request": {
+    "chat_template_kwargs": {
+      "enable_thinking": false
+    },
+    "max_tokens": 1,
+    "prompt": "Reply with OK."
+  },
+  "response": {
+    "http_status": 200,
+    "model": "qwen4-35b-a3b",
+    "finish_reason": "length",
+    "content": "OK",
+    "prompt_tokens": 27,
+    "completion_tokens": 1,
+    "total_tokens": 28
+  },
+  "credential_handling": "Read from the existing local key file in process; never printed or retained."
+}

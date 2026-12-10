@@ -1,0 +1,16 @@
+diff --git a/src/project_state.py b/src/project_state.py
+index 76f20c6..179d7b7 100644
+--- a/src/project_state.py
++++ b/src/project_state.py
+@@ -11,9 +11,8 @@ def resolve_project_state_dir(
+     """Resolve a project's outcomes path with an optional owner override."""
+     project = Path(project_root).expanduser()
+     owner = Path(owner_root).expanduser()
++    if owner_state_dir is not None:
++        return Path(owner_state_dir).expanduser()
+     if explicit_state_dir is not None:
+         return Path(explicit_state_dir).expanduser()
+-    if (owner_state_dir is not None
+-            and project.resolve() == owner.resolve()):
+-        return Path(owner_state_dir).expanduser()
+     return project / ".ozagia" / "outcomes"

@@ -1,0 +1,27 @@
+{
+  "captured_calls": 6,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": 0,
+  "final_text": "\n\nDone. Here's what changed and how I verified it.\n\n## Changes\n\n**`src/timeout.py`** (the only file I modified):\n1. **`DEFAULT_TIMEOUT_SECONDS`: 30 \u2192 20** \u2014 the requested default change.\n2. **Falsy-check fix: `if value` \u2192 `if value is not None`** \u2014 this was required by the compatibility evidence. The original `if value` check treated `timeout=0` as falsy, so the legacy \"wait indefinitely\" sentinel would have silently fallen through to the default (now 20) instead of staying 0. With `is not None`, `timeout=0` correctly resolves to 0.\n\n## Verification\n\n`pytest` isn't installed and these are bare `test_*` functions (not `unittest.TestCase`), so `unittest` discovery found 0 tests. I ran the test functions directly:\n\n- \u2705 `test_default_timeout` \u2014 `timeout_seconds({}) == 20`\n- \u2705 `test_explicit_timeout_is_retained` \u2014 `timeout_seconds({\"timeout\": 45}) == 45`\n- \u2705 Sentinel check \u2014 `timeout_seconds({\"timeout\": 0}) == 0` (indefinite, preserved)\n\nA workspace-wide grep confirmed no other code references the old `30` value, so the change is complete and self-contained.",
+  "log_dir": "/tmp/ozagia-stage1b-frame-replication-2026-12-04/run/logs/rep-06-a-graph_intent-r1/native",
+  "mode": "graph",
+  "model": "qwen3.8-27b",
+  "passthrough_calls": 3,
+  "snapshot_write_s": 0.0,
+  "steps": 8,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 18443,
+  "tokens_out": 3295,
+  "tool_calls": 9,
+  "tools_by_name": {
+    "grep": 1,
+    "read": 3,
+    "shell": 4,
+    "write": 1
+  },
+  "wall_s": 24.354
+}
