@@ -762,6 +762,32 @@ Next:
 - **Enable hosted writes:** add `--allow-remote-writes` in `~/code/setup`
   together with writable project journal mounts, once you agree.
 
+### R4b-2 checkpoint (2026-12-11)
+
+Done in `52e8d32`:
+
+- The Physical level uses WebAuthn security keys (`src/ozagia/core/webauthn.py`,
+  `src/ozagia/core/cbor.py`, the optional `site` extra with `cryptography`).
+- Each approval signs a per-decision challenge.
+- Security keys are managed on a page reached from the user menu, and the
+  owner can remove lost keys at a terminal (`ozagia access keys`).
+
+An independent review (`docs/results/2026-12-11_r4b2_review.md`) found two
+blocking problems, both fixed before commit:
+
+- Enrolling a key needed only a fresh sign-in. Once an account has a key, one
+  of its keys must now approve adding or removing another.
+- The key registry could outgrow its own size limit.
+
+Hosted writes were enabled on 2026-12-11. The hosted image has `cryptography`,
+and Physical is available there.
+
+Not verified: a real authenticator, and the Chromium end-to-end test, which
+crashes on this host.
+
+Next: R4b-3 (Automatic, with a stricter level for switching to it), then
+R5.
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
