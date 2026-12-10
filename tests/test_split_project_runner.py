@@ -1,0 +1,451 @@
+import hashlib
+import json
+import multiprocessing
+import threading
+import time
+
+import pytest
+
+from ozagia.harness import parked_verifier
+from ozagia.harness.project_runner import git
+from ozagia.harness.split_project_runner import SplitProjectRunner, now_ms
+from test_project_runner import fixture
+
+
+class Jobs:
+    def __init__(self):
+        self.receipts = {}
+        self.launches = []
+
+    def inspect(self, _directory, key):
+        return self.receipts.get(key)
+
+    def launch(self, _directory, key, argv, cwd, _timeout, *, executable_sha256):
+        assert executable_sha256 == 'test-verifier'
+        assert key not in self.receipts
+        self.launches.append((key, argv, cwd))
+        self.receipts[key] = {'status': 'running', 'started_ms': now_ms()}
+
+    def finish(self, key, status='passed'):
+        self.receipts[key].update(status=status, finished_ms=now_ms(), elapsed_ms=5,
+                                  exit_code=0 if status == 'passed' else 1, output='test receipt')
+
+
+@pytest.mark.parametrize(('code', 'repair_passes'), [(20, False), (20, True), (1, False), (-9, False), (None, False)])
+def test_split_repairs_only_explicit_candidate_failures(tmp_path, monkeypatch, code, repair_passes):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1, repair_exit_code=20)
+    jobs = Jobs()
+    contexts = []
+
+    def execute(row, _config, _paused, checkout):
+        contexts.append(runner.prior_verification(row['work_id']))
+        text = row['title'] + '\n'
+        if row['work_id'] == first and contexts[-1]:
+            text += 'repair\n'
+        (checkout / source.name).write_text(text)
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: len(jobs.launches) == 1)
+        key = jobs.launches[0][0]
+        jobs.finish(key, 'failed' if code is not None else 'unknown')
+        jobs.receipts[key]['exit_code'] = code
+        if repair_passes:
+            def interrupt(*_args):
+                raise SystemExit('after failed receipt, before requeue')
+
+            monkeypatch.setattr(runner, 'queue_repairs', interrupt)
+            with pytest.raises(SystemExit, match='before requeue'):
+                runner.tick()
+            runner.close()
+            runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+        if code != 20:
+            status = runner.tick()
+            assert status.startswith('blocked:')
+            assert f'{first}: failed' in status and f'{dependent}: awaiting {first}' in status
+            assert len(contexts) == 1
+        else:
+            drive(runner, lambda: len(jobs.launches) == 2)
+            assert 'Diagnose the failed check' in contexts[1]
+            assert 'test receipt' in contexts[1] and '+Update first' in contexts[1]
+            retry = jobs.launches[1][0]
+            jobs.finish(retry, 'passed' if repair_passes else 'failed')
+            if not repair_passes:
+                jobs.receipts[retry]['exit_code'] = 20
+                assert runner.tick().startswith('blocked:')
+            else:
+                assert runner.tick() == 'waiting'
+            attempts = [a for a in store.inspect(intent)['attempts'] if a['work_id'] == first]
+            assert sorted(a['lease_generation'] for a in attempts) == [1, 2]
+        assert (dependent in {a['work_id'] for a in store.inspect(intent)['attempts']}) == repair_passes
+    finally:
+        runner.close()
+
+
+@pytest.mark.parametrize('observation', ['valid', 'unknown-case', 'unstructured'])
+def test_structured_contract_and_repeated_candidate(tmp_path, observation):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1, repair_exit_code=20)
+    policy['tasks'][first]['repair_contract'] = {
+        'class': 'optional-field', 'rule': 'Distinguish absence from an explicit null.',
+        'cases': [{'id': 'absent', 'input': 'key absent', 'expected': 'accept'},
+                  {'id': 'null', 'input': 'key present with null', 'expected': 'reject'}],
+    }
+    jobs = Jobs()
+    contexts = []
+
+    def execute(row, _config, _paused, checkout):
+        contexts.append(runner.prior_verification(row['work_id']))
+        (checkout / source.name).write_text('identical wrong change\n')
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: bool(jobs.launches))
+        key = jobs.launches[0][0]
+        jobs.finish(key, 'failed')
+        case = 'absent' if observation == 'valid' else 'wrong'
+        line = 'OZAGIA_CHECK_FAILURE ' + json.dumps({'case': case, 'actual': 'ValueError'})
+        jobs.receipts[key].update(exit_code=20, output=line if observation != 'unstructured' else 'raw failure')
+        if observation == 'valid':
+            drive(runner, lambda: len(contexts) == 2)
+            assert 'Structured verifier observations' in contexts[-1] and 'whole behavior class' in contexts[-1]
+            drive(runner, lambda: any('reproduced a previously failed candidate' in (a['detail'] or '')
+                                      for a in store.inspect(intent)['attempts']))
+        else:
+            assert runner.tick().startswith('blocked:')
+            assert len(contexts) == 1
+        assert len(jobs.launches) == 1
+    finally:
+        runner.close()
+
+
+def drive(runner, predicate):
+    deadline = time.monotonic() + 10
+    while not predicate():
+        assert time.monotonic() < deadline
+        runner.tick()
+        time.sleep(.01)
+
+
+@pytest.mark.parametrize('first_status', ['passed', 'failed'])
+def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    independent = store.add_work(intent, 'Independent task')['work_id']
+    policy['tasks'][independent] = policy['tasks'][first]
+    # The fixture reserves 3 seconds per task, well inside the native quota.
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+    entered = threading.Event()
+    paths = {}
+
+    def execute(row, _config, _paused, checkout):
+        work = row['work_id']
+        paths[work] = checkout
+        target = checkout / source.name
+        if work == dependent:
+            assert target.read_text() == 'Update first\n'
+        target.write_text(row['title'] + '\n')
+        if work == independent:
+            entered.set()
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: entered.is_set() and len(runner.events('parked')) == 2)
+        assert len(jobs.launches) == 1
+        assert (paths[first] / source.name).read_text() == 'Update first\n'
+        assert paths[first] != paths[independent]
+        assert dependent not in paths
+    finally:
+        runner.close()
+    resumed = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        assert resumed.tick() == 'waiting'
+        assert len(jobs.launches) == 1
+        key = jobs.launches[0][0]
+        jobs.finish(key, first_status)
+        drive(resumed, lambda: len(jobs.launches) == 2)
+        drive(resumed, lambda: dependent in paths or first_status == 'failed')
+        if first_status == 'failed':
+            assert dependent not in paths
+        assert git(store.root, 'diff', 'HEAD') == b''
+        assert source.read_text() == 'original\n'
+        detail = store.inspect(intent)
+        assert sum(row['work_id'] == first for row in detail['attempts']) == 1
+        receipt, = detail['evidence']
+        assert '"verification_ms": 5' in receipt['detail']
+        assert '"inference_ms":' in receipt['detail']
+        assert '"inference_slot_ms":' in receipt['detail']
+        assert '"task_elapsed_ms":' in receipt['detail']
+        if first_status == 'failed':
+            context = resumed.prior_verification(first)
+            assert 'test receipt' in context and '+Update first' in context
+    finally:
+        resumed.close()
+
+
+def test_split_keeps_dispatching_with_full_verifier_queue_and_honors_pause(tmp_path):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    independents = [store.add_work(intent, f'Independent {n}')['work_id'] for n in range(3)]
+    policy['tasks'].update({key: policy['tasks'][first] for key in independents})
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+
+    def execute(row, _config, _paused, checkout):
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: len(runner.events('parked')) == 4)
+        assert len(jobs.launches) == 1
+        runner.control('pause')
+        jobs.finish(jobs.launches[0][0])
+        assert runner.tick() == 'paused'
+        assert len(jobs.launches) == 1
+        detail = store.inspect(intent)
+        assert not detail['evidence']
+        assert not any(a['work_id'] == dependent for a in detail['attempts'])
+        runner.control('resume')
+        drive(runner, lambda: len(jobs.launches) == 2)
+        assert store.inspect(intent)['evidence']
+    finally:
+        runner.close()
+
+
+@pytest.mark.parametrize(('inference_slots', 'verifier_slots'), [(2, 3), (4, 1)])
+def test_split_honors_multiple_slots_per_phase(tmp_path, inference_slots, verifier_slots):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    independents = [store.add_work(intent, f'Peer {n}')['work_id'] for n in range(4)]
+    policy['tasks'].update({key: policy['tasks'][first] for key in independents})
+    policy.update(inference_slots=inference_slots, verifier_slots=verifier_slots)
+    jobs = Jobs()
+    lock = threading.Lock()
+    release = threading.Event()
+    running = set()
+    high_water = 0
+
+    def execute(row, _config, _paused, checkout):
+        nonlocal high_water
+        with lock:
+            running.add(row['work_id'])
+            high_water = max(high_water, len(running))
+        assert release.wait(10)
+        (checkout / source.name).write_text(row['title'] + '\n')
+        with lock:
+            running.remove(row['work_id'])
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: high_water == inference_slots)
+        assert len(store.inspect(intent)['attempts']) == inference_slots
+        release.set()
+        drive(runner, lambda: len(runner.events('parked')) == 5)
+        assert high_water == inference_slots and len(jobs.launches) == verifier_slots
+        while len(jobs.launches) < 5:
+            previous = len(jobs.launches)
+            key = next(key for key, row in jobs.receipts.items() if row['status'] == 'running')
+            jobs.finish(key)
+            drive(runner, lambda: len(jobs.launches) > previous)
+            assert len(jobs.launches) == previous + 1
+            assert sum(row['status'] == 'running' for row in jobs.receipts.values()) == verifier_slots
+    finally:
+        release.set()
+        runner.close()
+
+
+def test_native_split_recovery_across_controller_sigkill(tmp_path):
+    store, intent, policy, first, dependent, milestone, source = fixture(tmp_path)
+    independent = store.add_work(intent, 'Independent')['work_id']
+    policy['tasks'][independent] = policy['tasks'][first]
+    policy.update(inference_slots=1, verifier_slots=1)
+    for key in policy['tasks']:
+        policy['tasks'][key] = {**policy['tasks'][key], 'verify_seconds': 15}
+    policy['window']['limit_units'] = 60
+    executable = tmp_path / 'verify'
+    launches, edits, release = (tmp_path / name for name in ('launches', 'edits', 'release'))
+    executable.write_text(f'''#!/bin/sh
+set -eu
+printf '%s\n' "$1" >> "{launches}"
+if [ "$1" = "{first}" ]; then
+  while [ ! -e "{release}" ]; do sleep 0.02; done
+  test "$(cat source.py)" = 'Update first'
+fi
+cat source.py
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+
+    def execute(row, _config, _paused, checkout):
+        if row['work_id'] == dependent:
+            assert (checkout / source.name).read_text() == 'Update first\n'
+        with edits.open('a') as stream:
+            stream.write(row['work_id'] + '\n')
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    def runner():
+        return SplitProjectRunner(store, intent, policy, execute,
+                                  lambda key: [str(executable), key], parked_verifier)
+
+    def controller():
+        active = runner()
+        try:
+            while active.tick() == 'waiting':
+                time.sleep(.025)
+        finally:
+            active.close()
+
+    child = multiprocessing.get_context('fork').Process(target=controller)
+    child.start()
+    observer = runner()
+    try:
+        deadline = time.monotonic() + 10
+        while len(observer.events('parked')) < 2 or not launches.exists():
+            assert child.is_alive() and time.monotonic() < deadline
+            time.sleep(.025)
+        by_work = {a['work_id']: a for a in store.inspect(intent)['attempts']}
+        key = by_work[first]['attempt_id']
+        assert set(by_work) == {first, independent}
+        before = parked_verifier.inspect(observer.job_dir, key)
+        assert before['status'] == 'running' and before['started_ms'] is not None
+        assert launches.read_text().splitlines() == [first]
+        child.kill()
+        child.join(5)
+        assert child.exitcode == -9
+        assert observer.tick() == 'waiting'
+        assert parked_verifier.inspect(observer.job_dir, key) == before
+        assert set(a['work_id'] for a in store.inspect(intent)['attempts']) == {first, independent}
+        release.touch()
+        drive(observer, lambda: all(w['state'] == 'completed' for w in store.inspect(intent)['work']))
+        detail = store.inspect(intent)
+        assert len(detail['attempts']) == 4
+        assert sorted(edits.read_text().splitlines()) == sorted([first, independent, dependent])
+        assert sorted(launches.read_text().splitlines()) == sorted([first, independent, dependent])
+        a = {row['work_id']: row for row in detail['attempts']}
+        assert a[first]['attempt_id'] == key and a[independent]['attempt_id'] == by_work[independent]['attempt_id']
+        assert a[first]['finished_at'] <= a[dependent]['started_at'] and a[milestone]['outcome'] == 'succeeded'
+        receipt = next(json.loads(row['detail']) for row in detail['evidence'] if key in row['refs'])
+        assert receipt['status'] == 'passed' and receipt['verification_ms'] > 0
+        assert source.read_text() == 'original\n'
+    finally:
+        if child.is_alive():
+            child.kill()
+        child.join(5)
+        release.touch()
+        observer.close()
+
+
+@pytest.mark.parametrize('lost', ['claim', 'ignored-bytes'])
+def test_split_fails_closed_after_dispatch_loss_or_candidate_drift(tmp_path, lost):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+
+    def execute(row, _config, _paused, checkout):
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    # Ignore a file without changing tracked baseline bytes.
+    (store.root / '.git/info/exclude').write_text('surprise\n')
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: bool(jobs.launches))
+        job_id = jobs.launches[0][0]
+    finally:
+        runner.close()
+    if lost == 'claim':
+        del jobs.receipts[job_id]
+    else:
+        (runner.checkout(job_id) / 'surprise').write_text('unexpected verifier input')
+        jobs.finish(job_id)
+    resumed = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        assert resumed.tick().startswith('blocked:')
+        attempt, = store.inspect(intent)['attempts']
+        assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
+        assert dependent not in {r['work_id'] for r in store.ready_work(intent)['items']}
+        assert len(jobs.launches) == 1
+    finally:
+        resumed.close()
+
+
+def test_split_resumes_between_evidence_and_attempt_finish(tmp_path, monkeypatch):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+
+    def execute(row, _config, _paused, checkout):
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    def runner():
+        return SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+
+    original = runner()
+    try:
+        drive(original, lambda: bool(jobs.launches))
+        key = jobs.launches[0][0]
+        jobs.finish(key)
+
+        def interrupt(*_args, **_kwargs):
+            raise SystemExit('controller interrupted after recording the receipt')
+
+        monkeypatch.setattr(original, 'finish', interrupt)
+        with pytest.raises(SystemExit, match='after recording'):
+            original.tick()
+        interrupted = store.inspect(intent)
+        receipt, = interrupted['evidence']
+        attempt, = interrupted['attempts']
+        assert attempt['attempt_id'] == key and attempt['state'] == 'running'
+        assert dependent not in {row['work_id'] for row in store.ready_work(intent)['items']}
+    finally:
+        original.close()
+    replacement = runner()
+    try:
+        assert replacement.tick() == 'waiting'
+        resumed = store.inspect(intent)
+        assert resumed['evidence'] == [receipt]
+        assert len(jobs.launches) == 1
+        by_work = {row['work_id']: row for row in resumed['attempts']}
+        assert by_work[first]['attempt_id'] == key and by_work[first]['outcome'] == 'succeeded'
+        assert by_work[first]['finished_at'] <= by_work[dependent]['started_at']
+    finally:
+        replacement.close()
+
+
+def test_split_does_not_relaunch_after_dispatch_before_job_claim(tmp_path, monkeypatch):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+
+    def execute(row, _config, _paused, checkout):
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    def runner():
+        return SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+
+    original = runner()
+    try:
+        def interrupt(*_args, **_kwargs):
+            raise SystemExit('interrupted before job claim')
+
+        with monkeypatch.context() as patch:
+            patch.setattr(jobs, 'launch', interrupt)
+            with pytest.raises(SystemExit, match='before job claim'):
+                drive(original, lambda: False)
+        parked, = original.events('parked')
+        dispatch, = original.events('verifier-dispatch')
+        assert dispatch['attempt_id'] == parked['attempt_id']
+        assert not jobs.receipts
+    finally:
+        original.close()
+
+    replacement = runner()
+    try:
+        assert replacement.tick().startswith('blocked:')
+        detail = store.inspect(intent)
+        attempt, = detail['attempts']
+        receipt, = detail['evidence']
+        assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
+        assert json.loads(receipt['detail'])['status'] == 'unknown'
+        assert not jobs.launches
+        assert dependent not in {row['work_id'] for row in store.ready_work(intent)['items']}
+    finally:
+        replacement.close()
