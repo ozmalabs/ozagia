@@ -59,6 +59,17 @@ SAMPLE_SEED = 20261211
 SAMPLE_SIZE = 100
 PART_A_MAX_CALLS = 450
 PART_A_ARMS = ("prose", "ir_gold", "ir_compiled")
+# Control arm (2026-12-11 decision): the constraints as a plain-English list, no map JSON, no primer.
+CONTROL_ARM = "prose_restated"
+CONTROL_ARMS = (CONTROL_ARM,)
+REQUIREMENTS_HEADING = "Requirements:"
+# Record order for the control scoring, so every comparison is written as (earlier, later).
+CONTROL_ARM_ORDER = ("prose", CONTROL_ARM, "ir_gold", "ir_compiled")
+# Audit of compile recall: a seeded sample of compiled maps, classified by hand.
+AUDIT_SEED = 20261212
+AUDIT_SIZE = 20
+AUDIT_CLASSES = ("captured", "paraphrased_captured", "missed", "distorted")
+AUDIT_RECALLED = ("captured", "paraphrased_captured")
 BOOTSTRAP_RESAMPLES = 10000
 BOOTSTRAP_LEVEL = 0.95
 FETCH_TIMEOUT_S = 60.0
@@ -290,6 +301,8 @@ def arm_messages(arm: str, row: dict[str, Any], compiled_text: str | None = None
     """Messages for one generation call. ``prose`` sends the prompt as the user message."""
     if arm == "prose":
         return [{"role": "user", "content": row["prompt"]}]
+    if arm == CONTROL_ARM:
+        return control_messages(row)
     if arm == "ir_gold":
         map_text = json.dumps(gold if gold is not None else gold_map(row), indent=2)
     elif arm == "ir_compiled":
@@ -305,7 +318,6 @@ def arm_messages(arm: str, row: dict[str, Any], compiled_text: str | None = None
 
 def compile_messages(row: dict[str, Any]) -> list[dict[str, str]]:
     return compile_messages_for_text(row["prompt"])
-
 
 def compile_messages_for_text(prose: str) -> list[dict[str, str]]:
     """The compile call for any prose brief (IFEval prompts and Exercism instructions)."""
@@ -652,6 +664,303 @@ def score_records(records: list[dict[str, Any]], rows_by_key: dict[int, dict[str
 
 
 # --------------------------------------------------------------------------- #
+# Control arm, compile validity and compile audit (I1 control, 2026-12-11)
+# --------------------------------------------------------------------------- #
+def control_messages(row: dict[str, Any]) -> list[dict[str, str]]:
+    """The prose-restated control call.
+
+    The user message is the original prompt, then the constraints as a plain-English list
+    headed "Requirements:". The constraint texts and their order are the ones ir_gold states.
+    The system message is the IR arms' system message without the primer. No JSON is sent.
+    """
+    constraints = [g["criterion"] for g in gold_constraints(row)]
+    body = (row["prompt"] + "\n\n" + REQUIREMENTS_HEADING + "\n"
+            + "\n".join(f"- {text}" for text in constraints))
+    return [{"role": "system", "content": GEN_TASK}, {"role": "user", "content": body}]
+
+
+def _listed_constraints(user_text: str) -> list[str] | None:
+    """The bullet lines after the Requirements heading, or None when the layout is not met."""
+    _, sep, tail = user_text.partition("\n\n" + REQUIREMENTS_HEADING + "\n")
+    if not sep:
+        return None
+    lines = tail.split("\n")
+    if not all(line.startswith("- ") for line in lines):
+        return None
+    return [line[2:] for line in lines]
+
+
+def compiled_texts_by_key(records: list[dict[str, Any]]) -> dict[int, list[str]]:
+    """The texts each compiled map states (acceptance and invariants), by prompt key."""
+    out: dict[int, list[str]] = {}
+    for rec in records:
+        if rec["call"] != "compile":
+            continue
+        obj = ir.extract_json(rec["raw_response"]) if rec["error"] is None else None
+        out[rec["key"]] = compiled_texts(obj)
+    return out
+
+
+def control_parity(sample: list[dict[str, Any]],
+                   compiled_by_key: dict[int, list[str]] | None = None) -> dict[str, Any]:
+    """Format-parity check of the control arm against ir_gold, one prompt at a time.
+
+    For every prompt, five checks must hold:
+
+    * the control and ir_gold system messages are equal except for the primer block, which is
+      format and is the only thing removed;
+    * the control user message starts with the prompt and the Requirements heading;
+    * the control's listed constraints are the gold map's acceptance criteria, the same texts
+      in the same order;
+    * the gold map's goal is the prompt;
+    * the ir_compiled system message equals the ir_gold one.
+
+    ``ir_compiled`` constraint texts are written by the compile model, so they cannot match
+    the gold texts exactly by design. Their exact matches are counted for the record only.
+    """
+    primer_block = PRIMER_V01 + "\n\n"
+    counts: dict[str, int] = {}
+    mismatches: list[dict[str, Any]] = []
+    gold_total = exact = 0
+    for row in sample:
+        gold = gold_map(row)
+        gold_texts = [a["criterion"] for a in gold["acceptance"]]
+        ir_msgs = arm_messages("ir_gold", row, gold=gold)
+        ctl_msgs = arm_messages(CONTROL_ARM, row)
+        compiled_sys = arm_messages("ir_compiled", row, compiled_text="{}")[0]["content"]
+        checks = {
+            "system_message_format_only": (ir_msgs[0]["role"] == ctl_msgs[0]["role"] == "system"
+                                           and ir_msgs[0]["content"]
+                                           == primer_block + ctl_msgs[0]["content"]),
+            "user_prompt_then_heading": ctl_msgs[1]["content"].startswith(
+                row["prompt"] + "\n\n" + REQUIREMENTS_HEADING + "\n"),
+            "constraint_text_and_order": _listed_constraints(ctl_msgs[1]["content"]) == gold_texts,
+            "gold_goal_is_prompt": gold["goal"] == row["prompt"],
+            "ir_compiled_system_message": compiled_sys == ir_msgs[0]["content"],
+        }
+        for name, ok in checks.items():
+            counts[name] = counts.get(name, 0) + int(ok)
+        if not all(checks.values()):
+            mismatches.append({"key": row["key"],
+                               "failed": [n for n, ok in checks.items() if not ok]})
+        if compiled_by_key is not None:
+            texts = compiled_by_key.get(row["key"], [])
+            gold_total += len(gold_texts)
+            exact += sum(1 for t in gold_texts if t in texts)
+    return {
+        "schema": "ozagia.instruction_ir.i1.control_parity.v0",
+        "prompts": len(sample), "checks": counts, "mismatches": mismatches,
+        "passed": not mismatches,
+        "ir_compiled_exact_constraint_texts": exact if compiled_by_key is not None else None,
+        "gold_constraints": gold_total if compiled_by_key is not None else None,
+        "note": ("ir_compiled_exact_constraint_texts counts gold texts that a compiled map "
+                 "states verbatim. It is reported for the record, not checked."),
+    }
+
+
+def control_check(run_a: Path, *, cache_root: str | None = None) -> dict[str, Any]:
+    """Run the parity check on the seeded sample, against the Part A records. No model call."""
+    loaded = load_ifeval(cache_root)
+    sample = sample_rows(loaded["rows"])
+    doc = json.loads((run_a.parent / "manifest.json").read_text(encoding="utf-8"))
+    records = json.loads((run_a / "records.json").read_text(encoding="utf-8"))
+    result = control_parity(sample, compiled_texts_by_key(records))
+    result["sample_matches_manifest"] = [r["key"] for r in sample] == doc["keys"]
+    return result
+
+
+def _count_kind(kinds: dict[str, int], message: str) -> None:
+    kind = re.sub(r"\[\d+\]", "[i]", message)
+    kinds[kind] = kinds.get(kind, 0) + 1
+
+
+def compile_validity(records: list[dict[str, Any]]) -> dict[str, Any]:
+    """Compile validity under the strict and the proposal rule. No model call.
+
+    Strict is the gold-map rule. Proposal lets an acceptance node have no verifier, and those
+    nodes are counted as incomplete. Error messages are counted with list indices removed.
+    ``strict_matches_recorded`` checks that the recomputed strict errors equal the errors the
+    run recorded at compile time.
+    """
+    compiles = [r for r in records if r["call"] == "compile"]
+    out: dict[str, Any] = {
+        "prompts": len(compiles), "json_valid": 0, "strict_valid": 0, "proposal_valid": 0,
+        "strict_matches_recorded": 0, "maps_with_incomplete_nodes": 0,
+        "incomplete_acceptance_nodes": 0}
+    strict_kinds: dict[str, int] = {}
+    proposal_kinds: dict[str, int] = {}
+    for rec in compiles:
+        obj = ir.extract_json(rec["raw_response"]) if rec["error"] is None else None
+        recorded = rec.get("map_schema_errors")
+        if obj is None:
+            out["strict_matches_recorded"] += recorded is None
+            continue
+        out["json_valid"] += 1
+        strict = ir.validate_map(obj, "strict")
+        proposal = ir.validate_map(obj, "proposal")
+        if isinstance(obj, dict):
+            out["strict_matches_recorded"] += recorded == strict
+        else:
+            out["strict_matches_recorded"] += recorded is None
+        out["strict_valid"] += not strict
+        out["proposal_valid"] += not proposal
+        incomplete = ir.incomplete_acceptance(obj)
+        out["incomplete_acceptance_nodes"] += len(incomplete)
+        out["maps_with_incomplete_nodes"] += bool(incomplete)
+        for message in strict:
+            _count_kind(strict_kinds, message)
+        for message in proposal:
+            _count_kind(proposal_kinds, message)
+    out["strict_error_kinds"] = dict(sorted(strict_kinds.items(), key=lambda kv: (-kv[1], kv[0])))
+    out["proposal_error_kinds"] = dict(sorted(proposal_kinds.items(),
+                                              key=lambda kv: (-kv[1], kv[0])))
+    return out
+
+
+def audit_keys(records: list[dict[str, Any]]) -> list[int]:
+    """The seeded audit sample: ``AUDIT_SIZE`` compiled prompts, in key order."""
+    keys = sorted({r["key"] for r in records if r["call"] == "compile"})
+    return sorted(random.Random(AUDIT_SEED).sample(keys, AUDIT_SIZE))
+
+
+def _audit_nodes(obj: Any) -> list[tuple[str, str]]:
+    """(node label, text) for each compiled text, in the order ``compiled_texts`` returns them."""
+    if not isinstance(obj, dict):
+        return []
+    nodes: list[tuple[str, str]] = []
+    for item in obj.get("invariants") if isinstance(obj.get("invariants"), list) else []:
+        if isinstance(item, dict) and isinstance(item.get("text"), str):
+            nodes.append((f"invariants {item.get('id')}", item["text"]))
+    for item in obj.get("acceptance") if isinstance(obj.get("acceptance"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        text = item.get("criterion") if isinstance(item.get("criterion"), str) else item.get("text")
+        if isinstance(text, str):
+            nodes.append((f"acceptance {item.get('id')}", text))
+    return nodes
+
+
+def audit_sheet(records: list[dict[str, Any]], rows_by_key: dict[int, dict[str, Any]],
+                keys: list[int]) -> str:
+    """The audit sheet: gold constraints (g1..) and compiled texts (c1..) per prompt.
+
+    The sheet does not show lexical matches, so the classification is made without them.
+    """
+    by_key = {r["key"]: r for r in records if r["call"] == "compile"}
+    lines = ["# Compile audit sheet", "",
+             f"Seed {AUDIT_SEED}, {len(keys)} of {len(by_key)} compiled maps. Each gold "
+             "constraint is classified against the compiled acceptance criteria and invariants.",
+             ""]
+    for key in keys:
+        rec = by_key[key]
+        obj = ir.extract_json(rec["raw_response"]) if rec["error"] is None else None
+        lines += [f"## prompt {key}", "", "Gold constraints:"]
+        lines += [f"- g{i}: {g['criterion']}"
+                  for i, g in enumerate(gold_constraints(rows_by_key[key]), start=1)]
+        goal = obj.get("goal") if isinstance(obj, dict) else None
+        lines += ["", f"Compiled goal: {goal if isinstance(goal, str) else '(none)'}", "",
+                  "Compiled criteria and invariants:"]
+        nodes = _audit_nodes(obj)
+        lines += [f"- c{i}: [{label}] {text}" for i, (label, text) in enumerate(nodes, start=1)]
+        if not nodes:
+            lines.append("- (none)")
+        lines.append("")
+    return "\n".join(lines)
+
+
+def audit_score(classes: dict[str, list[dict[str, Any]]], records: list[dict[str, Any]],
+                rows_by_key: dict[int, dict[str, Any]], keys: list[int]) -> dict[str, Any]:
+    """Audited recall from the hand classifications, beside the lexical recall on the same prompts.
+
+    ``classes`` maps each audited prompt key to one entry per gold constraint:
+    ``{"gold": <1-based index>, "class": <AUDIT_CLASSES>, "compiled": <1-based index or null>,
+    "note": <text>}``. Captured and paraphrased-and-captured count as recalled. A missed
+    constraint has no compiled index. Every other class names the compiled text it was judged on.
+    """
+    counts = {c: 0 for c in AUDIT_CLASSES}
+    gold_total = 0
+    cross = {"audit_recalled_lexical_matched": 0, "audit_recalled_lexical_missed": 0,
+             "audit_not_recalled_lexical_matched": 0, "audit_not_recalled_lexical_missed": 0}
+    by_key = {r["key"]: r for r in records if r["call"] == "compile"}
+    for key in keys:
+        if str(key) not in classes:
+            raise ValueError(f"no classification for prompt {key}")
+        rec = by_key[key]
+        obj = ir.extract_json(rec["raw_response"]) if rec["error"] is None else None
+        gold_texts = [g["criterion"] for g in gold_constraints(rows_by_key[key])]
+        compiled = compiled_texts(obj)
+        entries = classes[str(key)]
+        if sorted(e["gold"] for e in entries) != list(range(1, len(gold_texts) + 1)):
+            raise ValueError(f"prompt {key}: classifications must cover g1..g{len(gold_texts)} once")
+        lexical = {gi for gi, _, _ in match_criteria(gold_texts, compiled)}
+        for e in entries:
+            cls = e["class"]
+            if cls not in AUDIT_CLASSES:
+                raise ValueError(f"prompt {key}: unknown class {cls!r}")
+            if cls == "missed" and e["compiled"] is not None:
+                raise ValueError(f"prompt {key} g{e['gold']}: a missed constraint has no compiled index")
+            if cls != "missed" and not (isinstance(e["compiled"], int)
+                                        and 1 <= e["compiled"] <= len(compiled)):
+                raise ValueError(f"prompt {key} g{e['gold']}: compiled index out of range")
+            counts[cls] += 1
+            gold_total += 1
+            recalled = cls in AUDIT_RECALLED
+            matched = (e["gold"] - 1) in lexical
+            cross[f"audit_{'recalled' if recalled else 'not_recalled'}_lexical_"
+                  f"{'matched' if matched else 'missed'}"] += 1
+    recalled = sum(counts[c] for c in AUDIT_RECALLED)
+    subset = [r for r in records if r["call"] == "compile" and r["key"] in set(keys)]
+    lexical_subset = score_compile(subset, rows_by_key)
+    return {
+        "schema": "ozagia.instruction_ir.i1.compile_audit.v0", "prompts": len(keys),
+        "gold_constraints": gold_total, "counts": counts,
+        "audited_recall": recalled / gold_total if gold_total else None,
+        "audited_distorted_rate": counts["distorted"] / gold_total if gold_total else None,
+        "lexical_recall_same_prompts": lexical_subset["recall"],
+        "lexical_matched_same_prompts": lexical_subset["matched"],
+        "lexical_gold_same_prompts": lexical_subset["gold_constraints"],
+        "cross_tab": cross,
+        "seed": AUDIT_SEED, "auditor": "single reviewer (the agent that wrote the report), "
+        "not blinded to the compiled text, no second coder",
+    }
+
+
+def control_score(run_a: Path, run_control: Path, *, cache_root: str | None = None,
+                  verifier: Verifier | None = None) -> dict[str, Any]:
+    """Score the control arm beside the Part A arms, with the same verifier and statistics.
+
+    The arms are fed in ``CONTROL_ARM_ORDER``, so every comparison is written as (earlier,
+    later) and reads as the second arm minus the first. The three arms of Part A are then
+    compared with the Part A score file, and must reproduce it exactly.
+    """
+    rows_by_key = {r["key"]: r for r in load_ifeval(cache_root)["rows"]}
+    rec_a = json.loads((run_a / "records.json").read_text(encoding="utf-8"))
+    rec_c = json.loads((run_control / "records.json").read_text(encoding="utf-8"))
+    generated = [r for r in rec_a + rec_c if r["call"] == "generate"]
+    unknown = {r["arm"] for r in generated} - set(CONTROL_ARM_ORDER)
+    if unknown:
+        raise ValueError(f"unexpected arms in the records: {sorted(unknown)}")
+    ordered = [r for arm in CONTROL_ARM_ORDER for r in generated if r["arm"] == arm]
+    compiles = [r for r in rec_a if r["call"] == "compile"]
+    score = score_records(ordered + compiles, rows_by_key,
+                          verifier if verifier is not None else load_official_verifier())
+    prior = json.loads((run_a / "score.json").read_text(encoding="utf-8"))
+    arm_match = {arm: score["arms"][arm]["prompt_level"] == prior["arms"][arm]["prompt_level"]
+                 and score["arms"][arm]["instruction_level"]
+                 == prior["arms"][arm]["instruction_level"]
+                 for arm in PART_A_ARMS}
+    prior_pairs = {(c["a"], c["b"]): c for c in prior["comparisons"]}
+    pair_checks = [all(c[k] == prior_pairs[(c["a"], c["b"])][k]
+                       for k in ("prompt_strict", "prompt_loose", "instruction_strict",
+                                 "instruction_loose"))
+                   for c in score["comparisons"] if (c["a"], c["b"]) in prior_pairs]
+    score["reproduces_part_a"] = {"arms": arm_match,
+                                  "comparisons_checked": len(pair_checks),
+                                  "comparisons_identical": sum(pair_checks)}
+    return score
+
+
+# --------------------------------------------------------------------------- #
 # Part B: scope scorer
 # --------------------------------------------------------------------------- #
 def changed_paths(diff_text: str) -> list[str]:
@@ -724,9 +1033,7 @@ def run_generation(sample: list[dict[str, Any]], arms: list[str], model: Any, *,
             brief = _brief_for(row)
             compiled: dict[str, Any] | None = None
             for arm in arms:
-                if arm == "prose":
-                    records.append(_generate(ledger, brief, row, arm, None))
-                elif arm == "ir_gold":
+                if arm in ("prose", "ir_gold", CONTROL_ARM):
                     records.append(_generate(ledger, brief, row, arm, None))
                 elif arm == "ir_compiled":
                     if compiled is None:
@@ -1428,7 +1735,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     r = sub.add_parser("run", help="part A: generate responses for the sample")
     model_args(r)
-    r.add_argument("--arms", nargs="+", choices=PART_A_ARMS, default=list(PART_A_ARMS))
+    r.add_argument("--arms", nargs="+", choices=PART_A_ARMS + CONTROL_ARMS,
+                   default=list(PART_A_ARMS))
     r.add_argument("--out", required=True)
     r.add_argument("--max-calls", type=int, default=PART_A_MAX_CALLS)
     r.add_argument("--cache-root", default=None)
@@ -1457,6 +1765,25 @@ def build_parser() -> argparse.ArgumentParser:
                    help="add repeat 2 for the exercises where the arms disagree")
     e.add_argument("--max-runs", type=int, default=PART_B_MAX_RUNS)
     e.add_argument("--scratch", default=str(PART_B_SCRATCH))
+    cc = sub.add_parser("control-check", help="control: format-parity check (no model)")
+    cc.add_argument("--run", required=True, help="the Part A run directory (partA)")
+    cc.add_argument("--out", required=True)
+    cc.add_argument("--cache-root", default=None)
+    cs = sub.add_parser("control-score", help="control: score the control arm beside Part A")
+    cs.add_argument("--base", required=True, help="the Part A run directory (partA)")
+    cs.add_argument("--control", required=True, help="the control run directory")
+    cs.add_argument("--cache-root", default=None)
+    cv = sub.add_parser("compile-validity", help="strict and proposal compile validity (no model)")
+    cv.add_argument("--run", required=True)
+    cv.add_argument("--out", required=True)
+    ca = sub.add_parser("audit-sheet", help="compile audit: write the seeded sheet (no model)")
+    ca.add_argument("--run", required=True)
+    ca.add_argument("--out", required=True)
+    cr = sub.add_parser("audit-score", help="compile audit: score the hand classifications")
+    cr.add_argument("--run", required=True)
+    cr.add_argument("--classes", required=True, help="JSON file of hand classifications")
+    cr.add_argument("--out", required=True)
+    cr.add_argument("--cache-root", default=None)
     return p
 
 
@@ -1558,6 +1885,54 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "score":
             score = _write_part_a_score(Path(args.run), args.cache_root)
             print(render_score_markdown(score))
+            return 0
+        if args.cmd == "control-check":
+            result = control_check(Path(args.run), cache_root=args.cache_root)
+            out = Path(args.out)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "parity.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({k: result[k] for k in ("prompts", "checks", "passed",
+                                                     "sample_matches_manifest")}, indent=2))
+            return 0 if result["passed"] and result["sample_matches_manifest"] else 1
+        if args.cmd == "control-score":
+            score = control_score(Path(args.base), Path(args.control), cache_root=args.cache_root)
+            out = Path(args.control)
+            (out / "score.json").write_text(json.dumps(score, indent=2, ensure_ascii=False) + "\n",
+                                            encoding="utf-8")
+            (out / "score.md").write_text(render_score_markdown(score), encoding="utf-8")
+            print(json.dumps(score["reproduces_part_a"], indent=2))
+            return 0
+        if args.cmd == "compile-validity":
+            records = json.loads((Path(args.run) / "records.json").read_text(encoding="utf-8"))
+            result = compile_validity(records)
+            out = Path(args.out)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "validity.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps({k: v for k, v in result.items() if not k.endswith("kinds")}, indent=2))
+            return 0
+        if args.cmd == "audit-sheet":
+            loaded = load_ifeval(None)
+            rows_by_key = {r["key"]: r for r in loaded["rows"]}
+            records = json.loads((Path(args.run) / "records.json").read_text(encoding="utf-8"))
+            keys = audit_keys(records)
+            out = Path(args.out)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "audit_sheet.md").write_text(audit_sheet(records, rows_by_key, keys),
+                                                encoding="utf-8")
+            (out / "audit_keys.json").write_text(json.dumps(keys, indent=2) + "\n", encoding="utf-8")
+            print(f"audit keys: {keys}")
+            return 0
+        if args.cmd == "audit-score":
+            loaded = load_ifeval(args.cache_root)
+            rows_by_key = {r["key"]: r for r in loaded["rows"]}
+            records = json.loads((Path(args.run) / "records.json").read_text(encoding="utf-8"))
+            keys = audit_keys(records)
+            classes = json.loads(Path(args.classes).read_text(encoding="utf-8"))
+            result = audit_score(classes, records, rows_by_key, keys)
+            out = Path(args.out)
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "audit_score.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+            print(json.dumps(result, indent=2))
             return 0
         loaded = load_ifeval(args.cache_root)
         sample = sample_rows(loaded["rows"])

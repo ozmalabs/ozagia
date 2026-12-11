@@ -17,6 +17,17 @@ network host was used. Raw logs: [`instruction_ir_i1_qwen_2026-12-11/`](instruct
   with 11.1% precision. Only 13 of 100 maps passed the schema. Most failures come from one schema
   rule that an IFEval prompt cannot satisfy, plus a key name. One compile dropped a passage of about
   1,000 characters and kept only a reference to it.
+- **Control (added after the first write-up).** A control arm (`prose_restated`) sends the same
+  constraints as a plain "Requirements:" list, with no JSON and no primer. It scores 88.0% strict prompt
+  accuracy: 3 points above `ir_gold` (85.0%) and 11 above prose (77.0%). The map format adds nothing over
+  the list. `ir_gold` minus the control is −3.0 points (−11.0 to +4.0). So the earlier `ir_gold` gain over
+  prose came from the restated constraints. Maps compiled by Qwen score 6 points below the control on
+  strict prompt accuracy (−14.0 to +2.0) and 9 points below on loose (−17.0 to −1.0).
+- **Compile, revised.** Strict schema validity stays at 13 of 100. Under the proposal rule, which allows
+  an acceptance node with no verifier, 83 of 100 maps are valid. Lexical recall stays at 42.7% as the
+  primary score. A manual audit of 20 compiled maps (36 gold constraints) puts recall at 83.3%, against
+  47.2% for the lexical score on the same maps. The lexical score sits well below the audited figure, but it
+  also credits two distorted constraints, so it is not a strict lower bound.
 - **Part B, Exercism agent edits (8 exercises, native loop, plain tools).** Every run that ended
   normally passed its tests and stayed inside its write scope, in both arms. One `ir_compiled` run
   stalled on a model reply for the full 20-minute limit. Its repeat passed. These eight tasks are at
@@ -153,7 +164,172 @@ compile kept, and the threshold is a choice, not a measured quantity.
 - **A capital letter.** Prompt 1153 asks for all lowercase. The `ir_gold` reply capitalises "Mecca", so
   it fails the strict and loose lowercase check. The keyword check passes.
 
+## Control: prose restated (added after the first write-up)
+
+Why. Threat 1 said the `ir_gold` gain over prose could come from the restated constraint list alone.
+This arm tests that directly.
+
+Design (supervisor decision, 2026-12-11):
+
+- **Arm `prose_restated`.** The user message is the original prompt, a blank line, `Requirements:`, then
+  one `- ` line per gold constraint. The texts and their order are those of the `ir_gold` map's acceptance
+  criteria. The system message is the IR generation task line (`GEN_TASK`) without the primer. No JSON is
+  sent. Code: `control_messages` in `src/ozagia/eval/instruction_ir_i1.py`.
+- **Deviation from the brief.** The brief asked for the IR arms' system message and also for no primer. The
+  IR system message is the primer followed by the task line, so both cannot hold. The control sends the task
+  line alone. The primer is the JSON format description, so removing it is part of the format difference,
+  and the parity check records it.
+- **Run.** The same 100-prompt sample (seed 20261211), one call per prompt, sequential. Settings as in the
+  other generation arms: 2048 tokens, temperature 0 requested, thinking off. 100 calls of the 120 allowed for
+  this step. Errors 0, retries 0, no stop. Raw log: [`control/calls.jsonl`](instruction_ir_i1_qwen_2026-12-11/control/calls.jsonl).
+- **Scoring.** The vendored verifier, strict and loose, and the same bootstrap. The control is scored with the
+  Part A records. The re-score reproduces the earlier numbers exactly: prose, `ir_gold` and `ir_compiled`
+  accuracies, and the three earlier paired comparisons are identical
+  ([`control/score.json`](instruction_ir_i1_qwen_2026-12-11/control/score.json)).
+
+### Format parity
+
+`control-check` runs without a model call, on the sample, against `ir_gold`. Result in
+[`control/parity.json`](instruction_ir_i1_qwen_2026-12-11/control/parity.json).
+
+| check | prompts passing |
+|---|---|
+| control system message equals the `ir_gold` system message minus the primer block | 100 of 100 |
+| control user message starts with the prompt, then the `Requirements:` heading | 100 of 100 |
+| listed constraints equal the gold acceptance criteria, same text and order | 100 of 100 |
+| gold map goal equals the prompt | 100 of 100 |
+| `ir_compiled` system message equals the `ir_gold` one | 100 of 100 |
+
+The sample matches the manifest keys. The `ir_compiled` constraint texts come from the compile model, so
+they cannot match the gold texts exactly. Three of the 157 gold texts appear verbatim in a compiled map.
+That count is reported, not checked.
+
+### Results
+
+Accuracy over 100 prompts (157 constraints):
+
+| arm | prompt strict | prompt loose | instruction strict | instruction loose | tokens in (mean) | tokens out (mean) | latency s (mean) |
+|---|---|---|---|---|---|---|---|
+| prose | 77.0% | 79.0% | 84.7% | 86.0% | 69 | 437 | 4.8 |
+| prose_restated (control) | 88.0% | 93.0% | 92.4% | 95.5% | 136 | 379 | 2.8 |
+| ir_gold | 85.0% | 91.0% | 90.4% | 94.3% | 771 | 283 | 3.7 |
+| ir_compiled | 82.0% | 84.0% | 88.5% | 89.8% | 964 | 356 | 4.3 |
+
+Paired differences with 95% cluster bootstrap intervals (10,000 resamples over prompts). The first three
+rows are the comparisons the supervisor asked for. Each row is the second arm minus the first.
+
+| comparison | prompt strict | prompt loose | instruction strict | instruction loose |
+|---|---|---|---|---|
+| restatement effect: prose_restated minus prose | +11.0 [+3.0, +19.0] | +14.0 [+6.0, +22.0] | +7.6 [+2.5, +13.2] | +9.6 [+4.3, +15.1] |
+| format effect: ir_gold minus prose_restated | −3.0 [−11.0, +4.0] | −2.0 [−8.0, +4.0] | −1.9 [−6.9, +2.7] | −1.3 [−5.3, +2.6] |
+| compiled: ir_compiled minus prose_restated | −6.0 [−14.0, +2.0] | −9.0 [−17.0, −1.0] | −3.8 [−9.3, +1.3] | −5.7 [−10.8, −0.7] |
+| earlier: prose to ir_gold | +8.0 [−1.0, +17.0] | +12.0 [+4.0, +20.0] | +5.7 [0.0, +11.2] | +8.3 [+2.6, +14.1] |
+| earlier: prose to ir_compiled | +5.0 [−3.0, +13.0] | +5.0 [−3.0, +13.0] | +3.8 [−1.3, +8.8] | +3.8 [−1.3, +9.2] |
+| earlier: ir_gold to ir_compiled | −3.0 [−11.0, +4.0] | −7.0 [−14.0, 0.0] | −1.9 [−6.9, +2.8] | −4.5 [−9.2, 0.0] |
+
+What this says:
+
+- Restating the constraints accounts for the gain over prose. The restated list beats prose by 11 points on
+  strict prompt accuracy, more than the 8 points `ir_gold` showed.
+- The JSON map adds nothing measurable over the same list. The format effect is negative on all four
+  measures, and every interval includes zero. The data do not show that the map helps. The point estimates
+  favour the plain list.
+- Compiled maps score below the plain list on loose rules. Both loose intervals exclude zero.
+
+Caveats:
+
+- One sample, one model, one run per arm. The intervals describe sampling noise over these 100 prompts. For
+  the format effect the interval runs from −11 to +4 points, so the data fit a map that helps by up to four
+  points as well as one that hurts by eleven.
+- The restatement effect includes a system message that the prose arm does not have, and the control's
+  system message is the IR task line. That line says "the goal of the map", so it does not fit prose
+  exactly. The format comparison is cleaner: `ir_gold` and the control share the same task line and differ
+  by the primer and the JSON.
+- The gold gaps are shared by both arms. Prompt 30's list names quotation twice and has no lowercase
+  constraint, as the `ir_gold` map does. Prompt 3311's list omits `objective`, which the prompt body names.
+
+Part B is at ceiling. Nothing was run for it in this step.
+
+## Compile, revised
+
+Two changes after the first write-up, in the order the supervisor asked for them. The first numbers stay in
+the Compile section above. Nothing in that section is replaced.
+
+### Proposal validity (no model call)
+
+The validator has a `proposal` mode: `validate_map(doc, mode="proposal")` in
+`src/ozagia/eval/instruction_ir.py`. The mode accepts an acceptance node with an empty `verified_by`, and
+`incomplete_acceptance` lists those nodes. The default mode is `strict`, and the gold maps must still name a
+verifier for every acceptance node (tested).
+
+| validity over 100 maps | maps | note |
+|---|---|---|
+| JSON valid | 99 | as before |
+| strict (the gold rule) | 13 | as before |
+| proposal | 83 | the 13 strict maps, plus 70 that failed only on a missing verifier |
+| proposal-invalid | 16 | all use `text` in place of `criterion` (57 nodes) |
+| acceptance nodes with no verifier | 287, in 86 maps | incomplete |
+
+The strict errors recomputed from the saved replies equal the errors the run recorded, for all 100
+prompts. Source: [`compile/validity.json`](instruction_ir_i1_qwen_2026-12-11/compile/validity.json).
+
+A proposal is not dispatchable. I3 will refuse 287 incomplete nodes, so the proposal number measures schema
+shape only, not whether a compiled map can be used.
+
+### Compile recall: lexical (primary) and audited
+
+The lexical primary is unchanged: recall 42.7% (67 of 157), precision 11.1% (67 of 606). It is kept as the
+primary score and reported as a lower bound.
+
+The audit uses 20 compiled maps drawn by `random.Random(20261212)` from the 100 compile calls (keys in
+[`compile/audit_keys.json`](instruction_ir_i1_qwen_2026-12-11/compile/audit_keys.json)). The 36 gold
+constraints in those maps were classified by hand, against the compiled acceptance criteria and invariants:
+
+- **captured**: same content, same wording apart from a modal or an article.
+- **paraphrased_captured**: same content and values, different wording. A constraint split across two nodes
+  counts here when both parts are present.
+- **missed**: no acceptance criterion or invariant states it.
+- **distorted**: a compiled text changes a value, adds or narrows a condition, or drops part of the
+  constraint.
+
+The sheet is [`compile/audit_sheet.md`](instruction_ir_i1_qwen_2026-12-11/compile/audit_sheet.md). It lists
+the gold constraints and the compiled texts, without the lexical matches. Each classification, with its
+compiled index and a note, is in
+[`compile/audit_classifications.json`](instruction_ir_i1_qwen_2026-12-11/compile/audit_classifications.json).
+Scores: [`compile/audit_score.json`](instruction_ir_i1_qwen_2026-12-11/compile/audit_score.json).
+
+| audit class | gold constraints (of 36) |
+|---|---|
+| captured | 1 |
+| paraphrased_captured | 29 |
+| missed | 1 (prompt 1944, the repeat-the-request instruction) |
+| distorted | 5 |
+
+Audited recall: 30 of 36, or 83.3%. Lexical recall on the same 20 maps: 17 of 36, or 47.2%.
+
+Where the two disagree:
+
+- 15 constraints are audited as recalled and missed by the lexical score. Most are rewordings, such as "must
+  appear at least twice" for "uses the word at least 2 times".
+- 2 constraints are audited as distorted and matched by the lexical score. Prompt 331 narrows a count to
+  "adjectives or verbs". Prompt 3276 drops "in English".
+- 15 are recalled by both. 4 are missed by both: three distorted constraints (prompts 2531, 2591 and 3718) and
+  one missed constraint (prompt 1944).
+
+Reading:
+
+- The lexical score misses paraphrase, as expected. On these maps it understates recall by about 36 points.
+- The lexical score is not a strict lower bound on correct recall. It also credits two distorted constraints.
+  The 42.7% is a lower bound on what the lexical rule finds, and the audited figure is the better recall
+  measure.
+- The audit has one reviewer, the agent that wrote this report, and no second coder. The sheet hid the
+  lexical matches. The classes were set after I had read the first write-up, including its near-miss
+  examples. Check the 36 classes with a second person before relying on 83.3%. With 20 maps the interval is
+  wide, and I did not compute one.
+
 ## Results: Part B
+
+Status after the control step: at ceiling. Nothing new was run for Part B.
 
 Scored runs: 18 (9 per arm). Aborted: 1 (see Budget).
 
@@ -200,11 +376,15 @@ Notes:
 1. **The `ir_gold` arm is confounded with checklist restatement.** Its map restates each IFEval constraint
    as a verifier-readable sentence, and it adds a system message. Prose has neither. The gain over prose
    could come from the restatement alone. A control arm with the same restated constraint list written
-   as plain prose would separate the two. I did not run it, so the map-format claim is not supported.
+   as plain prose would separate the two. I did not run it, so the map-format claim is not supported. *Update:* the control arm was run afterwards
+   (see Control). It shows the gain comes from the restatement. The map format adds nothing measurable over the
+   same list.
 2. **`ir_gold` is not a user-reachable arm.** It is built from the dataset's own constraint list, so
    it does not test compilation or reading of real briefs.
 3. **The compile score is lexical.** Paraphrases score as misses (see the near misses). The 0.5 threshold
-   is a supervisor choice, and I did not test others. Treat 42.7% recall as a lower bound on what was
+   is a supervisor choice, and I did not test others. *Update:* the audit of 20 maps (see Compile, revised)
+   puts audited recall above the lexical figure, and the lexical score also credits two distorted constraints, so
+   it is not a strict lower bound. Treat 42.7% recall as a lower bound on what was
    kept, and read the failure example for prompt 1999 as the clearer evidence of loss.
 4. **Scorer changed after a first pass.** The `text`-key fix came after I read the compile output. Both
    versions are kept and reported.
@@ -236,6 +416,7 @@ Notes:
 | Part B compile calls | 9 | included in the 450 with Part A: 409 total |
 | Part B agent runs started (scored 18, aborted 1) | 19 | 20 |
 | Agent model turns (scored 108, aborted 38) | 146 | not capped; each run ends at 20 min |
+| Control arm generation (`prose_restated`, added after the first write-up) | 100 | 120 for this step |
 
 - Part A: no errors, no retries, no stops. Total generation time 1,822 s by the per-call latency sum.
   Tokens: 235,225 in and 156,246 out across all calls.
@@ -256,6 +437,10 @@ Files:
   `runs/<id>/` (native transcript and summary, `diff.patch`, `run_result.json`), `runs_aborted/`.
 - `partB_dry/`: the selection, the dry plan and the scorer controls.
 - `manifest.json`, `sample_prompts.json`: the sample. These hold the 100 sampled prompts only.
+- `control/`: the `prose_restated` run (`calls.jsonl`, `records.json`, `run_summary.json`), the format parity
+  check (`parity.json`), and the re-score with the Part A arms (`score.json`, `score.md`).
+- `compile/`: the proposal-mode validity (`validity.json`), and the compile audit (`audit_keys.json`,
+  `audit_sheet.md`, `audit_classifications.json`, `audit_score.json`).
 
 No key appears in any file (checked with `grep -F` against the key file). No prompt outside the
 sample appears in any log (checked against the cache).
@@ -274,6 +459,19 @@ Live runs need `--live` and `OZAGIA_EVAL_LIVE=1`:
 ```
 OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.eval.instruction_ir_i1 run --live --out <dir>
 OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.eval.instruction_ir_i1 exercism-run --live --out <dir> --arms prose ir_compiled --repeats 1
+```
+
+The IFEval verifier needs the `eval-ifeval` extra (absl-py, langdetect, nltk, immutabledict).
+
+Control step (run from `.worktrees/ir1`; the live run needs the env gate and `--live`):
+
+```
+OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.eval.instruction_ir_i1 run --live --arms prose_restated --max-calls 120 --out docs/results/instruction_ir_i1_qwen_2026-12-11/control
+.venv/bin/python -m ozagia.eval.instruction_ir_i1 control-check --run docs/results/instruction_ir_i1_qwen_2026-12-11/partA --out docs/results/instruction_ir_i1_qwen_2026-12-11/control
+.venv/bin/python -m ozagia.eval.instruction_ir_i1 control-score --base docs/results/instruction_ir_i1_qwen_2026-12-11/partA --control docs/results/instruction_ir_i1_qwen_2026-12-11/control
+.venv/bin/python -m ozagia.eval.instruction_ir_i1 compile-validity --run docs/results/instruction_ir_i1_qwen_2026-12-11/partA --out docs/results/instruction_ir_i1_qwen_2026-12-11/compile
+.venv/bin/python -m ozagia.eval.instruction_ir_i1 audit-sheet --run docs/results/instruction_ir_i1_qwen_2026-12-11/partA --out docs/results/instruction_ir_i1_qwen_2026-12-11/compile
+.venv/bin/python -m ozagia.eval.instruction_ir_i1 audit-score --run docs/results/instruction_ir_i1_qwen_2026-12-11/partA --classes docs/results/instruction_ir_i1_qwen_2026-12-11/compile/audit_classifications.json --out docs/results/instruction_ir_i1_qwen_2026-12-11/compile
 ```
 
 The IFEval verifier needs the `eval-ifeval` extra (absl-py, langdetect, nltk, immutabledict).

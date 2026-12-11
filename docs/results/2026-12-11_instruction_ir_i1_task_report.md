@@ -134,3 +134,63 @@ no key in `docs/results/instruction_ir_i1_qwen_2026-12-11/`.
   sometimes.
 - **Next step.** A plain-prose control arm with the same restated constraints (threat 1), then rerun `ir_gold`
   against it.
+
+## Control step (2026-12-11, supervisor decisions)
+
+Scope: the `prose_restated` control, the proposal validation mode, the compile recall audit, and a
+Part B status line. Still uncommitted, in `.worktrees/ir1` on `instruction-ir-i1c` (base `0195f61`).
+Results: [`2026-12-11_instruction_ir_i1_qwen.md`](2026-12-11_instruction_ir_i1_qwen.md), section "Control".
+
+**Control arm (`prose_restated`).** 100 live calls, sequential, against the 120 allowed for this step.
+0 errors, 0 retries, no stop. Format parity passed on 100 of 100 prompts for each of five checks
+(`control/parity.json`). The control re-scores the Part A records and reproduces all Part A numbers and
+comparisons exactly. Paired bootstraps, 10,000 resamples, 95%, prompt strict:
+
+- restatement (`prose_restated` minus prose): +11.0 [+3.0, +19.0];
+- format (`ir_gold` minus `prose_restated`): −3.0 [−11.0, +4.0];
+- compiled (`ir_compiled` minus `prose_restated`): −6.0 [−14.0, +2.0]; loose prompt −9.0 [−17.0, −1.0].
+
+The format effect is not shown. The earlier `ir_gold` gain over prose is the restatement.
+
+**Proposal validation.** `validate_map(doc, mode="proposal")` accepts an empty `verified_by` and
+`incomplete_acceptance` lists those nodes. The strict default is unchanged, and a test keeps the gold rule.
+Part A compile validity: strict 13 of 100 (unchanged), proposal 83 of 100. 287 incomplete acceptance nodes
+in 86 maps. The 16 proposal-invalid maps all use `text` in place of `criterion` (57 nodes).
+
+**Compile recall.** The lexical score stays primary at 42.7% (67 of 157), reported as a lower bound. A hand
+audit of 20 compiled maps (seed 20261212, 36 gold constraints) gives audited recall 83.3% (30 of 36), against
+47.2% (17 of 36) for the lexical score on the same maps. Two lexical matches are distorted constraints, so
+the lexical score is not a strict lower bound. Classifications: `compile/audit_classifications.json`.
+
+**Part B.** At ceiling. Nothing run.
+
+**Deviations and decisions to review:**
+
+1. The brief asked for the IR system message and also for no primer. The IR system message contains the
+   primer, so the control sends the task line only (`GEN_TASK`). The parity check records the primer as the
+   format difference.
+2. Only 3 of 157 `ir_compiled` constraint texts match gold verbatim. That is expected, because the texts come
+   from the compile model. The parity check does not require a match for that arm.
+3. The compile audit is a hand classification by the agent that wrote the report. It had no second coder and
+   read the first write-up before classifying. The sheet omitted the lexical matches. Get a second reviewer for
+   the 36 classes before relying on 83.3%.
+4. New constants: `AUDIT_SEED = 20261212`, `AUDIT_SIZE = 20`, `VALIDATION_MODES`, `CONTROL_ARM_ORDER`,
+   `REQUIREMENTS_HEADING`. The audit seed is a sampling seed, not a tuning value.
+5. Prompt 30's gold list (quotation twice, no lowercase constraint) and prompt 3311's gold list (omits
+   `objective`, which the prompt names) are gold gaps. Both arms share them.
+6. Source changed after the live run began: none. Later edits were tests and docs only, mainly
+   test expectations that I got wrong on first run.
+
+**Checks.**
+
+```
+.venv/bin/ruff check src tests
+All checks passed!
+
+.venv/bin/python -m pytest -q tests/test_instruction_ir*.py
+166 passed in 5.00s          (test_instruction_ir.py 84 incl. 4 new; test_instruction_ir_i1.py 67; test_instruction_ir_i1_control.py 15)
+```
+
+The full suite (`.venv/bin/python -m pytest -q`) did not finish within a 15-minute limit, so it is not
+reported as passing. `REPO_SHAPE.md` was not regenerated. A grep of the key file's contents found nothing in
+the new logs or the docs.

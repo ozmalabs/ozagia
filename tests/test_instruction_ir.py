@@ -426,3 +426,39 @@ def test_primer_states_the_not_specified_rule_and_no_answers():
         for cat in ir.SCOPE_CATEGORIES:
             for glob in brief.gold["scope"][cat]:
                 assert glob not in ir.PRIMER
+
+
+# --------------------------------------------------------------------------- #
+# Validation modes (I1 control, 2026-12-11). Strict is the gold rule; proposal is for compiles.
+# --------------------------------------------------------------------------- #
+def _unverified_map() -> dict:
+    doc = _minimal_map()
+    doc["acceptance"].append({"id": "a2", "criterion": "b.py is fine.", "verified_by": []})
+    return doc
+
+
+def test_strict_mode_is_the_default_and_refuses_an_acceptance_node_without_a_verifier():
+    doc = _unverified_map()
+    assert ir.validate_map(doc) == ir.validate_map(doc, "strict")
+    assert ir.validate_map(doc) == ["acceptance[1] needs at least one verifier"]
+
+
+def test_proposal_mode_accepts_an_acceptance_node_without_a_verifier_and_reports_it():
+    doc = _unverified_map()
+    assert ir.validate_map(doc, "proposal") == []
+    assert ir.incomplete_acceptance(doc) == ["a2"]
+    assert ir.incomplete_acceptance(_minimal_map()) == []
+
+
+def test_proposal_mode_still_refuses_other_defects():
+    doc = _unverified_map()
+    doc["acceptance"][0]["verified_by"] = "c1"  # a string, not a list
+    doc["goal"] = ""
+    errs = ir.validate_map(doc, "proposal")
+    assert "goal must be non-empty text" in errs
+    assert any("verified_by must be a list" in e for e in errs)
+
+
+def test_unknown_validation_mode_is_rejected():
+    with pytest.raises(ValueError):
+        ir.validate_map(_minimal_map(), "lenient")

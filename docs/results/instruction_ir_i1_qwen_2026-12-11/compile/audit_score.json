@@ -1,0 +1,24 @@
+{
+  "schema": "ozagia.instruction_ir.i1.compile_audit.v0",
+  "prompts": 20,
+  "gold_constraints": 36,
+  "counts": {
+    "captured": 1,
+    "paraphrased_captured": 29,
+    "missed": 1,
+    "distorted": 5
+  },
+  "audited_recall": 0.8333333333333334,
+  "audited_distorted_rate": 0.1388888888888889,
+  "lexical_recall_same_prompts": 0.4722222222222222,
+  "lexical_matched_same_prompts": 17,
+  "lexical_gold_same_prompts": 36,
+  "cross_tab": {
+    "audit_recalled_lexical_matched": 15,
+    "audit_recalled_lexical_missed": 15,
+    "audit_not_recalled_lexical_matched": 2,
+    "audit_not_recalled_lexical_missed": 4
+  },
+  "seed": 20261212,
+  "auditor": "single reviewer (the agent that wrote the report), not blinded to the compiled text, no second coder"
+}

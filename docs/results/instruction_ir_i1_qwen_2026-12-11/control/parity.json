@@ -1,0 +1,17 @@
+{
+  "schema": "ozagia.instruction_ir.i1.control_parity.v0",
+  "prompts": 100,
+  "checks": {
+    "system_message_format_only": 100,
+    "user_prompt_then_heading": 100,
+    "constraint_text_and_order": 100,
+    "gold_goal_is_prompt": 100,
+    "ir_compiled_system_message": 100
+  },
+  "mismatches": [],
+  "passed": true,
+  "ir_compiled_exact_constraint_texts": 3,
+  "gold_constraints": 157,
+  "note": "ir_compiled_exact_constraint_texts counts gold texts that a compiled map states verbatim. It is reported for the record, not checked.",
+  "sample_matches_manifest": true
+}

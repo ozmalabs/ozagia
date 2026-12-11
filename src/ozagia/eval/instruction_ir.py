@@ -136,8 +136,18 @@ class GatewayUnavailable(RuntimeError):
 # --------------------------------------------------------------------------- #
 # Instruction map schema v0 and validator (stdlib only)
 # --------------------------------------------------------------------------- #
-def validate_map(doc: Any) -> list[str]:
-    """Schema errors for an instruction map. An empty list means valid."""
+VALIDATION_MODES = ("strict", "proposal")
+
+
+def validate_map(doc: Any, mode: str = "strict") -> list[str]:
+    """Schema errors for an instruction map. An empty list means valid.
+
+    ``strict`` is the gold-map rule: every acceptance node names at least one verifier.
+    ``proposal`` is for a model-compiled map. An acceptance node with no verifier is allowed
+    there, and ``incomplete_acceptance`` lists those nodes. A proposal is not dispatchable.
+    """
+    if mode not in VALIDATION_MODES:
+        raise ValueError(f"validation mode must be one of {VALIDATION_MODES}, not {mode!r}")
     if not isinstance(doc, dict):
         return ["map must be a JSON object"]
     errs: list[str] = []
@@ -221,7 +231,8 @@ def validate_map(doc: Any) -> list[str]:
                 if not _str_list(item["verified_by"]):
                     errs.append(f"{section}[{i}].verified_by must be a list")
                 elif section == "acceptance" and not item["verified_by"]:
-                    errs.append(f"{section}[{i}] needs at least one verifier")
+                    if mode == "strict":
+                        errs.append(f"{section}[{i}] needs at least one verifier")
                 else:
                     for ref in item["verified_by"]:
                         if ref not in check_ids and not TEST_ID_RE.match(ref):
@@ -237,6 +248,15 @@ def validate_map(doc: Any) -> list[str]:
             if not _nonempty(text):
                 errs.append(f"rationale[{key!r}] must be non-empty text")
     return errs
+
+
+def incomplete_acceptance(doc: Any) -> list[str]:
+    """Ids of acceptance nodes that name no verifier. A gold map has none; a proposal may."""
+    if not isinstance(doc, dict) or not isinstance(doc.get("acceptance"), list):
+        return []
+    return [item["id"] for item in doc["acceptance"]
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+            and isinstance(item.get("verified_by"), list) and not item["verified_by"]]
 
 
 def _nonempty(value: Any) -> bool:

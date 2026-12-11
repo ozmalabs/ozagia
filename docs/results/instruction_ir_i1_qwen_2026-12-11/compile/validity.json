@@ -1,0 +1,18 @@
+{
+  "prompts": 100,
+  "json_valid": 99,
+  "strict_valid": 13,
+  "proposal_valid": 83,
+  "strict_matches_recorded": 100,
+  "maps_with_incomplete_nodes": 86,
+  "incomplete_acceptance_nodes": 287,
+  "strict_error_kinds": {
+    "acceptance[i] needs at least one verifier": 287,
+    "acceptance[i] has unknown field 'text'": 57,
+    "acceptance[i] missing 'criterion'": 57
+  },
+  "proposal_error_kinds": {
+    "acceptance[i] has unknown field 'text'": 57,
+    "acceptance[i] missing 'criterion'": 57
+  }
+}

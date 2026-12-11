@@ -1,0 +1,78 @@
+{
+  "331": [
+    {"gold": 1, "class": "distorted", "compiled": 1, "note": "c1 and c4 narrow the count to 'words that are adjectives or verbs'; the brief names no such restriction."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 2, "note": "'Commas are not allowed in the song' for 'contains no commas'."}
+  ],
+  "1300": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'Do not include any commas' for 'contains no commas'."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 2, "note": "'Do not include the letter c' is the same as 'appears less than 1 times'."},
+    {"gold": 3, "class": "paraphrased_captured", "compiled": 3, "note": "'must contain' for 'has'; same number."}
+  ],
+  "1314": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 2, "note": "'at most 10' is 'less than 11' for whole numbers."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 3, "note": "'Some words must be in all caps' is 'at least 1'."}
+  ],
+  "1393": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'must appear at least 3 times' for 'uses the word at least 3 times'."}
+  ],
+  "1566": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 5, "note": "c5 states English and all caps together. c1 and c2 state each half as an invariant."}
+  ],
+  "1730": [
+    {"gold": 1, "class": "captured", "compiled": 1, "note": "Same words; 'must be' added."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 2, "note": "Split across c2 (exactly five sections) and c3 ('Section X' marker). Both parts are present."}
+  ],
+  "1906": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "Refers to 'the sentence from the brief'. The request text itself is in the goal, which is the same sentence. c2 and c3 add no-change and nothing-before."}
+  ],
+  "1939": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'must end with the exact phrase'; 'no words after it' is implied by 'end with'."}
+  ],
+  "1944": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'must not contain any commas'."},
+    {"gold": 2, "class": "missed", "compiled": null, "note": "No invariant or criterion asks for the repeat. The goal states the request, but no node says to repeat it first."}
+  ],
+  "2207": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "The two words are split across c1 ('ours') and c2 ('have'). Both are present."}
+  ],
+  "2531": [
+    {"gold": 1, "class": "distorted", "compiled": 1, "note": "'in English' is dropped. Only the lowercase part is stated."}
+  ],
+  "2591": [
+    {"gold": 1, "class": "distorted", "compiled": 3, "note": "Brief says JSON optionally in a fence. c3 makes the markdown ticks mandatory."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 4, "note": "'must include the keyword' for 'includes each of these keywords'; c5 has the second keyword."}
+  ],
+  "2616": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 3, "note": "'italicized using markdown' for 'highlights with markdown such as *text*'. The syntax is the same."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 4, "note": "'must appear at least twice' for 'uses the word at least 2 times'."}
+  ],
+  "2798": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'must not contain any commas'."}
+  ],
+  "3109": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'more than 2' is 'at least 3' for whole numbers."}
+  ],
+  "3276": [
+    {"gold": 1, "class": "distorted", "compiled": 1, "note": "'in English' is dropped. Only the all-caps part is stated, in c1 and c4."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 2, "note": "'exactly 5 or 6 sentences' is the same set as 'at least 5 and fewer than 7'. Shared with g3."},
+    {"gold": 3, "class": "paraphrased_captured", "compiled": 2, "note": "Same as g2: the 5 or 6 range covers both bounds."}
+  ],
+  "3311": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'Korean' for ISO code 'ko'."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 2, "note": "Same requirement. The example title differs (<<SRE>> for <<title>>), which is an example and not a value."},
+    {"gold": 3, "class": "paraphrased_captured", "compiled": 3, "note": "Both gold keywords are present. c3 adds 'objective' from the brief body. The gold list omits it, so this is a gold gap."}
+  ],
+  "3540": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'Do not use any commas' for 'contains no commas'."}
+  ],
+  "3718": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 1, "note": "'must be wrapped in double angular brackets' for 'contains a title wrapped in'."},
+    {"gold": 2, "class": "distorted", "compiled": 3, "note": "c3 says to repeat 'the exact entire request'. The goal keeps only the first sentence, so the text to repeat is cut short."},
+    {"gold": 3, "class": "paraphrased_captured", "compiled": 2, "note": "'Refrain from using any commas' for 'contains no commas'."}
+  ],
+  "3724": [
+    {"gold": 1, "class": "paraphrased_captured", "compiled": 2, "note": "'must be italicized using markdown' for 'highlights with markdown'. Same syntax."},
+    {"gold": 2, "class": "paraphrased_captured", "compiled": 3, "note": "'No commas may be used anywhere' for 'contains no commas'."},
+    {"gold": 3, "class": "paraphrased_captured", "compiled": 4, "note": "'must finish with the exact phrase' for 'ends with the exact phrase'. Same phrase."}
+  ]
+}
