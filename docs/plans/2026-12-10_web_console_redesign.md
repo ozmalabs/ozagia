@@ -819,6 +819,55 @@ The outcomes store gained only an opt-in `precondition` on
 R4 is complete. Next: R5, the Run lens (agent bridge, live output over
 Server-Sent Events).
 
+### R5 checkpoint (2026-12-11): Run lens
+
+Done in `55ac573`:
+
+- **Bridge.** `src/ozagia/core/agent_bridge.py` links the console to the
+  owner's agent service, behind `--agent-service`. It checks the protocol, the
+  workspace root and the project, and never starts the service.
+- **Run pages.** The Runs and Run pages show the same information as the TUI's
+  Status and Worklog, and get live output over Server-Sent Events.
+- **Ownership.** The bridge records who started each run. Runs started in the
+  TUI are visible only to owners and system access.
+
+Run authority is configurable per project (owner direction: "easy things
+automatic, hard things easy, amazing things possible"):
+
+- **Fields.** The gate policy holds `runs.start`, `approval`, `level` and
+  `quota_required`. They combine freely, and loosening them needs a fresh
+  sign-in.
+- **Default `single-user`.** The owner starts runs with one Confirm step.
+- **`team`.** Contributors request runs. Approvers and owners start directly,
+  and an approver other than the requester approves each request.
+- **`open`.** Contributors start runs directly.
+- **Adding a second person.** `ozagia access grant` offers to switch the
+  project to `team`, or takes `--runs-preset`. On the site, owners get a
+  **Switch runs to team** button.
+
+Three independent reviews passed with fixes before commit:
+
+- an approved request could continue anyone's run;
+- an ambiguous timeout lost a run's owner;
+- the request store could be exhausted;
+- run-page follow-ups failed when signed in;
+- the site claimed approval gates applied to runs, which was false.
+
+The site now states plainly what a run can do: it has the owner's terminal
+authority, minus the interactive confirmations.
+
+The hosted site has `--agent-service` with a read-only mount of the service
+directory. Runs stay at the single-user default.
+
+Follow-ups:
+
+- attention entries for finished runs;
+- journal attribution for site-started runs;
+- a service list operation and turn IDs, so replays are exact;
+- one shared poll for live streams.
+
+Next: R6 Investigate, then R7 acceptance.
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
