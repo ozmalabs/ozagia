@@ -1352,3 +1352,14 @@ def test_validation_source_evidence_is_refused_from_the_console(site, idp):
     status, _, raw, _ = _post_json(site, "/api/evidence/assurance", cookies,
                                    {k: v for k, v in body.items() if k not in ("assurance_policy_version", "binding_digest")})
     assert status == 400 and b"recorded by the validator" in raw
+
+
+def test_owners_see_how_many_people_have_access_so_the_site_can_offer_team_runs(site, idp):
+    cookies = _signed(site, idp, role="owner")
+    view = _json(request(site, "GET", "/api/gate/policy?project_id=proj", cookies=cookies))
+    assert view["people"] == 1
+    access.grant(site.state.root, idp.issuer, "user-2", "proj", "contributor")
+    view = _json(request(site, "GET", "/api/gate/policy?project_id=proj", cookies=cookies))
+    assert view["people"] == 2
+    viewer = _signed(site, idp, role="viewer", subject="user-3")
+    assert _json(request(site, "GET", "/api/gate/policy?project_id=proj", cookies=viewer))["people"] is None

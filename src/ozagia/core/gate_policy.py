@@ -2,9 +2,16 @@
 
 Policy v1 holds, per project, ``decision`` (the level for gate decisions,
 default ``confirm``), ``evidence`` (the level for evidence records, default
-``confirm``) and ``gates`` (per-gate overrides, each at least as strict as the
-decision level). Levels, weakest first: automatic, confirm, reauthenticate,
+``confirm``), ``gates`` (per-gate overrides, each at least as strict as the
+decision level) and an optional ``runs`` object: who may start agent runs
+from the site, whether an approver must approve a request first, the level
+the starter or approver must meet, and whether an active quota window is
+required. Levels, weakest first: automatic, confirm, reauthenticate,
 physical, terminal.
+
+``runs`` is written only when it differs from its defaults, so journal lines
+written before it existed stay valid and keep their hashes. The four run
+fields combine freely. ``RUN_PRESETS`` are shortcuts that write them.
 
 Storage sits in the owner state directory, beside the access registry:
 
@@ -54,7 +61,16 @@ PROJECT_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$")
 # The same grammar the console uses for gate references.
 GATE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/@{}~^-]{0,127}$")
 _CHANGED_BY_RE = re.compile(r"^[^\x00-\x1f\x7f]{1,200}$")
-_POLICY_KEYS = frozenset({"decision", "evidence", "gates"})
+_POLICY_KEYS = frozenset({"decision", "evidence", "gates", "runs"})
+_RUN_KEYS = frozenset({"start", "approval", "level", "quota_required"})
+RUN_STARTS = ("owner", "approver", "contributor")
+RUN_APPROVALS = ("none", "approver")
+RUN_LEVELS = ("confirm", "reauthenticate", "physical")
+# How strict each run setting is; a higher number is stricter. A change that
+# lowers any of them loosens the run policy.
+_START_STRICTNESS = {"contributor": 0, "approver": 1, "owner": 2}
+_APPROVAL_STRICTNESS = {"none": 0, "approver": 1}
+_LEVEL_STRICTNESS = {"confirm": 0, "reauthenticate": 1, "physical": 2}
 _LINE_KEYS = frozenset({"schema", "seq", "prev_hash", "project_id", "policy_version",
                         "policy", "changed_by", "assurance", "at", "hash"})
 _LOCK_NAME = ".gate_policy.lock"
@@ -84,17 +100,87 @@ class AssuranceTooWeak(GatePolicyError):
 
 
 @dataclass(frozen=True)
+class RunPolicy:
+    """Who may start agent runs from the site, and what they must meet.
+
+    ``start`` is the lowest role that may start or continue a run. ``approval``
+    ``approver`` makes a starter's request wait for an approver. ``level`` is
+    the assurance the starter (approval ``none``) or the approver must meet.
+    ``quota_required`` refuses runs unless a quota window is active.
+    """
+
+    start: str = "owner"
+    approval: str = "none"
+    level: str = "confirm"
+    quota_required: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"start": self.start, "approval": self.approval, "level": self.level,
+                "quota_required": self.quota_required}
+
+    @property
+    def is_default(self) -> bool:
+        return self == RunPolicy()
+
+
+RUN_PRESETS: dict[str, RunPolicy] = {
+    "single-user": RunPolicy(start="owner", approval="none", level="confirm", quota_required=False),
+    "team": RunPolicy(start="contributor", approval="approver", level="confirm", quota_required=False),
+    "open": RunPolicy(start="contributor", approval="none", level="confirm", quota_required=False),
+}
+RUN_PRESET_TEXT: dict[str, str] = {
+    "single-user": "Only the owner starts runs from the site. Each run asks for a Confirm step, which is one click.",
+    "team": ("Contributors send run requests for an approver to decide; approvers and owners start runs "
+             "directly, with a Confirm step."),
+    "open": "Any contributor starts a run from the site directly, with a Confirm step.",
+}
+
+
+def _run_policy(value: Any) -> RunPolicy:
+    if not isinstance(value, Mapping):
+        raise GatePolicyError("runs must be an object")
+    unknown = set(value) - _RUN_KEYS
+    if unknown:
+        raise GatePolicyError("runs has unknown fields: " + ", ".join(sorted(map(str, unknown))))
+    defaults = RunPolicy()
+    start = value.get("start", defaults.start)
+    approval = value.get("approval", defaults.approval)
+    level = value.get("level", defaults.level)
+    quota = value.get("quota_required", defaults.quota_required)
+    if start not in RUN_STARTS:
+        raise GatePolicyError(f"runs.start must be one of: {', '.join(RUN_STARTS)}")
+    if approval not in RUN_APPROVALS:
+        raise GatePolicyError(f"runs.approval must be one of: {', '.join(RUN_APPROVALS)}")
+    if level not in RUN_LEVELS:
+        raise GatePolicyError(f"runs.level must be one of: {', '.join(RUN_LEVELS)}")
+    if type(quota) is not bool:
+        raise GatePolicyError("runs.quota_required must be true or false")
+    return RunPolicy(start=start, approval=approval, level=level, quota_required=quota)
+
+
+def _runs_loosened(old: RunPolicy, new: RunPolicy) -> bool:
+    return (_START_STRICTNESS[new.start] < _START_STRICTNESS[old.start]
+            or _APPROVAL_STRICTNESS[new.approval] < _APPROVAL_STRICTNESS[old.approval]
+            or _LEVEL_STRICTNESS[new.level] < _LEVEL_STRICTNESS[old.level]
+            or (old.quota_required and not new.quota_required))
+
+
+@dataclass(frozen=True)
 class Policy:
     decision: str = DEFAULT_DECISION
     evidence: str = DEFAULT_EVIDENCE
     gates: Mapping[str, str] = field(default_factory=dict)
+    runs: RunPolicy = field(default_factory=RunPolicy)
 
     def level_for_gate(self, gate_id: str) -> str:
         return self.gates.get(gate_id, self.decision)
 
     def to_dict(self) -> dict[str, Any]:
-        return {"decision": self.decision, "evidence": self.evidence,
-                "gates": dict(sorted(self.gates.items()))}
+        value: dict[str, Any] = {"decision": self.decision, "evidence": self.evidence,
+                                 "gates": dict(sorted(self.gates.items()))}
+        if not self.runs.is_default:
+            value["runs"] = self.runs.to_dict()
+        return value
 
 
 @dataclass(frozen=True)
@@ -136,6 +222,10 @@ class Effective:
     @property
     def evidence_level(self) -> str:
         return self.policy.evidence
+
+    @property
+    def runs(self) -> RunPolicy:
+        return self.policy.runs
 
     def to_dict(self) -> dict[str, Any]:
         return {"project_id": self.project_id, "policy_version": self.policy_version,
@@ -188,7 +278,8 @@ def normalize_policy(value: Any) -> Policy:
             raise GatePolicyError(
                 f"gate {gate_id} may not be looser than the decision level ({decision})")
         gates[gate_id] = chosen
-    return Policy(decision=decision, evidence=evidence, gates=dict(sorted(gates.items())))
+    runs = _run_policy(value["runs"]) if "runs" in value else RunPolicy()
+    return Policy(decision=decision, evidence=evidence, gates=dict(sorted(gates.items())), runs=runs)
 
 
 def required_level(old: Policy, new: Policy) -> str:
@@ -197,6 +288,12 @@ def required_level(old: Policy, new: Policy) -> str:
     A gate override is compared by its effective level, so an override that
     is added, removed or changed counts, and an absent override counts as the
     decision level. A change that alters nothing needs ``confirm``.
+
+    Run settings: a change that loosens any of them (start moves to a lower
+    role, approval drops from approver to none, the level is lowered, or the
+    quota requirement is dropped) needs at least ``reauthenticate``, or the
+    stricter of the old and new run level if that is higher. Tightening a run
+    setting needs ``confirm``.
 
     Making a level ``automatic`` (a setting or a gate override whose new value
     is automatic and whose old value was not) needs at least ``reauthenticate``:
@@ -216,11 +313,13 @@ def required_level(old: Policy, new: Policy) -> str:
         if before != after:
             touched += [before, after]
             makes_automatic |= after == AUTOMATIC and before != AUTOMATIC
-    if not touched:
-        return DEFAULT_DECISION
-    needed = max(touched, key=RANK.__getitem__)
+    needed = max(touched or [DEFAULT_DECISION], key=RANK.__getitem__)
     if makes_automatic:
         needed = max(needed, REAUTHENTICATE, key=RANK.__getitem__)
+    if _runs_loosened(old.runs, new.runs):
+        # Loosening who may start runs, or what they must meet, needs a fresh
+        # sign-in at least, and at the strictest level either side requires.
+        needed = max(needed, REAUTHENTICATE, old.runs.level, new.runs.level, key=RANK.__getitem__)
     return needed
 
 
@@ -594,7 +693,7 @@ def _reference_rows(raw: bytes | None) -> dict[str, dict[str, Any]]:
 __all__ = [
     "AssuranceTooWeak", "CHANGE_SCHEMA", "DEFAULT_VERSION", "Effective", "GatePolicyConflict",
     "GatePolicyError", "GatePolicyIntegrityError", "LEVELS", "Policy", "RANK", "REFERENCE_SCHEMA",
+    "RUN_APPROVALS", "RUN_LEVELS", "RUN_PRESETS", "RUN_PRESET_TEXT", "RUN_STARTS", "RunPolicy",
     "change", "check_project_id", "decision_binding", "digest", "effective", "held_effective", "listing",
-    "normalize_policy",
-    "policy_change_digest", "repair", "required_level",
+    "normalize_policy", "policy_change_digest", "repair", "required_level",
 ]

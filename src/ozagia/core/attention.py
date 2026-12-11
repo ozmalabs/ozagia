@@ -337,14 +337,21 @@ def _valid_occurrences(items: Any) -> None:
 # the inbox
 # --------------------------------------------------------------------------- #
 def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
-          now_ms: int | None = None) -> dict[str, Any]:
-    """Ranked, grouped attention items with this principal's snoozes applied."""
+          now_ms: int | None = None, *, extra_occurrences: Iterable[Occurrence] = (),
+          extra_titles: Mapping[tuple[str, str], str] | None = None) -> dict[str, Any]:
+    """Ranked, grouped attention items with this principal's snoozes applied.
+
+    ``extra_occurrences`` and ``extra_titles`` carry conditions derived outside
+    the journals, such as run requests waiting for this approver.
+    """
     now = int(time.time() * 1000) if now_ms is None else now_ms
+    projects = list(projects)
     names = {project.project_id: project.name for project in projects}
     derived = derive(projects, now_ms=now)
     personal = log.state(now) if log is not None else {"snoozed": {}, "presented": {}}
+    titles = {**derived["titles"], **(dict(extra_titles) if extra_titles else {})}
     groups: dict[tuple[str, str, str], list[Occurrence]] = {}
-    for occurrence in derived["occurrences"]:
+    for occurrence in [*derived["occurrences"], *extra_occurrences]:
         groups.setdefault((occurrence.kind, occurrence.project_id, occurrence.intent_id), []).append(occurrence)
     active, snoozed = [], []
     for (kind, project_id, intent_id), members in groups.items():
@@ -354,7 +361,7 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
             "id": f"{kind}:{project_id}:{intent_id}",
             "kind": kind, "rank": members[0].rank, "urgent": members[0].rank == RANK_DECISION,
             "project_id": project_id, "project_name": names.get(project_id, project_id),
-            "intent_id": intent_id, "title": derived["titles"].get((project_id, intent_id), intent_id),
+            "intent_id": intent_id, "title": titles.get((project_id, intent_id), intent_id),
             "since": members[0].since,
         }
         rows = [{"occurrence": m.occurrence_id, "label": m.label, "since": m.since,
@@ -376,7 +383,7 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
         "running": derived["running"],
         "sources": derived["sources"],
         "unlinked_decisions": derived["unlinked_decisions"],
-        "coverage": {"derived": ["decision", "blocker", "failed", "stale", "aware"],
+        "coverage": {"derived": ["decision", "blocker", "failed", "stale", "run_request", "aware"],
                      "not_yet_derived": ["tracker_draft", "research_contradiction"]},
     }
 

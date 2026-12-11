@@ -466,7 +466,7 @@ def test_the_owner_removes_a_lost_key_at_the_terminal(tmp_path, monkeypatch, cap
     assert access_cli.main(["--root", str(tmp_path), "keys", "list"]) == 0
     assert credential in capsys.readouterr().out
     command = ["--root", str(tmp_path), "keys", "remove", "--issuer", "iss", "--subject", "sub",
-               "--credential", credential]
+               f"--credential={credential}"]
     monkeypatch.setattr(sys, "stdin", io.StringIO(f"REMOVE KEY {credential[:12]}\n"))
     assert access_cli.main(command) == 2   # not a terminal
     monkeypatch.setattr(sys, "stdin", _Terminal("wrong\n"))

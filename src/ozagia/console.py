@@ -51,11 +51,12 @@ from http import HTTPStatus
 from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Iterable, Mapping
+from typing import Any, Callable, Iterable, Mapping
 
 from ozagia.config import repo_root, state_path
 from ozagia.core import actions as core_actions
 from ozagia.core import access as core_access
+from ozagia.core import agent_bridge as core_runs
 from ozagia.core import attention as core_attention
 from ozagia.core import auto_gates as core_auto_gates
 from ozagia.core import apertures as core_apertures
@@ -135,6 +136,11 @@ MAX_PARAM_KEY = 64
 MAX_PARAM_VALUE = 1_024
 MAX_REQUEST_TARGET = 8_192
 MAX_MUTATION_BODY = 16_384
+# A run request is up to 8,000 characters. Browsers send UTF-8 (4 bytes for an
+# astral character), but a JSON writer may escape every character: a
+# non-BMP character then takes 12 bytes (a surrogate pair of \uXXXX escapes).
+# 8,000 × 12 bytes plus the fields fits in 128 KiB.
+MAX_RUN_BODY = 131_072
 MAX_VIEW_DEPTH = 32
 MAX_TOP = 50
 MAX_PROJECT_EVENT_HISTORY = 100
@@ -223,6 +229,8 @@ class ConsoleState:
     oidc: Any = None
     public_origin: str | None = None
     allow_remote_writes: bool = False
+    # The Run lens's bridge to the owner's agent service, or None (no service connected).
+    agent_bridge: Any = None
 
 
 class ConsoleServer(ThreadingHTTPServer):
@@ -236,9 +244,19 @@ class ConsoleServer(ThreadingHTTPServer):
                  handler_class: type[BaseHTTPRequestHandler], *,
                  state: ConsoleState) -> None:
         self.state = state
+        # Set on shutdown so live-run streams end instead of holding the process.
+        self.stop_streams = threading.Event()
         # Set by create_server when --auto-decide-interval is given; started by serve().
         self.auto_decider: AutoDecider | None = None
         super().__init__(server_address, handler_class)
+
+    def shutdown(self) -> None:
+        self.stop_streams.set()
+        super().shutdown()
+
+    def server_close(self) -> None:
+        self.stop_streams.set()
+        super().server_close()
 
     @property
     def port(self) -> int:
@@ -413,7 +431,8 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
                   oidc: Any = None,
                   public_url: str | None = None,
                   allow_remote_writes: bool = False,
-                  auto_decide_interval: int | None = None) -> ConsoleServer:
+                  auto_decide_interval: int | None = None,
+                  agent_service: str | Path | None = None) -> ConsoleServer:
     """Create (but do not serve) a bound console server.
 
     Binding a non-loopback address is refused unless ``allow_remote=True`` and
@@ -459,6 +478,13 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         raise ConsoleError("--public-read-only requires a non-loopback bind")
     if public_read_only and token is not None:
         raise ConsoleError("--public-read-only cannot be combined with --token")
+    bridge = None
+    if agent_service is not None:
+        if public_read_only:
+            raise ConsoleError("--agent-service cannot be combined with --public-read-only")
+        if not str(agent_service).strip():
+            raise ConsoleError("--agent-service needs the path of the service socket")
+        bridge = core_runs.RunBridge(root_path, Path(agent_service).expanduser())
     if runner_proxy is not None:
         if not public_read_only:
             raise ConsoleError("--runner-proxy requires --public-read-only")
@@ -490,6 +516,7 @@ def create_server(root: str | Path, *, host: str = DEFAULT_HOST,
         oidc=oidc,
         public_origin=public_origin,
         allow_remote_writes=allow_remote_writes,
+        agent_bridge=bridge,
     )
 
     interval = (None if auto_decide_interval is None
@@ -520,7 +547,8 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
           oidc: Any = None,
           public_url: str | None = None,
           allow_remote_writes: bool = False,
-          auto_decide_interval: int | None = None) -> None:
+          auto_decide_interval: int | None = None,
+          agent_service: str | Path | None = None) -> None:
     """Serve the project console until Ctrl-C or ``shutdown()``.
 
     The URL is printed with its token.  With ``open_browser`` the default
@@ -534,7 +562,8 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
                            runner_projects=runner_projects,
                            manage_registry=manage_registry, ui=ui, oidc=oidc,
                            public_url=public_url, allow_remote_writes=allow_remote_writes,
-                           auto_decide_interval=auto_decide_interval)
+                           auto_decide_interval=auto_decide_interval,
+                           agent_service=agent_service)
     url = server.url
     print(f"ozagia project console: {url}", flush=True)
     if server.state.public_read_only:
@@ -556,6 +585,9 @@ def serve(root: str | Path, *, host: str = DEFAULT_HOST,
         print(f"Automatic gate decisions: every {decider.interval} seconds, when a gate's automatic-v1 "
               "conditions hold. Each decision is journaled and audited.", flush=True)
         decider.start()
+    if server.state.agent_bridge is not None:
+        print(f"Agent service: {server.state.agent_bridge.socket}. It is used on request; "
+              "the console never starts it.", flush=True)
     print("Press Ctrl-C to stop.", flush=True)
     if open_browser:
         try:
@@ -1006,6 +1038,11 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
     for key in ("assurance_level", "assurance_policy_version", "binding_digest", "credential_id"):
         if extra and isinstance(extra.get(key), str):
             entry[key] = extra[key]
+    run = extra.get("run") if extra else None
+    if isinstance(run, dict):
+        entry["run"] = {key: run[key] for key in _RUN_AUDIT_FIELDS if key in run}
+        if entry["project_id"] is None and isinstance(run.get("project_id"), str):
+            entry["project_id"] = run["project_id"]
     if extra and "assurance_level" in extra:
         # A retry returns the earlier record without checking a grant; say so.
         entry["reauth_grant_used"] = bool(extra.get("reauth_grant_used"))
@@ -1061,8 +1098,10 @@ def _attention_log(state: ConsoleState, caller: _Caller | None = None) -> core_a
 def _attention_payload(state: ConsoleState, caller: _Caller | None = None) -> dict[str, Any]:
     caller = caller or _Caller("token", core_access.LOCAL_OPERATOR)
     log = _attention_log(state, caller)
+    occurrences, titles = _run_request_occurrences(state, caller)
     try:
-        payload = core_attention.inbox(_visible_projects(state, caller), log)
+        payload = core_attention.inbox(_visible_projects(state, caller), log,
+                                       extra_occurrences=occurrences, extra_titles=titles)
     except core_attention.AttentionError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attention_unavailable", str(exc)) from None
     payload["personal"] = log is not None
@@ -1596,9 +1635,13 @@ _EVIDENCE_FIELDS = frozenset({"project_id", "intent_id", "revision_hash", "evide
 _POLICY_FIELDS = frozenset({"project_id", "policy", "expected_policy_version"})
 # Previews describe what would happen; they change nothing, so they are not audited.
 _UNAUDITED_ROUTES = frozenset({"/api/evidence/assurance", "/api/gate/policy/preview",
-                               "/api/assurance/physical/begin", "/api/webauthn/register/begin"})
+                               "/api/assurance/physical/begin", "/api/webauthn/register/begin",
+                               "/api/runs/preview"})
 _AUDIT_EXTRA: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "ozagia_audit_extra", default=None)
+# Run facts for the audit line. The request text is never among them: only its length and hash.
+_RUN_AUDIT_FIELDS = ("project_id", "session", "request_id", "decision", "outcome", "approval", "level",
+                     "policy_version", "binding_digest", "request_length", "request_sha256")
 
 
 def _note_assurance(**facts: Any) -> None:
@@ -1606,6 +1649,145 @@ def _note_assurance(**facts: Any) -> None:
     extra = _AUDIT_EXTRA.get()
     if extra is not None:
         extra.update(facts)
+
+
+def _note_run(**facts: Any) -> None:
+    """Attach the Run lens facts of this request to its audit line."""
+    extra = _AUDIT_EXTRA.get()
+    if extra is not None:
+        extra["run"] = dict(facts)
+
+
+def _run_actor(caller: "_Caller") -> core_runs.Actor:
+    if caller.mode == "token":
+        return core_runs.local_actor(caller.grants)
+    if caller.mode == "oidc" and caller.session is not None:
+        session = caller.session
+        return core_runs.Actor(session.issuer, session.subject,
+                               (session.name or session.subject)[:120], caller.grants)
+    raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized", "sign in to use the run lens")
+
+
+def _run_call(function: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
+    try:
+        return function(*args, **kwargs)
+    except core_runs.RunError as exc:
+        raise RequestError(exc.status, exc.code, exc.message, headers=exc.headers) from None
+
+
+def _bridge_or_404(state_: ConsoleState) -> core_runs.RunBridge:
+    if state_.agent_bridge is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "agent_service_not_connected", core_runs.NOT_CONNECTED)
+    return state_.agent_bridge
+
+
+def _runs_payload(state_: ConsoleState, caller: "_Caller", params: Mapping[str, str]) -> dict[str, Any]:
+    _only(params, set())
+    if state_.agent_bridge is None:
+        return {"schema": core_runs.SCHEMA_STATUS, "available": False, "reason": "not_configured",
+                "message": core_runs.NOT_CONNECTED, "role": None, "runs": [], "runs_truncated": False}
+    return _run_call(state_.agent_bridge.overview, _run_actor(caller), state_.projects)
+
+
+def _run_view_payload(state_: ConsoleState, caller: "_Caller", params: Mapping[str, str]) -> dict[str, Any]:
+    _only(params, {"id"})
+    bridge = _bridge_or_404(state_)
+    session = params.get("id")
+    if session is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_run_session", "the run ID is required")
+    return _run_call(bridge.view, _run_actor(caller), state_.projects, session)
+
+
+def _runs_payload_requests(state_: ConsoleState, caller: "_Caller") -> dict[str, Any]:
+    if state_.agent_bridge is None:
+        return {"schema": core_runs.SCHEMA_REQUESTS, "project": None, "can_approve": False,
+                "requests": [], "truncated": False}
+    return _run_call(state_.agent_bridge.requests, _run_actor(caller), state_.projects)
+
+
+def _verify_run_assurance(state_: ConsoleState, caller: "_Caller", level: str, digest: str,
+                          payload: Any) -> None:
+    """Meet the run policy's level for one run binding, or refuse. Token mode never gets here.
+
+    Confirm is the echo of the binding digest the preview returned. Re-authenticate
+    spends a single-use grant for that digest. Physical checks a security key's
+    assertion over it.
+    """
+    _note_assurance(assurance_level=level, binding_digest=digest)
+    _level_allowed(level, state_, caller)
+    claimed = payload.get("binding_digest") if isinstance(payload, dict) else None
+    if claimed is None:
+        raise RequestError(HTTPStatus.FORBIDDEN, "assurance_required",
+                           f"review the run first: it needs the {LEVEL_NAMES.get(level, level)} level")
+    if claimed != digest:
+        raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
+                           "the run differs from the one you reviewed; review it again")
+    assertion = _check_assertion_field(level, payload)
+    if level == "reauthenticate":
+        _require_reauth(state_, caller, level, digest)
+    elif level == "physical":
+        _require_physical(state_, caller, digest, assertion)
+
+
+LEVEL_NAMES = {"confirm": "Confirm", "reauthenticate": "Re-authenticate", "physical": "Physical"}
+
+
+def _run_write(state_: ConsoleState, caller: "_Caller", path: str, payload: Any) -> dict[str, Any]:
+    bridge = _bridge_or_404(state_)
+    actor = _run_actor(caller)
+    facts: dict[str, Any] = {}
+    try:
+        if path == "/api/runs/submit":
+            assured = None
+            if actor.governed:
+                # The policy decides whether the starter's assurance is needed, and at what level.
+                plan = _run_call(bridge.plan_start, actor, state_.projects, payload)
+                if not plan.requested:
+                    _verify_run_assurance(state_, caller, plan.level, plan.digest, payload)
+                    assured = plan.digest
+            return _run_call(bridge.submit, actor, state_.projects, payload, facts, assured_digest=assured)
+        if path == "/api/runs/requests/decide":
+            _record, _decision, level, digest = _run_call(bridge.decision_plan, actor, state_.projects, payload)
+            if actor.governed:
+                _verify_run_assurance(state_, caller, level, digest, payload)
+            # The digest the browser sent is checked against the decision as it is now, in token mode too.
+            # The local operator is the single user, so no assurance is asked; the digest still is.
+            claimed = payload.get("binding_digest") if isinstance(payload, dict) else None
+            return _run_call(bridge.decide, actor, state_.projects, payload, facts, assured_digest=claimed)
+        if path == "/api/runs/requests/cancel":
+            return _run_call(bridge.cancel_request, actor, state_.projects, payload, facts)
+        return _run_call(bridge.cancel, actor, state_.projects, payload, facts)
+    finally:
+        _note_run(**facts)
+
+
+def _run_preview_payload(state_: ConsoleState, caller: "_Caller", payload: Any) -> dict[str, Any]:
+    """What a run start needs: its level, its binding digest and whether it may be sent now."""
+    bridge = _bridge_or_404(state_)
+    actor = _run_actor(caller)
+    result = _run_call(bridge.preview, actor, state_.projects, payload)
+    result["reauth_ready"] = False
+    if result["available"] and actor.governed and result["requires"] == "starter":
+        refusal = _level_refusal(result["level"], state_, caller)
+        if refusal is not None:
+            result.update(available=False, reason=refusal[0], message=refusal[1])
+        elif result["level"] == "reauthenticate" and state_.oidc is not None:
+            result["reauth_ready"] = state_.oidc.has_reauth(caller.session.session_id, result["binding_digest"])
+    return result
+
+
+def _run_request_occurrences(state_: ConsoleState, caller: "_Caller") -> tuple[list[Any], dict[tuple[str, str], str]]:
+    """Pending run requests this caller may decide, as attention decisions."""
+    if state_.agent_bridge is None or not caller.signed_in:
+        return [], {}
+    items = state_.agent_bridge.attention_items(_run_actor(caller), state_.projects)
+    occurrences = [core_attention.Occurrence(
+        occurrence_id=f"run_request:{item['id']}", kind="run_request", rank=core_attention.RANK_DECISION,
+        project_id=item["project_id"], intent_id=item["id"],
+        label=f"Run request from {item['requester'] or 'a contributor'} is waiting for your decision",
+        since=item["created_at"]) for item in items]
+    titles = {(item["project_id"], item["id"]): "Run request" for item in items}
+    return occurrences, titles
 
 
 def _gate_policy_for(state_: ConsoleState, project_id: str) -> gate_policy.Effective:
@@ -2142,7 +2324,20 @@ def _gate_policy_payload(state_: ConsoleState, params: Mapping[str, str], caller
             "project_name": project.name, "policy_version": current.policy_version,
             "policy": current.policy.to_dict(), "at": current.at, "levels": list(gate_policy.LEVELS),
             "editable": (caller.mode == "oidc" and _server_writes(state_)
-                         and caller.grants.allows(project_id, "owner"))}
+                         and caller.grants.allows(project_id, "owner")),
+            # Owners see how many people have a role, so the site can offer
+            # team runs when a single-user project gains a second person.
+            "people": (_project_people(state_.root, project_id)
+                       if caller.grants.allows(project_id, "owner") else None)}
+
+
+def _project_people(root: Path, project_id: str) -> int | None:
+    try:
+        data = core_access.read_registry(root)
+    except core_access.AccessError:
+        return None
+    return len({(row["issuer"], row["subject"]) for row in data["principals"]
+                if project_id in row["projects"]})
 
 
 def _policy_fields(payload: Any, *, with_binding: bool) -> tuple[str, gate_policy.Policy, str, str | None]:
@@ -3071,6 +3266,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/webauthn/register/begin", "/api/webauthn/register/finish",
                                   "/api/webauthn/credentials/remove",
                                   "/api/attention/snooze", "/api/attention/presented",
+                                  "/api/runs/submit", "/api/runs/cancel", "/api/runs/preview",
+                                  "/api/runs/requests/decide", "/api/runs/requests/cancel",
                                   "/auth/logout"):
                 self._method_not_allowed()
                 return
@@ -3140,10 +3337,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             except ValueError:
                 raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_content_length",
                                    "a valid Content-Length is required") from None
-            if length < 1 or length > MAX_MUTATION_BODY:
+            limit = MAX_RUN_BODY if split.path.startswith("/api/runs/") else MAX_MUTATION_BODY
+            if length < 1 or length > limit:
                 raise RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
                                    "invalid_request_body",
-                                   f"request body must be 1-{MAX_MUTATION_BODY} bytes")
+                                   f"request body must be 1-{limit} bytes")
             if self.headers.get_content_type() != "application/json":
                 raise RequestError(HTTPStatus.UNSUPPORTED_MEDIA_TYPE,
                                    "invalid_content_type",
@@ -3241,6 +3439,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             result = _remove_credential(state, payload, caller)
         elif path in ("/api/attention/snooze", "/api/attention/presented"):
             result = _attention_write(self.server.state, path, payload, caller)
+        elif path == "/api/runs/preview":
+            result = _run_preview_payload(self.server.state, caller, payload)
+        elif path in ("/api/runs/submit", "/api/runs/cancel", "/api/runs/requests/decide",
+                      "/api/runs/requests/cancel"):
+            result = _run_write(self.server.state, caller, path, payload)
         else:
             if not state.manage_registry:
                 raise RequestError(HTTPStatus.FORBIDDEN,
@@ -3337,6 +3540,22 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 _only(params, set())
                 payload = _attention_payload(self.server.state, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path in {"/api/runs", "/api/runs/session", "/api/runs/events", "/api/runs/requests"}:
+                if not caller.signed_in:
+                    raise RequestError(HTTPStatus.UNAUTHORIZED, "unauthorized", "sign in to use the run lens")
+                if path == "/api/runs/events":
+                    self._stream_run(caller, params, token_ok)
+                    return
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                if path == "/api/runs":
+                    payload = _runs_payload(self.server.state, caller, params)
+                elif path == "/api/runs/requests":
+                    _only(params, set())
+                    payload = _runs_payload_requests(self.server.state, caller)
+                else:
+                    payload = _run_view_payload(self.server.state, caller, params)
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
             if path == "/api/gate/assurance":
@@ -3714,6 +3933,59 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             return ""
         return (f"{COOKIE_NAME}={self.server.state.token}; Path=/; "
                 f"Max-Age={COOKIE_MAX_AGE}; HttpOnly; SameSite=Strict")
+
+    # -- live run output ------------------------------------------------- #
+    def _stream_run(self, caller: "_Caller", params: Mapping[str, str], token_ok: bool) -> None:
+        """Server-Sent Events for one run. Access is checked before any byte is sent."""
+        bridge = _bridge_or_404(self.server.state)
+        _only(params, {"id"})
+        session = params.get("id")
+        if session is None:
+            raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_run_session", "the run ID is required")
+
+        def context() -> tuple[core_runs.Actor, tuple[ProjectRegistration, ...]] | None:
+            # Re-resolved on every check, so a revoked grant or a sign-out ends the stream.
+            fresh = self._caller(token_ok)
+            if not fresh.signed_in:
+                return None
+            return _run_actor(fresh), self.server.state.projects
+
+        current = context()
+        if current is None:
+            raise RequestError(HTTPStatus.UNAUTHORIZED, "signin_required", "sign in to watch a run")
+        actor, projects = current
+        _run_call(bridge.view, actor, projects, session)
+        principal = caller.key or LOCAL_PRINCIPAL
+        if not bridge.streams.acquire(principal, owner=bridge.may_control_others(actor, self.server.state.projects)):
+            raise RequestError(HTTPStatus.TOO_MANY_REQUESTS, "too_many_streams",
+                               "too many live runs are open; close one and retry",
+                               headers={"Retry-After": "5"})
+        try:
+            self.close_connection = True
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+            self.send_header("Cache-Control", "no-cache, no-transform")
+            self.send_header("X-Accel-Buffering", "no")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Content-Security-Policy", _WEB_CSP)
+            self.send_header("Connection", "close")
+            self.end_headers()
+            for kind, data in bridge.events(session, context, self.server.stop_streams):
+                if kind == "heartbeat":
+                    frame = b": heartbeat\n\n"
+                else:
+                    body = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                    frame = f"event: {kind}\ndata: {body}\n\n".encode("utf-8")
+                self.wfile.write(frame)
+                self.wfile.flush()
+        except OSError:
+            pass  # the browser went away
+        except Exception:  # pragma: no cover - defensive boundary; headers are already sent
+            LOGGER.exception("live run stream failed")
+        finally:
+            bridge.streams.release(principal)
 
     # -- responses ------------------------------------------------------- #
     def _send_json(self, status: int, payload: Any, *,
@@ -6664,6 +6936,10 @@ def build_parser() -> argparse.ArgumentParser:
              "checking every SECONDS (at least 15). Off by default. Needs a console that accepts "
              "writes: a local token console, or --oidc-issuer with --allow-remote-writes")
     parser.add_argument(
+        "--agent-service", metavar="PATH", default=None,
+        help="the owner's agent service socket. The Run lens uses it on request and never starts it; "
+             "refused with --public-read-only")
+    parser.add_argument(
         "--ui", choices=UI_CHOICES, default=DEFAULT_UI,
         help="site served at / (default: classic). 'next' serves the new site "
              "built from web/; /classic always serves the classic console")
@@ -6739,7 +7015,8 @@ def main(argv: list[str] | None = None) -> int:
               projects=projects, manage_registry=not bool(args.project),
               ui=args.ui, oidc=oidc, public_url=args.public_url,
               allow_remote_writes=args.allow_remote_writes,
-              auto_decide_interval=args.auto_decide_interval)
+              auto_decide_interval=args.auto_decide_interval,
+              agent_service=args.agent_service)
         return 0
     except ConsoleError as exc:
         print(f"error: {exc}", file=sys.stderr)

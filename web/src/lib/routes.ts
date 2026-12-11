@@ -6,6 +6,8 @@ export type Route =
   | { name: 'projects' }
   | { name: 'project'; projectId: string }
   | { name: 'goal'; projectId: string; intentId: string; lens: Lens }
+  | { name: 'runs' }
+  | { name: 'run'; session: string }
   | { name: 'research' }
   | { name: 'system' }
   | { name: 'components' }
@@ -23,6 +25,8 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
     new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}(?:/(plan|history))?/?$`),
     (m) => ({ name: 'goal', projectId: decode(m[1]), intentId: decode(m[2]), lens: (m[3] as Lens) ?? 'overview' }),
   ],
+  [/^\/runs\/?$/, () => ({ name: 'runs' })],
+  [new RegExp(`^/runs/${SEGMENT}/?$`), (m) => ({ name: 'run', session: decode(m[1]) })],
   [/^\/research\/?$/, () => ({ name: 'research' })],
   [/^\/system\/?$/, () => ({ name: 'system' })],
   [/^\/system\/components\/?$/, () => ({ name: 'components' })],
@@ -56,6 +60,8 @@ export const href = {
   project: (projectId: string) => `/p/${encode(projectId)}`,
   goal: (projectId: string, intentId: string, lens: Lens = 'overview') =>
     `/p/${encode(projectId)}/g/${encode(intentId)}${lens === 'overview' ? '' : `/${lens}`}`,
+  runs: () => '/runs',
+  run: (session: string) => `/runs/${encode(session)}`,
   research: () => '/research',
   system: () => '/system',
   components: () => '/system/components',
@@ -63,7 +69,7 @@ export const href = {
 };
 
 /** The rail section a route belongs to, for aria-current. */
-export function section(route: Route): 'home' | 'projects' | 'research' | 'system' | null {
+export function section(route: Route): 'home' | 'projects' | 'runs' | 'research' | 'system' | null {
   switch (route.name) {
     case 'home':
       return 'home';
@@ -71,6 +77,9 @@ export function section(route: Route): 'home' | 'projects' | 'research' | 'syste
     case 'project':
     case 'goal':
       return 'projects';
+    case 'runs':
+    case 'run':
+      return 'runs';
     case 'research':
       return 'research';
     case 'system':

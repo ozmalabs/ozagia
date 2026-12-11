@@ -35,6 +35,7 @@
       </ul>
     {/if}
   </li>
+  <li><a href={href.runs()} aria-current={active === 'runs' ? 'page' : undefined}>Runs</a></li>
   <li><a href={href.research()} aria-current={active === 'research' ? 'page' : undefined}>Research</a></li>
   <li><a href={href.system()} aria-current={active === 'system' ? 'page' : undefined}>System</a></li>
 </ul>

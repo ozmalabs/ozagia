@@ -71,7 +71,7 @@ export interface AttentionMember {
 export interface AttentionItem {
   id: string;
   /** 'aware' is an automatic approval by the gate policy: quiet, never urgent, never a notification. */
-  kind: 'decision' | 'blocker' | 'failed' | 'stale' | 'aware' | string;
+  kind: 'decision' | 'blocker' | 'failed' | 'stale' | 'aware' | 'run_request' | string;
   rank: number;
   urgent: boolean;
   project_id: string;
@@ -252,15 +252,43 @@ export interface AssurancePreview {
   gate_status?: string;
 }
 
+/** Who may start runs from the site: the run part of the gate policy (absent in a journal = these defaults). */
+export type RunStart = 'owner' | 'approver' | 'contributor';
+export type RunApproval = 'none' | 'approver';
+/** The levels a run may need. Automatic and terminal are not offered for runs. */
+export type RunLevel = 'confirm' | 'reauthenticate' | 'physical';
+
+export interface RunPolicyFields {
+  start: RunStart;
+  approval: RunApproval;
+  level: RunLevel;
+  quota_required: boolean;
+}
+
+export const DEFAULT_RUN_POLICY: RunPolicyFields = {
+  start: 'owner',
+  approval: 'none',
+  level: 'confirm',
+  quota_required: false,
+};
+
 export interface GatePolicyView {
   schema: 'ozagia.console.gate_policy.v1';
   project_id: string;
   project_name: string;
   policy_version: string;
-  policy: { decision: AssuranceLevel; evidence: AssuranceLevel; gates: Record<string, AssuranceLevel> };
+  policy: {
+    decision: AssuranceLevel;
+    evidence: AssuranceLevel;
+    gates: Record<string, AssuranceLevel>;
+    /** Omitted by the server when every run field has its default. */
+    runs?: RunPolicyFields;
+  };
   at: number | null;
   levels: AssuranceLevel[];
   editable: boolean;
+  /** People with a role on the project; owners only, otherwise null. */
+  people?: number | null;
 }
 
 export interface GatePolicyPreview {
@@ -274,4 +302,199 @@ export interface GatePolicyPreview {
   reason: string | null;
   reauth_ready: boolean;
   binding_digest: string;
+}
+
+// The Run lens. Shapes match src/ozagia/core/agent_bridge.py; the browser never
+// receives a raw agent-service record.
+export type RunState = 'running' | 'finished' | 'failed' | 'interrupted' | 'unknown';
+
+export interface RunControls {
+  continue: boolean;
+  cancel: boolean;
+}
+
+export interface RunRow {
+  session: string;
+  state: RunState;
+  title: string;
+  owner_session: boolean;
+  /** False for a run older than the run history: its owner was not recorded. */
+  owner_known: boolean;
+  started_by: string | null;
+  mine: boolean;
+  busy: boolean;
+  updated_at: number;
+  controls: RunControls;
+}
+
+export interface RunPolicySummary extends RunPolicyFields {
+  version: string | null;
+  can_start: boolean;
+  /** True when this person's sends wait for an approver: approval is approver and they are below approver. */
+  sends_for_approval: boolean;
+  local: boolean;
+  summary: string;
+}
+
+export interface RunsOverview {
+  schema: 'ozagia.console.runs.v1';
+  available: boolean;
+  reason: string | null;
+  message: string | null;
+  project?: { id: string; name: string };
+  role: string | null;
+  policy?: RunPolicySummary;
+  can_start?: boolean;
+  can_approve?: boolean;
+  can_control_others?: boolean;
+  service?: { release: string; draining: boolean; busy: boolean; active_session: string | null };
+  limits?: { request_max: number; timeout_default_s: number; timeout_max_s: number; submits_per_hour: number };
+  runs: RunRow[];
+  runs_truncated: boolean;
+}
+
+export interface RunAgent {
+  id: string;
+  title: string;
+  status: string;
+  detail: string;
+  role: string;
+  calls: number;
+  edits: number;
+  changes: string[];
+}
+
+export interface RunPlan {
+  goal: string;
+  kind: string;
+  boundary: string;
+  workers: { title: string; task: string }[];
+  follow_up: { title: string; task: string } | null;
+}
+
+export interface RunMessage {
+  role: string;
+  text: string;
+}
+
+export interface RunTurn {
+  at: number;
+  by: string;
+  mine: boolean;
+  length: number;
+  sha256: string;
+  /** The approver who let this request start the run, when one did. */
+  approved_by: string | null;
+}
+
+export interface RunView {
+  schema: 'ozagia.console.run.v1';
+  session: string;
+  state: RunState;
+  busy: boolean;
+  project: { id: string; name: string };
+  started_by: { label: string; mine: boolean } | null;
+  owner_session: boolean;
+  owner_known: boolean;
+  turns: RunTurn[];
+  controls: RunControls;
+  goal: { intent_id: string; state: string; label: string } | null;
+  status: {
+    coordinator: 'Idle' | 'Working' | 'Waiting';
+    phase: string;
+    active_agent: RunAgent | null;
+    active_workers: number;
+    totals: { calls: number; edits: number };
+  };
+  plan: RunPlan | null;
+  project_status: string | null;
+  messages: RunMessage[];
+  agents: RunAgent[];
+}
+
+export interface RunSubmitted {
+  schema: 'ozagia.console.run_submit.v1';
+  session: string;
+  state: 'running';
+  replayed: boolean;
+  timeout_seconds: number;
+  /** Present when this console could not record who started the run. */
+  recorded?: boolean;
+  message?: string;
+}
+
+/** What the site shows before a start is sent, with the digest the sender echoes back. */
+export interface RunPreview {
+  schema: 'ozagia.console.run_preview.v1';
+  available: boolean;
+  reason: string | null;
+  message: string | null;
+  level: RunLevel | null;
+  binding_digest: string | null;
+  policy_version: string | null;
+  approval: RunApproval | null;
+  /** starter: this person sends it at the level; approver: it waits for an approver; nobody: local console. */
+  requires: 'starter' | 'approver' | 'nobody' | null;
+  reauth_ready?: boolean;
+}
+
+export type RunRequestStatus =
+  | 'pending'
+  | 'approving'
+  | 'approved'
+  | 'rejected'
+  | 'expired'
+  | 'cancelled'
+  | 'revoked'
+  | 'unconfirmed';
+
+/** What a follow-up or a new run becomes: where the run goes, once the request is decided. */
+export interface RunRequestTarget {
+  kind: 'new' | 'continue';
+  run: string | null;
+  owner_session: boolean | null;
+  started_by: string | null;
+}
+
+export interface RunRequestView {
+  id: string;
+  status: RunRequestStatus;
+  project_id: string;
+  requester: { label: string; mine: boolean; short_id: string };
+  text: string;
+  text_sha256: string;
+  /** True when the text holds control or bidirectional characters, which a request may not store. */
+  hidden_characters: boolean;
+  timeout_seconds: number;
+  session: string;
+  target: RunRequestTarget;
+  created_at: number;
+  expires_at: number;
+  decided_at: number | null;
+  decided_by: string | null;
+  run_session: string | null;
+  policy_version: string;
+  can_decide: boolean;
+  can_cancel: boolean;
+  /** Set for pending requests an approver may decide. */
+  level?: RunLevel;
+  /** The digest for each decision, at the current policy. The decision sends the one it chose. */
+  digests?: { approve: string; reject: string };
+  /** False when the request was made under an earlier policy; approving uses the current one. */
+  policy_current?: boolean;
+}
+
+/** The reply to a start or follow-up that an approver must decide first. */
+export interface RunRequestCreated {
+  schema: 'ozagia.console.run_request_created.v1';
+  replayed: boolean;
+  request: RunRequestView;
+}
+
+export interface RunRequests {
+  schema: 'ozagia.console.run_requests.v1';
+  project: { id: string; name: string };
+  can_approve: boolean;
+  requests: RunRequestView[];
+  truncated: boolean;
 }

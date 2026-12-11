@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test';
 
 const port = Number(process.env.OZAGIA_E2E_PORT ?? 18780);
 const signinPort = port + 1;
+const runPort = port + 2;
+const signedSinglePort = port + 3;
+const signedTeamPort = port + 4;
 const python = process.env.OZAGIA_PYTHON ?? '../../.venv/bin/python';
 
 export default defineConfig({
@@ -20,6 +23,14 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
+      // Token mode with a fake agent service connected, for the Run lens.
+      command: `${python} serve_run_fixture.py --port ${runPort}`,
+      url: `http://127.0.0.1:${runPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
       // Signed-in mode against a fake identity provider, with fixed roles.
       command: `${python} serve_oidc_fixture.py --port ${signinPort}`,
       url: `http://127.0.0.1:${signinPort}/auth/login`,
@@ -27,13 +38,45 @@ export default defineConfig({
       timeout: 30_000,
       stdout: 'pipe',
     },
+    {
+      // Signed in, with a fake agent service, under the single-user default run policy.
+      command: `${python} serve_signed_run_fixture.py --port ${signedSinglePort} --seed-run`,
+      url: `http://127.0.0.1:${signedSinglePort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Signed in as a contributor, with a fake agent service and one seeded run of the signed-in person's own,
+      // under the team run policy: contributors send requests and approvers and owners start runs directly.
+      command: `${python} serve_signed_run_fixture.py --port ${signedTeamPort} --runs-preset team --role contributor --seed-run`,
+      url: `http://127.0.0.1:${signedTeamPort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
   ],
   projects: [
-    { name: 'firefox', testMatch: 'shell.spec.ts', use: { ...devices['Desktop Firefox'] } },
+    { name: 'firefox', testMatch: ['shell.spec.ts', 'runs-disconnected.spec.ts'], use: { ...devices['Desktop Firefox'] } },
+    {
+      name: 'firefox-run',
+      testMatch: 'runs.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${runPort}` },
+    },
     {
       name: 'firefox-signin',
-      testMatch: ['signin.spec.ts', 'automatic.spec.ts'],
+      testMatch: ['signin.spec.ts', 'automatic.spec.ts', 'runs-policy.spec.ts'],
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signinPort}` },
+    },
+    {
+      name: 'firefox-signed-single',
+      testMatch: 'signed-runs.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedSinglePort}` },
+    },
+    {
+      name: 'firefox-signed-team',
+      testMatch: 'signed-runs-team.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedTeamPort}` },
     },
     // Chromium's headless shell crashes on some hosts; opt in where it runs.
     ...(process.env.OZAGIA_E2E_CHROMIUM === '1'

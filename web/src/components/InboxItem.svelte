@@ -18,8 +18,11 @@
     failed: 'Failed',
     stale: 'Out of date',
     aware: 'Approved automatically',
+    run_request: 'Run waiting for approval',
   };
-  const tone = $derived(item.kind === 'decision' ? 'act' : item.kind === 'failed' ? 'danger' : 'neutral');
+  const tone = $derived(
+    item.kind === 'decision' || item.kind === 'run_request' ? 'act' : item.kind === 'failed' ? 'danger' : 'neutral',
+  );
   const first = $derived(item.members[0]);
   const presented = $derived(item.members.some((m) => m.presented.length));
   const until = $derived(Math.min(...item.members.map((m) => m.snoozed_until ?? Infinity)));
@@ -68,8 +71,12 @@
         </button>
       {/if}
     {:else}
-      <a class="button" data-variant={item.urgent ? 'act' : undefined} href={href.goal(item.project_id, item.intent_id)}>
-        Review<span class="visually-hidden">: {item.title}</span>
+      <a
+        class="button"
+        data-variant={item.urgent ? 'act' : undefined}
+        href={item.kind === 'run_request' ? href.runs() : href.goal(item.project_id, item.intent_id)}
+      >
+        {item.kind === 'run_request' ? 'Decide' : 'Review'}<span class="visually-hidden">: {item.title}</span>
       </a>
       {#if inbox.value.status === 'ready' && inbox.value.data.personal}
         <details class="more" bind:this={menu}>

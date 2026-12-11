@@ -12,7 +12,31 @@
     type ParkedAssurance,
   } from '../../lib/assurance';
   import { physicalAssertion, webauthnSupported, UNSUPPORTED_TEXT } from '../../lib/webauthn';
-  import type { AssuranceLevel, GatePolicyPreview, GatePolicyView } from '../../lib/types';
+  import {
+    APPROVAL_LABELS,
+    APPROVAL_TEXT,
+    PRESET_LABELS,
+    PRESET_TEXT,
+    QUOTA_TEXT,
+    RUN_LEVEL_LABELS,
+    RUN_LEVEL_TEXT,
+    RUN_PRESETS,
+    START_LABELS,
+    START_TEXT,
+    fieldsSentence,
+    presetFor,
+    type RunPresetName,
+  } from '../../lib/run-policy';
+  import {
+    DEFAULT_RUN_POLICY,
+    type AssuranceLevel,
+    type GatePolicyPreview,
+    type GatePolicyView,
+    type RunApproval,
+    type RunLevel,
+    type RunPolicyFields,
+    type RunStart,
+  } from '../../lib/types';
   import Alert from '../Alert.svelte';
   import OperationDialog from '../OperationDialog.svelte';
 
@@ -33,6 +57,10 @@
   let decision = $state<AssuranceLevel>('confirm');
   let evidence = $state<AssuranceLevel>('confirm');
   let overridesText = $state('');
+  let runStart = $state<RunStart>('owner');
+  let runApproval = $state<RunApproval>('none');
+  let runLevel = $state<RunLevel>('confirm');
+  let runQuota = $state(false);
   let preview = $state<GatePolicyPreview | null>(null);
   let parked = $state<ParkedAssurance | null>(null);
 
@@ -56,9 +84,39 @@
     return { gates, problem: null };
   });
 
+  /** The run fields as the editor shows them. Presets only fill these in. */
+  const runFields = $derived<RunPolicyFields>({
+    start: runStart,
+    approval: runApproval,
+    level: runLevel,
+    quota_required: runQuota,
+  });
+  const runPreset = $derived(presetFor(runFields));
+
+  /** The preset's name when the fields match one, then what they do in one sentence. */
+  function runsSummary(fields: RunPolicyFields): string {
+    const preset = presetFor(fields);
+    return `${preset ? PRESET_LABELS[preset] : 'Custom'}: ${fieldsSentence(fields)}`;
+  }
+
+  function applyPreset(name: RunPresetName) {
+    const fields = RUN_PRESETS[name];
+    runStart = fields.start;
+    runApproval = fields.approval;
+    runLevel = fields.level;
+    runQuota = fields.quota_required;
+  }
+
+  function setRunFields(fields: RunPolicyFields) {
+    runStart = fields.start;
+    runApproval = fields.approval;
+    runLevel = fields.level;
+    runQuota = fields.quota_required;
+  }
+
   const body = $derived({
     project_id: projectId,
-    policy: { decision, evidence, gates: overrides.gates },
+    policy: { decision, evidence, gates: overrides.gates, runs: runFields },
     expected_policy_version: view?.policy_version ?? '',
   });
 
@@ -108,12 +166,28 @@
 
   function restore(saved: ParkedAssurance) {
     parked = saved;
-    const policy = saved.body.policy as { decision: AssuranceLevel; evidence: AssuranceLevel; gates: Record<string, AssuranceLevel> };
+    const policy = saved.body.policy as {
+      decision: AssuranceLevel;
+      evidence: AssuranceLevel;
+      gates: Record<string, AssuranceLevel>;
+      runs?: RunPolicyFields;
+    };
     decision = policy.decision;
     evidence = policy.evidence;
+    setRunFields(policy.runs ?? DEFAULT_RUN_POLICY);
     overridesText = Object.entries(policy.gates ?? {})
       .map(([gate, level]) => `${gate} ${level}`)
       .join('\n');
+  }
+
+  /** A single-user project that has gained people: offer team runs in one step. */
+  const offerTeam = $derived(
+    !!view?.editable && (view.people ?? 0) >= 2 && presetFor(view.policy.runs ?? DEFAULT_RUN_POLICY) === 'single-user',
+  );
+
+  function switchToTeam() {
+    startEdit();
+    applyPreset('team');
   }
 
   function startEdit() {
@@ -122,6 +196,7 @@
     preview = null;
     decision = view.policy.decision;
     evidence = view.policy.evidence;
+    setRunFields(view.policy.runs ?? DEFAULT_RUN_POLICY);
     overridesText = Object.entries(view.policy.gates)
       .map(([gate, level]) => `${gate} ${level}`)
       .join('\n');
@@ -184,6 +259,14 @@
     {/if}
   </div>
 
+  {#if offerTeam}
+    <p class="offer" role="note">
+      {view?.people} people have access to this project, but only the owner can start runs.
+      <button type="button" class="button" data-variant="primary" onclick={switchToTeam}>Switch runs to team</button>
+      <span class="muted">{PRESET_TEXT.team}</span>
+    </p>
+  {/if}
+
   {#if loadError}
     <Alert urgent title="The gate policy could not be read">
       <p>{loadError}</p>
@@ -201,6 +284,8 @@
       <dd>{LEVEL_LABELS[view.policy.decision]}</dd>
       <dt>Evidence</dt>
       <dd>{LEVEL_LABELS[view.policy.evidence]}</dd>
+      <dt>Who may start runs</dt>
+      <dd data-testid="gate-runs-summary">{runsSummary(view.policy.runs ?? DEFAULT_RUN_POLICY)}</dd>
       <dt>Stricter gates</dt>
       <dd>
         {#if Object.keys(view.policy.gates).length}
@@ -228,6 +313,7 @@
     { label: 'Gate decisions', value: `${LEVEL_LABELS[view?.policy.decision ?? 'confirm']} → ${LEVEL_LABELS[decision]}` },
     { label: 'Evidence', value: `${LEVEL_LABELS[view?.policy.evidence ?? 'confirm']} → ${LEVEL_LABELS[evidence]}` },
     { label: 'Stricter gates', value: overridesText.trim() || 'none' },
+    { label: 'Who may start runs', value: runsSummary(runFields) },
     ...(preview ? [{ label: 'Level this change needs', value: LEVEL_LABELS[preview.required_level] }] : []),
   ]}
   confirmLabel={confirmLabel}
@@ -251,6 +337,42 @@
     </select>
     <label for="policy-gates">Stricter gates <span class="hint">one per line: gate-id level</span></label>
     <textarea id="policy-gates" rows="4" bind:value={overridesText}></textarea>
+    <fieldset class="runs" aria-describedby="runs-help">
+      <legend>Who may start runs</legend>
+      <p id="runs-help" class="hint">
+        A preset fills in the four fields below. Changing a field builds a combination no preset covers.
+      </p>
+      {#each Object.keys(RUN_PRESETS) as name (name)}
+        <label class="preset">
+          <input
+            type="radio"
+            name="run-preset"
+            value={name}
+            checked={runPreset === name}
+            onchange={() => applyPreset(name as RunPresetName)}
+          />
+          <span><strong>{PRESET_LABELS[name as RunPresetName]}.</strong> {PRESET_TEXT[name as RunPresetName]}</span>
+        </label>
+      {/each}
+      <label for="runs-start">Who may start or continue runs</label>
+      <select id="runs-start" bind:value={runStart}>
+        {#each Object.keys(START_LABELS) as role (role)}<option value={role}>{START_LABELS[role as RunStart]}</option>{/each}
+      </select>
+      <p class="hint">{START_TEXT[runStart]}</p>
+      <label for="runs-approval">Approval</label>
+      <select id="runs-approval" bind:value={runApproval}>
+        {#each Object.keys(APPROVAL_LABELS) as mode (mode)}<option value={mode}>{APPROVAL_LABELS[mode as RunApproval]}</option>{/each}
+      </select>
+      <p class="hint">{APPROVAL_TEXT[runApproval]}</p>
+      <label for="runs-level">Level the starter, or the approver, meets</label>
+      <select id="runs-level" bind:value={runLevel}>
+        {#each Object.keys(RUN_LEVEL_LABELS) as level (level)}<option value={level}>{RUN_LEVEL_LABELS[level as RunLevel]}</option>{/each}
+      </select>
+      <p class="hint">{RUN_LEVEL_TEXT[runLevel]}</p>
+      <label class="check"><input type="checkbox" bind:checked={runQuota} /> Require an active quota window</label>
+      <p class="hint">{QUOTA_TEXT}</p>
+      <p class="effect" data-testid="runs-effect">{fieldsSentence(runFields)}</p>
+    </fieldset>
     {#if choosesAutomatic}
       <div class="automatic" role="note">
         <p>
@@ -321,6 +443,37 @@
     margin: 0;
   }
 
+  .runs {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-2) 0 0;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  .runs legend {
+    font-weight: 600;
+  }
+
+  .preset {
+    display: flex;
+    gap: var(--space-2);
+    align-items: flex-start;
+    font-weight: 400;
+  }
+
+  .hint,
+  .effect {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-text-muted);
+  }
+
+  .effect {
+    color: var(--color-text);
+  }
+
   .assurance {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
@@ -335,5 +488,11 @@
 
   .assurance dd {
     margin: 0;
+  }
+  .offer {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2, 0.5rem);
   }
 </style>

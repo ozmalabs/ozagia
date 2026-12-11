@@ -21,6 +21,8 @@
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
   import Research from './routes/Research.svelte';
+  import Run from './routes/Run.svelte';
+  import Runs from './routes/Runs.svelte';
   import System from './routes/System.svelte';
 
   let paletteOpen = $state(false);
@@ -46,6 +48,7 @@
     const list: Command[] = [
       { id: 'home', label: 'Go to Needs you', hint: 'Home', run: () => navigate(href.home()) },
       { id: 'projects', label: 'Go to Projects', run: () => navigate(href.projects()) },
+      { id: 'runs', label: 'Go to Runs', hint: 'Agent', run: () => navigate(href.runs()) },
       { id: 'research', label: 'Go to Research', run: () => navigate(href.research()) },
       { id: 'system', label: 'Go to System', run: () => navigate(href.system()) },
       { id: 'components', label: 'Go to Components', hint: 'System', run: () => navigate(href.components()) },
@@ -225,6 +228,10 @@
           <Project projectId={current.projectId} oncompose={focusComposer} />
         {:else if current.name === 'goal'}
           <Goal projectId={current.projectId} intentId={current.intentId} lens={current.lens} />
+        {:else if current.name === 'runs'}
+          <Runs />
+        {:else if current.name === 'run'}
+          <Run session={current.session} />
         {:else if current.name === 'research'}
           <Research />
         {:else if current.name === 'system'}

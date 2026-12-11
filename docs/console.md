@@ -349,6 +349,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
                          [--public-read-only] [--ui classic|next]
                          [--project ID|NAME|ROOT[|STATE_DIR]]...
                          [--auto-decide-interval SECONDS]
+                         [--agent-service PATH]
 ```
 
 | Option | Meaning |
@@ -358,6 +359,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
 | `--port` | Bind port (default `0`, an ephemeral port). |
 | `--token` | Explicit token. The default is `secrets.token_urlsafe(32)`. |
 | `--open` | Open the token URL in the default browser. |
+| `--agent-service` | Socket of the owner's agent service. Off by default. The Run lens uses it on request and never starts it. Refused with `--public-read-only`. See [Run lens](#run-lens-agent-service). |
 | `--allow-remote` | Allow a non-loopback bind. It requires an explicit `--token`. |
 | `--ui` | `classic` (default) serves the embedded console at `/`. `next` serves the new site built from `web/` at `/` and at every app path, under a CSP that allows only same-origin scripts and styles. `/classic` always serves the embedded console. If the site is not built, `next` answers 503 with build instructions. |
 | `--public-read-only` | With `--allow-remote`, allow unauthenticated GET/HEAD reads. All remote POST operations remain forbidden; cannot be combined with `--token`. |
@@ -757,7 +759,8 @@ it was last used, and offers Remove.
 - **Lost keys.** Someone who has lost every key cannot remove them from the
   site. The owner removes them at the terminal:
   `ozagia access keys list` and
-  `ozagia access keys remove --issuer ISS --subject SUB --credential ID`,
+  `ozagia access keys remove --issuer ISS --subject SUB --credential=ID`
+  (write it with `=`: a credential ID can start with `-`),
   which asks for the typed phrase `REMOVE KEY <first 12 characters>`.
 - **Registration** is WebAuthn with user verification required, attestation
   `none`, algorithms ES256, EdDSA and RS256 (at least 2048 bits), and up to
@@ -856,6 +859,315 @@ Each signed-in write attempt in `<state>/access/audit.jsonl` also records
 apply. Previews are not audited. The outcomes journal schema is unchanged:
 a decision's actor is still `oidc:<subject>@<issuer>`.
 
+## Who may run agents
+
+Runs start from the site only if the project's run policy lets them. The
+policy is part of the gate policy, so it has the same journal, reference copy,
+versioning and fail-closed checks. Nothing is granted by default beyond the
+owner.
+
+**Three intents, one set of fields.** A preset writes four fields. A preset is
+a shortcut, not a mode: any combination of the fields is valid, and the editor
+shows the combination in one sentence.
+
+| Preset | Who may start | Approval | Level the sender meets | Operator intent |
+| --- | --- | --- | --- | --- |
+| `single-user` (default) | owner | none | Confirm | One person runs the project. The owner starts a run in one click; nobody else can start one. |
+| `team` | contributor | approver | Confirm | A team. Contributors send run requests for an approver to decide; approvers and owners start runs directly, with a Confirm step. |
+| `open` | contributor | none | Confirm | An open team. Any contributor starts a run directly. |
+
+**The fields.**
+
+- `start`: the lowest role that may start or continue a run from the site:
+  `owner`, `approver` or `contributor`. A viewer never starts one. System
+  access does not stand in for the role.
+- `approval`: `none` (the person who sends the run is the starter) or
+  `approver`. Under `approver`, a person below the approver role sends a
+  request that waits for an approver other than the requester to decide.
+  Approvers and owners start runs directly at `level`; a single owner who has
+  only contributors on the project is never blocked.
+- `level`: the assurance the starter (approval `none`) or the approver
+  (approval `approver`) must meet to send the run. `confirm` is one click on
+  the preview, `reauthenticate` is a fresh sign-in for that run, and `physical`
+  is a security key tapped over it. Automatic and terminal are not offered for
+  runs.
+- `quota_required`: refuse site runs unless a quota window is active for the
+  project (`off` by default). The check reads the project's quota record and
+  refuses when it cannot be read.
+
+Fields not written in the journal have their defaults, so journals written
+before runs existed stay valid and keep their hashes.
+
+**Setting it.** Use the CLI, which records the change at terminal assurance
+(a typed phrase):
+
+```bash
+ozagia access policy set --project PROJECT --runs-preset team
+ozagia access policy set --project PROJECT --runs-start contributor --runs-level physical --runs-quota-required
+ozagia access policy show --project PROJECT
+```
+
+A preset is applied first and field flags override it. The owner can also
+change the policy in the project's Gate assurance editor, under Who may start
+runs. A signed-in owner who loosens the run policy needs a fresh sign-in, as
+for any loosening. Tightening needs Confirm.
+
+**At setup and when people are added.** A project starts as `single-user`, so
+nothing changes until someone else is granted a role. When
+`ozagia access grant` gives a second principal a role on a project whose runs
+are still `single-user`, it asks at the terminal whether to switch that
+project to `team`; answering `y` makes the change (recorded at terminal
+assurance), and anything else keeps `single-user`. Without a terminal it
+changes nothing and says to pass `--runs-preset`. `grant --runs-preset team`
+grants and switches in one step, which also suits setup scripts. The grant is
+recorded before the run step, so it stands if that step fails and the run
+policy is unchanged. A failed offer is only a warning (exit 0); a
+`--runs-preset` you asked for that could not be written exits 1, so a setup
+script notices. On the site,
+an owner of a single-user project that has two or more people sees a
+**Switch runs to team** button on the project's gate policy. It opens the
+editor with the team preset chosen; the change still needs a fresh sign-in,
+like any loosening.
+
+**Rules for changing it.** Loosening the run policy (moving `start` to a lower
+role, dropping `approval`, lowering `level`, or dropping `quota_required`)
+needs at least `reauthenticate`, or the stricter of the old and new run level
+if that is higher. Tightening needs `confirm`. The preview on the site shows
+the level a change needs before it is made.
+
+**What a sender does.** On the site the composer previews the run first. The
+preview gives the level and a digest of the run: the project, the session (or
+new), the SHA-256 of the request text, the time limit and the policy version.
+The digest is what the sender confirms, so a change to the text, the policy or
+the session makes it stale.
+
+- `confirm`: the Start button is the confirmation. The site sends the digest
+  it previewed.
+- `reauthenticate`: the site sends the person to sign in again. The sign-in
+  grants one use for that digest, for five minutes. Then the run is sent.
+- `physical`: the person's security key signs a challenge over the digest. The
+  key must be registered on the account (Security keys).
+
+Under `approval: approver`, a person below the approver role sees "Send for
+approval" on the Start button, and the request is stored with its text. An
+approver or owner sees "Start run" and starts at `level`, as under
+`approval: none`. The requester sees the request's status on the Runs page and
+can cancel it while it waits. Approvers see pending requests on the Runs page,
+under "Waiting for your decision", and in the inbox as decisions. Each card
+shows the requester's label and a short principal ID, the time limit, whether
+the request starts a new run or continues one (and whose), the level, and a
+warning if the text holds hidden or reordering characters.
+
+Approval happens in three steps, and no service call is made under the request
+lock. The request is marked `approving`; the service is asked; the request is
+then closed as `approved`. If the service refuses (busy, draining, or a run
+that no longer exists), the request goes back to `pending`. If the service may
+have taken the run but did not answer in time, the request is closed as
+`unconfirmed` and the run is recorded under the requester, so nobody can start a
+second run from it. A request left `approving` after a crash becomes
+`unconfirmed` after two minutes, when the record is next read or written.
+
+At approval the requester's role is checked again, with their current grants:
+the start role, the slash-command rule and, when the policy asks for it, an
+active quota window. A requester who no longer has the role is closed as
+`revoked` ("Closed: the requester no longer has access") with
+`409 requester_not_allowed`. A continuation also needs the requester's current
+right to use that run, as on the direct path. If the policy changed after the
+request was made, the request is bound to the current policy when it is
+decided: the decision shows the current level, and approving uses it. A request
+can always be rejected. A request expires after 24 hours. An approver cannot
+decide their own request. A continuation is checked when it is made, and again at
+approval, so a contributor cannot ask to continue an owner's terminal session or
+another person's run. If the service is busy when an approver approves, the
+approval fails with `agent_busy` and the request stays pending.
+
+The decision is bound to what the approver confirms. Its digest covers the
+decision (`purpose` is `approve` or `reject`), the request ID, the requester's
+principal key and the run as the current policy would start it. An approval's
+digest cannot be sent as a rejection, and neither equals the digest of a direct
+start of the same text. Every digest carries a `purpose` (`start`, `approve`
+or `reject`).
+
+Requests are bounded so that one person cannot fill the store. A requester has
+at most five pending requests, and may create six requests an hour. Text may
+not contain control characters or bidirectional overrides (tab and newline are
+allowed), and is stored at no more than 32 KiB. The store holds 500 requests in
+at most 16 MiB and keeps 1 MiB free, so that deciding and cancelling always
+write. Closed requests are evicted oldest first when the store is full. Overdue
+pending requests are expired in the record on the next write.
+
+**The local token console.** The local console has one operator, who is the
+owner. Its runs are not governed by the policy and need no digest. It is the
+same single user as `single-user`.
+
+**Commands from the site.** Plain text and `/coordinate` are open to any
+principal with the start role. Every other slash command runs owner-only work
+in the owner's checkout: `/work`, `/open`, `/scope`, `/drafts`, `/review-draft`,
+`/implement` and any command not listed here. The site sends these to the
+service only for a principal with the owner role. Anyone else gets
+`403 owner_command_refused`, from a new run, a follow-up, or a request.
+
+**Follow-ups.** A follow-up from the run page is previewed, assured and sent
+like a new start: the same level, the same digest, and the time limit chosen on
+the page. Under `approval: approver` a person below approver sends the
+follow-up as a request. The page then says "Sent for approval" and shows the
+request as waiting. It does not say the run continued, and the run takes no turn
+until an approver agrees. A follow-up whose service answer was lost is replayed
+only when the service has the turn; otherwise the same key sends it again.
+
+**Not done.**
+
+- Journal attribution: writes made by a site-started run (goals, events, plans)
+  are recorded under the service's default actor. The ownership record and the
+  audit line name the principal; the journal does not yet.
+- A contributor is not told when an owner continues their run, from the site or
+  the terminal. The owner's turn is visible to them.
+
+## Run lens (agent service)
+
+The Run lens is the site's view of the owner's agent service: start a run,
+watch its output, send a follow-up to a run you started, or cancel it. The
+console connects to the service only when `--agent-service PATH` names its
+socket. Without the flag the page says "No agent service is connected to this
+console", and the run routes answer `404`.
+
+```bash
+python -m ozagia.console --root REPO --agent-service REPO/.ozagia/agent-service/service.sock
+```
+
+The console never starts a service. If the socket is missing, refuses
+connections, speaks another protocol, or reports a workspace other than the
+console's `--root`, the Run lens says so and no run starts. The service works
+on one workspace, so the bridge maps it to the registered project whose root
+is that workspace. With no match, or two matches, the lens is unavailable and
+says why, to the local operator only. A signed-in person without a role on the
+service's project gets `403` before any call to the service, and learns nothing
+about the service: not whether it runs, why it cannot be used, or how its
+workspace is registered.
+
+**What it shows.** The TUI's Status and Worklog for a service session, mapped
+as follows. Rendering happens in `core/agent_bridge.py`; the browser never
+receives a raw service record.
+
+| TUI (`terminal_screen.py`) | Run lens |
+| --- | --- |
+| Goal line under the title (`Goal: …`) | `goal.label` (the intent's interpretation or requested outcome), with its state |
+| Status: `COORDINATOR · Working/Waiting/Idle · N active` | `status.coordinator`, `status.active_workers` |
+| Status: phase line (`activity_phase`) | `status.phase`, while the turn runs |
+| Status: active agent line `role · calls · edits` and `title — detail` | `status.active_agent` |
+| Status: `Agent totals · calls · edits` | `status.totals` |
+| Plan, folded (`PLAN Ctrl+O · goal`), with `Blocked:` and assignments | `plan` (goal, kind, boundary, workers, follow-up), in a closed `details` element |
+| Worklog, Project tab: messages without `Backend`, `Ozagia`, `Tool report`, `Turn result`, `Task activity`; `Agent-reported changes`; plan messages once a plan exists | `messages` |
+| Worklog, Project tab: `Project status:` line | `project_status` |
+| Worklog, Agents tab: title · status, role, calls · edits · detail, the last three edit reports | `agents` (worker session IDs are not shown) |
+| Hints: `Esc Stop` | Cancel run, shown only to whoever may cancel |
+| (no TUI equivalent) | `turns`: who sent each request, when, its length and a short SHA-256 |
+
+Worker transcripts (Ctrl+W) are not shown. The service keeps them in the
+owner's `coordinator-workers` records, and the Run lens does not read them.
+
+**Roles.** A run belongs to the project whose root is the service's
+workspace. The table applies to that project. System access alone is not a
+project role, so the lens needs at least a viewer grant, like every project view.
+
+| Action | Own run (started from the site by you) | Another principal's run, or an owner session (started in the TUI) | Local token console |
+| --- | --- | --- | --- |
+| See status, busy or idle | viewer | viewer | yes |
+| See the run list | contributor | owner or system access | yes |
+| See a run's contents (`/api/runs/session`, live output) | contributor | owner or system access | yes |
+| Start a run (`/api/runs/submit`, no session) | the policy's start role (owner by default), with its level or approval | not applicable | yes |
+| Send to a finished run (`session` given) | the start role, and the rule for the run's owner | owner, or system access together with the start role | yes |
+| Cancel a running run (`/api/runs/cancel`) | contributor | owner or system access | yes |
+| Preview a start (`/api/runs/preview`) | any role (refusals come back as `available: false`) | not applicable | yes |
+| Request a run for approval, and cancel your own request | the start role, and below approver, under `approval: approver` | not applicable | not applicable |
+| Approve or reject a request (`/api/runs/requests/decide`) | approver, and not the requester | not applicable | yes |
+
+Viewers see that the service is busy, but not which run is running or what it
+says. A denied run returns `403 run_not_visible`. An unknown ID returns
+`404 run_not_found`. Drain, resume, stop and mesh are not exposed to the site.
+
+**Ownership.** The service has no principals, so the bridge keeps
+`<owner state>/access/agent_sessions.json` (mode `0600`, directory `0700`,
+replaced atomically under a lock file). Each entry records the creator
+(issuer and subject, or `local-token` for the token console), the project, the
+creation and last request times, and up to 20 turns: who sent each one, when,
+its length and SHA-256. The request text is never stored in this file or the
+audit log. The entry is written only after the service accepts the run, so a refused run
+leaves the file unchanged. A
+run that the TUI started has no entry and is an owner session. Continuing an
+owner session from the site records a turn but does not make the continuer
+its creator, so the run stays an owner session. The map holds at most 2,000
+entries and 16 MiB. When a new entry would not fit, the bridge evicts the
+oldest finished entry of the principal with the most entries, so a busy
+principal loses its own old runs before anyone else's. An evicted run becomes
+an owner session, labelled as an owner whose identity is unknown when it is
+older than the run history. A run request is stored in
+`<owner state>/access/agent_run_requests.json` with the same modes and locking,
+and it holds the request text, which approvers read. Both files wait at most
+two seconds for their lock and refuse with `503` after that.
+
+**Starting, continuing and cancelling.** A submit takes a request of 1 to
+8,000 characters, an optional run ID, an optional `timeout_seconds` (default
+1,800, at most 3,600) and an `idempotency_key`. The same key from the same
+principal within 10 minutes returns the first result without a second submit;
+the same key with other text is `409 idempotency_conflict`. Each principal may
+start or continue at most six runs an hour (`429` with `Retry-After`). The
+service runs one turn at a time: a second submit while one runs is
+`409 agent_busy`, and a draining service is `409 agent_draining`. A turn that
+the service may have accepted but did not confirm within two seconds returns
+`503` and keeps its idempotency record, so a retry with the same key replays
+it instead of starting a second run. Cancelling a run that is not running is
+`409 run_not_active`.
+
+**Live output.** `GET /api/runs/events?id=RUN` is a Server-Sent Events stream
+(`text/event-stream`, no caching, `X-Accel-Buffering: no`). It polls the
+service about every 0.5 seconds and sends a `snapshot` only when the rendered
+view changes, a `: heartbeat` comment every 15 seconds, and a final `end`
+event when the turn stops running, with its reason. A stream closes after
+10 minutes; the browser's `EventSource` reconnects and gets a fresh snapshot.
+A stream re-resolves the caller every 60 seconds, so a revoked grant or a
+signed-out session ends it with `end` reason `access_ended`. A stream that is open
+when the server shuts down ends with `server_stopping`. A temporary service
+outage is sent as a `problem` event while the stream keeps trying. The site
+falls back to polling `/api/runs/session` every two seconds when `EventSource`
+is unavailable. Streams are limited to four per principal and 32 in all, of which the last four are kept for owners and operators; more
+get `429`.
+
+**Audit.** A signed-in write adds a line to `<owner state>/access/audit.jsonl`
+with the route, project, status and a `run` object: `session`, `outcome`,
+`approval`, `level`, `policy_version`, `binding_digest` (for a start the
+sender confirmed, or a decision; a decision's digest has `purpose` approve or
+reject), `request_id`, `decision`, `request_length` and `request_sha256`.
+Outcomes: `started`, `continued`, `replayed`, `refused` by the service,
+`unconfirmed`, `started_unrecorded` (the service accepted the run but its owner
+could not be written; the response says so), `requested`, `request_replayed`,
+`approved`, `rejected`, `cancelled`, `not_active`, `requester_not_allowed` (the
+request was closed as revoked). A refusal by the console's own checks has no
+outcome. The request text is never logged.
+
+**Limits.** A run request is up to 8,000 characters; the body limit for
+`/api/runs/*` is 128 KiB, enough for 8,000 characters escaped as JSON. The
+bridge answers the service with a two-second timeout, and waits at most two
+seconds for the ownership or request record's lock; a lock that is still held
+is refused with `503`, not waited for. The
+run list reads at most 50 record files, each up to 1 MiB, and reads them only
+for runs the caller may see. A rendered message is capped at 2,000
+characters, a worker's title at 80, its detail at 400, and each edit report at 300,
+with the last three shown. The site does not poll the list faster than every five seconds.
+
+**Not done.** The attention inbox shows run requests for approvers, but not
+finished or failed runs (the Aware entry in the agreed design). Worker
+transcripts are not shown.
+**What a run may do.** A run started from the site has what the owner has from
+the terminal, without the terminal's interactive confirmations (the service
+refuses anything that would ask). Planning spends model time; the run creates
+its own goal, which has no gates; workers edit the owner's checkout as the
+owner, with `opencode run --auto`. The run policy decides who may start one,
+and what they must meet first (see [Who may run agents](#who-may-run-agents)).
+Starting a run from the site therefore edits files and spends model budget as
+the owner, after the sender meets the policy's level. Gates apply only to goals
+that already have them.
+
 ## Endpoints
 
 All errors use a JSON envelope:
@@ -874,6 +1186,11 @@ rewrite core reports.
 | `/api/project/intent-events?project_id=ID&intent_id=ID&limit=N` | `OutcomeStore.inspect()` | On-demand, read-only intent history from the selected project's journal. Returns at most 100 events, event count, cursor and truncation state; intents linked only to another project are hidden. |
 | `/api/project/return-to-work?project_id=ID&intent_id=ID&after=CURSOR` | `return_to_work_summary()` | Current work, blockers and decisions, plus a bounded page of intent updates after the exclusive journal cursor. Uses the same project visibility rules as history. |
 | `/api/site/summary` | `_site_summary()` | Registered project IDs and names, whether each outcomes journal exists (checked by stat, never read), and whether this console accepts writes. No repository paths. The new site paints its shell from this. |
+| `/api/runs` | `core.agent_bridge` | The Run lens: service status (available or the reason it is not), the project, your role, and the runs you may see, newest first (at most 50). Reports `available: false` with `reason: not_configured` when no service is connected. |
+| `/api/runs/session?id=RUN` | `core.agent_bridge` | One run as the Run lens renders it (see the mapping table). `403 run_not_visible`, `404 run_not_found`. |
+| `/api/runs/events?id=RUN` | `core.agent_bridge` | Server-Sent Events for one run: `snapshot`, `heartbeat`, `problem`, `end`. Authorization is checked before the first byte and again every 60 seconds. |
+| `POST /api/runs/submit` | `core.agent_bridge` | Starts a run, or continues one with `session`. Needs `request` and `idempotency_key`; takes `timeout_seconds`. Signed-in writes need CSRF and the public origin, and `--allow-remote-writes` on a signed-in console. |
+| `POST /api/runs/cancel` | `core.agent_bridge` | Cancels a running run: `{"session": RUN}`. |
 | `/api/attention` | `core.attention.inbox()` | The Needs you inbox: decisions, failed current work, blockers that need an operation, stale work and automatic approvals (aware, for seven days) on project-linked goals, ranked and grouped per goal, with this principal's snoozes and notification presentations applied; running attempts; and any source whose state makes the list incomplete. Conditions are recomputed from journals on each call. |
 | `/api/goal?project_id=ID&intent_id=ID` | `_goal_payload()` | One goal for the site's goal page, read from a single validated snapshot: current revision and criteria, evidence, gates and decisions, every work item with its dependencies and latest attempts (newest 500), project link IDs, tracker references, and whether this console accepts writes. A goal linked only to other projects is not visible; an unlinked goal in this journal is. |
 | `/api/intent/revision-detail?project_id=ID&intent_id=ID` | `OutcomeStore.materialize()` | Returns current outcome text and criteria only when the intent is actively linked to the selected project. |
@@ -1051,6 +1368,8 @@ password.
 | Request target | 8 KiB. |
 | Request body | Mutation JSON is capped at 16 KiB; other routes reject bodies. |
 | Rate limit | 240 requests per 10 seconds per client, then `429` with `Retry-After`. |
+| Run requests | 1-8,000 characters, no control or bidirectional characters (tab and newline allowed); time limit 1-3,600 seconds (default 1,800); six started runs per principal per hour; six requests per requester per hour and five pending; idempotency keys remembered for 10 minutes; 500 requests in 16 MiB, with 1 MiB kept free for decisions. |
+| Live run streams | Four per principal, 32 in all. Owners and operators may use the last four; others stop at 28. 0.5-second polling, 15-second heartbeat, closed after 10 minutes. |
 | View depth | 0-32; aperture caps still apply (typically 250-500 nodes and 900-1500 edges). |
 | Status top process groups | 0-50. |
 | Ledger records | 1-1000 per request; orphan rows capped at 200. |

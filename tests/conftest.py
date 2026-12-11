@@ -9,6 +9,9 @@ from pathlib import Path
 
 import pytest
 
+# Agent-service fixtures (a real protocol-1 service on a temp socket) for every test.
+from agent_harness import service, tmp  # noqa: E402,F401
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SRC_ROOT = (REPO_ROOT / "src").resolve()
 

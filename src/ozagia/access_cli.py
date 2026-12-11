@@ -14,6 +14,9 @@ Examples::
     ozagia access list
     ozagia access policy show --project ozagia
     ozagia access policy set --project ozagia --decision reauthenticate --gate gate-release=terminal
+    ozagia access policy set --project ozagia --runs-preset team
+    ozagia access grant ... --project ozagia --role contributor --runs-preset team
+    ozagia access policy set --project ozagia --runs-start contributor --runs-level physical --runs-quota-required
     ozagia access policy repair
     ozagia access policy decide [--project ozagia] [--dry-run]
     ozagia access keys list
@@ -53,6 +56,8 @@ def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
             command.add_argument("--project", required=True)
             command.add_argument("--role", required=True, choices=access.ROLES)
             command.add_argument("--label", default=None, help="a name to recognise this principal by")
+            command.add_argument("--runs-preset", choices=sorted(gate_policy.RUN_PRESETS), default=None,
+                                 help="also set who may run agents on the project (e.g. team)")
         elif name == "revoke":
             command.add_argument("--project", default=None,
                                  help="omit to remove every grant for the principal")
@@ -76,6 +81,20 @@ def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
                          help="override the level for one gate (repeatable)")
     changed.add_argument("--clear-gate", action="append", default=[], metavar="GATE",
                          help="remove a gate's override (repeatable)")
+    changed.add_argument("--runs-preset", choices=sorted(gate_policy.RUN_PRESETS), default=None,
+                         help="set every run field to a preset; field flags below then override it. "
+                              + "; ".join(f"{name}: {text}" for name, text in gate_policy.RUN_PRESET_TEXT.items()))
+    changed.add_argument("--runs-start", choices=gate_policy.RUN_STARTS, default=None,
+                         help="the lowest role that may start or continue runs from the site")
+    changed.add_argument("--runs-approval", choices=gate_policy.RUN_APPROVALS, default=None,
+                         help="approver: a start waits for an approver's decision")
+    changed.add_argument("--runs-level", choices=gate_policy.RUN_LEVELS, default=None,
+                         help="the assurance the starter (or the approver) meets to send a run")
+    quota = changed.add_mutually_exclusive_group()
+    quota.add_argument("--runs-quota-required", dest="runs_quota", action="store_const", const=True, default=None,
+                       help="refuse site runs unless a quota window is active")
+    quota.add_argument("--no-runs-quota-required", dest="runs_quota", action="store_const", const=False,
+                       help="do not require an active quota window for site runs")
     policy_sub.add_parser("repair", help="rebuild the reference copy from the journal")
     decided = policy_sub.add_parser(
         "decide", help="approve pending gates whose policy is automatic and whose conditions hold; "
@@ -90,7 +109,9 @@ def build_parser(prog: str = "ozagia access") -> argparse.ArgumentParser:
         "remove", help="remove a lost key; needs a terminal and a typed phrase")
     removed.add_argument("--issuer", required=True)
     removed.add_argument("--subject", required=True)
-    removed.add_argument("--credential", required=True, help="credential id, as shown by 'keys list'")
+    removed.add_argument("--credential", required=True,
+                         help="credential id, as shown by 'keys list'; write --credential=ID, "
+                              "since an ID can start with '-'")
     return parser
 
 
@@ -126,8 +147,71 @@ def _describe(row: gate_policy.Effective, *, label: str | None = None) -> str:
     policy = row.policy
     gates = ", ".join(f"{gate}={level}" for gate, level in policy.gates.items()) or "none"
     head = label if label is not None else f"{row.project_id} {row.policy_version}"
+    runs = policy.runs
     return (f"{head}: decision={policy.decision} evidence={policy.evidence} "
-            f"gate overrides: {gates}")
+            f"gate overrides: {gates}; runs: start={runs.start} approval={runs.approval} "
+            f"level={runs.level} quota_required={'yes' if runs.quota_required else 'no'}")
+
+
+def _second_person(root: Path, project_id: str) -> bool:
+    """Whether a project now has two or more people while its runs are still single-user."""
+    data = access.read_registry(root)
+    holders = {(row["issuer"], row["subject"]) for row in data["principals"] if project_id in row["projects"]}
+    return (len(holders) >= 2
+            and gate_policy.effective(root, project_id).runs == gate_policy.RUN_PRESETS["single-user"])
+
+
+def _apply_runs_preset(root: Path, project_id: str, preset: str) -> str:
+    """Write a runs preset as the owner at this terminal; return the new policy version."""
+    current = gate_policy.effective(root, project_id)
+    proposed = current.policy.to_dict()
+    proposed["runs"] = gate_policy.RUN_PRESETS[preset].to_dict()
+    uid = getattr(os, "getuid", None)
+    actor = f"local-tty-uid:{uid()}" if uid is not None else f"local-tty-user:{getuser()}"
+    result = gate_policy.change(root, project_id, proposed, changed_by=actor, assurance="terminal",
+                                expected_policy_version=current.policy_version)
+    return result["policy_version"]
+
+
+def _offer_team(root: Path, project_id: str) -> None:
+    """Offer, at the terminal, to switch a project that just gained a second person to team runs."""
+    if not _second_person(root, project_id):
+        return
+    if not sys.stdin.isatty() or not sys.stderr.isatty():
+        print(f"Runs on {project_id} still start only from the owner (single-user). "
+              f"Pass --runs-preset team to grant to switch in the same step.")
+        return
+    print(f"{project_id} now has more than one person, but runs still start only from the owner.\n"
+          f"Switch to team: {gate_policy.RUN_PRESET_TEXT['team']} [y/N] ", end="", file=sys.stderr, flush=True)
+    if sys.stdin.readline().strip().lower() in {"y", "yes"}:
+        version = _apply_runs_preset(root, project_id, "team")
+        print(f"runs on {project_id} now use the team preset ({version})")
+    else:
+        print(f"runs on {project_id} stay single-user")
+
+
+def _after_grant(root: Path, args: argparse.Namespace) -> bool:
+    """The runs step that follows a grant: a preset, or the offer of team runs.
+
+    The grant is already recorded when this runs. A failed offer is only
+    reported. A preset the caller asked for explicitly that could not be
+    written returns False, so the command exits non-zero (the grant stands).
+    """
+    try:
+        if args.runs_preset:
+            if gate_policy.effective(root, args.project).runs != gate_policy.RUN_PRESETS[args.runs_preset]:
+                version = _apply_runs_preset(root, args.project, args.runs_preset)
+                print(f"runs on {args.project} now use the {args.runs_preset} preset ({version})")
+        else:
+            _offer_team(root, args.project)
+    except (access.AccessError, gate_policy.GatePolicyError, OSError) as exc:
+        print(f"warning: the grant was recorded, but runs on {args.project} were not changed: {exc}",
+              file=sys.stderr)
+        if args.runs_preset:
+            print(f"to retry: ozagia access policy set --project {args.project} "
+                  f"--runs-preset {args.runs_preset} --root {root}", file=sys.stderr)
+            return False
+    return True
 
 
 def _decide_main(args: argparse.Namespace, root: Path) -> int:
@@ -192,6 +276,16 @@ def _policy_set(args: argparse.Namespace, root: Path) -> int:
         proposed["decision"] = args.decision
     if args.evidence:
         proposed["evidence"] = args.evidence
+    runs = (gate_policy.RUN_PRESETS[args.runs_preset] if args.runs_preset else current.policy.runs).to_dict()
+    if args.runs_start:
+        runs["start"] = args.runs_start
+    if args.runs_approval:
+        runs["approval"] = args.runs_approval
+    if args.runs_level:
+        runs["level"] = args.runs_level
+    if args.runs_quota is not None:
+        runs["quota_required"] = args.runs_quota
+    proposed["runs"] = runs
     for item in args.gate:
         gate, separator, level = item.partition("=")
         if not separator or not gate or not level:
@@ -203,7 +297,8 @@ def _policy_set(args: argparse.Namespace, root: Path) -> int:
         del proposed["gates"][gate]
     new = gate_policy.normalize_policy(proposed)
     if new == current.policy:
-        raise gate_policy.GatePolicyError("nothing to change: pass --decision, --evidence, --gate or --clear-gate")
+        raise gate_policy.GatePolicyError(
+            "nothing to change: pass --decision, --evidence, --gate, --clear-gate or a --runs option")
     print(_describe(current, label=f"current policy for {args.project} ({current.policy_version})"), file=sys.stderr)
     proposed_view = gate_policy.Effective(args.project, current.policy_version, new)
     print(_describe(proposed_view, label=f"proposed for {args.project}"), file=sys.stderr)
@@ -248,6 +343,9 @@ def main(argv: list[str] | None = None, prog: str = "ozagia access") -> int:
             return 0
         if args.action == "grant":
             result = access.grant(root, args.issuer, args.subject, args.project, args.role, label=args.label)
+            if not _after_grant(root, args):
+                print(f"access registry revision {result['revision']}")
+                return 1
         elif args.action == "revoke":
             result = access.revoke(root, args.issuer, args.subject, args.project)
         else:
