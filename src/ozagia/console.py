@@ -4170,12 +4170,15 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         return result, {"Set-Cookie": self._make_cookie(name, browser, cookie_path, LOGIN_TTL_S)}
 
     def _handle_auth(self, path: str, params: Mapping[str, str]) -> None:
-        from ozagia.core.oidc import LOGIN_TTL_S, SESSION_MAX_S, OidcError
+        from ozagia.core.oidc import LOGIN_TTL_S, SESSION_MAX_S, OidcError, OidcUnavailable
         oidc = self.server.state.oidc
         if path == "/auth/login":
             from ozagia.core.oidc import safe_return
             try:
                 browser, url = oidc.begin(safe_return(params.get("return")))
+            except OidcUnavailable as exc:
+                self._auth_page(HTTPStatus.SERVICE_UNAVAILABLE, "Sign-in is unavailable", str(exc))
+                return
             except OidcError as exc:
                 self._auth_page(HTTPStatus.SERVICE_UNAVAILABLE, "Sign-in is busy", str(exc))
                 return
@@ -7282,8 +7285,16 @@ def _oidc_client(args: argparse.Namespace) -> Any:
         issuer=args.oidc_issuer, client_id=args.oidc_client_id, client_secret=secret,
         redirect_uri=args.public_url.rstrip("/") + "/auth/callback",
         allow_loopback_http=_loopback_host(issuer.hostname or ""))
+    from ozagia.core.oidc import OidcUnavailable, keep_discovering
     try:
         config.discover()
+    except OidcUnavailable as exc:
+        # A provider that is down at start should not take the site down:
+        # serve it, refuse sign-in, and keep retrying in the background.
+        print(f"warning: OpenID Connect discovery failed ({exc}); sign-in is unavailable "
+              "until the identity provider answers. Retrying in the background.",
+              file=sys.stderr, flush=True)
+        keep_discovering(config, stop=threading.Event(), log=LOGGER)
     except OidcError as exc:
         raise ConsoleError(f"OpenID Connect discovery failed: {exc}") from None
     return OidcClient(config)

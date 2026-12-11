@@ -491,7 +491,11 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
   The client secret comes from `--oidc-client-secret-file` or
   `OZAGIA_OIDC_CLIENT_SECRET`; it is never logged.
 - **Network calls.** At start the console reads the issuer's discovery
-  document. At each sign-in it calls the token endpoint. Both go over HTTPS
+  document. If the provider cannot be reached, or answers with a server error,
+  the console still starts. Sign-in pages then say sign-in is unavailable, and
+  discovery is retried in the background (5 s, doubling up to 5 minutes). A
+  configuration problem stops the console at start: another issuer, endpoints
+  on another host, or no PKCE. Nothing ever falls back to a weaker mode. At each sign-in it calls the token endpoint. Both go over HTTPS
   with certificate verification. Every endpoint must be on the issuer's own
   host, and redirects from the provider are refused, never followed.
 - **ID tokens.** The ID token arrives directly from the token endpoint over

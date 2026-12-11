@@ -57,6 +57,14 @@ class OidcError(Exception):
     """Sign-in failed. The message is safe to show; it carries no secrets."""
 
 
+class OidcUnavailable(OidcError):
+    """The identity provider could not be reached, or answered with a server error.
+
+    Unlike other errors this one is expected to pass: the console keeps
+    running and retries discovery, and sign-in waits until it succeeds.
+    """
+
+
 def _loopback(url: urllib.parse.SplitResult) -> bool:
     try:
         return ipaddress.ip_address(url.hostname or "").is_loopback
@@ -97,9 +105,10 @@ def _read_json(request: urllib.request.Request) -> dict[str, Any]:
             detail = json.loads(exc.read(4096)).get("error", "")
         except (ValueError, AttributeError):
             detail = ""
-        raise OidcError(f"the identity provider refused the request ({exc.code}{' ' + detail if detail else ''})") from None
+        kind = OidcUnavailable if exc.code >= 500 else OidcError
+        raise kind(f"the identity provider refused the request ({exc.code}{' ' + detail if detail else ''})") from None
     except (urllib.error.URLError, OSError, TimeoutError) as exc:
-        raise OidcError(f"the identity provider could not be reached: {exc}") from None
+        raise OidcUnavailable(f"the identity provider could not be reached: {exc}") from None
     if len(body) > MAX_RESPONSE:
         raise OidcError("the identity provider's response is too large")
     try:
@@ -122,6 +131,8 @@ class OidcConfig:
     authorization_endpoint: str = ""
     token_endpoint: str = ""
     end_session_endpoint: str | None = None
+    # Set once discovery has succeeded; sign-in is refused until then.
+    discovered: bool = False
 
     def discover(self) -> None:
         """Read the issuer's discovery document and pin its endpoints."""
@@ -148,6 +159,7 @@ class OidcConfig:
         methods = document.get("code_challenge_methods_supported")
         if isinstance(methods, list) and "S256" not in methods:
             raise OidcError("the identity provider does not support PKCE S256")
+        self.discovered = True
 
 
 @dataclass
@@ -204,6 +216,9 @@ class OidcClient:
         the sign-in only counts if it returns the same principal; on success
         the new session holds a single-use grant for ``digest``.
         """
+        if not self.config.discovered:
+            raise OidcUnavailable("sign-in is unavailable: the identity provider has not been reached yet. "
+                                  "The console keeps trying; try again in a minute.")
         return_to = safe_return(return_to)
         if reauth is not None and set(reauth) != {"session_id", "issuer", "subject", "digest"}:
             raise OidcError("the re-authentication request is malformed")
@@ -391,3 +406,36 @@ class OidcClient:
 
 
 __all__ = ["OidcClient", "OidcConfig", "OidcError", "Session"]
+
+
+def keep_discovering(config: OidcConfig, *, stop: threading.Event, log: Any = None,
+                     first_delay: float = 5.0, max_delay: float = 300.0) -> threading.Thread:
+    """Retry discovery in a daemon thread until it succeeds or ``stop`` is set.
+
+    Only an unreachable provider is retried. A configuration problem
+    (another issuer, endpoints on another host, no PKCE) stops the retries
+    and is logged, and sign-in stays unavailable: nothing falls back to a
+    weaker mode.
+    """
+
+    def run() -> None:
+        delay = first_delay
+        while not stop.wait(delay):
+            try:
+                config.discover()
+            except OidcUnavailable as exc:
+                if log is not None:
+                    log.warning("OpenID Connect discovery failed, retrying in %.0f s: %s", delay, exc)
+                delay = min(max_delay, delay * 2)
+                continue
+            except OidcError as exc:
+                if log is not None:
+                    log.error("OpenID Connect discovery failed; sign-in stays unavailable: %s", exc)
+                return
+            if log is not None:
+                log.warning("OpenID Connect discovery succeeded; sign-in is available")
+            return
+
+    thread = threading.Thread(target=run, name="ozagia-oidc-discovery", daemon=True)
+    thread.start()
+    return thread
