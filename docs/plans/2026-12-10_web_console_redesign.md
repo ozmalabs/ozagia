@@ -932,6 +932,36 @@ Next: R7 acceptance. It has three parts:
 - a recovery rehearsal of the hosted owner state;
 - user sessions with the owner, using a written script.
 
+### R7 checkpoint (2026-12-11): acceptance
+
+- **Accessibility (`bfddd54`).** `docs/results/2026-12-11_r7_accessibility.md`
+  covers every route in both themes, both modes, narrow widths and 320 px.
+  Keyboard, focus, contrast, reduced-motion and forced-colors checks run in
+  `web/e2e/a11y*.spec.ts`. The violations found were fixed; each fix and the
+  test that guards it is in the report.
+
+  A human screen-reader pass is still to do; the report has a checklist for
+  it.
+- **Hosted recovery rehearsal.** `docs/results/2026-12-11_r7_recovery_rehearsal.md`
+  records the rehearsal:
+  - the owner state had no backup, because no snapshot covers
+    `applications/data/*`;
+  - a daily backup to `/bulk/backup/ozagia/` now runs from a systemd timer;
+  - a restore was rehearsed;
+  - failure drills were run.
+
+  The owner handles host-wide snapshots.
+- **Start without the identity provider (`2a7a141`).** The console starts
+  while Authentik is unreachable and retries discovery in the background.
+  A configuration error still stops it.
+- **User sessions.** The script is
+  `docs/results/2026-12-11_r7_user_sessions_script.md`. The sessions run
+  later, with the owner.
+
+After the sessions: move the classic operator views under System, then
+retire `/classic`. The R5 and R6 follow-ups are listed in their
+checkpoints.
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
