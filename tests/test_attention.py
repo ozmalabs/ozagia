@@ -104,7 +104,7 @@ def test_ranking_puts_decisions_first_then_action_then_stale():
                "unlinked_decisions": 0}
     original = A.derive
     try:
-        A.derive = lambda projects, now_ms=None: derived
+        A.derive = lambda projects, now_ms=None, **_: derived
         result = A.inbox([project], None, NOW)
     finally:
         A.derive = original
@@ -258,7 +258,7 @@ def test_aware_entries_rank_after_stale_work(tmp_path):
                "unlinked_decisions": 0}
     original = A.derive
     try:
-        A.derive = lambda projects, now_ms=None: derived
+        A.derive = lambda projects, now_ms=None, **_: derived
         result = A.inbox([project], None, NOW)
     finally:
         A.derive = original

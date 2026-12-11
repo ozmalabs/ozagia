@@ -1,14 +1,19 @@
-export type Lens = 'overview' | 'plan' | 'history';
+export type Lens = 'overview' | 'plan' | 'history' | 'investigate';
+
+/** The six research views, in tab order. Each is a lens on one investigation. */
+export const INVESTIGATION_VIEWS = ['library', 'fetch', 'screening', 'evidence', 'consensus', 'citation'] as const;
+export type InvestigationView = (typeof INVESTIGATION_VIEWS)[number];
 
 /** Route table. Every view and object has a stable, shareable URL. */
 export type Route =
   | { name: 'home' }
   | { name: 'projects' }
   | { name: 'project'; projectId: string }
-  | { name: 'goal'; projectId: string; intentId: string; lens: Lens }
+  | { name: 'goal'; projectId: string; intentId: string; lens: Lens; investigationId?: string; view?: InvestigationView }
   | { name: 'runs' }
   | { name: 'run'; session: string }
   | { name: 'research' }
+  | { name: 'investigation'; projectId: string; investigationId: string; view: InvestigationView }
   | { name: 'system' }
   | { name: 'components' }
   | { name: 'account' }
@@ -17,6 +22,7 @@ export type Route =
 // Segments are percent-encoded IDs. Page URLs never contain a dot, so the
 // server can tell them apart from static files; see encode() below.
 const SEGMENT = '([A-Za-z0-9%][A-Za-z0-9_~%-]{0,383})';
+const VIEWS = INVESTIGATION_VIEWS.join('|');
 const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
   [/^\/$/, () => ({ name: 'home' })],
   [/^\/projects\/?$/, () => ({ name: 'projects' })],
@@ -25,9 +31,33 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
     new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}(?:/(plan|history))?/?$`),
     (m) => ({ name: 'goal', projectId: decode(m[1]), intentId: decode(m[2]), lens: (m[3] as Lens) ?? 'overview' }),
   ],
+  [
+    new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}/investigate(?:/${SEGMENT}(?:/(${VIEWS}))?)?/?$`),
+    (m) => {
+      const route: Extract<Route, { name: 'goal' }> = {
+        name: 'goal',
+        projectId: decode(m[1]),
+        intentId: decode(m[2]),
+        lens: 'investigate',
+      };
+      if (m[3]) route.investigationId = decode(m[3]);
+      if (m[4]) route.view = m[4] as InvestigationView;
+      else if (m[3]) route.view = 'library';
+      return route;
+    },
+  ],
   [/^\/runs\/?$/, () => ({ name: 'runs' })],
   [new RegExp(`^/runs/${SEGMENT}/?$`), (m) => ({ name: 'run', session: decode(m[1]) })],
   [/^\/research\/?$/, () => ({ name: 'research' })],
+  [
+    new RegExp(`^/r/${SEGMENT}/${SEGMENT}(?:/(${VIEWS}))?/?$`),
+    (m) => ({
+      name: 'investigation',
+      projectId: decode(m[1]),
+      investigationId: decode(m[2]),
+      view: (m[3] as InvestigationView) ?? 'library',
+    }),
+  ],
   [/^\/system\/?$/, () => ({ name: 'system' })],
   [/^\/system\/components\/?$/, () => ({ name: 'components' })],
   [/^\/account\/?$/, () => ({ name: 'account' })],
@@ -63,6 +93,18 @@ export const href = {
   runs: () => '/runs',
   run: (session: string) => `/runs/${encode(session)}`,
   research: () => '/research',
+  investigation: (projectId: string, investigationId: string, view: InvestigationView = 'library') =>
+    `/r/${encode(projectId)}/${encode(investigationId)}/${view}`,
+  /** The Investigate lens of a goal, optionally with one investigation and one of its views. */
+  goalInvestigate: (
+    projectId: string,
+    intentId: string,
+    investigationId?: string,
+    view: InvestigationView = 'library',
+  ) =>
+    `/p/${encode(projectId)}/g/${encode(intentId)}/investigate${
+      investigationId ? `/${encode(investigationId)}/${view}` : ''
+    }`,
   system: () => '/system',
   components: () => '/system/components',
   account: () => '/account',
@@ -81,6 +123,7 @@ export function section(route: Route): 'home' | 'projects' | 'runs' | 'research'
     case 'run':
       return 'runs';
     case 'research':
+    case 'investigation':
       return 'research';
     case 'system':
     case 'components':

@@ -37,10 +37,12 @@ function url(path: string, params?: Params): string {
 
 async function parse<T>(response: Response): Promise<T> {
   let body: unknown = null;
+  let readable = true;
   try {
     body = await response.json();
   } catch {
-    // An empty or non-JSON body falls through to the status check.
+    // A reply cut short (for example by a navigation) or not JSON.
+    readable = false;
   }
   if (!response.ok) {
     const error = (body as { error?: { code?: string; message?: string } } | null)?.error;
@@ -51,6 +53,9 @@ async function parse<T>(response: Response): Promise<T> {
     }
     throw new ApiError(response.status, error?.code ?? 'http_error', error?.message ?? `HTTP ${response.status}`);
   }
+  // A successful reply that cannot be read is an error, never a value: callers
+  // store what parse returns, and a null there breaks their readers.
+  if (!readable) throw new ApiError(response.status, 'invalid_response', 'The console sent a reply that could not be read.');
   return body as T;
 }
 

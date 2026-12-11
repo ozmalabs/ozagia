@@ -373,8 +373,11 @@ def _limit_rows(rows: list[dict[str, Any]]
     return rows[:MAX_ROWS], len(rows) - MAX_ROWS
 
 
-def _provenance(state: Mapping[str, Any], *, source: Any, root: Any
-                ) -> dict[str, Any]:
+def _provenance(state: Mapping[str, Any], *, source: Any) -> dict[str, Any]:
+    """Where a view came from. ``source`` is the graph file's path as the caller shows it.
+
+    The repository root is never included: the site shows project-relative paths.
+    """
     node_counts = Counter(str(node.get("type") or "unknown")
                           for node in state.get("nodes", [])
                           if isinstance(node, Mapping))
@@ -388,7 +391,6 @@ def _provenance(state: Mapping[str, Any], *, source: Any, root: Any
         "graph_schema": state.get("schema_version"),
         "investigation": state.get("investigation_id"),
         "source": str(source) if source is not None else None,
-        "root": str(root) if root is not None else None,
         "record_counts": {
             "nodes": dict(sorted(node_counts.items())),
             "edges": dict(sorted(edge_counts.items())),
@@ -411,7 +413,6 @@ def _envelope(
     rows: list[dict[str, Any]],
     nodes: Iterable[Mapping[str, Any]],
     summary: Mapping[str, Any],
-    root: str | Path | None,
     source: str | Path | None,
     graph: dict[str, Any] | None = None,
     extra: Mapping[str, Any] | None = None,
@@ -434,7 +435,7 @@ def _envelope(
         "nodes": _node_refs(nodes),
         "rows": kept,
         "summary": {**_plain(summary), "row_count": len(kept)},
-        "provenance": _provenance(state, source=source, root=root),
+        "provenance": _provenance(state, source=source),
         "omitted": omitted,
         "not_assessed": _not_assessed(view),
         "truth_assessed": False,
@@ -450,14 +451,18 @@ def _envelope(
 def _graph_view(state: Mapping[str, Any], aperture: str | dict[str, Any],
                 *, root: str | Path | None, source: str | Path | None
                 ) -> dict[str, Any]:
+    """A graph view. ``root`` only finds the repository's own apertures; the
+    view's snapshot never carries the server path."""
     try:
-        return build_view(
+        view = build_view(
             state, aperture,
             root=str(root) if root is not None else None,
             source=str(source) if source is not None else None,
         )
     except ViewError as exc:
         raise ResearchUIError(f"cannot project research graph: {exc}") from exc
+    view["snapshot"]["root"] = None
+    return view
 
 
 # --------------------------------------------------------------------------- #
@@ -676,7 +681,7 @@ def _library(state: Mapping[str, Any], *, root: str | Path | None,
     ]
     return _envelope(
         state, "library", columns=columns, rows=rows, nodes=references,
-        summary=summary, root=root, source=source,
+        summary=summary, source=source,
         extra={"duplicates": duplicates, "unresolved_keys": unresolved},
     )
 
@@ -706,7 +711,7 @@ def _cache_details(locator: Mapping[str, Any], cache_root: Path | None
 
 
 def _fetch(state: Mapping[str, Any], *, root: str | Path | None,
-           source: str | Path | None) -> dict[str, Any]:
+           source: str | Path | None, cache_dir: Path | None = None) -> dict[str, Any]:
     nodes = _nodes(state)
     edges = _edges(state)
     references = sorted(
@@ -717,7 +722,7 @@ def _fetch(state: Mapping[str, Any], *, root: str | Path | None,
         (node for node in nodes if node.get("type") == "Source"),
         key=lambda node: str(node["id"]),
     )
-    cache_root = _cache_root(root)
+    cache_root = cache_dir if cache_dir is not None else _cache_root(root)
     rows: list[dict[str, Any]] = []
     sources_by_reference: dict[str, set[str]] = defaultdict(set)
 
@@ -892,7 +897,7 @@ def _fetch(state: Mapping[str, Any], *, root: str | Path | None,
     involved = [*sources, *references]
     return _envelope(
         state, "fetch", columns=columns, rows=rows, nodes=involved,
-        summary=summary, root=root, source=source,
+        summary=summary, source=source,
     )
 
 
@@ -1003,7 +1008,7 @@ def _screening(state: Mapping[str, Any], *, root: str | Path | None,
     return _envelope(
         state, "screening", columns=columns, rows=rows,
         nodes=[*decisions, *reference_nodes], summary=summary,
-        root=root, source=source, extra={"prisma": prisma},
+        source=source, extra={"prisma": prisma},
     )
 
 
@@ -1237,7 +1242,7 @@ def _evidence(state: Mapping[str, Any], *, root: str | Path | None,
         state, "evidence", columns=columns, rows=rows,
         nodes=[*claims, *evidence_nodes, *[
             node for node in nodes if node.get("type") == "Reference"
-        ]], summary=summary, root=root, source=source, graph=graph,
+        ]], summary=summary, source=source, graph=graph,
     )
 
 
@@ -1541,7 +1546,7 @@ def _consensus(state: Mapping[str, Any], *, root: str | Path | None,
     return _envelope(
         state, "consensus", columns=columns, rows=rows,
         nodes=[*plans, *runs, *findings, *reconciliations], summary=summary,
-        root=root, source=source, graph=graph,
+        source=source, graph=graph,
         extra={"consensus": consensus_items, "dissent": dissent_items},
     )
 
@@ -1740,7 +1745,7 @@ def _citation(state: Mapping[str, Any], *, root: str | Path | None,
         state, _CITATION_APERTURE, root=root, source=source)
     return _envelope(
         state, "citation", columns=columns, rows=edge_rows,
-        nodes=[*references, *sources], summary=summary, root=root,
+        nodes=[*references, *sources], summary=summary,
         source=source, graph=graph,
         extra={
             "retractions": retraction_rows,
@@ -1766,13 +1771,120 @@ def build_research_view(
     root: str | Path | None = None,
     source: str | Path | None = None,
     investigation_id: str | None = None,
+    cache_dir: str | Path | None = None,
 ) -> dict[str, Any]:
-    """Project a research graph state into one read-only view model."""
+    """Project a research graph state into one read-only view model.
+
+    ``cache_dir`` is the research cache folder the fetch view reads. When it is
+    not given, it is derived from ``root`` with the state directory rule. Site
+    routes pass their project's own folder.
+    """
     if view not in VIEWS:
         raise ResearchUIError(
             f"unknown research view: {view!r} (choose from {', '.join(VIEWS)})")
     data = _as_state(state, investigation_id=investigation_id)
+    if view == "fetch":
+        cache = Path(cache_dir) if cache_dir is not None else None
+        return _fetch(data, root=root, source=source, cache_dir=cache)
     return _BUILDERS[view](data, root=root, source=source)
+
+
+NODE_SCHEMA_NAME = "ozagia.research_ui.node"
+NODE_EDGE_LIMIT = 100
+NODE_FIELD_CHARS = 2000
+NODE_FIELD_ITEMS = 100
+
+
+class ResearchNodeNotFound(ResearchUIError):
+    """The requested node is not in this investigation."""
+
+
+def _bounded(value: Any, depth: int = 0) -> tuple[Any, bool]:
+    """A JSON-safe copy with long strings and long lists cut, and whether it was cut."""
+    if isinstance(value, str):
+        if len(value) > NODE_FIELD_CHARS:
+            return value[:NODE_FIELD_CHARS], True
+        return value, False
+    if depth >= 4:
+        return None, True
+    if isinstance(value, Mapping):
+        out: dict[str, Any] = {}
+        cut = False
+        for key, item in value.items():
+            out[str(key)], changed = _bounded(item, depth + 1)
+            cut = cut or changed
+        return out, cut
+    if isinstance(value, (list, tuple)):
+        cut = len(value) > NODE_FIELD_ITEMS
+        out_list = []
+        for item in list(value)[:NODE_FIELD_ITEMS]:
+            bounded, changed = _bounded(item, depth + 1)
+            out_list.append(bounded)
+            cut = cut or changed
+        return out_list, cut
+    return _plain(value), False
+
+
+def build_node_detail(
+    state: Any,
+    node_id: str,
+    *,
+    source: str | Path | None = None,
+    investigation_id: str | None = None,
+) -> dict[str, Any]:
+    """One node with its typed neighbours, for the inspector.
+
+    Neighbours are the nodes joined to it by a recorded edge in either
+    direction, sorted by edge type and id, capped at
+    :data:`NODE_EDGE_LIMIT`. Each neighbour is a reference the caller can open
+    next, which is how a claim leads to its sources and evidence.
+    """
+    data = _as_state(state, investigation_id=investigation_id)
+    nodes = _by_id(_nodes(data))
+    if not isinstance(node_id, str) or node_id not in nodes:
+        raise ResearchNodeNotFound(f"research node not found: {node_id}")
+    node = nodes[node_id]
+    incident = sorted(
+        (edge for edge in _edges(data)
+         if edge.get("src") == node_id or edge.get("tgt") == node_id),
+        key=lambda edge: (str(edge.get("type")), str(edge.get("id"))),
+    )
+    neighbours: list[dict[str, Any]] = []
+    for edge in incident[:NODE_EDGE_LIMIT]:
+        outgoing = edge.get("src") == node_id
+        other_id = str(edge.get("tgt") if outgoing else edge.get("src"))
+        other = nodes.get(other_id)
+        neighbours.append({
+            "edge_id": str(edge.get("id") or ""),
+            "edge_type": str(edge.get("type") or "unknown"),
+            "direction": "out" if outgoing else "in",
+            "node": _node_ref(other) if other is not None else {
+                "id": other_id, "type": "unknown", "label": other_id},
+        })
+    fields, field_cut = _bounded({key: value for key, value in node.items()})
+    return {
+        "schema": SCHEMA_VERSION,
+        "schema_name": NODE_SCHEMA_NAME,
+        "investigation_id": data.get("investigation_id"),
+        "node": {
+            "id": str(node.get("id")),
+            "type": str(node.get("type") or "unknown"),
+            "label": _label(node),
+            "fields": fields,
+            "truncated": field_cut,
+        },
+        "neighbours": neighbours,
+        "neighbour_count": len(incident),
+        "omitted": {
+            "neighbours": max(0, len(incident) - len(neighbours)),
+            "reason": "neighbour cap" if len(incident) > len(neighbours) else "none",
+            "limit": NODE_EDGE_LIMIT,
+        },
+        "provenance": _provenance(data, source=source),
+        "not_assessed": _not_assessed("evidence"),
+        "truth_assessed": False,
+        "note": _NOTE,
+    }
 
 
 def render_json(model: Mapping[str, Any]) -> str:
@@ -2023,7 +2135,9 @@ def render_html(model: Mapping[str, Any], *, title: str | None = None) -> str:
 
 __all__ = [
     "MAX_ROWS",
+    "ResearchNodeNotFound",
     "ResearchUIError",
+    "build_node_detail",
     "SCHEMA_NAME",
     "SCHEMA_VERSION",
     "VIEWS",

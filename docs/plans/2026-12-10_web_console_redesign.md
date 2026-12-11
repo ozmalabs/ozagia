@@ -1,6 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **direction agreed 2026-12-10; R0, R1, R3 and the local part of R2 implemented.** Owner decisions are recorded below. Remaining questions are
+Status: **direction agreed 2026-12-10; R0 to R6 implemented; R7 acceptance remains.** Owner decisions are recorded below. Remaining questions are
 listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
@@ -867,6 +867,34 @@ Follow-ups:
 - one shared poll for live streams.
 
 Next: R6 Investigate, then R7 acceptance.
+
+### R6 checkpoint (2026-12-11): Investigate
+
+Details and test counts are in
+[`docs/results/2026-12-11_r6_task_report.md`](../results/2026-12-11_r6_task_report.md).
+
+- **Research section.** `/research` lists investigations per visible project,
+  searchable by question, ID or linked goal. Each opens at
+  `/r/PROJECT/INVESTIGATION/VIEW` with the six views as tabs. The palette
+  opens an investigation with `/open <question>`. The R1 placeholder is gone.
+- **Link operation.** `investigation.linked` and `investigation.unlinked`
+  events in the goal's journal, through the generic `append_event` path. The
+  outcomes schema is unchanged. Links are fenced to the goal's revision and
+  idempotent. Contributors only. Current links come from replaying the events.
+- **Investigate lens.** The goal's fourth tab lists its linked investigations,
+  with a picker to link one and an unlink with confirmation. Each opens the six
+  views. A record cell opens the inspector, which lists typed neighbours, so
+  claim → source → evidence moves inside the drawer.
+- **Contradictions as conditions.** An open contradiction of an investigation
+  linked to a goal is a `contradiction` condition at rank 4. It is never
+  urgent. It clears when the reviewer confirms or dismisses the contradiction
+  record, or when the claim's status changes.
+- **Authority.** `/api/research` keeps its system-only check. The new routes
+  check the viewer or contributor role per project. OIDC mode is covered by
+  tests.
+
+Not done in R6: a signed-in browser test of the research pages (only token
+mode is covered end to end), and creating investigations from the site.
 
 ## Open questions
 

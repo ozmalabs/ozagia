@@ -5,6 +5,8 @@
   import Palette, { type Command } from './components/Palette.svelte';
   import Rail from './components/Rail.svelte';
   import { count, startInbox } from './lib/inbox.svelte';
+  import { loadResearch, research } from './lib/research.svelte';
+  import { investigationTitle } from './lib/research';
   import { lastProject } from './lib/place';
   import { dropTokenFromUrl, navigate, restorePlace, route, startRouter } from './lib/router.svelte';
   import { href, matchRoute } from './lib/routes';
@@ -17,6 +19,7 @@
   import ComponentsPage from './routes/Components.svelte';
   import Goal from './routes/Goal.svelte';
   import Home from './routes/Home.svelte';
+  import Investigation from './routes/Investigation.svelte';
   import NotFound from './routes/NotFound.svelte';
   import Project from './routes/Project.svelte';
   import Projects from './routes/Projects.svelte';
@@ -35,7 +38,9 @@
   const isMac = /Mac|iPhone|iPad/.test(navigator.platform);
 
   const current = $derived(matchRoute(route.path));
-  const activeProject = $derived(current.name === 'project' || current.name === 'goal' ? current.projectId : null);
+  const activeProject = $derived(
+    current.name === 'project' || current.name === 'goal' || current.name === 'investigation' ? current.projectId : null,
+  );
   const siteProjects = $derived(summary.value.status === 'ready' ? summary.value.data.projects : []);
   const readOnly = $derived(summary.value.status === 'ready' && !summary.value.data.writes);
   const projectName = $derived(
@@ -68,6 +73,19 @@
         });
       }
     }
+    if (research.value.status === 'ready') {
+      // Investigations are searched by question; "/open" names the action the palette runs.
+      for (const project of research.value.data.projects) {
+        for (const item of project.investigations.slice(0, 200)) {
+          list.push({
+            id: `investigation-${project.project_id}-${item.investigation_id}`,
+            label: `/open ${investigationTitle(item)}`,
+            hint: `Investigation · ${project.project_name}`,
+            run: () => navigate(href.investigation(project.project_id, item.investigation_id)),
+          });
+        }
+      }
+    }
     list.push(
       { id: 'classic', label: 'Open classic console', hint: 'All current views', run: () => location.assign('/classic') },
       { id: 'theme-dark', label: 'Theme: dark', run: () => setTheme('dark') },
@@ -75,6 +93,11 @@
       { id: 'theme-system', label: 'Theme: follow system', run: () => setTheme('system') },
     );
     return list;
+  });
+
+  // The investigation index is read when the palette first opens on this visit.
+  $effect(() => {
+    if (paletteOpen) loadResearch();
   });
 
   // The tab title carries the count, so a background tab still shows it.
@@ -227,13 +250,21 @@
         {:else if current.name === 'project'}
           <Project projectId={current.projectId} oncompose={focusComposer} />
         {:else if current.name === 'goal'}
-          <Goal projectId={current.projectId} intentId={current.intentId} lens={current.lens} />
+          <Goal
+            projectId={current.projectId}
+            intentId={current.intentId}
+            lens={current.lens}
+            investigationId={current.investigationId}
+            view={current.view}
+          />
         {:else if current.name === 'runs'}
           <Runs />
         {:else if current.name === 'run'}
           <Run session={current.session} />
         {:else if current.name === 'research'}
           <Research />
+        {:else if current.name === 'investigation'}
+          <Investigation projectId={current.projectId} investigationId={current.investigationId} view={current.view} />
         {:else if current.name === 'system'}
           <System />
         {:else if current.name === 'components'}

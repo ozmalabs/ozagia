@@ -20,7 +20,12 @@ Ranking (owner decision, 2026-12-10): decisions first, then failed work and
 blockers that need an operation, then tracker drafts whose destination
 changed, research contradictions, and stale work. Gates the policy approved
 automatically in the last seven days come last, as aware entries. Tracker
-drafts and research contradictions are not derived yet; ``coverage`` says so.
+drafts are not derived yet; ``coverage`` says so.
+
+Research contradictions are conditions of the investigations linked to a goal
+(see :func:`ozagia.core.research_index.open_conditions` for the rule). They
+rank as ``RANK_RESEARCH``, are never urgent, and so never raise a browser
+notification.
 """
 from __future__ import annotations
 
@@ -34,6 +39,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from ozagia.core import research_index, research_links
 from ozagia.core.auto_gates import policy_version_of
 from ozagia.core.outcomes.errors import OutcomeError
 from ozagia.core.outcomes.project_workspace import ProjectRegistration
@@ -53,6 +59,11 @@ RANK_STALE = 5
 RANK_AWARE = 6
 AWARE_WINDOW_MS = 7 * 24 * 3600 * 1000
 MAX_AWARE_PER_PROJECT = 50
+# Research conditions: investigations linked to one project's goals. Bounded
+# per goal, and per kind (contradictions and contradicted claims) per project,
+# so a large investigation cannot flood the inbox or hide the other kind.
+MAX_RESEARCH_LINKS_PER_GOAL = 50
+MAX_RESEARCH_CONDITIONS_PER_PROJECT = 200
 
 TERMINAL_WORK_STATES = frozenset({"completed", "failed", "cancelled", "stale", "skipped"})
 
@@ -175,6 +186,41 @@ def _automatic_approvals(project: ProjectRegistration, linked_ids: set[str], sta
     return found[:MAX_AWARE_PER_PROJECT]
 
 
+def _project_research(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]],
+                      state: Any, owner_root: Any) -> tuple[list[Occurrence], list[dict[str, Any]]]:
+    """Research conditions for the active goals of one project, and the investigations skipped.
+
+    Each kind is capped on its own, so a long run of contradicted claims cannot
+    push candidate contradictions out of the inbox. An investigation that cannot
+    be read is skipped and reported; it never fails the inbox.
+    """
+    location = research_index.location(project.root, owner_root=owner_root)
+    contradictions: list[Occurrence] = []
+    claims: list[Occurrence] = []
+    skipped: list[dict[str, Any]] = []
+    links_by_goal = research_links.replay_by_intent(state.records, project.project_id)
+    for intent_id in sorted(links_by_goal):
+        if intent_id not in rows:
+            continue
+        for link in links_by_goal[intent_id][:MAX_RESEARCH_LINKS_PER_GOAL]:
+            investigation_id = link["investigation_id"]
+            try:
+                summary = research_index.describe(location, investigation_id)
+            except research_index.InvestigationError as exc:
+                skipped.append({"investigation_id": investigation_id, "intent_id": intent_id,
+                                "reason": exc.code})
+                continue
+            for item in summary["conditions"]:
+                occurrence = Occurrence(
+                    f"contradiction:{intent_id}:{investigation_id}:{item['node_id']}:{item['marker']}",
+                    "contradiction", RANK_RESEARCH, project.project_id, intent_id,
+                    _text(item["label"], 300), item["since"] or 0)
+                (contradictions if item["kind"] == "contradiction" else claims).append(occurrence)
+    kept = (contradictions[:MAX_RESEARCH_CONDITIONS_PER_PROJECT]
+            + claims[:MAX_RESEARCH_CONDITIONS_PER_PROJECT])
+    return kept, skipped
+
+
 def _running(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]],
              state: Any) -> list[dict[str, Any]]:
     out = []
@@ -191,8 +237,14 @@ def _running(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]]
     return sorted(out, key=lambda row: row["started_at"] or 0, reverse=True)
 
 
-def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None) -> dict[str, Any]:
-    """Recompute every condition from the registered journals (read only)."""
+def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None, *,
+           owner_root: Any = None) -> dict[str, Any]:
+    """Recompute every condition from the registered journals (read only).
+
+    ``owner_root`` is the console's own repository, the only project that takes
+    ``OZAGIA_STATE_DIR`` for its research folder (see
+    :func:`ozagia.core.research_index.location`).
+    """
     now = int(time.time() * 1000) if now_ms is None else now_ms
     occurrences: list[Occurrence] = []
     titles: dict[tuple[str, str], str] = {}
@@ -222,12 +274,15 @@ def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None) -
             elif row.get("pending_decision") or (row.get("blocker") or {}).get("kind") == "decision":
                 unlinked += 1
         occurrences.extend(_automatic_approvals(project, linked_ids, state, now))
+        research_found, research_skipped = _project_research(project, rows, state, owner_root)
+        occurrences.extend(research_found)
         running.extend(_running(project, rows, state))
         truncated = bool(listing.get("truncated"))
         sources.append({**source, "state": "current", "cursor": listing.get("cursor"),
                         "affects_answer": truncated,
                         **({"detail": "the journal has more goals than one read covers"}
-                           if truncated else {})})
+                           if truncated else {}),
+                        **({"research_unreadable": research_skipped} if research_skipped else {})})
     return {"occurrences": occurrences, "titles": titles, "running": running,
             "sources": sources, "unlinked_decisions": unlinked}
 
@@ -338,7 +393,8 @@ def _valid_occurrences(items: Any) -> None:
 # --------------------------------------------------------------------------- #
 def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
           now_ms: int | None = None, *, extra_occurrences: Iterable[Occurrence] = (),
-          extra_titles: Mapping[tuple[str, str], str] | None = None) -> dict[str, Any]:
+          extra_titles: Mapping[tuple[str, str], str] | None = None,
+          owner_root: Any = None) -> dict[str, Any]:
     """Ranked, grouped attention items with this principal's snoozes applied.
 
     ``extra_occurrences`` and ``extra_titles`` carry conditions derived outside
@@ -347,7 +403,7 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
     now = int(time.time() * 1000) if now_ms is None else now_ms
     projects = list(projects)
     names = {project.project_id: project.name for project in projects}
-    derived = derive(projects, now_ms=now)
+    derived = derive(projects, now_ms=now, owner_root=owner_root)
     personal = log.state(now) if log is not None else {"snoozed": {}, "presented": {}}
     titles = {**derived["titles"], **(dict(extra_titles) if extra_titles else {})}
     groups: dict[tuple[str, str, str], list[Occurrence]] = {}
@@ -383,8 +439,9 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
         "running": derived["running"],
         "sources": derived["sources"],
         "unlinked_decisions": derived["unlinked_decisions"],
-        "coverage": {"derived": ["decision", "blocker", "failed", "stale", "run_request", "aware"],
-                     "not_yet_derived": ["tracker_draft", "research_contradiction"]},
+        "coverage": {"derived": ["decision", "blocker", "failed", "stale", "contradiction",
+                                 "run_request", "aware"],
+                     "not_yet_derived": ["tracker_draft"]},
     }
 
 

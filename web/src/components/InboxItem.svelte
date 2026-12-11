@@ -17,6 +17,7 @@
     blocker: 'Needs an operation',
     failed: 'Failed',
     stale: 'Out of date',
+    contradiction: 'Research contradiction',
     aware: 'Approved automatically',
     run_request: 'Run waiting for approval',
   };
@@ -26,6 +27,13 @@
   const first = $derived(item.members[0]);
   const presented = $derived(item.members.some((m) => m.presented.length));
   const until = $derived(Math.min(...item.members.map((m) => m.snoozed_until ?? Infinity)));
+
+  /** Research contradictions open on the goal's Investigate lens, where the linked records are. */
+  function itemHref(entry: AttentionItem): string {
+    if (entry.kind === 'run_request') return href.runs();
+    if (entry.kind === 'contradiction') return href.goalInvestigate(entry.project_id, entry.intent_id);
+    return href.goal(entry.project_id, entry.intent_id);
+  }
 
   function tomorrowMorning(): number {
     const date = new Date();
@@ -74,7 +82,7 @@
       <a
         class="button"
         data-variant={item.urgent ? 'act' : undefined}
-        href={item.kind === 'run_request' ? href.runs() : href.goal(item.project_id, item.intent_id)}
+        href={itemHref(item)}
       >
         {item.kind === 'run_request' ? 'Decide' : 'Review'}<span class="visually-hidden">: {item.title}</span>
       </a>

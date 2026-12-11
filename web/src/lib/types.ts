@@ -196,7 +196,141 @@ export interface GoalPayload {
   work_truncated: boolean;
   tracker_references: TrackerReference[];
   writes: boolean;
+  /** This console accepts writes from a signed-in session. `writes` also needs the contributor role. */
+  console_writes: boolean;
   role: 'viewer' | 'contributor' | 'approver' | 'owner' | null;
+  investigations: GoalInvestigation[];
+}
+
+/** An investigation linked to this goal. `available: false` means the file cannot be read now. */
+export interface GoalInvestigation {
+  investigation_id: string;
+  project_id: string;
+  linked_at: number;
+  linked_by: string;
+  link_record_id: string;
+  available: boolean;
+  reason: string | null;
+  question: string | null;
+  mode: string | null;
+  counts: InvestigationCounts | null;
+}
+
+export interface InvestigationCounts {
+  references: number;
+  sources: number;
+  claims: number;
+  evidence: number;
+  contradictions: number;
+  open_contradictions: number;
+  contradicted_claims: number;
+}
+
+export interface InvestigationLinkedGoal {
+  intent_id: string;
+  title: string;
+}
+
+export interface InvestigationSummary {
+  project_id: string;
+  investigation_id: string;
+  question: string | null;
+  mode: string | null;
+  created_at: string | null;
+  last_event_at: string | null;
+  file_modified_ms: number;
+  bytes: number;
+  counts: InvestigationCounts;
+  linked_goals: InvestigationLinkedGoal[];
+}
+
+export interface InvestigationProjectListing {
+  project_id: string;
+  project_name: string;
+  role: 'viewer' | 'contributor' | 'approver' | 'owner' | null;
+  can_link: boolean;
+  links: 'current' | 'absent' | 'unavailable';
+  investigations: InvestigationSummary[];
+  truncated: boolean;
+  limit: number;
+  skipped: { investigation_id: string; reason: string }[];
+  skipped_count: number;
+}
+
+export interface InvestigationListing {
+  schema: 'ozagia.console.research_investigations.v1';
+  read_only: true;
+  projects: InvestigationProjectListing[];
+  projects_truncated: boolean;
+  projects_limit: number;
+}
+
+export interface ResearchColumn {
+  key: string;
+  label: string;
+}
+
+export interface ResearchNodeRef {
+  id: string;
+  type: string;
+  label: string;
+}
+
+/** One research view: the shared envelope from ozagia.core.research_ui. */
+export interface ResearchView {
+  schema: number;
+  schema_name: string;
+  view: string;
+  title: string;
+  investigation_id: string;
+  project_id: string;
+  project_name: string;
+  columns: ResearchColumn[];
+  nodes: ResearchNodeRef[];
+  rows: Record<string, unknown>[];
+  summary: Record<string, unknown> & { row_count?: number };
+  provenance: Record<string, unknown>;
+  omitted: { rows: number; reason: string; limit: number; graph?: unknown };
+  not_assessed: string[];
+  truth_assessed: false;
+  note: string;
+}
+
+export interface ResearchNodeNeighbour {
+  edge_id: string;
+  edge_type: string;
+  direction: 'in' | 'out';
+  node: ResearchNodeRef;
+}
+
+/** One node for the inspector, with its typed neighbours. */
+export interface ResearchNodeDetail {
+  schema: number;
+  schema_name: 'ozagia.research_ui.node';
+  investigation_id: string;
+  project_id: string;
+  node: { id: string; type: string; label: string; fields: Record<string, unknown>; truncated: boolean };
+  neighbours: ResearchNodeNeighbour[];
+  neighbour_count: number;
+  omitted: { neighbours: number; reason: string; limit: number };
+  provenance: Record<string, unknown>;
+  not_assessed: string[];
+  truth_assessed: false;
+  note: string;
+  read_only: true;
+}
+
+export interface ResearchLinkResult {
+  schema: 'ozagia.console.research_link_result.v1';
+  project_id: string;
+  intent_id: string;
+  investigation_id: string;
+  linked: boolean;
+  changed: boolean;
+  duplicate: boolean;
+  record_id: string | null;
+  /** A concurrent change to this goal's links was recorded too; `linked` is the state now. */
+  superseded_by_concurrent: boolean;
 }
 
 export interface JournalEvent {

@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import contextvars
+import errno
 import hashlib
 import ipaddress
 import json
@@ -62,6 +63,8 @@ from ozagia.core import auto_gates as core_auto_gates
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
 from ozagia.core import gate_policy
+from ozagia.core import research_index as core_research_index
+from ozagia.core import research_links as core_research_links
 from ozagia.core import research_ui as core_research_ui
 from ozagia.core import webauthn as core_webauthn
 from ozagia.core import resources as core_resources
@@ -1009,6 +1012,7 @@ def _require_system(caller: _Caller) -> None:
 _WRITE_ROLES = {
     "/api/intent/create": "contributor", "/api/intent/revise": "contributor",
     "/api/project-link": "contributor", "/api/work/add": "contributor",
+    "/api/research/link": "contributor", "/api/research/unlink": "contributor",
     "/api/work/cancel": "contributor", "/api/work/interrupt": "contributor",
     "/api/work/start": "contributor", "/api/work/queue-attempt": "contributor",
     "/api/work/finish": "contributor", "/api/evidence/record": "contributor",
@@ -1016,6 +1020,24 @@ _WRITE_ROLES = {
     "/api/approval/request": "contributor", "/api/decision/record": "approver",
     "/api/gate/policy": "owner", "/api/gate/policy/preview": "owner",
 }
+
+
+def _research_audit_facts(extra: dict[str, Any] | None, result: Any, status: int) -> dict[str, Any]:
+    """The intent and investigation a link write names, and what it changed.
+
+    ``outcome`` is ``recorded`` when the journal gained an event, ``duplicate``
+    when nothing changed, and ``refused`` for an error reply.
+    """
+    facts: dict[str, Any] = {}
+    for key in ("intent_id", "investigation_id"):
+        if extra and isinstance(extra.get(key), str):
+            facts[key] = extra[key]
+    if isinstance(result, dict) and isinstance(result.get("changed"), bool):
+        facts["changed"] = result["changed"]
+        facts["outcome"] = "recorded" if result["changed"] else "duplicate"
+    elif status >= 400:
+        facts["outcome"] = "refused"
+    return facts
 
 
 def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
@@ -1032,9 +1054,12 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
              "project_id": project_id if isinstance(project_id, str) else None,
              "status": int(status)}
     if isinstance(result, dict):
-        for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id", "policy_version"):
+        for key in ("record_id", "intent_id", "work_id", "attempt_id", "gate_id", "policy_version",
+                    "investigation_id"):
             if isinstance(result.get(key), str):
                 entry[key] = result[key]
+    if route in _RESEARCH_LINK_ROUTES:
+        entry.update(_research_audit_facts(extra, result, status))
     for key in ("assurance_level", "assurance_policy_version", "binding_digest", "credential_id"):
         if extra and isinstance(extra.get(key), str):
             entry[key] = extra[key]
@@ -1101,7 +1126,8 @@ def _attention_payload(state: ConsoleState, caller: _Caller | None = None) -> di
     occurrences, titles = _run_request_occurrences(state, caller)
     try:
         payload = core_attention.inbox(_visible_projects(state, caller), log,
-                                       extra_occurrences=occurrences, extra_titles=titles)
+                                       extra_occurrences=occurrences, extra_titles=titles,
+                                       owner_root=state.root)
     except core_attention.AttentionError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "attention_unavailable", str(exc)) from None
     payload["personal"] = log is not None
@@ -1239,7 +1265,262 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str],
         "writes": (_server_writes(state_) and caller.signed_in
                    and caller.grants.allows(project_id, "contributor")),
         "role": caller.grants.role(project_id),
+        "investigations": _goal_investigations(state_, project, state, intent_id),
+        "console_writes": bool(_server_writes(state_) and caller.signed_in),
     }
+
+
+MAX_GOAL_INVESTIGATIONS = 50
+MAX_INVESTIGATION_LIST_PROJECTS = 32
+RESEARCH_LIST_SCHEMA = "ozagia.console.research_investigations.v1"
+_RESEARCH_LINK_ROUTES = frozenset({"/api/research/link", "/api/research/unlink"})
+
+
+def _research_location(state_: ConsoleState,
+                       project: ProjectRegistration) -> core_research_index.Location:
+    """A project's investigation folders. ``OZAGIA_STATE_DIR`` applies to the owner's repository only."""
+    return core_research_index.location(project.root, owner_root=state_.root)
+
+
+def _goal_investigations(state_: ConsoleState, project: ProjectRegistration, state: Any,
+                         intent_id: str) -> list[dict[str, Any]]:
+    """Investigations linked to one goal, with their question wording.
+
+    A linked investigation whose file is missing, too large, a symlink or
+    malformed is still listed, with ``available: false`` and the reason, so the
+    link can be undone.
+    """
+    out: list[dict[str, Any]] = []
+    location = _research_location(state_, project)
+    links = core_research_links.replay(state.records, intent_id, project.project_id)
+    for link in links[:MAX_GOAL_INVESTIGATIONS]:
+        investigation_id = link["investigation_id"]
+        row: dict[str, Any] = {
+            "investigation_id": investigation_id,
+            "project_id": project.project_id,
+            "linked_at": link["linked_at"],
+            "linked_by": link["linked_by"],
+            "link_record_id": link["link_record_id"],
+        }
+        try:
+            summary = core_research_index.describe(location, investigation_id)
+        except core_research_index.InvestigationError as exc:
+            row.update({"available": False, "reason": exc.code, "question": None,
+                        "mode": None, "counts": None})
+        else:
+            row.update({"available": True, "reason": None, "question": summary["question"],
+                        "mode": summary["mode"], "counts": summary["counts"]})
+        out.append(row)
+    return out
+
+
+def _research_project(state_: ConsoleState, project_id: str) -> ProjectRegistration:
+    project = next((row for row in state_.projects if row.project_id == project_id), None)
+    if project is None:
+        raise RequestError(HTTPStatus.NOT_FOUND, "unknown_project",
+                           f"unknown project_id: {project_id}")
+    return project
+
+
+def _research_request_error(exc: core_research_index.InvestigationError) -> RequestError:
+    if exc.code == "not_found":
+        return RequestError(HTTPStatus.NOT_FOUND, "missing_investigation", str(exc))
+    if exc.code == "invalid_id":
+        return RequestError(HTTPStatus.BAD_REQUEST, "invalid_investigation", str(exc))
+    if exc.code == "too_large":
+        return RequestError(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "investigation_too_large", str(exc))
+    if exc.code == "invalid_graph":
+        return RequestError(HTTPStatus.CONFLICT, "invalid_graph", str(exc))
+    return RequestError(HTTPStatus.CONFLICT, "investigation_unavailable", str(exc))
+
+
+def _project_goal_links(project: ProjectRegistration) -> tuple[str, dict[str, list[dict[str, Any]]]]:
+    """Current investigation links of one project's goals, from its journal.
+
+    Returns ``("current" | "absent" | "unavailable", {investigation_id: goals})``.
+    A journal that cannot be read is reported, not guessed at.
+    """
+    store = OutcomeStore(project.root, state_dir=project.state_dir)
+    try:
+        if not store.journal.exists():
+            return "absent", {}
+        snapshot = store.read_snapshot()
+    except (OutcomeError, OSError, ValueError):
+        return "unavailable", {}
+    by_investigation: dict[str, list[dict[str, Any]]] = {}
+    for intent_id, links in core_research_links.replay_by_intent(
+            snapshot.records, project.project_id).items():
+        intent = snapshot.intents.get(intent_id)
+        title = (intent.current_revision.requested_outcome[:300]
+                 if intent is not None else intent_id)
+        for link in links:
+            by_investigation.setdefault(link["investigation_id"], []).append(
+                {"intent_id": intent_id, "title": title})
+    return "current", by_investigation
+
+
+def _research_investigations_payload(state_: ConsoleState, params: Mapping[str, str],
+                                     caller: _Caller) -> dict[str, Any]:
+    """Investigations per visible project, with the goals each one is linked to."""
+    _only(params, {"project_id"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    truncated = False
+    if project_id is not None:
+        _require_role(caller, project_id, "viewer")
+        projects: tuple[ProjectRegistration, ...] = (_research_project(state_, project_id),)
+    else:
+        visible = _visible_projects(state_, caller)
+        truncated = len(visible) > MAX_INVESTIGATION_LIST_PROJECTS
+        projects = visible[:MAX_INVESTIGATION_LIST_PROJECTS]
+    rows = []
+    for project in projects:
+        listing = core_research_index.list_project(_research_location(state_, project))
+        links_state, links = _project_goal_links(project)
+        for item in listing["investigations"]:
+            item["project_id"] = project.project_id
+            item["linked_goals"] = links.get(item["investigation_id"], [])
+        rows.append({
+            "project_id": project.project_id,
+            "project_name": project.name,
+            "role": caller.grants.role(project.project_id),
+            "can_link": bool(_server_writes(state_) and caller.signed_in
+                             and caller.grants.allows(project.project_id, "contributor")),
+            "links": links_state,
+            **listing,
+        })
+    return {"schema": RESEARCH_LIST_SCHEMA, "read_only": True, "projects": rows,
+            "projects_truncated": truncated, "projects_limit": MAX_INVESTIGATION_LIST_PROJECTS}
+
+
+def _research_view_payload(state_: ConsoleState, params: Mapping[str, str],
+                           caller: _Caller) -> dict[str, Any]:
+    _only(params, {"project_id", "investigation", "view"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    investigation = _text_param(params, "investigation", default=None,
+                                pattern=_INVESTIGATION_RE, label="investigation")
+    view = _text_param(params, "view", default="library")
+    if project_id is None or investigation is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_request",
+                           "project_id and investigation are required")
+    if view not in core_research_ui.VIEWS:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "unknown_research_view",
+                           "view must be one of " + ", ".join(core_research_ui.VIEWS))
+    _require_role(caller, project_id, "viewer")
+    project = _research_project(state_, project_id)
+    location = _research_location(state_, project)
+    try:
+        loaded = core_research_index.load(location, investigation)
+        model = core_research_ui.build_research_view(
+            loaded.state, view, root=project.root, source=loaded.relative,
+            investigation_id=investigation, cache_dir=location.cache)
+    except core_research_index.InvestigationError as exc:
+        raise _research_request_error(exc) from None
+    except core_research_ui.ResearchUIError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_view", str(exc)) from None
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "invalid_graph",
+                           f"the investigation cannot be projected ({exc.__class__.__name__})") from None
+    model["project_id"] = project_id
+    model["project_name"] = project.name
+    model["read_only"] = True
+    return model
+
+
+def _research_node_payload(state_: ConsoleState, params: Mapping[str, str],
+                           caller: _Caller) -> dict[str, Any]:
+    _only(params, {"project_id", "investigation", "node"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    investigation = _text_param(params, "investigation", default=None,
+                                pattern=_INVESTIGATION_RE, label="investigation")
+    node = _text_param(params, "node", default=None, pattern=_REF_RE, label="node")
+    if project_id is None or investigation is None or node is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_request",
+                           "project_id, investigation and node are required")
+    _require_role(caller, project_id, "viewer")
+    project = _research_project(state_, project_id)
+    try:
+        loaded = core_research_index.load(_research_location(state_, project), investigation)
+        model = core_research_ui.build_node_detail(
+            loaded.state, node, source=loaded.relative, investigation_id=investigation)
+    except core_research_index.InvestigationError as exc:
+        raise _research_request_error(exc) from None
+    except core_research_ui.ResearchNodeNotFound as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "research_node_not_found", str(exc)) from None
+    except core_research_ui.ResearchUIError as exc:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_view", str(exc)) from None
+    except (AttributeError, IndexError, KeyError, TypeError) as exc:
+        raise RequestError(HTTPStatus.CONFLICT, "invalid_graph",
+                           f"the investigation cannot be read ({exc.__class__.__name__})") from None
+    model["project_id"] = project_id
+    model["read_only"] = True
+    return model
+
+
+def _research_audit_ids(payload: Any) -> dict[str, str]:
+    """The intent and investigation a link request names, for its audit line.
+
+    Taken from the raw request before any role check, so a refused attempt is
+    still attributable. Only strings are kept.
+    """
+    if not isinstance(payload, dict):
+        return {}
+    return {key: payload[key] for key in ("intent_id", "investigation_id")
+            if isinstance(payload.get(key), str)}
+
+
+def _research_link_write(state_: ConsoleState, payload: Any, caller: _Caller,
+                         *, unlink: bool) -> dict[str, Any]:
+    """Link or unlink an investigation on a goal, as the signed-in principal."""
+    name = "/api/research/unlink" if unlink else "/api/research/link"
+    required = {"project_id", "intent_id", "investigation_id", "expected_revision_hash",
+                "idempotency_key"}
+    if not isinstance(payload, dict) or set(payload) != required:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link",
+                           f"{name} requires project_id, intent_id, investigation_id, "
+                           "expected_revision_hash and idempotency_key")
+    project_id = payload["project_id"]
+    intent_id = payload["intent_id"]
+    investigation = payload["investigation_id"]
+    revision = payload["expected_revision_hash"]
+    key = payload["idempotency_key"]
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _REF_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link", "intent_id is invalid")
+    if not isinstance(investigation, str) or not _INVESTIGATION_RE.fullmatch(investigation):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link",
+                           "investigation_id is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link",
+                           "expected_revision_hash is invalid")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_link",
+                           "idempotency_key is invalid")
+    _require_role(caller, project_id, "contributor")
+    project = _research_project(state_, project_id)
+    try:
+        store = OutcomeStore(project.root, state_dir=project.state_dir, actor=_ACTOR.get())
+        return core_research_links.set_link(
+            store, _research_location(state_, project), project_id=project_id,
+            intent_id=intent_id, investigation_id=investigation,
+            expected_revision_hash=revision, idempotency_key=key, unlink=unlink,
+            actor=_ACTOR.get())
+    except core_research_links.ResearchLinkError as exc:
+        raise RequestError(HTTPStatus(exc.status), exc.code, str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except OSError as exc:
+        # A journal folder the console cannot write: the link is not recorded.
+        if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_read_only",
+                               "this project's journal is read-only; the link was not recorded") from None
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           "this project's journal could not be written") from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "research_link_failed", str(exc)) from None
 
 
 def _project_intent_revision_detail(
@@ -3268,6 +3549,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/attention/snooze", "/api/attention/presented",
                                   "/api/runs/submit", "/api/runs/cancel", "/api/runs/preview",
                                   "/api/runs/requests/decide", "/api/runs/requests/cancel",
+                                  "/api/research/link", "/api/research/unlink",
                                   "/auth/logout"):
                 self._method_not_allowed()
                 return
@@ -3360,6 +3642,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             token = _ACTOR.set(_journal_actor(caller))
             audit_extra: dict[str, Any] = {}
             audit_token = _AUDIT_EXTRA.set(audit_extra)
+            if split.path in _RESEARCH_LINK_ROUTES:
+                audit_extra.update(_research_audit_ids(payload))
             extra_headers: dict[str, str] | None = None
             try:
                 if split.path == "/api/assurance/reauth":
@@ -3421,6 +3705,9 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             result = _finish_project_attempt(self.server.state.projects, payload)
         elif path == "/api/project-link":
             result = _link_project_intent(self.server.state.projects, payload)
+        elif path in ("/api/research/link", "/api/research/unlink"):
+            result = _research_link_write(state, payload, caller,
+                                          unlink=path.endswith("/unlink"))
         elif path == "/api/evidence/record":
             result = _record_project_evidence(state, payload, caller)
         elif path == "/api/evidence/assurance":
@@ -3640,6 +3927,21 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                        "project registry is unavailable while --project overrides are active")
                 _only(params, set())
                 payload = _project_registry_payload(self.server.state.root)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/research/investigations":
+                payload = _research_investigations_payload(self.server.state, params, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/research/view":
+                payload = _research_view_payload(self.server.state, params, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
+            if path == "/api/research/node":
+                payload = _research_node_payload(self.server.state, params, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return

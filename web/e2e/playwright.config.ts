@@ -5,6 +5,7 @@ const signinPort = port + 1;
 const runPort = port + 2;
 const signedSinglePort = port + 3;
 const signedTeamPort = port + 4;
+const researchPort = port + 5;
 const python = process.env.OZAGIA_PYTHON ?? '../../.venv/bin/python';
 
 export default defineConfig({
@@ -47,6 +48,14 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
+      // Token mode with fixture investigations, for the Research pages and the Investigate lens.
+      command: `${python} serve_research_fixture.py --port ${researchPort}`,
+      url: `http://127.0.0.1:${researchPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
       // Signed in as a contributor, with a fake agent service and one seeded run of the signed-in person's own,
       // under the team run policy: contributors send requests and approvers and owners start runs directly.
       command: `${python} serve_signed_run_fixture.py --port ${signedTeamPort} --runs-preset team --role contributor --seed-run`,
@@ -72,6 +81,11 @@ export default defineConfig({
       name: 'firefox-signed-single',
       testMatch: 'signed-runs.spec.ts',
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedSinglePort}` },
+    },
+    {
+      name: 'firefox-research',
+      testMatch: 'research.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${researchPort}` },
     },
     {
       name: 'firefox-signed-team',

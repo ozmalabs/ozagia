@@ -102,8 +102,8 @@
       </label>
     {/if}
     <p class="muted">
-      Listed from project-linked goals: decisions, failed work, blocked operations and stale work. Tracker drafts and
-      research contradictions are not listed yet.
+      Listed from project-linked goals: decisions, failed work, blocked operations, stale work and research
+      contradictions. Tracker drafts are not listed yet.
     </p>
   </footer>
 {/if}

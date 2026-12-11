@@ -4,6 +4,7 @@
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import GoalHistory from '../components/GoalHistory.svelte';
+  import GoalInvestigate from '../components/GoalInvestigate.svelte';
   import GoalOverview from '../components/GoalOverview.svelte';
   import GoalPlan from '../components/GoalPlan.svelte';
   import Inspector from '../components/Inspector.svelte';
@@ -16,12 +17,24 @@
   import { goalEntry, loadGoal } from '../lib/goal.svelte';
   import { loadInbox } from '../lib/inbox.svelte';
   import { rememberProject } from '../lib/place';
-  import { href, type Lens } from '../lib/routes';
+  import { href, type InvestigationView, type Lens } from '../lib/routes';
   import { restorePlace } from '../lib/router.svelte';
   import { loadProject } from '../lib/site.svelte';
   import type { GoalWork } from '../lib/types';
 
-  let { projectId, intentId, lens }: { projectId: string; intentId: string; lens: Lens } = $props();
+  let {
+    projectId,
+    intentId,
+    lens,
+    investigationId,
+    view,
+  }: {
+    projectId: string;
+    intentId: string;
+    lens: Lens;
+    investigationId?: string;
+    view?: InvestigationView;
+  } = $props();
 
   let inspectorOpen = $state(false);
   let reviseOpen = $state(false);
@@ -91,6 +104,7 @@
     { id: 'overview', label: 'Overview' },
     { id: 'plan', label: 'Plan' },
     { id: 'history', label: 'History' },
+    { id: 'investigate', label: 'Investigate' },
   ];
 </script>
 
@@ -159,6 +173,8 @@
     <GoalPlan {goal} {act} onadd={() => (addOpen = true)} />
   {:else if lens === 'history'}
     <GoalHistory {projectId} {intentId} />
+  {:else if lens === 'investigate'}
+    <GoalInvestigate {goal} {investigationId} {view} onchanged={refresh} />
   {:else}
     <GoalOverview {goal} ondecide={() => openGate('decision')} />
   {/if}
@@ -238,6 +254,7 @@
   .lenses {
     margin-top: var(--space-5);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--space-1);
     border-bottom: 1px solid var(--color-border);
   }
