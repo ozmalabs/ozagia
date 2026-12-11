@@ -37,6 +37,17 @@ IFEVAL_IDS = {
 }
 
 
+
+def _ifeval_deps_present() -> bool:
+    import importlib.util
+    return all(importlib.util.find_spec(name) is not None
+               for name in ("absl", "langdetect", "nltk", "immutabledict"))
+
+
+needs_ifeval = pytest.mark.skipif(
+    not _ifeval_deps_present(),
+    reason="the IFEval verifiers need the eval-ifeval extra (absl-py, langdetect, nltk, immutabledict)")
+
 @pytest.fixture
 def rows() -> list[dict]:
     return json.loads((FIXTURES / "ifeval_rows.json").read_text(encoding="utf-8"))
@@ -199,6 +210,7 @@ def test_compile_prompt_uses_primer_v01(rows):
 # --------------------------------------------------------------------------- #
 # Verifiers, scoring and bootstrap
 # --------------------------------------------------------------------------- #
+@needs_ifeval
 def test_vendored_verifier_is_the_reference_and_scores_known_responses(rows):
     verifier = i1.load_official_verifier()
     assert verifier.name.startswith("google-research instruction_following_eval @ b8e0b28")
@@ -488,6 +500,7 @@ def test_instruction_level_comparison_is_clustered_by_prompt(rows):
     assert cmp["prompt_strict"]["diff"] == pytest.approx(0.0)
 
 
+@needs_ifeval
 def test_score_command_writes_scores_from_a_records_file(tmp_path, rows):
     cache = tmp_path / "cache"
     _write_cache(cache, rows)
