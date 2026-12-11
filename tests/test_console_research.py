@@ -572,3 +572,79 @@ def test_a_viewer_on_a_writable_console_is_told_the_role_is_missing(site, monkey
     monkeypatch.setattr(console, "_server_writes", lambda state: False)
     goal = console._goal_payload(site.state, scope, _viewer("proj", role="contributor"))
     assert goal["writes"] is False and goal["console_writes"] is False
+
+
+# --------------------------------------------------------------------------- #
+# follow-ups: racing links, the header endpoint
+# --------------------------------------------------------------------------- #
+def test_two_racing_links_report_one_change_and_the_second_as_a_duplicate(site):
+    root = site.state.projects[0].root
+    store = OutcomeStore(root, actor="racer")
+    location = research_index.location(root, owner_root=site.state.root)
+    revision = store.materialize().intent("goal").revision_hash
+    # Both requests check the journal before either appends, so both see "not linked".
+    barrier = threading.Barrier(2)
+    real_append = store.append_event
+
+    def gated_append(*args, **kwargs):
+        barrier.wait(timeout=10)
+        return real_append(*args, **kwargs)
+
+    store.append_event = gated_append
+    results: dict[str, dict] = {}
+
+    def link(name):
+        results[name] = research_links.set_link(
+            store, location, project_id="proj", intent_id="goal", investigation_id="inv-x",
+            expected_revision_hash=revision, idempotency_key=f"race-{name}", unlink=False, actor=name)
+
+    threads = [threading.Thread(target=link, args=(name,)) for name in ("ann", "ben")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=15)
+    assert sorted(result["changed"] for result in results.values()) == [False, True]
+    (second,) = [result for result in results.values() if not result["changed"]]
+    (first,) = [result for result in results.values() if result["changed"]]
+    assert second["duplicate"] is True and second["linked"] is True
+    assert first["duplicate"] is False and first["linked"] is True
+    assert first["record_id"] != second["record_id"]
+    assert [item["investigation_id"] for item in
+            research_links.replay(store.read_snapshot().records, "goal", "proj")] == ["inv-x"]
+
+
+def test_an_unlink_that_changes_the_link_reports_the_change(site):
+    root = site.state.projects[0].root
+    assert _link(site, "inv-x", key="before-unlink")[0] == 201
+    store = OutcomeStore(root, actor="racer")
+    location = research_index.location(root, owner_root=site.state.root)
+    revision = store.materialize().intent("goal").revision_hash
+    first = research_links.set_link(store, location, project_id="proj", intent_id="goal",
+                                    investigation_id="inv-x", expected_revision_hash=revision,
+                                    idempotency_key="unlink-once", unlink=True, actor="racer")
+    assert first["changed"] is True and first["linked"] is False
+    assert first["duplicate"] is False
+
+
+def test_the_investigation_header_reads_one_investigation_and_not_the_project_listing(site, monkeypatch):
+    calls: list[str] = []
+    real_list = research_index.list_project
+    monkeypatch.setattr(research_index, "list_project",
+                        lambda *args, **kwargs: calls.append("listing") or real_list(*args, **kwargs))
+    assert _link(site, "inv-x", key="header-link")[0] == 201
+    status, body = _http(site, "GET", "/api/research/investigation?project_id=proj&investigation=inv-x")
+    assert status == 200 and body["schema"] == console.RESEARCH_ITEM_SCHEMA
+    item = body["investigation"]
+    assert item["investigation_id"] == "inv-x" and item["project_id"] == "proj"
+    assert [goal["intent_id"] for goal in item["linked_goals"]] == ["goal"]
+    assert item["counts"]["contradictions"] >= 1 and "conditions" not in item
+    assert "investigations" not in body and calls == []
+    status, missing = _http(site, "GET", "/api/research/investigation?project_id=proj&investigation=inv-nope")
+    assert status == 404 and missing["error"]["code"] == "missing_investigation"
+
+
+def test_the_investigation_header_needs_a_role_on_its_project(site):
+    with pytest.raises(console.RequestError) as forbidden:
+        console._research_investigation_payload(site.state, {"project_id": "other", "investigation": "inv-x"},
+                                                _viewer("proj"))
+    assert forbidden.value.status == 403

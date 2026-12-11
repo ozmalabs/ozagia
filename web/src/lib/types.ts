@@ -70,8 +70,14 @@ export interface AttentionMember {
 
 export interface AttentionItem {
   id: string;
-  /** 'aware' is an automatic approval by the gate policy: quiet, never urgent, never a notification. */
-  kind: 'decision' | 'blocker' | 'failed' | 'stale' | 'aware' | 'run_request' | string;
+  /**
+   * 'aware' is an automatic approval by the gate policy. 'run' is a run of yours that failed or was
+   * interrupted (action). 'run_update' is a run that finished or that someone else continued (aware).
+   * 'run_request_outcome' is your run request that was approved or rejected (aware). Aware items are
+   * quiet: rank 6, never urgent, never a notification.
+   */
+  kind: 'decision' | 'blocker' | 'failed' | 'stale' | 'aware' | 'run_request' | 'run' | 'run_update'
+    | 'run_request_outcome' | string;
   rank: number;
   urgent: boolean;
   project_id: string;
@@ -255,6 +261,16 @@ export interface InvestigationProjectListing {
   limit: number;
   skipped: { investigation_id: string; reason: string }[];
   skipped_count: number;
+}
+
+/** One investigation's header: its summary and goal links (no project listing). */
+export interface InvestigationItemResponse {
+  schema: 'ozagia.console.research_investigation.v1';
+  read_only: true;
+  project_id: string;
+  project_name: string;
+  role: InvestigationProjectListing['role'];
+  investigation: InvestigationSummary;
 }
 
 export interface InvestigationListing {

@@ -1124,9 +1124,10 @@ it instead of starting a second run. Cancelling a run that is not running is
 `409 run_not_active`.
 
 **Live output.** `GET /api/runs/events?id=RUN` is a Server-Sent Events stream
-(`text/event-stream`, no caching, `X-Accel-Buffering: no`). It polls the
-service about every 0.5 seconds and sends a `snapshot` only when the rendered
-view changes, a `: heartbeat` comment every 15 seconds, and a final `end`
+(`text/event-stream`, no caching, `X-Accel-Buffering: no`). All streams on one
+run share one poll of the service, about every 0.5 seconds, and each stream
+renders its own view from it, after checking its own access. A stream sends a
+`snapshot` only when its rendered view changes, a `: heartbeat` comment every 15 seconds, and a final `end`
 event when the turn stops running, with its reason. A stream closes after
 10 minutes; the browser's `EventSource` reconnects and gets a fresh snapshot.
 A stream re-resolves the caller every 60 seconds, so a revoked grant or a
@@ -1154,14 +1155,80 @@ outcome. The request text is never logged.
 bridge answers the service with a two-second timeout, and waits at most two
 seconds for the ownership or request record's lock; a lock that is still held
 is refused with `503`, not waited for. The
-run list reads at most 50 record files, each up to 1 MiB, and reads them only
-for runs the caller may see. A rendered message is capped at 2,000
+run list shows at most 50 runs the caller may see. With the service's `list`
+op, the service reads at most 100 of its record files for it, and the bridge
+reads no record file itself. Without `list`, the bridge reads at most 50 record
+files, each up to 1 MiB, and reads only those for runs the caller may see. A rendered message is capped at 2,000
 characters, a worker's title at 80, its detail at 400, and each edit report at 300,
 with the last three shown. The site does not poll the list faster than every five seconds.
 
-**Not done.** The attention inbox shows run requests for approvers, but not
-finished or failed runs (the Aware entry in the agreed design). Worker
-transcripts are not shown.
+**Service protocol and feature detection.** The protocol number stays 1. The
+service reports its optional additions in the `features` list of its `status`
+reply: `list`, `turn_id` and `requested_by`. The bridge uses only what the
+service reports, so a service without them works as before.
+
+- `list` returns up to 100 recent sessions of the workspace, newest first, with
+  `state`, `updated_at` (milliseconds), `turns` (the turn count) and `title`.
+  The bridge uses it for the run list, and reads record files when it is absent.
+- A submit may carry `turn_id`, a 32-character hex ID the caller chooses. The
+  service returns the ID it used (its own when none was sent) and records it on
+  the session's turns. A submit whose turn ID the session already has starts
+  nothing and replies `duplicate: true`. The bridge sends a turn ID with each
+  start, records it on the turn, and uses it to decide a replay: a turn the
+  service lists is replayed, and one it does not list is sent again with the
+  same turn ID and session. Without turn IDs (an older service, or a turn
+  recorded before this change) the replay check still looks for the request
+  text among the session's last 50 messages.
+- A submit may carry `requested_by`, at most 200 characters. The bridge sends
+  `oidc:<subject>@<issuer>` for a signed-in person, and `local-token` for the
+  token console. A subject too long for the limit is replaced by a digest of it.
+  The service records it on the turn and gives it to the workflow as the
+  journal actor for that turn.
+
+**Journal attribution.** The workflow makes its journal writes through the
+workspace's store. For a turn that carries `requested_by`, every write the
+workflow makes through that store has the requester as its actor: the goal,
+its plan, work items, attempts, events and evidence. Writes by the terminal's
+own runners and tools keep their names. What is not attributed: turns from the
+terminal (`local-terminal-operator`); turns from an older service, which
+carries no `requested_by`; and an approved request, where the actor is the
+person who asked, not the approver. The approver is recorded on the turn
+(`approved_by`) and in the audit line, not in the journal. Records written
+before this change are not changed. The audit line of a start records
+`attributed: true` when the service reports the `requested_by` feature.
+
+**Attention for runs.** The inbox shows the runs you started from the site.
+Each entry is derived on each poll, and nothing is stored for it.
+
+- A run that failed, or was interrupted by anything other than your own cancel,
+  is an action entry, "Run stopped". Cancelling it yourself is not reported.
+- A run that finished is an aware entry, "Run update". Aware entries are quiet.
+  They never notify, and they do not count toward Needs you.
+- When someone else sends a turn on your run, you get an aware entry naming
+  them, for example "Boss continued your run". The run page marks each turn
+  that someone else sent as "Sent by Boss, not you", and your own as "You sent".
+- Under `approval: approver`, the approved and the rejected outcome of each of
+  your run requests is one aware entry, "Your run request was approved" or
+  "... rejected".
+
+Entries come from the ownership map, the service's record files and the run
+request file. The bridge reads each file again only when its stat changes, and
+it never calls the service for the inbox. It considers the 50 newest runs you
+started and the 50 newest decided requests. Turn-based entries and request
+outcomes older than the seven-day Aware window are not shown. Occurrence IDs
+are `run:<session>:<turn>:<outcome>` and `runrequest:<request>:<status>`, where
+`<turn>` is the turn ID, or the turn's time and text hash for turns recorded
+before turn IDs existed. A repeated poll gives the same IDs, so a snooze holds.
+
+Not in the inbox: runs the terminal started (owner sessions), so an owner sees
+their terminal runs only in the Runs list; and turns sent from the terminal on
+a run that came from the site, because the bridge learns of a turn only when it
+is sent through the site. Listing the terminal's runs would need a read of every
+record file on each poll, and was left out.
+
+**Not done.** Worker transcripts are not shown. The terminal's runs are not in
+the inbox (see above).
+
 **What a run may do.** A run started from the site has what the owner has from
 the terminal, without the terminal's interactive confirmations (the service
 refuses anything that would ask). Planning spends model time; the run creates
@@ -1171,6 +1238,31 @@ and what they must meet first (see [Who may run agents](#who-may-run-agents)).
 Starting a run from the site therefore edits files and spends model budget as
 the owner, after the sender meets the policy's level. Gates apply only to goals
 that already have them.
+
+## Research
+
+The Research pages read investigations from each registered project's own
+research folder. The owner's repository takes `OZAGIA_STATE_DIR`; every other
+project uses `<root>/.ozagia/research`. Reads are bounded and checked as
+described in the endpoints table. Goals can link investigations; a link is an
+event in the goal's journal, so it is attributed and fenced to the goal's
+revision.
+
+**Racing links.** Two requests to link the same investigation to one goal can
+both pass the check before either appends. Both events are then in the journal.
+The first changes the link and replies `changed: true`. The second replies
+`changed: false, duplicate: true` and `linked: true`. Replay counts the link
+once, and an unlink removes it, as before. The same check applies to unlinks;
+no test runs two unlinks at once.
+
+**Header.** The Investigation page loads `GET /api/research/investigation` for
+its header, so opening one investigation no longer reads the project's whole
+listing.
+
+**Inbox.** The research conditions of a goal are derived from its links. The
+links are replayed once for each change to the goal's journal, keyed by the
+journal's size, inode and modification time, and the replay is kept for up to
+64 projects. A change to the journal makes the next poll replay it again.
 
 ## Endpoints
 
@@ -1221,7 +1313,8 @@ rewrite core reports.
 | `/api/research/investigations?project_id=ID` | `core.research_index.list_project`, `core.research_links.replay_by_intent` | The Research list. Investigations per visible project (or one, with `project_id`; viewer role), with counts, open contradictions and the goals each is linked to. Each project reads its own folders: the owner's repository takes `OZAGIA_STATE_DIR`, every other project reads `<root>/.ozagia/research` (and the legacy `var/ocelot_research`). Every read checks each path component with `O_NOFOLLOW`, reads regular files only, validates the graph and caps the size at 16 MiB. A malformed file is `invalid_graph` for that investigation, listed as skipped. 500 per project; `projects_truncated` says when the project list is capped at 32. Public read-only mode lists the projects its goals are public for (every registered project, the same grants as `/api/goal`). |
 | `/api/research/view?project_id=ID&investigation=ID&view=VIEW` | `core.research_ui.build_research_view` | One of the six research views for the site, in the shared envelope (`note`, `not_assessed`, `truth_assessed: false`). Viewer role on the project. `provenance.source` is project-relative; no server path is sent. A graph view's snapshot has no `root`. |
 | `/api/research/node?project_id=ID&investigation=ID&node=NODE` | `core.research_ui.build_node_detail` | One record with its fields (long text cut) and its typed neighbours in both directions, at most 100 edges. Viewer role. `404 research_node_not_found` for an unknown node. |
-| `POST /api/research/link` | `core.research_links.set_link` | Links an investigation in the project to a goal: body `project_id`, `intent_id`, `investigation_id`, `expected_revision_hash`, `idempotency_key`. Records an `investigation.linked` event in the goal's journal. Contributor role. The link must name a readable, valid investigation (`404 investigation_not_found`, `409 investigation_unavailable`). Linking an investigation already linked changes nothing. A stale revision answers `409 stale_revision`. A key used by another principal, or for another request, answers `409 idempotency_conflict`. Replies: `linked`, `changed`, `duplicate`, `record_id`, `superseded_by_concurrent`. `linked` is the state after the append, read again from the journal. `superseded_by_concurrent` is true when a concurrent change left the link in the other state. A read-only journal answers `503 journal_read_only`. Each write is audited with `intent_id`, `investigation_id` and `outcome` (`recorded`, `duplicate` or `refused`). |
+| `GET /api/research/investigation?project_id=ID&investigation=ID` | `core.research_index.summarise`, `core.research_links.replay_by_intent` | One investigation's header: its summary (question, mode, counts, file size) and the goals it is linked to. It reads that one file, not the project's listing. Viewer role. `404 missing_investigation` for an unknown ID. |
+| `POST /api/research/link` | `core.research_links.set_link` | Links an investigation in the project to a goal: body `project_id`, `intent_id`, `investigation_id`, `expected_revision_hash`, `idempotency_key`. Records an `investigation.linked` event in the goal's journal. Contributor role. The link must name a readable, valid investigation (`404 investigation_not_found`, `409 investigation_unavailable`). Linking an investigation already linked changes nothing. A stale revision answers `409 stale_revision`. A key used by another principal, or for another request, answers `409 idempotency_conflict`. Replies: `linked`, `changed`, `duplicate`, `record_id`, `superseded_by_concurrent`. `linked` is the state after the append, read again from the journal. `changed` is true only when this event changed the link. A request that finds the link already in that state (a repeat, or a concurrent request that linked first) replies `changed: false, duplicate: true`. `superseded_by_concurrent` is true when a concurrent change left the link in the other state. A read-only journal answers `503 journal_read_only`. Each write is audited with `intent_id`, `investigation_id` and `outcome` (`recorded`, `duplicate` or `refused`). |
 | `POST /api/research/unlink` | `core.research_links.set_link` | The same body and reply, recording `investigation.unlinked`. Unlinking an investigation that is not linked answers `409 investigation_not_linked`. An unlink never reads the investigation's file, so it works after the file is removed or damaged. The investigation's file is never changed. |
 | `/api/files?classification=C&status=S&limit=N` | `core.files.list_files`, `orphans`, `ledger_path` | Returns `records` (also `list`), `orphans`, ledger presence and counts. `limit` is 1-1000; orphan rows are capped at 200. |
 | `/api/actions` | `core.actions.list_actions` | A JSON list of actions; no apply. |

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { describeError } from '../lib/api';
+  import { AWARE_RANK } from '../lib/attention';
   import { absoluteTime, relativeTime } from '../lib/format';
   import { inbox, replay, snooze } from '../lib/inbox.svelte';
   import { href } from '../lib/routes';
@@ -20,6 +21,9 @@
     contradiction: 'Research contradiction',
     aware: 'Approved automatically',
     run_request: 'Run waiting for approval',
+    run: 'Run stopped',
+    run_update: 'Run update',
+    run_request_outcome: 'Run request decided',
   };
   const tone = $derived(
     item.kind === 'decision' || item.kind === 'run_request' ? 'act' : item.kind === 'failed' ? 'danger' : 'neutral',
@@ -30,7 +34,8 @@
 
   /** Research contradictions open on the goal's Investigate lens, where the linked records are. */
   function itemHref(entry: AttentionItem): string {
-    if (entry.kind === 'run_request') return href.runs();
+    if (entry.kind === 'run' || entry.kind === 'run_update') return href.run(entry.intent_id);
+    if (entry.kind === 'run_request' || entry.kind === 'run_request_outcome') return href.runs();
     if (entry.kind === 'contradiction') return href.goalInvestigate(entry.project_id, entry.intent_id);
     return href.goal(entry.project_id, entry.intent_id);
   }
@@ -53,7 +58,7 @@
   }
 </script>
 
-<Row title={item.title} level={snoozed || item.kind === 'aware' ? 'ambient' : item.urgent ? 'act' : 'aware'}>
+<Row title={item.title} level={snoozed || item.rank === AWARE_RANK ? 'ambient' : item.urgent ? 'act' : 'aware'}>
   {#snippet meta()}
     {#if item.members.length === 1}{first.label}{:else}{item.members.length} items: {item.members
         .map((m) => m.label)
@@ -84,7 +89,9 @@
         data-variant={item.urgent ? 'act' : undefined}
         href={itemHref(item)}
       >
-        {item.kind === 'run_request' ? 'Decide' : 'Review'}<span class="visually-hidden">: {item.title}</span>
+        {item.kind === 'run_request' ? 'Decide' : item.kind.startsWith('run') ? 'Open' : 'Review'}<span
+          class="visually-hidden">: {item.title}</span
+        >
       </a>
       {#if inbox.value.status === 'ready' && inbox.value.data.personal}
         <details class="more" bind:this={menu}>

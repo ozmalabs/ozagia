@@ -859,12 +859,38 @@ authority, minus the interactive confirmations.
 The hosted site has `--agent-service` with a read-only mount of the service
 directory. Runs stay at the single-user default.
 
-Follow-ups:
+Follow-ups (status 2026-12-11; work in the `followups` worktree, not committed,
+report in [`docs/results/2026-12-11_followups_task_report.md`](../results/2026-12-11_followups_task_report.md)):
 
-- attention entries for finished runs;
-- journal attribution for site-started runs;
-- a service list operation and turn IDs, so replays are exact;
-- one shared poll for live streams.
+- **Done.** Attention entries for runs. The creator of a site-started run gets
+  an action entry when it failed or was interrupted (not by their own cancel),
+  and an aware entry when it finished. Approved and rejected outcomes of their
+  run requests are aware entries, once each. Not done: runs the terminal
+  started (owner sessions). Listing them needs a read of every record file on
+  each poll, so they stay out of the inbox and the docs say so.
+- **Done.** Journal attribution for site-started runs. Every journal write the
+  workflow makes through its workspace store carries the requester's name for
+  that turn. Not attributed: terminal turns, older services, and the approver
+  of a request (the approver is on the turn, not in the journal).
+- **Done.** Protocol 1 additions: the `list` op, `turn_id` on submit (replies
+  and turns record it), and `requested_by` on submit. The bridge uses them only
+  when `status` reports them, and keeps the 50-message replay check for turns
+  without IDs.
+- **Done.** One shared live poll per session, with each stream's access
+  re-checked and capped as before, and the poll stopped with the last stream.
+- **Done.** Telling a contributor when someone else continues their run. The
+  contributor gets an aware entry, "<label> continued your run", and the run
+  page marks that turn "Sent by <name>, not you". Not done: continuations sent
+  from the terminal, which never reach the bridge.
+
+R6 leftovers (from `docs/results/2026-12-11_r6_task_report.md`):
+
+- **Done.** The Investigation header reads one investigation
+  (`GET /api/research/investigation`), not the project listing.
+- **Done.** Attention replays a goal's investigation links once per journal
+  change (keyed by the journal's stat), not on every poll.
+- **Done.** Two racing link requests: the second reports `changed: false,
+  duplicate: true`. A two-thread test covers it.
 
 Next: R6 Investigate, then R7 acceptance.
 

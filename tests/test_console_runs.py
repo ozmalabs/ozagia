@@ -412,7 +412,8 @@ def test_the_audit_line_names_the_run_and_never_the_request_text(signed_in_conso
                             "approval": "none", "level": "confirm", "policy_version": "proj.v1",
                             "binding_digest": entry["run"]["binding_digest"],
                             "request_length": len(secret_text),
-                            "request_sha256": entry["run"]["request_sha256"]}
+                            "request_sha256": entry["run"]["request_sha256"],
+                            "attributed": True}
     # The level the starter met is on the line too, with the digest they confirmed.
     assert entry["assurance_level"] == "confirm" and entry["binding_digest"] == entry["run"]["binding_digest"]
     assert len(entry["run"]["request_sha256"]) == 64
@@ -480,3 +481,21 @@ def test_a_sign_out_ends_the_stream_at_the_next_check(signed_in_console, service
         connection.close()
     assert events[-1][0] == "end" and events[-1][1]["reason"] == "access_ended"
     service.wait_idle()
+
+
+def test_the_inbox_carries_the_run_outcomes_of_the_creator_over_http(signed_in_console, service):
+    cookies, csrf = signed_in_console.state.oidc.sign_in("alice")
+    access.grant(service.root, ISSUER, "alice", PROJECT, "contributor")
+    status, _, body = start_signed(signed_in_console, cookies, csrf, "inbox check", key="inbox-key")
+    assert status == 201
+    session = json_of(body)["session"]
+    wait_for(lambda: service.turns.count(session) >= 1)
+    service.turns.finish(session)
+    service.wait_idle()
+    status, _, raw = call_api(signed_in_console, "GET", "/api/attention", cookies=cookies)
+    assert status == 200
+    payload = json_of(raw)
+    labels = [member["label"] for item in payload["items"] if item["kind"] == "run_update"
+              for member in item["members"]]
+    assert labels == ["The run finished"]
+    assert payload["count"] == 0 and payload["aware_count"] == 1

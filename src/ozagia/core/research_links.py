@@ -14,13 +14,19 @@ the association and who made it. Nothing here writes to the research file.
 Concurrency. ``OutcomeStore.append_event`` takes no precondition on link state,
 and link events do not change the goal's revision hash, so the revision fence
 does not cover them. A link or unlink is therefore checked against a snapshot
-before the append, and the reply is decided after it: the result reads the
-journal again and reports the link state that is current then, with
-``superseded_by_concurrent`` set when a concurrent request changed it. Two
-racing links can both append an event; replay treats them as one link.
+before the append. After the append the journal is read again, and the reply
+reports whether this event changed the link, by replaying the events before it
+in journal order. Two racing links can both append an event: the first changes
+the link and reports ``changed: true``; the second is a no-op on replay and
+reports ``changed: false, duplicate: true``. ``superseded_by_concurrent`` is set
+when the link state the reply reports differs from what the request asked for.
 """
 from __future__ import annotations
 
+import os
+import threading
+from collections import OrderedDict
+from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from ozagia.core import research_index
@@ -93,6 +99,45 @@ def replay_by_intent(records: Iterable[Any], project_id: str) -> dict[str, list[
         intent_id: sorted(bucket.values(), key=lambda item: item["investigation_id"])
         for intent_id, bucket in by_intent.items() if bucket
     }
+
+
+_LINK_CACHE_MAX = 64
+_link_cache: OrderedDict[tuple[str, str], tuple[tuple[Any, ...], dict[str, list[dict[str, Any]]]]] = OrderedDict()
+_link_cache_lock = threading.Lock()
+
+
+def journal_signature(journal: Path) -> tuple[Any, ...] | None:
+    """The stat signature that keys :func:`replay_by_intent_cached`. None when the journal is absent."""
+    try:
+        info = os.stat(journal)
+    except OSError:
+        return None
+    return (info.st_ino, info.st_size, info.st_mtime_ns)
+
+
+def replay_by_intent_cached(journal: Path, signature: tuple[Any, ...] | None, records: Iterable[Any],
+                            project_id: str) -> dict[str, list[dict[str, Any]]]:
+    """:func:`replay_by_intent`, reused while the journal's stat signature is unchanged.
+
+    ``signature`` must be taken before ``records`` is read. Then the records are never
+    older than the signature that keys them, and a change to the journal makes the next
+    call replay again. Callers must treat the result as read-only.
+    """
+    if signature is None:
+        return replay_by_intent(records, project_id)
+    key = (str(journal), project_id)
+    with _link_cache_lock:
+        hit = _link_cache.get(key)
+        if hit is not None and hit[0] == signature:
+            _link_cache.move_to_end(key)
+            return hit[1]
+    value = replay_by_intent(records, project_id)
+    with _link_cache_lock:
+        _link_cache[key] = (signature, value)
+        _link_cache.move_to_end(key)
+        while len(_link_cache) > _LINK_CACHE_MAX:
+            _link_cache.popitem(last=False)
+    return value
 
 
 def _linked_ids(records: Iterable[Any], intent_id: str, project_id: str) -> set[str]:
@@ -181,12 +226,35 @@ def set_link(store: Any, location: research_index.Location, *, project_id: str, 
         raise ResearchLinkError(409, "idempotency_conflict", str(exc)) from None
     except OutcomeNotFoundError as exc:
         raise ResearchLinkError(404, "goal_not_found", str(exc)) from None
-    final = _linked_ids(store.read_snapshot().records, intent_id, project_id)
+    final_records = store.read_snapshot().records
+    final = _linked_ids(final_records, intent_id, project_id)
     linked = investigation_id in final
     duplicate = bool(recorded.get("duplicate"))
-    return _result(project_id, intent_id, investigation_id, linked=linked, changed=not duplicate,
-                   duplicate=duplicate, record_id=recorded.get("event_ref"),
+    record_id = recorded.get("event_ref")
+    changed = False
+    if not duplicate:
+        # Whether this event changed the link. A concurrent request may have linked (or unlinked)
+        # the investigation first; then this event is a no-op on replay and reports no change.
+        before = _linked_before(final_records, record_id, intent_id, project_id, investigation_id)
+        changed = before is None or before != (not unlink)
+    return _result(project_id, intent_id, investigation_id, linked=linked, changed=changed,
+                   duplicate=duplicate or not changed, record_id=record_id,
                    superseded=linked != (not unlink))
+
+
+def _linked_before(records: Iterable[Any], record_id: str, intent_id: str, project_id: str,
+                   investigation_id: str) -> bool | None:
+    """Whether the investigation was linked just before the event ``record_id``, replaying in journal order.
+
+    None when the event is not in ``records``.
+    """
+    active: dict[str, dict[str, Any]] = {}
+    for record in records:
+        if record.record_id == record_id:
+            return investigation_id in active
+        if record.intent_id == intent_id:
+            _apply(active, record, project_id)
+    return None
 
 
 def _result(project_id: str, intent_id: str, investigation_id: str, *, linked: bool,
@@ -208,7 +276,9 @@ __all__ = [
     "LINK_KIND",
     "UNLINK_KIND",
     "ResearchLinkError",
+    "journal_signature",
     "replay",
     "replay_by_intent",
+    "replay_by_intent_cached",
     "set_link",
 ]

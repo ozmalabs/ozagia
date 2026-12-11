@@ -1273,6 +1273,7 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str],
 MAX_GOAL_INVESTIGATIONS = 50
 MAX_INVESTIGATION_LIST_PROJECTS = 32
 RESEARCH_LIST_SCHEMA = "ozagia.console.research_investigations.v1"
+RESEARCH_ITEM_SCHEMA = "ozagia.console.research_investigation.v1"
 _RESEARCH_LINK_ROUTES = frozenset({"/api/research/link", "/api/research/unlink"})
 
 
@@ -1391,6 +1392,30 @@ def _research_investigations_payload(state_: ConsoleState, params: Mapping[str, 
         })
     return {"schema": RESEARCH_LIST_SCHEMA, "read_only": True, "projects": rows,
             "projects_truncated": truncated, "projects_limit": MAX_INVESTIGATION_LIST_PROJECTS}
+
+
+def _research_investigation_payload(state_: ConsoleState, params: Mapping[str, str],
+                                    caller: _Caller) -> dict[str, Any]:
+    """One investigation's header: its summary and goal links, without listing the project."""
+    _only(params, {"project_id", "investigation"})
+    project_id = _text_param(params, "project_id", default=None,
+                             pattern=_PROJECT_ID_RE, label="project_id")
+    investigation = _text_param(params, "investigation", default=None,
+                                pattern=_INVESTIGATION_RE, label="investigation")
+    if project_id is None or investigation is None:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_research_request",
+                           "project_id and investigation are required")
+    _require_role(caller, project_id, "viewer")
+    project = _research_project(state_, project_id)
+    try:
+        summary = core_research_index.summarise(_research_location(state_, project), investigation)
+    except core_research_index.InvestigationError as exc:
+        raise _research_request_error(exc) from None
+    _links_state, links = _project_goal_links(project)
+    item = {key: value for key, value in summary.items() if key not in ("conditions", "conditions_truncated")}
+    item.update(project_id=project_id, linked_goals=links.get(investigation, []))
+    return {"schema": RESEARCH_ITEM_SCHEMA, "read_only": True, "project_id": project_id,
+            "project_name": project.name, "role": caller.grants.role(project_id), "investigation": item}
 
 
 def _research_view_payload(state_: ConsoleState, params: Mapping[str, str],
@@ -1922,7 +1947,7 @@ _AUDIT_EXTRA: contextvars.ContextVar[dict[str, Any] | None] = contextvars.Contex
     "ozagia_audit_extra", default=None)
 # Run facts for the audit line. The request text is never among them: only its length and hash.
 _RUN_AUDIT_FIELDS = ("project_id", "session", "request_id", "decision", "outcome", "approval", "level",
-                     "policy_version", "binding_digest", "request_length", "request_sha256")
+                     "policy_version", "binding_digest", "request_length", "request_sha256", "attributed")
 
 
 def _note_assurance(**facts: Any) -> None:
@@ -2058,16 +2083,25 @@ def _run_preview_payload(state_: ConsoleState, caller: "_Caller", payload: Any) 
 
 
 def _run_request_occurrences(state_: ConsoleState, caller: "_Caller") -> tuple[list[Any], dict[tuple[str, str], str]]:
-    """Pending run requests this caller may decide, as attention decisions."""
+    """Run items for the inbox: pending requests this caller may decide, and the caller's own run outcomes."""
     if state_.agent_bridge is None or not caller.signed_in:
         return [], {}
-    items = state_.agent_bridge.attention_items(_run_actor(caller), state_.projects)
+    actor = _run_actor(caller)
+    items = state_.agent_bridge.attention_items(actor, state_.projects)
     occurrences = [core_attention.Occurrence(
         occurrence_id=f"run_request:{item['id']}", kind="run_request", rank=core_attention.RANK_DECISION,
         project_id=item["project_id"], intent_id=item["id"],
         label=f"Run request from {item['requester'] or 'a contributor'} is waiting for your decision",
         since=item["created_at"]) for item in items]
     titles = {(item["project_id"], item["id"]): "Run request" for item in items}
+    run_items, run_titles = state_.agent_bridge.run_attention(actor, state_.projects)
+    for item in run_items:
+        occurrences.append(core_attention.Occurrence(
+            occurrence_id=item["occurrence_id"], kind=item["kind"],
+            rank=core_attention.RANK_ACTION if item["rank"] == "action" else core_attention.RANK_AWARE,
+            project_id=item["project_id"], intent_id=item["intent_id"], label=item["label"],
+            since=item["since"]))
+    titles.update(run_titles)
     return occurrences, titles
 
 
@@ -3940,6 +3974,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
                 self._send_json(HTTPStatus.OK, payload, headers=extra)
                 return
+            if path == "/api/research/investigation":
+                payload = _research_investigation_payload(self.server.state, params, caller)
+                extra = {"Set-Cookie": cookie_header} if cookie_header else None
+                self._send_json(HTTPStatus.OK, payload, headers=extra)
+                return
             if path == "/api/research/node":
                 payload = _research_node_payload(self.server.state, params, caller)
                 extra = {"Set-Cookie": cookie_header} if cookie_header else None
@@ -4277,14 +4316,18 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Security-Policy", _WEB_CSP)
             self.send_header("Connection", "close")
             self.end_headers()
-            for kind, data in bridge.events(session, context, self.server.stop_streams):
-                if kind == "heartbeat":
-                    frame = b": heartbeat\n\n"
-                else:
-                    body = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
-                    frame = f"event: {kind}\ndata: {body}\n\n".encode("utf-8")
-                self.wfile.write(frame)
-                self.wfile.flush()
+            frames = bridge.events(session, context, self.server.stop_streams)
+            try:
+                for kind, data in frames:
+                    if kind == "heartbeat":
+                        frame = b": heartbeat\n\n"
+                    else:
+                        body = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+                        frame = f"event: {kind}\ndata: {body}\n\n".encode("utf-8")
+                    self.wfile.write(frame)
+                    self.wfile.flush()
+            finally:
+                frames.close()  # leaves the shared poll now, not when the generator is collected
         except OSError:
             pass  # the browser went away
         except Exception:  # pragma: no cover - defensive boundary; headers are already sent

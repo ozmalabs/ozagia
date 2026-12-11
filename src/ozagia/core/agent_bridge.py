@@ -47,6 +47,7 @@ from typing import Any, Callable, Iterator
 
 from ozagia.config import state_path
 from ozagia.core import access as core_access
+from ozagia.core import attention as core_attention
 from ozagia.core import gate_policy
 from ozagia.core import run_requests as requests_store
 from ozagia.core.outcomes.errors import OutcomeError
@@ -96,6 +97,11 @@ STREAMS_PER_PRINCIPAL = 4
 STREAMS_PER_PRINCIPAL_UNDER_PRESSURE = 2
 STREAMS_TOTAL = 32
 STREAMS_RESERVED_FOR_OWNERS = 4
+# Run outcomes in the inbox reuse the run list's bound and the Aware window of the attention module.
+ATTENTION_RUNS = LIST_LIMIT
+ATTENTION_REQUESTS = LIST_LIMIT
+ATTENTION_WINDOW_MS = core_attention.AWARE_WINDOW_MS
+RECORD_CACHE_MAX = LIST_LIMIT
 
 LOCAL_ISSUER = "local"
 LOCAL_SUBJECT = "local-token"
@@ -243,7 +249,7 @@ def _check_map(data: Any) -> dict[str, Any]:
 def _stat_key(path: Path) -> tuple[Any, ...] | None:
     try:
         info = os.stat(path)
-    except FileNotFoundError:
+    except OSError:
         return None
     return (info.st_ino, info.st_dev, info.st_size, info.st_mtime_ns)
 
@@ -417,6 +423,81 @@ class _Link:
     status: dict[str, Any]
 
 
+class _Poll:
+    """One fetch of a session's record and status, shared by every stream that watches it."""
+
+    def __init__(self, session: str) -> None:
+        self.session = session
+        self.cond = threading.Condition()
+        self.generation = 0
+        self.result: tuple[str, Any] | None = None  # ("ok", fetched) or ("error", RunError)
+        self.watchers = 0
+        self.stopped = False
+
+
+class SharedPolls:
+    """One poller thread per session, however many streams watch it.
+
+    The poller fetches the session once per interval and publishes the result.
+    Each stream checks its own access and renders its own view from that result,
+    so a stream never sees a view its caller could not see. The thread stops when
+    the last stream leaves, and a new stream starts a new one.
+    """
+
+    def __init__(self, fetch: Callable[[str], Any], *, interval: float = POLL_S) -> None:
+        self._fetch = fetch
+        self._interval = interval
+        self._lock = threading.Lock()
+        self._polls: dict[str, _Poll] = {}
+
+    def join(self, session: str) -> _Poll:
+        with self._lock:
+            poll = self._polls.get(session)
+            if poll is None:
+                poll = _Poll(session)
+                self._polls[session] = poll
+                threading.Thread(target=self._run, args=(poll,), name=f"run-poll-{session[:8]}",
+                                 daemon=True).start()
+            poll.watchers += 1
+            return poll
+
+    def leave(self, poll: _Poll) -> None:
+        with self._lock:
+            poll.watchers -= 1
+            if poll.watchers > 0:
+                return
+            if self._polls.get(poll.session) is poll:
+                del self._polls[poll.session]
+        with poll.cond:
+            poll.stopped = True
+            poll.cond.notify_all()
+
+    def active(self) -> int:
+        """Pollers running now (for tests and diagnostics)."""
+        with self._lock:
+            return len(self._polls)
+
+    def _run(self, poll: _Poll) -> None:
+        while True:
+            try:
+                result: tuple[str, Any] = ("ok", self._fetch(poll.session))
+            except RunError as exc:
+                result = ("error", exc)
+            except Exception:  # a poller must not die silently; the streams report the problem
+                LOGGER.exception("the live run poll failed")
+                result = ("error", RunError(503, "agent_service_unavailable",
+                                            "The agent service could not be read.", reason="service_error"))
+            with poll.cond:
+                if poll.stopped:
+                    return
+                poll.result = result
+                poll.generation += 1
+                poll.cond.notify_all()
+                poll.cond.wait_for(lambda: poll.stopped, timeout=self._interval)
+                if poll.stopped:
+                    return
+
+
 @dataclass(frozen=True)
 class StartPlan:
     """A run start, checked against the policy, before anything is sent or recorded.
@@ -461,6 +542,10 @@ class RunBridge:
         self.request_store = requests_store.RequestStore(
             requests_path or state_path(self.owner_root, "access", "agent_run_requests.json"))
         self.streams = StreamSlots()
+        self.polls = SharedPolls(self._fetch)
+        self._cache_lock = threading.Lock()
+        self._records: dict[str, tuple[tuple[Any, ...], dict[str, Any] | None]] = {}
+        self._requests: tuple[tuple[Any, ...] | None, dict[str, Any]] | None = None
 
     # -- service access -------------------------------------------------- #
     def _rpc(self, op: str, **data: Any) -> dict[str, Any]:
@@ -488,6 +573,10 @@ class RunBridge:
     def _link(self, projects: tuple[ProjectRegistration, ...]) -> _Link:
         """Check the service is ours and map its root to the one registered project."""
         project = self._project(projects)
+        return _Link(project, self._status())
+
+    def _status(self) -> dict[str, Any]:
+        """The service's status reply, checked for protocol and workspace root (one RPC)."""
         reply = self._rpc("status")
         if reply.get("ok") is not True:
             reason = "protocol" if "protocol" in str(reply.get("error", "")).lower() else "service_error"
@@ -500,7 +589,7 @@ class RunBridge:
         if not isinstance(root, str) or Path(root).resolve() != self.owner_root:
             raise RunError(503, "agent_service_unavailable",
                            "The agent service works on another workspace.", reason="root_mismatch")
-        return _Link(project, reply)
+        return reply
 
     def _project(self, projects: tuple[ProjectRegistration, ...]) -> ProjectRegistration:
         """The one registered project whose root is the owner's workspace (no service call)."""
@@ -650,7 +739,12 @@ class RunBridge:
         active_entry = self._entry(sessions, active, project.project_id) if isinstance(active, str) else None
         active_visible = active if isinstance(active, str) and may_use(actor, project.project_id, active_entry) else None
         may_start = self._may_start(actor, project.project_id)
-        runs, truncated = self._list(actor, project.project_id, sessions, active, may_start)
+        try:
+            runs, truncated = self._list(actor, project.project_id, sessions, active, may_start,
+                                         _features(link.status))
+        except RunError as exc:
+            return {"schema": SCHEMA_STATUS, "available": False, "reason": exc.reason,
+                    "message": exc.message, "role": role, "runs": [], "runs_truncated": False}
         policy = self._policy_summary(actor, project.project_id)
         return {
             "schema": SCHEMA_STATUS, "available": True, "reason": None, "message": None,
@@ -692,11 +786,12 @@ class RunBridge:
                 "local": False, "summary": _policy_sentence(runs)}
 
     def _list(self, actor: Actor, project_id: str, sessions: dict[str, Any],
-              active: Any, may_start: bool) -> tuple[list[dict[str, Any]], bool]:
+              active: Any, may_start: bool, features: frozenset[str] = frozenset()) -> tuple[list[dict[str, Any]], bool]:
         owner_visible = actor.grants.system_allowed or actor.grants.allows(project_id, "owner")
         rows: list[dict[str, Any]] = []
         floor = self._history_floor()
-        for mtime, session in self._record_files():
+        candidates, service_truncated = self._candidates(features)
+        for mtime, session, summary in candidates:
             entry = sessions.get(session)
             if entry is not None and entry.get("project_id") != project_id:
                 continue
@@ -706,23 +801,48 @@ class RunBridge:
                 continue
             if len(rows) >= LIST_LIMIT:
                 return rows, True
-            record = self._read_record(session)
-            if record is None:
-                continue
-            rows.append(self._list_row(actor, project_id, session, entry, record, mtime, active, floor,
+            if summary is None:
+                record = self._read_record(session)
+                if record is None:
+                    continue
+                summary = {"state": record.get("state"), "title": _first_request(record)}
+            rows.append(self._list_row(actor, project_id, session, entry, summary, mtime, active, floor,
                                        may_start))
-        return rows, False
+        return rows, service_truncated
+
+    def _candidates(self, features: frozenset[str]) -> tuple[list[tuple[int, str, dict[str, Any] | None]], bool]:
+        """Recent sessions, newest first: ``(updated_ms, session, summary)``.
+
+        The service's ``list`` op gives each session's summary. Without it, the
+        record files are read by the caller (summary None), as before protocol 1 had the op.
+        """
+        if "list" not in features:
+            return [(mtime, session, None) for mtime, session in self._record_files()], False
+        reply = self._rpc("list")
+        if reply.get("ok") is not True or not isinstance(reply.get("sessions"), list):
+            raise RunError(503, "agent_service_unavailable", "The agent service could not list its runs.",
+                           reason="service_error")
+        out: list[tuple[int, str, dict[str, Any] | None]] = []
+        for item in reply["sessions"]:
+            if not isinstance(item, dict) or not isinstance(item.get("session"), str):
+                continue
+            if not _SESSION_RE.fullmatch(item["session"]):
+                continue
+            updated = item.get("updated_at")
+            summary = {"state": item.get("state"), "title": item.get("title") if isinstance(item.get("title"), str)
+                       else "", "turns": item.get("turns")}
+            out.append((updated if type(updated) is int else 0, item["session"], summary))
+        return out, reply.get("truncated") is True
 
     def _list_row(self, actor: Actor, project_id: str, session: str, entry: dict[str, Any] | None,
-                  record: dict[str, Any], mtime: int, active: Any, floor: int,
+                  summary: dict[str, Any], mtime: int, active: Any, floor: int,
                   may_start: bool) -> dict[str, Any]:
         busy = session == active
-        state = _state(record, busy)
-        first = next((text for role, text in _messages(record) if role == "You"), "")
+        state = _state_value(summary.get("state"), busy)
         creator = entry is not None and entry.get("issuer") is not None
         allowed = may_use(actor, project_id, entry)
         return {
-            "session": session, "state": state, "title": _text(first, TITLE_MAX),
+            "session": session, "state": state, "title": _text(summary.get("title"), TITLE_MAX),
             "owner_session": not creator,
             "owner_known": creator or mtime > floor,
             "started_by": entry.get("label") if creator else None,
@@ -735,19 +855,29 @@ class RunBridge:
     def view(self, actor: Actor, projects: tuple[ProjectRegistration, ...], session: Any) -> dict[str, Any]:
         """The bounded view of one run, or a refusal. Used by the page and the live stream."""
         session = _session_id(session)
+        project, entry = self._authorize(actor, projects, session)
+        return self._render_fetched(actor, project, session, entry, self._fetch(session))
+
+    def _authorize(self, actor: Actor, projects: tuple[ProjectRegistration, ...],
+                   session: str) -> tuple[ProjectRegistration, dict[str, Any] | None]:
+        """The caller's project and the session's ownership entry, or a refusal. No service call."""
         project = self._scope(actor, projects)
-        project_id = project.project_id
-        sessions = self.map.read()["sessions"]
-        entry = self._entry(sessions, session, project_id)
-        if not may_use(actor, project_id, entry):
+        entry = self._entry(self.map.read()["sessions"], session, project.project_id)
+        if not may_use(actor, project.project_id, entry):
             raise RunError(403, "run_not_visible", "this run is not visible to you")
-        link = self._link(projects)
-        record = self._record(session)
-        active = link.status.get("active_session")
+        return project, entry
+
+    def _fetch(self, session: str) -> dict[str, Any]:
+        """One read of a session from the service: its record and the active session. Not access-checked."""
+        status = self._status()
+        return {"record": self._record(session), "active": status.get("active_session")}
+
+    def _render_fetched(self, actor: Actor, project: ProjectRegistration, session: str,
+                        entry: dict[str, Any] | None, fetched: dict[str, Any]) -> dict[str, Any]:
         owner_known = entry is not None or self._record_mtime(session) > self._history_floor()
-        return _render(record, session=session, project=link.project, entry=entry, actor=actor,
-                       busy=session == active, owner_known=owner_known,
-                       may_start=self._may_start(actor, project_id))
+        return _render(fetched["record"], session=session, project=project, entry=entry, actor=actor,
+                       busy=session == fetched["active"], owner_known=owner_known,
+                       may_start=self._may_start(actor, project.project_id))
 
     def _record_mtime(self, session: str) -> int:
         try:
@@ -763,7 +893,11 @@ class RunBridge:
         service is unavailable for now, or the stream reached its time limit;
         the stream keeps trying or the browser reconnects) and ``end`` (final:
         the turn finished, access ended, or the server is stopping).
-        ``context`` re-resolves the caller every AUTH_RECHECK_S seconds.
+
+        ``context`` re-resolves the caller every AUTH_RECHECK_S seconds, and every
+        tick checks this stream's access. The service is read once per interval
+        for all streams on the session (see :class:`SharedPolls`); each stream
+        renders its own view from that read.
         """
         started = last_sent = last_check = clock()
         current = context()
@@ -773,46 +907,59 @@ class RunBridge:
         actor, projects = current
         previous: str | None = None
         last_error: str | None = None
-        while True:
-            if stop.is_set():
-                yield "end", {"reason": "server_stopping"}
-                return
-            now = clock()
-            if now - last_check >= AUTH_RECHECK_S:
-                last_check = now
-                current = context()
-                if current is None:
-                    yield "end", {"reason": "access_ended"}
+        seen = 0
+        poll = self.polls.join(session)
+        try:
+            while True:
+                if stop.is_set():
+                    yield "end", {"reason": "server_stopping"}
                     return
-                actor, projects = current
-            try:
-                view = self.view(actor, projects, session)
-            except RunError as exc:
-                if exc.status in (400, 403, 404):
-                    reason = "access_ended" if exc.status == 403 else "not_found"
-                    yield "end", {"reason": reason, "code": exc.code}
+                now = clock()
+                if now - last_check >= AUTH_RECHECK_S:
+                    last_check = now
+                    current = context()
+                    if current is None:
+                        yield "end", {"reason": "access_ended"}
+                        return
+                    actor, projects = current
+                with poll.cond:
+                    if poll.generation == seen and not poll.stopped:
+                        poll.cond.wait_for(lambda: poll.generation != seen or poll.stopped, timeout=POLL_S)
+                    generation, result = poll.generation, poll.result
+                try:
+                    project, entry = self._authorize(actor, projects, session)
+                    if result is not None and generation != seen:
+                        seen = generation
+                        kind, value = result
+                        if kind == "error":
+                            raise value
+                        last_error = None
+                        view = self._render_fetched(actor, project, session, entry, value)
+                        body = json.dumps(view, sort_keys=True, ensure_ascii=False)
+                        if body != previous:
+                            previous = body
+                            last_sent = clock()
+                            yield "snapshot", view
+                        if view["state"] != "running":
+                            yield "end", {"reason": "turn_finished", "state": view["state"]}
+                            return
+                except RunError as exc:
+                    if exc.status in (400, 403, 404):
+                        reason = "access_ended" if exc.status == 403 else "not_found"
+                        yield "end", {"reason": reason, "code": exc.code}
+                        return
+                    if exc.code != last_error:
+                        last_error = exc.code
+                        yield "problem", {"code": exc.code, "reason": exc.reason}
+                now = clock()
+                if now - started >= STREAM_MAX_S:
+                    yield "problem", {"code": "time_limit", "reason": "time_limit"}
                     return
-                if exc.code != last_error:
-                    last_error = exc.code
-                    yield "problem", {"code": exc.code, "reason": exc.reason}
-            else:
-                last_error = None
-                body = json.dumps(view, sort_keys=True, ensure_ascii=False)
-                if body != previous:
-                    previous = body
+                if now - last_sent >= HEARTBEAT_S:
                     last_sent = now
-                    yield "snapshot", view
-                if view["state"] != "running":
-                    yield "end", {"reason": "turn_finished", "state": view["state"]}
-                    return
-            now = clock()
-            if now - started >= STREAM_MAX_S:
-                yield "problem", {"code": "time_limit", "reason": "time_limit"}
-                return
-            if now - last_sent >= HEARTBEAT_S:
-                last_sent = now
-                yield "heartbeat", None
-            stop.wait(POLL_S)
+                    yield "heartbeat", None
+        finally:
+            self.polls.leave(poll)
 
     # -- start: planning, requests and sending ---------------------------- #
     def plan_start(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any, *,
@@ -916,7 +1063,9 @@ class RunBridge:
         """
         with self.map.transaction() as txn:
             sessions = txn.data["sessions"]
+            features = _features(status)
             replay = _find_replay(sessions, requester, plan.key_sha, now)
+            reuse: tuple[str, str] | None = None
             if replay is not None:
                 session, turn = replay
                 if turn.get("sha256") != plan.text_sha or turn.get("requested") != plan.session:
@@ -924,27 +1073,36 @@ class RunBridge:
                                    "this idempotency key was used for another request")
                 # A replay is reported only when the service has this turn. A run that
                 # exists is not enough: a follow-up may never have reached it.
-                if self._has_turn(session, plan.text_sha):
+                if self._turn_accepted(session, turn, plan.text_sha, features):
                     facts.update(session=session, outcome="replayed")
                     return _submit_result(session, replayed=True, timeout=turn.get("timeout_s", plan.timeout))
-                # The earlier attempt never reached the service: forget its turn
-                # (and its entry, if that was all it had) and submit again.
+                # The earlier attempt never reached the service: forget its turn and submit
+                # again. With turn IDs the retry keeps the same session and turn ID, so the
+                # service refuses a second start even if the first attempt lands meanwhile.
                 entry = sessions.get(session)
                 if entry is not None:
                     entry["turns"] = [t for t in entry["turns"] if t is not turn]
-                    if not entry["turns"]:
+                    if not entry["turns"] and "turn_id" not in features:
                         del sessions[session]
+                if "turn_id" in features and turn.get("turn_id") and entry is not None:
+                    reuse = (session, turn["turn_id"])
                 txn.commit()
             active = status.get("active_session")
             _check_rate(sessions, requester, now)
             self._check_continue(requester, plan, sessions, active, checked=checked)
             creator = plan.session is None
-            session = plan.session or uuid.uuid4().hex
+            if reuse is not None:
+                session, turn_id = reuse
+            else:
+                session = plan.session or uuid.uuid4().hex
+                turn_id = uuid.uuid4().hex if "turn_id" in features else None
             entry = sessions.get(session)
             turn = {"at": now, "issuer": requester.issuer, "subject": requester.subject,
                     "label": requester.label, "sha256": plan.text_sha, "length": len(plan.text),
                     "key": plan.key_sha, "timeout_s": plan.timeout, "requested": plan.session,
                     "approved_by": ({"label": approved_by.label} if approved_by is not None else None)}
+            if turn_id is not None:
+                turn["turn_id"] = turn_id
             if entry is None:
                 entry = {"session": session, "project_id": plan.project_id,
                          "issuer": requester.issuer if creator else None,
@@ -957,9 +1115,13 @@ class RunBridge:
             else:
                 _make_room(txn.data, sessions, keep={active, session},
                            incoming=len(json.dumps(turn, ensure_ascii=False)) + 256)
-            facts.update(session=session)
+            facts.update(session=session, attributed="requested_by" in features)
+            extra: dict[str, Any] = {"requested_by": _requested_by(requester)}
+            if turn_id is not None:
+                extra["turn_id"] = turn_id
             try:
-                reply = self._rpc("submit", session=session, request=plan.text, timeout_seconds=plan.timeout)
+                reply = self._rpc("submit", session=session, request=plan.text, timeout_seconds=plan.timeout,
+                                  **extra)
             except RunError as exc:
                 if exc.reason in {"socket_missing", "refused"}:
                     raise RunError(exc.status, exc.code, exc.message, reason=exc.reason) from exc
@@ -988,10 +1150,15 @@ class RunBridge:
             entry["last_request_at"] = now
             txn.commit()
             recorded = txn.flush()
-            outcome = ("started" if creator else "continued") if recorded else "started_unrecorded"
+            duplicate = reply.get("duplicate") is True
+            if duplicate:
+                # The service already had this turn: an earlier attempt reached it. Nothing started now.
+                outcome = "replayed"
+            else:
+                outcome = ("started" if creator else "continued") if recorded else "started_unrecorded"
             facts.update(outcome=outcome)
-            result = _submit_result(session, replayed=False, timeout=plan.timeout)
-            if not recorded:
+            result = _submit_result(session, replayed=duplicate, timeout=plan.timeout)
+            if not recorded and not duplicate:
                 result.update(recorded=False, message=(
                     "The run started, but the console could not record who started it. "
                     "The owner can see it in the run list."))
@@ -1013,6 +1180,23 @@ class RunBridge:
             self._record(session)  # 404 if the service does not know the run
         if active == session:
             raise RunError(409, "agent_busy", "the agent service is busy with this run")
+
+    def _turn_accepted(self, session: str, turn: dict[str, Any], text_sha: str, features: frozenset[str]) -> bool:
+        """Whether the service has an earlier attempt's turn.
+
+        With turn IDs the answer is exact: the service lists the turn ID it accepted. Services without
+        them, and turns recorded before they existed, use the message check (see :meth:`_has_turn`).
+        """
+        if "turn_id" in features and turn.get("turn_id"):
+            try:
+                record = self._record(session)
+            except RunError as exc:
+                if exc.status == 404:
+                    return False
+                raise
+            return any(isinstance(item, dict) and item.get("turn_id") == turn["turn_id"]
+                       for item in record.get("turns") or [])
+        return self._has_turn(session, text_sha)
 
     def _has_turn(self, session: str, text_sha: str) -> bool:
         """Whether the service has a turn with this text in the session. A run that exists is not enough."""
@@ -1341,6 +1525,113 @@ class RunBridge:
                 if record["project_id"] == project.project_id and record["requester_key"] != key
                 and requests_store.effective_status(record, now) == requests_store.PENDING]
 
+    def run_attention(self, actor: Actor, projects: tuple[ProjectRegistration, ...], *,
+                      now: int | None = None) -> tuple[list[dict[str, Any]], dict[tuple[str, str], str]]:
+        """Run items for the inbox: outcomes of the caller's own runs, turns others sent on them, and
+        the outcomes of the caller's own run requests.
+
+        Returns ``(items, titles)``. Each item has ``occurrence_id``, ``kind`` (``run`` or
+        ``run_update``), ``rank`` (``action`` or ``aware``), ``project_id``, ``intent_id`` (the
+        run's session, or the request's ID), ``label`` and ``since``. Read only: the ownership
+        map, the service's record files and the request file, each re-read only when its stat
+        changes. The service is never called, so this is cheap on every inbox poll.
+        Owner sessions (started in the terminal) are not included.
+        """
+        now = _now_ms() if now is None else now
+        try:
+            project = self._project(projects)
+        except RunError:
+            return [], {}
+        project_id = project.project_id
+        if actor.grants.role(project_id) is None:
+            return [], {}
+        try:
+            sessions = self.map.read()["sessions"]
+            requests = self._requests_snapshot()["requests"]
+        except (RunError, requests_store.StoreError):
+            return [], {}
+        items: list[dict[str, Any]] = []
+        titles: dict[tuple[str, str], str] = {}
+        own = [entry for entry in sessions.values()
+               if entry.get("project_id") == project_id and actor.owns(entry)]
+        own.sort(key=lambda entry: entry.get("last_request_at") or 0, reverse=True)
+        for entry in own[:ATTENTION_RUNS]:
+            session_items, title = self._run_items(entry, now)
+            items.extend(session_items)
+            if title is not None:
+                titles[(project_id, entry["session"])] = title
+        key = _principal_key(actor)
+        decided = [row for row in requests.values()
+                   if row.get("project_id") == project_id and row.get("requester_key") == key
+                   and row.get("status") in (requests_store.APPROVED, requests_store.REJECTED)
+                   and now - int(row.get("decided_at") or 0) <= ATTENTION_WINDOW_MS]
+        decided.sort(key=lambda row: int(row.get("decided_at") or 0), reverse=True)
+        for row in decided[:ATTENTION_REQUESTS]:
+            approved = row["status"] == requests_store.APPROVED
+            intent = row.get("run_session") if approved and isinstance(row.get("run_session"), str) else row["id"]
+            items.append(_outcome(project_id, intent, f"runreq:{row['id']}:{row['status']}", "run_request_outcome",
+                                  "aware", "Your run request was approved" if approved
+                                  else "Your run request was rejected", int(row.get("decided_at") or 0)))
+            titles.setdefault((project_id, intent), "Run request")
+        return items, titles
+
+    def _run_items(self, entry: dict[str, Any], now: int) -> tuple[list[dict[str, Any]], str | None]:
+        """Items for one run the caller started: others' turns, and how its latest turn ended."""
+        session = entry["session"]
+        project_id = entry["project_id"]
+        record, mtime = self._cached_record(session)
+        title = _text(_first_request(record), TITLE_MAX) if record is not None else None
+        items: list[dict[str, Any]] = []
+        turns = [turn for turn in entry.get("turns") or [] if isinstance(turn, dict)]
+        for turn in turns:
+            if (turn.get("issuer"), turn.get("subject")) == (entry.get("issuer"), entry.get("subject")):
+                continue
+            at = int(turn.get("at") or 0)
+            if now - at > ATTENTION_WINDOW_MS:
+                continue
+            sender = _text(turn.get("label"), TITLE_MAX) or "Someone"
+            items.append(_outcome(project_id, session, f"run:{session}:{_turn_key(turn)}:continued", "run_update",
+                                  "aware", f"{sender} continued your run", at))
+        if record is None or not turns:
+            return items, title
+        last = turns[-1]
+        state = record.get("state")
+        key = _turn_key(last)
+        if state in ("failed", "interrupted") and not last.get("cancelled_by_creator"):
+            label = "The run failed" if state == "failed" else "The run was interrupted"
+            items.append(_outcome(project_id, session, f"run:{session}:{key}:stopped", "run", "action", label, mtime))
+        elif state == "finished":
+            items.append(_outcome(project_id, session, f"run:{session}:{key}:finished", "run_update", "aware",
+                                  "The run finished", mtime))
+        return items, title
+
+    def _cached_record(self, session: str) -> tuple[dict[str, Any] | None, int]:
+        """The service's record for a session and its mtime in ms, re-read only when the file's stat changes."""
+        key = _stat_key(self.socket.parent / f"{session}.json")
+        if key is None:
+            return None, 0
+        with self._cache_lock:
+            hit = self._records.get(session)
+        if hit is None or hit[0] != key:
+            hit = (key, self._read_record(session))
+            with self._cache_lock:
+                self._records[session] = hit
+                while len(self._records) > RECORD_CACHE_MAX:
+                    self._records.pop(next(iter(self._records)))
+        return hit[1], int(key[3] // 1_000_000)
+
+    def _requests_snapshot(self) -> dict[str, Any]:
+        """The run request record, re-read only when the file's stat changes."""
+        key = _stat_key(self.request_store.path)
+        with self._cache_lock:
+            cached = self._requests
+        if key is not None and cached is not None and cached[0] == key:
+            return cached[1]
+        data = self.request_store.read()
+        with self._cache_lock:
+            self._requests = (key, data)
+        return data
+
     def cancel(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any,
                facts: dict[str, Any]) -> dict[str, Any]:
         project = self._scope(actor, projects)
@@ -1364,7 +1655,20 @@ class RunBridge:
             facts.update(outcome="not_active")
             raise RunError(409, "run_not_active", "this run is not running")
         facts.update(outcome="cancelled")
+        self._mark_cancelled(session, actor)
         return {"schema": SCHEMA_CANCEL, "session": session, "cancelled": True}
+
+    def _mark_cancelled(self, session: str, actor: Actor) -> None:
+        """Note on the run's last turn who cancelled it, so attention does not report the creator's own cancel."""
+        try:
+            with self.map.transaction() as txn:
+                entry = txn.data["sessions"].get(session)
+                if entry is None or not entry["turns"]:
+                    return
+                entry["turns"][-1]["cancelled_by_creator"] = actor.owns(entry)
+                txn.commit()
+        except RunError:
+            LOGGER.warning("the cancel of run %s could not be noted in the run ownership record", session)
 
 
 def _check_assured(assured: str | None, digest: str) -> None:
@@ -1550,12 +1854,54 @@ def _make_room(data: dict[str, Any], sessions: dict[str, Any], *, keep: set[Any]
 
 
 def _state(record: dict[str, Any], busy: bool) -> str:
-    state = record.get("state")
-    if state not in {"running", "finished", "failed", "interrupted"}:
+    return _state_value(record.get("state"), busy)
+
+
+def _state_value(raw: Any, busy: bool) -> str:
+    if raw not in {"running", "finished", "failed", "interrupted"}:
         return "unknown"
-    if state == "running" and not busy:
+    if raw == "running" and not busy:
         return "interrupted"
-    return state
+    return raw
+
+
+def _first_request(record: dict[str, Any] | None) -> str:
+    """The first request sent in a run, as the browser may show it (the run's title)."""
+    if record is None:
+        return ""
+    return next((text for role, text in _messages(record) if role == "You"), "")
+
+
+def _features(status: dict[str, Any]) -> frozenset[str]:
+    """The optional protocol-1 additions the service reports in its status reply. Old services report none."""
+    value = status.get("features")
+    if not isinstance(value, list):
+        return frozenset()
+    return frozenset(item for item in value if isinstance(item, str))
+
+
+def _requested_by(actor: Actor) -> str:
+    """The attribution text the service records on the turn and uses as the journal actor of its writes."""
+    if actor.issuer == LOCAL_ISSUER:
+        return "local-token"
+    value = f"oidc:{actor.subject}@{actor.issuer}"
+    if value.isprintable() and len(value) <= 200:
+        return value
+    return f"oidc:{_principal_key(actor)}"
+
+
+def _turn_key(turn: dict[str, Any]) -> str:
+    """A turn's stable identity: its service turn ID, or its time and text hash for turns recorded before IDs."""
+    turn_id = turn.get("turn_id")
+    if isinstance(turn_id, str) and _SESSION_RE.fullmatch(turn_id):
+        return turn_id
+    return f"{int(turn.get('at') or 0)}-{str(turn.get('sha256') or '')[:16]}"
+
+
+def _outcome(project_id: str, intent_id: str, occurrence_id: str, kind: str, rank: str, label: str,
+             since: int) -> dict[str, Any]:
+    return {"occurrence_id": occurrence_id, "kind": kind, "rank": rank, "project_id": project_id,
+            "intent_id": intent_id, "label": label[:300], "since": int(since or 0)}
 
 
 def _messages(record: dict[str, Any]) -> list[tuple[str, str]]:

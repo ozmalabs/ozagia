@@ -221,3 +221,31 @@ def test_snoozing_defers_the_condition_without_resolving_it(linked, tmp_path):
 def test_research_conditions_never_notify(linked):
     (item,) = A.inbox([linked["project"]], None, NOW)["items"]
     assert item["urgent"] is False
+
+
+def test_linked_goals_are_replayed_once_until_the_journal_changes(linked, monkeypatch):
+    project, store = linked["project"], linked["store"]
+    calls: list[str] = []
+    real = research_links.replay_by_intent
+
+    def counting(records, project_id):
+        calls.append(project_id)
+        return real(records, project_id)
+
+    monkeypatch.setattr(research_links, "replay_by_intent", counting)
+    A.derive([project])
+    A.derive([project])
+    A.derive([project])
+    assert len(calls) == 1
+    _goal(store, "proj", "other-goal")
+    A.derive([project])
+    assert len(calls) == 2
+
+
+def test_a_link_written_after_a_cached_read_is_seen_on_the_next_poll(linked):
+    project, store = linked["project"], linked["store"]
+    A.derive([project])  # warm the replay cache
+    _goal(store, "proj", "second")
+    _link(store, project.root, "inv-x", intent_id="second")
+    occurrences = [item.occurrence_id for item in A.derive([project])["occurrences"]]
+    assert any(item.startswith("contradiction:second:inv-x:") for item in occurrences)

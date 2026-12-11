@@ -28,8 +28,23 @@ from ozagia.harness.terminal_workspace import Workspace
 PROTOCOL = 1
 LIMIT = 256 * 1024
 SESSION_ID = re.compile(r'[0-9a-f]{32}')
+SESSION_FILE = re.compile(r'([0-9a-f]{32})\.json')
 WORKER_HISTORY_LIMIT = 16
 MAX_TURN_SECONDS = 3600
+# Optional protocol-1 additions. Old clients never use them; a bridge reads this list from
+# `status` and uses only what the service reports.
+#   list          the `list` op: recent sessions with state, updated time, turn count and title.
+#   turn_id       a submit's `turn_id` (optional, supplied by the caller or generated) is returned
+#                 and recorded on the session's turns; a submit with a turn ID the session already
+#                 has starts nothing and replies `duplicate: true`.
+#   requested_by  an optional attribution text on submit, recorded on the turn and used as the
+#                 journal actor of the workflow's writes for that turn.
+FEATURES = ('list', 'turn_id', 'requested_by')
+TURN_HISTORY_LIMIT = 200
+LIST_LIMIT = 100
+REQUESTED_BY_MAX = 200
+TITLE_MAX = 120
+STATES = frozenset({'running', 'finished', 'failed', 'interrupted'})
 
 def worker_activity(activity):
     """Keep a bounded set of prior worker entries when a turn is resumed."""
@@ -57,8 +72,8 @@ class AgentService:
     def _record(self, session):
         return self.directory / f'{session}.json'
 
-    def _run(self, session, record, cancellation, request, timeout):
-        workspace = Workspace(self.root)
+    def _run(self, session, record, cancellation, request, timeout, requested_by=None):
+        workspace = Workspace(self.root, actor=requested_by)
         workspace.intent = record.get('intent')
         workspace.request = record.get('request')
         messages = record['messages']
@@ -136,6 +151,49 @@ class AgentService:
                 finally:
                     self.active = None
 
+    def _turn_count(self, record):
+        count = record.get('turn_count')
+        if type(count) is int and count >= 0:
+            return count
+        # Records written before the counter existed: count the sent requests kept in messages.
+        return sum(1 for item in record.get('messages') or []
+                   if isinstance(item, list) and item[:1] == ['You'])
+
+    def _list(self):
+        """Recent sessions of this workspace, newest first. Read only; no session is started or changed."""
+        with self.lock:
+            active = self.active[0] if self.active else None
+        try:
+            entries = list(os.scandir(self.directory))
+        except FileNotFoundError:
+            entries = []
+        found = []
+        for entry in entries:
+            match = SESSION_FILE.fullmatch(entry.name)
+            if match is None:
+                continue
+            try:
+                info = entry.stat(follow_symlinks=False)
+            except OSError:
+                continue
+            if stat.S_ISREG(info.st_mode):
+                found.append((info.st_mtime_ns, match.group(1)))
+        found.sort(reverse=True)
+        rows = []
+        for mtime_ns, session in found[:LIST_LIMIT]:
+            record = read_record(self._record(session))
+            if not record or record.get('root') != str(self.root):
+                continue
+            state = record.get('state') if record.get('state') in STATES else 'unknown'
+            if state == 'running' and session != active:
+                state = 'interrupted'
+            first = next((item[1] for item in record.get('messages') or []
+                          if isinstance(item, list) and len(item) == 2 and item[0] == 'You'
+                          and isinstance(item[1], str)), '')
+            rows.append({'session': session, 'state': state, 'updated_at': mtime_ns // 1_000_000,
+                         'turns': self._turn_count(record), 'title': first[:TITLE_MAX]})
+        return {'sessions': rows, 'truncated': len(found) > LIST_LIMIT}
+
     def handle(self, request):
         op = request.get('op')
         if type(request.get('protocol')) is not int or request['protocol'] != PROTOCOL:
@@ -150,6 +208,8 @@ class AgentService:
                 active[1].cancel()
                 return {'cancelled': True}
             return {'cancelled': False}
+        if op == 'list':
+            return self._list()
         with self.lock:
             if self.stopping:
                 raise ValueError('Service is stopping.')
@@ -163,7 +223,8 @@ class AgentService:
                 if op == 'stop':
                     self.stopping = True
                 return {'protocol': PROTOCOL, 'release': self.release, 'draining': self.draining,
-                        'root': str(self.root), 'active_session': self.active[0] if self.active else None}
+                        'root': str(self.root), 'active_session': self.active[0] if self.active else None,
+                        'features': list(FEATURES)}
             if op not in {'submit', 'session'}:
                 raise ValueError('Unknown agent service operation.')
             session = request.get('session')
@@ -181,6 +242,17 @@ class AgentService:
                 if record is None:
                     raise ValueError('Session not found.')
                 return record
+            turn_id = request.get('turn_id')
+            if turn_id is not None and (not isinstance(turn_id, str) or not SESSION_ID.fullmatch(turn_id)):
+                raise ValueError('Invalid turn ID.')
+            requested_by = request.get('requested_by')
+            if requested_by is not None and (not isinstance(requested_by, str) or not requested_by.strip()
+                                             or len(requested_by) > REQUESTED_BY_MAX):
+                raise ValueError(f'requested_by must be text of 1–{REQUESTED_BY_MAX} characters.')
+            if record and turn_id is not None and any(
+                    isinstance(item, dict) and item.get('turn_id') == turn_id for item in record.get('turns') or []):
+                # The turn was accepted before: start nothing, and say so.
+                return {'session': session, 'state': record['state'], 'turn_id': turn_id, 'duplicate': True}
             if self.draining or self.active:
                 raise ValueError('Service is draining or already has an active turn.')
             text = request.get('request')
@@ -190,15 +262,22 @@ class AgentService:
             if timeout is not None and (type(timeout) is not int or not 1 <= timeout <= MAX_TURN_SECONDS):
                 raise ValueError(f'Turn timeout must be 1–{MAX_TURN_SECONDS} whole seconds.')
             record = record or {'session': session, 'root': str(self.root), 'messages': []}
+            turn_count = self._turn_count(record)
+            turn_id = turn_id or uuid4().hex
             record['messages'] = (record['messages'] + [['You', text]])[-50:]
             record['state'] = 'running'
             record['activity'] = worker_activity(record.get('activity', {}))
+            record['turn_count'] = turn_count + 1
+            record['turns'] = (list(record.get('turns') or []) + [
+                {'turn_id': turn_id, 'requested_by': requested_by, 'at': int(time.time() * 1000)}])[-TURN_HISTORY_LIMIT:]
             save_record(self._record(session), record)
             cancellation = WorkerCancellation()
             self.active = (session, cancellation)
-            self.thread = threading.Thread(target=self._run, args=(session, record, cancellation, text, timeout), daemon=True)
+            self.thread = threading.Thread(target=self._run,
+                                           args=(session, record, cancellation, text, timeout, requested_by),
+                                           daemon=True)
             self.thread.start()
-            return {'session': session, 'state': 'running'}
+            return {'session': session, 'state': 'running', 'turn_id': turn_id}
 
 
 class _Handler(socketserver.StreamRequestHandler):
@@ -304,7 +383,7 @@ def ensure_service(root, resolve_executable, *, wait=5):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ozagia agent-service')
-    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'tui'))
+    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'tui', 'list'))
     parser.add_argument('text', nargs='?')
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--session')

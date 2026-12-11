@@ -36,6 +36,7 @@ class Turns:
     def __init__(self) -> None:
         self.gates: dict[str, threading.Event] = {}
         self.started: list[tuple[str, str]] = []
+        self.actors: list[tuple[str, str]] = []  # (session, journal actor the workflow was given)
         self.fail_next = False
         self.lock = threading.Lock()
 
@@ -55,6 +56,8 @@ def _workflow(turns: Turns):
         def __init__(self, workspace, exe, options, emit, *, session_id=None, cancellation=None,
                      messages=(), **_kwargs):
             self.emit, self.session_id, self.cancellation = emit, session_id, cancellation
+            with turns.lock:
+                turns.actors.append((session_id, workspace.store.actor))
             self.gate = threading.Event()
             with turns.lock:
                 turns.gates[session_id] = self.gate

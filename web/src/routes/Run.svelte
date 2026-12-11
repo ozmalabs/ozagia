@@ -357,7 +357,7 @@
       <ul>
         {#each view.turns as turn, index (index)}
           <li>
-            {turn.mine ? 'You' : turn.by} sent {turn.length} characters at {absoluteTime(turn.at)}{turn.approved_by
+            {turn.mine ? 'You sent' : `Sent by ${turn.by}, not you:`} {turn.length} characters at {absoluteTime(turn.at)}{turn.approved_by
               ? `, approved by ${turn.approved_by}`
               : ''} ·
             <code title={turn.sha256}>{shortHash(turn.sha256)}</code>

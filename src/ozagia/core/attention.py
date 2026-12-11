@@ -187,7 +187,8 @@ def _automatic_approvals(project: ProjectRegistration, linked_ids: set[str], sta
 
 
 def _project_research(project: ProjectRegistration, rows: Mapping[str, Mapping[str, Any]],
-                      state: Any, owner_root: Any) -> tuple[list[Occurrence], list[dict[str, Any]]]:
+                      links_by_goal: Mapping[str, list[dict[str, Any]]],
+                      owner_root: Any) -> tuple[list[Occurrence], list[dict[str, Any]]]:
     """Research conditions for the active goals of one project, and the investigations skipped.
 
     Each kind is capped on its own, so a long run of contradicted claims cannot
@@ -198,7 +199,6 @@ def _project_research(project: ProjectRegistration, rows: Mapping[str, Mapping[s
     contradictions: list[Occurrence] = []
     claims: list[Occurrence] = []
     skipped: list[dict[str, Any]] = []
-    links_by_goal = research_links.replay_by_intent(state.records, project.project_id)
     for intent_id in sorted(links_by_goal):
         if intent_id not in rows:
             continue
@@ -258,6 +258,8 @@ def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None, *
             if not store.journal.exists():
                 sources.append({**source, "state": "absent", "affects_answer": False})
                 continue
+            # The signature is taken before the snapshot, so cached links are never older than their key.
+            signature = research_links.journal_signature(store.journal)
             state = store.read_snapshot()
             listing = list_view(store, limit=MAX_ACTIVE)
         except (OutcomeError, OSError, ValueError) as exc:
@@ -274,7 +276,9 @@ def derive(projects: Iterable[ProjectRegistration], now_ms: int | None = None, *
             elif row.get("pending_decision") or (row.get("blocker") or {}).get("kind") == "decision":
                 unlinked += 1
         occurrences.extend(_automatic_approvals(project, linked_ids, state, now))
-        research_found, research_skipped = _project_research(project, rows, state, owner_root)
+        links_by_goal = research_links.replay_by_intent_cached(store.journal, signature, state.records,
+                                                               project.project_id)
+        research_found, research_skipped = _project_research(project, rows, links_by_goal, owner_root)
         occurrences.extend(research_found)
         running.extend(_running(project, rows, state))
         truncated = bool(listing.get("truncated"))
@@ -440,7 +444,7 @@ def inbox(projects: Iterable[ProjectRegistration], log: AttentionLog | None,
         "sources": derived["sources"],
         "unlinked_decisions": derived["unlinked_decisions"],
         "coverage": {"derived": ["decision", "blocker", "failed", "stale", "contradiction",
-                                 "run_request", "aware"],
+                                 "run_request", "run", "run_update", "run_request_outcome", "aware"],
                      "not_yet_derived": ["tracker_draft"]},
     }
 

@@ -10,7 +10,7 @@
   import { countsLine, investigationTitle } from '../lib/research';
   import { href, type InvestigationView } from '../lib/routes';
   import { rememberProject } from '../lib/place';
-  import type { InvestigationListing, InvestigationSummary } from '../lib/types';
+  import type { InvestigationItemResponse, InvestigationSummary } from '../lib/types';
 
   let { projectId, investigationId, view }: { projectId: string; investigationId: string; view: InvestigationView } =
     $props();
@@ -31,16 +31,28 @@
       load = { status: 'loading' };
     });
     let cancelled = false;
-    getJson<InvestigationListing>('/api/research/investigations', { project_id: project })
-      .then((listing) => {
+    // One investigation's header, not the project listing.
+    getJson<InvestigationItemResponse>('/api/research/investigation', {
+      project_id: project,
+      investigation,
+    })
+      .then((response) => {
         if (cancelled) return;
-        const row = listing.projects[0];
-        const item = row?.investigations.find((entry) => entry.investigation_id === investigation) ?? null;
-        load = { status: 'ready', item, projectName: row?.project_name ?? project, role: row?.role ?? null };
+        load = {
+          status: 'ready',
+          item: response.investigation,
+          projectName: response.project_name,
+          role: response.role,
+        };
       })
       .catch((error) => {
         if (cancelled) return;
-        load = { status: 'error', message: describeError(error), code: (error as { code?: string }).code };
+        const code = (error as { code?: string }).code;
+        if (code === 'missing_investigation') {
+          load = { status: 'ready', item: null, projectName: project, role: null };
+          return;
+        }
+        load = { status: 'error', message: describeError(error), code };
       });
     return () => {
       cancelled = true;

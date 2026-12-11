@@ -65,10 +65,15 @@ def show_draft_posts(draft_id: str, evidence: list[dict], output) -> None:
 
 
 class Workspace:
-    def __init__(self, root: Path) -> None:
+    def __init__(self, root: Path, *, actor: str | None = None) -> None:
+        """``actor`` names who the journal writes of this workspace are attributed to.
+
+        The terminal keeps its default. The agent service passes the requester of a run,
+        and every journal write the workflow makes through ``store`` uses that name.
+        """
         self.output = print
         self.root = root.resolve()
-        self.store = OutcomeStore(root, actor='local-terminal-operator')
+        self.store = OutcomeStore(root, actor=actor or 'local-terminal-operator')
         self.reset()
 
     def prompt(self, label: str = "") -> str:
