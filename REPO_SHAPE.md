@@ -387,7 +387,7 @@ Commands are extracted from Markdown fences and never executed. A command that i
 
 > Informational only. Git HEAD, working-tree modifications, untracked files, the local graph snapshot, the tag cache and generation time are excluded from content...
 
-- Git: head `98a7629bed3d1b0c3793993e584d1e0aa736cba6`; ref `refs/heads/main`; state read.
+- Git: head `95cfc9c2ec402445197830033b7765edc216d6fe`; ref `refs/heads/main`; state read.
 - Git file view: read; tracked files 2744.
 - Tracked files dirty in the working tree: read; count 0.
 - Untracked files: read; count 0.
