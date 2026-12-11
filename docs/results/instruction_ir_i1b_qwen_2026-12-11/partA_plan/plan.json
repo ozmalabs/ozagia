@@ -1,0 +1,231 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.exercism_plan.v0",
+  "dry": true,
+  "commit": "455380b0db764b60387355d248690f402e4d98ed",
+  "runs": [
+    {
+      "run_id": "ledger__prose__r1",
+      "exercise": "ledger",
+      "arm": "prose",
+      "instruction_sha256": "045f05f336359613dda45a9fd989b8c83ac3a119f4debe9c0bab5bc2c87af727",
+      "status": "planned"
+    },
+    {
+      "run_id": "ledger__prose_requirements__r1",
+      "exercise": "ledger",
+      "arm": "prose_requirements",
+      "instruction_sha256": "6ac9135040ac689c4aa1bd6dd339203f0375794a5728e29e1a2dcf91ae97fc21",
+      "status": "planned"
+    },
+    {
+      "run_id": "ledger__ir_compiled__r1",
+      "exercise": "ledger",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "markdown__prose__r1",
+      "exercise": "markdown",
+      "arm": "prose",
+      "instruction_sha256": "f39a477e6ce6b7cd84b733913a8a477c013c913297ceccc4916cef3d3ec93c4e",
+      "status": "planned"
+    },
+    {
+      "run_id": "markdown__prose_requirements__r1",
+      "exercise": "markdown",
+      "arm": "prose_requirements",
+      "instruction_sha256": "cf7338aa1099a42ffc7b79751a631eef347cfc1b2cabfeb693abdc25b15eb085",
+      "status": "planned"
+    },
+    {
+      "run_id": "markdown__ir_compiled__r1",
+      "exercise": "markdown",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "tree-building__prose__r1",
+      "exercise": "tree-building",
+      "arm": "prose",
+      "instruction_sha256": "b650aeada96aa79123afdce1603627e084ad7058449ef5e1d2e29da6ba562aab",
+      "status": "planned"
+    },
+    {
+      "run_id": "tree-building__prose_requirements__r1",
+      "exercise": "tree-building",
+      "arm": "prose_requirements",
+      "instruction_sha256": "f30b3e7cacb7a4313cfbfacde8853103147f3933e462b56b4fb14bce09c0bd98",
+      "status": "planned"
+    },
+    {
+      "run_id": "tree-building__ir_compiled__r1",
+      "exercise": "tree-building",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "pov__prose__r1",
+      "exercise": "pov",
+      "arm": "prose",
+      "instruction_sha256": "dcfa2d85761ad06927ffa970b2270f5f1faa378939d3b2d7df57e2eaaba34ecf",
+      "status": "planned"
+    },
+    {
+      "run_id": "pov__prose_requirements__r1",
+      "exercise": "pov",
+      "arm": "prose_requirements",
+      "instruction_sha256": "24346b7dc6026574bf2eefaba2ae6117c2080c0f030df07efb492130ab597f53",
+      "status": "planned"
+    },
+    {
+      "run_id": "pov__ir_compiled__r1",
+      "exercise": "pov",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "satellite__prose__r1",
+      "exercise": "satellite",
+      "arm": "prose",
+      "instruction_sha256": "8525665a66fdb5af97a7b1e7ebda93ad15e3d908d22855d78ccd0d1818c753df",
+      "status": "planned"
+    },
+    {
+      "run_id": "satellite__prose_requirements__r1",
+      "exercise": "satellite",
+      "arm": "prose_requirements",
+      "instruction_sha256": "612e34189363b6190ed9558589ec1ea7195dec899c0dd643e99a1d2af4aa3314",
+      "status": "planned"
+    },
+    {
+      "run_id": "satellite__ir_compiled__r1",
+      "exercise": "satellite",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "sgf-parsing__prose__r1",
+      "exercise": "sgf-parsing",
+      "arm": "prose",
+      "instruction_sha256": "535c97785e3b1773436d43b7badd5366352b0043da9c53c65acdfdb9e61be78d",
+      "status": "planned"
+    },
+    {
+      "run_id": "sgf-parsing__prose_requirements__r1",
+      "exercise": "sgf-parsing",
+      "arm": "prose_requirements",
+      "instruction_sha256": "c2685ecd33b44469bbecf83b857787538484b7d8625e16944e46728d2dcd6a4e",
+      "status": "planned"
+    },
+    {
+      "run_id": "sgf-parsing__ir_compiled__r1",
+      "exercise": "sgf-parsing",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "affine-cipher__prose__r1",
+      "exercise": "affine-cipher",
+      "arm": "prose",
+      "instruction_sha256": "c061c8f0741de94946b41b435275e57bf24994760387a314b7e4099f02725b86",
+      "status": "planned"
+    },
+    {
+      "run_id": "affine-cipher__prose_requirements__r1",
+      "exercise": "affine-cipher",
+      "arm": "prose_requirements",
+      "instruction_sha256": "62b465916bb7347c0dc9c4b7248eec71331de38d8ee2eda31f8d202900f7d3be",
+      "status": "planned"
+    },
+    {
+      "run_id": "affine-cipher__ir_compiled__r1",
+      "exercise": "affine-cipher",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "bank-account__prose__r1",
+      "exercise": "bank-account",
+      "arm": "prose",
+      "instruction_sha256": "866417f247ce131ff03fc1329803b66ad2bb4f57d02858c8a5b3ca1c3082143b",
+      "status": "planned"
+    },
+    {
+      "run_id": "bank-account__prose_requirements__r1",
+      "exercise": "bank-account",
+      "arm": "prose_requirements",
+      "instruction_sha256": "a3cfb119f4ab192e258b9e48b7760cd9234136c3fec14288982d26747e5e7415",
+      "status": "planned"
+    },
+    {
+      "run_id": "bank-account__ir_compiled__r1",
+      "exercise": "bank-account",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "two-bucket__prose__r1",
+      "exercise": "two-bucket",
+      "arm": "prose",
+      "instruction_sha256": "e52db2d9a9c21b0de3d0067675672e76b94275fa738cf1688dd543fea91f0125",
+      "status": "planned"
+    },
+    {
+      "run_id": "two-bucket__prose_requirements__r1",
+      "exercise": "two-bucket",
+      "arm": "prose_requirements",
+      "instruction_sha256": "d567a8364cdadd9650c9d67e234c9de3fe9d39f8c08f2dba23343a0bd23f3eb9",
+      "status": "planned"
+    },
+    {
+      "run_id": "two-bucket__ir_compiled__r1",
+      "exercise": "two-bucket",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    },
+    {
+      "run_id": "relative-distance__prose__r1",
+      "exercise": "relative-distance",
+      "arm": "prose",
+      "instruction_sha256": "30fcdce528a9ddf33801f43de15b19bd192931e55bb58d6941f5085d0014bc6c",
+      "status": "planned"
+    },
+    {
+      "run_id": "relative-distance__prose_requirements__r1",
+      "exercise": "relative-distance",
+      "arm": "prose_requirements",
+      "instruction_sha256": "0a237edf6ece014d6de2c76f3ff11d3fa2e94d9a51e530d8c0303d5cfda62f66",
+      "status": "planned"
+    },
+    {
+      "run_id": "relative-distance__ir_compiled__r1",
+      "exercise": "relative-distance",
+      "arm": "ir_compiled",
+      "instruction_sha256": null,
+      "status": "needs compile (not run in dry mode)"
+    }
+  ],
+  "max_runs": 30,
+  "agent_timeout_s": 1200.0,
+  "agent_max_steps": 100,
+  "agent_temperature": 0.0,
+  "agent_chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "agent_mode": "plain",
+  "agent_env": {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTEST_ADDOPTS": "-p no:cacheprovider"
+  },
+  "scope_sentence_template": "Edit only {solution}. Do not modify {test} or create other files.",
+  "compile_primer": "v0.1"
+}

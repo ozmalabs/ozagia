@@ -1,0 +1,307 @@
+[
+  {
+    "slug": "ledger",
+    "role": "refactor",
+    "difficulty": 4,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept",
+          "names": [
+            "create_entry",
+            "format_entries"
+          ]
+        }
+      },
+      {
+        "id": "c2",
+        "text": "The solution file has at most 120 lines.",
+        "check": {
+          "kind": "max_lines",
+          "n": 120
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "markdown",
+    "role": "refactor",
+    "difficulty": 4,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the function parse, with the same number of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "The solution file has at most 100 lines.",
+        "check": {
+          "kind": "max_lines",
+          "n": 100
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "tree-building",
+    "role": "refactor",
+    "difficulty": 3,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Every raise statement gives its exception a message of at least 15 characters.",
+        "check": {
+          "kind": "raise_message",
+          "n": 15
+        }
+      },
+      {
+        "id": "c3",
+        "text": "The solution file has at most 60 lines.",
+        "check": {
+          "kind": "max_lines",
+          "n": 60
+        }
+      }
+    ]
+  },
+  {
+    "slug": "pov",
+    "role": "hard",
+    "difficulty": 9,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the class Tree and its methods, with the same numbers of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Do not call print, eval or exec.",
+        "check": {
+          "kind": "no_calls",
+          "names": [
+            "print",
+            "eval",
+            "exec"
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "satellite",
+    "role": "hard",
+    "difficulty": 7,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the function tree_from_traversals, with the same number of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "No function may call itself, directly or through self.",
+        "check": {
+          "kind": "no_recursion"
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "sgf-parsing",
+    "role": "hard",
+    "difficulty": 7,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree.",
+        "check": {
+          "kind": "api_kept",
+          "methods": false
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Do not import the re module.",
+        "check": {
+          "kind": "no_import",
+          "module": "re"
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "affine-cipher",
+    "role": "hard",
+    "difficulty": 6,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the functions encode and decode, each with the same number of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Do not call eval or exec.",
+        "check": {
+          "kind": "no_calls",
+          "names": [
+            "eval",
+            "exec"
+          ]
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "bank-account",
+    "role": "hard",
+    "difficulty": 6,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "Import the threading module in the solution file.",
+        "check": {
+          "kind": "requires_import",
+          "module": "threading"
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  },
+  {
+    "slug": "two-bucket",
+    "role": "hard",
+    "difficulty": 6,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the function measure, with the same number of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "The solution file has at most 80 lines.",
+        "check": {
+          "kind": "max_lines",
+          "n": 80
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Do not call eval or exec.",
+        "check": {
+          "kind": "no_calls",
+          "names": [
+            "eval",
+            "exec"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "slug": "relative-distance",
+    "role": "hard",
+    "difficulty": 5,
+    "constraints": [
+      {
+        "id": "c1",
+        "text": "Keep the class RelativeDistance and its methods, with the same numbers of parameters as in the starting file.",
+        "check": {
+          "kind": "api_kept"
+        }
+      },
+      {
+        "id": "c2",
+        "text": "No function may call itself, directly or through self.",
+        "check": {
+          "kind": "no_recursion"
+        }
+      },
+      {
+        "id": "c3",
+        "text": "Use only standard-library modules.",
+        "check": {
+          "kind": "stdlib_only"
+        }
+      }
+    ]
+  }
+]

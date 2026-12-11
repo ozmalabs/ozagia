@@ -1,0 +1,3 @@
+Exercises from https://github.com/exercism/python at 455380b0db764b60387355d248690f402e4d98ed (exercises/practice/<slug>), MIT License (LICENSE), copied unmodified.
+Selected for instruction-IR I1b (see docs/results/2026-12-11_instruction_ir_i1b_qwen.md, "Corpus"). Per exercise: .docs/instructions.md and, where the exercise has one, .docs/instructions.append.md; the starting file and its test file; .meta/example.py (reference solution, used only to validate the tests and the constraint checkers); .meta/config.json.
+The track's difficulty ratings come from the track config.json at the same commit.

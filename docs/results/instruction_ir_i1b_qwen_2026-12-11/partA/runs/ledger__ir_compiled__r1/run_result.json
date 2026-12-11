@@ -1,0 +1,102 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "ledger.py"
+  ],
+  "compile": {
+    "completion_tokens": 720,
+    "error": null,
+    "latency_s": 4.881,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'"
+    ],
+    "prompt_tokens": 713,
+    "texts": [
+      "The functions create_entry and format_entries must each keep the same number of parameters as in the starting file.",
+      "The solution file ledger.py must have at most 120 lines.",
+      "Only standard-library modules may be used.",
+      "The test suite must continue to pass after refactoring.",
+      "Refactoring must be done in small steps that keep the tests passing, so a working version can always be returned to.",
+      "A log of changes made must be kept and a comment on the exercise containing that log must be created.",
+      "The refactored ledger.py passes the test suite.",
+      "create_entry and format_entries each have the same number of parameters as in the starting file.",
+      "ledger.py is at most 120 lines.",
+      "Only standard-library modules are used.",
+      "A comment on the exercise contains a log of changes made."
+    ]
+  },
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 120 lines."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "ledger",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "fd4673a0a1788889d7aa91ab91d5f7ae2841720b62d95e427b6b86b3d29afce0",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "ledger__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 10,
+  "test_commands": 3,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "11 passed in 0.01s",
+    "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 101819,
+  "tokens_out": 2039,
+  "tool_cache_files": [],
+  "tool_calls": 10,
+  "tool_calls_native": 10,
+  "tools_by_name": {
+    "read": 3,
+    "shell": 5,
+    "write": 2
+  },
+  "wall_s": 20.348,
+  "workdir": "/tmp/ozagia_ir1_ledger_uvpzdrqg/work"
+}

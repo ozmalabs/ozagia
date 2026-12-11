@@ -1,0 +1,23 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "The solution file has at most 120 lines.",
+    "kind": "max_lines",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c3",
+    "text": "Use only standard-library modules.",
+    "kind": "stdlib_only",
+    "passed": true,
+    "problems": []
+  }
+]

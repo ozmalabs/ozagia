@@ -1,0 +1,112 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "sgf_parsing.py"
+  ],
+  "compile": {
+    "completion_tokens": 1607,
+    "error": null,
+    "latency_s": 11.235,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'",
+      "acceptance[5] has unknown field 'text'",
+      "acceptance[5] missing 'criterion'"
+    ],
+    "prompt_tokens": 1817,
+    "texts": [
+      "Keep the function parse with the same number of parameters as in the starting file.",
+      "Keep the class SgfTree.",
+      "Do not import the re module.",
+      "Use only standard-library modules.",
+      "Raise ValueError with a meaningful error message when the input lacks proper delimiters, is not in uppercase, does not form a tree with nodes, or does not form a tree at all.",
+      "All property values are SGF Text type; no other value type needs to be implemented.",
+      "Newlines are removed if they come immediately after a backslash; otherwise they remain as newlines.",
+      "All whitespace characters other than newline are converted to spaces.",
+      "Backslash is the escape character. Any non-whitespace character after backslash is inserted as-is. Any whitespace character after backslash follows the newline and whitespace rules. SGF does not have escape sequences for whitespace characters such as \\t or \\n.",
+      "Assume input is encoded in UTF-8; no charset property will be present.",
+      "Assume all newlines are unix style (\\n only; no \\r or \\r\\n).",
+      "Assume no optional whitespace between properties, nodes, etc.",
+      "Each property key can only occur once but may have multiple values.",
+      "The parse function correctly parses a simple SGF tree with multiple properties on the root node.",
+      "The parse function correctly parses nested single-child nodes.",
+      "The parse function correctly parses variations (multiple children of a node).",
+      "The parse function correctly parses properties with multiple values.",
+      "The parse function correctly handles SGF Text type escape rules (backslash-newline removal, whitespace conversion, escape character behavior).",
+      "The parse function raises ValueError with meaningful messages for invalid input (missing delimiters, non-uppercase properties, missing tree, empty tree)."
+    ]
+  },
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree."
+    },
+    {
+      "id": "c2",
+      "kind": "no_import",
+      "passed": true,
+      "problems": [],
+      "text": "Do not import the re module."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "sgf-parsing",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "4fa684a3e2ba0c3b551ba257a2071705e9c0600563323117050324a082a591ac",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "sgf-parsing__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 8,
+  "test_commands": 3,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "23 passed in 0.01s",
+    "tail": ".......................                                                  [100%]\n23 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 80099,
+  "tokens_out": 3347,
+  "tool_cache_files": [],
+  "tool_calls": 8,
+  "tool_calls_native": 8,
+  "tools_by_name": {
+    "edit": 3,
+    "read": 2,
+    "shell": 3
+  },
+  "wall_s": 28.805,
+  "workdir": "/tmp/ozagia_ir1_sgf-parsing_c_4ats2f/work"
+}

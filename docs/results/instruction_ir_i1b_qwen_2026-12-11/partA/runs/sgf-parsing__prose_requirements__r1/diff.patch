@@ -1,0 +1,130 @@
+diff --git a/sgf_parsing.py b/sgf_parsing.py
+--- a/sgf_parsing.py
++++ b/sgf_parsing.py
+@@ -26,4 +26,125 @@
+ 
+ 
+ def parse(input_string):
+-    pass
++    if not input_string or not input_string.strip():
++        raise ValueError("tree missing")
++
++    if not input_string.startswith("("):
++        raise ValueError("tree missing")
++
++    pos = 0
++
++    def parse_tree():
++        nonlocal pos
++        if pos >= len(input_string) or input_string[pos] != "(":
++            raise ValueError("tree missing")
++        pos += 1  # skip '('
++
++        nodes = []
++
++        while pos < len(input_string) and input_string[pos] != ")":
++            if input_string[pos] == ";":
++                pos += 1  # skip ';'
++                node = parse_node()
++                nodes.append(node)
++            elif input_string[pos] == "(":
++                child = parse_tree()
++                # Attach child to the last node
++                if nodes:
++                    nodes[-1].children.append(child)
++                else:
++                    raise ValueError("tree missing")
++            else:
++                raise ValueError("tree missing")
++
++        if pos >= len(input_string):
++            raise ValueError("tree missing")
++
++        pos += 1  # skip ')'
++
++        if not nodes:
++            raise ValueError("tree with no nodes")
++
++        # Link consecutive nodes as parent-child
++        for i in range(len(nodes) - 1):
++            nodes[i].children.append(nodes[i + 1])
++
++        return nodes[0]
++
++    def parse_node():
++        nonlocal pos
++        properties = {}
++
++        while pos < len(input_string) and input_string[pos] not in (";", "(", ")"):
++            key = parse_property_key()
++            values = []
++            while pos < len(input_string) and input_string[pos] == "[":
++                values.append(parse_property_value())
++            properties[key] = values
++
++        return SgfTree(properties=properties)
++
++    def parse_property_key():
++        nonlocal pos
++        if pos >= len(input_string):
++            raise ValueError("properties without delimiter")
++
++        key = input_string[pos]
++        if not key.isupper():
++            raise ValueError("property must be in uppercase")
++        pos += 1
++
++        # Read remaining uppercase letters for multi-char keys
++        while pos < len(input_string) and input_string[pos].isupper():
++            key += input_string[pos]
++            pos += 1
++
++        # Check if next char is a letter (not '[') - if so, it's not uppercase
++        if pos < len(input_string) and input_string[pos].isalpha():
++            raise ValueError("property must be in uppercase")
++
++        if pos >= len(input_string) or input_string[pos] != "[":
++            raise ValueError("properties without delimiter")
++
++        return key
++
++    def parse_property_value():
++        nonlocal pos
++        pos += 1  # skip '['
++        value_chars = []
++
++        while pos < len(input_string):
++            ch = input_string[pos]
++            if ch == "]":
++                pos += 1  # skip ']'
++                return "".join(value_chars)
++            elif ch == "\\":
++                pos += 1
++                if pos >= len(input_string):
++                    break
++                next_ch = input_string[pos]
++                if next_ch == "\n":
++                    # newline after backslash: remove it
++                    pos += 1
++                elif next_ch in (" ", "\t"):
++                    # whitespace after backslash: convert to space
++                    value_chars.append(" ")
++                    pos += 1
++                else:
++                    value_chars.append(next_ch)
++                    pos += 1
++            elif ch == "\n":
++                value_chars.append("\n")
++                pos += 1
++            elif ch in (" ", "\t"):
++                # whitespace converted to space
++                value_chars.append(" ")
++                pos += 1
++            else:
++                value_chars.append(ch)
++                pos += 1
++
++        raise ValueError("properties without delimiter")
++
++    result = parse_tree()
++    return result

@@ -1,0 +1,105 @@
+diff --git a/pov.py b/pov.py
+--- a/pov.py
++++ b/pov.py
+@@ -18,8 +18,99 @@
+     def __eq__(self, other):
+         return self.__dict__() == other.__dict__()
+ 
++    def _find_node(self, node, target):
++        """Return the node with the given label, or None."""
++        if node.label == target:
++            return node
++        for child in node.children:
++            result = self._find_node(child, target)
++            if result is not None:
++                return result
++        return None
++
++    def _find_path(self, node, target):
++        """Return list of labels from node to target, or None if not found."""
++        if node.label == target:
++            return [node.label]
++        for child in node.children:
++            path = self._find_path(child, target)
++            if path is not None:
++                return [node.label] + path
++        return None
++
++    def _build_parent_map(self, node, parent_label, parent_map):
++        """Build a map from each node's label to its parent's label."""
++        parent_map[node.label] = parent_label
++        for child in node.children:
++            self._build_parent_map(child, node.label, parent_map)
++
++    def _build_children_map(self, node, children_map):
++        """Build a map from each node's label to its list of children labels."""
++        children_map[node.label] = [child.label for child in node.children]
++        for child in node.children:
++            self._build_children_map(child, children_map)
++
++    def _reroot(self, from_node):
++        """Reroot the tree at from_node and return the new root."""
++        # Build parent map and children map
++        parent_map = {}
++        children_map = {}
++        self._build_parent_map(self, None, parent_map)
++        self._build_children_map(self, children_map)
++        
++        # Find the path from root to from_node
++        path = self._find_path(self, from_node)
++        if path is None:
++            raise ValueError("Tree could not be reoriented")
++        
++        # The path is like [root, ..., parent_of_from_node, from_node]
++        # We need to reverse the direction along this path
++        
++        # Create new parent map
++        new_parent_map = {}
++        
++        # For nodes along the path, reverse the parent-child relationships
++        # path[i] is parent of path[i+1] in original
++        # After rerooting, path[i+1] is parent of path[i]
++        for i in range(len(path) - 1):
++            child_label = path[i]
++            parent_label = path[i + 1]
++            new_parent_map[child_label] = parent_label
++        
++        # For the last node in path (from_node), its parent becomes None (it's the new root)
++        new_parent_map[path[-1]] = None
++        
++        # For all other nodes (not on the path), keep their original parent
++        for label, parent_label in parent_map.items():
++            if label not in new_parent_map:
++                new_parent_map[label] = parent_label
++        
++        # Now build the new tree from the new parent map
++        # Find all nodes whose parent is from_node
++        def build_subtree(label):
++            children = []
++            for other_label, parent_label in new_parent_map.items():
++                if parent_label == label:
++                    children.append(build_subtree(other_label))
++            children.sort()
++            return Tree(label, children)
++        
++        return build_subtree(from_node)
++
+     def from_pov(self, from_node):
+-        pass
++        if self._find_node(self, from_node) is None:
++            raise ValueError("Tree could not be reoriented")
++        return self._reroot(from_node)
+ 
+     def path_to(self, from_node, to_node):
+-        pass
++        if self._find_node(self, from_node) is None:
++            raise ValueError("Tree could not be reoriented")
++
++        if self._find_node(self, to_node) is None:
++            raise ValueError("No path found")
++
++        rerooted = self.from_pov(from_node)
++        path = rerooted._find_path(rerooted, to_node)
++        if path is None:
++            raise ValueError("No path found")
++        return path

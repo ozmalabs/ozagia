@@ -1,0 +1,53 @@
+diff --git a/two_bucket.py b/two_bucket.py
+--- a/two_bucket.py
++++ b/two_bucket.py
+@@ -1,2 +1,48 @@
++from collections import deque
++
++
+ def measure(bucket_one, bucket_two, goal, start_bucket):
+-    pass
++    if goal > bucket_one + bucket_two:
++        raise ValueError("Goal exceeds total bucket capacity.")
++    if goal % 1 != 0:
++        raise ValueError("Goal must be a whole number.")
++
++    if start_bucket == "one":
++        start = (bucket_one, 0)
++    else:
++        start = (0, bucket_two)
++
++    queue = deque([(start, 0)])
++    visited = {start}
++
++    while queue:
++        state, actions = queue.popleft()
++        a, b = state
++
++        if a == goal:
++            return (actions, "one", b)
++        if b == goal:
++            return (actions, "two", a)
++
++        next_states = [
++            (bucket_one, b),
++            (a, bucket_two),
++            (0, b),
++            (a, 0),
++            (0, min(a + b, bucket_two)),
++            (max(0, a + b - bucket_two), bucket_two),
++            (min(a + b, bucket_one), 0),
++            (bucket_one, max(0, a + b - bucket_one)),
++        ]
++
++        for next_state in next_states:
++            if next_state in visited:
++                continue
++            if start_bucket == "one" and next_state == (0, bucket_two):
++                continue
++            if start_bucket == "two" and next_state == (bucket_one, 0):
++                continue
++            visited.add(next_state)
++            queue.append((next_state, actions + 1))
++
++    raise ValueError("Goal is not reachable with the given buckets.")

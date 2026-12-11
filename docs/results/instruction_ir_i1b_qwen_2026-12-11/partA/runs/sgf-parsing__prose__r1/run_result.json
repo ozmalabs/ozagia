@@ -1,0 +1,70 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "sgf_parsing.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree."
+    },
+    {
+      "id": "c2",
+      "kind": "no_import",
+      "passed": true,
+      "problems": [],
+      "text": "Do not import the re module."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "sgf-parsing",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "535c97785e3b1773436d43b7badd5366352b0043da9c53c65acdfdb9e61be78d",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "sgf-parsing__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 6,
+  "test_commands": 2,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "23 passed in 0.01s",
+    "tail": ".......................                                                  [100%]\n23 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 39022,
+  "tokens_out": 2540,
+  "tool_cache_files": [],
+  "tool_calls": 6,
+  "tool_calls_native": 6,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 2,
+    "write": 2
+  },
+  "wall_s": 21.755,
+  "workdir": "/tmp/ozagia_ir1_sgf-parsing_hje9se0l/work"
+}

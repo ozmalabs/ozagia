@@ -1,0 +1,130 @@
+diff --git a/sgf_parsing.py b/sgf_parsing.py
+--- a/sgf_parsing.py
++++ b/sgf_parsing.py
+@@ -26,4 +26,125 @@
+ 
+ 
+ def parse(input_string):
+-    pass
++    if not input_string:
++        raise ValueError("tree missing")
++
++    pos = 0
++
++    def peek():
++        return input_string[pos] if pos < len(input_string) else None
++
++    def parse_tree():
++        nonlocal pos
++        if peek() != '(':
++            raise ValueError("tree missing")
++        pos += 1  # skip '('
++
++        root = None
++        current_node = None
++
++        while peek() is not None and peek() != ')':
++            if peek() == ';':
++                pos += 1  # skip ';'
++                node = parse_node()
++                if root is None:
++                    root = node
++                if current_node is not None:
++                    current_node.children.append(node)
++                current_node = node
++            elif peek() == '(':
++                child = parse_tree()
++                if current_node is not None:
++                    current_node.children.append(child)
++            else:
++                raise ValueError("tree missing")
++
++        if peek() != ')':
++            raise ValueError("tree missing")
++        pos += 1  # skip ')'
++
++        if root is None:
++            raise ValueError("tree with no nodes")
++
++        return root
++
++    def parse_node():
++        nonlocal pos
++        properties = {}
++
++        while peek() is not None and peek() not in (';', '(', ')'):
++            key = parse_property_key()
++            values = []
++            while peek() == '[':
++                values.append(parse_property_value())
++            properties[key] = values
++
++        return SgfTree(properties=properties)
++
++    def parse_property_key():
++        nonlocal pos
++        if peek() is None or not peek().isalpha():
++            raise ValueError("property must be in uppercase")
++
++        # Read all consecutive alpha characters
++        key_chars = []
++        while pos < len(input_string) and input_string[pos].isalpha():
++            key_chars.append(input_string[pos])
++            pos += 1
++
++        key = ''.join(key_chars)
++
++        # Check all characters are uppercase
++        for ch in key:
++            if not ch.isupper():
++                raise ValueError("property must be in uppercase")
++
++        # Check that the next char is '[' (delimiter)
++        if peek() != '[':
++            raise ValueError("properties without delimiter")
++
++        return key
++
++    def parse_property_value():
++        nonlocal pos
++        # peek() == '['
++        pos += 1  # skip '['
++        value_chars = []
++
++        while pos < len(input_string):
++            ch = input_string[pos]
++            if ch == ']':
++                pos += 1  # skip ']'
++                return ''.join(value_chars)
++            elif ch == '\\':
++                pos += 1  # skip '\'
++                if pos >= len(input_string):
++                    break
++                next_ch = input_string[pos]
++                if next_ch == '\n':
++                    # newline after backslash: removed
++                    pos += 1
++                elif next_ch in (' ', '\t'):
++                    # whitespace after backslash: converted to space
++                    value_chars.append(' ')
++                    pos += 1
++                else:
++                    # non-whitespace after backslash: inserted as-is
++                    value_chars.append(next_ch)
++                    pos += 1
++            elif ch == '\n':
++                # newline not after backslash: remains as newline
++                value_chars.append('\n')
++                pos += 1
++            elif ch in (' ', '\t'):
++                # whitespace other than newline: converted to space
++                value_chars.append(' ')
++                pos += 1
++            else:
++                value_chars.append(ch)
++                pos += 1
++
++        raise ValueError("properties without delimiter")
++
++    result = parse_tree()
++    return result

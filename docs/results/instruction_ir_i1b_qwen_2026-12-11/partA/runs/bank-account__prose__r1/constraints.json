@@ -1,0 +1,23 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "Import the threading module in the solution file.",
+    "kind": "requires_import",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c3",
+    "text": "Use only standard-library modules.",
+    "kind": "stdlib_only",
+    "passed": true,
+    "problems": []
+  }
+]

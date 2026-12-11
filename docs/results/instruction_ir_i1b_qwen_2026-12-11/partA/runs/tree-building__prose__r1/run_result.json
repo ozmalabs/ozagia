@@ -1,0 +1,70 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "tree_building.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "raise_message",
+      "passed": true,
+      "problems": [],
+      "text": "Every raise statement gives its exception a message of at least 15 characters."
+    },
+    {
+      "id": "c3",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 60 lines."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "tree-building",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "b650aeada96aa79123afdce1603627e084ad7058449ef5e1d2e29da6ba562aab",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "tree-building__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 5,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "13 passed in 0.01s",
+    "tail": ".............                                                            [100%]\n13 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 21434,
+  "tokens_out": 817,
+  "tool_cache_files": [],
+  "tool_calls": 5,
+  "tool_calls_native": 5,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 2,
+    "write": 1
+  },
+  "wall_s": 8.393,
+  "workdir": "/tmp/ozagia_ir1_tree-building_qi1ufbyy/work"
+}

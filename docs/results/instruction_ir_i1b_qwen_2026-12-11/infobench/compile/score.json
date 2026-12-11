@@ -1,0 +1,826 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.infobench_score.v0",
+  "primary": "lexical, content-token Jaccard at or above 0.5; a lower bound",
+  "maps": 100,
+  "gold_requirements": 638,
+  "matched": 232,
+  "compiled_texts": 880,
+  "recall": 0.36363636363636365,
+  "recall_ci_rows": {
+    "diff": 0.36363636363636365,
+    "lo": 0.3158756137479542,
+    "hi": 0.4107142857142857
+  },
+  "precision": 0.2636363636363636,
+  "maps_json_valid": 100,
+  "maps_with_no_text": 0,
+  "per_row": [
+    {
+      "id": "domain_oriented_task_1",
+      "gold": 7,
+      "compiled": 10,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_10",
+      "gold": 6,
+      "compiled": 14,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_100",
+      "gold": 2,
+      "compiled": 3,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_101",
+      "gold": 5,
+      "compiled": 5,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_102",
+      "gold": 3,
+      "compiled": 7,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_106",
+      "gold": 9,
+      "compiled": 14,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_108",
+      "gold": 5,
+      "compiled": 5,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "gold": 11,
+      "compiled": 12,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_110",
+      "gold": 8,
+      "compiled": 9,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "gold": 8,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "gold": 7,
+      "compiled": 9,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_114",
+      "gold": 8,
+      "compiled": 11,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_115",
+      "gold": 7,
+      "compiled": 11,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_116",
+      "gold": 6,
+      "compiled": 12,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_118",
+      "gold": 8,
+      "compiled": 6,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_12",
+      "gold": 6,
+      "compiled": 12,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_121",
+      "gold": 5,
+      "compiled": 10,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_123",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_124",
+      "gold": 5,
+      "compiled": 11,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_125",
+      "gold": 7,
+      "compiled": 10,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_128",
+      "gold": 5,
+      "compiled": 4,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_129",
+      "gold": 8,
+      "compiled": 15,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_134",
+      "gold": 7,
+      "compiled": 10,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_141",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_143",
+      "gold": 8,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_146",
+      "gold": 12,
+      "compiled": 13,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_150",
+      "gold": 9,
+      "compiled": 13,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_153",
+      "gold": 6,
+      "compiled": 9,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_156",
+      "gold": 3,
+      "compiled": 7,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_158",
+      "gold": 4,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_159",
+      "gold": 7,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_160",
+      "gold": 6,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_163",
+      "gold": 9,
+      "compiled": 11,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_164",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_171",
+      "gold": 8,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_176",
+      "gold": 8,
+      "compiled": 6,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_177",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_178",
+      "gold": 5,
+      "compiled": 9,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "gold": 6,
+      "compiled": 7,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_18",
+      "gold": 6,
+      "compiled": 15,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_182",
+      "gold": 4,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_183",
+      "gold": 7,
+      "compiled": 4,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_187",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_189",
+      "gold": 6,
+      "compiled": 4,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_190",
+      "gold": 5,
+      "compiled": 4,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_193",
+      "gold": 6,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_194",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_195",
+      "gold": 7,
+      "compiled": 8,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_196",
+      "gold": 5,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_199",
+      "gold": 3,
+      "compiled": 6,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_203",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_204",
+      "gold": 5,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_206",
+      "gold": 11,
+      "compiled": 14,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_207",
+      "gold": 4,
+      "compiled": 5,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_211",
+      "gold": 5,
+      "compiled": 5,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_215",
+      "gold": 11,
+      "compiled": 10,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_216",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_218",
+      "gold": 8,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_219",
+      "gold": 5,
+      "compiled": 6,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_221",
+      "gold": 4,
+      "compiled": 5,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_225",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_226",
+      "gold": 5,
+      "compiled": 12,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_228",
+      "gold": 5,
+      "compiled": 3,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_232",
+      "gold": 6,
+      "compiled": 15,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_233",
+      "gold": 5,
+      "compiled": 6,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_234",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_236",
+      "gold": 8,
+      "compiled": 11,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_240",
+      "gold": 6,
+      "compiled": 7,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_245",
+      "gold": 4,
+      "compiled": 3,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "gold": 5,
+      "compiled": 4,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_32",
+      "gold": 7,
+      "compiled": 11,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_35",
+      "gold": 7,
+      "compiled": 8,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_41",
+      "gold": 6,
+      "compiled": 7,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_47",
+      "gold": 7,
+      "compiled": 5,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_5",
+      "gold": 5,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_53",
+      "gold": 6,
+      "compiled": 9,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_54",
+      "gold": 7,
+      "compiled": 5,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_55",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_56",
+      "gold": 7,
+      "compiled": 4,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_6",
+      "gold": 7,
+      "compiled": 10,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_60",
+      "gold": 7,
+      "compiled": 11,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_64",
+      "gold": 7,
+      "compiled": 7,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_72",
+      "gold": 6,
+      "compiled": 10,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_73",
+      "gold": 5,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_74",
+      "gold": 7,
+      "compiled": 18,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_77",
+      "gold": 14,
+      "compiled": 13,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "gold": 12,
+      "compiled": 10,
+      "matched": 5,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_79",
+      "gold": 5,
+      "compiled": 9,
+      "matched": 4,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_8",
+      "gold": 7,
+      "compiled": 5,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_80",
+      "gold": 8,
+      "compiled": 12,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_82",
+      "gold": 8,
+      "compiled": 9,
+      "matched": 7,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_83",
+      "gold": 5,
+      "compiled": 9,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_86",
+      "gold": 5,
+      "compiled": 9,
+      "matched": 0,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_88",
+      "gold": 11,
+      "compiled": 14,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_92",
+      "gold": 8,
+      "compiled": 10,
+      "matched": 6,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_94",
+      "gold": 6,
+      "compiled": 8,
+      "matched": 2,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_96",
+      "gold": 4,
+      "compiled": 8,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_98",
+      "gold": 5,
+      "compiled": 7,
+      "matched": 3,
+      "map_json_valid": true,
+      "error": null
+    },
+    {
+      "id": "domain_oriented_task_99",
+      "gold": 3,
+      "compiled": 4,
+      "matched": 1,
+      "map_json_valid": true,
+      "error": null
+    }
+  ],
+  "token_cost": {
+    "attempts": 100,
+    "prompt_tokens": 58495,
+    "completion_tokens": 67358,
+    "prompt_tokens_mean": 584.95,
+    "completion_tokens_mean": 673.58
+  }
+}

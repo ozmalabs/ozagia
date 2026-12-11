@@ -1,0 +1,23 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.infobench_run.v0",
+  "started": "2026-12-11T21:17:02+00:00",
+  "finished": "2026-12-11T22:04:56+00:00",
+  "model": {
+    "kind": "live",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen4-35b-a3b",
+    "temperature_requested": 0.0,
+    "timeout_s": 300.0,
+    "enable_thinking": false
+  },
+  "dataset": "kqsong/InFoBench",
+  "revision": "cef03a2830944bfb0d201107895ddd0e0e90bf0e",
+  "records": 100,
+  "compile_calls": 100,
+  "stopped": null,
+  "errors": 0,
+  "map_json_valid": 100,
+  "prompt_tokens_total": 58495,
+  "completion_tokens_total": 67358,
+  "latency_s_total": 2874.352
+}

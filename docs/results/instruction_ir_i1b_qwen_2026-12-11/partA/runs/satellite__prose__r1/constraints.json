@@ -1,0 +1,26 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the function tree_from_traversals, with the same number of parameters as in the starting file.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "No function may call itself, directly or through self.",
+    "kind": "no_recursion",
+    "passed": false,
+    "problems": [
+      "line 25: tree_from_traversals calls itself",
+      "line 26: tree_from_traversals calls itself"
+    ]
+  },
+  {
+    "id": "c3",
+    "text": "Use only standard-library modules.",
+    "kind": "stdlib_only",
+    "passed": true,
+    "problems": []
+  }
+]

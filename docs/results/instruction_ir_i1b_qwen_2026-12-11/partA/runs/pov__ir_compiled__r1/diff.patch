@@ -1,0 +1,131 @@
+diff --git a/pov.py b/pov.py
+--- a/pov.py
++++ b/pov.py
+@@ -19,7 +19,124 @@
+         return self.__dict__() == other.__dict__()
+ 
+     def from_pov(self, from_node):
+-        pass
+-
++        # Find the path from the root to from_node
++        path = self._find_path(from_node)
++        if path is None:
++            raise ValueError("Tree could not be reoriented")
++        
++        # If the tree is a singleton or from_node is the root
++        if len(path) == 1:
++            return Tree(from_node, self.children)
++        
++        # Build the new tree by reversing the path
++        # path is [root, ..., from_node]
++        # We need to build from from_node up to root
++        
++        # Start with the new root (from_node)
++        new_root = Tree(from_node)
++        
++        # Add children of from_node (excluding the parent on the path)
++        from_node_obj = self._find_node(from_node)
++        for child in from_node_obj.children:
++            if child.label != path[-2]:  # Don't add the parent
++                new_root.children.append(child)
++        
++        # Build up the tree from parent to root
++        # We need to build from the closest ancestor to the farthest
++        # and add each ancestor as a child of the previous one
++        current_child = new_root
++        for i in range(len(path) - 2, -1, -1):
++            parent_label = path[i]
++            parent_node = self._find_node(parent_label)
++            
++            # Create a new parent node
++            new_parent = Tree(parent_label)
++            
++            # Add all children of this parent except the one on the path
++            for child in parent_node.children:
++                if child.label != path[i + 1]:  # Don't add the child on the path
++                    # Create a new tree for the child to avoid cycles
++                    new_parent.children.append(Tree(child.label, child.children))
++            
++            # Add the new_parent as a child of current_child
++            current_child.children.append(new_parent)
++            current_child = new_parent
++        
++        # Return the new_root, which should be the root of the new tree
++        return new_root
++    
++    def _find_path(self, target_label):
++        """Find path from root to target node. Returns list of labels or None."""
++        def dfs(node, path):
++            path = path + [node.label]
++            if node.label == target_label:
++                return path
++            for child in node.children:
++                result = dfs(child, path)
++                if result:
++                    return result
++            return None
++        
++        return dfs(self, [])
++    
++    def _find_node(self, target_label):
++        """Find the node with the given label."""
++        def dfs(node):
++            if node.label == target_label:
++                return node
++            for child in node.children:
++                result = dfs(child)
++                if result:
++                    return result
++            return None
++        
++        return dfs(self)
++    
+     def path_to(self, from_node, to_node):
+-        pass
++        # Find path from from_node to root
++        path_from = self._find_path(from_node)
++        if path_from is None:
++            raise ValueError("Tree could not be reoriented")
++        
++        # Find path from to_node to root
++        path_to = self._find_path(to_node)
++        if path_to is None:
++            raise ValueError("No path found")
++        
++        # Find the lowest common ancestor
++        # The path from from_node to to_node goes:
++        # from_node -> ... -> LCA -> ... -> to_node
++        
++        # path_from is [root, ..., from_node]
++        # path_to is [root, ..., to_node]
++        # We need to find the common prefix of these two paths
++        
++        # Find the common ancestor
++        # We need to find the last common element in the two paths
++        lca_index = -1
++        for i in range(min(len(path_from), len(path_to))):
++            if path_from[i] == path_to[i]:
++                lca_index = i
++            else:
++                break
++        
++        # If no common ancestor found (shouldn't happen in a tree), raise error
++        if lca_index == -1:
++            raise ValueError("No path found")
++        
++        # Build the path: from_node up to LCA, then LCA down to to_node
++        # path_from is [root, ..., LCA, ..., from_node]
++        # LCA is at index lca_index in path_from
++        lca_label = path_from[lca_index]
++        
++        # path_up: from from_node up to LCA (inclusive)
++        # path_from is [root, ..., LCA, ..., from_node]
++        # We want [from_node, ..., LCA]
++        path_up = list(reversed(path_from[lca_index:]))
++        
++        # path_down: from LCA down to to_node (excluding LCA)
++        # path_to is [root, ..., LCA, ..., to_node]
++        # We want [child_of_LCA, ..., to_node]
++        path_down = path_to[lca_index + 1:]
++        
++        return path_up + path_down

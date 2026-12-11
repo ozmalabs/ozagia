@@ -1,0 +1,59 @@
+diff --git a/relative_distance.py b/relative_distance.py
+--- a/relative_distance.py
++++ b/relative_distance.py
+@@ -1,6 +1,53 @@
++from collections import deque
++
++
+ class RelativeDistance:
+     def __init__(self, family_tree):
+-        pass
++        self.family_tree = family_tree
++        # Build a child-to-parent mapping so we can traverse upward
++        self.parent_map = {}
++        for parent, children in family_tree.items():
++            for child in children:
++                self.parent_map[child] = parent
++        
++        # Build sibling map - siblings are directly connected
++        self.sibling_map = {}
++        for parent, children in family_tree.items():
++            for child in children:
++                self.sibling_map[child] = []
++                for other in children:
++                    if other != child:
++                        self.sibling_map[child].append(other)
+ 
+     def degree_of_separation(self, person_a, person_b):
+-        pass
++        # Check if both persons are in the family tree
++        all_people = set(self.family_tree.keys()) | set(self.parent_map.keys())
++        if person_a not in all_people:
++            raise ValueError("Person A not in family tree.")
++        if person_b not in all_people:
++            raise ValueError("Person B not in family tree.")
++
++        # BFS to find shortest path
++        visited = {person_a}
++        queue = deque([(person_a, 0)])
++
++        while queue:
++            current, distance = queue.popleft()
++            if current == person_b:
++                return distance
++
++            # Traverse in all directions: up (parent), down (children), and sideways (siblings)
++            neighbors = []
++            if current in self.parent_map:
++                neighbors.append(self.parent_map[current])
++            if current in self.family_tree:
++                neighbors.extend(self.family_tree[current])
++            if current in self.sibling_map:
++                neighbors.extend(self.sibling_map[current])
++
++            for neighbor in neighbors:
++                if neighbor not in visited:
++                    visited.add(neighbor)
++                    queue.append((neighbor, distance + 1))
++
++        raise ValueError("No connection between person A and person B.")

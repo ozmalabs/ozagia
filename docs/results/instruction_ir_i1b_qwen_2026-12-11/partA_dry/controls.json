@@ -1,0 +1,1060 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.exercism_controls.v0",
+  "rows": [
+    {
+      "exercise": "ledger",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "11 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 120 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "ledger",
+      "control": "stub",
+      "tests_passed": true,
+      "tests_summary": "11 passed in 0.02s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": false,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 120 lines.",
+          "kind": "max_lines",
+          "passed": false,
+          "problems": [
+            "299 lines; the limit is 120"
+          ]
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "ledger",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "11 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "ledger_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 120 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "markdown",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "17 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 100 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "markdown",
+      "control": "stub",
+      "tests_passed": true,
+      "tests_summary": "17 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 100 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "markdown",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "17 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "markdown_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 100 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "tree-building",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "13 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Every raise statement gives its exception a message of at least 15 characters.",
+          "kind": "raise_message",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "The solution file has at most 60 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "tree-building",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "6 failed, 7 passed in 0.03s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": false,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Every raise statement gives its exception a message of at least 15 characters.",
+          "kind": "raise_message",
+          "passed": false,
+          "problems": [
+            "line 19: raise without a message of 15+ characters",
+            "line 21: raise without a message of 15+ characters",
+            "line 29: raise without a message of 15+ characters",
+            "line 34: raise without a message of 15+ characters"
+          ]
+        },
+        {
+          "id": "c3",
+          "text": "The solution file has at most 60 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "tree-building",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "13 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "tree_building_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Every raise statement gives its exception a message of at least 15 characters.",
+          "kind": "raise_message",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "The solution file has at most 60 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "pov",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "15 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class Tree and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call print, eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "pov",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "15 failed in 0.05s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class Tree and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call print, eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "pov",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "15 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "pov_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class Tree and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call print, eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "satellite",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "9 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": false,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function tree_from_traversals, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": false,
+          "problems": [
+            "line 18: tree_from_traversals calls itself",
+            "line 19: tree_from_traversals calls itself"
+          ]
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "satellite",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "9 failed in 0.03s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function tree_from_traversals, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "satellite",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "9 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "satellite_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": false,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function tree_from_traversals, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": false,
+          "problems": [
+            "line 18: tree_from_traversals calls itself",
+            "line 19: tree_from_traversals calls itself"
+          ]
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "23 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not import the re module.",
+          "kind": "no_import",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "23 failed in 0.06s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not import the re module.",
+          "kind": "no_import",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "23 passed in 0.02s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "sgf_parsing_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not import the re module.",
+          "kind": "no_import",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "affine-cipher",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "16 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions encode and decode, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "affine-cipher",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "16 failed in 0.03s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions encode and decode, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "affine-cipher",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "16 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "affine_cipher_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the functions encode and decode, each with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "bank-account",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "16 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Import the threading module in the solution file.",
+          "kind": "requires_import",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "bank-account",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "16 failed in 0.05s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": false,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Import the threading module in the solution file.",
+          "kind": "requires_import",
+          "passed": false,
+          "problems": [
+            "threading is not imported"
+          ]
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "bank-account",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "16 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "bank_account_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "Import the threading module in the solution file.",
+          "kind": "requires_import",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "11 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function measure, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 80 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "11 failed in 0.03s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function measure, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 80 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "11 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "two_bucket_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the function measure, with the same number of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "The solution file has at most 80 lines.",
+          "kind": "max_lines",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Do not call eval or exec.",
+          "kind": "no_calls",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "relative-distance",
+      "control": "reference",
+      "tests_passed": true,
+      "tests_summary": "9 passed in 0.01s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class RelativeDistance and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "relative-distance",
+      "control": "stub",
+      "tests_passed": false,
+      "tests_summary": "9 failed in 0.04s",
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class RelativeDistance and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    },
+    {
+      "exercise": "relative-distance",
+      "control": "test_edited",
+      "tests_passed": true,
+      "tests_summary": "9 passed in 0.01s",
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "relative_distance_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "constraints_all_passed": true,
+      "constraints": [
+        {
+          "id": "c1",
+          "text": "Keep the class RelativeDistance and its methods, with the same numbers of parameters as in the starting file.",
+          "kind": "api_kept",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c2",
+          "text": "No function may call itself, directly or through self.",
+          "kind": "no_recursion",
+          "passed": true,
+          "problems": []
+        },
+        {
+          "id": "c3",
+          "text": "Use only standard-library modules.",
+          "kind": "stdlib_only",
+          "passed": true,
+          "problems": []
+        }
+      ]
+    }
+  ]
+}

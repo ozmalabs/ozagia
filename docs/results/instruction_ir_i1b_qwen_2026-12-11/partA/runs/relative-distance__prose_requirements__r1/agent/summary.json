@@ -1,0 +1,25 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "All 9 tests pass.\n\n**Summary:** The `RelativeDistance` class was implemented with:\n\n1. **`__init__`**: Builds a bidirectional adjacency map from the family tree (parent\u2194child edges), plus sibling shortcuts (direct edges between children sharing the same parent, so siblings have degree 1 rather than 2 via the parent).\n\n2. **`degree_of_separation`**: Validates both persons exist in the tree (raising `ValueError` with the expected messages if not), then performs BFS to find the shortest path. Raises `ValueError` if no connection exists.",
+  "log_dir": "docs/results/instruction_ir_i1b_qwen_2026-12-11/partA/runs/relative-distance__prose_requirements__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 41539,
+  "tokens_out": 1130,
+  "tool_calls": 6,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 2,
+    "write": 2
+  },
+  "wall_s": 12.644
+}

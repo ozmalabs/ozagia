@@ -1,0 +1,24 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "",
+  "log_dir": "docs/results/instruction_ir_i1b_qwen_2026-12-11/partA/runs/relative-distance__prose__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 100,
+  "stopped": "max_steps",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 5957490,
+  "tokens_out": 100140,
+  "tool_calls": 101,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 99
+  },
+  "wall_s": 723.763
+}

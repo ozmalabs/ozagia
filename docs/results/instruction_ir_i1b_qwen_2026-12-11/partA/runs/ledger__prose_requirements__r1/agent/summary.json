@@ -1,0 +1,26 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "All 11 tests pass, the file is 69 lines (well under the 120-line limit), and only standard-library modules are used.\n\n## Summary of changes\n\nThe original 299-line `ledger.py` was refactored down to 69 lines by:\n\n1. **Extracted `_sort_key`** \u2014 replaced the manual min-finding loop (duplicated for both locales) with a simple tuple sort key `(date, change, description)`.\n\n2. **Extracted `_format_date`** \u2014 replaced the character-by-character date string building with f-strings, handling both locale formats (`MM/DD/YYYY` vs `DD-MM-YYYY`).\n\n3. **Extracted `_format_description`** \u2014 replaced the character-by-character padding/truncation loop with `description[:22] + '...'` and `.ljust(25)`.\n\n4. **Extracted `_format_amount`** \u2014 unified the four nearly-identical currency formatting blocks (USD/EUR \u00d7 en_US/nl_NL) into one function using Python's `:,` formatting and locale-aware separator swapping.\n\n5. **Extracted `_header`** \u2014 replaced the character-by-character header construction with simple string literals.\n\n6. **Simplified `format_entries`** \u2014 replaced the duplicated locale branches and manual sorting/popping with a single loop over `sorted(entries, key=_sort_key)`.",
+  "log_dir": "docs/results/instruction_ir_i1b_qwen_2026-12-11/partA/runs/ledger__prose_requirements__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 9,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 73817,
+  "tokens_out": 1821,
+  "tool_calls": 9,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 3,
+    "shell": 4,
+    "write": 1
+  },
+  "wall_s": 17.835
+}

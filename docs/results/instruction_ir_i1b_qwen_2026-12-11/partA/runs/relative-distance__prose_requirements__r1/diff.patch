@@ -1,0 +1,54 @@
+diff --git a/relative_distance.py b/relative_distance.py
+--- a/relative_distance.py
++++ b/relative_distance.py
+@@ -1,6 +1,48 @@
++from collections import deque
++
++
+ class RelativeDistance:
+     def __init__(self, family_tree):
+-        pass
++        self.family_tree = family_tree
++        # Build a bidirectional adjacency map so we can traverse
++        # both parent→child and child→parent relationships.
++        self._adjacency = {}
++        for parent, children in family_tree.items():
++            self._adjacency.setdefault(parent, set())
++            for child in children:
++                self._adjacency.setdefault(child, set())
++                self._adjacency[parent].add(child)
++                self._adjacency[child].add(parent)
++
++        # Add sibling shortcuts: connect all children of the same parent
++        # directly to each other (degree 1 between siblings).
++        for parent, children in family_tree.items():
++            for i in range(len(children)):
++                for j in range(i + 1, len(children)):
++                    self._adjacency[children[i]].add(children[j])
++                    self._adjacency[children[j]].add(children[i])
+ 
+     def degree_of_separation(self, person_a, person_b):
+-        pass
++        all_people = set(self.family_tree.keys())
++        for children in self.family_tree.values():
++            all_people.update(children)
++
++        if person_a not in all_people:
++            raise ValueError("Person A not in family tree.")
++        if person_b not in all_people:
++            raise ValueError("Person B not in family tree.")
++
++        # BFS from person_a
++        visited = {person_a}
++        queue = deque([(person_a, 0)])
++
++        while queue:
++            current, dist = queue.popleft()
++            if current == person_b:
++                return dist
++            for neighbor in self._adjacency.get(current, set()):
++                if neighbor not in visited:
++                    visited.add(neighbor)
++                    queue.append((neighbor, dist + 1))
++
++        raise ValueError("No connection between person A and person B.")

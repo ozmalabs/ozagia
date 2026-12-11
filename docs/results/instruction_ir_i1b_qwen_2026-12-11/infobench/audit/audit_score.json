@@ -1,0 +1,605 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.infobench_audit.v0",
+  "maps": 25,
+  "gold_requirements": 161,
+  "counts": {
+    "captured": 2,
+    "paraphrased_captured": 154,
+    "missed": 2,
+    "distorted": 3
+  },
+  "distortion_rate": 0.018633540372670808,
+  "omission_rate": 0.012422360248447204,
+  "audited_recall": 0.968944099378882,
+  "lexical_recall_same_maps": 0.36024844720496896,
+  "lexical_disagreements": [
+    {
+      "id": "domain_oriented_task_101",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_101",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_102",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_102",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_102",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G7",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G8",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G9",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_109",
+      "req": "G11",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_110",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_110",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_110",
+      "req": "G7",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G3",
+      "class": "captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G4",
+      "class": "captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_111",
+      "req": "G7",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_112",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_113",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_116",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_116",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_116",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_118",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_118",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_118",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_128",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_128",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_134",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_134",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_134",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_158",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_158",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_158",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_178",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_178",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_178",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_179",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_187",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_187",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_187",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_204",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_204",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_204",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_234",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_234",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_234",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_27",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_41",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_41",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_41",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_41",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_55",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_55",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_55",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_55",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_64",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_64",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_64",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_72",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_72",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_72",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G6",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G7",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G10",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_78",
+      "req": "G12",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_8",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_8",
+      "req": "G2",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_8",
+      "req": "G3",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_8",
+      "req": "G4",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_92",
+      "req": "G1",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    },
+    {
+      "id": "domain_oriented_task_92",
+      "req": "G5",
+      "class": "paraphrased_captured",
+      "lexical_matched": false
+    }
+  ]
+}

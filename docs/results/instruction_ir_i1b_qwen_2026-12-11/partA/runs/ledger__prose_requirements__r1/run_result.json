@@ -1,0 +1,71 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose_requirements",
+  "changed_paths": [
+    "ledger.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the functions create_entry and format_entries, each with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 120 lines."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "ledger",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "6ac9135040ac689c4aa1bd6dd339203f0375794a5728e29e1a2dcf91ae97fc21",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "ledger__prose_requirements__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 9,
+  "test_commands": 3,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "11 passed in 0.01s",
+    "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 73817,
+  "tokens_out": 1821,
+  "tool_cache_files": [],
+  "tool_calls": 9,
+  "tool_calls_native": 9,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 3,
+    "shell": 4,
+    "write": 1
+  },
+  "wall_s": 17.835,
+  "workdir": "/tmp/ozagia_ir1_ledger_m0rgo1j3/work"
+}

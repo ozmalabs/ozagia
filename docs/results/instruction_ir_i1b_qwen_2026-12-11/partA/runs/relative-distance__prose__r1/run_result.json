@@ -1,0 +1,67 @@
+{
+  "agent_ran_tests": false,
+  "arm": "prose",
+  "changed_paths": [],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the class RelativeDistance and its methods, with the same numbers of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "no_recursion",
+      "passed": true,
+      "problems": [],
+      "text": "No function may call itself, directly or through self."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "relative-distance",
+  "exit_error": null,
+  "exit_reason": "max_steps",
+  "instruction_sha256": "30fcdce528a9ddf33801f43de15b19bd192931e55bb58d6941f5085d0014bc6c",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "relative-distance__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 100,
+  "test_commands": 0,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 1,
+    "passed": false,
+    "summary": "9 failed in 0.03s",
+    "tail": "relative_distance_test.py:35: AssertionError\n=========================== short test summary info ============================\nFAILED relative_distance_test.py::RelativeDistanceTest::test_complex_graph_cousins\nFAILED relative_distance_test.py::RelativeDistanceTest::test_complex_graph_no_shortcut_far_removed_nephew\nFAILED relative_distance_test.py::RelativeDistanceTest::test_complex_graph_some_shortcuts_cross_down_and_cross_up_cousins_several_times_removed_with_unrelated_family_tree\nFAILED relative_distance_test.py::RelativeDistanceTest::test_direct_parent_child_relation\nFAILED relative_distance_test.py::RelativeDistanceTest::test_no_connection_between_individuals\nFAILED relative_distance_test.py::RelativeDistanceTest::test_person_a_not_in_tree\nFAILED relative_distance_test.py::RelativeDistanceTest::test_person_b_not_in_tree\nFAILED relative_distance_test.py::RelativeDistanceTest::test_sibling_relationship\nFAILED relative_distance_test.py::RelativeDistanceTest::test_two_degrees_of_separation_grandchild\n9 failed in 0.03s"
+  },
+  "tests_passed": false,
+  "tokens_in": 5957490,
+  "tokens_out": 100140,
+  "tool_cache_files": [],
+  "tool_calls": 101,
+  "tool_calls_native": 101,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 99
+  },
+  "wall_s": 723.763,
+  "workdir": "/tmp/ozagia_ir1_relative-distance_783p_iqs/work"
+}

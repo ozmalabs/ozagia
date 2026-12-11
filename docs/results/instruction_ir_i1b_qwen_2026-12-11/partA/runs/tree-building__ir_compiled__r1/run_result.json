@@ -1,0 +1,104 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "tree_building.py"
+  ],
+  "compile": {
+    "completion_tokens": 1084,
+    "error": null,
+    "latency_s": 7.506,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'"
+    ],
+    "prompt_tokens": 1073,
+    "texts": [
+      "Records only contain an ID number and a parent ID number.",
+      "The ID number is always between 0 (inclusive) and the length of the record list (exclusive).",
+      "All records have a parent ID lower than their own ID, except for the root record, which has a parent ID that's equal to its own ID.",
+      "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+      "Every raise statement gives its exception a message of at least 15 characters.",
+      "The solution file has at most 60 lines.",
+      "Invalid tree input must raise a ValueError with a meaningful error message.",
+      "The refactored code correctly reconstructs the tree structure from an unsorted set of records.",
+      "Invalid tree input raises a ValueError with a meaningful error message.",
+      "Classes Record and Node and function BuildTree are kept with the same methods and numbers of parameters as in the starting file.",
+      "Every raise statement gives its exception a message of at least 15 characters.",
+      "The solution file has at most 60 lines."
+    ]
+  },
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "raise_message",
+      "passed": true,
+      "problems": [],
+      "text": "Every raise statement gives its exception a message of at least 15 characters."
+    },
+    {
+      "id": "c3",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 60 lines."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "tree-building",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "9ca219dbe0ff25f57308ed3909aaa16e94b38c16b381d1bbc30fb8a3859ecd6b",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "tree-building__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 7,
+  "test_commands": 2,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "13 passed in 0.01s",
+    "tail": ".............                                                            [100%]\n13 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 36002,
+  "tokens_out": 948,
+  "tool_cache_files": [],
+  "tool_calls": 7,
+  "tool_calls_native": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 3,
+    "write": 1
+  },
+  "wall_s": 10.511,
+  "workdir": "/tmp/ozagia_ir1_tree-building_clwq5z0a/work"
+}

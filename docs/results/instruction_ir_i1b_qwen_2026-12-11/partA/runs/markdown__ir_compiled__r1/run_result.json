@@ -1,0 +1,100 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "markdown.py"
+  ],
+  "compile": {
+    "completion_tokens": 769,
+    "error": null,
+    "latency_s": 5.326,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'"
+    ],
+    "prompt_tokens": 737,
+    "texts": [
+      "The function parse must be kept, with the same number of parameters as in the starting file.",
+      "The solution file must have at most 100 lines.",
+      "Only standard-library modules may be used.",
+      "All existing tests must keep passing.",
+      "The refactored code is easier to read and maintain than the original.",
+      "All tests in markdown_test.py pass.",
+      "The function parse exists with the same number of parameters as the starting file.",
+      "markdown.py is at most 100 lines.",
+      "Only standard-library modules are imported."
+    ]
+  },
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the function parse, with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 100 lines."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "markdown",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "a9bc7b247e02bdb9da2d1c37a4454722f4ea09a227105ae92a9c904daa075b0d",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "markdown__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 5,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "17 passed in 0.01s",
+    "tail": ".................                                                        [100%]\n17 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 18627,
+  "tokens_out": 973,
+  "tool_cache_files": [],
+  "tool_calls": 5,
+  "tool_calls_native": 5,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 2,
+    "write": 1
+  },
+  "wall_s": 9.1,
+  "workdir": "/tmp/ozagia_ir1_markdown_1kbjgppp/work"
+}

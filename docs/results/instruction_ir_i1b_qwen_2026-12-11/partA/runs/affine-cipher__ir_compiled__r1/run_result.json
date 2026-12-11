@@ -1,0 +1,106 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "affine_cipher.py"
+  ],
+  "compile": {
+    "completion_tokens": 1456,
+    "error": null,
+    "latency_s": 10.009,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'"
+    ],
+    "prompt_tokens": 1612,
+    "texts": [
+      "The encryption function is E(x) = (ax + b) mod m, where x is the letter's index from 0 to the length of the alphabet - 1, m is the length of the alphabet (26 for Latin), and a and b are integers making up the encryption key.",
+      "The decryption function is D(y) = a^-1(y - b) mod m, where y is the numeric value of an encrypted letter (y = E(x)) and a^-1 is the modular multiplicative inverse (MMI) of a mod m.",
+      "Values a and m must be coprime (relatively prime, having 1 as their only common factor) for automatic decryption to succeed. If a is not coprime to m, the program must indicate that this is an error.",
+      "The modular multiplicative inverse of a is x such that ax mod m = 1. The MMI only exists if a and m are coprime.",
+      "Digits are valid input but are not encrypted. Spaces and punctuation characters are excluded.",
+      "Ciphertext is written out in groups of fixed length separated by space, the traditional group size being 5 letters.",
+      "When raising a ValueError, include a meaningful error message indicating the source of the error.",
+      "Keep the functions encode and decode, each with the same number of parameters as in the starting file.",
+      "Do not call eval or exec.",
+      "Use only standard-library modules.",
+      "Encrypting \"test\" gives \"ybty\" with the key a = 5, b = 7.",
+      "Decrypting \"ybty\" gives \"test\" with the key a = 5, b = 7.",
+      "Decrypting \"ybty\" gives \"lqul\" with the wrong key a = 11, b = 7.",
+      "Decrypting \"kqlfd jzvgy tpaet icdhm rtwly kqlon ubstx\" gives \"thequickbrownfoxjumpsoverthelazydog\" with the key a = 19, b = 13.",
+      "Encrypting \"test\" with the key a = 18, b = 13 raises a ValueError because 18 and 26 are not coprime."
+    ]
+  },
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the functions encode and decode, each with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "no_calls",
+      "passed": true,
+      "problems": [],
+      "text": "Do not call eval or exec."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "affine-cipher",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "84eadcd91d61a20958f32c422b39defb3b8fbe3b3795feea8a365a4693032390",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "affine-cipher__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 4,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "16 passed in 0.01s",
+    "tail": "................                                                         [100%]\n16 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 14847,
+  "tokens_out": 754,
+  "tool_cache_files": [],
+  "tool_calls": 4,
+  "tool_calls_native": 4,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 1
+  },
+  "wall_s": 7.47,
+  "workdir": "/tmp/ozagia_ir1_affine-cipher_v0m29as7/work"
+}

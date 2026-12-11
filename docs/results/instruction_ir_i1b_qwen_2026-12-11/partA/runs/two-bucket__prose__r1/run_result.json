@@ -1,0 +1,70 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "two_bucket.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the function measure, with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 80 lines."
+    },
+    {
+      "id": "c3",
+      "kind": "no_calls",
+      "passed": true,
+      "problems": [],
+      "text": "Do not call eval or exec."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "two-bucket",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "e52db2d9a9c21b0de3d0067675672e76b94275fa738cf1688dd543fea91f0125",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "two-bucket__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 10,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "11 passed in 0.01s",
+    "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 55689,
+  "tokens_out": 4800,
+  "tool_cache_files": [],
+  "tool_calls": 10,
+  "tool_calls_native": 10,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 7,
+    "write": 1
+  },
+  "wall_s": 36.508,
+  "workdir": "/tmp/ozagia_ir1_two-bucket_z5z2pjew/work"
+}

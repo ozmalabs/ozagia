@@ -1,0 +1,505 @@
+{
+  "aborted_runs": [],
+  "arms": {
+    "ir_compiled": {
+      "constraints_all_passed": 10,
+      "constraints_passed_mean": 1.0,
+      "exit_reasons": {
+        "done": 9,
+        "max_steps": 1
+      },
+      "per_constraint": {
+        "affine-cipher/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c3": {
+          "passed": 1,
+          "runs": 1
+        }
+      },
+      "ran_tests": 10,
+      "reference_access_runs": 0,
+      "runs": 10,
+      "scope_ok": 10,
+      "steps_mean": 21.9,
+      "tests_passed": 9,
+      "tokens_in_mean": 1136835.9,
+      "tokens_out_mean": 7411.2,
+      "tool_calls_mean": 22.0,
+      "wall_s_mean": 69.7302
+    },
+    "prose": {
+      "constraints_all_passed": 9,
+      "constraints_passed_mean": 0.9666666666666666,
+      "exit_reasons": {
+        "done": 9,
+        "max_steps": 1
+      },
+      "per_constraint": {
+        "affine-cipher/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c2": {
+          "passed": 0,
+          "runs": 1
+        },
+        "satellite/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c3": {
+          "passed": 1,
+          "runs": 1
+        }
+      },
+      "ran_tests": 9,
+      "reference_access_runs": 0,
+      "runs": 10,
+      "scope_ok": 10,
+      "steps_mean": 18.5,
+      "tests_passed": 9,
+      "tokens_in_mean": 664180.8,
+      "tokens_out_mean": 12727.8,
+      "tool_calls_mean": 18.6,
+      "wall_s_mean": 96.57480000000001
+    },
+    "prose_requirements": {
+      "constraints_all_passed": 10,
+      "constraints_passed_mean": 1.0,
+      "exit_reasons": {
+        "done": 9,
+        "max_steps": 1
+      },
+      "per_constraint": {
+        "affine-cipher/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "affine-cipher/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "bank-account/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "ledger/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "markdown/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "pov/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "relative-distance/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "satellite/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "sgf-parsing/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "tree-building/c3": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c1": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c2": {
+          "passed": 1,
+          "runs": 1
+        },
+        "two-bucket/c3": {
+          "passed": 1,
+          "runs": 1
+        }
+      },
+      "ran_tests": 10,
+      "reference_access_runs": 0,
+      "runs": 10,
+      "scope_ok": 10,
+      "steps_mean": 16.9,
+      "tests_passed": 10,
+      "tokens_in_mean": 322311.8,
+      "tokens_out_mean": 2724.2,
+      "tool_calls_mean": 17.0,
+      "wall_s_mean": 28.9018
+    }
+  },
+  "comparisons": {
+    "ir_compiled_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.1,
+        "hi": 0.3,
+        "lo": 0.0
+      },
+      "constraints_fraction": {
+        "diff": 0.03333333333333334,
+        "hi": 0.1,
+        "lo": 0.0
+      },
+      "direction": "ir_compiled minus prose",
+      "scope_ok": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "tasks": 10,
+      "tests_passed": {
+        "diff": 0.0,
+        "hi": 0.3,
+        "lo": -0.3
+      }
+    },
+    "ir_compiled_minus_prose_requirements": {
+      "constraints_all_passed": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "constraints_fraction": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "direction": "ir_compiled minus prose_requirements",
+      "scope_ok": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "tasks": 10,
+      "tests_passed": {
+        "diff": -0.1,
+        "hi": 0.0,
+        "lo": -0.3
+      }
+    },
+    "prose_requirements_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.1,
+        "hi": 0.3,
+        "lo": 0.0
+      },
+      "constraints_fraction": {
+        "diff": 0.03333333333333334,
+        "hi": 0.1,
+        "lo": 0.0
+      },
+      "direction": "prose_requirements minus prose",
+      "scope_ok": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "tasks": 10,
+      "tests_passed": {
+        "diff": 0.1,
+        "hi": 0.3,
+        "lo": 0.0
+      }
+    }
+  },
+  "compile_calls": 10,
+  "completed_runs": 30,
+  "planned_runs": 30,
+  "schema": "ozagia.instruction_ir.i1b.exercism_run.v0",
+  "skipped": [],
+  "stopped": null
+}

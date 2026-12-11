@@ -1,0 +1,50 @@
+diff --git a/satellite.py b/satellite.py
+--- a/satellite.py
++++ b/satellite.py
+@@ -1,2 +1,45 @@
+ def tree_from_traversals(preorder, inorder):
+-    pass
++    if len(preorder) != len(inorder):
++        raise ValueError("traversals must have the same length")
++
++    if set(preorder) != set(inorder):
++        raise ValueError("traversals must have the same elements")
++
++    if len(set(preorder)) != len(preorder):
++        raise ValueError("traversals must contain unique items")
++
++    if not preorder:
++        return {}
++
++    # Build a map from value to its index in inorder for O(1) lookups
++    inorder_index = {val: idx for idx, val in enumerate(inorder)}
++
++    n = len(preorder)
++    work_stack = [("range", 0, n, 0, n)]
++    result_stack = []
++
++    while work_stack:
++        item = work_stack.pop()
++
++        if item[0] == "combine":
++            root_val = item[1]
++            right = result_stack.pop()
++            left = result_stack.pop()
++            result_stack.append({"v": root_val, "l": left, "r": right})
++        else:
++            _, ps, pe, is_, ie = item
++            if ps >= pe:
++                result_stack.append({})
++            else:
++                root_val = preorder[ps]
++                root_idx = inorder_index[root_val]
++                left_size = root_idx - is_
++
++                # Push combine marker with root value
++                work_stack.append(("combine", root_val))
++                # Push right subtree range
++                work_stack.append(("range", ps + 1 + left_size, pe, root_idx + 1, ie))
++                # Push left subtree range
++                work_stack.append(("range", ps + 1, ps + 1 + left_size, is_, root_idx))
++
++    return result_stack[0]

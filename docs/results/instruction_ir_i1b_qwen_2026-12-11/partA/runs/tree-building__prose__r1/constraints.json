@@ -1,0 +1,23 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the classes Record and Node and the function BuildTree, with the same methods and numbers of parameters as in the starting file.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "Every raise statement gives its exception a message of at least 15 characters.",
+    "kind": "raise_message",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c3",
+    "text": "The solution file has at most 60 lines.",
+    "kind": "max_lines",
+    "passed": true,
+    "problems": []
+  }
+]

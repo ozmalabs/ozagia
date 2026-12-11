@@ -1,0 +1,117 @@
+diff --git a/pov.py b/pov.py
+--- a/pov.py
++++ b/pov.py
+@@ -19,7 +19,111 @@
+         return self.__dict__() == other.__dict__()
+ 
+     def from_pov(self, from_node):
+-        pass
++        """Reroot the tree at the node with label from_node."""
++        # Find the path from root to from_node
++        path = self._find_path_to_node(from_node)
++        if path is None:
++            raise ValueError("Tree could not be reoriented")
++        
++        # If the node is the root, return the tree as is
++        if len(path) == 1:
++            return self
++        
++        target = self._find_node(from_node)
++        target_path = self._find_path_to_node(from_node)
++        
++        def build_subtree(node_label, exclude_label=None):
++            node = self._find_node(node_label)
++            if node is None:
++                return None
++            
++            # Get children, excluding the one we're excluding
++            children = [c for c in node.children if c.label != exclude_label]
++            
++            new_children = []
++            for child in children:
++                # Check if this child is on the path to the target
++                child_path = self._find_path_to_node(child.label)
++                
++                # If the child is an ancestor of the target, we need to reroot it
++                if len(child_path) < len(target_path) and child_path == target_path[:len(child_path)]:
++                    # This child is on the path to the target
++                    # We need to build the rerooted subtree
++                    rerooted = build_subtree(child.label, exclude_label=node_label)
++                    new_children.append(rerooted)
++                else:
++                    # This child is not on the path, just copy it
++                    new_children.append(self._copy_tree(child))
++            
++            # Now check if the current node is on the path to the target
++            # If it is (and it's not the target), add the parent as a child
++            current_path = self._find_path_to_node(node_label)
++            if len(current_path) < len(target_path) and current_path == target_path[:len(current_path)]:
++                # The current node is on the path to the target
++                # Add the parent as a child
++                if len(current_path) >= 2:
++                    parent_label = current_path[-2]
++                    parent_subtree = build_subtree(parent_label, exclude_label=node_label)
++                    new_children.append(parent_subtree)
++            
++            return Tree(node_label, new_children)
++        
++        # Build the rerooted tree
++        parent_label = path[-2]
++        parent_subtree = build_subtree(parent_label, exclude_label=from_node)
++        
++        final_children = list(target.children) + [parent_subtree]
++        
++        return Tree(from_node, final_children)
++    
++    def _find_node(self, label):
++        """Find a node with the given label."""
++        if self.label == label:
++            return self
++        for child in self.children:
++            result = child._find_node(label)
++            if result is not None:
++                return result
++        return None
++    
++    def _find_path_to_node(self, label, current_path=None):
++        """Find the path from root to the node with given label."""
++        if current_path is None:
++            current_path = []
++        
++        current_path = current_path + [self.label]
++        
++        if self.label == label:
++            return current_path
++        
++        for child in self.children:
++            result = child._find_path_to_node(label, current_path)
++            if result is not None:
++                return result
++        
++        return None
++    
++    def _copy_tree(self, node):
++        """Create a deep copy of a tree."""
++        return Tree(node.label, [self._copy_tree(c) for c in node.children])
+ 
+     def path_to(self, from_node, to_node):
+-        pass
++        """Find the path from from_node to to_node."""
++        # First, check if from_node exists
++        if self._find_node(from_node) is None:
++            raise ValueError("Tree could not be reoriented")
++        
++        # Check if to_node exists
++        if self._find_node(to_node) is None:
++            raise ValueError("No path found")
++        
++        # Reroot the tree at from_node
++        rerooted = self.from_pov(from_node)
++        
++        # Find the path from the new root to to_node
++        path = rerooted._find_path_to_node(to_node)
++        
++        if path is None:
++            raise ValueError("No path found")
++        
++        return path

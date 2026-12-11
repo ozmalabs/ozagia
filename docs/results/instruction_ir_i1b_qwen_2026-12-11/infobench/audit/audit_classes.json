@@ -1,0 +1,696 @@
+{
+  "domain_oriented_task_101": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "distorted",
+      "note": "The compiled text says only that a list is provided. The gold check also asks that it be complete and accurate, with no extra letters."
+    }
+  },
+  "domain_oriented_task_102": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_109": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G9": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G10": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G11": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_110": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_111": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_112": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": "Compiled text says 'proposal' and never 'policy proposal'; the form is otherwise stated."
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_113": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_116": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_118": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": "Table form is implied by the row and column texts; no text says 'table'."
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_128": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": "Outline is implied by the chapter-heading texts."
+    },
+    "G2": {
+      "class": "missed",
+      "note": "No compiled text mentions procrastination or the book's aim."
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_134": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_158": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_178": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "distorted",
+      "note": "Compiled text drops 'for a laptop computer' and keeps only 'hardware specifications'."
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_179": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_187": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_204": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_234": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_27": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_41": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "distorted",
+      "note": "Compiled text says 'solved and the roots are provided' and drops 'correctly'."
+    }
+  },
+  "domain_oriented_task_55": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_64": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "missed",
+      "note": "No compiled text names quantum mechanics; the subject is only implied by the two topics."
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_72": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_78": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G9": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G10": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G11": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G12": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_8": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": "Compiled text says 'stories' and not 'flash fiction'; the 50-word limit is stated."
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  },
+  "domain_oriented_task_92": {
+    "G1": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G2": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G3": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G4": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G5": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G6": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G7": {
+      "class": "paraphrased_captured",
+      "note": ""
+    },
+    "G8": {
+      "class": "paraphrased_captured",
+      "note": ""
+    }
+  }
+}

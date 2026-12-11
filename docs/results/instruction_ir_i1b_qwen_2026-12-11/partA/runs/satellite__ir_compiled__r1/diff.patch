@@ -1,0 +1,62 @@
+diff --git a/satellite.py b/satellite.py
+--- a/satellite.py
++++ b/satellite.py
+@@ -1,2 +1,57 @@
+ def tree_from_traversals(preorder, inorder):
+-    pass
++    # Validate length
++    if len(preorder) != len(inorder):
++        raise ValueError("traversals must have the same length")
++
++    # Validate uniqueness
++    if len(set(preorder)) != len(preorder) or len(set(inorder)) != len(inorder):
++        raise ValueError("traversals must contain unique items")
++
++    # Validate same elements
++    if set(preorder) != set(inorder):
++        raise ValueError("traversals must have the same elements")
++
++    # Empty tree
++    if not preorder:
++        return {}
++
++    # Build tree iteratively using a stack
++    # Each stack entry: (node_dict, preorder_index, inorder_start, inorder_end)
++    root = {"v": preorder[0], "l": {}, "r": {}}
++    stack = [(root, 0, 0, len(inorder))]
++
++    # Map from value to its index in inorder traversal
++    inorder_index = {v: i for i, v in enumerate(inorder)}
++
++    while stack:
++        node, pre_idx, in_start, in_end = stack.pop()
++
++        # If this subtree has no nodes, skip
++        if pre_idx >= len(preorder):
++            continue
++
++        # The root of this subtree is preorder[pre_idx]
++        root_val = preorder[pre_idx]
++        node["v"] = root_val
++
++        # Find root in inorder to split left/right subtrees
++        root_in_idx = inorder_index[root_val]
++        left_size = root_in_idx - in_start
++        right_size = in_end - root_in_idx - 1
++
++        # Left child
++        if left_size > 0:
++            node["l"] = {"v": None, "l": {}, "r": {}}
++            # Left subtree: next preorder element after root,
++            # inorder range [in_start, root_in_idx)
++            stack.append((node["l"], pre_idx + 1, in_start, root_in_idx))
++
++        # Right child
++        if right_size > 0:
++            node["r"] = {"v": None, "l": {}, "r": {}}
++            # Right subtree: preorder starts after left subtree,
++            # inorder range (root_in_idx, in_end)
++            right_pre_idx = pre_idx + 1 + left_size
++            stack.append((node["r"], right_pre_idx, root_in_idx + 1, in_end))
++
++    return root

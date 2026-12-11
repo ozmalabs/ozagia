@@ -1,0 +1,114 @@
+diff --git a/sgf_parsing.py b/sgf_parsing.py
+--- a/sgf_parsing.py
++++ b/sgf_parsing.py
+@@ -26,4 +26,109 @@
+ 
+ 
+ def parse(input_string):
+-    pass
++    if not input_string or input_string[0] != '(':
++        raise ValueError("tree missing")
++
++    pos = 0
++
++    def peek():
++        return input_string[pos] if pos < len(input_string) else None
++
++    def parse_property_value():
++        nonlocal pos
++        # Skip opening '['
++        pos += 1
++        result = []
++        while pos < len(input_string):
++            ch = input_string[pos]
++            if ch == ']':
++                pos += 1
++                break
++            elif ch == '\\':
++                pos += 1
++                if pos >= len(input_string):
++                    break
++                next_ch = input_string[pos]
++                if next_ch == '\n':
++                    # Escaped newline: removed entirely
++                    pos += 1
++                elif next_ch in (' ', '\t'):
++                    # Escaped whitespace: converted to space
++                    result.append(' ')
++                    pos += 1
++                else:
++                    # Escaped non-whitespace: inserted as-is
++                    result.append(next_ch)
++                    pos += 1
++            elif ch == '\n':
++                # Unescaped newline: remains as newline
++                result.append('\n')
++                pos += 1
++            elif ch in (' ', '\t'):
++                # Unescaped whitespace (other than newline): converted to space
++                result.append(' ')
++                pos += 1
++            else:
++                result.append(ch)
++                pos += 1
++        return ''.join(result)
++
++    def parse_node():
++        nonlocal pos
++        properties = {}
++        # Skip ';'
++        pos += 1
++        while pos < len(input_string) and peek() not in ('(', ')', ';'):
++            # Parse property key (must be uppercase letter)
++            key_start = pos
++            while pos < len(input_string) and input_string[pos].isalpha():
++                pos += 1
++            key = input_string[key_start:pos]
++            if not key:
++                raise ValueError("properties without delimiter")
++            if not key.isupper():
++                raise ValueError("property must be in uppercase")
++            # Parse property values
++            values = []
++            while pos < len(input_string) and peek() == '[':
++                values.append(parse_property_value())
++            if not values:
++                raise ValueError("properties without delimiter")
++            properties[key] = values
++        return SgfTree(properties=properties)
++
++    def parse_game_tree():
++        nonlocal pos
++        # Skip '('
++        pos += 1
++        if peek() == ')':
++            raise ValueError("tree with no nodes")
++        node = parse_node()
++        children = []
++        # Parse children: either variations in parens or sequential nodes with ';'
++        while pos < len(input_string) and peek() in ('(', ';'):
++            if peek() == '(':
++                children.append(parse_game_tree())
++            elif peek() == ';':
++                child = parse_node()
++                children.append(child)
++                # Continue parsing sequential nodes as children of this child
++                while pos < len(input_string) and peek() == ';':
++                    sibling = parse_node()
++                    child.children.append(sibling)
++                    child = sibling
++                # Also handle variations after sequential nodes
++                while pos < len(input_string) and peek() == '(':
++                    child.children.append(parse_game_tree())
++        node.children = children
++        # Skip ')'
++        if peek() == ')':
++            pos += 1
++        return node
++
++    tree = parse_game_tree()
++
++    if pos != len(input_string):
++        raise ValueError("tree missing")
++
++    return tree

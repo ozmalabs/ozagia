@@ -1,0 +1,73 @@
+diff --git a/two_bucket.py b/two_bucket.py
+--- a/two_bucket.py
++++ b/two_bucket.py
+@@ -1,2 +1,68 @@
++from collections import deque
++from math import gcd
++
++
+ def measure(bucket_one, bucket_two, goal, start_bucket):
+-    pass
++    if goal > max(bucket_one, bucket_two):
++        raise ValueError("Goal is larger than both buckets")
++    if goal % gcd(bucket_one, bucket_two) != 0:
++        raise ValueError("Goal is not achievable")
++
++    if start_bucket == "one":
++        initial = (bucket_one, 0)
++    else:
++        initial = (0, bucket_two)
++
++    visited = set()
++    queue = deque()
++    queue.append((initial, 1))
++    visited.add(initial)
++
++    while queue:
++        state, actions = queue.popleft()
++        a, b = state
++
++        if a == goal:
++            return (actions, "one", b)
++        if b == goal:
++            return (actions, "two", a)
++
++        next_states = []
++
++        pour = min(a, bucket_two - b)
++        if pour > 0:
++            next_states.append((a - pour, b + pour))
++
++        pour = min(b, bucket_one - a)
++        if pour > 0:
++            next_states.append((a + pour, b - pour))
++
++        if a > 0:
++            next_states.append((0, b))
++
++        if b > 0:
++            next_states.append((a, 0))
++
++        if a < bucket_one:
++            next_states.append((bucket_one, b))
++
++        if b < bucket_two:
++            next_states.append((a, bucket_two))
++
++        for next_state in next_states:
++            na, nb = next_state
++
++            if start_bucket == "one":
++                if na == 0 and nb == bucket_two:
++                    continue
++            else:
++                if nb == 0 and na == bucket_one:
++                    continue
++
++            if next_state in visited:
++                continue
++
++            visited.add(next_state)
++            queue.append((next_state, actions + 1))
++
++    raise ValueError("Goal is not achievable")

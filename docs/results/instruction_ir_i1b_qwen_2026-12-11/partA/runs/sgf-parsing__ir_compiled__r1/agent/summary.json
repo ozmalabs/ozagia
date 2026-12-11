@@ -1,0 +1,25 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "All 23 tests pass. The implementation:\n\n1. **Parses the SGF tree structure** with proper handling of nested nodes, variations (multiple children), and sequential nodes.\n2. **Handles SGF Text type escape rules**: backslash-newline removal, whitespace-to-space conversion, and escape character behavior.\n3. **Validates input** with meaningful `ValueError` messages for: missing tree, empty tree, missing property delimiters, and non-uppercase property keys.\n4. **Reads full property keys** (all consecutive alpha characters) before checking if they're uppercase, so mixed-case keys like `\"Aa\"` are properly rejected.",
+  "log_dir": "docs/results/instruction_ir_i1b_qwen_2026-12-11/partA/runs/sgf-parsing__ir_compiled__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 8,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 80099,
+  "tokens_out": 3347,
+  "tool_calls": 8,
+  "tools_by_name": {
+    "edit": 3,
+    "read": 2,
+    "shell": 3
+  },
+  "wall_s": 28.805
+}

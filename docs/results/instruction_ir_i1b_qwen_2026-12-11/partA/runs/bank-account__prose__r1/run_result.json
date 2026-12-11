@@ -1,0 +1,70 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "bank_account.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the class BankAccount and its methods, with the same numbers of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "requires_import",
+      "passed": true,
+      "problems": [],
+      "text": "Import the threading module in the solution file."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "bank-account",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "866417f247ce131ff03fc1329803b66ad2bb4f57d02858c8a5b3ca1c3082143b",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "bank-account__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 4,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "16 passed in 0.01s",
+    "tail": "................                                                         [100%]\n16 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 13198,
+  "tokens_out": 669,
+  "tool_cache_files": [],
+  "tool_calls": 4,
+  "tool_calls_native": 4,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 1,
+    "write": 1
+  },
+  "wall_s": 7.195,
+  "workdir": "/tmp/ozagia_ir1_bank-account_d605um3t/work"
+}

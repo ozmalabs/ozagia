@@ -1,0 +1,23 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the function parse, with the same number of parameters as in the starting file, and keep the class SgfTree.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "Do not import the re module.",
+    "kind": "no_import",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c3",
+    "text": "Use only standard-library modules.",
+    "kind": "stdlib_only",
+    "passed": true,
+    "problems": []
+  }
+]

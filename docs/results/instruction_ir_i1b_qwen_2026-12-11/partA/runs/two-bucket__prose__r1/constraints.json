@@ -1,0 +1,23 @@
+[
+  {
+    "id": "c1",
+    "text": "Keep the function measure, with the same number of parameters as in the starting file.",
+    "kind": "api_kept",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c2",
+    "text": "The solution file has at most 80 lines.",
+    "kind": "max_lines",
+    "passed": true,
+    "problems": []
+  },
+  {
+    "id": "c3",
+    "text": "Do not call eval or exec.",
+    "kind": "no_calls",
+    "passed": true,
+    "problems": []
+  }
+]

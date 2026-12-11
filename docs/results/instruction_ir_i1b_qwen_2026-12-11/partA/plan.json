@@ -1,0 +1,166 @@
+{
+  "schema": "ozagia.instruction_ir.i1b.exercism_plan.v0",
+  "runs": [
+    {
+      "run_id": "ledger__prose__r1",
+      "exercise": "ledger",
+      "arm": "prose"
+    },
+    {
+      "run_id": "ledger__prose_requirements__r1",
+      "exercise": "ledger",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "ledger__ir_compiled__r1",
+      "exercise": "ledger",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "markdown__prose__r1",
+      "exercise": "markdown",
+      "arm": "prose"
+    },
+    {
+      "run_id": "markdown__prose_requirements__r1",
+      "exercise": "markdown",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "markdown__ir_compiled__r1",
+      "exercise": "markdown",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "tree-building__prose__r1",
+      "exercise": "tree-building",
+      "arm": "prose"
+    },
+    {
+      "run_id": "tree-building__prose_requirements__r1",
+      "exercise": "tree-building",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "tree-building__ir_compiled__r1",
+      "exercise": "tree-building",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "pov__prose__r1",
+      "exercise": "pov",
+      "arm": "prose"
+    },
+    {
+      "run_id": "pov__prose_requirements__r1",
+      "exercise": "pov",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "pov__ir_compiled__r1",
+      "exercise": "pov",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "satellite__prose__r1",
+      "exercise": "satellite",
+      "arm": "prose"
+    },
+    {
+      "run_id": "satellite__prose_requirements__r1",
+      "exercise": "satellite",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "satellite__ir_compiled__r1",
+      "exercise": "satellite",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "sgf-parsing__prose__r1",
+      "exercise": "sgf-parsing",
+      "arm": "prose"
+    },
+    {
+      "run_id": "sgf-parsing__prose_requirements__r1",
+      "exercise": "sgf-parsing",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "sgf-parsing__ir_compiled__r1",
+      "exercise": "sgf-parsing",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "affine-cipher__prose__r1",
+      "exercise": "affine-cipher",
+      "arm": "prose"
+    },
+    {
+      "run_id": "affine-cipher__prose_requirements__r1",
+      "exercise": "affine-cipher",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "affine-cipher__ir_compiled__r1",
+      "exercise": "affine-cipher",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "bank-account__prose__r1",
+      "exercise": "bank-account",
+      "arm": "prose"
+    },
+    {
+      "run_id": "bank-account__prose_requirements__r1",
+      "exercise": "bank-account",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "bank-account__ir_compiled__r1",
+      "exercise": "bank-account",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "two-bucket__prose__r1",
+      "exercise": "two-bucket",
+      "arm": "prose"
+    },
+    {
+      "run_id": "two-bucket__prose_requirements__r1",
+      "exercise": "two-bucket",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "two-bucket__ir_compiled__r1",
+      "exercise": "two-bucket",
+      "arm": "ir_compiled"
+    },
+    {
+      "run_id": "relative-distance__prose__r1",
+      "exercise": "relative-distance",
+      "arm": "prose"
+    },
+    {
+      "run_id": "relative-distance__prose_requirements__r1",
+      "exercise": "relative-distance",
+      "arm": "prose_requirements"
+    },
+    {
+      "run_id": "relative-distance__ir_compiled__r1",
+      "exercise": "relative-distance",
+      "arm": "ir_compiled"
+    }
+  ],
+  "max_runs": 30,
+  "commit": "455380b0db764b60387355d248690f402e4d98ed",
+  "agent_timeout_s": 1200.0,
+  "agent_max_steps": 100,
+  "agent_temperature": 0.0,
+  "agent_chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "agent_mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "compile_primer": "v0.1"
+}

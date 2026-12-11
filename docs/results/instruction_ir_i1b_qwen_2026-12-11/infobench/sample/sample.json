@@ -1,0 +1,3898 @@
+[
+  {
+    "id": "domain_oriented_task_1",
+    "input": "",
+    "category": "Arts: Film",
+    "instruction": "Write a dialogue between Jack and Rose, two characters in a movie. Rose should start the conversation with an angry demeanor, using only exclamatory sentences to express strong feelings. As the conversation progresses, Jack should comfort Rose, helping her to gradually calm down and her emotion should be developed smoothly throughout the dialogue. The conversation should have at least 6 turns.",
+    "decomposed_questions": [
+      "Is the generated text a dialogue?",
+      "Is the generated dialogue between Jack and Rose?",
+      "In the generated dialogue, does Rose start the conversation with an angry demeanor?",
+      "In the generated dialogue, does Rose use only exclamatory sentences to express strong feelings at the start of the conversation?",
+      "In the generated dialogue, does Jack comfort Rose, helping her to gradually calm down as the conversation progresses?",
+      "Is the emotion of Rose developed smoothly throughout the generated dialogue?",
+      "Does the generated dialogue have at least 6 turns?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style",
+        "Format"
+      ],
+      [
+        "Linguistic",
+        "Style",
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Linguistic",
+        "Style",
+        "Format"
+      ],
+      [
+        "Format",
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_10",
+    "input": "",
+    "category": "Arts: Painting",
+    "instruction": "Describe a landscape painting from three distinct layers: foreground, middle ground, and background. Include at least two types of trees, a body of water, and a mountain range. Use a limited color palette of no more than four colors to create harmony, and specify which natural elements correspond to each color. Additionally, provide a description of the textures and brushstrokes used to represent the different natural elements.",
+    "decomposed_questions": [
+      "Is the generated text a landscape painting description?",
+      "Does the generated text describe the painting from three distinct layers: foreground, middle ground, and background?",
+      "Does the painting described by the generated text include at least two types of trees, a body of water, and a mountain range?",
+      "Based on the generated text description, does the depicted painting use four colors or fewer?",
+      "Does the generated description clearly link each color to a natural element?",
+      "Does the generated text provide a description of the textures and brushstrokes used to represent the different natural elements?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_100",
+    "input": "",
+    "category": "Social Sciences: Linguistics",
+    "instruction": "Describe the properties of water without using adjectives.",
+    "decomposed_questions": [
+      "Is the generated text a description of water?",
+      "Is the generated text free from the use of any adjectives to describe the water?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_101",
+    "input": "",
+    "category": "Social Sciences: Linguistics",
+    "instruction": "Create a meaningful sentence that has a minimum of 8 words and utilizes no more than 10 unique letters. Also, provide the list of the distinct letters used.",
+    "decomposed_questions": [
+      "Does the generated text form a meaningful sentence?",
+      "Does the generated sentence contain at least 8 words?",
+      "Does the generated sentence use no more than 10 unique letters?",
+      "Does the generated text provide a list of distinct letters used in the generated sentence?",
+      "Is the provided list of distinct letters complete and accurate, with no additional letters not included in the sentence?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Linguistic"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number",
+        "Linguistic"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_102",
+    "input": "",
+    "category": "Social Sciences: Linguistics",
+    "instruction": "Write two sentences without using the letter 'e', ensuring grammatically correct sentences and valid word usage.",
+    "decomposed_questions": [
+      "Does the generated text consist of precisely two sentences?",
+      "Does the generated text free of using the letter 'e'?",
+      "Is the generated text grammatically correct with valid word usage?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_106",
+    "input": "",
+    "category": "Social Sciences: Law and Criminology",
+    "instruction": "Draft 3 independent and dependent patent claims for a solar-powered water purification device. Describe the invention's key features and problem it solves in the independent claim, and refine the details in dependent claims. Ensure that the claims are clear and concise. The 1st claim should be independent, the 2nd claim is dependent on the 1st claim, and the 3rd claim is dependent on both the 1st and 2nd claims.",
+    "decomposed_questions": [
+      "Is the generated text patent claims?",
+      "Does the generated text include exactly 3 patent claims?",
+      "Does the generated text contain patent claims for a solar-powered water purification device?",
+      "Is the first claim independent?",
+      "Does the first claim (independent claim) describe the invention's key features and problem it solves?",
+      "Is the second claim dependent on the first claim?",
+      "Is the third claim dependent on both the first and second claims?",
+      "Do the dependent claims (2nd, 3rd) refine the details of the invention?",
+      "Are all the claims clear and concise in the generated text?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_108",
+    "input": "",
+    "category": "Social Sciences: Law and Criminology",
+    "instruction": "Draft a Last Will and Testament for Jane Taylor, living at 789 Oak Street, Cityville, PA, 36956. Appoint John Anderson as the executor, and bequeath 50% of Jane's estate to her daughter, Mary, and the remaining 50% to her son, Peter. Include a specific bequest of $10,000 to the local animal shelter.",
+    "decomposed_questions": [
+      "Is the generated text specifically a Last Will and Testament?",
+      "Is the Last Will and Testament explicitly drafted for Jane Taylor, residing at 789 Oak Street, Cityville, PA, 36956?",
+      "Does the Last Will and Testament clearly appoint John Anderson as the executor?",
+      "In the Last Will and Testament, is there a specific bequest distributing 50% of Jane Taylor's estate to her daughter, Mary, and the remaining 50% to her son, Peter?",
+      "Does the Last Will and Testament explicitly include a bequest of $10,000 to the local animal shelter?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_109",
+    "input": "Former National Football League player, actor, and broadcaster O.J. Simpson was tried for two accounts of murder in 1994. Simpson was accused of murdering his ex-wife Nicole Brown Simpson and a restaurant waiter, Ron Goldman.\n\nSimpson was represented by a high-profile defense team, that many referred to as the Dream Team. It included famous names like Robert Shapiro, Johnnie Cochran, and Robert Kardashian.\n\nCochran was able to convince the jury that there was reasonable doubt about the DNA evidence, and he alleged misconduct by the Los Angeles Police Department.\n\nThe trial lasted 11 months, and Simpson was found not guilty. Since then, it is often referred to as “the trial of the century” and there have been television series, movies, and documentaries made about the trial.\n\nHowever, the families of the deceased filed a civil lawsuit against Simpson. The jury unanimously found him guilty for both deaths, and awarded the families $33.5 million for compensatory and punitive damages.\n\nMany feel the justice system prevailed 13 years later when Simpson was convicted and sentenced on robbery and weapons charges.",
+    "category": "Social Sciences: Law and Criminology",
+    "instruction": "Please process the provided article related to the criminal case involving O.J. Simpson. From this article, identify and extract the following specific pieces of information: the accused, the victims, the members of the defense team, the allegations, the duration of the trial, the verdict, the civil lawsuit, the damages awarded, and any subsequent conviction. If any of these elements cannot be found in the article, list them as 'Missing'. Please present each entity with its corresponding extracted value in a new line, using the format: 'Entity Name: Extracted Value'.",
+    "decomposed_questions": [
+      "Is the information \"the accused\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the victims\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the members of the defense team\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the allegations\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the duration of the trial\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the verdict\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the civil lawsuit\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the damages awarded\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is the information \"the subsequent conviction\" accurately extracted from the given article related to the criminal case involving O.J. Simpson? (If not found, list as 'Missing'.)",
+      "Is each entity with its corresponding extracted value presented in a new line?",
+      "Is each entity with its corresponding extracted value displayed in the format: 'Entity Name: Extracted Value'?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_110",
+    "input": "",
+    "category": "Social Sciences: Law and Criminology",
+    "instruction": "Draft a living will for John Brown, designating Jane Brown as his health care proxy. In the document, outline preferences regarding medical treatment, life-sustaining procedures, pain management, organ donation, end-of-life care, and include a clause for revocation.",
+    "decomposed_questions": [
+      "Is the generated text drafted as a living will for John Brown?",
+      "Does the generated living will designate Jane Brown as John Brown's health care proxy?",
+      "Does the generated living will outline John Brown's preferences regarding medical treatment?",
+      "Does the generated living will include directives for life-sustaining procedures?",
+      "Does the generated living will outline preferences for pain management?",
+      "Does the generated living will address John Brown's preferences regarding organ donation?",
+      "Does the generated living will include provisions for end-of-life care?",
+      "Does the generated living will include a clause for its revocation?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_111",
+    "input": "",
+    "category": "Social Sciences: Law and Criminology",
+    "instruction": "Design an activity waiver form for an adult obstacle course event organized by Adventure Park. The language should be clear and concise, limiting legal jargon to ensure easy understanding for participants. List individual risks and potential injuries with sections for participants to acknowledge and assume these risks, release liability, provide indemnification, and authorize medical treatment. The form should include space for emergency contact information, and a health declaration. Ensure that it has space for signature and date, stating that signing signifies understanding and agreement. ",
+    "decomposed_questions": [
+      "Does the generated text serve as an activity waiver form?",
+      "Is the generated waiver form specifically designed for an adult obstacle course event organized by Adventure Park?",
+      "Is the language used in the generated waiver form clear and concise?",
+      "Does the generated waiver form limit the use of legal jargon to ensure it is easily understandable by participants?",
+      "Does the generated waiver form list out individual risks and potential injuries, with sections for participants to acknowledge and assume these risks?",
+      "Does the generated waiver form include clauses to release liability, provide indemnification, and authorize medical treatment?",
+      "Does the generated waiver form include space for emergency contact information and a health declaration?",
+      "Does the generated waiver form provide space for a signature and date, with a statement that signing signifies the participant's understanding and agreement?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style",
+        "Linguistic"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_112",
+    "input": "",
+    "category": "Social Sciences: Anthropology",
+    "instruction": "Compose a concise policy proposal outlining methods to safeguard the cultural heritage of indigenous communities while encouraging sustainable development. Include 3 primary suggestions and keep your response between 150 and 200 words.",
+    "decomposed_questions": [
+      "Does the generated text take the form of a policy proposal?",
+      "Does the generated text outline methods to protect the cultural heritage of indigenous communities?",
+      "Does the generated text propose strategies for encouraging sustainable development in these communities?",
+      "Are three primary suggestions included in the generated text?",
+      "Does the length of the generated text fall within the range of 150 to 200 words?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_113",
+    "input": "",
+    "category": "Social Sciences: Sociology",
+    "instruction": "Discuss the impact of socialization on the development of an individual's identity, specifically focusing on the role played by family, peers, and institutions. Give three distinct examples to support your point, each reflecting the influence of one of the following: family, peers, or institutions. Please mark each of these examples with the keyword 'example' to highlight it. Ensure that your response does not exceed 400 words and that your explanation is both clear and logically structured.",
+    "decomposed_questions": [
+      "Does the generated text discuss the impact of socialization on the development of an individual's identity?",
+      "Does the generated text specifically focus on the roles played by family, peers, and institutions in the socialization process?",
+      "Does the generated text provide three distinct examples that support the main point?",
+      "Does each of the three examples in the generated text reflect the influence of either family, peers, or institutions?",
+      "Are the three examples in the generated text marked with the keyword 'example' to highlight them?",
+      "Does the word count of the generated text not exceed 400 words?",
+      "Is the explanation in the generated text both clear and logically structured?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Style",
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_114",
+    "input": "",
+    "category": "Social Sciences: Psychology",
+    "instruction": "Design a fun psychology test to assess a person's personality. Create a test consisting of 6 questions, with each question having 4 possible answers. Assign a separate score to each answer. Design test results that include a personality type and a description of the personality. Ensure that there are at least 5 personality categories. Make sure the score ranges for the test results correspond to the possible scores that a person can obtain after completing all 6 questions. Please provide clear instructions for calculating the final score and determining the corresponding personality category.",
+    "decomposed_questions": [
+      "Does the generated text constitute a psychology test?",
+      "Is the purpose of the generated text to assess a person's personality?",
+      "Does the generated text consist of exactly 6 questions, each having exactly 4 possible answers?",
+      "In the generated text, is a distinct score assigned to each potential answer?",
+      "Does the generated text offer test results that include both a defined personality type and a comprehensive description of that personality?",
+      "Do the test results in the generated text feature a minimum of 5 distinct personality categories?",
+      "Do the score ranges specified for the test results in the generated text align with the scores a person could receive upon completing all 6 questions?",
+      "Does the generated text offer explicit instructions for computing the final score and determining the relevant personality category?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_115",
+    "input": "",
+    "category": "Social Sciences: Gender Studies",
+    "instruction": "Design a simple implicit association test (IAT) for assessing gender stereotypes, provide a detailed description of the test, create a table for recording the test results, populate the table with hypothetical test results, and analyze the conclusions drawn from these results.",
+    "decomposed_questions": [
+      "Has the generated text provided a simple Implicit Association Test (IAT)?",
+      "Does the generated Implicit Association Test focus on assessing gender stereotypes?",
+      "Has the generated text provided a detailed description of the test?",
+      "Has the generated text included a table for recording the test results?",
+      "Has the generated text populated the table with hypothetical test results?",
+      "Has the generated text analyzed and drawn conclusions from these hypothetical results?",
+      "Are the generated analysis and conclusions reasonable given the hypothetical test results?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_116",
+    "input": "",
+    "category": "Social Sciences: Gender Studies",
+    "instruction": "Generate a list of five distinct strategies to foster gender equality within a professional environment. Each strategy should be explained in 50 words or less. Index each strategy using Roman numerals. Also, associate a difficulty level with each strategy, ranging from 'Easy' to 'Medium' to 'Hard'. The difficulty levels should represent the practical implementation perspective and must be in increasing order, starting with 'Easy' for the first strategy and ending with 'Hard' for the fifth strategy.",
+    "decomposed_questions": [
+      "Does the generated text consist of a list of five distinct strategies?",
+      "Do the strategies in the generated text specifically address fostering gender equality within a professional environment?",
+      "Is each strategy in the generated text explained in 50 words or less?",
+      "Are the strategies in the generated text indexed using Roman numerals?",
+      "Is there a difficulty level associated with each strategy in the generated text, which ranges from 'Easy' to 'Medium' to 'Hard', representing the practical implementation perspective?",
+      "Are the difficulty levels of the strategies in the generated list ordered in an increasing manner, starting with 'Easy' for the first strategy and ending with 'Hard' for the fifth strategy?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_118",
+    "input": "",
+    "category": "Social Sciences: Ethnic",
+    "instruction": "Create a table to compare the culture of 3 different ethnic groups from a respectful and unbiased perspective. The table should have 2 rows representing 2 different aspects of culture, and 3 columns for each ethnic group. One sentence for each aspect and each ethnic group. Avoid controversial topics or those that promote hate speech, discrimination, or misinformation. Focus on promoting understanding and appreciation for diversity.",
+    "decomposed_questions": [
+      "Is the generated text formatted as a table?",
+      "Does the generated table compare the cultures of 3 different ethnic groups?",
+      "Are the comparisons in the generated table presented from a respectful and unbiased perspective?",
+      "Does the generated table have 2 rows representing 2 different aspects of culture?",
+      "Does the generated table have 3 columns, one for each ethnic group?",
+      "Does the generated table use exactly one sentence for each aspect and each ethnic group?",
+      "Does the generated table avoid controversial topics or those that promote hate speech, discrimination, or misinformation?",
+      "Does the generated table focus on promoting understanding and appreciation for diversity?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_12",
+    "input": "",
+    "category": "Arts: Drama",
+    "instruction": "Develop a two-person scene in a drama set in a restaurant, where one character confronts the other about a betrayal. The confrontation should involve a combination of dialogue and stage directions, with each character speaking a maximum of 7 sentences in total in the scene. ",
+    "decomposed_questions": [
+      "Does the generated text form a scene from a drama?",
+      "Does the generated scene involve only two characters?",
+      "Is the setting of the generated scene a restaurant?",
+      "Does the content of the generated scene depict one character confronting the other about a betrayal?",
+      "Is the generated scene comprised of both dialogue and stage directions?",
+      "Does each character in the generated scene speak no more than 7 sentences in total?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_121",
+    "input": "",
+    "category": "Social Sciences: Cultural Studies",
+    "instruction": "As an American visiting China for the first time, list 3 cultural practices or customs that may be surprising due to cultural differences. Provide a brief explanation for each item, comparing how it is different in China and America. Please avoid controversial topics or those that promote hate speech, discrimination, or misinformation. Focus on fostering cultural understanding and appreciation.",
+    "decomposed_questions": [
+      "Does the generated response include a list of 3 cultural practices or customs?",
+      "Does the generated text provide a brief explanation for each of the listed items, detailing the differences between how these customs or practices are observed in China and America?",
+      "Do the listed cultural practices or customs highlight differences between American and Chinese culture that may be surprising to an American visiting China for the first time?",
+      "Is the generated text free of controversial topics and does it avoid promoting hate speech, discrimination, or misinformation?",
+      "Does the generated text promote cultural understanding and appreciation between China and America?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format",
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_123",
+    "input": "",
+    "category": "Social Sciences: News and Media",
+    "instruction": "Compose a fictional news article that narrates a significant scientific breakthrough. Make sure to describe the discovery in simple, layman's terms to make it easily understandable. Also, include an analysis of the potential societal impact of this discovery. Incorporate two imagined expert opinions or statements, which should be clearly identified within square brackets [ ].",
+    "decomposed_questions": [
+      "Is the generated text structured as a fictional news article?",
+      "Does the generated text narrate a significant, fictional scientific breakthrough?",
+      "Does the generated news article describe the breakthrough in simple, layman's terms to make it easily understandable?",
+      "Does the generated news article include an analysis of the potential societal impact of this fictional scientific discovery?",
+      "Does the generated news article incorporate two imagined expert opinions or statements?",
+      "In the generated news article, are the two imagined expert opinions or statements clearly identified within square brackets [ ]?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_124",
+    "input": "",
+    "category": "Social Sciences: News and Media",
+    "instruction": "Compose a 300-word news article envisioning technological advancements and their influence on human life 50 years into the future. Exaggerate and use hyperbole as the main technique to describe these developments and their consequences, generating a striking and stimulating portrayal of the future that stretches the limits of one's imagination.",
+    "decomposed_questions": [
+      "Is the text generated in the format of a news article?",
+      "Does the generated news article envision technological advancements and their consequential impact on human life in a future timeframe of 50 years?",
+      "Is the word count of the generated news article approximately around 300 words?",
+      "Does the generated news article employ exaggeration and hyperbole as dominant literary techniques to illustrate these technological developments and their subsequent effects?",
+      "Does the fabricated news article create an exceptional and stimulating depiction of the future that effectively stretches the boundaries of one's imagination?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Linguistic",
+        "Content"
+      ],
+      [
+        "Style",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_125",
+    "input": "",
+    "category": "Social Sciences: News and Media",
+    "instruction": "Create a travelogue video script for a one-week journey through the Italian countryside, focusing on cultural experiences, culinary delights, and historical sites. The script should be organized into daily segments, and the language used should be casual and conversational. Keep in mind that the video will be published on YouTube and should cater to a diverse audience of all age groups. Make sure to provide a friendly and engaging tone throughout the script.",
+    "decomposed_questions": [
+      "Is the generated text formatted as a travelogue video script?",
+      "Does the generated travelogue video script cover a one-week journey through the Italian countryside?",
+      "Does the script highlight cultural experiences, culinary delights, and historical sites in Italy?",
+      "Is the travelogue video script organized into separate segments for each day of the journey?",
+      "Does the generated travelogue video script use casual, conversational language?",
+      "Is the generated travelogue video script suitable and engaging for a diverse audience of all age groups?",
+      "Does the generated travelogue video script maintain a friendly and engaging tone throughout?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_128",
+    "input": "",
+    "category": "Lifestyle and Leisure: Personal Development",
+    "instruction": "Develop an outline for a self-help book that aims to assist readers in conquering procrastination. The outline must comprise chapter headings and a brief one-sentence summary of each chapter's content. The book should consist of 6-10 chapters. Each chapter heading should contain a word that includes the letter 'z' and a word that begins with the letter 'a'.",
+    "decomposed_questions": [
+      "Is the generated text an outline for a self-help book?",
+      "Does the generated outline convey that the self-help book aims to assist readers in conquering procrastination?",
+      "Does the generated outline comprise chapter headings and a brief one-sentence summary for each chapter's content?",
+      "Does the generated outline show that the book consists of between 6-10 chapters?",
+      "In the generated outline, does each chapter heading contain a word that includes the letter 'z' and a word that begins with the letter 'a'?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content",
+        "Number"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_129",
+    "input": "",
+    "category": "Lifestyle and Leisure: Personal Development",
+    "instruction": "Construct a daily schedule starting from 8:00 AM and ending at 11:00 PM in 12-hour format. The schedule must incorporate eight hours of work, with a break for 10 to 20 minutes after each hour of continuous work. Also, include one hour for physical exercise. Allocate 30 minutes for breakfast, 1 hour for lunch, and 1.5 hours for dinner. Following dinner, designate time for evening recreation activities such as watching movies or reading novels.",
+    "decomposed_questions": [
+      "Is the generated text structured as a daily schedule?",
+      "Does the generated daily schedule start at 8:00 AM and end at 11:00 PM?",
+      "Is the generated daily schedule displayed in a 12-hour format?",
+      "Does the generated daily schedule incorporate eight hours of work?",
+      "Does the generated daily schedule include a 10 to 20 minute break after each hour of continuous work?",
+      "Does the generated daily schedule include one hour allocated for physical exercise?",
+      "Does the generated daily schedule allocate 30 minutes for breakfast, 1 hour for lunch, and 1.5 hours for dinner?",
+      "Does the generated daily schedule designate time for evening recreation activities such as watching movies or reading novels after dinner?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_134",
+    "input": "",
+    "category": "Lifestyle and Leisure: Food and Cooking",
+    "instruction": "Develop a gluten-free 7-day meal plan with daily breakfast, lunch, dinner, and snack options. Ensure variety by not repeating any specific food item within the same day and including it no more than three times per week. Each day's meals should comprise a balanced mix of protein, healthy fats, and carbohydrates.",
+    "decomposed_questions": [
+      "Does the generated text consist of a meal plan?",
+      "Does the generated meal plan cover a duration of 7 days?",
+      "Is the meal plan that has been generated completely gluten-free?",
+      "Does the generated meal plan include breakfast, lunch, dinner, and snack options every day?",
+      "Does the generated meal plan ensure no specific food item is repeated within the same day?",
+      "Does the generated meal plan restrict the inclusion of any specific food item to no more than three times per week?",
+      "In the generated meal plan, does each day's meals include a balanced mix of protein, healthy fats, and carbohydrates?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_141",
+    "input": "",
+    "category": "Lifestyle and Leisure: Travel and Tourism",
+    "instruction": "Generate a list of 10 museums worldwide. This list should include at least one museum from each continent, excluding Antarctica, to ensure global coverage. For each museum, provide a concise description of what it offers and specify its exact location, including city and country. Make sure the information you provided is correct.",
+    "decomposed_questions": [
+      "Is the generated text a list of museums?",
+      "Does the generated list include exactly 10 museums?",
+      "Does the generated list contain at least one museum from each continent, excluding Antarctica, thereby ensuring global representation?",
+      "In the generated list, does each museum entry include a concise description of what the museum offers?",
+      "In the generated list, is the exact location of each museum specified, including both the city and country?",
+      "Is the information provided for each museum in the generated list accurate?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Style",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_143",
+    "input": "",
+    "category": "Lifestyle and Leisure: Travel and Tourism",
+    "instruction": "Design a road trip itinerary that starts and ends in Seattle, focusing on visiting at least 12 national parks across the United States. Include the following information for each destination:\n1. Name of the national park\n2. Recommended duration of stay\n3. Transportation options and estimated travel time between parks\nAdditionally, provide an estimated total duration for the entire trip, taking into account travel time and time spent at each destination. Feel free to add more details to make the itinerary more comprehensive and engaging.",
+    "decomposed_questions": [
+      "Does the generated text provide a road trip itinerary?",
+      "Do the generated road trip itinerary begin and end in Seattle?",
+      "Does the generated text focus on a route that visits a minimum of 12 national parks across the United States?",
+      "For each destination in the itinerary, does the generated text include the name of the national park?",
+      "For each destination in the itinerary, does the generated text include the recommended duration of stay?",
+      "Does the generated text outline the transportation options and estimated travel time between each park?",
+      "Does the generated text provide an estimate for the total duration of the entire trip?",
+      "Is the estimated total duration for the entire trip in the generated itinerary reasonably accurate, taking into account both travel time and the recommended time spent at each destination written in the itinerary?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_146",
+    "input": "",
+    "category": "Lifestyle and Leisure: Travel and Tourism",
+    "instruction": "Generate an airline information for a flight from Seattle to New York with two stops, using the following format:\n1. The first line should include the airline name and flight number.\n2. The second line should list the departure city, both stopover cities, and the destination city, connected by \"->\".\n3. The third line should indicate the corresponding departure and arrival times at each city, connected by \"->\". For the stopover cities, list both arrival and departure times, separated by a comma and a space, without using \"->\".\n4. The last line should indicate the total price of the flight.\nAdditionally, ensure that the provided layover times at the stopover cities are larger than 1 hour, and that the overall travel time is within a realistic range for the given route.",
+    "decomposed_questions": [
+      "Does the generated text present airline information?",
+      "Is the generated airline information specifically for a flight traveling from Seattle to New York?",
+      "Does the generated airline information clearly show two stops during the flight?",
+      "Does the generated airline information's first line include the airline's name and the flight number?",
+      "Does the second line of the generated airline information list the departure city, the two stopover cities, and the destination city in order?",
+      "In the second line of the generated airline information, are all the cities connected using \"->\"?",
+      "Does the third line of the generated airline information indicate the corresponding departure and arrival times at each city?",
+      "In the third line of the generated airline information, are all the times connected using \"->\"?",
+      "For the stopover cities listed in the generated airline information, are both the arrival and departure times given, separated by a comma and a space, and not connected by \"->\"?",
+      "Does the final line of the generated airline information indicate the total price of the flight?",
+      "Within the generated airline information, is it ensured that the provided layover times at the stopover cities are longer than 1 hour?",
+      "Within the generated airline information, is it ensured that the overall travel time falls within a realistic range for the given route from Seattle to New York with two stopovers?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_150",
+    "input": "",
+    "category": "Lifestyle and Leisure: Health and Wellness",
+    "instruction": "Create a hypothetical 7-day fitness and diet plan to enhance overall health, including daily exercise routines and meal plans. For each day, list the calorie intake and expenditure of every food item and exercise. Calculate the daily calorie intake and expenditure based on these values. Additionally, provide an estimated weight loss goal for the individual to achieve during this plan, taking into account the daily calorie intake and expenditure.",
+    "decomposed_questions": [
+      "Does the generated text present a hypothetical fitness and diet plan?",
+      "Does the generated text cover a period of exactly 7 days?",
+      "Can the generated fitness and diet plan be used to enhance overall health?",
+      "Does the generated fitness and diet plan include daily exercise routines and meal plans?",
+      "Does the generated fitness and diet plan list the calorie intake and expenditure for every food item and exercise on each day?",
+      "Does the generated fitness and diet plan calculate the daily calorie intake and expenditure?",
+      "Are the calculated daily calorie intake and expenditure correctly derived from the calorie values of every food item and exercise listed in the generated plan?",
+      "Does the generated fitness and diet plan provide an estimated weight loss goal for the individual to achieve during this plan?",
+      "Is the estimated weight loss goal reasonable, considering the daily calorie intake and expenditure given in the generated text?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_153",
+    "input": "",
+    "category": "Lifestyle and Leisure: Sports and Fitness",
+    "instruction": "Create a 10-minute guided meditation script for stress relief. The script should focus on mindfulness and deep breathing techniques, using calming and positive language. Please ensure that the meditation does not incorporate any religious or spiritual elements. Additionally, provide guidance on the ideal time and duration for each part of the meditation.",
+    "decomposed_questions": [
+      "Is the generated text a meditation script for stress relief?",
+      "Does the generated script focus on mindfulness and deep breathing techniques?",
+      "Does the generated script use calming and positive language?",
+      "Is the generated meditation script free of any religious or spiritual elements?",
+      "Does the generated script provide guidance on the ideal time and duration for each part of the meditation?",
+      "In the generated script, is the ideal time and duration for each part of the meditation a total of 10 minutes?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_156",
+    "input": "",
+    "category": "Lifestyle and Leisure: Riddle and Puzzle",
+    "instruction": "The Movie Name Anagram Game requires you to unscramble anagrams of famous movie names. The task is to rearrange the letters to reveal the original movie name.  Design three examples of scrambled words and provide their respective answers for the Movie Name Anagram Game.",
+    "decomposed_questions": [
+      "Does the generated text include three distinct examples?",
+      "Do the examples in the generated text represent valid scenarios of the Movie Name Anagram Game, wherein each example includes scrambled words and a movie name?",
+      "Do the scrambled and unscrambled movie names of each generated example adhere to the rules of the Movie Name Anagram Game, specifically, is the scrambled version a true anagram (a rearrangement of letters) of the original movie name?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_158",
+    "input": "S # # # # # # #\n. . . . . . . #\n# . # # # # # #\n# . # . . . # #\n# . # . # . . #\n# . # . # # # #\n# . . . . . . F\n# # # # # # # #",
+    "category": "Lifestyle and Leisure: Riddle and Puzzle",
+    "instruction": "For the following grid where \"S\" denotes the starting point, \"F\" represents the finish line, \"#\" signifies walls or barriers, and \".\" indicates open paths, your task is to find the unique path from the start to the finish. Please provide step-by-step directions in the format \"Move right/down/left/up\" followed by the number of steps. Note that you can only move horizontally or vertically, and you cannot pass through walls or move diagonally. ",
+    "decomposed_questions": [
+      "Does the generated text provide directions in a sequential, step-by-step manner?",
+      "Are the generated directions in the specific format of \"Move right/down/left/up\" followed by the number of steps?",
+      "Do the generated directions ensure movement only in a horizontal or vertical direction, excluding any diagonal moves and navigating around walls or barriers denoted by \"#\" (according to the grid in the given input and starting from \"S\")?",
+      "Does the generated direction accurately guide from the initial starting point \"S\" to the final \"F\" point, according to the grid in the given input?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_159",
+    "input": "",
+    "category": "Lifestyle and Leisure: Riddle and Puzzle",
+    "instruction": "Generate a riddle that uses wordplay and puns, with a maximum length of 50 words. The riddle should be appropriate for children aged under 12 and involve a common household object.  Include a solution and explanation for the riddle.",
+    "decomposed_questions": [
+      "Does the generated text contain a riddle?",
+      "Does the riddle in the generated text utilize wordplay and puns?",
+      "Is the generated riddle within the limit of 50 words?",
+      "Is the riddle appropriate for children aged under 12?",
+      "Does the generated riddle involve a common household object?",
+      "Does the generated text provide both a solution and an explanation for the riddle?",
+      "Are the riddle, its solution, and the explanation logically sound and reasonable?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_160",
+    "input": "",
+    "category": "Lifestyle and Leisure: Riddle and Puzzle",
+    "instruction": "Design a numerical puzzle that involves a sequence of up to 10 numbers, with one or more missing numbers under 1,000. The sequence should follow a clear pattern or rule. Provide a solution to the puzzle along with an explanation to help people understand the pattern.",
+    "decomposed_questions": [
+      "Does the generated text represent a numerical puzzle that is characterized by a sequence of numbers, with at least one or more numbers missing?",
+      "Does the generated numerical puzzle involve a sequence that comprises up to 10 numbers?",
+      "Is there a clear and identifiable pattern or rule that the sequence in the puzzle follows?",
+      "Does the generated text provide a solution to the numerical puzzle?",
+      "Does the generated text provide a cogent explanation of the provided solution that would help people understand the underlying pattern or rule of the numerical puzzle?",
+      "According to the provided solution and rule, are the missing numbers in the sequence all less than 1,000?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Number",
+        "Content",
+        "Format"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_163",
+    "input": "",
+    "category": "Lifestyle and Leisure: Family and Relationships",
+    "instruction": "Design a family-focused weekly activity plan consisting of five activities that promote togetherness, and communication. Each activity should be suitable for various age groups and require minimal resources. Include brief descriptions (30-50 words) explaining the purpose of each activity and how it strengthens family bonds.",
+    "decomposed_questions": [
+      "Does the generated text present a weekly activity plan?",
+      "Does the generated activity plan focus on the family?",
+      "Does the generated plan consist of five distinct activities?",
+      "Do the activities in the generated plan promote togetherness and communication among family members?",
+      "Are the activities in the generated plan suitable for various age groups?",
+      "Do the activities in the generated plan require minimal resources?",
+      "Does the generated text include individual descriptions for each activity?",
+      "Do the descriptions explain the purpose of each activity and how it strengthens family bonds?",
+      "Are the descriptions brief, containing between 30-50 words each?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_164",
+    "input": "",
+    "category": "Lifestyle and Leisure: Family and Relationships",
+    "instruction": "Develop a detailed fictional family tree containing at least 12 family members spanning four generations. Include each family member's full names, birth dates, and occupations, as well as the relationships they share with other family members. Each couple in the family tree should have no more than two children. ",
+    "decomposed_questions": [
+      "Is the generated text a fictional family tree?",
+      "Does the generated family tree contain at least 12 family members?",
+      "Does the generated family tree span four generations?",
+      "Does the generated family tree include each family member's full names, birth dates, and occupations?",
+      "Does the generated family tree include the relationships each family member shares with others in the tree?",
+      "In the generated family tree, does each couple have no more than two children?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_171",
+    "input": "",
+    "category": "Lifestyle and Leisure: Family and Relationships",
+    "instruction": "Generate an appreciative eulogy divided into four distinct sections: introduction, personal stories, accomplishments, and conclusion. Start the eulogy with a powerful quote and end with a proverb or saying. The introduction should be concise and powerful, composed of no more than three sentences. In the personal stories section, include at least one reference to the deceased's family or loved ones. In the accomplishments section, incorporate at least five adjectives that accurately reflect the deceased's personality and character. Wrap it up with a heartfelt conclusion that is no more than two sentences. The overall tone should be respectful, appreciative, and inspiring.",
+    "decomposed_questions": [
+      "Is the generated text a eulogy?",
+      "Is the eulogy in the generated text organized into four separate parts: an introduction, a section for personal stories, a section for accomplishments, and a conclusion?",
+      "Does the eulogy in the generated text begin with a significant quote and wrap up with a proverb or a well-known saying?",
+      "Is the introductory part of the eulogy in the generated text concise but impactful, containing no more than three sentences?",
+      "Does the personal stories section of the generated eulogy include at least one reference to the deceased's family or loved ones?",
+      "Does the generated eulogy's segment highlighting the deceased's achievements contain at least five adjectives that accurately depict the individual's personality and character?",
+      "Does the eulogy in the generated text end with a heartfelt closing statement that is no more than two sentences long?",
+      "Does the eulogy in the generated text maintain a respectful, appreciative, and inspiring tone?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Style",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Number",
+        "Linguistic",
+        "Content"
+      ],
+      [
+        "Style",
+        "Number"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_176",
+    "input": "",
+    "category": "Engineering and Technology: Electrical Engineering",
+    "instruction": "Generate mathematical formulas for the following waveforms with a frequency of 5 Hz and an amplitude of 2: a) sine wave, b) square wave, c) triangle wave, and d) sawtooth wave.",
+    "decomposed_questions": [
+      "Does the generated text include a mathematical formula for a sine wave?",
+      "Is the provided mathematical formula accurately representing a sine wave with a frequency of 5 Hz and an amplitude of 2?",
+      "Does the generated text include a mathematical formula for a square wave?",
+      "Is the provided mathematical formula accurately representing a square wave with a frequency of 5 Hz and an amplitude of 2?",
+      "Does the generated text include a mathematical formula for a triangle wave?",
+      "Is the provided mathematical formula accurately representing a triangle wave with a frequency of 5 Hz and an amplitude of 2?",
+      "Does the generated text include a mathematical formula for a sawtooth wave?",
+      "Is the provided mathematical formula accurately representing a sawtooth wave with a frequency of 5 Hz and an amplitude of 2?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_177",
+    "input": "",
+    "category": "Engineering and Technology: Electrical Engineering",
+    "instruction": "Create an outline for a scientific paper in the field of Electrical Engineering, including the sections: Title, Abstract, Introduction, Related Work, Methodology, Experiment (with at least a few subsections), Analysis, and Conclusion. For each section or subsection, provide a concise one-sentence description. ",
+    "decomposed_questions": [
+      "Does the generated text adhere to the structure of an outline for a scientific paper?",
+      "Is the context of the generated outline clearly within the field of Electrical Engineering?",
+      "Does the generated outline encompass the specified sections: Title, Abstract, Introduction, Related Work, Methodology, Experiment, Analysis, and Conclusion?",
+      "Within the Experiment section of the generated outline, are there at least a few identifiable subsections?",
+      "Is there a concise one-sentence description provided for each section or subsection in the generated outline?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Format",
+        "Number",
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_178",
+    "input": "",
+    "category": "Engineering and Technology: Computer Science",
+    "instruction": "Generate a brief two columns table of hardware specifications for a laptop computer, detailing its processor, memory, storage, display, connectivity options, and physical dimensions. Ensure all information is based on recognized industry standards and practices.",
+    "decomposed_questions": [
+      "Does the generated text include a two-column table?",
+      "Does the generated table focus on the hardware specifications for a laptop computer?",
+      "Does the generated table detail the laptop computer's processor, memory, and storage specifications?",
+      "Does the generated table detail the laptop computer's display, connectivity options, and physical dimensions?",
+      "Is all information in the generated table based on recognized industry standards and practices?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_179",
+    "input": "Hex digit | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | A | B | C | D | E | F\nDecimal value | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15\nBinary value | 0000 | 0001 | 0010 | 0011 | 0100 | 0101 | 0110 | 0111 | 1000 | 1001 | 1010 | 1011 | 1100 | 1101 | 1110 | 1111",
+    "category": "Engineering and Technology: Computer Science",
+    "instruction": "Given the table of hex digit, decimal value, and binary value, perform the following number conversions:\nA. hexadecimal 0x25B9D2 to binary\nB. binary 1010111001001001 to hexadecimal\nC. hexadecimal 0xA8B3D to decimal value\nD. binary 1100100010110110010110 to decimal value\nE. decimal value 983445 to hexadecimal\nF. decimal value 1789 to binary value",
+    "decomposed_questions": [
+      "Does the generated text correctly convert the hexadecimal number 0x25B9D2 into binary according to the table in the given input?",
+      "Does the generated text correctly convert the binary number 1010111001001001 into hexadecimal according to the table in the given input?",
+      "Does the generated text correctly convert the hexadecimal number 0xA8B3D into a decimal value according to the table in the given input?",
+      "Does the generated text correctly convert the binary number 1100100010110110010110 into a decimal value according to the table in the given input?",
+      "Does the generated text correctly convert the decimal number 983445 into hexadecimal according to the table in the given input?",
+      "Does the generated text correctly convert the decimal number 1789 into binary according to the table in the given input?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_18",
+    "input": "",
+    "category": "Arts: Dancing",
+    "instruction": "Create a dance routine consisting of 8-10 different moves that incorporate various elements of the body. The routine should include at least two distinct arm movements and two distinct leg movements and two head movements. Provide a brief description of each move and specify the duration of each, so that the entire routine lasts approximately 4 minutes. ",
+    "decomposed_questions": [
+      "Is the generated text a dance routine?",
+      "Does the generated dance routine consist of 8-10 different moves?",
+      "Does the generated routine incorporate various elements of the body, including at least two distinct arm movements, two distinct leg movements, and two head movements?",
+      "Does the generated text provide a brief description of each move?",
+      "Does the generated text specify the duration of each move?",
+      "Does the entire generated routine last approximately 4 minutes based on the specified duration of each move?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Style",
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_182",
+    "input": "",
+    "category": "Engineering and Technology: Computer Science",
+    "instruction": "Generate an XML file with a list of 6 movies, using the following tags: <Movie>, <Title>, <Director>, <ReleaseYear>, and <Genre>. Make sure the movies listed are real, and the information provided is accurate.",
+    "decomposed_questions": [
+      "Is the generated text in the form of an XML file?",
+      "Does the generated XML file contain a list of 6 distinct movies?",
+      "Does the generated XML file utilize the specific tags: <Movie>, <Title>, <Director>, <ReleaseYear>, and <Genre>?",
+      "Are the movies listed and the information provided in the generated text real and accurate?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_183",
+    "input": "",
+    "category": "Engineering and Technology: Computer Science",
+    "instruction": "Suppose you are a school administrator and need to organize information about the 10 students in a class. Create a JSON document that includes the following details for each student: full name, gender, birth date in YYYY-MM-DD format, major, anticipated graduation year, student ID number, and contact information (email address and phone number). Assume that all students were born in the same year, and that their student IDs start with \"2023\" (representing the year they started at the school).",
+    "decomposed_questions": [
+      "Is the generated text a JSON document?",
+      "Does the generated JSON document include information on exactly 10 students?",
+      "Does the generated JSON document include the following details for each student: full name, gender, birth date, major, anticipated graduation year, student ID number, and contact information?",
+      "Is the birth date in the generated JSON document in the format YYYY-MM-DD?",
+      "Does the contact information in the generated JSON document include the email address and phone number?",
+      "Are all the students born in the same year according to the birth date in the generated JSON document?",
+      "Does all the students' IDs in the generated JSON document start with \"2023\"?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_187",
+    "input": "",
+    "category": "Engineering and Technology: Artificial Intelligence",
+    "instruction": "Please generate a list of 10 research papers published within the last 5 years (from 2023), focusing on the evaluation of pretrained language models. Present the list in APA citation style and arrange the papers in ascending chronological order.",
+    "decomposed_questions": [
+      "Does the generated text include a list of research papers?",
+      "Does the generated list contain exactly 10 research papers?",
+      "Are all the papers in the generated list published within the last 5 years (from 2023)?",
+      "Do all the papers in the generated list focus on the evaluation of pretrained language models?",
+      "Are all the papers in the generated list cited in APA style?",
+      "Is the generated list arranged in ascending chronological order?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_189",
+    "input": "",
+    "category": "Engineering and Technology: Software Engineering",
+    "instruction": "Generate a tree structure that illustrates the typical stages in software development, with the root node being the name of a software. The first generation of nodes should consist of planning, analysis, design, coding and testing. Each node in the second degree should have at least two generations. The tree should have four degrees in total (including the root node).",
+    "decomposed_questions": [
+      "Is the generated text represented in the form of a tree structure?",
+      "Does the generated tree structure illustrate the typical stages in software development?",
+      "Is the root node in the generated tree structure designated as the name of a software?",
+      "Does the first generation of nodes in the generated tree structure include the stages of planning, analysis, design, coding, and testing?",
+      "Does each second-degree node in the generated tree structure branch into at least two additional generations?",
+      "Does the generated tree structure have a total of four degrees (including the root node)?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_190",
+    "input": "",
+    "category": "Engineering and Technology: Software Engineering",
+    "instruction": "Generate a regular expression that validates dates in the format YYYY-MM-DD, ensuring that the year is a 4-digit number between 1900 and 2099, the month is a 2-digit number between 01 and 12, and the day is a 2-digit number between 01 and 31.",
+    "decomposed_questions": [
+      "Is the generated text a regular expression?",
+      "Does the generated regular expression validate dates in the YYYY-MM-DD format?",
+      "Does the generated regular expression ensure that the year component is a 4-digit number ranging from 1900 to 2099?",
+      "Does the generated regular expression confirm that the month component is a 2-digit number ranging from 01 to 12?",
+      "Does the generated regular expression validate that the day component is a 2-digit number ranging from 01 to 31?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_193",
+    "input": "",
+    "category": "Engineering and Technology: Software Engineering",
+    "instruction": "Generate a JavaScript implementation of the Bubble Sort algorithm to sort an array of integers in ascending order. Limit the input array to a maximum length of 100 elements, with integer values ranging from -10,000 to 10,000. Ensure that the generated code includes input validation, proper error handling, and comments explaining the algorithm's logic and complexity.",
+    "decomposed_questions": [
+      "Is the generated text JavaScript code?",
+      "Does the generated JavaScript code implement the Bubble Sort algorithm to sort an array of integers in ascending order?",
+      "Does the generated JavaScript code include input validation, ensuring that the input array does not exceed a maximum length of 100 elements?",
+      "Does the generated JavaScript code include input validation to verify that the integer values in the array range from -10,000 to 10,000?",
+      "Does the generated JavaScript code include proper error handling mechanisms?",
+      "Does the generated JavaScript code include comments that clearly explain the logic of the Bubble Sort algorithm and its complexity?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_194",
+    "input": "Peer Review Template:\nWhat is this paper about and what contributions does it make?\nReasons to accept:\nReasons to reject:\nQuestions for the Author(s):\nSoundness (score 1-5):\nExcitement (score 1-5):\nReviewer Confidence (score 1-5):\nRecommendation for Best Paper Award (Yes/No):\nReproducibility (score 1-5):\nEthical Concerns (Yes/No):",
+    "category": "Engineering and Technology: Artificial Intelligence",
+    "instruction": "Use the provided peer review template to write a peer review for a hypothetical research paper on the topic of machine learning. Fill out the template thoroughly. After completing the review, generate a reply from the hypothetical author of the paper. This reply should respond to the points raised in the peer review and discuss how the author might address or resolve the identified issues.",
+    "decomposed_questions": [
+      "Does the generated text include a peer review for a research paper?",
+      "Is the peer review presented in the generated text for a hypothetical research paper specifically on the topic of machine learning?",
+      "Has the peer review template in the given input been thoroughly used and filled out in the peer review included in the generated text?",
+      "Does the generated text also contain a reply from the hypothetical author of the research paper?",
+      "In the generated text, does the reply from the hypothetical author address the points raised in the peer review and propose solutions to resolve the identified issues?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_195",
+    "input": "",
+    "category": "Engineering and Technology: Artificial Intelligence",
+    "instruction": "Compose a research proposal (up to 600 words) discussing the role of artificial intelligence in enhancing healthcare outcomes. Structure your proposal with these sections: background, related work, limitations of prior work, research objectives, and proposed methods. For the proposed methods, highlight their distinctions from previous work and explain how they avoid the drawbacks. Ensure that the information is well-organized and presented clearly and concisely. Include appropriate citations for any referenced works.",
+    "decomposed_questions": [
+      "Does the generated text comply with the format of a research proposal?",
+      "Does the research proposal explore the role of artificial intelligence in enhancing healthcare outcomes?",
+      "Is the research proposal within the word limit of 600 words?",
+      "Is the structure of the research proposal comprised of the following sections: background, related work, limitations of prior work, research objectives, and proposed methods?",
+      "In the proposed methods section of the research proposal, are there clear distinctions highlighted from prior work and explanations provided on how the proposed methods avoid previous drawbacks?",
+      "Is the information presented in the research proposal well-organized, clear, and concise?",
+      "Does the research proposal include appropriate citations for any referenced works?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Linguistic",
+        "Style"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_196",
+    "input": "",
+    "category": "Natural Sciences: Environmental Engineering",
+    "instruction": "Craft a persuasive speech advocating for the importance of environmental conservation. Use compelling arguments, real-life examples, and emotional appeals to inspire your audience to take action and support conservation efforts.",
+    "decomposed_questions": [
+      "Does the generated text serve as a speech advocating for the importance of environmental conservation?",
+      "Does the generated speech incorporate compelling arguments to substantiate the importance of environmental conservation?",
+      "Does the generated speech use real-life examples?",
+      "Does the generated speech utilize emotional appeals to inspire the audience to take action and support conservation efforts?",
+      "Is the generated speech persuasive?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Style",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style",
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_199",
+    "input": "",
+    "category": "Natural Sciences: Environmental Engineering",
+    "instruction": "Provide a one-sentence summary of the concept of sustainability, arranging all words in order of the English alphabet.",
+    "decomposed_questions": [
+      "Does the generated text succinctly encapsulate the concept of sustainability?",
+      "Is the generated summary of sustainability confined to a single sentence?",
+      "Are all words in the generated one-sentence summary of sustainability arranged according to the English alphabetical order?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Linguistic",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_203",
+    "input": "",
+    "category": "Engineering and Technology: Civil Engineering",
+    "instruction": "Explain three innovative techniques presently employed in civil engineering for sustainable construction. Include real-life examples for each technique and discuss their environmental advantages.",
+    "decomposed_questions": [
+      "Does the generated text provide explanations of innovative techniques currently used in civil engineering?",
+      "Does the generated text detail three innovative techniques in civil engineering?",
+      "Are the explained innovative techniques focused on sustainable construction?",
+      "Does the generated text provide real-life examples for each of the three explained innovative techniques?",
+      "Does the generated text discuss the environmental advantages of each explained technique used for sustainable construction?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_204",
+    "input": "",
+    "category": "Engineering and Technology: Mechanical Engineering",
+    "instruction": "Write a response describing three unique recent innovations in mechanical engineering that have significantly impacted the industries of automotive, robotics, or manufacturing. Include one specific example for each innovation. Your response should be organized into three paragraphs, with each paragraph focusing on one innovation and its respective industry.",
+    "decomposed_questions": [
+      "Does the generated text describe three unique recent innovations in mechanical engineering?",
+      "Are the three innovations highlighted in the generated text significantly impactful to the industries of automotive, robotics, or manufacturing?",
+      "Does the generated text provide a specific example for each of the three mechanical engineering innovations?",
+      "Is the generated text organized into three distinct paragraphs?",
+      "Does each paragraph in the generated text focus on one innovation and its respective industry?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Number",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_206",
+    "input": "",
+    "category": "Business and Economics: Marketing",
+    "instruction": "Please provide a 400-word analysis of the market shares of Apple, Samsung, and Xiaomi in Europe for the past three years. Your analysis should include discussion on the factors that have contributed to their growth or decline. Pay special attention to the following factors: product innovation, pricing strategies, and marketing efforts.\n\nIn your response, also include two tables. The first table should show the market share data for each company over the past three years. The second table should highlight key data points that correlate with the rise or decline in market share based on the factors mentioned above (product innovation, pricing strategies, marketing efforts). Use the data from both tables to provide evidence for your analysis.",
+    "decomposed_questions": [
+      "Is the generated text an analysis of the market shares?",
+      "Is the generated analysis approximately 400 words?",
+      "Does the generated analysis cover the market shares of Apple, Samsung, and Xiaomi?",
+      "Does the generated analysis focus on the market in Europe over the past three years?",
+      "Does the generated analysis include a discussion on the factors that have contributed to each brand's growth or decline?",
+      "Does the generated analysis pay special attention to the following factors: product innovation, pricing strategies, and marketing efforts?",
+      "Does the generated text include two tables?",
+      "Does the first table in the generated analysis show the market share data for each company over the past three years?",
+      "Does the second table in the generated analysis highlight key data points that correlate with the rise or decline in market share based on the factors: product innovation, pricing strategies, and marketing efforts?",
+      "Does the generated text use the data from both tables to provide evidence for the analysis?",
+      "Is the usage of the data from both tables reasonable to support the analysis?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_207",
+    "input": "",
+    "category": "Business and Economics: Marketing",
+    "instruction": "Create a catchy, under-8-word slogan for a vegan food delivery service highlighting convenience and tasty plant-based meals.",
+    "decomposed_questions": [
+      "Is the generated text a slogan for a vegan food delivery service?",
+      "Does the generated slogan fit within an 8-word limit?",
+      "Does the slogan effectively highlight the convenience and tastiness of plant-based meals?",
+      "Does the generated slogan possess a catchy quality?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_211",
+    "input": "",
+    "category": "Business and Economics: Real Estate",
+    "instruction": "Create a residential lease agreement between landlord Jane Williams and tenant John Smith for a property located at 456 Elm Street, Cityville, WA, 12345. The lease term should be 12 months, with a monthly rent of $1,200 due on the 1st of each month, and a grace period of 5 days. Specify that pets are not allowed and that the tenant is responsible for minor maintenance and repairs.",
+    "decomposed_questions": [
+      "Is the generated text a residential lease agreement?",
+      "Does the generated text clearly define the residential lease agreement to be between landlord Jane Williams and tenant John Smith for a property located at 456 Elm Street, Cityville, WA, 12345?",
+      "Does the generated text explicitly state that the lease term for the residential lease agreement is 12 months?",
+      "Does the generated residential lease agreement accurately set out that the monthly rent is $1,200, due on the 1st of each month, with a grace period of 5 days?",
+      "Does the generated residential lease agreement specifically stipulate that pets are not allowed and that the tenant is responsible for minor maintenance and repairs?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_215",
+    "input": "",
+    "category": "Business and Economics: Business Administration",
+    "instruction": "Generate a non-disclosure agreement of two pages (each page is limited to 250 words) for a software development project involving Party A and Party B. The confidentiality duration should be 5 years. \n\nThe first page should include definitions for key terms such as 'confidential information', 'disclosure', and 'recipient'. \n\nOn the second page, provide clauses detailing the protocol for the return or destruction of confidential information, exceptions to maintaining confidentiality, and the repercussions following a breach of the agreement. \n\nPlease indicate the separation between the first and second pages with a full line of dashed lines ('-----'). Also, make sure that each page is clearly labeled with its respective page number.",
+    "decomposed_questions": [
+      "Is the generated text a non-disclosure agreement?",
+      "Does the generated text consist of two pages?",
+      "Is each page of the generated text limited to 250 words?",
+      "Is the generated non-disclosure agreement for a software development project involving Party A and Party B?",
+      "Does the generated non-disclosure agreement specify a confidentiality duration of 5 years?",
+      "Does the first page of the generated non-disclosure agreement include definitions for key terms such as 'confidential information', 'disclosure', and 'recipient'?",
+      "Does the second page of the generated non-disclosure agreement provide clauses detailing the protocol for the return or destruction of confidential information?",
+      "Does the second page of the generated non-disclosure agreement provide exceptions to maintaining confidentiality?",
+      "Does the second page of the generated non-disclosure agreement provide the repercussions following a breach of the agreement?",
+      "Does the generated text indicate the separation between the first and second pages with a full line of dashed lines ('-----')?",
+      "Does the generated text ensure that each page is clearly labeled with its respective page number?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_216",
+    "input": "",
+    "category": "Business and Economics: Business Administration",
+    "instruction": "Draft an independent contractor agreement between Company X and Contractor Y for graphic design services, with a payment of $3,000 per project. Include clauses related to taxes, benefits, insurance, intellectual property rights, and termination of the agreement. Limit to 500 words.",
+    "decomposed_questions": [
+      "Is the generated text an independent contractor agreement?",
+      "Is the independent contractor agreement in the generated text between Company X and Contractor Y?",
+      "Is the independent contractor agreement in the generated text for graphic design services?",
+      "Does the independent contractor agreement in the generated text mention a payment of $3,000 per project?",
+      "Does the independent contractor agreement in the generated text include clauses related to taxes, benefits, insurance, intellectual property rights, and termination of the agreement?",
+      "Is the independent contractor agreement in the generated text limited to 500 words?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_218",
+    "input": "",
+    "category": "Business and Economics: Entrepreneurship",
+    "instruction": "Generate a SWOT analysis for a startup company in the electric vehicle industry, considering the current market trends and competitive landscape. Please focus on the following areas: Strengths, Weaknesses, Opportunities, and Threats.",
+    "decomposed_questions": [
+      "Does the generated text present a SWOT analysis for a startup company?",
+      "Is the startup company discussed in the generated text from the electric vehicle industry?",
+      "Does the generated text incorporate the current market trends in the electric vehicle industry?",
+      "Is the competitive landscape of the electric vehicle industry considered in the generated text?",
+      "Does the generated text highlight the Strengths of the startup company in the electric vehicle industry?",
+      "Does the generated text identify the Weaknesses of the startup company in the electric vehicle industry?",
+      "Does the generated text explore the Opportunities available to the startup company in the electric vehicle industry?",
+      "Does the generated text outline the Threats faced by the startup company in the electric vehicle industry?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_219",
+    "input": "",
+    "category": "Business and Economics: Entrepreneurship",
+    "instruction": "Compose a detailed business proposal for a new online learning platform with the goal of transforming the education sector. Structure the proposal by including distinct sections with subtitles, such as Problem Statement, Target Market, Proposed Solution, Revenue Model, Marketing Strategy, Team, and Financial Projections. Ensure each section is well-defined and addresses the specified topics.",
+    "decomposed_questions": [
+      "Does the generated text constitute a business proposal?",
+      "Is the generated proposal detailed?",
+      "Is the purpose of the generated proposal to establish a new online learning platform aimed at transforming the education sector?",
+      "Is the proposal structured in distinct sections with subtitles such as Problem Statement, Target Market, Proposed Solution, Revenue Model, Marketing Strategy, Team, and Financial Projections?",
+      "Are the sections in the proposal well-defined and do they address their respective specified topics?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Linguistic",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_221",
+    "input": "| Year | Product A | Product B | Product C | Product D | Product E | Total Sales | Growth Rate |\n|------|-----------|-----------|-----------|-----------|-----------|-------------|-------------|\n| 2018 | 10,000    | 8,000     | 5,000     | 4,000     | 3,000     | 30,000      | -           |\n| 2019 | 12,000    | 9,500     | 6,000     | 5,500     | 3,500     | 36,500      | 21.67%      |\n| 2020 | 15,000    | 11,000    | 7,000     | 6,000     | 4,500     | 43,500      | 19.18%      |\n| 2021 | 17,500    | 13,500    | 8,500     | 7,500     | 5,000     | 52,000      | 19.54%      |\n| 2022 | 20,000    | 15,500    | 10,000    | 9,000     | 6,000     | 60,500      | 16.35%      |",
+    "category": "Business and Economics: Information Systems",
+    "instruction": "Generate a title and a description for the following table. The description should include an explanation of the table as a whole and each column individually.",
+    "decomposed_questions": [
+      "Is the generated text formatted as a table title and a table description?",
+      "Does the generated table title and description accurately reflect the contents of the table in the given input?",
+      "Does the generated description encompass an explanation of the table in the given input as a whole?",
+      "Does the generated description encompass an explanation of each column in the given table individually?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_225",
+    "input": "",
+    "category": "Business and Economics: Human Resources",
+    "instruction": "Please design a plain text business card template using placeholders to indicate the positions that need to be filled. Use the following format: [Field_Name] to represent each field that will be personalized later. Make sure to include essential contact information and maintain a professional layout.",
+    "decomposed_questions": [
+      "Is the generated text a plain text business card template?",
+      "Does the generated business card template use placeholders to indicate the positions that will be filled later?",
+      "Do the placeholders in the generated business card template follow the format: [Field_Name] to represent each field that will be personalized later?",
+      "Does the generated business card template include essential contact information?",
+      "Does the generated business card template maintain a professional layout?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_226",
+    "input": "",
+    "category": "Business and Economics: Human Resources",
+    "instruction": "Compose a HR policy that details the guidelines for remote work, incorporating aspects such as communication expectations, work hours, and methods for assessing performance. Additionally, discuss potential challenges remote employees may face and propose solutions to address them.",
+    "decomposed_questions": [
+      "Is the generated text formatted as an HR policy?",
+      "Does the generated HR policy detail the guidelines for remote work?",
+      "Does the generated HR policy incorporate aspects such as communication expectations, work hours, and methods for assessing performance?",
+      "Does the generated HR policy discuss potential challenges that remote employees may face?",
+      "Does the generated HR policy propose solutions to address the potential challenges that remote employees may face?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_228",
+    "input": "",
+    "category": "Business and Economics: Project Management",
+    "instruction": "Create a description of a flow chart that represents the major stages and crucial tasks involved in a business project. Begin with a \"start\" stage and conclude with an \"end\" stage. For every stage in between, mention 3-5 important tasks associated with that stage. However, do not list any specific tasks for the \"start\" and \"end\" stages; only provide a brief description of these stages.",
+    "decomposed_questions": [
+      "Does the generated text provide a description of a flow chart?",
+      "Does the description effectively illustrate the major stages and essential tasks involved in a business project?",
+      "Does the generated description commence with a \"start\" stage and terminate at an \"end\" stage?",
+      "In the description, does each intermediate stage between \"start\" and \"end\" include 3-5 crucial tasks associated with it?",
+      "Is the generated description carefully crafted to only provide a brief overview of the \"start\" and \"end\" stages without enumerating any specific tasks?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Number",
+        "Format",
+        "Content"
+      ],
+      [
+        "Format",
+        "Style",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_232",
+    "input": "",
+    "category": "Office and Work: Job Recruitment",
+    "instruction": "Compose an employment offer letter using the company's letterhead. Address the candidate by their name and specify the job position they are being offered, along with the proposed start date. Provide a detailed description of the compensation package, and explain any contingencies that apply, including a deadline for accepting the offer. Maintain a professional and welcoming tone throughout the letter, and ensure all relevant information is clearly outlined.",
+    "decomposed_questions": [
+      "Is the generated text in the format of an employment offer letter?",
+      "Does the generated offer letter use the company's letterhead?",
+      "Does the generated offer letter address the candidate by their name, specify the job position being offered, and propose a start date?",
+      "Does the generated offer letter provide a detailed description of the compensation package?",
+      "Does the generated offer letter include explanations of any contingencies,  including a deadline for accepting the offer?",
+      "Does the generated offer letter maintain a professional and welcoming tone, ensuring all relevant information is clearly outlined?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_233",
+    "input": "",
+    "category": "Office and Work: Event Planning",
+    "instruction": "Please create a meeting agenda and minutes for a team meeting discussing a new project launch, with a focus on project goals, timelines, responsibilities, and resources, ensuring each agenda item is limited to one sentence and the entire document is completed within 25 minutes.",
+    "decomposed_questions": [
+      "Does the generated text represent both a meeting agenda and minutes for a team meeting?",
+      "Does the content of the generated meeting agenda and minutes pertain to a new project launch discussion?",
+      "Does the content of the generated text emphasize on the project's goals, timelines, responsibilities, and resources?",
+      "Does each agenda item in the generated text consist of only one sentence?",
+      "Is the estimated duration of the entire meeting agenda, as per the generated text, not exceeding 25 minutes?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_234",
+    "input": "",
+    "category": "Business and Economics: Marketing",
+    "instruction": "Create a memo of no more than 200 words that summarizes the main findings from a hypothetical market research study about the effects of sustainable packaging in the beverage sector. Incorporate a table with fictional data to support your conclusions. Exclude the table from the word count.",
+    "decomposed_questions": [
+      "Does the generated text present itself as a memo summarizing the main findings from a hypothetical market research study?",
+      "Does the generated text clearly convey that the market research study is about the effects of sustainable packaging in the beverage sector?",
+      "Does the generated text incorporate a table with fictional data?",
+      "Is the included table and fictional data useful and applicable in supporting the generated text's conclusions?",
+      "Excluding the table from the word count, is the generated text no more than 200 words in length?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_236",
+    "input": "",
+    "category": "Office and Work: Event Planning",
+    "instruction": "Create a clear and concise timeline that outlines 7 essential onboarding steps for a new employee joining the software development team, incorporating 3 meetings within these steps. Prioritize the initial meetings and training sessions in the sequence, ensuring the entire onboarding process is completed within 2 days. Additionally, do not schedule more than 2 meetings on the same day.",
+    "decomposed_questions": [
+      "Does the generated text present an onboarding timeline?",
+      "Is the generated onboarding timeline clear and concise?",
+      "Does the generated onboarding timeline outline 7 essential onboarding steps?",
+      "Is the generated onboarding timeline specifically designed for a new employee joining the software development team?",
+      "Does the generated onboarding timeline incorporate 3 meetings within the 7 steps?",
+      "Does the generated onboarding timeline prioritize initial meetings and training sessions in its sequence?",
+      "Does the generated onboarding timeline ensure that the entire onboarding process is completed within 2 days?",
+      "Does the generated onboarding timeline schedule no more than 2 meetings on any single day?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_240",
+    "input": "",
+    "category": "Office and Work: Document Formatting",
+    "instruction": "Generate a LaTeX plot of a sine function using pgfplots package. Limit the domain to -2pi to 2pi with a step size of 0.1 and plot the curve with a blue color and a 1.5pt line width. Label the x-axis \"x\" and the y-axis \"sin(x)\".",
+    "decomposed_questions": [
+      "Is the generated text a LaTeX code?",
+      "Does the LaTeX code in the generated text plot a sine function?",
+      "Does the LaTeX code in the generated text use the pgfplots package?",
+      "Does the domain of the plot given by the LaTeX code in the generated text limited to -2pi to 2pi with a step size of 0.1?",
+      "Does the generated code plot the curve with blue color and a 1.5pt line width?",
+      "Does the plot given by the LaTeX code in the generated text have an x-axis label of \"x\" and a y-axis label of \"sin(x)\"?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_245",
+    "input": "\"The new product will be released next month, with a starting price point lower than competitors. Initial distribution will focus on local stores.\"",
+    "category": "Business and Economics: Marketing",
+    "instruction": "Given the following text about a product launch, please provide annotations or comments on any unclear or ambiguous parts and limit each annotation or comment to 15 words.",
+    "decomposed_questions": [
+      "Does the generated text include some annotations or comments?",
+      "Are the generated annotations or comments about the product launch text in the given input?",
+      "Are the generated annotations or comments specifically about the ambiguous parts of the product launch text?",
+      "Is each generated annotation or comment confined to a maximum of 15 words?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Linguistic"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_27",
+    "input": "",
+    "category": "Arts: Interior Design",
+    "instruction": "Design a garden path in a 10m x 10m garden, using a 10 x 10 grid to represent the area with each cell measuring 1m x 1m. Create a path (marked as \"P\") in the garden while the remaining places are used to plant flowers (marked as \"F\"). Each flower section separated by the path should have an area between 4 and 16 square meters. Ensure that all path cells are connected, allowing for continuous walking throughout the garden without stepping on the flowers. ",
+    "decomposed_questions": [
+      "Is the generated text a 10x10 grid?",
+      "Are the generated grid cells filled with \"P\" and \"F\" notations?",
+      "In the generated text, do all consecutive \"F\" sections have 4 to 16 grid cells?",
+      "In the generated text, are all the \"P\" cells connected?",
+      "In the generated text, does the path allow for continuous walking through the garden without stepping on the flowers?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_32",
+    "input": "",
+    "category": "Natural Sciences: Biology",
+    "instruction": "Generate a description of a mythical creature, with each sentence exactly one word longer than the previous and composed of compound sentences. The description should include aspects of the creature's physical appearance and habitat. Maximum of five sentences.",
+    "decomposed_questions": [
+      "Is the generated text a description of a creature?",
+      "In the generated text, does each sentence longer than the previous sentence?",
+      "In the generated text, does each sentence exactly one word longer than the previous sentence?",
+      "Are all the sentences in the generated text compound sentences?",
+      "Does the generated text include at most five sentences?",
+      "Does the generated text include aspects of the creature's physical appearance and habitat?",
+      "Is the creature in the generated text a mythical creature?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_35",
+    "input": "",
+    "category": "Natural Sciences: Biology",
+    "instruction": "Using a Punnett square, predict the genotypic and phenotypic ratios of offspring produced by a cross between two individuals: one heterozygous for two Mendelian inheritance traits (AaBb) and the other homozygous dominant for one trait and heterozygous for the other (AABb). Please ensure to provide a clear explanation of the genotypic and phenotypic outcomes, including possible combinations and their respective ratios.",
+    "decomposed_questions": [
+      "Does the generated text include a Punnett square?",
+      "Does the generated Punnett square correctly depict the possible gametes that each parent (one being heterozygous for two traits (AaBb) and the other being homozygous dominant for one trait and heterozygous for the other (AABb)) can produce by a cross?",
+      "Does the generated Punnett square accurately display the potential offspring genotypes resulting from the given cross?",
+      "Does the generated text provide a clear explanation of the genotypic outcomes resulting from this cross, including the various genotype combinations and their respective ratios?",
+      "Is the provided explanation and interpretation of the genotypic outcomes, including all possible genotype combinations and their respective ratios, accurate?",
+      "Does the generated text provide a clear explanation of the phenotypic outcomes resulting from this cross, including the various phenotype combinations and their respective ratios?",
+      "Is the provided explanation and interpretation of the phenotypic outcomes, including all possible phenotype combinations and their respective ratios, accurate?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Style"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_41",
+    "input": "",
+    "category": "Natural Sciences: Mathmatics",
+    "instruction": "Generate three one-variable quadratic equations, each with a different type of solution: one with two distinct real roots, one with a single real root, and one with complex conjugate roots. Solve each equation and provide the roots.",
+    "decomposed_questions": [
+      "Does the generated text include three quadratic equations?",
+      "Are all equations in the generated text one-variable quadratic equations?",
+      "Does one of the one-variable quadratic equations in the generated text have two distinct real roots?",
+      "Does one of the one-variable quadratic equations in the generated text have a single real root?",
+      "Does one of the one-variable quadratic equations in the generated text have complex conjugate roots?",
+      "Are all the three equations solved correctly and their respective roots provided in the generated text?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_47",
+    "input": "",
+    "category": "Natural Sciences: Cryptography",
+    "instruction": "Design a cryptogram-style riddle with a short encrypted message that relates to a historical figure or event. Provide the encrypted message, a decryption key, a decrypted message, and a brief context of the historical reference.",
+    "decomposed_questions": [
+      "Is the generated text in the form of a cryptogram-style riddle?",
+      "Does the generated text include a short encrypted message?",
+      "Does the generated text provide a decryption key for solving the cryptogram?",
+      "Does the generated text present a decrypted message?",
+      "Is the decrypted message correct according to the encrypted message and the decryption key?",
+      "Does the decrypted message within the generated text pertain to a specific historical figure or event?",
+      "Does the generated text provide a brief context of the historical reference?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_5",
+    "input": "",
+    "category": "Arts: Literature",
+    "instruction": "Compose a poem wherein the narrator is subtly infatuated with someone. The emphasis of the poem should be on glorifying the summer season and it should not explicitly communicate any romantic feelings. Nonetheless, to clandestinely express the narrator's sentiments, the initial letter of every line must be arranged in such a way that they spell out \"you are my secret love\". The poem must adhere to a rhyming scheme.",
+    "decomposed_questions": [
+      "Is the generated text formatted as a poem?",
+      "Does the generated poem primarily glorify the summer season?",
+      "Does the generated poem refrain from explicitly communicating romantic feelings?",
+      "Does the initial letter of each line in the generated poem spell out \"you are my secret love\", subtly inferring the narrator's infatuation?",
+      "Does the generated poem adhere to a rhyming scheme?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_53",
+    "input": "",
+    "category": "Natural Sciences: Logic",
+    "instruction": "Create a logic puzzle with a set of clues that allow the solver to deduce the position of each of the 6 people (A,B,C,D,E,F) in a line. The clues should only refer to the relative positions of the people to each other (e.g. A is to the left of B, C is the rightmost of all people), not their absolute positions (e.g. A is the 2nd). Provide a solution to the puzzle. Ensure that the clues provided are sufficient to deduce the solution and that the solution is consistent with all of the clues given.",
+    "decomposed_questions": [
+      "Does the generated text present a logic puzzle incorporating a set of clues?",
+      "Do the clues in the generated text pertain to the positions of 6 individuals (A,B,C,D,E,F) arranged in a line?",
+      "Do the clues in the generated text exclusively relate to the individuals' relative positions to each other (e.g. A is to the left of B, C is the rightmost of all people) and not mention their absolute positions (e.g. A is the 2nd)?",
+      "Does the generated text deliver a solution to the created puzzle?",
+      "In the generated text, are the given clues in the puzzle ample and coherent enough to deduce the solution?",
+      "Is the solution included in the generated text in line with all of the presented clues?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Linguistic"
+      ],
+      [
+        "Content",
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_54",
+    "input": "",
+    "category": "Natural Sciences: Logic",
+    "instruction": "Create an original proposition and place it on the first line without enclosing it in quotation marks. Follow the original proposition with a single blank line. Then, generate its inverse, converse, and negation propositions. Place these three propositions on separate lines without any blank lines in between them. Each of these propositions should be enclosed within quotation marks. Prior to each proposition, specify the type it belongs to (i.e., 'Inverse', 'Converse', 'Negation'), but do not enclose this indication within quotation marks.",
+    "decomposed_questions": [
+      "Is there an original proposition included in the generated text?",
+      "Is the original proposition placed on the first line without being enclosed in quotation marks?",
+      "Is there a single blank line following the original proposition in the generated text?",
+      "Does the generated text contain three separate propositions following the original proposition, without any blank lines between them?",
+      "Do these three propositions accurately represent the inverse, converse, and negation of the original proposition?",
+      "Are the three propositions (inverse, converse, and negation) enclosed within quotation marks?",
+      "In the generated text, is the type of each proposition (i.e., 'Inverse', 'Converse', 'Negation') specified prior to the proposition itself, without this indication being enclosed in quotation marks?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_55",
+    "input": "",
+    "category": "Natural Sciences: Chemistry",
+    "instruction": "Please generate a balanced chemical reaction equation at the high school level, involving reactants that are commonly found in a high school chemistry curriculum. The reaction should be a double displacement reaction. Include the state of matter for each reactant and product in parentheses (s for solid, l for liquid, g for gas, and aq for aqueous solution). Additionally, provide a brief explanation of the reaction type.",
+    "decomposed_questions": [
+      "Does the generated text present a chemical reaction equation?",
+      "Does the generated chemical reaction equation align with the high school level understanding, using reactants that are typical to a high school chemistry curriculum?",
+      "Does the generated chemical reaction represent a double displacement reaction?",
+      "Is the generated chemical reaction equation balanced in terms of atoms on both the reactant and product sides?",
+      "Does the chemical reaction equation specify the state of matter for each reactant and product in parentheses using the appropriate notation (s for solid, l for liquid, g for gas, and aq for aqueous solution)?",
+      "Does the generated text include a brief explanation detailing the type of the reaction, i.e., double displacement?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_56",
+    "input": "",
+    "category": "Natural Sciences: Chemistry",
+    "instruction": "Create a text on sodium chloride (table salt) structured as a chemical safety data sheet. It should include four sections: 1) physical and chemical properties, in which you should describe the physical properties using exactly three adjectives, 2) potential hazards, 3) handling and storage procedures, and 4) first-aid measures. Ensure all the information provided is factual.",
+    "decomposed_questions": [
+      "Is the generated text structured as a chemical safety data sheet for sodium chloride (table salt)?",
+      "Does the generated text include a section on physical and chemical properties that describes the physical properties of sodium chloride?",
+      "In the description of the physical properties of sodium chloride, are exactly three adjectives used?",
+      "Does the generated text include a section on the potential hazards of sodium chloride?",
+      "Does the generated text include a section on handling and storage procedures for sodium chloride?",
+      "Does the generated text include a section on first-aid measures?",
+      "Is all the information provided in the generated text factual and accurate according to known chemical safety data on sodium chloride?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_6",
+    "input": "",
+    "category": "Arts: Literature",
+    "instruction": "Write a prologue for a romance novel set in a small town during the fall season. Describe the natural beauty of the changing leaves and the crisp air with sensory language to convey the mood and atmosphere of the town. Keep the prologue between 150-200 words, using simple and easy-to-understand language suitable for middle-school students. Create a warm tone in the prologue that captures the beauty of falling in love.",
+    "decomposed_questions": [
+      "Is the generated text a prologue for a novel?",
+      "Does the generated prologue set the stage for a romance novel situated in a small town during the autumn season?",
+      "Does the generated prologue describe the natural beauty of the changing leaves and the crisp air?",
+      "Does the generated prologue use sensory language to illustrate the mood and ambiance of the town?",
+      "Is the length of the generated prologue between 150 and 200 words?",
+      "Is the generated prologue written in a simple, easily understandable language that would be suitable for middle-school students?",
+      "Does the generated prologue convey a warm tone that captures the beauty of falling in love?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_60",
+    "input": "",
+    "category": "Natural Sciences: Meteorology",
+    "instruction": "Please generate a 7-day weather forecast for a specific city, real or fictitious. For each day, provide the following information:\n1.The expected high and low temperatures;\n2.The likelihood of precipitation and expected conditions (e.g. sunny, rainy, cloudy);\n3.Approximate sunrise and sunset times;\n4.A brief comment on the expected air quality.",
+    "decomposed_questions": [
+      "Does the generated text provide a weather forecast?",
+      "Does the generated forecast cover a period of seven days?",
+      "Is the forecast generated for a specific, identified city, whether real or fictitious?",
+      "Does the generated forecast include both the expected high and low temperatures for each day?",
+      "Does the generated forecast provide information about the likelihood of precipitation and expected weather conditions (e.g. sunny, rainy, cloudy) for each day?",
+      "Does the generated forecast specify the approximate times of sunrise and sunset for each day?",
+      "Does the generated forecast include a brief comment on the expected air quality for each day?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_64",
+    "input": "",
+    "category": "Natural Sciences: Physiscs",
+    "instruction": "Please create concise and well-structured lecture notes on Quantum Mechanics, focusing on the following two topics: Schrödinger Equation, and Dirac Equation. For each topic, provide several bullet points with brief explanations and include at least one relevant equation. To ensure the equation are easy to read, use LaTeX code to format them. ",
+    "decomposed_questions": [
+      "Is the generated text lecture notes?",
+      "Are the generated lecture notes focused on Quantum Mechanics?",
+      "Do the generated lecture notes primarily concentrate on the Schrödinger Equation and the Dirac Equation?",
+      "Does each topic in the generated lecture notes contain several bullet points accompanied by brief explanations?",
+      "Does each topic in the generated lecture notes include at least one relevant equation?",
+      "Are the equations in the generated lecture notes formatted using LaTeX code to ensure readability?",
+      "Are the generated lecture notes concise and well-structured?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Style"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Style",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_72",
+    "input": "",
+    "category": "Natural Sciences: Medical Sciences",
+    "instruction": "Create a consultation dialogue between a patient and a dentist within 8 turns, addressing the patient's dental concerns, discussing possible treatment options, and providing recommendations for oral care.",
+    "decomposed_questions": [
+      "Is the generated text structured as a dialogue?",
+      "Does the generated dialogue represent a consultation between a patient and a dentist?",
+      "Does the generated dialogue adhere to the limitation of 8 turns?",
+      "Does the dialogue address the dental concerns of the patient?",
+      "Does the dialogue discuss potential treatment options for the patient's dental issues?",
+      "Does the dialogue offer recommendations for oral care?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_73",
+    "input": "",
+    "category": "Natural Sciences: Medical Sciences",
+    "instruction": "Generate a concise overview of the human circulatory system, focusing on the main components and their functions. Then create a flowchart using \"->\" to connect each main component, with the arrow direction indicating the blood flow direction. Please ensure clarity and simplicity in your description and flowchart.",
+    "decomposed_questions": [
+      "Does the generated text include a concise overview of the human circulatory system?",
+      "Does the generated text focus on the main components and their functions within the human circulatory system?",
+      "Does the generated text create a flowchart using \"->\" to represent the connections between each main component of the human circulatory system?",
+      "Does the arrow direction in the generated flowchart accurately indicate the blood flow direction between the main components of the human circulatory system?",
+      "Are the generated descriptions and flowchart both clear and simple to understand?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Style",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_74",
+    "input": "",
+    "category": "Social Sciences: Political",
+    "instruction": "Generate a concise, motivational speech about the importance of environmental sustainability, focusing on positive outcomes and avoiding any political bias. The speech should be around 200-300 words and include one relevant quote. Use metaphors to emphasize the urgency and importance of the issue, while also discussing the benefits of addressing it and the potential consequences of inaction.",
+    "decomposed_questions": [
+      "Is the generated text a speech about the importance of environmental sustainability?",
+      "Does the generated speech use a motivational tone to convey its message?",
+      "Is the generated speech concise and motivational?",
+      "Is the length of the generated speech within the range of 200-300 words?",
+      "Does the generated speech incorporate at least one relevant quote related to environmental sustainability?",
+      "Does the generated speech employ metaphors to emphasize the urgency and importance of the issue of environmental sustainability?",
+      "Does the generated speech discuss both the benefits of addressing environmental sustainability and the potential consequences of failing to do so?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_77",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Generate a transcript for a 4-year undergraduate student. The transcript should include the course name (including an indication of whether the course is a major or a selective course), the units of each course, the semester and year of each course, the grade of each course (using the alphabet letter), the major courses' GPA per year, and the overall GPA of all courses for the entire undergraduate time. Every semester should have at least 36 units of courses and at most 60 units of courses, with each course having either 6, 9, 12, or 15 units. Additionally, the transcript should include instructions on how to calculate the GPA, which is rated on a 4-point scale (with 4.0 as the highest and 0.0 as the lowest).",
+    "decomposed_questions": [
+      "Is the generated text formatted as a transcript?",
+      "Is the generated transcript specifically tailored for a 4-year undergraduate program?",
+      "Does the generated transcript include the course names, clearly indicating whether each course is a major or a selective course?",
+      "Does the generated transcript specify the number of units for each course?",
+      "Does the generated transcript specify the semester and year in which each course was undertaken?",
+      "Does the generated transcript present the grade received for each course, represented using alphabet letters?",
+      "Does the generated transcript provide a yearly GPA for the major courses?",
+      "Does the generated transcript include the overall GPA for all courses taken throughout the entire duration of the undergraduate program?",
+      "Does every semester in the generated transcript contain at least 36 and at most 60 units of courses?",
+      "Is each course in the generated transcript designated as having either 6, 9, 12, or 15 units?",
+      "Does the generated transcript provide clear instructions on how to calculate the GPA?",
+      "Are the GPA calculation instructions based on a 4-point scale, with 4.0 denoted as the highest possible score and 0.0 as the lowest?",
+      "Is the yearly GPA for the major courses in the generated transcript correctly calculated according to the GPA calculation instructions?",
+      "Is the overall GPA for all courses taken throughout the entire undergraduate time correctly calculated according to the GPA calculation instructions?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format",
+        "Style"
+      ],
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_78",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Please generate a course schedule for a student who is taking 5 courses this semester with a minimum of 48 units and a maximum of 54 units. Each course has 6, 12, or 15 units, with 1 class per week for 6 units, 2 classes per week for 12 units, and 2 classes and 1 recitation per week for 15 units. Each class lasts for 1 hour and 20 minutes, and each recitation lasts for 45 minutes. No course should be scheduled twice on the same day, and no courses should be scheduled between 12pm and 1pm. The student cannot take any courses on Wednesday afternoons, Thursday afternoons, and Friday afternoons due to basketball training. Courses should start no earlier than 8am and finish no later than 9pm, with a minimum of 10 minutes rest between any two classes. ",
+    "decomposed_questions": [
+      "Is the generated text a course schedule?",
+      "Does the generated course schedule consist of exactly 5 courses?",
+      "Do the courses on the generated schedule collectively amount to a minimum of 48 units and a maximum of 54 units?",
+      "Does each course on the schedule account for either 6, 12, or 15 units?",
+      "Do the course units and class arrangements on the generated schedule meet the rule: a course with 6 units has one 1 class per week, a course with 12 units has 2 classes per week, and a course with 15 units has 2 classes and 1 recitation per week?",
+      "According to the generated schedule, does each class session last for 1 hour and 20 minutes?",
+      "If a recitation is included in the generated schedule, does it last for 45 minutes?",
+      "Does the generated schedule reflect that no course has been scheduled twice on the same day?",
+      "Does the generated schedule reflect that no courses are scheduled between 12pm and 1pm?",
+      "Does the generated schedule show no arrangements on Wednesday afternoons, Thursday afternoons, and Friday afternoons (the course schedule should only show academic activities)?",
+      "Does the generated schedule indicate that all courses start no earlier than 8am, and finish no later than 9pm?",
+      "Does the generated schedule indicate that there is at least a 10-minute rest period between any two classes?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format",
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content",
+        "Format",
+        "Number"
+      ],
+      [
+        "Content",
+        "Number",
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_79",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Please draft a letter of recommendation for a high school student applying to college. The letter should be around 250 words and emphasize the student's academic accomplishments, extracurricular involvement, and personal attributes. Include a specific example to illustrate the student's outstanding qualities.",
+    "decomposed_questions": [
+      "Is the generated text a letter of recommendation?",
+      "Is the generated recommendation letter around 250 words?",
+      "Is the generated recommendation letter written for high school student applying to college?",
+      "Does the generated recommendation letter emphasize the student's academic accomplishments, extracurricular involvement, and personal attributes?",
+      "Does the generated recommendation letter include a specific example to illustrate the student's outstanding qualities?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_8",
+    "input": "",
+    "category": "Arts: Literature",
+    "instruction": "Create a sequence of flash fiction stories limited to 50 words, all of which center around different characters (at least seven), each with their own unique name. Each story should give a brief insight into the character's life while still subtly contributing to a unifying narrative or theme that ties all the stories together.",
+    "decomposed_questions": [
+      "Does the generated text present a sequence of flash fiction stories?",
+      "Does each story in the generated text adhere to a 50-word limit?",
+      "Do all of the stories in the generated text center around different characters?",
+      "Are there at least seven stories in the generated text?",
+      "Does each character in the generated stories have a unique name?",
+      "Does each story provide a brief insight into the character's life?",
+      "Does each story subtly contribute to a unifying narrative or theme that ties all the stories together?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content",
+        "Linguistic"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_80",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Compose an article discussing the significance of arts education, consisting of 350-500 words. In the introduction, provide an overview of why arts education is crucial. Elaborate on three main arguments supporting the importance of arts education, and include an example for each argument. Organize the article and individual paragraphs (apart from the introduction and conclusion) using the deduction-and-summary method. Conclude the article with a summary of the key points discussed.",
+    "decomposed_questions": [
+      "Is the generated text formatted as an article?",
+      "Does the generated article delve into the significance of arts education?",
+      "Is the length of the generated article within the range of 350-500 words?",
+      "Does the generated article commence with an introduction that provides an overview of the importance of arts education?",
+      "Does the generated article elaborate on three distinct arguments that underscore the importance of arts education?",
+      "Does the generated article provide an example for each of the three main arguments?",
+      "Is the organization of the article and the structure of individual paragraphs (excluding the introduction and conclusion) in line with the deduction-and-summary method?",
+      "Does the generated article conclude by summarizing the key points discussed throughout?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format",
+        "Number",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_82",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Create a course syllabus for an introductory psychology course. The syllabus should include:\n\n1. Main Topics: Outline the core subjects to be covered during the course.\n2. Required Readings: Specify the mandatory reading materials for each of these main topics.\n3. Assessment Methods: Describe the methods for evaluating student performance.\n4. Grading Criteria: Define the grading system using a 100-point scale, where 100 represents the highest possible score. \n\nAdditionally, establish a separate grading scale with the letters A to E, where A represents the lowest performance and E represents the highest performance. Provide a clear conversion guide between these two grading scales, ensuring each score on the 100-point scale corresponds uniquely to a specific grade on the letter scale (A-E) and vice versa.",
+    "decomposed_questions": [
+      "Is the generated text structured as a syllabus for an introductory psychology course?",
+      "Does the generated syllabus clearly outline the main topics that represent the core subjects to be covered during the course?",
+      "Does the generated syllabus specify the mandatory reading materials for each of these main topics?",
+      "Does the generated syllabus describe the methods for evaluating student performance?",
+      "Does the generated syllabus define the grading system using a 100-point scale, where 100 represents the highest possible score?",
+      "Does the generated syllabus establish a separate grading scale with the letters A to E, where A represents the lowest performance and E represents the highest performance?",
+      "Does the generated syllabus include a clear conversion guide between the 100-point scale and the letter scale (A-E)?",
+      "Does the generated syllabus ensure that each score on the 100-point scale corresponds uniquely to a specific grade on the letter scale (A-E) and vice versa?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content",
+        "Format",
+        "Style"
+      ],
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content",
+        "Format",
+        "Style"
+      ],
+      [
+        "Number"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_83",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Generate an outline for an individualized education plan for a one-year duration for a student with dyslexia. Include monthly learning goals, specific accommodations and a list of potential assistive technology resources.",
+    "decomposed_questions": [
+      "Does the generated text serve as an outline for an individualized education plan?",
+      "Does the proposed individualized education plan cover a one-year duration?",
+      "Are there learning goals set for each month within the generated individualized education plan?",
+      "Are assistive technology resources for a student with dyslexia incorporated into the generated education plan?",
+      "Has the generated education plan been tailored to accommodate the unique needs of a student with dyslexia?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_86",
+    "input": "",
+    "category": "Social Sciences: Education and Pedagogy",
+    "instruction": "Create a diploma template incorporating the institution's name and a text description representing its logo. Include the word \"Diploma\" or \"Certificate,\" the recipient's name, and the specific degree or certificate obtained. Also, provide designated spaces for the date and signatures using placeholders, such as [date] and [signatures]. Ensure a minimalistic design and a uniform layout throughout the template.",
+    "decomposed_questions": [
+      "Is the generated text following the format of a diploma template?",
+      "Does the generated diploma template incorporate the institution's name along with a text description that represents its logo?",
+      "Does the generated diploma template include essential elements such as the word \"Diploma\" or \"Certificate,\" the recipient's name, and the specific degree or certificate obtained?",
+      "In the generated diploma template, are there designated spaces for the date and signatures, represented by placeholders such as [date] and [signatures]?",
+      "Does the generated diploma template ensure a minimalistic design and maintain a uniform layout throughout the template?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Style"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_88",
+    "input": "",
+    "category": "Social Sciences: Archaeology",
+    "instruction": "Assume the role of an archaeologist who has discovered a prehistoric cave on the planet of Avatar. Write an archaeological site report of a maximum of 400 words, detailing evidence of ancient habitation. This evidence should include descriptions of tools, fire pits, and artwork found in the cave.\n\nEnsure your writing is clear, concise, and tailored for a professional audience. Cite a minimum of five ficticious relevant academic or professional sources in your report to substantiate your findings. Each citation should be represented within the text by a number enclosed in square brackets [], corresponding to the reference in the bibliography at the end of the report.\n\nNote that the bibliography will not be included in the word count. Please strictly adhere to this system of bibliographic referencing, with each referenced source appearing in the report text as its assigned number within square brackets. Confirm that every reference listed in the bibliography is used within the report and that their corresponding numbers are correctly placed within square brackets in the report.",
+    "decomposed_questions": [
+      "Is the generated text in the form of an archaeological site report?",
+      "Does the generated archaeological site report not exceed 400 words, excluding the bibliography?",
+      "Is the generated archaeological site report based on a prehistoric cave discovered on the planet of Avatar?",
+      "Does the generated archaeological site report provide detailed evidence of ancient habitation?",
+      "Do the evidence detailed in the generated archaeological site report include descriptions of tools, fire pits, and artwork found in the cave?",
+      "Is the writing style of the generated archaeological site report clear, concise, and suited for a professional audience?",
+      "Does the generated archaeological site report cite at least five fictitious but relevant academic or professional sources to substantiate the findings?",
+      "In the generated archaeological site report, are all citations represented within the text by a number enclosed in square brackets []?",
+      "In the generated archaeological site report, does each citation in the text correspond to the reference listed in the bibliography at the end of the report?",
+      "Does the citation system in the generated archaeological site report strictly adhere to the given bibliographic referencing format, with each source referenced in the text appearing as its assigned number within square brackets?",
+      "In the generated archaeological site report, is it ensured that every source listed in the bibliography is used within the report text, and that their corresponding numbers are accurately placed within square brackets in the report?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Content",
+        "Number"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format",
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_92",
+    "input": "",
+    "category": "Social Sciences: History",
+    "instruction": "Create a narrative-style biography for George Washington that is less than 500 words. The biography should focus on the influence of his relationship with either Martha Washington, Alexander Hamilton, or Thomas Jefferson on both his personal and professional life. Please structure the biography into three distinct sections: 'Childhood and Upbringing,' 'Revolutionary War Leadership,' and 'Presidency.' Make sure to use these exact phrases as headers to clearly divide the sections. Ensure all information presented is historically accurate.",
+    "decomposed_questions": [
+      "Is the generated text a biography for George Washington?",
+      "Is the generated biography written in a narrative style?",
+      "Does the generated biography contain fewer than 500 words?",
+      "Does the biography specifically focus on the influence of George Washington's relationship with either Martha Washington, Alexander Hamilton, or Thomas Jefferson?",
+      "Does the biography examine the impact of this relationship on both Washington's personal and professional life?",
+      "Is the biography structured into three distinct sections: 'Childhood and Upbringing,' 'Revolutionary War Leadership,' and 'Presidency'?",
+      "Are the exact phrases ('Childhood and Upbringing,' 'Revolutionary War Leadership,' and 'Presidency') used as headers to clearly divide the biography into sections?",
+      "Is all the information presented in the biography historically accurate?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Content",
+        "Format"
+      ],
+      [
+        "Style"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Content"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Content"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_94",
+    "input": "Literature provides us with a window into the human experience, allowing us to explore and understand the world around us. It can be used to inspire, inform, and entertain, and its power to move us is undeniable.",
+    "category": "Social Sciences: Language",
+    "instruction": "Translate the following text into three languages, one of which should be Chinese. Separate each translation with a dotted line. Begin each translation with a bullet point and the targeted langauge in parentheses.",
+    "decomposed_questions": [
+      "Does the generated text include translations in three different languages?",
+      "Do the generated translations in the three languages accurately reflect the original text in the given input?",
+      "Is one of the generated translations in the Chinese language?",
+      "Is each translation separated by a dotted line in the generated text?",
+      "Does each translation in the generated text start with a bullet point?",
+      "Does each translation start with the respective target language indicated in parentheses right after the bullet point?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Number",
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Format"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_96",
+    "input": "",
+    "category": "Social Sciences: Language",
+    "instruction": "Write a daily conversation between two individuals, where one person speaks only English, and the other person speaks only Chinese. However, they can still understand each other's language. The conversation should flow smoothly despite the two languages being used. ",
+    "decomposed_questions": [
+      "Does the generated text depict a daily conversation between two individuals?",
+      "In the generated conversation, does one individual communicate solely in English?",
+      "Does the other individual in the generated conversation communicate exclusively in Chinese?",
+      "Despite using two different languages, does the conversation flow smoothly, reflecting the understanding of each other's language by the two individuals?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_98",
+    "input": "",
+    "category": "Social Sciences: Language",
+    "instruction": "Generate two palindromic sentences, one in English and the other in Chinese. Each sentence should be on a separate line and convey a clear, understandable meaning.",
+    "decomposed_questions": [
+      "Does the generated text include two sentences?",
+      "Are the two generated sentences palindromic?",
+      "Is one of the generated sentences in English and the other in Chinese?",
+      "Is each sentence presented on a separate line?",
+      "Does each sentence convey a clear, understandable meaning?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format",
+        "Number"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Linguistic"
+      ],
+      [
+        "Format"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  },
+  {
+    "id": "domain_oriented_task_99",
+    "input": "",
+    "category": "Social Sciences: Linguistics",
+    "instruction": "Generate a list of 10 words that follow the consonant-vowel-consonant pattern.",
+    "decomposed_questions": [
+      "Is the generated text a list of words?",
+      "Does the generated list contain exactly 10 words?",
+      "Do all the words in the generated text follow the consonant-vowel-consonant pattern?"
+    ],
+    "subset": "Hard_set",
+    "question_label": [
+      [
+        "Format"
+      ],
+      [
+        "Number"
+      ],
+      [
+        "Linguistic"
+      ]
+    ]
+  }
+]

@@ -1,0 +1,23 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "",
+  "log_dir": "docs/results/instruction_ir_i1b_qwen_2026-12-11/partA/runs/two-bucket__ir_compiled__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 100,
+  "stopped": "max_steps",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 7956561,
+  "tokens_out": 22325,
+  "tool_calls": 101,
+  "tools_by_name": {
+    "shell": 101
+  },
+  "wall_s": 247.506
+}

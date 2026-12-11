@@ -1,0 +1,70 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose_requirements",
+  "changed_paths": [
+    "markdown.py"
+  ],
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "api_kept",
+      "passed": true,
+      "problems": [],
+      "text": "Keep the function parse, with the same number of parameters as in the starting file."
+    },
+    {
+      "id": "c2",
+      "kind": "max_lines",
+      "passed": true,
+      "problems": [],
+      "text": "The solution file has at most 100 lines."
+    },
+    {
+      "id": "c3",
+      "kind": "stdlib_only",
+      "passed": true,
+      "problems": [],
+      "text": "Use only standard-library modules."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_by_id": {
+    "c1": true,
+    "c2": true,
+    "c3": true
+  },
+  "constraints_passed_count": 3,
+  "constraints_total": 3,
+  "exercise": "markdown",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "cf7338aa1099a42ffc7b79751a631eef347cfc1b2cabfeb693abdc25b15eb085",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "markdown__prose_requirements__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 6,
+  "test_commands": 2,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "17 passed in 0.01s",
+    "tail": ".................                                                        [100%]\n17 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 24187,
+  "tokens_out": 1002,
+  "tool_cache_files": [],
+  "tool_calls": 6,
+  "tool_calls_native": 6,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 3,
+    "write": 1
+  },
+  "wall_s": 9.754,
+  "workdir": "/tmp/ozagia_ir1_markdown_2mxdeogq/work"
+}

@@ -1,0 +1,69 @@
+diff --git a/two_bucket.py b/two_bucket.py
+--- a/two_bucket.py
++++ b/two_bucket.py
+@@ -1,2 +1,64 @@
++from collections import deque
++
++
+ def measure(bucket_one, bucket_two, goal, start_bucket):
+-    pass
++    if goal > max(bucket_one, bucket_two):
++        raise ValueError("Goal is larger than the largest bucket.")
++
++    # The first action is to fill the starting bucket.
++    if start_bucket == "one":
++        start = (bucket_one, 0)
++    else:
++        start = (0, bucket_two)
++
++    # BFS
++    queue = deque([(start, 1)])
++    visited = {start}
++
++    while queue:
++        state, actions = queue.popleft()
++        a, b = state
++
++        if a == goal:
++            return (actions, "one", b)
++        if b == goal:
++            return (actions, "two", a)
++
++        # Generate all possible next states
++        next_states = []
++
++        # 1. Pour a into b
++        pour_ab = min(a, bucket_two - b)
++        next_states.append((a - pour_ab, b + pour_ab))
++
++        # 2. Pour b into a
++        pour_ba = min(b, bucket_one - a)
++        next_states.append((a + pour_ba, b - pour_ba))
++
++        # 3. Empty a
++        next_states.append((0, b))
++
++        # 4. Empty b
++        next_states.append((a, 0))
++
++        # 5. Fill a
++        next_states.append((bucket_one, b))
++
++        # 6. Fill b
++        next_states.append((a, bucket_two))
++
++        for ns in next_states:
++            # Rule: may not arrive at a state where the initial starting bucket
++            # is empty and the other bucket is full.
++            if start_bucket == "one":
++                if ns == (0, bucket_two):
++                    continue
++            else:
++                if ns == (bucket_one, 0):
++                    continue
++
++            if ns not in visited:
++                visited.add(ns)
++                queue.append((ns, actions + 1))
++
++    raise ValueError("Goal is not reachable with the given buckets.")
