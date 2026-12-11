@@ -117,8 +117,8 @@ usage: ozagia [-h] [--version] COMMAND ...
 usage: ozagia project [-h] [--root ROOT] [--name NAME] [--repository REPOSITORY]
                       [--state-dir STATE_DIR] [--default-state-dir]
                       [--include-archived] [--limit LIMIT] [--input INPUT]
-                      [--apply] [--json]
-                      {list,history,add,update,archive,restore,export,import}
+                      [--output OUTPUT] [--verify VERIFY] [--apply] [--json]
+                      {list,history,add,update,archive,restore,export,import,backup}
                       [project_id]
 ```
 
@@ -133,10 +133,12 @@ usage: ozagia project [-h] [--root ROOT] [--name NAME] [--repository REPOSITORY]
 | `--name` |  |  |  | — |
 | `--repository` |  |  |  | project repository path |
 | `--state-dir` |  |  |  | project outcomes state directory |
-| `--default-state-dir` |  |  |  | clear a previously configured outcomes state directory |
+| `--default-state-dir` |  |  |  | explicitly use the repository's default outcomes directory |
 | `--include-archived` |  |  |  | — |
 | `--limit` | int |  | 50 | maximum audit entries to show (1-500) |
 | `--input` |  |  |  | project export JSON to review/import |
+| `--output` |  |  |  | new destination directory for a project state backup |
+| `--verify` |  |  |  | verify an existing backup directory against its manifest |
 | `--apply` |  |  |  | apply a validated import preview |
 | `--json` |  |  |  | — |
 
@@ -215,6 +217,14 @@ usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT | --opencode-ui |
 | `--mesh` |  |  |  | register this agent run in the local session mesh and pass a bounded metadata summary to the model context (default: [mesh] enabled or OZAGIA_MESH) |
 | `--no-mesh` |  |  |  | do not join the session mesh, even when [mesh] enabled or OZAGIA_MESH says so |
 | `--mesh-model` |  |  |  | model exposure for the session mesh (default: [mesh] model, OZAGIA_MESH_MODEL, else read); coordinate adds the bounded ozagia_mesh tool |
+
+## `ozagia access`
+
+Delegates every argument to `python -m ozagia.access_cli` (its own `--help` shows the flags).
+
+## `ozagia agent-service`
+
+Delegates every argument to `python -m ozagia.harness.agent_service` (its own `--help` shows the flags).
 
 ## `ozagia daemon`
 

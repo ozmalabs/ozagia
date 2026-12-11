@@ -783,7 +783,12 @@ def _prepare_separate_v4_registration(root: Path, *, seed_hex: str, protocol_ver
                             "prompt_sha256": prompt_sha})
     if protocol_version == 5:
         from ozagia.core.outcomes.store import stage3_v5_exact_review_hashes
-        from ozagia.core.outcomes.study_protocol_v4 import STAGE3_V5_EXACT_REVIEW_REQUEST
+        from ozagia.core.outcomes.study_protocol_v4 import (
+            STAGE3_V5_EXACT_REVIEW_FILES,
+            STAGE3_V5_EXACT_REVIEW_REQUEST,
+        )
+
+        _require_review_inventory(STAGE3_V5_EXACT_REVIEW_FILES)
 
         registration = resumption.prepare_v4_registration(
             root=root, study_id="e2e-study", registration_intent_id=owner,
@@ -3418,3 +3423,17 @@ def test_v5_changed_primary_prompt_closes_without_claim_and_other_case_can_fail(
     packet = resumption.make_v4_blind_packets(
         root=root, registration_ref=ref, output_dir=tmp_path / "no-answers", protocol_version=5)
     assert all(case["packet_status"] == "no_answers" for case in packet["cases"])
+
+
+
+def _require_review_inventory(files) -> None:
+    """Skip when the exact-review inventory is not in this checkout.
+
+    The Stage 3 v5 review request and its checksums are kept out of the public
+    repository with the study material. The v5 registration replays bind to
+    their hashes, so these tests can run only where the owner has them.
+    """
+    source_root = Path(__file__).resolve().parents[1]
+    missing = [name for name in files if not (source_root / name).is_file()]
+    if missing:
+        pytest.skip(f"withheld Stage 3 review material is not in this checkout: {missing[0]}")
