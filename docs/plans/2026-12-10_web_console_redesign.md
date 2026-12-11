@@ -896,6 +896,42 @@ Details and test counts are in
 Not done in R6: a signed-in browser test of the research pages (only token
 mode is covered end to end), and creating investigations from the site.
 
+### R6 checkpoint (2026-12-11): Investigate
+
+Done in `0e4a7a4`:
+
+- **Research section.** Investigations are grouped by project and searchable.
+  Each has a page at `/r/<project>/<investigation>/<view>` with the six
+  read-only research views. Their "truth not assessed" framing is kept.
+- **Investigate lens on goals.** Linking and unlinking are journaled as
+  `investigation.linked` / `investigation.unlinked` events through
+  `append_event`. They are revision-fenced and need the contributor role.
+  The outcomes schema is unchanged.
+- **Inspector.** It follows claim → source → evidence.
+- **Attention.** Open contradictions in linked investigations appear in the
+  inbox at the research rank.
+
+All site reads go through one bounded loader (`research_index.load`), which:
+
+- refuses symlinks at every path component;
+- caps reads at 16 MiB;
+- caches parsed graphs by stat.
+
+Each project uses only its own research folder.
+
+The review blocked on four issues, all fixed before commit:
+
+- cross-project aliasing under an absolute `OZAGIA_STATE_DIR`;
+- view routes that bypassed the loader;
+- one malformed file breaking shared pages;
+- unlinking a missing investigation.
+
+Next: R7 acceptance. It has three parts:
+
+- an accessibility audit of every page in both themes;
+- a recovery rehearsal of the hosted owner state;
+- user sessions with the owner, using a written script.
+
 ## Open questions
 
 None blocking R0. One needs an answer before R2: Stream A review of the
