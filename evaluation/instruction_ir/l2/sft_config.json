@@ -1,0 +1,148 @@
+{
+  "schema": "ozagia.instruction_ir.l2.sft.v0",
+  "status": "prepared, not run. The GPU run needs an owner-scheduled window (see the results document).",
+  "task": "prose brief -> canonical instruction map (ozagia.instruction_map.v0)",
+  "candidates": [
+    {
+      "model": "Qwen/Qwen3-1.7B",
+      "role": "primary",
+      "params": "2.03B (safetensors total)",
+      "licence": "apache-2.0 (HF API, 2026-12-12)",
+      "bf16_weights_gb": 4.1,
+      "est_vram_lora_gb": "8-11 (estimate: weights, LoRA and Adam state, activations with checkpointing, 151k-vocab logits at 2048 tokens)",
+      "local_cache": false,
+      "chat_template_note": "thinking must be off in both training and eval (enable_thinking=False); check the template renders the same prefix in both"
+    },
+    {
+      "model": "Qwen/Qwen2.5-1.5B-Instruct",
+      "role": "comparator, run only if the primary fails the gates",
+      "params": "1.54B",
+      "licence": "apache-2.0 (HF API, 2026-12-12)",
+      "bf16_weights_gb": 3.1,
+      "est_vram_lora_gb": "6-9 (estimate)",
+      "local_cache": false
+    },
+    {
+      "model": "Qwen/Qwen2.5-0.5B-Instruct",
+      "role": "CPU pilot and cheap sanity sweep; not a quality candidate",
+      "params": "0.49B",
+      "licence": "apache-2.0 (HF API, 2026-12-12; LICENSE file in the snapshot)",
+      "bf16_weights_gb": 1.0,
+      "est_vram_lora_gb": "3-4 (estimate)",
+      "local_cache": true,
+      "cache_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+      "downloaded_for": "CPU pilot, 2026-12-12"
+    },
+    {
+      "model": "Qwen/Qwen2.5-7B-Instruct",
+      "role": "not recommended on one 3090",
+      "params": "7.6B",
+      "licence": "apache-2.0 (HF API, 2026-12-12)",
+      "bf16_weights_gb": 15.2,
+      "est_vram_lora_gb": "20-24 (estimate; no headroom)",
+      "local_cache": false
+    },
+    {
+      "model": "Qwen/Qwen2.5-3B-Instruct",
+      "role": "excluded",
+      "licence": "other (HF API lists licence:other, the Qwen research licence). Not open-licence Apache; excluded unless the owner accepts that licence.",
+      "local_cache": false
+    }
+  ],
+  "data": {
+    "dataset_dir": ".ozagia/eval/instruction_ir_l2/dataset (built by python -m ozagia.eval.instruction_ir_l2_data build)",
+    "manifest": "docs/results/instruction_ir_l2_2026-12-11/manifest.json",
+    "train_file": "train.jsonl",
+    "tasks_arm_a": [
+      "compile"
+    ],
+    "tasks_arm_b": [
+      "compile",
+      "execute"
+    ],
+    "max_length_tokens": 2048,
+    "test_file_is_never_trained_on": true,
+    "validation_file_is_for_checkpoint_selection_only": "IFEval validation prompts only. The own_brief records are for the I0 probes and are not used for selection.",
+    "negative_examples": {
+      "records": "200 train compile records, labelled \"negative\": true, source synthetic_negative",
+      "target": "one extra acceptance node with verified_by empty (no mechanical verifier); valid in proposal mode, invalid in strict mode",
+      "test_or_validation": false
+    },
+    "verifier_vocabulary": "checks[].command limited to ifeval:<25 IFEval ids> and 9 own-brief commands (ozagia.eval.instruction_ir_l2_data.ALLOWED_COMMANDS)"
+  },
+  "lora": {
+    "r": 64,
+    "alpha": 128,
+    "dropout": 0.05,
+    "target_modules": [
+      "q_proj",
+      "k_proj",
+      "v_proj",
+      "o_proj"
+    ],
+    "note": "attention only, as in ozma-ai/research/docs/training-plan-standard-agent.md section 1.2"
+  },
+  "optimiser": {
+    "name": "AdamW",
+    "lr": 0.0002,
+    "schedule": "cosine",
+    "warmup_ratio": 0.03,
+    "epochs": 3,
+    "micro_batch": 1,
+    "grad_accum": 8,
+    "effective_batch": 8,
+    "grad_clip": 1.0,
+    "bf16": true,
+    "gradient_checkpointing": true,
+    "seed": 42
+  },
+  "checkpoints": {
+    "save_each_epoch": true,
+    "select_by": "strict validity, then recall, on the 40 IFEval validation prompts (decoding greedy, max_new_tokens 1536)"
+  },
+  "evaluation": {
+    "compile_test": {
+      "prompts": "the 100 test prompts (I1 sample), all of them",
+      "metrics": [
+        "json_valid",
+        "strict_valid (schema only)",
+        "accepted (strict schema and closed vocabulary)",
+        "invented_verifier_commands and invented_verifier_maps",
+        "unverified_nodes (reported)",
+        "recall (I1 lexical matcher, threshold 0.5)"
+      ],
+      "baseline": "Qwen4-35B, I1 ir_compiled arm, same scorer: strict 13/100, proposal 83/100, recall 42.7%"
+    },
+    "compile_audit": {
+      "prompts": "20 compiled maps, hand classified by two coders",
+      "note": "the I1 audit had one coder; the second is needed before the audited figure is used"
+    },
+    "speaks_the_map_probe": {
+      "items": "the I0 brief probes (evaluation/instruction_ir/briefs/*/probes.json), reading the gold map in the prompt, scored with ozagia.eval.instruction_ir.score_probes",
+      "baseline": "Qwen4-35B, I0 ir arm, strict 85.4%; ir_compiled 79.8%",
+      "note": "the model is not trained on probe questions, so this measures transfer"
+    },
+    "restated_list_control": {
+      "design": "the compiled map, rendered as the I1 Requirements list, versus the same list written from the gold map; scored with the official IFEval verifier on the 100 test prompts",
+      "baseline": "Qwen4-35B, I1: prose_restated strict 88.0%, ir_compiled strict 82.0%"
+    }
+  },
+  "proposed_gates": {
+    "status": "proposed, not approved",
+    "compile_strict_valid_min": 0.95,
+    "compile_recall_min": 0.427,
+    "probe_strict_min": 0.798,
+    "restated_control_gap_max_points": 6.0,
+    "note": "No gate for invented verifiers yet; the counts are reported. A threshold would be a new constant and needs the owner's approval."
+  },
+  "budget_estimate_3090_hours": {
+    "status": "estimate from token counts and assumed throughput; not measured on this GPU",
+    "training_3_epochs": "0.3-0.5 h (about 0.45M tokens per epoch at 2-3k tokens per second, plus checkpointing)",
+    "validation_checkpoint_evals_3x40_prompts": "0.3 h",
+    "test_eval_100_prompts": "0.3-0.5 h",
+    "base_model_test_eval": "0.3-0.5 h",
+    "probes_and_control": "0.2 h",
+    "one_candidate_total": "1.5-2.5 h, request a 3 h window",
+    "sweep_extra_config": "about 1.5 h each"
+  }
+}
