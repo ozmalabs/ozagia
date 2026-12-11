@@ -188,3 +188,8 @@ def seed_adapter(tmp_path_factory, monkeypatch) -> Path:
     cfg = write_adapter_config(base, ["ozagia_test_ocelot_adapter:register"])
     monkeypatch.setenv("OZAGIA_CONFIG", str(cfg))
     return cfg
+
+
+# Fixture workspaces for the instruction-IR agent eval hold exercise stubs and
+# their tests on purpose; they are inputs to that eval, not part of this suite.
+collect_ignore_glob = ["fixtures/instruction_ir_i1/*"]
