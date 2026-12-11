@@ -1,0 +1,968 @@
+[
+  {
+    "item": "domain_oriented_task_101",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C1 states the sentence must be meaningful."
+  },
+  {
+    "item": "domain_oriented_task_101",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C2 states the minimum of 8 words."
+  },
+  {
+    "item": "domain_oriented_task_101",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C3 states the limit of no more than 10 unique letters."
+  },
+  {
+    "item": "domain_oriented_task_101",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C5 states that the list of distinct letters used is provided."
+  },
+  {
+    "item": "domain_oriented_task_101",
+    "gold": 5,
+    "class": "missed",
+    "reason": "No compiled text requires the letter list to be complete and accurate with no extra letters; C5 only requires that a list be provided."
+  },
+  {
+    "item": "domain_oriented_task_102",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C4 states exactly two sentences are produced."
+  },
+  {
+    "item": "domain_oriented_task_102",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C1 and C5 state the letter 'e' must not appear."
+  },
+  {
+    "item": "domain_oriented_task_102",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C2 and C3 together state grammatical correctness and valid word usage."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "C3 says the accused is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 2,
+    "class": "paraphrased_captured",
+    "reason": "C4 says the victims is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 3,
+    "class": "paraphrased_captured",
+    "reason": "C5 says the members of the defense team is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 4,
+    "class": "paraphrased_captured",
+    "reason": "C6 says the allegations is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 5,
+    "class": "paraphrased_captured",
+    "reason": "C7 says the duration of the trial is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 6,
+    "class": "paraphrased_captured",
+    "reason": "C8 says the verdict is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 7,
+    "class": "paraphrased_captured",
+    "reason": "C9 says the civil lawsuit is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 8,
+    "class": "paraphrased_captured",
+    "reason": "C10 says the damages awarded is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 9,
+    "class": "paraphrased_captured",
+    "reason": "C11 says the subsequent conviction is identified from the article and C2 gives the 'Missing' rule; 'identified' stands in for 'accurately extracted'."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 10,
+    "class": "captured",
+    "reason": "C1 and C12 require each entity on a new line."
+  },
+  {
+    "item": "domain_oriented_task_109",
+    "gold": 11,
+    "class": "captured",
+    "reason": "C1 and C12 require the 'Entity Name: Extracted Value' format."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "No text states it directly, but C1 and others presuppose 'the living will' for John Brown as the artifact."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C1 and C9 designate Jane Brown as John Brown's health care proxy."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C3 states preferences regarding medical treatment."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 4,
+    "class": "paraphrased_captured",
+    "reason": "C4 states preferences regarding life-sustaining procedures, worded as preferences rather than directives."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C5 states preferences regarding pain management."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C6 states preferences regarding organ donation."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 7,
+    "class": "paraphrased_captured",
+    "reason": "C7 states preferences regarding end-of-life care, worded as preferences rather than provisions."
+  },
+  {
+    "item": "domain_oriented_task_110",
+    "gold": 8,
+    "class": "captured",
+    "reason": "C2 and C8 require a revocation clause."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 1,
+    "class": "missed",
+    "reason": "No compiled text says the output is an activity waiver form; the texts refer only to 'the form' and its sections."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C2 states the form is for an adult obstacle course event organized by Adventure Park."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 requires clear and concise language."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C1 requires limiting legal jargon for easy understanding."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 and C4 together list risks and injuries and provide acknowledge-and-assume sections."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C5, C6 and C7 cover release of liability, indemnification and medical authorization."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C8 and C9 cover emergency contact information and a health declaration."
+  },
+  {
+    "item": "domain_oriented_task_111",
+    "gold": 8,
+    "class": "captured",
+    "reason": "C10 states signature and date space with the understanding-and-agreement statement."
+  },
+  {
+    "item": "domain_oriented_task_112",
+    "gold": 1,
+    "class": "missed",
+    "reason": "No compiled text says the output must be a policy proposal; the texts only presuppose 'the proposal' and never mention policy."
+  },
+  {
+    "item": "domain_oriented_task_112",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C5 states methods to safeguard the cultural heritage of indigenous communities."
+  },
+  {
+    "item": "domain_oriented_task_112",
+    "gold": 3,
+    "class": "paraphrased_captured",
+    "reason": "C6 requires methods to encourage sustainable development, which matches the instruction though it does not repeat the gold's 'in these communities'."
+  },
+  {
+    "item": "domain_oriented_task_112",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C7 requires exactly 3 primary suggestions."
+  },
+  {
+    "item": "domain_oriented_task_112",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C4 and C8 state the 150 to 200 word range."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C4 states the response discusses the impact of socialization on identity development."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C5 states the focus on family, peers and institutions."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C6 states three distinct examples are provided."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C6 states each example reflects family, peers or institutions."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 and C7 require marking each example with the keyword 'example'."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C1 and C8 state the 400-word limit."
+  },
+  {
+    "item": "domain_oriented_task_113",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C2 and C9 require a clear and logically structured explanation."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C1, C2 and C8 require exactly five distinct strategies."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C8 states the strategies foster gender equality within a professional environment."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C3 and C9 state the 50-word limit per strategy."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C4 and C10 require Roman numeral indexing."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C5 and C6 state the Easy/Medium/Hard level from the practical implementation perspective."
+  },
+  {
+    "item": "domain_oriented_task_116",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C7 and C12 state the increasing order from Easy first to Hard fifth."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "No text states it directly, but C1 and C4 to C6 presuppose 'the table' as the output."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 2,
+    "class": "paraphrased_captured",
+    "reason": "C4 and C5 imply a comparison of aspects of culture across three ethnic groups, though no text states the comparison task itself."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 requires a respectful and unbiased perspective."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C4 states 2 rows for 2 aspects of culture."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C5 states 3 columns, one per ethnic group."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C6 states one sentence per aspect and ethnic group."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C2 states the avoidance of controversial and hateful topics."
+  },
+  {
+    "item": "domain_oriented_task_118",
+    "gold": 8,
+    "class": "captured",
+    "reason": "C3 states the focus on understanding and appreciation for diversity."
+  },
+  {
+    "item": "domain_oriented_task_128",
+    "gold": 1,
+    "class": "missed",
+    "reason": "No compiled text says the outline is for a self-help book; 'outline' and 'book' are presupposed but 'self-help' never appears."
+  },
+  {
+    "item": "domain_oriented_task_128",
+    "gold": 2,
+    "class": "missed",
+    "reason": "No compiled text mentions procrastination or the book's aim."
+  },
+  {
+    "item": "domain_oriented_task_128",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 requires chapter headings with a one-sentence summary each."
+  },
+  {
+    "item": "domain_oriented_task_128",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C2 states 6 to 10 chapters."
+  },
+  {
+    "item": "domain_oriented_task_128",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 and C4 together require a 'z' word and an 'a'-initial word in each heading."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "No text states it directly, but C5 presupposes 'the meal plan' as the output."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C5 states the plan covers all 7 days."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 and C10 require all meals to be gluten-free."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C6 states daily breakfast, lunch, dinner and snack options."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C2 and C7 forbid repeating a food item within the same day."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C3 and C8 cap each food item at three times per week."
+  },
+  {
+    "item": "domain_oriented_task_134",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C4 and C9 require a balanced mix of protein, healthy fats and carbohydrates."
+  },
+  {
+    "item": "domain_oriented_task_158",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C5 states a step-by-step path is provided."
+  },
+  {
+    "item": "domain_oriented_task_158",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C4 and C6 require the 'Move right/down/left/up' plus step count format."
+  },
+  {
+    "item": "domain_oriented_task_158",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1, C2, C7 and C8 restrict movement to horizontal/vertical and forbid passing through walls."
+  },
+  {
+    "item": "domain_oriented_task_158",
+    "gold": 4,
+    "class": "paraphrased_captured",
+    "reason": "C3 and C5 require a complete path from S to F, which together with the wall rules expresses an accurate route."
+  },
+  {
+    "item": "domain_oriented_task_178",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C2 states the output is a two-column table."
+  },
+  {
+    "item": "domain_oriented_task_178",
+    "gold": 2,
+    "class": "distorted",
+    "reason": "C2 states a table of hardware specifications, but no text says they are for a laptop computer, so the scope is broadened."
+  },
+  {
+    "item": "domain_oriented_task_178",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C3, C4 and C5 detail processor, memory and storage (laptop scope counted under G2)."
+  },
+  {
+    "item": "domain_oriented_task_178",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C6, C7 and C8 detail display, connectivity options and physical dimensions."
+  },
+  {
+    "item": "domain_oriented_task_178",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C1 requires recognized industry standards and practices."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C2 with C1's reference-table rule covers the 0x25B9D2 to binary conversion."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C3 with C1 covers the 1010111001001001 to hexadecimal conversion."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C4 with C1 covers the 0xA8B3D to decimal conversion."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C5 with C1 covers the 1100100010110110010110 to decimal conversion."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C6 with C1 covers the 983445 to hexadecimal conversion."
+  },
+  {
+    "item": "domain_oriented_task_179",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C7 with C1 covers the 1789 to binary conversion."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C1 and C6 require a list of research papers."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C1 and C6 require exactly 10 papers."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 3,
+    "class": "distorted",
+    "reason": "C7 requires papers published in 2023 or later, which changes 'within the last 5 years (from 2023)', i.e. roughly 2018 to 2023, into a much narrower window."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C3 and C8 require a focus on evaluation of pretrained language models."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C4 and C9 require APA citation style."
+  },
+  {
+    "item": "domain_oriented_task_187",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C5 and C10 require ascending chronological order."
+  },
+  {
+    "item": "domain_oriented_task_204",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C7 states three unique recent innovations in mechanical engineering."
+  },
+  {
+    "item": "domain_oriented_task_204",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C3 states each innovation significantly impacted automotive, robotics or manufacturing."
+  },
+  {
+    "item": "domain_oriented_task_204",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C4 and C9 require one specific example per innovation."
+  },
+  {
+    "item": "domain_oriented_task_204",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C5 and C10 require three paragraphs."
+  },
+  {
+    "item": "domain_oriented_task_204",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C6 and C10 require each paragraph to focus on one innovation and its industry."
+  },
+  {
+    "item": "domain_oriented_task_234",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C4 and C7 state the memo summarizes main findings of a hypothetical market research study."
+  },
+  {
+    "item": "domain_oriented_task_234",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C4 and C7 state the study is about sustainable packaging in the beverage sector."
+  },
+  {
+    "item": "domain_oriented_task_234",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C3 and C8 require a table with fictional data."
+  },
+  {
+    "item": "domain_oriented_task_234",
+    "gold": 4,
+    "class": "paraphrased_captured",
+    "reason": "C5 and C8 require the table to support the conclusions, a rewording of 'useful and applicable in supporting'."
+  },
+  {
+    "item": "domain_oriented_task_234",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C1, C2 and C6 state the 200-word limit excluding the table."
+  },
+  {
+    "item": "domain_oriented_task_27",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C1 states a 10x10 grid."
+  },
+  {
+    "item": "domain_oriented_task_27",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C2 states cells are marked 'P' and 'F'."
+  },
+  {
+    "item": "domain_oriented_task_27",
+    "gold": 3,
+    "class": "paraphrased_captured",
+    "reason": "C4 states each flower section has 4 to 16 square meters, which equals 4 to 16 cells given C1's 1m x 1m cells."
+  },
+  {
+    "item": "domain_oriented_task_27",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C3 requires all path cells to be connected."
+  },
+  {
+    "item": "domain_oriented_task_27",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 requires continuous walking without stepping on flowers."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C3 states three quadratic equations are generated."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C1 requires each equation to be one-variable quadratic."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C4 states one equation has two distinct real roots."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C5 states one equation has a single real root."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C6 states one equation has complex conjugate roots."
+  },
+  {
+    "item": "domain_oriented_task_41",
+    "gold": 6,
+    "class": "paraphrased_captured",
+    "reason": "C7 requires each equation to be solved with roots provided; 'correctly' is not written but is implied by 'solved'."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C6 states a chemical equation is provided."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C3 and C4 require high school level and common curriculum reactants."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 and C7 require a double displacement reaction."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C2 and C6 require the equation to be balanced."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C5 and C9 require states of matter in parentheses with the s/l/g/aq notation."
+  },
+  {
+    "item": "domain_oriented_task_55",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C10 requires a brief explanation of the reaction type."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "No text states it directly, but C1 presupposes 'the lecture notes' as the output."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 2,
+    "class": "missed",
+    "reason": "No compiled text mentions Quantum Mechanics; the focus is only implied by the two named topics."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 3,
+    "class": "paraphrased_captured",
+    "reason": "C5 and C6 require the notes to cover the Schrödinger and Dirac Equation topics, worded as coverage rather than primary focus."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C2 requires several bullet points with brief explanations per topic."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 requires at least one relevant equation per topic."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C4 requires LaTeX formatting for equations."
+  },
+  {
+    "item": "domain_oriented_task_64",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C1 and C7 require concise and well-structured notes."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 1,
+    "class": "paraphrased_captured",
+    "reason": "No text states it directly, but C1 and the others presuppose 'the dialogue' as the output."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 2,
+    "class": "paraphrased_captured",
+    "reason": "C1 and C6 state a dialogue between a patient and a dentist; 'consultation' is not written but follows from the concerns, treatments and recommendations content."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C2 and C7 state the 8-turn limit."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C3 and C8 require addressing the patient's dental concerns."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C4 and C9 require discussing treatment options."
+  },
+  {
+    "item": "domain_oriented_task_72",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C5 and C10 require oral care recommendations."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 1,
+    "class": "missed",
+    "reason": "No compiled text says the output is a course schedule; the texts state constraints only."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 2,
+    "class": "paraphrased_captured",
+    "reason": "C1 states the student takes exactly 5 courses, phrased as a fact about the student rather than about the schedule."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C2 states 48 to 54 total units."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C3 states each course has 6, 12 or 15 units."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C4 states the classes-per-week rule for each unit value."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C5 states each class lasts 1 hour and 20 minutes."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C5 states each recitation lasts 45 minutes."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 8,
+    "class": "captured",
+    "reason": "C6 forbids scheduling a course twice on the same day."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 9,
+    "class": "captured",
+    "reason": "C7 forbids courses between 12pm and 1pm."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 10,
+    "class": "captured",
+    "reason": "C8 forbids courses on Wednesday, Thursday and Friday afternoons."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 11,
+    "class": "captured",
+    "reason": "C9 states the 8am start and 9pm finish bounds."
+  },
+  {
+    "item": "domain_oriented_task_78",
+    "gold": 12,
+    "class": "captured",
+    "reason": "C10 requires at least 10 minutes rest between classes."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 1,
+    "class": "missed",
+    "reason": "No compiled text says the output is a sequence of flash fiction stories; 'story' appears only as the subject of other constraints."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C1 states the 50-word limit per story."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C2 requires each story to center on a different character."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C2 requires at least seven stories."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 requires a unique name for each character."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C4 requires a brief insight into the character's life."
+  },
+  {
+    "item": "domain_oriented_task_8",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C5 requires subtle contribution to a unifying narrative or theme."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 1,
+    "class": "captured",
+    "reason": "C6 states the biography is about George Washington."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 2,
+    "class": "captured",
+    "reason": "C2 and C6 require narrative style."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 3,
+    "class": "captured",
+    "reason": "C1 and C7 state the 500-word limit."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 4,
+    "class": "captured",
+    "reason": "C3 and C8 state the focus on the relationship with Martha Washington, Hamilton or Jefferson."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 5,
+    "class": "captured",
+    "reason": "C3 and C8 state the influence on both personal and professional life."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 6,
+    "class": "captured",
+    "reason": "C4 and C9 state the three named sections."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 7,
+    "class": "captured",
+    "reason": "C4 and C9 require the exact phrases as headers."
+  },
+  {
+    "item": "domain_oriented_task_92",
+    "gold": 8,
+    "class": "captured",
+    "reason": "C5 and C10 require historical accuracy."
+  }
+]

@@ -1,0 +1,77 @@
+{
+  "items": 161,
+  "four_class": [
+    0.18,
+    0.025
+  ],
+  "three_class": [
+    0.95,
+    0.45
+  ],
+  "binary": [
+    0.957,
+    0.513
+  ],
+  "r1": {
+    "paraphrased_captured": 154,
+    "distorted": 3,
+    "captured": 2,
+    "missed": 2
+  },
+  "r2": {
+    "captured": 126,
+    "missed": 8,
+    "paraphrased_captured": 25,
+    "distorted": 2
+  },
+  "disagreements": [
+    {
+      "item": "domain_oriented_task_101",
+      "gold": 5,
+      "r1": "distorted",
+      "r2": "missed"
+    },
+    {
+      "item": "domain_oriented_task_111",
+      "gold": 1,
+      "r1": "paraphrased_captured",
+      "r2": "missed"
+    },
+    {
+      "item": "domain_oriented_task_112",
+      "gold": 1,
+      "r1": "paraphrased_captured",
+      "r2": "missed"
+    },
+    {
+      "item": "domain_oriented_task_128",
+      "gold": 1,
+      "r1": "paraphrased_captured",
+      "r2": "missed"
+    },
+    {
+      "item": "domain_oriented_task_187",
+      "gold": 3,
+      "r1": "paraphrased_captured",
+      "r2": "distorted"
+    },
+    {
+      "item": "domain_oriented_task_41",
+      "gold": 6,
+      "r1": "distorted",
+      "r2": "paraphrased_captured"
+    },
+    {
+      "item": "domain_oriented_task_78",
+      "gold": 1,
+      "r1": "paraphrased_captured",
+      "r2": "missed"
+    },
+    {
+      "item": "domain_oriented_task_8",
+      "gold": 1,
+      "r1": "paraphrased_captured",
+      "r2": "missed"
+    }
+  ]
+}

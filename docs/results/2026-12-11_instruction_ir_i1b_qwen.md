@@ -268,3 +268,32 @@ OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.eval.instruction_ir_i1b run --live
 ```
 
 `<InfoBench.json>` is the file at the pinned revision, with sha256 `66a2ee8d…c6559`. The module refuses any other file. The fetch subcommand (`ib-fetch --allow-network`) makes the one download.
+
+## Second reviewer (InFoBench audit)
+
+A second, blinded reviewer worked from `infobench/audit/audit_sheet.md` alone
+and classified the same 161 gold requirements. Their results are in
+`audit_classes_reviewer2.json`; the comparison is in `audit_agreement.json`.
+
+| | Reviewer 1 | Reviewer 2 |
+|---|---|---|
+| Audited recall (captured + paraphrased) | 96.9% | 93.8% |
+| Distorted | 3 (1.9%) | 2 (1.2%) |
+| Missed | 2 (1.2%) | 8 (5.0%) |
+
+- **Raw agreement on captured, missed or distorted:** 95.0%, with Cohen's
+  κ = 0.45. On captured versus not, agreement is 95.7% and κ = 0.51. κ is only
+  moderate despite the high raw agreement because nearly every item is
+  captured, and κ discounts agreement that chance would produce at that
+  prevalence.
+- **Five of the eight substantive disagreements are the same judgment:** a
+  map that never names the output's type ("waiver", "policy", "flash
+  fiction") but whose other requirements imply it. Reviewer 2 counts that as
+  missed, reviewer 1 as paraphrased. The other three are borderline
+  threshold and wording cases, each going a different way.
+
+Recall on InFoBench is therefore between 94% and 97%, depending on how strictly
+an implied output type is read. Distortion is low (1–2%), much lower than on
+IFEval (about 14% with both reviewers there). The main loss is an output type
+that is never stated. That suggests one change to the compile primer: always
+state what kind of artifact is being produced.
