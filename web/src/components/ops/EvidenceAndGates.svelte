@@ -252,6 +252,7 @@
               : evidenceId.trim() && !REF_RE.test(evidenceId.trim())
                 ? 'The evidence ID uses characters a reference cannot.'
                 : refsProblem(refs, { min: 1, max: 32 }),
+          problemField: !source.trim() || source.length > 128 ? 'ev-source' : method.length > 128 ? 'ev-method' : evidenceId.trim() && !REF_RE.test(evidenceId.trim()) ? 'ev-id' : refsProblem(refs, { min: 1, max: 32 }) ? 'ev-refs' : null,
           submit: () => postJson(endpoint, recordBody),
         };
       case 'approval':
@@ -281,6 +282,7 @@
                 : !detail.trim()
                   ? 'Describe what is being approved.'
                   : refsProblem(refs, { min: 1, max: 32, label: 'validation evidence references' }),
+          problemField: [gateId, target, actionDigest, expectedBase].some((v) => !REF_RE.test(v.trim())) ? 'gate-id' : !policy.trim() ? 'gate-policy' : !detail.trim() ? 'gate-detail' : null,
           submit: () =>
             postJson('/api/approval/request', {
               ...base,
@@ -315,6 +317,7 @@
             { label: 'Rationale', value: detail.trim() },
           ],
           problem: !gate ? 'There is no pending gate.' : !detail.trim() ? 'Give the reason for the decision.' : null,
+          problemField: !gate ? null : !detail.trim() ? 'decision-detail' : null,
           submit: () => postJson(endpoint, recordBody),
         };
       case 'link':
@@ -327,6 +330,7 @@
           terminal: null,
           effects: [journal, { label: 'Goal', value: goal.revision.requested_outcome }, { label: 'Project', value: goal.project_name }],
           problem: null,
+          problemField: null,
           submit: () => postJson('/api/project-link', { ...base, idempotency_key: key }),
         };
     }
@@ -368,6 +372,7 @@
   title={spec.title}
   intro={spec.intro}
   problem={spec.problem}
+  problemField={spec.problemField}
   confirmLabel={assured ? assuredLabel : spec.confirm}
   waitingLabel={spec.waiting}
   terminal={assured ? null : spec.terminal}

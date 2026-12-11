@@ -100,10 +100,41 @@
     if (paletteOpen) loadResearch();
   });
 
+  // Each page is titled with its name (WCAG 2.4.2). Needs you keeps the bare brand, so the count in the title stays short.
+  const pageName = $derived.by(() => {
+    switch (current.name) {
+      case 'home':
+        return null;
+      case 'projects':
+        return 'Projects';
+      case 'project':
+        return projectName ?? 'Project';
+      case 'goal':
+        return projectName ? `${projectName} goal` : 'Goal';
+      case 'runs':
+        return 'Runs';
+      case 'run':
+        return 'Run';
+      case 'research':
+        return 'Research';
+      case 'investigation':
+        return 'Investigation';
+      case 'system':
+        return 'System';
+      case 'components':
+        return 'Components';
+      case 'account':
+        return 'Security keys';
+      default:
+        return 'Not found';
+    }
+  });
+
   // The tab title carries the count, so a background tab still shows it.
   $effect(() => {
     const n = count();
-    document.title = n ? `(${n}) ozAGIa` : 'ozAGIa';
+    const brand = pageName ? `${pageName} · ozAGIa` : 'ozAGIa';
+    document.title = n ? `(${n}) ${brand}` : brand;
   });
 
   async function signOut() {

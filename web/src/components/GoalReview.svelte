@@ -35,21 +35,38 @@
       .filter(Boolean),
   );
   const duplicate = $derived(new Set(criteria).size !== criteria.length);
-  const problem = $derived(
+  /** The first problem with the form, and the field it is about. */
+  const check = $derived<{ message: string; field: string } | null>(
     !outcome.trim()
-      ? 'Describe the outcome you want.'
+      ? { message: 'Describe the outcome you want.', field: 'goal-outcome' }
       : outcome.length > 4000
-        ? 'Keep the outcome under 4,000 characters.'
+        ? { message: 'Keep the outcome under 4,000 characters.', field: 'goal-outcome' }
         : criteria.length > 32
-          ? 'Use at most 32 success criteria.'
+          ? { message: 'Use at most 32 success criteria.', field: 'goal-criteria' }
           : criteria.some((c) => c.length > 300)
-            ? 'Keep each success criterion under 300 characters.'
+            ? { message: 'Keep each success criterion under 300 characters.', field: 'goal-criteria' }
             : duplicate
-              ? 'Each success criterion must be different.'
+              ? { message: 'Each success criterion must be different.', field: 'goal-criteria' }
               : !project
-                ? 'Choose a project.'
+                ? { message: 'Choose a project.', field: 'goal-project' }
                 : null,
   );
+  const problem = $derived(check?.message ?? null);
+  const problemField = $derived(check?.field ?? null);
+  const problemId = 'goal-review-problem';
+
+  // The message is read with the field it describes, and that field is marked invalid while it shows.
+  $effect(() => {
+    const field =
+      problem && problemField && dialog ? dialog.querySelector<HTMLElement>(`[id="${problemField}"]`) : null;
+    if (!field) return;
+    field.setAttribute('aria-describedby', problemId);
+    field.setAttribute('aria-invalid', 'true');
+    return () => {
+      if (field.getAttribute('aria-describedby') === problemId) field.removeAttribute('aria-describedby');
+      field.removeAttribute('aria-invalid');
+    };
+  });
 
   $effect(() => {
     if (!dialog) return;
@@ -134,7 +151,7 @@
         <p>Saving again sends the same request, so it cannot create a second goal.</p>
       </Alert>
     {/if}
-    {#if problem}<p class="problem" role="status">{problem}</p>{/if}
+    {#if problem}<p class="problem" id={problemId} role="status">{problem}</p>{/if}
 
     <div class="actions">
       <button type="button" class="button" onclick={() => (open = false)}>Keep editing</button>

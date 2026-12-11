@@ -330,6 +330,7 @@
                 class="button"
                 data-variant="primary"
                 disabled={deciding !== null || !request.digests}
+                aria-label="Approve: {request.requester.label}'s request"
                 onclick={() => decide(request, 'approve')}>Approve</button
               >
               <button
@@ -337,6 +338,7 @@
                 class="button"
                 data-variant="quiet"
                 disabled={deciding !== null || !request.digests}
+                aria-label="Reject: {request.requester.label}'s request"
                 onclick={() => decide(request, 'reject')}>Reject</button
               >
             </div>
@@ -359,7 +361,13 @@
             </p>
             {#if request.can_cancel}
               <div class="actions">
-                <button type="button" class="button" data-variant="quiet" onclick={() => cancel(request)}>Cancel request</button>
+                <button
+                  type="button"
+                  class="button"
+                  data-variant="quiet"
+                  aria-label="Cancel request: {request.text.slice(0, 60)}"
+                  onclick={() => cancel(request)}>Cancel request</button
+                >
               </div>
             {/if}
           </li>

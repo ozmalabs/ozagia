@@ -26,7 +26,7 @@ For live reload, start a console on port 8765 (`--port 8765 --token dev`), open
 ```
 npm --prefix web run check         # svelte-check and TypeScript, warnings fail
 npm --prefix web test              # Vitest: components, theme, contrast tokens
-npm --prefix web run e2e           # Playwright + axe in Firefox, both themes
+npm --prefix web run e2e           # Playwright + axe in Firefox, both themes; e2e/a11y.spec.ts is the accessibility matrix
 npm --prefix web run verify-build  # committed build matches a fresh build
 ```
 

@@ -53,6 +53,7 @@
           confirm: 'Record start',
           effects: at,
           problem: null,
+          problemField: null,
           submit: () => postJson('/api/work/start', { ...base, work_id: work.work_id, revision_hash: work.revision_hash, idempotency_key: key }),
         };
       case 'start-queued':
@@ -62,6 +63,7 @@
           confirm: 'Record start',
           effects: [...at, { label: 'Attempt', value: queued?.attempt_id ?? '' }, { label: 'Worker', value: queued?.worker_ref ?? '' }],
           problem: queued ? null : 'This work has no queued assignment.',
+          problemField: null,
           submit: () =>
             postJson('/api/work/start', {
               ...base,
@@ -82,6 +84,7 @@
             : !REF_RE.test(assignment.trim())
               ? 'Give a stable assignment reference for this dispatch.'
               : null,
+          problemField: !REF_RE.test(worker.trim()) ? 'work-worker' : !REF_RE.test(assignment.trim()) ? 'work-assignment' : null,
           submit: () =>
             postJson('/api/work/queue-attempt', {
               ...base,
@@ -99,6 +102,7 @@
           confirm: 'Record cancellation',
           effects: [...at, { label: 'Reason', value: reason.trim() }],
           problem: reason.trim() ? null : 'Say why the work is cancelled.',
+          problemField: reason.trim() ? null : 'work-reason',
           submit: () =>
             postJson('/api/work/cancel', { ...base, work_id: work.work_id, revision_hash: work.revision_hash, reason: reason.trim(), idempotency_key: key }),
         };
@@ -110,6 +114,7 @@
           confirm: 'Record stop',
           effects: [...at, { label: 'Reason', value: reason.trim() }],
           problem: reason.trim() ? null : 'Say why the work is stopped.',
+          problemField: reason.trim() ? null : 'work-reason',
           submit: () =>
             postJson('/api/work/interrupt', { ...base, work_id: work.work_id, revision_hash: work.revision_hash, reason: reason.trim(), idempotency_key: key }),
         };
@@ -133,6 +138,7 @@
               : detail.length > 4000
                 ? 'Keep the note under 4,000 characters.'
                 : refsProblem(refs, { min: outcome === 'succeeded' ? 1 : 0, max: 64, label: 'evidence references' }),
+          problemField: !running ? null : !detail.trim() || detail.length > 4000 ? 'work-detail' : refsProblem(refs, { min: outcome === 'succeeded' ? 1 : 0, max: 64, label: 'evidence references' }) ? 'work-refs' : null,
           submit: () =>
             postJson('/api/work/finish', {
               ...base,
@@ -152,6 +158,7 @@
   title={spec.title}
   intro={spec.intro}
   problem={spec.problem}
+  problemField={spec.problemField}
   confirmLabel={spec.confirm}
   effects={spec.effects}
   submit={spec.submit}

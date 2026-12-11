@@ -45,6 +45,7 @@
   title="Add work"
   intro="Adds queued work to the goal's current revision. Nothing starts until someone starts or assigns it."
   {problem}
+  problemField={link && !title.trim() ? 'work-title' : null}
   confirmLabel="Add work"
   effects={[
     { label: 'Journal', value: `${goal.project_name} outcomes journal` },

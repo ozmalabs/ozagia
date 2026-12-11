@@ -73,6 +73,15 @@
           : moved && !stateDir.trim() && !useDefault
             ? 'The repository moved: give its outcomes state directory or choose the new repository default.'
             : null;
+    const problemField = !ID_RE.test(projectId.trim())
+      ? 'proj-id'
+      : !name.trim()
+        ? 'proj-name'
+        : !repository.trim()
+          ? 'proj-repo'
+          : moved && !stateDir.trim() && !useDefault
+            ? 'proj-state'
+            : null;
     return mode === 'add'
       ? {
           title: 'Add a project',
@@ -80,6 +89,7 @@
           confirm: 'Add project',
           effects,
           problem,
+          problemField,
           body: { action: 'add', project_id: projectId.trim(), name: name.trim(), repository: repository.trim(), state_dir: stateDir.trim() || null },
         }
       : {
@@ -88,6 +98,7 @@
           confirm: 'Save changes',
           effects,
           problem,
+          problemField,
           body: {
             action: 'update',
             project_id: projectId.trim(),
@@ -105,6 +116,7 @@
   title={spec.title}
   intro={spec.intro}
   problem={spec.problem}
+  problemField={spec.problemField}
   confirmLabel={spec.confirm}
   effects={spec.effects}
   submit={() => postJson('/api/project-registry', spec.body)}

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Alert from '../components/Alert.svelte';
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -45,6 +45,27 @@
   let workMode = $state<WorkMode>('start');
   let workItem = $state<GoalWork | null>(null);
   let notice = $state('');
+  let actionsMenu: HTMLDetailsElement | undefined = $state();
+  let actionsSummary: HTMLElement | undefined = $state();
+  /** True while a dialog chosen from Goal actions is open. */
+  let fromActions = false;
+
+  /**
+   * Goal actions closes its menu when an item is chosen, so the item that opened the dialog is hidden
+   * when the dialog closes. Focus goes back to the Goal actions summary instead.
+   */
+  function chooseAction(open: () => void) {
+    if (actionsMenu) actionsMenu.open = false;
+    fromActions = true;
+    open();
+  }
+
+  $effect(() => {
+    if (!reviseOpen && !addOpen && !gateOpen && fromActions) {
+      fromActions = false;
+      tick().then(() => actionsSummary?.focus());
+    }
+  });
 
   const entry = $derived(goalEntry(projectId, intentId));
   const goal = $derived(entry?.status === 'ready' ? entry.data : null);
@@ -146,13 +167,13 @@
         <button type="button" class="button" data-variant="act" onclick={() => openGate('link')}>Link to {goal.project_name}</button>
       {/if}
       {#if canWrite && goal.linked}
-        <details class="more">
-          <summary class="button">Goal actions</summary>
+        <details class="more" bind:this={actionsMenu}>
+          <summary class="button" bind:this={actionsSummary}>Goal actions</summary>
           <div class="menu">
-            <button type="button" class="button" data-variant="quiet" onclick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; reviseOpen = true; }}>Revise goal</button>
-            <button type="button" class="button" data-variant="quiet" onclick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; addOpen = true; }}>Add work</button>
-            <button type="button" class="button" data-variant="quiet" onclick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; openGate('evidence'); }}>Record evidence</button>
-            <button type="button" class="button" data-variant="quiet" onclick={(e) => { (e.currentTarget.closest('details') as HTMLDetailsElement).open = false; openGate('approval'); }}>Request approval</button>
+            <button type="button" class="button" data-variant="quiet" onclick={() => chooseAction(() => (reviseOpen = true))}>Revise goal</button>
+            <button type="button" class="button" data-variant="quiet" onclick={() => chooseAction(() => (addOpen = true))}>Add work</button>
+            <button type="button" class="button" data-variant="quiet" onclick={() => chooseAction(() => openGate('evidence'))}>Record evidence</button>
+            <button type="button" class="button" data-variant="quiet" onclick={() => chooseAction(() => openGate('approval'))}>Request approval</button>
           </div>
         </details>
       {/if}

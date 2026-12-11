@@ -81,6 +81,13 @@
     font-weight: 600;
   }
 
+  /* Forced colours drop the accent bar, so the Act row keeps a border. */
+  @media (forced-colors: active) {
+    [data-level='act'] {
+      border-left: 4px solid CanvasText;
+    }
+  }
+
   [data-level='ambient'] {
     padding-block: var(--space-2);
     color: var(--color-text-ambient);

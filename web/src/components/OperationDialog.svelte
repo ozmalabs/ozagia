@@ -23,6 +23,7 @@
     fields,
     effects,
     problem = null,
+    problemField = null,
     confirmLabel,
     waitingLabel = 'Recording…',
     terminal = null,
@@ -41,6 +42,8 @@
     effects: Effect[];
     /** A validation message; while set, the operation cannot be confirmed. */
     problem?: string | null;
+    /** The id of the field the message is about. The message is linked to it and the field is marked invalid. */
+    problemField?: string | null;
     confirmLabel: string;
     waitingLabel?: string;
     /** Instructions when the console's terminal must confirm the write. */
@@ -58,6 +61,7 @@
   } = $props();
 
   const uid = `op-${Math.random().toString(36).slice(2, 10)}`;
+  const problemId = `${uid}-problem`;
   let dialog: HTMLDialogElement | undefined = $state();
   let reviewing = $state(false);
   let busy = $state(false);
@@ -65,6 +69,19 @@
   let conflict = $state(false);
   let previewing = $state(false);
   let prepError = $state<string | null>(null);
+
+  // A message about one field is read with that field, and the field is marked invalid while it shows.
+  $effect(() => {
+    const field =
+      problem && problemField && dialog && !reviewing ? dialog.querySelector<HTMLElement>(`[id="${problemField}"]`) : null;
+    if (!field) return;
+    field.setAttribute('aria-describedby', problemId);
+    field.setAttribute('aria-invalid', 'true');
+    return () => {
+      if (field.getAttribute('aria-describedby') === problemId) field.removeAttribute('aria-describedby');
+      field.removeAttribute('aria-invalid');
+    };
+  });
 
   $effect(() => {
     if (!dialog) return;
@@ -129,7 +146,7 @@
 
     {#if !reviewing}
       <div class="fields">{@render fields?.()}</div>
-      {#if problem}<p class="problem" role="status">{problem}</p>{/if}
+      {#if problem}<p class="problem" id={problemId} role="status">{problem}</p>{/if}
       {#if prepError}<p class="problem" role="alert">{prepError}</p>{/if}
       <div class="actions">
         <button type="button" class="button" onclick={() => (open = false)}>Cancel</button>

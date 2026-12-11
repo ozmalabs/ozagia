@@ -78,6 +78,7 @@
       {onkeydown}
     />
   </div>
+  <!-- A listbox holds only options. The empty result is announced outside it. -->
   <ul id={listId} role="listbox" aria-label="Matching commands">
     {#each matches as command, index (command.id)}
       <!-- Options are chosen from the input with arrow keys; pointer users can click. -->
@@ -92,10 +93,11 @@
         <span class="label">{command.label}</span>
         {#if command.hint}<span class="hint">{command.hint}</span>{/if}
       </li>
-    {:else}
-      <li class="none" role="presentation">No matching commands</li>
     {/each}
   </ul>
+  {#if matches.length === 0}
+    <p class="none" role="status">No matching commands</p>
+  {/if}
   <p class="keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> select · <kbd>Enter</kbd> run · <kbd>Esc</kbd> close</p>
 </dialog>
 
@@ -136,8 +138,14 @@
     padding: 0;
   }
 
+  /* The field, not the bare input, shows focus: the input itself has no frame. */
+  .field:focus-within {
+    box-shadow: inset 0 0 0 2px var(--color-focus);
+  }
+
   input:focus-visible {
     box-shadow: none;
+    outline: none;
   }
 
   ul {
@@ -161,6 +169,14 @@
     box-shadow: inset 3px 0 0 var(--color-text);
   }
 
+  /* Forced colours drop the background and the bar, so the selected option gets an outline. */
+  @media (forced-colors: active) {
+    li[aria-selected='true'] {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+  }
+
   .label {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
@@ -170,6 +186,11 @@
   .none {
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+
+  .none {
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
   }
 
   .keys {

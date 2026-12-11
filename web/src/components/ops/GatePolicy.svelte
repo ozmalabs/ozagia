@@ -319,6 +319,7 @@
   confirmLabel={confirmLabel}
   waitingLabel="Recording…"
   problem={overrides.problem}
+  problemField={overrides.problem ? 'policy-gates' : null}
   onreview={prepare}
   blocked={blocked}
   {blockedLink}

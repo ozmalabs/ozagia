@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, tick } from 'svelte';
   import Alert from '../components/Alert.svelte';
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
@@ -39,6 +39,21 @@
   let endReason = $state<{ reason: string; state?: string } | null>(null);
   let restart: ReturnType<typeof setTimeout> | undefined;
   let tab = $state<'project' | 'agents'>('project');
+  const TABS = ['project', 'agents'] as const;
+
+  /** WAI-ARIA tabs: Left and Right move between tabs (wrapping), Home and End go to the ends. */
+  function onTabKeydown(event: KeyboardEvent) {
+    const index = TABS.indexOf(tab);
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft') next = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    tab = TABS[next];
+    tick().then(() => document.getElementById(`tab-${tab}`)?.focus());
+  }
   let sendText = $state('');
   let timeout = $state(1800);
   let sending = $state(false);
@@ -281,7 +296,8 @@
         aria-selected={tab === 'project'}
         aria-controls="panel-project"
         tabindex={tab === 'project' ? 0 : -1}
-        onclick={() => (tab = 'project')}>Project</button
+        onclick={() => (tab = 'project')}
+        onkeydown={onTabKeydown}>Project</button
       >
       <button
         type="button"
@@ -290,7 +306,8 @@
         aria-selected={tab === 'agents'}
         aria-controls="panel-agents"
         tabindex={tab === 'agents' ? 0 : -1}
-        onclick={() => (tab = 'agents')}>Agents</button
+        onclick={() => (tab = 'agents')}
+        onkeydown={onTabKeydown}>Agents</button
       >
     </div>
 
@@ -298,14 +315,16 @@
       <div role="tabpanel" id="panel-project" aria-labelledby="tab-project">
         {#if view.project_status}<p class="muted">Project status: {view.project_status}</p>{/if}
         {#if view.messages.length}
-          <ol class="messages">
-            {#each view.messages as message, index (index)}
-              <li>
-                <p class="role">{message.role}</p>
-                <p class="text">{message.text}</p>
-              </li>
-            {/each}
-          </ol>
+          <div role="log" aria-label="Project worklog">
+            <ol class="messages">
+              {#each view.messages as message, index (index)}
+                <li>
+                  <p class="role">{message.role}</p>
+                  <p class="text">{message.text}</p>
+                </li>
+              {/each}
+            </ol>
+          </div>
         {:else}
           <p class="muted">Nothing has been logged yet.</p>
         {/if}

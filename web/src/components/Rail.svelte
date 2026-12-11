@@ -79,6 +79,13 @@
     color: var(--color-text);
   }
 
+  @media (forced-colors: active) {
+    a[aria-current='page'] {
+      outline: 2px solid CanvasText;
+      outline-offset: -2px;
+    }
+  }
+
   .projects {
     margin: var(--space-1) 0 var(--space-2) var(--space-3);
     padding-left: var(--space-2);

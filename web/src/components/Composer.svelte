@@ -33,7 +33,8 @@
   });
 </script>
 
-<form class="composer" onsubmit={(event) => event.preventDefault()}>
+<!-- A named form is a landmark, so the composer is reachable by landmark navigation. -->
+<form class="composer" aria-label="Composer" onsubmit={(event) => event.preventDefault()}>
   <label for="composer-input" class="visually-hidden">Describe a goal for Ozagia</label>
   <span class="prompt" aria-hidden="true">›</span>
   <textarea

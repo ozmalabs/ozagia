@@ -49,12 +49,28 @@ def seed_run(root: Path, socket_path: Path, issuer: str) -> str:
     return session
 
 
+def seed_request(root: Path, socket_path: Path, issuer: str) -> None:
+    """Ask for one run as a second contributor, so the signed-in approver has a request to decide.
+
+    Under the team policy a contributor's request waits for an approver other than the requester.
+    """
+    requester = "e2e-requester"
+    access.grant(root, issuer, requester, "fixture", "contributor", label="Sam Requester")
+    projects = (ProjectRegistration("fixture", "Fixture project", root),)
+    who = Actor(issuer, requester, "Sam Requester", access.grants_for(root, issuer, requester))
+    payload = {"request": "Refresh the changelog summary", "idempotency_key": "e2e-seed-request"}
+    digest = RunBridge(root, socket_path).plan_start(who, projects, payload).digest
+    RunBridge(root, socket_path).submit(who, projects, payload, {}, assured_digest=digest)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--runs-preset", choices=sorted(gate_policy.RUN_PRESETS), default=None)
-    parser.add_argument("--role", choices=("owner", "contributor"), default="owner")
+    parser.add_argument("--role", choices=("owner", "contributor", "approver"), default="owner")
     parser.add_argument("--seed-run", action="store_true")
+    parser.add_argument("--seed-request", action="store_true",
+                        help="leave one pending request from another contributor for an approver to decide")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     workdir = Path(tempfile.mkdtemp(prefix="ozagia-e2e-signed-run-"))
@@ -80,6 +96,8 @@ def main() -> int:
             gate_policy.change(root, "fixture", {"decision": "confirm", "evidence": "confirm", "gates": {},
                                                  "runs": gate_policy.RUN_PRESETS[args.runs_preset].to_dict()},
                                changed_by="e2e-fixture", assurance="terminal")
+        if args.seed_request:
+            seed_request(root, socket_path, issuer)
         config = OidcConfig(issuer=issuer, client_id=CLIENT_ID, client_secret="e2e-secret",
                             redirect_uri=origin + "/auth/callback", allow_loopback_http=True)
         config.discover()

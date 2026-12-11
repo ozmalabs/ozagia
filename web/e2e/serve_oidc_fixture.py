@@ -182,6 +182,8 @@ def validated_pending_gate(repo: Path, intent_id: str, gate_id: str, title: str)
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
+    parser.add_argument("--no-grants", action="store_true",
+                        help="sign in as a person with no project access (the no-access page)")
     args = parser.parse_args()
     origin = f"http://127.0.0.1:{args.port}"
     workdir = Path(tempfile.mkdtemp(prefix="ozagia-e2e-oidc-"))
@@ -217,9 +219,10 @@ def main() -> int:
         auto_gates.evaluate([row for row in active_registrations(root) if row.project_id == "policy"], root)
         # Created after the evaluator ran, so it is still pending for the preview test.
         validated_pending_gate(policy_repo, "goal-auto-pending", "gate-auto-pending", "Publish the next notes")
-        access.grant(root, issuer, SUBJECT, "viewing", "viewer", label="E2E User")
-        access.grant(root, issuer, SUBJECT, "working", "owner")
-        access.grant(root, issuer, SUBJECT, "policy", "approver")
+        if not args.no_grants:
+            access.grant(root, issuer, SUBJECT, "viewing", "viewer", label="E2E User")
+            access.grant(root, issuer, SUBJECT, "working", "owner")
+            access.grant(root, issuer, SUBJECT, "policy", "approver")
         config = OidcConfig(issuer=issuer, client_id=CLIENT_ID, client_secret="e2e-secret",
                             redirect_uri=origin + "/auth/callback", allow_loopback_http=True)
         config.discover()

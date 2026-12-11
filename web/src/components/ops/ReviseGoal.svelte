@@ -24,24 +24,27 @@
   const staling = $derived(
     goal.work.filter((w) => w.revision_current && (w.state === 'queued' || w.state === 'running' || w.state === 'waiting')),
   );
-  const problem = $derived(
+  /** The first problem with the form, and the field it is about. */
+  const check = $derived<{ message: string; field: string } | null>(
     !outcome.trim()
-      ? 'Describe the outcome.'
+      ? { message: 'Describe the outcome.', field: 'revise-outcome' }
       : outcome.length > 4000
-        ? 'Keep the outcome under 4,000 characters.'
+        ? { message: 'Keep the outcome under 4,000 characters.', field: 'revise-outcome' }
         : outcome.trim() === goal.revision.requested_outcome &&
             criteria.join('\n') === goal.revision.criteria.join('\n')
-          ? 'Change the outcome or the criteria to revise the goal.'
+          ? { message: 'Change the outcome or the criteria to revise the goal.', field: 'revise-outcome' }
           : criteria.length > 32 || criteria.some((c) => c.length > 300)
-            ? 'Use at most 32 criteria of 300 characters each.'
+            ? { message: 'Use at most 32 criteria of 300 characters each.', field: 'revise-criteria' }
             : new Set(criteria).size !== criteria.length
-              ? 'Each success criterion must be different.'
+              ? { message: 'Each success criterion must be different.', field: 'revise-criteria' }
               : !reason.trim()
-                ? 'Say why the goal is changing.'
+                ? { message: 'Say why the goal is changing.', field: 'revise-reason' }
                 : reason.length > 300
-                  ? 'Keep the reason under 300 characters.'
+                  ? { message: 'Keep the reason under 300 characters.', field: 'revise-reason' }
                   : null,
   );
+  const problem = $derived(check?.message ?? null);
+  const problemField = $derived(check?.field ?? null);
 </script>
 
 <OperationDialog
@@ -49,6 +52,7 @@
   title="Revise goal"
   intro="A revision replaces the goal's current wording. The journal keeps every earlier revision."
   {problem}
+  {problemField}
   confirmLabel="Record revision {goal.revision.revision + 1}"
   effects={[
     { label: 'Journal', value: `${goal.project_name} outcomes journal` },

@@ -6,6 +6,13 @@ const runPort = port + 2;
 const signedSinglePort = port + 3;
 const signedTeamPort = port + 4;
 const researchPort = port + 5;
+// Dedicated servers for the accessibility matrix, so its tests never share state with the mutating suites.
+const a11yTokenPort = port + 6;
+const a11yRunPort = port + 7;
+const a11yResearchPort = port + 8;
+const a11ySignedPort = port + 9;
+const a11yNoAccessPort = port + 10;
+const a11yApproverPort = port + 11;
 const python = process.env.OZAGIA_PYTHON ?? '../../.venv/bin/python';
 
 export default defineConfig({
@@ -64,6 +71,54 @@ export default defineConfig({
       timeout: 30_000,
       stdout: 'pipe',
     },
+    {
+      // Accessibility matrix: token mode on its own disposable journal.
+      command: `${python} serve_fixture.py --port ${a11yTokenPort}`,
+      url: `http://127.0.0.1:${a11yTokenPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Accessibility matrix: token mode with the fake agent service.
+      command: `${python} serve_run_fixture.py --port ${a11yRunPort}`,
+      url: `http://127.0.0.1:${a11yRunPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Accessibility matrix: token mode with investigations.
+      command: `${python} serve_research_fixture.py --port ${a11yResearchPort}`,
+      url: `http://127.0.0.1:${a11yResearchPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Accessibility matrix: signed in as the fixture owner, viewer and approver.
+      command: `${python} serve_oidc_fixture.py --port ${a11ySignedPort}`,
+      url: `http://127.0.0.1:${a11ySignedPort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Accessibility matrix: signed in as an approver under the team run policy, with one pending request from another contributor.
+      command: `${python} serve_signed_run_fixture.py --port ${a11yApproverPort} --runs-preset team --role approver --seed-request`,
+      url: `http://127.0.0.1:${a11yApproverPort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      // Accessibility matrix: signed in with no project access at all.
+      command: `${python} serve_oidc_fixture.py --port ${a11yNoAccessPort} --no-grants`,
+      url: `http://127.0.0.1:${a11yNoAccessPort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
   ],
   projects: [
     { name: 'firefox', testMatch: ['shell.spec.ts', 'runs-disconnected.spec.ts'], use: { ...devices['Desktop Firefox'] } },
@@ -92,6 +147,13 @@ export default defineConfig({
       testMatch: 'signed-runs-team.spec.ts',
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedTeamPort}` },
     },
+    // Accessibility matrix (a11y.spec.ts). Each project runs the tests whose title carries its tag.
+    { name: 'firefox-a11y-token', testMatch: 'a11y.spec.ts', grep: /@token/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11yTokenPort}` } },
+    { name: 'firefox-a11y-run', testMatch: 'a11y.spec.ts', grep: /@run/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11yRunPort}` } },
+    { name: 'firefox-a11y-research', testMatch: 'a11y.spec.ts', grep: /@research/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11yResearchPort}` } },
+    { name: 'firefox-a11y-signed', testMatch: 'a11y.spec.ts', grep: /@signed/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11ySignedPort}` } },
+    { name: 'firefox-a11y-approver', testMatch: 'a11y.spec.ts', grep: /@approver/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11yApproverPort}` } },
+    { name: 'firefox-a11y-no-access', testMatch: 'a11y.spec.ts', grep: /@noaccess/, use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${a11yNoAccessPort}` } },
     // Chromium's headless shell crashes on some hosts; opt in where it runs.
     ...(process.env.OZAGIA_E2E_CHROMIUM === '1'
       ? [{ name: 'chromium', testMatch: 'shell.spec.ts', use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--disable-gpu'] } } }]
