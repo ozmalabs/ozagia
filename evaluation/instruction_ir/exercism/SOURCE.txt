@@ -1,0 +1,2 @@
+Exercises from https://github.com/exercism/python at 455380b0db764b60387355d248690f402e4d98ed (exercises/practice/<slug>), MIT License (LICENSE), copied unmodified.
+Each directory: .docs/ (instructions), the stub and its test file, .meta/example.py (reference solution, used only to validate the tests) and .meta/config.json.

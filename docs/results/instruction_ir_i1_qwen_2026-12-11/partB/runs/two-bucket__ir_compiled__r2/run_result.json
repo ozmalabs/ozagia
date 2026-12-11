@@ -1,0 +1,39 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "two_bucket.py"
+  ],
+  "exercise": "two-bucket",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "5b4008342fb6b0d21c96a4dca3513d9dc0b76fe16a3dae20632b052ee8b189e3",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 2,
+  "run_id": "two-bucket__ir_compiled__r2",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 6,
+  "test_commands": 2,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "11 passed in 0.01s",
+    "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 30799,
+  "tokens_out": 2164,
+  "tool_cache_files": [],
+  "tool_calls": 6,
+  "tool_calls_native": 6,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 2,
+    "write": 2
+  },
+  "wall_s": 17.451,
+  "workdir": "/tmp/ozagia_ir1_two-bucket_hftqsp7b/work"
+}

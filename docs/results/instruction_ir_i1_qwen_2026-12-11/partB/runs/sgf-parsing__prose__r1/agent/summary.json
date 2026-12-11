@@ -1,0 +1,26 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "All 23 tests pass. The fix implements the `parse` function in `sgf_parsing.py` to:\n\n1. **Validate input**: Raise `ValueError(\"tree missing\")` for empty input or input not starting with `(`, and `ValueError(\"tree with no nodes\")` for `()` or `;`.\n2. **Parse property keys**: Read uppercase alphabetic characters, raising `ValueError(\"property must be in uppercase\")` if lowercase is found, or `ValueError(\"properties without delimiter\")` if no key is found.\n3. **Parse property values**: Handle `[...]` values with proper escape processing:\n   - `\\` followed by `\\n` \u2192 removed\n   - `\\` followed by whitespace \u2192 space\n   - `\\` followed by other char \u2192 that char literally\n   - Unescaped `\\n` \u2192 kept as newline\n   - Other whitespace (tab, etc.) \u2192 converted to space\n4. **Parse tree structure**: Handle sequential nodes (`;`), child variations (`(...)`), and build the `SgfTree` hierarchy correctly.",
+  "log_dir": "docs/results/instruction_ir_i1_qwen_2026-12-11/partB/runs/sgf-parsing__prose__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 6,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 52729,
+  "tokens_out": 2257,
+  "tool_calls": 6,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 2,
+    "write": 1
+  },
+  "wall_s": 25.103
+}

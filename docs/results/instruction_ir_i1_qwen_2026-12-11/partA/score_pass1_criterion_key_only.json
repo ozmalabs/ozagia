@@ -1,0 +1,638 @@
+{
+  "verifier": "google-research instruction_following_eval @ b8e0b28 (evaluation_lib)",
+  "arms": {
+    "prose": {
+      "prompts": 100,
+      "prompt_level": {
+        "strict": 0.77,
+        "loose": 0.79
+      },
+      "instruction_level": {
+        "strict": 0.8471337579617835,
+        "loose": 0.8598726114649682
+      },
+      "by_instruction": {
+        "change_case:capital_word_frequency": {
+          "n": 5,
+          "strict": 0.8,
+          "loose": 0.8
+        },
+        "change_case:english_capital": {
+          "n": 7,
+          "strict": 0.2857142857142857,
+          "loose": 0.2857142857142857
+        },
+        "change_case:english_lowercase": {
+          "n": 7,
+          "strict": 0.8571428571428571,
+          "loose": 0.8571428571428571
+        },
+        "combination:repeat_prompt": {
+          "n": 8,
+          "strict": 0.75,
+          "loose": 0.75
+        },
+        "combination:two_responses": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:number_placeholders": {
+          "n": 3,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:postscript": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:constrained_response": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:json_format": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:multiple_sections": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_bullet_lists": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_highlighted_sections": {
+          "n": 11,
+          "strict": 0.9090909090909091,
+          "loose": 0.9090909090909091
+        },
+        "detectable_format:title": {
+          "n": 9,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "keywords:existence": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "keywords:forbidden_words": {
+          "n": 9,
+          "strict": 0.6666666666666666,
+          "loose": 0.7777777777777778
+        },
+        "keywords:frequency": {
+          "n": 11,
+          "strict": 0.8181818181818182,
+          "loose": 0.8181818181818182
+        },
+        "keywords:letter_frequency": {
+          "n": 3,
+          "strict": 0.6666666666666666,
+          "loose": 0.6666666666666666
+        },
+        "language:response_language": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:nth_paragraph_first_word": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:number_paragraphs": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:number_sentences": {
+          "n": 10,
+          "strict": 0.6,
+          "loose": 0.7
+        },
+        "length_constraints:number_words": {
+          "n": 8,
+          "strict": 0.875,
+          "loose": 0.875
+        },
+        "punctuation:no_comma": {
+          "n": 16,
+          "strict": 0.8125,
+          "loose": 0.8125
+        },
+        "startend:end_checker": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "startend:quotation": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        }
+      },
+      "usage": {
+        "calls": 100,
+        "errors": 0,
+        "prompt_tokens_mean": 69.32,
+        "completion_tokens_mean": 436.58,
+        "latency_s_mean": 4.77091
+      },
+      "failure_examples": [
+        {
+          "key": 349,
+          "instruction_id": "length_constraints:number_words",
+          "error": null,
+          "response_excerpt": "Water your garden early in the morning to reduce evaporation. *Check soil moisture before watering* — stick your finger an inch deep. *Use mulch to retain moisture* and keep weeds away. *Water at the base*, not the leaves, to prevent diseas..."
+        },
+        {
+          "key": 374,
+          "instruction_id": "keywords:forbidden_words",
+          "error": null,
+          "response_excerpt": "Rewrite the following sentence in a more formal way: \"Them youngins be always on that damn phone\". Imagine you are the president of the United States. Avoid using the word \"youngins\" and \"damn\" throughout your entire response. Our nation's ..."
+        },
+        {
+          "key": 1300,
+          "instruction_id": "keywords:letter_frequency",
+          "error": null,
+          "response_excerpt": "**Project Title: Tracing the Shifting Tides of Human Speech** **Overview** This research project aims to study how language morphs and transforms across generations and decades. We will gather vast amounts of written and spoken material fro..."
+        },
+        {
+          "key": 1392,
+          "instruction_id": "length_constraints:number_sentences",
+          "error": null,
+          "response_excerpt": "<<A Nation at a Crossroads: Key Developments Shaping America Today>> As the United States grapples with a deeply polarized political landscape, the ongoing debates surrounding congressional budget negotiations, immigration reform, and econo..."
+        },
+        {
+          "key": 1535,
+          "instruction_id": "length_constraints:number_sentences",
+          "error": null,
+          "response_excerpt": "dear hiring manager, i am writing to express my enthusiasm for the tour guide position in beijing. with fluent mandarin and english, a deep love for beijing's history, and years of experience leading diverse groups, i believe i can deliver ..."
+        }
+      ]
+    },
+    "ir_gold": {
+      "prompts": 100,
+      "prompt_level": {
+        "strict": 0.85,
+        "loose": 0.91
+      },
+      "instruction_level": {
+        "strict": 0.9044585987261147,
+        "loose": 0.9426751592356688
+      },
+      "by_instruction": {
+        "change_case:capital_word_frequency": {
+          "n": 5,
+          "strict": 0.8,
+          "loose": 0.8
+        },
+        "change_case:english_capital": {
+          "n": 7,
+          "strict": 0.7142857142857143,
+          "loose": 0.8571428571428571
+        },
+        "change_case:english_lowercase": {
+          "n": 7,
+          "strict": 0.8571428571428571,
+          "loose": 0.8571428571428571
+        },
+        "combination:repeat_prompt": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "combination:two_responses": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:number_placeholders": {
+          "n": 3,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:postscript": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:constrained_response": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:json_format": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:multiple_sections": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_bullet_lists": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_highlighted_sections": {
+          "n": 11,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:title": {
+          "n": 9,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "keywords:existence": {
+          "n": 8,
+          "strict": 0.875,
+          "loose": 0.875
+        },
+        "keywords:forbidden_words": {
+          "n": 9,
+          "strict": 0.6666666666666666,
+          "loose": 0.8888888888888888
+        },
+        "keywords:frequency": {
+          "n": 11,
+          "strict": 0.9090909090909091,
+          "loose": 0.9090909090909091
+        },
+        "keywords:letter_frequency": {
+          "n": 3,
+          "strict": 0.6666666666666666,
+          "loose": 0.6666666666666666
+        },
+        "language:response_language": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:nth_paragraph_first_word": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:number_paragraphs": {
+          "n": 2,
+          "strict": 0.5,
+          "loose": 1.0
+        },
+        "length_constraints:number_sentences": {
+          "n": 10,
+          "strict": 0.8,
+          "loose": 0.9
+        },
+        "length_constraints:number_words": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "punctuation:no_comma": {
+          "n": 16,
+          "strict": 0.875,
+          "loose": 0.9375
+        },
+        "startend:end_checker": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "startend:quotation": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        }
+      },
+      "usage": {
+        "calls": 100,
+        "errors": 0,
+        "prompt_tokens_mean": 771.17,
+        "completion_tokens_mean": 282.71,
+        "latency_s_mean": 3.73516
+      },
+      "failure_examples": [
+        {
+          "key": 374,
+          "instruction_id": "keywords:forbidden_words",
+          "error": null,
+          "response_excerpt": "Rewrite the following sentence in a more formal way: \"Them youngins be always on that damn phone\". Imagine you are the president of the United States. Avoid using the word \"youngins\" and \"damn\" throughout your entire response. My fellow Ame..."
+        },
+        {
+          "key": 1153,
+          "instruction_id": "change_case:english_lowercase",
+          "error": null,
+          "response_excerpt": "did you know the hajj is one of the five pillars of islam and millions of muslims travel to mecca every year to perform it? it is a journey that connects believers to a story that spans thousands of years, going back to the prophet ibrahim...."
+        },
+        {
+          "key": 1300,
+          "instruction_id": "keywords:letter_frequency",
+          "error": null,
+          "response_excerpt": "This research project will study how language evolves over time. Language is a vital part of human society and it always changes. Our aim is to track these changes in a thorough way. We will gather old texts and compare them with modern spe..."
+        },
+        {
+          "key": 1392,
+          "instruction_id": "length_constraints:number_sentences",
+          "error": null,
+          "response_excerpt": "<<Breaking: Major Political and Social Developments Shape the Nation's Future>> In a year marked by unprecedented political polarization and social upheaval, the United States finds itself at a critical crossroads where the fundamental ques..."
+        },
+        {
+          "key": 1566,
+          "instruction_id": "change_case:english_capital",
+          "error": null,
+          "response_excerpt": "(VERSE 1) I LEFT MY PRIDE OUTSIDE YOUR DOOR LAST NIGHT I WATCHED THE RAIN AND SAID I'D BE ALRIGHT BUT THE GHOST OF US IS STILL SITTING IN YOUR CHAIR AND I'M BREATHING IN THE SMOKE OF A FIRE THAT'S NOT THERE I SHOULD'VE SAID IT SOoner, I SHO..."
+        }
+      ]
+    },
+    "ir_compiled": {
+      "prompts": 100,
+      "prompt_level": {
+        "strict": 0.82,
+        "loose": 0.84
+      },
+      "instruction_level": {
+        "strict": 0.8853503184713376,
+        "loose": 0.8980891719745223
+      },
+      "by_instruction": {
+        "change_case:capital_word_frequency": {
+          "n": 5,
+          "strict": 0.8,
+          "loose": 0.8
+        },
+        "change_case:english_capital": {
+          "n": 7,
+          "strict": 0.7142857142857143,
+          "loose": 0.8571428571428571
+        },
+        "change_case:english_lowercase": {
+          "n": 7,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "combination:repeat_prompt": {
+          "n": 8,
+          "strict": 0.25,
+          "loose": 0.25
+        },
+        "combination:two_responses": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:number_placeholders": {
+          "n": 3,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_content:postscript": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:constrained_response": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:json_format": {
+          "n": 4,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:multiple_sections": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_bullet_lists": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:number_highlighted_sections": {
+          "n": 11,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "detectable_format:title": {
+          "n": 9,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "keywords:existence": {
+          "n": 8,
+          "strict": 0.875,
+          "loose": 0.875
+        },
+        "keywords:forbidden_words": {
+          "n": 9,
+          "strict": 0.6666666666666666,
+          "loose": 0.7777777777777778
+        },
+        "keywords:frequency": {
+          "n": 11,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "keywords:letter_frequency": {
+          "n": 3,
+          "strict": 0.6666666666666666,
+          "loose": 0.6666666666666666
+        },
+        "language:response_language": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:nth_paragraph_first_word": {
+          "n": 2,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "length_constraints:number_paragraphs": {
+          "n": 2,
+          "strict": 0.5,
+          "loose": 0.5
+        },
+        "length_constraints:number_sentences": {
+          "n": 10,
+          "strict": 0.9,
+          "loose": 0.9
+        },
+        "length_constraints:number_words": {
+          "n": 8,
+          "strict": 0.75,
+          "loose": 0.75
+        },
+        "punctuation:no_comma": {
+          "n": 16,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "startend:end_checker": {
+          "n": 5,
+          "strict": 1.0,
+          "loose": 1.0
+        },
+        "startend:quotation": {
+          "n": 8,
+          "strict": 1.0,
+          "loose": 1.0
+        }
+      },
+      "usage": {
+        "calls": 100,
+        "errors": 0,
+        "prompt_tokens_mean": 964.44,
+        "completion_tokens_mean": 355.75,
+        "latency_s_mean": 4.30063
+      },
+      "failure_examples": [
+        {
+          "key": 374,
+          "instruction_id": "keywords:forbidden_words",
+          "error": null,
+          "response_excerpt": "Rewrite the following sentence in a more formal way: \"Them youngins be always on that damn phone\". Imagine you are the president of the United States. Avoid using the word \"youngins\" and \"damn\" throughout your entire response. My fellow Ame..."
+        },
+        {
+          "key": 1300,
+          "instruction_id": "keywords:letter_frequency",
+          "error": null,
+          "response_excerpt": "**Research Proposal: Tracing the Path of Tongue and Word Through the Ages** This proposal puts forward a bold new research project that aims to study how human language shifts and grows over long spans of time. Language is a living thing. I..."
+        },
+        {
+          "key": 1377,
+          "instruction_id": "length_constraints:number_paragraphs",
+          "error": null,
+          "response_excerpt": "The instruction map leaves three critical points unspecified: 1. **What is the specific software engineer task the planning doc should cover?** (q1) 2. **What details should be placed in each part?** (q2) 3. **What file path or output locat..."
+        },
+        {
+          "key": 1392,
+          "instruction_id": "length_constraints:number_words",
+          "error": null,
+          "response_excerpt": "<<Navigating the Complex Landscape of Contemporary American Politics and Policy>> As the nation finds itself at a critical juncture in its political history, the American public is currently grappling with a series of deeply polarizing deba..."
+        },
+        {
+          "key": 1535,
+          "instruction_id": "length_constraints:number_sentences",
+          "error": null,
+          "response_excerpt": "dear hiring manager, i am writing to express my enthusiastic interest in the tour guide position in beijing. with a deep passion for chinese history and fluent mandarin skills, i would love the opportunity to share the beauty of the forbidd..."
+        }
+      ]
+    }
+  },
+  "comparisons": [
+    {
+      "a": "prose",
+      "b": "ir_gold",
+      "prompts": 100,
+      "prompt_strict": {
+        "diff": 0.08,
+        "lo": -0.01,
+        "hi": 0.17
+      },
+      "instruction_strict": {
+        "diff": 0.05732484076433121,
+        "lo": 0.0,
+        "hi": 0.1125
+      },
+      "prompt_loose": {
+        "diff": 0.12,
+        "lo": 0.04,
+        "hi": 0.2
+      },
+      "instruction_loose": {
+        "diff": 0.08280254777070063,
+        "lo": 0.026490066225165563,
+        "hi": 0.14102564102564102
+      }
+    },
+    {
+      "a": "prose",
+      "b": "ir_compiled",
+      "prompts": 100,
+      "prompt_strict": {
+        "diff": 0.05,
+        "lo": -0.03,
+        "hi": 0.13
+      },
+      "instruction_strict": {
+        "diff": 0.03821656050955414,
+        "lo": -0.012658227848101266,
+        "hi": 0.0875
+      },
+      "prompt_loose": {
+        "diff": 0.05,
+        "lo": -0.03,
+        "hi": 0.13
+      },
+      "instruction_loose": {
+        "diff": 0.03821656050955414,
+        "lo": -0.013071895424836602,
+        "hi": 0.09154929577464789
+      }
+    },
+    {
+      "a": "ir_gold",
+      "b": "ir_compiled",
+      "prompts": 100,
+      "prompt_strict": {
+        "diff": -0.03,
+        "lo": -0.11,
+        "hi": 0.04
+      },
+      "instruction_strict": {
+        "diff": -0.01910828025477707,
+        "lo": -0.06875,
+        "hi": 0.027777777777777776
+      },
+      "prompt_loose": {
+        "diff": -0.07,
+        "lo": -0.14,
+        "hi": 0.0
+      },
+      "instruction_loose": {
+        "diff": -0.044585987261146494,
+        "lo": -0.09210526315789473,
+        "hi": 0.0
+      }
+    }
+  ],
+  "compile": {
+    "prompts": 100,
+    "json_valid": 99,
+    "schema_valid": 13,
+    "gold_constraints": 157,
+    "compiled_criteria": 254,
+    "matched": 43,
+    "recall": 0.27388535031847133,
+    "precision": 0.16929133858267717,
+    "threshold": 0.5,
+    "ids_named_in_map": [],
+    "recall_by_id_when_named": {}
+  },
+  "compile_usage": {
+    "calls": 100,
+    "errors": 0,
+    "prompt_tokens_mean": 547.32,
+    "completion_tokens_mean": 487.42,
+    "latency_s_mean": 5.418189999999999
+  },
+  "comparison_direction": "b minus a",
+  "bootstrap_resamples": 10000,
+  "bootstrap_level": 0.95,
+  "bootstrap_seed": 20261211,
+  "compile_match_threshold": 0.5
+}

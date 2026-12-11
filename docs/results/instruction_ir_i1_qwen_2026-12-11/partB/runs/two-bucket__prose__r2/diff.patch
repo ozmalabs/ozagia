@@ -1,0 +1,136 @@
+diff --git a/two_bucket.py b/two_bucket.py
+--- a/two_bucket.py
++++ b/two_bucket.py
+@@ -1,2 +1,131 @@
++from collections import deque
++
++
+ def measure(bucket_one, bucket_two, goal, start_bucket):
+-    pass
++    """
++    Determine the minimum number of actions to measure exactly `goal` liters
++    using two buckets of sizes `bucket_one` and `bucket_two`.
++
++    Returns a tuple: (number_of_actions, bucket_with_goal, liters_in_other_bucket)
++
++    Raises ValueError if the goal cannot be reached.
++    """
++    # Validate inputs
++    if goal > bucket_one + bucket_two:
++        raise ValueError("Goal exceeds total capacity of both buckets.")
++    if goal < 0:
++        raise ValueError("Goal cannot be negative.")
++
++    # BFS from the starting state
++    # State: (amount_in_bucket_one, amount_in_bucket_two)
++    # We track: (state, actions_count, parent_state)
++
++    # Initial state: fill the starting bucket
++    if start_bucket == "one":
++        initial_state = (bucket_one, 0)
++    else:
++        initial_state = (0, bucket_two)
++
++    # Check if initial state already meets the goal
++    if initial_state[0] == goal or initial_state[1] == goal:
++        if initial_state[0] == goal:
++            return (1, "one", initial_state[1])
++        else:
++            return (1, "two", initial_state[0])
++
++    # BFS
++    visited = set()
++    queue = deque()
++    queue.append((initial_state, 1))  # (state, actions_count)
++    visited.add(initial_state)
++
++    while queue:
++        current_state, actions = queue.popleft()
++        a, b = current_state  # a = bucket_one amount, b = bucket_two amount
++
++        # Generate all possible next states
++        next_states = []
++
++        # Action 1: Pour bucket one into bucket two
++        pour_amount = min(a, bucket_two - b)
++        if pour_amount > 0:
++            new_state = (a - pour_amount, b + pour_amount)
++            # Check rule: may not arrive at state where starting bucket is empty
++            # and other bucket is full
++            if start_bucket == "one":
++                # starting bucket is bucket one (a), other is bucket two (b)
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                # starting bucket is bucket two (b), other is bucket one (a)
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Action 2: Pour bucket two into bucket one
++        pour_amount = min(b, bucket_one - a)
++        if pour_amount > 0:
++            new_state = (a + pour_amount, b - pour_amount)
++            if start_bucket == "one":
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Action 3: Empty bucket one
++        if a > 0:
++            new_state = (0, b)
++            if start_bucket == "one":
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Action 4: Empty bucket two
++        if b > 0:
++            new_state = (a, 0)
++            if start_bucket == "one":
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Action 5: Fill bucket one
++        if a < bucket_one:
++            new_state = (bucket_one, b)
++            if start_bucket == "one":
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Action 6: Fill bucket two
++        if b < bucket_two:
++            new_state = (a, bucket_two)
++            if start_bucket == "one":
++                if not (new_state[0] == 0 and new_state[1] == bucket_two):
++                    next_states.append(new_state)
++            else:
++                if not (new_state[1] == 0 and new_state[0] == bucket_one):
++                    next_states.append(new_state)
++
++        # Check each next state
++        for new_state in next_states:
++            if new_state in visited:
++                continue
++
++            visited.add(new_state)
++            next_actions = actions + 1
++
++            # Check if this state reaches the goal
++            if new_state[0] == goal:
++                return (next_actions, "one", new_state[1])
++            if new_state[1] == goal:
++                return (next_actions, "two", new_state[0])
++
++            queue.append((new_state, next_actions))
++
++    raise ValueError("Cannot measure the goal with these buckets.")

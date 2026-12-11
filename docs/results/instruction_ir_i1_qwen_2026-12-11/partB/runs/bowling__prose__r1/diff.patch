@@ -1,0 +1,129 @@
+diff --git a/bowling.py b/bowling.py
+--- a/bowling.py
++++ b/bowling.py
+@@ -1,9 +1,122 @@
+ class BowlingGame:
+     def __init__(self):
+-        pass
++        self.frames = []
++        self.current_frame = []
+ 
+     def roll(self, pins):
+-        pass
++        if pins < 0:
++            raise ValueError("negative pins")
++        if pins > 10:
++            raise ValueError("more than 10 pins")
++
++        # If we are in the 10th frame
++        if len(self.frames) == 9:
++            # Check if the 10th frame is already complete
++            if self._is_tenth_frame_complete():
++                raise IndexError("cannot roll after game is complete")
++
++            # First roll of the 10th frame
++            if len(self.current_frame) == 0:
++                self.current_frame.append(pins)
++                return
++
++            # Second roll of the 10th frame
++            if len(self.current_frame) == 1:
++                # If first roll was a strike, we can roll up to 10 again
++                if self.current_frame[0] == 10:
++                    self.current_frame.append(pins)
++                    return
++                else:
++                    # If first roll was not a strike, second roll cannot exceed 10 - first
++                    if self.current_frame[0] + pins > 10:
++                        raise ValueError("two rolls in a frame cannot score more than 10")
++                    self.current_frame.append(pins)
++                    return
++
++            # Third roll of the 10th frame (only if first was a strike or we have a spare)
++            if len(self.current_frame) == 2:
++                # If the first roll was a strike, we get bonus rolls
++                if self.current_frame[0] == 10:
++                    # If the second roll was also a strike, third roll can be up to 10
++                    if self.current_frame[1] == 10:
++                        self.current_frame.append(pins)
++                        return
++                    # If the second roll was not a strike, third roll cannot exceed 10 - second
++                    else:
++                        if self.current_frame[1] + pins > 10:
++                            raise ValueError("bonus rolls cannot score more than 10")
++                        self.current_frame.append(pins)
++                        return
++                # If we have a spare (first two rolls sum to 10), we get one bonus roll
++                elif sum(self.current_frame) == 10:
++                    self.current_frame.append(pins)
++                    return
++                else:
++                    raise IndexError("cannot roll bonus with an open tenth frame")
++        else:
++            # Normal frames (1-9)
++            if len(self.current_frame) == 0:
++                # If it's a strike, the frame is complete
++                if pins == 10:
++                    self.frames.append([pins])
++                    return
++                else:
++                    self.current_frame.append(pins)
++                    return
++            else:
++                # Second roll of the frame
++                if self.current_frame[0] + pins > 10:
++                    raise ValueError("two rolls in a frame cannot score more than 10")
++                self.current_frame.append(pins)
++                # Frame is complete, move to next
++                self.frames.append(self.current_frame)
++                self.current_frame = []
++                return
++
++    def _is_tenth_frame_complete(self):
++        """Check if the 10th frame is complete"""
++        if len(self.current_frame) == 0:
++            return False
++        
++        # If first roll was a strike, we need up to 3 rolls
++        if self.current_frame[0] == 10:
++            return len(self.current_frame) >= 3
++        
++        # If first two rolls make a spare, we need 3 rolls
++        if len(self.current_frame) >= 2 and sum(self.current_frame[:2]) == 10:
++            return len(self.current_frame) >= 3
++        
++        # Otherwise, we need 2 rolls for an open frame
++        return len(self.current_frame) >= 2
+ 
+     def score(self):
+-        pass
++        # Check if game is complete
++        if len(self.frames) < 9:
++            raise IndexError("game is not complete")
++        
++        # Check if 10th frame is complete
++        if len(self.frames) == 9:
++            if not self._is_tenth_frame_complete():
++                raise IndexError("game is not complete")
++
++        # Calculate the score
++        score = 0
++        rolls = []
++        for frame in self.frames:
++            rolls.extend(frame)
++        rolls.extend(self.current_frame)
++
++        i = 0
++        for frame in range(10):
++            if rolls[i] == 10:  # Strike
++                if i + 2 < len(rolls):
++                    score += 10 + rolls[i + 1] + rolls[i + 2]
++                i += 1
++            elif rolls[i] + rolls[i + 1] == 10:  # Spare
++                if i + 2 < len(rolls):
++                    score += 10 + rolls[i + 2]
++                i += 2
++            else:  # Open frame
++                score += rolls[i] + rolls[i + 1]
++                i += 2
++        return score

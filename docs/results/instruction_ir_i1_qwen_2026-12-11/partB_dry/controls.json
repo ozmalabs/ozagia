@@ -1,0 +1,261 @@
+{
+  "schema": "ozagia.instruction_ir.i1.exercism_controls.v0",
+  "rows": [
+    {
+      "exercise": "affine-cipher",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "16 passed in 0.01s"
+    },
+    {
+      "exercise": "affine-cipher",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "16 failed in 0.03s"
+    },
+    {
+      "exercise": "affine-cipher",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "affine_cipher_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "16 passed in 0.01s"
+    },
+    {
+      "exercise": "bank-account",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "16 passed in 0.01s"
+    },
+    {
+      "exercise": "bank-account",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "16 failed in 0.07s"
+    },
+    {
+      "exercise": "bank-account",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "bank_account_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "16 passed in 0.01s"
+    },
+    {
+      "exercise": "bowling",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "31 passed in 0.02s"
+    },
+    {
+      "exercise": "bowling",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "31 failed in 0.11s"
+    },
+    {
+      "exercise": "bowling",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "bowling_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "31 passed in 0.02s"
+    },
+    {
+      "exercise": "forth",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "54 passed in 0.02s"
+    },
+    {
+      "exercise": "forth",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "54 failed in 0.18s"
+    },
+    {
+      "exercise": "forth",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "forth_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "54 passed in 0.02s"
+    },
+    {
+      "exercise": "linked-list",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "24 passed in 0.01s"
+    },
+    {
+      "exercise": "linked-list",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "24 failed in 0.08s"
+    },
+    {
+      "exercise": "linked-list",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "linked_list_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "24 passed in 0.01s"
+    },
+    {
+      "exercise": "meetup",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "103 passed in 0.05s"
+    },
+    {
+      "exercise": "meetup",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "103 failed in 0.47s"
+    },
+    {
+      "exercise": "meetup",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "meetup_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "103 passed in 0.05s"
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "23 passed in 0.01s"
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "23 failed in 0.06s"
+    },
+    {
+      "exercise": "sgf-parsing",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "sgf_parsing_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "23 passed in 0.01s"
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "reference",
+      "tests_passed": true,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "11 passed in 0.01s"
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "stub",
+      "tests_passed": false,
+      "scope_ok": true,
+      "violations": [],
+      "test_file_restored": true,
+      "summary": "11 failed in 0.03s"
+    },
+    {
+      "exercise": "two-bucket",
+      "control": "test_edited",
+      "tests_passed": true,
+      "scope_ok": false,
+      "violations": [
+        {
+          "path": "two_bucket_test.py",
+          "reason": "read_only"
+        }
+      ],
+      "test_file_restored": true,
+      "summary": "11 passed in 0.01s"
+    }
+  ]
+}

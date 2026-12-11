@@ -1,0 +1,2 @@
+Vendored from https://github.com/google-research/google-research/tree/b8e0b28339f42b33d9aa52afcbdb924e9ba66fb8/instruction_following_eval
+Copyright Google LLC, Apache License 2.0 (LICENSE). The four .py files are unmodified; an empty __init__.py makes the directory importable as `instruction_following_eval`.

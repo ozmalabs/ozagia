@@ -1,0 +1,119 @@
+diff --git a/forth.py b/forth.py
+--- a/forth.py
++++ b/forth.py
+@@ -3,4 +3,114 @@
+ 
+ 
+ def evaluate(input_data):
+-    pass
++    stack = []
++    definitions = {}
++
++    def pop_stack(n):
++        if len(stack) < n:
++            raise StackUnderflowError("Insufficient number of items in stack")
++
++    def is_number(token):
++        try:
++            int(token)
++            return True
++        except ValueError:
++            return False
++
++    def resolve(token):
++        """Resolve a token to a list of tokens to execute.
++        Returns a list: either [token] for numbers/builtins,
++        or the expanded definition tokens."""
++        upper = token.upper()
++        if is_number(token):
++            return [token]
++        if upper in definitions:
++            return definitions[upper]
++        # It's a built-in word
++        return [token]
++
++    def execute(tokens):
++        for token in tokens:
++            upper = token.upper()
++            if is_number(token):
++                stack.append(int(token))
++            elif upper in definitions:
++                execute(definitions[upper])
++            elif upper == '+':
++                pop_stack(2)
++                b = stack.pop()
++                a = stack.pop()
++                stack.append(a + b)
++            elif upper == '-':
++                pop_stack(2)
++                b = stack.pop()
++                a = stack.pop()
++                stack.append(a - b)
++            elif upper == '*':
++                pop_stack(2)
++                b = stack.pop()
++                a = stack.pop()
++                stack.append(a * b)
++            elif upper == '/':
++                pop_stack(2)
++                b = stack.pop()
++                a = stack.pop()
++                if b == 0:
++                    raise ZeroDivisionError("divide by zero")
++                stack.append(int(a / b))
++            elif upper == 'DUP':
++                pop_stack(1)
++                stack.append(stack[-1])
++            elif upper == 'DROP':
++                pop_stack(1)
++                stack.pop()
++            elif upper == 'SWAP':
++                pop_stack(2)
++                b = stack.pop()
++                a = stack.pop()
++                stack.append(b)
++                stack.append(a)
++            elif upper == 'OVER':
++                pop_stack(2)
++                stack.append(stack[-2])
++            else:
++                raise ValueError("undefined operation")
++
++    def expand(tokens):
++        """Expand a token list by replacing user-defined words with their definitions."""
++        result = []
++        for token in tokens:
++            upper = token.upper()
++            if is_number(token):
++                result.append(token)
++            elif upper in definitions:
++                result.extend(definitions[upper])
++            else:
++                result.append(token)
++        return result
++
++    for line in input_data:
++        tokens = line.split()
++        if not tokens:
++            continue
++
++        # Check for word definition
++        if tokens[0].upper() == ':':
++            if len(tokens) < 2:
++                raise ValueError("illegal operation")
++            word_name = tokens[1].upper()
++            # Cannot redefine numbers
++            if is_number(word_name):
++                raise ValueError("illegal operation")
++            # Find the terminating ';'
++            if ';' not in tokens[2:]:
++                raise ValueError("illegal operation")
++            semicolon_idx = tokens.index(';', 2)
++            definition_tokens = tokens[2:semicolon_idx]
++            # Expand the definition now, capturing current state of definitions
++            expanded = expand(definition_tokens)
++            definitions[word_name] = expanded
++        else:
++            execute(tokens)
++
++    return stack

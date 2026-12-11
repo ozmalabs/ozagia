@@ -1,0 +1,35 @@
+{
+  "schema": "ozagia.instruction_ir.i1.run.v0",
+  "started": "2026-12-11T12:14:00+00:00",
+  "finished": "2026-12-11T12:44:22+00:00",
+  "model": {
+    "kind": "live",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen4-35b-a3b",
+    "temperature_requested": 0.0,
+    "timeout_s": 300.0,
+    "enable_thinking": false
+  },
+  "dataset": "google/IFEval",
+  "dataset_revision": "966cd89545d6b6acfd7638bc708b98261ca58e84",
+  "sample_seed": 20261211,
+  "arms": [
+    "prose",
+    "ir_gold",
+    "ir_compiled"
+  ],
+  "prompts": 100,
+  "limits": {
+    "max_calls": 450,
+    "calls_used": 400,
+    "answer_max_tokens": 2048,
+    "compile_max_tokens": 4096,
+    "gateway_failure_limit": 2
+  },
+  "stopped": null,
+  "records": 400,
+  "errors": 0,
+  "prompt_tokens_total": 235225,
+  "completion_tokens_total": 156246,
+  "latency_s_total": 1822.489
+}

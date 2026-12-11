@@ -1,0 +1,39 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "bank_account.py"
+  ],
+  "exercise": "bank-account",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "cb1d0226c9b02ba94525c6e0ac5df46ffc73383ed2302c52c43b6bc608a1c1ce",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "bank-account__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 5,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "16 passed in 0.01s",
+    "tail": "................                                                         [100%]\n16 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 15058,
+  "tokens_out": 723,
+  "tool_cache_files": [],
+  "tool_calls": 5,
+  "tool_calls_native": 5,
+  "tools_by_name": {
+    "read": 3,
+    "shell": 1,
+    "write": 1
+  },
+  "wall_s": 9.623,
+  "workdir": "/tmp/ozagia_ir1/exercism/bank-account__prose__r1/work"
+}

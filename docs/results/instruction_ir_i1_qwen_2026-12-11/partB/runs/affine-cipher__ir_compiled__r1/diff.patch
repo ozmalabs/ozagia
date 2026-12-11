@@ -1,0 +1,49 @@
+diff --git a/affine_cipher.py b/affine_cipher.py
+--- a/affine_cipher.py
++++ b/affine_cipher.py
+@@ -1,6 +1,43 @@
++import math
++
++
+ def encode(plain_text, a, b):
+-    pass
++    m = 26
++    if math.gcd(a, m) != 1:
++        raise ValueError("a and m must be coprime.")
++
++    result = []
++    for ch in plain_text:
++        if ch.isalpha():
++            x = ord(ch.lower()) - ord('a')
++            encrypted = (a * x + b) % m
++            result.append(chr(encrypted + ord('a')))
++        elif ch.isdigit():
++            result.append(ch)
++        # spaces and punctuation are excluded
++
++    # Group into chunks of 5
++    encoded_str = ''.join(result)
++    groups = [encoded_str[i:i+5] for i in range(0, len(encoded_str), 5)]
++    return ' '.join(groups)
+ 
+ 
+ def decode(ciphered_text, a, b):
+-    pass
++    m = 26
++    if math.gcd(a, m) != 1:
++        raise ValueError("a and m must be coprime.")
++
++    # Find modular multiplicative inverse of a mod m
++    a_inv = pow(a, -1, m)
++
++    result = []
++    for ch in ciphered_text:
++        if ch.isalpha():
++            y = ord(ch.lower()) - ord('a')
++            decrypted = (a_inv * (y - b)) % m
++            result.append(chr(decrypted + ord('a')))
++        elif ch.isdigit():
++            result.append(ch)
++        # spaces and punctuation are excluded
++
++    return ''.join(result)

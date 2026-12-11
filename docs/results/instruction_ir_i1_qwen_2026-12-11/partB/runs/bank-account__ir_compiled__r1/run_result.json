@@ -1,0 +1,66 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "bank_account.py"
+  ],
+  "compile": {
+    "compile_error": null,
+    "completion_tokens": 1080,
+    "latency_s": 10.214,
+    "map_json_valid": true,
+    "map_schema_errors": [
+      "acceptance[0] has unknown field 'text'",
+      "acceptance[0] missing 'criterion'",
+      "acceptance[1] has unknown field 'text'",
+      "acceptance[1] missing 'criterion'",
+      "acceptance[2] has unknown field 'text'",
+      "acceptance[2] missing 'criterion'",
+      "acceptance[3] has unknown field 'text'",
+      "acceptance[3] missing 'criterion'",
+      "acceptance[4] has unknown field 'text'",
+      "acceptance[4] missing 'criterion'",
+      "acceptance[5] has unknown field 'text'",
+      "acceptance[5] missing 'criterion'",
+      "acceptance[6] has unknown field 'text'",
+      "acceptance[6] missing 'criterion'",
+      "acceptance[7] has unknown field 'text'",
+      "acceptance[7] missing 'criterion'",
+      "acceptance[8] has unknown field 'text'",
+      "acceptance[8] missing 'criterion'"
+    ],
+    "prompt_tokens": 1258
+  },
+  "exercise": "bank-account",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "094f4d207d2ddbbe1e1c1f1748609c5283adbad3b40c6427a66ce68228034a78",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "bank-account__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 4,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "16 passed in 0.01s",
+    "tail": "................                                                         [100%]\n16 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 16230,
+  "tokens_out": 614,
+  "tool_cache_files": [],
+  "tool_calls": 4,
+  "tool_calls_native": 4,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 1,
+    "write": 1
+  },
+  "wall_s": 8.416,
+  "workdir": "/tmp/ozagia_ir1/exercism/bank-account__ir_compiled__r1/work"
+}

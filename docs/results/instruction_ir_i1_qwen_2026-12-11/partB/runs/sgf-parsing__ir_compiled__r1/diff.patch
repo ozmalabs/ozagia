@@ -1,0 +1,126 @@
+diff --git a/sgf_parsing.py b/sgf_parsing.py
+--- a/sgf_parsing.py
++++ b/sgf_parsing.py
+@@ -26,4 +26,121 @@
+ 
+ 
+ def parse(input_string):
+-    pass
++    if not input_string or not input_string.startswith("("):
++        raise ValueError("tree missing")
++
++    pos = 0
++
++    def peek():
++        return input_string[pos] if pos < len(input_string) else None
++
++    def parse_tree():
++        nonlocal pos
++        # Expect '('
++        if peek() != "(":
++            raise ValueError("tree missing")
++        pos += 1
++
++        # Expect ';'
++        if peek() != ";":
++            raise ValueError("tree with no nodes")
++        pos += 1
++
++        properties = parse_properties()
++        children = parse_children()
++
++        # Expect ')'
++        if peek() != ")":
++            raise ValueError("tree missing")
++        pos += 1
++
++        return SgfTree(properties=properties, children=children)
++
++    def parse_properties():
++        nonlocal pos
++        properties = {}
++        while peek() and peek() != ")" and peek() != "(" and peek() != ";":
++            key = parse_property_key()
++            values = parse_property_values()
++            properties[key] = values
++        return properties
++
++    def parse_property_key():
++        nonlocal pos
++        start = pos
++        while pos < len(input_string) and input_string[pos].isalpha():
++            pos += 1
++        key = input_string[start:pos]
++        if not key:
++            raise ValueError("properties without delimiter")
++        if key != key.upper():
++            raise ValueError("property must be in uppercase")
++        return key
++
++    def parse_property_values():
++        nonlocal pos
++        values = []
++        while peek() == "[":
++            pos += 1  # skip '['
++            value = parse_property_value()
++            values.append(value)
++        if not values:
++            raise ValueError("properties without delimiter")
++        return values
++
++    def parse_property_value():
++        nonlocal pos
++        result = []
++        while pos < len(input_string):
++            ch = input_string[pos]
++            if ch == "\\" and pos + 1 < len(input_string):
++                pos += 1
++                next_ch = input_string[pos]
++                if next_ch == "\n":
++                    # Escaped newline: remove entirely
++                    pos += 1
++                elif next_ch in (" ", "\t"):
++                    # Escaped whitespace: convert to space
++                    result.append(" ")
++                    pos += 1
++                else:
++                    # Any other character after backslash: insert as-is
++                    result.append(next_ch)
++                    pos += 1
++            elif ch == "]":
++                pos += 1  # skip closing ']'
++                break
++            elif ch == "\n":
++                # Newline remains as newline
++                result.append("\n")
++                pos += 1
++            elif ch in (" ", "\t"):
++                # Whitespace converted to space
++                result.append(" ")
++                pos += 1
++            else:
++                result.append(ch)
++                pos += 1
++        return "".join(result)
++
++    def parse_children():
++        nonlocal pos
++        children = []
++        while peek() == "(" or peek() == ";":
++            if peek() == ";":
++                # Sequential node: wrap in implicit tree
++                pos += 1  # skip ';'
++                properties = parse_properties()
++                sub_children = parse_children()
++                children.append(SgfTree(properties=properties, children=sub_children))
++            else:
++                children.append(parse_tree())
++        return children
++
++    result = parse_tree()
++
++    # After parsing the tree, there should be no more input
++    if pos < len(input_string):
++        raise ValueError("tree missing")
++
++    return result

@@ -1,0 +1,128 @@
+{
+  "schema": "ozagia.instruction_ir.i1.exercism_plan.v0",
+  "runs": [
+    {
+      "run_id": "affine-cipher__prose__r1",
+      "exercise": "affine-cipher",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "affine-cipher__ir_compiled__r1",
+      "exercise": "affine-cipher",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "bank-account__prose__r1",
+      "exercise": "bank-account",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "bank-account__ir_compiled__r1",
+      "exercise": "bank-account",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "bowling__prose__r1",
+      "exercise": "bowling",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "bowling__ir_compiled__r1",
+      "exercise": "bowling",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "forth__prose__r1",
+      "exercise": "forth",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "forth__ir_compiled__r1",
+      "exercise": "forth",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "linked-list__prose__r1",
+      "exercise": "linked-list",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "linked-list__ir_compiled__r1",
+      "exercise": "linked-list",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "meetup__prose__r1",
+      "exercise": "meetup",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "meetup__ir_compiled__r1",
+      "exercise": "meetup",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "sgf-parsing__prose__r1",
+      "exercise": "sgf-parsing",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "sgf-parsing__ir_compiled__r1",
+      "exercise": "sgf-parsing",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "two-bucket__prose__r1",
+      "exercise": "two-bucket",
+      "arm": "prose",
+      "repeat": 1
+    },
+    {
+      "run_id": "two-bucket__ir_compiled__r1",
+      "exercise": "two-bucket",
+      "arm": "ir_compiled",
+      "repeat": 1
+    },
+    {
+      "run_id": "two-bucket__prose__r2",
+      "exercise": "two-bucket",
+      "arm": "prose",
+      "repeat": 2
+    },
+    {
+      "run_id": "two-bucket__ir_compiled__r2",
+      "exercise": "two-bucket",
+      "arm": "ir_compiled",
+      "repeat": 2
+    }
+  ],
+  "max_runs": 20,
+  "agent_timeout_s": 1200.0,
+  "agent_max_steps": 100,
+  "agent_temperature": 0.0,
+  "agent_chat_template_kwargs": {
+    "enable_thinking": false
+  },
+  "agent_mode": "plain",
+  "agent_env": {
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "PYTEST_ADDOPTS": "-p no:cacheprovider"
+  },
+  "model": "qwen4-35b-a3b",
+  "compile_primer": "v0.1",
+  "scope_sentence": "Edit only {solution}. Do not modify {test} or create other files."
+}

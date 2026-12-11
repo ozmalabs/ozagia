@@ -1,0 +1,96 @@
+diff --git a/forth.py b/forth.py
+--- a/forth.py
++++ b/forth.py
+@@ -3,4 +3,91 @@
+ 
+ 
+ def evaluate(input_data):
+-    pass
++    stack = []
++    definitions = {}
++
++    def is_number(token):
++        try:
++            int(token)
++            return True
++        except ValueError:
++            return False
++
++    def pop_stack(n):
++        if len(stack) < n:
++            raise StackUnderflowError("Insufficient number of items in stack")
++        items = []
++        for _ in range(n):
++            items.append(stack.pop())
++        return items
++
++    def execute(tokens):
++        for token in tokens:
++            if is_number(token):
++                stack.append(int(token))
++            else:
++                word = token.upper()
++                if word in definitions:
++                    execute(definitions[word])
++                elif word == '+':
++                    b, a = pop_stack(2)
++                    stack.append(a + b)
++                elif word == '-':
++                    b, a = pop_stack(2)
++                    stack.append(a - b)
++                elif word == '*':
++                    b, a = pop_stack(2)
++                    stack.append(a * b)
++                elif word == '/':
++                    b, a = pop_stack(2)
++                    if b == 0:
++                        raise ZeroDivisionError("divide by zero")
++                    stack.append(int(a / b))
++                elif word == 'DUP':
++                    if len(stack) < 1:
++                        raise StackUnderflowError("Insufficient number of items in stack")
++                    stack.append(stack[-1])
++                elif word == 'DROP':
++                    pop_stack(1)
++                elif word == 'SWAP':
++                    b, a = pop_stack(2)
++                    stack.append(b)
++                    stack.append(a)
++                elif word == 'OVER':
++                    if len(stack) < 2:
++                        raise StackUnderflowError("Insufficient number of items in stack")
++                    stack.append(stack[-2])
++                else:
++                    raise ValueError("undefined operation")
++
++    for line in input_data:
++        tokens = line.split()
++        if not tokens:
++            continue
++        if tokens[0].upper() == ':':
++            if len(tokens) < 2:
++                raise ValueError("illegal operation")
++            word_name = tokens[1]
++            if is_number(word_name):
++                raise ValueError("illegal operation")
++            if len(tokens) < 3 or tokens[-1] != ';':
++                raise ValueError("illegal operation")
++            body_tokens = tokens[2:-1]
++            # Resolve user-defined words at definition time by wrapping them
++            # in a marker that captures the current definition
++            resolved = []
++            for token in body_tokens:
++                if is_number(token):
++                    resolved.append(token)
++                else:
++                    upper = token.upper()
++                    if upper in definitions:
++                        # Inline the current definition of this user-defined word
++                        resolved.extend(definitions[upper])
++                    else:
++                        resolved.append(token)
++            definitions[word_name.upper()] = resolved
++        else:
++            execute(tokens)
++
++    return stack

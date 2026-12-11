@@ -1,0 +1,26 @@
+{
+  "captured_calls": null,
+  "cost_usd": null,
+  "error": null,
+  "exit_code": 0,
+  "fallbacks": null,
+  "final_text": "All 31 tests pass. The fix was in `_current_frame_and_roll`: when tracking which frame we're in, rolls in the 10th frame (frame index 9) should just increment `rolls_in_frame` without advancing to a new frame, since the 10th frame is the last one and has special multi-roll logic.\n\n**Summary:** Implemented `BowlingGame` in `bowling.py` with:\n- `roll(pins)`: validates pins (0\u201310), tracks rolls, enforces frame rules (two rolls can't exceed 10 in normal frames), and handles 10th frame bonus roll constraints.\n- `score()`: validates game is complete, then computes score using standard bowling rules (strikes = 10 + next 2 rolls, spares = 10 + next 1 roll, 10th frame = sum of all its rolls).\n- Proper exceptions with meaningful messages for all rule violations.",
+  "log_dir": "docs/results/instruction_ir_i1_qwen_2026-12-11/partB/runs/bowling__ir_compiled__r1/agent",
+  "mode": "plain",
+  "model": "qwen4-35b-a3b",
+  "passthrough_calls": null,
+  "steps": 7,
+  "stopped": "done",
+  "tmp_id": null,
+  "tmp_path": null,
+  "tokens_in": 62566,
+  "tokens_out": 2713,
+  "tool_calls": 7,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 3,
+    "write": 1
+  },
+  "wall_s": 37.607
+}

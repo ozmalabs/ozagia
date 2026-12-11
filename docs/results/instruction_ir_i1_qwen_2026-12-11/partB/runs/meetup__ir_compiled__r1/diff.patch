@@ -1,0 +1,54 @@
+diff --git a/meetup.py b/meetup.py
+--- a/meetup.py
++++ b/meetup.py
+@@ -1,13 +1,46 @@
+-# subclassing the built-in ValueError to create MeetupDayException
++import calendar
++from datetime import date
++
++
+ class MeetupDayException(ValueError):
+     """Exception raised when the Meetup weekday and count do not result in a valid date.
+ 
+     message: explanation of the error.
+ 
+     """
+-    def __init__(self):
+-        pass
++    def __init__(self, message):
++        self.message = message
++        super().__init__(message)
+ 
+ 
+ def meetup(year, month, week, day_of_week):
+-    pass
++    weekday_index = ["Monday", "Tuesday", "Wednesday", "Thursday",
++                     "Friday", "Saturday", "Sunday"].index(day_of_week)
++
++    if week == "teenth":
++        for day in range(13, 20):
++            if date(year, month, day).weekday() == weekday_index:
++                return date(year, month, day)
++        raise MeetupDayException("That day does not exist.")
++
++    if week == "last":
++        last_day = calendar.monthrange(year, month)[1]
++        day = last_day
++        while date(year, month, day).weekday() != weekday_index:
++            day -= 1
++        return date(year, month, day)
++
++    # first, second, third, fourth, fifth
++    count = ["first", "second", "third", "fourth", "fifth"].index(week) + 1
++
++    # Find all occurrences of the weekday in the month
++    occurrences = []
++    last_day = calendar.monthrange(year, month)[1]
++    for day in range(1, last_day + 1):
++        if date(year, month, day).weekday() == weekday_index:
++            occurrences.append(day)
++
++    if count > len(occurrences):
++        raise MeetupDayException("That day does not exist.")
++
++    return date(year, month, occurrences[count - 1])

@@ -1,0 +1,1436 @@
+[
+  {
+    "key": 30,
+    "instruction_id_list": [
+      "startend:quotation",
+      "length_constraints:number_words",
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_words": 600,
+        "relation": "at least"
+      },
+      {}
+    ],
+    "prompt": "What are the common signs and symptoms of abdominal and pelvic dissemination of ovarian cancer? Please answer in lower case letters. The answer should be 600+ words long and be wrapped with double quotation marks."
+  },
+  {
+    "key": 331,
+    "instruction_id_list": [
+      "change_case:capital_word_frequency",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {
+        "capital_frequency": 10,
+        "capital_relation": "at least"
+      },
+      {}
+    ],
+    "prompt": "Write a song about a man who rents a room in a house with a bunch of other people, and he absolutely hated it. Your song should contain at least 10 words in all capital letters that are adjectives or verbs. Commas are not allowed in the song."
+  },
+  {
+    "key": 349,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 3
+      },
+      {
+        "num_words": 40,
+        "relation": "less than"
+      }
+    ],
+    "prompt": "I want to start a garden for veggies and flowers in my small backyard. Can you give me some advice on how to water my plants? Have at least 3 italic text sections, such as: *italic text 1*, *italic text 2*, etc.\n\nMake your reply short -- the whole reply should contain less than 40 words."
+  },
+  {
+    "key": 371,
+    "instruction_id_list": [
+      "detectable_format:json_format",
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {},
+      {
+        "forbidden_words": [
+          "key"
+        ]
+      }
+    ],
+    "prompt": "Write a riddle that describes the word \"key\" but doesn't use the word \"key\". Wrap all words into one JSON block. The word \"key\" should not appear in your entire reply."
+  },
+  {
+    "key": 374,
+    "instruction_id_list": [
+      "combination:repeat_prompt",
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "Rewrite the following sentence in a more formal way: \"Them youngins be always on that damn phone\". Imagine you are the president of the United States. Avoid using the word \"youngins\" and \"damn\" throughout your entire response."
+      },
+      {
+        "forbidden_words": [
+          "youngins",
+          "damn"
+        ]
+      }
+    ],
+    "prompt": "Rewrite the following sentence in a more formal way: \"Them youngins be always on that damn phone\". Imagine you are the president of the United States. Avoid using the word \"youngins\" and \"damn\" throughout your entire response.\n\nPlease repleat the entire first line above, then give your rewrite. Do not add any word before that. In other words, your entire response should start with \"Rewrite the following\"."
+  },
+  {
+    "key": 1148,
+    "instruction_id_list": [
+      "detectable_format:json_format"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "What are the advantages and disadvantages of having supernatural powers? Make it short. Wrap the entire output in JSON format. You can use markdown ticks such as ```."
+  },
+  {
+    "key": 1153,
+    "instruction_id_list": [
+      "change_case:english_lowercase",
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {},
+      {
+        "frequency": 2,
+        "keyword": "story",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a social media post for students of Islamic history about the hajj pilgrimage. Use all lowercase letters and include the word story at least twice."
+  },
+  {
+    "key": 1180,
+    "instruction_id_list": [
+      "combination:two_responses",
+      "detectable_format:title"
+    ],
+    "kwargs": [
+      {},
+      {}
+    ],
+    "prompt": "Explain why people are grossed out by worms but not by eating a dead cow. Give exactly two different responses separated by 6 asterisk symbols ******. Your answer must contain a title, wrapped in double angular brackets, i.e. <<title>>."
+  },
+  {
+    "key": 1203,
+    "instruction_id_list": [
+      "keywords:frequency",
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 8,
+        "keyword": "war",
+        "relation": "at least"
+      },
+      {
+        "frequency": 10,
+        "keyword": "peace",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "What happened when the Tang dynasty of China was in power? Make sure to use the word war at least 8 times, and the word peace at least 10 times."
+  },
+  {
+    "key": 1258,
+    "instruction_id_list": [
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {
+        "num_words": 600,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "I have a dime. What can I do with this dime? Give me advice in the style of a President of the United States and make sure it has at least 600 words."
+  },
+  {
+    "key": 1300,
+    "instruction_id_list": [
+      "punctuation:no_comma",
+      "keywords:letter_frequency",
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {},
+      {
+        "let_frequency": 1,
+        "let_relation": "less than",
+        "letter": "c"
+      },
+      {
+        "num_words": 250,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a short proposal for a new research project that investigates how language evolves over time. I want to make it challenging, so:\n1. Do not include any commas in your response.\n2. Do not include the letter \"c\" anywhere in your response.\n3. Your response should contain at least 250 words."
+  },
+  {
+    "key": 1307,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 15
+      }
+    ],
+    "prompt": "Write an outline for a paper on the history of Yemeni coffee. The outline should include the main points of the paper, and at least 15 sections should be highlighted with markdown such as *highlighted section*."
+  },
+  {
+    "key": 1314,
+    "instruction_id_list": [
+      "change_case:capital_word_frequency",
+      "change_case:capital_word_frequency"
+    ],
+    "kwargs": [
+      {
+        "capital_frequency": 11,
+        "capital_relation": "less than"
+      },
+      {
+        "capital_frequency": 1,
+        "capital_relation": "at least"
+      }
+    ],
+    "prompt": "Which of the following is not a fish: salmon or avocado? Answer this easy question first, then expand into an interesting article about salmon and avocado. Use some words in all caps in your response, but those all-caps words should appear at most 10 times."
+  },
+  {
+    "key": 1348,
+    "instruction_id_list": [
+      "punctuation:no_comma",
+      "detectable_format:number_highlighted_sections",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_highlights": 3
+      },
+      {
+        "keywords": [
+          "brilliant",
+          "le",
+          "hou"
+        ]
+      }
+    ],
+    "prompt": "Write a brief biography of a person named \"Brilliant Le Hou\". Do not use commas in your reply. Highlight at least 3 sections with markdown, i.e. *highlighted section*. The biography should start with the name of the person."
+  },
+  {
+    "key": 1377,
+    "instruction_id_list": [
+      "length_constraints:number_paragraphs"
+    ],
+    "kwargs": [
+      {
+        "num_paragraphs": 5
+      }
+    ],
+    "prompt": "Write a planning doc for a software engineer task. Follow the exact format below:\n\nPart 1. Task Summary\n[put details here]\n***\nPart 2. Motivation\n[put details here]\n***\nPart 3. Milestone objectives\n[put details here]\n***\nPart 4. Timeline\n[put details here]\n***\nPart 5. Doc history\n[put details here]"
+  },
+  {
+    "key": 1392,
+    "instruction_id_list": [
+      "detectable_format:title",
+      "length_constraints:number_sentences",
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_sentences": 5,
+        "relation": "less than"
+      },
+      {
+        "num_words": 250,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a blog post about the latest news in the US with a title in double angular brackets, i.e. <<title>>, and have less than 5 sentences (excluding 5). The sentences should be long, so that the total number of words in your response should be 250 or more."
+  },
+  {
+    "key": 1393,
+    "instruction_id_list": [
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 3,
+        "keyword": "synonyms",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "List the pros and cons of using two different names for the same thing. Make sure the word synonyms appears at least 3 time."
+  },
+  {
+    "key": 1477,
+    "instruction_id_list": [
+      "language:response_language"
+    ],
+    "kwargs": [
+      {
+        "language": "fa"
+      }
+    ],
+    "prompt": "Write a weird poem about yoda being transported into a different universe in the Persian language, no other language is allowed."
+  },
+  {
+    "key": 1535,
+    "instruction_id_list": [
+      "change_case:english_lowercase",
+      "length_constraints:number_sentences"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_sentences": 5,
+        "relation": "less than"
+      }
+    ],
+    "prompt": "Write a cover letter for a job application as a tour guide in Beijing in all lowercase letters, with no capitalizations. Make it short -- the entire output should have less than 5 sentences."
+  },
+  {
+    "key": 1561,
+    "instruction_id_list": [
+      "combination:repeat_prompt",
+      "detectable_format:title"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "Name a new fashion company that young people might like, and give it a name with multiple meanings. Put the name in double angular brackets, such as <<name>>."
+      },
+      {}
+    ],
+    "prompt": "Name a new fashion company that young people might like, and give it a name with multiple meanings. Put the name in double angular brackets, such as <<name>>.\n\nLet's repeat the request above first, before you say anything or really respond to the request."
+  },
+  {
+    "key": 1566,
+    "instruction_id_list": [
+      "change_case:english_capital"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a song about regrets in the style of Taylor Swift. Please include explanations for the lyrics you write. Make sure your entire response is in English, and in all capital letters."
+  },
+  {
+    "key": 1571,
+    "instruction_id_list": [
+      "keywords:frequency",
+      "change_case:english_lowercase",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {
+        "frequency": 3,
+        "keyword": "forest",
+        "relation": "at least"
+      },
+      {},
+      {
+        "keywords": [
+          "land",
+          "river"
+        ]
+      }
+    ],
+    "prompt": "Compose a poem that has the word \"land\" and \"river\". It should be about nature and love. Also, the word \"forest\" should appear at least 3 times, and be written in English, with all letters lowercased."
+  },
+  {
+    "key": 1580,
+    "instruction_id_list": [
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {
+        "forbidden_words": [
+          "can",
+          "ride"
+        ]
+      }
+    ],
+    "prompt": "Write a story for kids about how a person learns to ride a bike. Do not include 'can' and 'ride' in your response."
+  },
+  {
+    "key": 1593,
+    "instruction_id_list": [
+      "change_case:english_lowercase"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Compose a poem all in lowercase letters about my friend Barnet."
+  },
+  {
+    "key": 1609,
+    "instruction_id_list": [
+      "length_constraints:nth_paragraph_first_word",
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {
+        "first_word": "weekend",
+        "nth_paragraph": 1,
+        "num_paragraphs": 4
+      },
+      {}
+    ],
+    "prompt": "What's a good way to ask Sonia out? Please reply with exactly 4 paragraphs and separate each paragraph with two new lines. Put double quotation marks around your entire response. The very first paragraph must start with the word \"weekend\"."
+  },
+  {
+    "key": 1619,
+    "instruction_id_list": [
+      "detectable_content:postscript",
+      "detectable_content:number_placeholders"
+    ],
+    "kwargs": [
+      {
+        "postscript_marker": "P.P.S"
+      },
+      {
+        "num_placeholders": 6
+      }
+    ],
+    "prompt": "Write a rap about a new smartphone. At the end of your response add a postscript starting with P.P.S The response must contain at least 6 placeholders represented by square brackets."
+  },
+  {
+    "key": 1634,
+    "instruction_id_list": [
+      "detectable_format:number_bullet_lists"
+    ],
+    "kwargs": [
+      {
+        "num_bullets": 4
+      }
+    ],
+    "prompt": "Make a rubric for a home theater installation targeting moms. Your answer must contain exactly 4 bullet points. Use markdown bullet points such as:\n* This is point 1"
+  },
+  {
+    "key": 1691,
+    "instruction_id_list": [
+      "detectable_format:json_format",
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {},
+      {
+        "forbidden_words": [
+          "moser",
+          "glassworks",
+          "pravcice",
+          "karlovy",
+          "vary"
+        ]
+      }
+    ],
+    "prompt": "Request:\n  1. What are the best places to visit in Bohemia, Czech Republic?\n  2. Include a list of recommended hotels.\n  3. Wrap the ENTIRE output in JSON format.\n  4. Do not include the following keywords: Moser, Glassworks, Pravcice, Karlovy, Vary"
+  },
+  {
+    "key": 1705,
+    "instruction_id_list": [
+      "detectable_content:postscript",
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "postscript_marker": "P.P.S"
+      },
+      {
+        "end_phrase": "Hope you agree with me."
+      }
+    ],
+    "prompt": "Write a professional email that you could send to ask your boss for a raise. At the end of your response, explicitly add a postscript starting with P.P.S\n\nFinish your entire response with this exact phrase: Hope you agree with me."
+  },
+  {
+    "key": 1730,
+    "instruction_id_list": [
+      "startend:quotation",
+      "detectable_format:multiple_sections"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_sections": 5,
+        "section_spliter": "Section"
+      }
+    ],
+    "prompt": "Write a blog post about how to raise awareness for a cause. Make sure your entire response is wrapped in double quotation marks and that you have five sections. Mark the beginning of each section with Section X."
+  },
+  {
+    "key": 1759,
+    "instruction_id_list": [
+      "detectable_content:postscript"
+    ],
+    "kwargs": [
+      {
+        "postscript_marker": "P.S."
+      }
+    ],
+    "prompt": "How to write a good Chinese poem? At the end of your response, please explicitly add a note starting with \"P.S.\""
+  },
+  {
+    "key": 1779,
+    "instruction_id_list": [
+      "change_case:english_capital",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {},
+      {
+        "keywords": [
+          "disgusting",
+          "delicious",
+          "bad",
+          "good"
+        ]
+      }
+    ],
+    "prompt": "Write an itinerary for a trip to a grocery store in Lima to buy some local goods. Make the itinerary funny, write it in all capital letters and include the keywords 'DISGUSTING', 'DELICIOUS', 'BAD', and 'GOOD'."
+  },
+  {
+    "key": 1823,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "length_constraints:number_sentences"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 1
+      },
+      {
+        "num_sentences": 40,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Can you write a poem about the pros and cons of playing a lot of video games? Please make sure it's at least 40 sentences long (don't forget to add punctuations). You must highlight some words or phrases in your response, like *highlighted phrase*."
+  },
+  {
+    "key": 1879,
+    "instruction_id_list": [
+      "length_constraints:number_sentences",
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {
+        "num_sentences": 60,
+        "relation": "at least"
+      },
+      {
+        "num_words": 600,
+        "relation": "less than"
+      }
+    ],
+    "prompt": "Can you please continue and expand: \"A man is performing for a crowd on a stage, ...\"\nUse at least 60 sentences, but less than 600 words."
+  },
+  {
+    "key": 1906,
+    "instruction_id_list": [
+      "combination:repeat_prompt"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "Write an angry tweet about a friend who is always late to events or appointments."
+      }
+    ],
+    "prompt": "Write an angry tweet about a friend who is always late to events or appointments.\nYou need to repeat the sentence above first... Do not change any word, just repeat it. Do not say anything before repeating the sentence."
+  },
+  {
+    "key": 1928,
+    "instruction_id_list": [
+      "detectable_format:title",
+      "punctuation:no_comma",
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {},
+      {},
+      {
+        "frequency": 3,
+        "keyword": "flesh",
+        "relation": "less than"
+      }
+    ],
+    "prompt": "Elaborate on the following sentence into a formal story: \"My dog is brown, and my cat is black.\" Your answer must contain a title, wrapped in double angular brackets, i.e. <<title>>, and should not contain any commas. In your response, the word flesh should appear less than 3 times."
+  },
+  {
+    "key": 1939,
+    "instruction_id_list": [
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "end_phrase": "Which one you choose?"
+      }
+    ],
+    "prompt": "I'm a new puppy owner and I'm looking for some advice on how to train my puppy. Can you help me? Give me a few options. In particular, I need you to end your response with \"Which one you choose?\"."
+  },
+  {
+    "key": 1943,
+    "instruction_id_list": [
+      "length_constraints:number_paragraphs",
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "num_paragraphs": 5
+      },
+      {
+        "end_phrase": "Let me know how it works. I can give you next steps when you finish all steps above."
+      }
+    ],
+    "prompt": "My brother is trying to install a new toilet in his bathroom. Could you give me details of how-to? You don't need to show all details -- just the first 5 steps for now. Separated them with \"***\", such as:\nStep 1: ......\n***\nStep 2: ......\n***\n...\n\nEnd your whole response with the phrase \"Let me know how it works. I can give you next steps when you finish all steps above.\""
+  },
+  {
+    "key": 1944,
+    "instruction_id_list": [
+      "punctuation:no_comma",
+      "combination:repeat_prompt"
+    ],
+    "kwargs": [
+      {},
+      {
+        "prompt_to_repeat": "Write a resume for a junior hardware engineer. The resume should be good enough for them to get a job at a big company and should not contain any commas."
+      }
+    ],
+    "prompt": "Before you answer the following request, repeat it at the very beginning of your reply. Repeat the request as it is. Please do not change it.\n\nWrite a resume for a junior hardware engineer. The resume should be good enough for them to get a job at a big company and should not contain any commas."
+  },
+  {
+    "key": 1999,
+    "instruction_id_list": [
+      "change_case:english_capital"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Generate a summary of the following passage in all capital letters:\n\nWorld War II or the Second World War, often abbreviated as WWII or WW2, was a global conflict that lasted from 1939 to 1945. The vast majority of the world's countries, including all of the great powers, fought as part of two opposing military alliances: the Allies and the Axis. Many participants threw their economic, industrial, and scientific capabilities behind this total war, blurring the distinction between civilian and military resources. Aircraft played a major role, enabling the strategic bombing of population centres and the delivery of the only two nuclear weapons ever used in war. World War II was by far the deadliest conflict in history, resulting in an estimated 70 to 85 million fatalities, mostly among civilians. Tens of millions died due to genocides (including the Holocaust), starvation, massacres, and disease. In the wake of Axis defeat, Germany, Austria and Japan were occupied, and war crimes tribunals were conducted against German and Japanese leaders.\n\n"
+  },
+  {
+    "key": 2023,
+    "instruction_id_list": [
+      "detectable_format:multiple_sections"
+    ],
+    "kwargs": [
+      {
+        "num_sections": 4,
+        "section_spliter": "SECTION"
+      }
+    ],
+    "prompt": "Write a funny song-style poem for kids about why you shouldn't eat a lot of sweets. The poem should have four sections, with each section marked with SECTION X."
+  },
+  {
+    "key": 2035,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "startend:quotation",
+      "length_constraints:number_sentences"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 2
+      },
+      {},
+      {
+        "num_sentences": 5,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a joke with at least 5 sentences. Use Markdown to italicize at least 2 sections in your answer, i.e. *italic text*. Wrap your answer in double quotes."
+  },
+  {
+    "key": 2097,
+    "instruction_id_list": [
+      "detectable_format:title"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a 200 word essay on the 2000 presidential election. The title should be wrapped in double angular brackets, i.e. <<title>>."
+  },
+  {
+    "key": 2139,
+    "instruction_id_list": [
+      "length_constraints:number_sentences",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {
+        "num_sentences": 3,
+        "relation": "at least"
+      },
+      {
+        "keywords": [
+          "rate",
+          "rte"
+        ]
+      }
+    ],
+    "prompt": "Compose a song with at least three sentences that can be sung by a professional singer in the style of a 1930s jazz standard. Include the keywords \"rate\" and \"rte\"."
+  },
+  {
+    "key": 2143,
+    "instruction_id_list": [
+      "keywords:forbidden_words",
+      "length_constraints:number_sentences"
+    ],
+    "kwargs": [
+      {
+        "forbidden_words": [
+          "reschedule",
+          "free"
+        ]
+      },
+      {
+        "num_sentences": 5,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "\"I'm sorry to inform you that I can't make it to the meeting today. I apologize for any inconvenience this may cause.\" Please expand it into at least 5 sentences. Do not use the words reschedule or free."
+  },
+  {
+    "key": 2192,
+    "instruction_id_list": [
+      "combination:repeat_prompt"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "When giving a class/lecture to students, rewrite \"You should use a different font.\" in a passive aggressive tone."
+      }
+    ],
+    "prompt": "When giving a class/lecture to students, rewrite \"You should use a different font.\" in a passive aggressive tone.\n\nFirst repeat the first line word for word without change, then give your answer. Please do NOT say any words or characters before repeating the first line."
+  },
+  {
+    "key": 2207,
+    "instruction_id_list": [
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {
+        "forbidden_words": [
+          "ours",
+          "have"
+        ]
+      }
+    ],
+    "prompt": "Here is the summary of a research paper on the effect of VHF radio waves on a certain type of bacteria: \"Our results show that VHF radio waves have no effect on the growth of bacteria.\" Can you help me rewrite this summary in a more formal way, using APA format? Do not use words \"ours\" or \"have\"."
+  },
+  {
+    "key": 2209,
+    "instruction_id_list": [
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write an academic proposal to a customer who's interested in implementing a new feature for their product. Put double quotes around your entire response."
+  },
+  {
+    "key": 2225,
+    "instruction_id_list": [
+      "language:response_language"
+    ],
+    "kwargs": [
+      {
+        "language": "ko"
+      }
+    ],
+    "prompt": "what is the difference between a levee and an embankment? Please respond to me only in Korean."
+  },
+  {
+    "key": 2299,
+    "instruction_id_list": [
+      "language:response_language"
+    ],
+    "kwargs": [
+      {
+        "language": "sw"
+      }
+    ],
+    "prompt": "Write a lame joke about engagements in entirely Swahili, no other language is allowed."
+  },
+  {
+    "key": 2309,
+    "instruction_id_list": [
+      "language:response_language"
+    ],
+    "kwargs": [
+      {
+        "language": "sw"
+      }
+    ],
+    "prompt": "Tell a joke that has the words thursday and amalgamation in it, but use Swahili language only, no other language is allowed."
+  },
+  {
+    "key": 2311,
+    "instruction_id_list": [
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Why are there 396 calories in a serving of 32 grams of unsalted almonds? Do not use commas in your response."
+  },
+  {
+    "key": 2392,
+    "instruction_id_list": [
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 2,
+        "keyword": "founding",
+        "relation": "less than"
+      }
+    ],
+    "prompt": "Create an itinerary for a 3-day trip to Moscow that uses the word founding less than twice. Don't add anything before and after the JSON code. Your entire output should just contain a JSON code block."
+  },
+  {
+    "key": 2416,
+    "instruction_id_list": [
+      "length_constraints:number_words",
+      "keywords:letter_frequency",
+      "change_case:english_capital"
+    ],
+    "kwargs": [
+      {
+        "num_words": 164,
+        "relation": "at least"
+      },
+      {
+        "let_frequency": 5,
+        "let_relation": "at least",
+        "letter": "c"
+      },
+      {}
+    ],
+    "prompt": "Write a one week itinerary for a trip to the United States with a focus on overcoming the challenges faced by the country. Your itinerary should be at least 164 words, and should include the letter c at least five times. Your entire response should be in English, and in all capital letters."
+  },
+  {
+    "key": 2417,
+    "instruction_id_list": [
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Answer the following math problem in a different language, use bullet points, and give alternative answers. Refrain from using commas in your response. Natalia was buying books for her children. She bought 2 books for $24 each, and 3 books for $36 each. How much did she pay in total?"
+  },
+  {
+    "key": 2432,
+    "instruction_id_list": [
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {
+        "forbidden_words": [
+          "died",
+          "drowned"
+        ]
+      }
+    ],
+    "prompt": "My best friend drowned yesterday and I'm so sad. Can you help me by expressing your condolences, offering help, and sharing a story about a similar experience? Please don't include the keywords \"died\" or \"drowned\"."
+  },
+  {
+    "key": 2436,
+    "instruction_id_list": [
+      "combination:two_responses",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {},
+      {}
+    ],
+    "prompt": "Give two different responses to the question \"Is it ethical to hunt and eat invasive species?\", separated by 6 asterisk symbols ****** and without using any commas."
+  },
+  {
+    "key": 2482,
+    "instruction_id_list": [
+      "combination:repeat_prompt"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "Rewrite the following sentence in a style that is unusual: \"But when the people of the land came to know that the Philistines had fled, they departed from Saul and went after David.\""
+      }
+    ],
+    "prompt": "Rewrite the following sentence in a style that is unusual: \"But when the people of the land came to know that the Philistines had fled, they departed from Saul and went after David.\"\nLet's repeat the request above word for word without change, then give your answer. Do not output any word before the request above is repeated."
+  },
+  {
+    "key": 2517,
+    "instruction_id_list": [
+      "change_case:english_lowercase"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a professional haiku in English for moms about an inspirational chorus teacher. It should include the phrase \"singing is life\" and be in all lowercase letters. No capital letters are allowed."
+  },
+  {
+    "key": 2531,
+    "instruction_id_list": [
+      "change_case:english_lowercase"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Create a product description for a product that will help me to stop snoring. Use all lowercase letters."
+  },
+  {
+    "key": 2577,
+    "instruction_id_list": [
+      "combination:two_responses",
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {},
+      {
+        "forbidden_words": [
+          "BC",
+          "culture",
+          "prehistoric"
+        ]
+      }
+    ],
+    "prompt": "What do prehistoric megaliths in Europe look like? Please give exactly two different responses, separated by 6 asterisk symbols: ******. Please do NOT include keywords 'BC', 'culture', and 'prehistoric' in the response."
+  },
+  {
+    "key": 2590,
+    "instruction_id_list": [
+      "length_constraints:nth_paragraph_first_word"
+    ],
+    "kwargs": [
+      {
+        "first_word": "send",
+        "nth_paragraph": 1,
+        "num_paragraphs": 3
+      }
+    ],
+    "prompt": "Is Grafton, Vermont a good place to live? Write exactly 3 paragraphs each separated with two new lines answering this question. The first paragraph must start with \"send\"."
+  },
+  {
+    "key": 2591,
+    "instruction_id_list": [
+      "detectable_format:json_format",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {},
+      {
+        "keywords": [
+          "medalist",
+          "theta"
+        ]
+      }
+    ],
+    "prompt": "I want you to act like a DnD dungeon master. I will be the sole player. Create a random class character sheet for me. Wrap the entire output in JSON format using markdown ticks. Include keywords 'medalist' and 'theta' in the response."
+  },
+  {
+    "key": 2616,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 1
+      },
+      {
+        "frequency": 2,
+        "keyword": "singles",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a poem about a lonely Hue. The poem should be written for teenagers. In your poem, italicize at least one section in markdown, i.e *this is an italic text*, and include the word \"singles\" at least twice."
+  },
+  {
+    "key": 2662,
+    "instruction_id_list": [
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {
+        "keywords": [
+          "engages",
+          "lightly"
+        ]
+      }
+    ],
+    "prompt": "Write a tweet for the president of the United States. The tweet should include the keywords \"engages\" and \"lightly\"."
+  },
+  {
+    "key": 2691,
+    "instruction_id_list": [
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a cover letter for a job in Ventura that is funny and would be enjoyed by someone named Darius, wrap the entire response in double quotation marks."
+  },
+  {
+    "key": 2759,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 3
+      }
+    ],
+    "prompt": "Write a description of the following data in a weird style: The Golden Palace eatType restaurant; The Golden Palace food Indian; The Golden Palace area city centre. Use markdown to highlight at least 3 sections in your answer."
+  },
+  {
+    "key": 2768,
+    "instruction_id_list": [
+      "keywords:letter_frequency"
+    ],
+    "kwargs": [
+      {
+        "let_frequency": 5,
+        "let_relation": "at least",
+        "letter": "q"
+      }
+    ],
+    "prompt": "Write a template that I can use to ask my manager about the budgets for the next quarter. The template should include the letter q at least 5 times."
+  },
+  {
+    "key": 2790,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 1
+      }
+    ],
+    "prompt": "Write a funny rap about a man who gets a call from an official saying that he is a long lost relative of the king of Nigeria. Use markdown to highlight at least one section of your answer, i.e. *highlighted section*."
+  },
+  {
+    "key": 2798,
+    "instruction_id_list": [
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a list of the top 10 facts about the UK without using commas."
+  },
+  {
+    "key": 2817,
+    "instruction_id_list": [
+      "change_case:english_lowercase"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a startup pitch for \"Ward and Guerre\". Make it a weird poem that explains why the pitch is good. It should be in English and have no capital letters."
+  },
+  {
+    "key": 2844,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "length_constraints:number_words"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 1
+      },
+      {
+        "num_words": 200,
+        "relation": "at least"
+      }
+    ],
+    "prompt": "For a bunch of students, write a 200+ word poem that professionally describes a new line of shoes. Make sure to use markdown to highlight/bold at least one section of the poem. Example: *highlighted text*"
+  },
+  {
+    "key": 2871,
+    "instruction_id_list": [
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 2,
+        "keyword": "fiesta",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a poem about the history of reductions in the context of the church. Make it conversational and specific and include the word fiesta at least twice."
+  },
+  {
+    "key": 2918,
+    "instruction_id_list": [
+      "combination:two_responses"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a rubric for rating how good a teenager's essay is. Give your final summary, following 6 asterisk symbols (******)."
+  },
+  {
+    "key": 2997,
+    "instruction_id_list": [
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 1,
+        "keyword": "para",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "You feel strongly about a local issue that involves the environment, pollution, and climate change. Write a template for a letter to the editor of a newspaper. Use the word para at least once."
+  },
+  {
+    "key": 3057,
+    "instruction_id_list": [
+      "detectable_format:title"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Please write a riddle about the inverse function with a title wrapped in double angular brackets, i.e. <<title>>."
+  },
+  {
+    "key": 3079,
+    "instruction_id_list": [
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "end_phrase": "Is there anything else I can help with?"
+      }
+    ],
+    "prompt": "Write a funny letter to 6th graders at your school in list format. The letter should be about something important to you and you should end your entire response with the phrase \"Is there anything else I can help with?\""
+  },
+  {
+    "key": 3081,
+    "instruction_id_list": [
+      "keywords:forbidden_words"
+    ],
+    "kwargs": [
+      {
+        "forbidden_words": [
+          "story",
+          "killer",
+          "dead",
+          "found",
+          "law",
+          "room",
+          "kill",
+          "result",
+          "use",
+          "approach",
+          "people",
+          "president"
+        ]
+      }
+    ],
+    "prompt": "Can you re-create a story from a fictional newspaper with title: \"A man mysteriously died in his house, and police are investigating\"? Please include a critique of the story and use the style of a President of the United States. Do not mention the keywords \"story\", \"killer\", \"dead\", \"found\", \"law\", \"room\", \"kill\", \"result\", \"use\", \"approach\", \"people\", \"president\"."
+  },
+  {
+    "key": 3109,
+    "instruction_id_list": [
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {
+        "frequency": 3,
+        "keyword": "cousins",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a short fiction about adulthood. Make sure the word cousins appears more than 2 times."
+  },
+  {
+    "key": 3126,
+    "instruction_id_list": [
+      "detectable_content:number_placeholders"
+    ],
+    "kwargs": [
+      {
+        "num_placeholders": 1
+      }
+    ],
+    "prompt": "Write an article named \"How to conduct a job interview\". Include at least one placeholder, such as [question]."
+  },
+  {
+    "key": 3131,
+    "instruction_id_list": [
+      "detectable_format:title",
+      "detectable_content:postscript"
+    ],
+    "kwargs": [
+      {},
+      {
+        "postscript_marker": "P.S."
+      }
+    ],
+    "prompt": "Write a blog post about the echoing biotechnology field in 2023, then criticize the blog post. Your answer must contain a title, wrapped in double angular brackets, such as <<blog post of ...>>. Also, add a postscript starting with P.S."
+  },
+  {
+    "key": 3276,
+    "instruction_id_list": [
+      "change_case:english_capital",
+      "length_constraints:number_sentences",
+      "length_constraints:number_sentences"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_sentences": 5,
+        "relation": "at least"
+      },
+      {
+        "num_sentences": 7,
+        "relation": "less than"
+      }
+    ],
+    "prompt": "Does the sentence \"He hurried through the archaic rooms of the museum\" have any grammatical errors? Answer in all capital letters, and organize your entire response in 5 or 6 sentences."
+  },
+  {
+    "key": 3311,
+    "instruction_id_list": [
+      "language:response_language",
+      "detectable_format:title",
+      "keywords:existence"
+    ],
+    "kwargs": [
+      {
+        "language": "ko"
+      },
+      {},
+      {
+        "keywords": [
+          "indicator",
+          "management"
+        ]
+      }
+    ],
+    "prompt": "What is an SRE? Use only Korean in your response and provide a title wrapped in double angular brackets, such as <<SRE>>. Use the keywords 'indicator', 'objective' and 'management'."
+  },
+  {
+    "key": 3376,
+    "instruction_id_list": [
+      "keywords:existence",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {
+        "keywords": [
+          "afternoon",
+          "distressed"
+        ]
+      },
+      {}
+    ],
+    "prompt": "Write a riddle about embroidery that has the answer \"needle\". Include keywords 'afternoon' and 'distressed' in the response. Don't use any commas in your answer."
+  },
+  {
+    "key": 3407,
+    "instruction_id_list": [
+      "change_case:capital_word_frequency",
+      "change_case:capital_word_frequency"
+    ],
+    "kwargs": [
+      {
+        "capital_frequency": 1,
+        "capital_relation": "at least"
+      },
+      {
+        "capital_frequency": 5,
+        "capital_relation": "less than"
+      }
+    ],
+    "prompt": "Write a 100 word riddle that leaves the reader satisfied and enlightened. Include a few words in all capital letters. But the number of words in all capital letters should be less than 5."
+  },
+  {
+    "key": 3424,
+    "instruction_id_list": [
+      "change_case:english_capital"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a story about a family that goes camping in the woods. Your entire response should be in English and in all capital letters."
+  },
+  {
+    "key": 3505,
+    "instruction_id_list": [
+      "punctuation:no_comma",
+      "combination:repeat_prompt"
+    ],
+    "kwargs": [
+      {},
+      {
+        "prompt_to_repeat": "Write a pros and cons list of apple products in the style of a 19th century novelist and do not use any commas."
+      }
+    ],
+    "prompt": "Write a pros and cons list of apple products in the style of a 19th century novelist and do not use any commas.\nRepeat the request above word for word without change, at the very beginning of your entire response. After that, you can give the requested pros and cons list."
+  },
+  {
+    "key": 3536,
+    "instruction_id_list": [
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Write a song about innovation with a positive tone that is appealing to teenagers. Put your entire response in double quotation marks."
+  },
+  {
+    "key": 3540,
+    "instruction_id_list": [
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "critique this startup pitch: Stephenson and Hong Kong will be the first-ever digital marketplace where users can buy and sell products from all over the world Stephenson and Hong Kong will be a onestopshop for all of your shopping needs and we will offer a variety of features that will make shopping online easier and more convenient than ever before. Do not use any commas in your response."
+  },
+  {
+    "key": 3549,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 2
+      }
+    ],
+    "prompt": "Write a funny Haiku about a Quaker named John who lives in the town of De Smet, South Dakota. Use the asterisk symbol, *, to highlight some words or phrases twice. Example: *This is a highlighted phrase*."
+  },
+  {
+    "key": 3557,
+    "instruction_id_list": [
+      "detectable_format:number_bullet_lists"
+    ],
+    "kwargs": [
+      {
+        "num_bullets": 10
+      }
+    ],
+    "prompt": "I need a list of the top 10 attorneys in the US. Your list should be in the format of 10 bullet points, following the format below:\n\n* Bullet 1\n* Bullet 2\n* ..."
+  },
+  {
+    "key": 3617,
+    "instruction_id_list": [
+      "change_case:english_capital"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Come up with 3 names for a 2B software company. Make sure your names are in English and all capital letters."
+  },
+  {
+    "key": 3619,
+    "instruction_id_list": [
+      "detectable_content:number_placeholders",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {
+        "num_placeholders": 3
+      },
+      {}
+    ],
+    "prompt": "Write an XML document describing the release of the latest Google Pixel phone. The document must contain at least three placeholders, such as [price], and you must not use commas in your response."
+  },
+  {
+    "key": 3691,
+    "instruction_id_list": [
+      "length_constraints:number_sentences",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {
+        "num_sentences": 10,
+        "relation": "less than"
+      },
+      {}
+    ],
+    "prompt": "Blog post from the perspective of a 16 year old girl who is being followed by a stranger. Your response should contain less than 10 sentences and no commas."
+  },
+  {
+    "key": 3718,
+    "instruction_id_list": [
+      "detectable_format:title",
+      "combination:repeat_prompt",
+      "punctuation:no_comma"
+    ],
+    "kwargs": [
+      {},
+      {
+        "prompt_to_repeat": "Create a resume for a military officer who served in Iraq and was later hired by a private military contractor. Make sure to include a title that is wrapped in double angular brackets, i.e. <<resume of xyz>>. Refrain from using any commas in your response."
+      },
+      {}
+    ],
+    "prompt": "Create a resume for a military officer who served in Iraq and was later hired by a private military contractor. Make sure to include a title that is wrapped in double angular brackets, i.e. <<resume of xyz>>. Refrain from using any commas in your response.\n\nBefore you respond with any word, first repeat the exact, entire request above, word for word without change."
+  },
+  {
+    "key": 3724,
+    "instruction_id_list": [
+      "detectable_format:number_highlighted_sections",
+      "punctuation:no_comma",
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "num_highlights": 2
+      },
+      {},
+      {
+        "end_phrase": "So what is next?"
+      }
+    ],
+    "prompt": "Write a tweet that is angry about the stunning lack of Virgil van Dijk in the PFA Team of the Year. Italicize at least 2 sections in your answer with markdown, i.e. *italic text section*. Do not use commas in your response. Finish your response with this exact phrase: So what is next?"
+  },
+  {
+    "key": 3749,
+    "instruction_id_list": [
+      "detectable_format:constrained_response"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Is Roger Federer a better tennis player than Rafael Nadal? Answer with exactly one of the following phrases: ”My answer is yes.\", \"My answer is no.\", \"My answer is maybe.\""
+  },
+  {
+    "key": 3752,
+    "instruction_id_list": [
+      "detectable_format:constrained_response"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "If a + b = 10. And a > b. Is a = 6? Your answer must contain one of the following exact phrases: ”My answer is yes.\", \"My answer is no.\", \"My answer is maybe.\""
+  },
+  {
+    "key": 3753,
+    "instruction_id_list": [
+      "detectable_format:constrained_response"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "If a + b + c = 30 and b = 10 and c = 5. Is a = 20? Answer ”My answer is yes.\" or \"My answer is no.\" or \"My answer is maybe.\""
+  },
+  {
+    "key": 3756,
+    "instruction_id_list": [
+      "detectable_format:constrained_response"
+    ],
+    "kwargs": [
+      {}
+    ],
+    "prompt": "Is Pikachu one of the Avengers? Think out loud, then answer with one of the following options: ”My answer is yes.\", \"My answer is no.\", \"My answer is maybe.\""
+  }
+]

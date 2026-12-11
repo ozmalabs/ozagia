@@ -1,0 +1,91 @@
+diff --git a/linked_list.py b/linked_list.py
+--- a/linked_list.py
++++ b/linked_list.py
+@@ -1,8 +1,85 @@
+ class Node:
+     def __init__(self, value, succeeding=None, previous=None):
+-        pass
++        self.value = value
++        self.succeeding = succeeding
++        self.previous = previous
+ 
+ 
+ class LinkedList:
+     def __init__(self):
+-        pass
++        self.head = None
++        self.tail = None
++        self._size = 0
++
++    def push(self, value):
++        """Add a node to the end of the list."""
++        new_node = Node(value, succeeding=None, previous=self.tail)
++        if self.tail is not None:
++            self.tail.succeeding = new_node
++        else:
++            self.head = new_node
++        self.tail = new_node
++        self._size += 1
++
++    def pop(self):
++        """Remove a node from the end of the list and return its value."""
++        if self.tail is None:
++            raise IndexError("List is empty")
++        node = self.tail
++        self.tail = node.previous
++        if self.tail is not None:
++            self.tail.succeeding = None
++        else:
++            self.head = None
++        self._size -= 1
++        return node.value
++
++    def shift(self):
++        """Remove a node from the beginning of the list and return its value."""
++        if self.head is None:
++            raise IndexError("List is empty")
++        node = self.head
++        self.head = node.succeeding
++        if self.head is not None:
++            self.head.previous = None
++        else:
++            self.tail = None
++        self._size -= 1
++        return node.value
++
++    def unshift(self, value):
++        """Add a node to the beginning of the list."""
++        new_node = Node(value, succeeding=self.head, previous=None)
++        if self.head is not None:
++            self.head.previous = new_node
++        else:
++            self.tail = new_node
++        self.head = new_node
++        self._size += 1
++
++    def delete(self, value):
++        """Remove the first occurrence of a value from the list."""
++        current = self.head
++        while current is not None:
++            if current.value == value:
++                if current.previous is not None:
++                    current.previous.succeeding = current.succeeding
++                else:
++                    self.head = current.succeeding
++                if current.succeeding is not None:
++                    current.succeeding.previous = current.previous
++                else:
++                    self.tail = current.previous
++                self._size -= 1
++                return
++            current = current.succeeding
++        raise ValueError("Value not found")
++
++    def __len__(self):
++        return self._size
++
++    def __iter__(self):
++        current = self.head
++        while current is not None:
++            yield current.value
++            current = current.succeeding

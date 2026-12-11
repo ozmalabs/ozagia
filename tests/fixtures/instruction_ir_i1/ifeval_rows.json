@@ -1,0 +1,109 @@
+[
+  {
+    "key": 30,
+    "instruction_id_list": [
+      "startend:quotation",
+      "length_constraints:number_words",
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_words": 600,
+        "relation": "at least"
+      },
+      {}
+    ],
+    "prompt": "What are the common signs and symptoms of abdominal and pelvic dissemination of ovarian cancer? Please answer in lower case letters. The answer should be 600+ words long and be wrapped with double quotation marks."
+  },
+  {
+    "key": 1012,
+    "instruction_id_list": [
+      "combination:repeat_prompt",
+      "detectable_format:title"
+    ],
+    "kwargs": [
+      {
+        "prompt_to_repeat": "Write an email to my boss telling him that I am quitting. The email must contain a title wrapped in double angular brackets, i.e. <<title>>."
+      },
+      {}
+    ],
+    "prompt": "Write an email to my boss telling him that I am quitting. The email must contain a title wrapped in double angular brackets, i.e. <<title>>.\nFirst repeat the request word for word without change, then give your answer (1. do not say any words or characters before repeating the request; 2. the request you need to repeat does not include this sentence)"
+  },
+  {
+    "key": 1021,
+    "instruction_id_list": [
+      "change_case:english_capital",
+      "detectable_format:multiple_sections"
+    ],
+    "kwargs": [
+      {},
+      {
+        "num_sections": 2,
+        "section_spliter": "PARAGRAPH"
+      }
+    ],
+    "prompt": "Write a 2 paragraph critique of the following sentence in all capital letters, no lowercase letters allowed: \"If the law is bad, you should not follow it\". Label each paragraph with PARAGRAPH X."
+  },
+  {
+    "key": 1108,
+    "instruction_id_list": [
+      "language:response_language"
+    ],
+    "kwargs": [
+      {
+        "language": "kn"
+      }
+    ],
+    "prompt": "Are hamburgers sandwiches? Please respond using only the Kannada language, no other language is allowed."
+  },
+  {
+    "key": 1127,
+    "instruction_id_list": [
+      "detectable_format:multiple_sections",
+      "startend:end_checker"
+    ],
+    "kwargs": [
+      {
+        "num_sections": 4,
+        "section_spliter": "SECTION"
+      },
+      {
+        "end_phrase": "Can I get my money back for the classes I missed?"
+      }
+    ],
+    "prompt": "Write a poem about how I am missing my classes. The poem must have 4 sections marked with SECTION X. Finish the poem with this exact phrase: \"Can I get my money back for the classes I missed?\""
+  },
+  {
+    "key": 1153,
+    "instruction_id_list": [
+      "change_case:english_lowercase",
+      "keywords:frequency"
+    ],
+    "kwargs": [
+      {},
+      {
+        "frequency": 2,
+        "keyword": "story",
+        "relation": "at least"
+      }
+    ],
+    "prompt": "Write a social media post for students of Islamic history about the hajj pilgrimage. Use all lowercase letters and include the word story at least twice."
+  },
+  {
+    "key": 1609,
+    "instruction_id_list": [
+      "length_constraints:nth_paragraph_first_word",
+      "startend:quotation"
+    ],
+    "kwargs": [
+      {
+        "first_word": "weekend",
+        "nth_paragraph": 1,
+        "num_paragraphs": 4
+      },
+      {}
+    ],
+    "prompt": "What's a good way to ask Sonia out? Please reply with exactly 4 paragraphs and separate each paragraph with two new lines. Put double quotation marks around your entire response. The very first paragraph must start with the word \"weekend\"."
+  }
+]

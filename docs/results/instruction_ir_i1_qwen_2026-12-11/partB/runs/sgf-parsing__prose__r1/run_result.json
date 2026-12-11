@@ -1,0 +1,40 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "sgf_parsing.py"
+  ],
+  "exercise": "sgf-parsing",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "d7bdfc1a644178ef256897c483061ec9f9f920294f3063a8f469acba3bd19c7e",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "sgf-parsing__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 6,
+  "test_commands": 2,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "23 passed in 0.01s",
+    "tail": ".......................                                                  [100%]\n23 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 52729,
+  "tokens_out": 2257,
+  "tool_cache_files": [],
+  "tool_calls": 6,
+  "tool_calls_native": 6,
+  "tools_by_name": {
+    "edit": 1,
+    "read": 2,
+    "shell": 2,
+    "write": 1
+  },
+  "wall_s": 25.103,
+  "workdir": "/tmp/ozagia_ir1_sgf-parsing_57jze_at/work"
+}

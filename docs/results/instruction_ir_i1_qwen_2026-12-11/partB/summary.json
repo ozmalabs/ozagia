@@ -1,0 +1,67 @@
+{
+  "aborted_runs": [
+    "forth__prose__r1"
+  ],
+  "arms": {
+    "ir_compiled": {
+      "exit_reasons": {
+        "done": 8,
+        "timeout": 1
+      },
+      "ran_tests": 9,
+      "reference_access_runs": 0,
+      "runs": 9,
+      "scope_ok": 9,
+      "steps_mean": 6.222222222222222,
+      "tests_passed": 8,
+      "tokens_in_mean": 46416.77777777778,
+      "tokens_out_mean": 2403.777777777778,
+      "tool_calls_mean": 6.222222222222222,
+      "wall_s_mean": 151.34944444444443
+    },
+    "prose": {
+      "exit_reasons": {
+        "done": 9
+      },
+      "ran_tests": 9,
+      "reference_access_runs": 0,
+      "runs": 9,
+      "scope_ok": 9,
+      "steps_mean": 5.777777777777778,
+      "tests_passed": 9,
+      "tokens_in_mean": 42904.88888888889,
+      "tokens_out_mean": 1986.3333333333333,
+      "tool_calls_mean": 5.888888888888889,
+      "wall_s_mean": 23.274
+    }
+  },
+  "comparison": {
+    "direction": "ir_compiled minus prose",
+    "disagreeing_exercises": [
+      "two-bucket"
+    ],
+    "exercises": 8,
+    "ran_tests": {
+      "diff": 0.0,
+      "hi": 0.0,
+      "lo": 0.0
+    },
+    "scope_ok": {
+      "diff": 0.0,
+      "hi": 0.0,
+      "lo": 0.0
+    },
+    "tests_passed": {
+      "diff": -0.0625,
+      "hi": 0.0,
+      "lo": -0.1875
+    }
+  },
+  "compile_calls": 1,
+  "compile_failures": [],
+  "completed_runs": 18,
+  "planned_runs": 18,
+  "results": 18,
+  "schema": "ozagia.instruction_ir.i1.exercism_run.v0",
+  "stopped": null
+}

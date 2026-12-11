@@ -1,0 +1,39 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "linked_list.py"
+  ],
+  "exercise": "linked-list",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "5be4eb634ad0862188370e8a13c5b5f3a1093f786d285fbadc7260ad15caaf25",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "linked-list__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 4,
+  "test_commands": 1,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "24 passed in 0.01s",
+    "tail": "........................                                                 [100%]\n24 passed in 0.01s"
+  },
+  "tests_passed": true,
+  "tokens_in": 18905,
+  "tokens_out": 998,
+  "tool_cache_files": [],
+  "tool_calls": 4,
+  "tool_calls_native": 4,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 1,
+    "write": 1
+  },
+  "wall_s": 12.991,
+  "workdir": "/tmp/ozagia_ir1_linked-list_uw1gt4y4/work"
+}

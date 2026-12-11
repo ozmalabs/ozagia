@@ -1,0 +1,7 @@
+diff --git a/src/ozagia/eval/widget.py b/src/ozagia/eval/widget.py
+index 1111111..2222222 100644
+--- a/src/ozagia/eval/widget.py
++++ b/src/ozagia/eval/widget.py
+@@ -1 +1 @@
+-x = 1
++x = 2

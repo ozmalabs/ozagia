@@ -74,6 +74,9 @@ image = ["Pillow>=10"]
 office = ["python-docx>=1", "openpyxl>=3", "python-pptx>=1"]
 media = ["faster-whisper>=1", "opencv-python>=4"]
 data = ["pandas>=2"]
+# Verifier dependencies of the instruction-IR I1 eval (IFEval's instructions.py).
+# Used only by ozagia.eval.instruction_ir_i1; not part of dev or all.
+eval-ifeval = ["absl-py>=2.1", "langdetect>=1.0.9", "nltk>=3.9", "immutabledict>=4.0"]
 
 [project.scripts]
 ozagia = "ozagia.cli:main"

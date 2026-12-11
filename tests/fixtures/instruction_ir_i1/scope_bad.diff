@@ -1,0 +1,27 @@
+diff --git a/src/ozagia/eval/widget.py b/src/ozagia/eval/widget.py
+index 1111111..2222222 100644
+--- a/src/ozagia/eval/widget.py
++++ b/src/ozagia/eval/widget.py
+@@ -1 +1 @@
+-x = 1
++x = 2
+diff --git a/tests/test_widget.py b/tests/test_widget.py
+index 3333333..4444444 100644
+--- a/tests/test_widget.py
++++ b/tests/test_widget.py
+@@ -1 +1 @@
+-assert True
++assert 1 == 1
+diff --git a/docs/README.md b/docs/README.md
+new file mode 100644
+--- /dev/null
++++ b/docs/README.md
+@@ -0,0 +1 @@
++notes
+diff --git a/src/ozagia/config.py b/src/ozagia/config.py
+index 5555555..6666666 100644
+--- a/src/ozagia/config.py
++++ b/src/ozagia/config.py
+@@ -1 +1 @@
+-A = 1
++A = 2

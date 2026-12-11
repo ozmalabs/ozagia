@@ -1,0 +1,104 @@
+diff --git a/two_bucket.py b/two_bucket.py
+--- a/two_bucket.py
++++ b/two_bucket.py
+@@ -1,2 +1,99 @@
++from collections import deque
++
++
+ def measure(bucket_one, bucket_two, goal, start_bucket):
+-    pass
++    """
++    Determine the minimum number of actions to measure exactly `goal` liters
++    using two buckets of sizes `bucket_one` and `bucket_two`.
++
++    Returns a tuple (actions, bucket_with_goal, other_bucket_amount).
++
++    Raises ValueError if the goal cannot be reached.
++    """
++    # Validate inputs
++    if goal > bucket_one + bucket_two:
++        raise ValueError("Goal exceeds total capacity of both buckets.")
++    if goal < 0:
++        raise ValueError("Goal cannot be negative.")
++    if bucket_one <= 0 or bucket_two <= 0:
++        raise ValueError("Bucket sizes must be positive.")
++
++    # State: (amount_in_bucket_one, amount_in_bucket_two)
++    # Start state: fill the starting bucket
++    if start_bucket == "one":
++        start_state = (bucket_one, 0)
++    else:
++        start_state = (0, bucket_two)
++
++    # Check if start state already meets the goal
++    if start_state[0] == goal or start_state[1] == goal:
++        if start_state[0] == goal:
++            return (1, "one", start_state[1])
++        else:
++            return (1, "two", start_state[0])
++
++    # BFS to find the shortest path
++    visited = set()
++    queue = deque()
++    queue.append((start_state, 1))  # (state, actions_count)
++    visited.add(start_state)
++
++    while queue:
++        (a, b), actions = queue.popleft()
++
++        # Generate all possible next states
++        next_states = []
++
++        # Action 1: Pour from bucket one into bucket two
++        pour_amount = min(a, bucket_two - b)
++        if pour_amount > 0:
++            next_states.append((a - pour_amount, b + pour_amount))
++
++        # Action 2: Pour from bucket two into bucket one
++        pour_amount = min(b, bucket_one - a)
++        if pour_amount > 0:
++            next_states.append((a + pour_amount, b - pour_amount))
++
++        # Action 3: Empty bucket one
++        if a > 0:
++            next_states.append((0, b))
++
++        # Action 4: Empty bucket two
++        if b > 0:
++            next_states.append((a, 0))
++
++        # Action 5: Fill bucket one
++        if a < bucket_one:
++            next_states.append((bucket_one, b))
++
++        # Action 6: Fill bucket two
++        if b < bucket_two:
++            next_states.append((a, bucket_two))
++
++        for next_state in next_states:
++            # Check if this state violates the rule:
++            # "you may not arrive at a state where the initial starting bucket
++            # is empty and the other bucket is full"
++            if start_bucket == "one":
++                # Starting bucket is bucket one
++                if next_state == (0, bucket_two):
++                    continue
++            else:
++                # Starting bucket is bucket two
++                if next_state == (bucket_one, 0):
++                    continue
++
++            if next_state in visited:
++                continue
++
++            # Check if we reached the goal
++            if next_state[0] == goal or next_state[1] == goal:
++                if next_state[0] == goal:
++                    return (actions + 1, "one", next_state[1])
++                else:
++                    return (actions + 1, "two", next_state[0])
++
++            visited.add(next_state)
++            queue.append((next_state, actions + 1))
++
++    raise ValueError("Goal cannot be reached with the given buckets.")

@@ -1,0 +1,101 @@
+{
+  "schema": "ozagia.instruction_ir.i1.exercism_selection.v0",
+  "source": "exercism/python exercises/practice at 455380b0db764b60387355d248690f402e4d98ed",
+  "rule": "the 8 exercises with the longest instructions.md plus instructions.append.md (characters), ties by slug",
+  "exercises": [
+    {
+      "slug": "affine-cipher",
+      "instruction_chars": 3790,
+      "solution": "affine_cipher.py",
+      "test": "affine_cipher_test.py",
+      "selected": true
+    },
+    {
+      "slug": "all-your-base",
+      "instruction_chars": 2089,
+      "solution": "all_your_base.py",
+      "test": "all_your_base_test.py",
+      "selected": false
+    },
+    {
+      "slug": "bank-account",
+      "instruction_chars": 3388,
+      "solution": "bank_account.py",
+      "test": "bank_account_test.py",
+      "selected": true
+    },
+    {
+      "slug": "bowling",
+      "instruction_chars": 3385,
+      "solution": "bowling.py",
+      "test": "bowling_test.py",
+      "selected": true
+    },
+    {
+      "slug": "change",
+      "instruction_chars": 1604,
+      "solution": "change.py",
+      "test": "change_test.py",
+      "selected": false
+    },
+    {
+      "slug": "forth",
+      "instruction_chars": 3150,
+      "solution": "forth.py",
+      "test": "forth_test.py",
+      "selected": true
+    },
+    {
+      "slug": "largest-series-product",
+      "instruction_chars": 2501,
+      "solution": "largest_series_product.py",
+      "test": "largest_series_product_test.py",
+      "selected": false
+    },
+    {
+      "slug": "linked-list",
+      "instruction_chars": 4831,
+      "solution": "linked_list.py",
+      "test": "linked_list_test.py",
+      "selected": true
+    },
+    {
+      "slug": "meetup",
+      "instruction_chars": 3387,
+      "solution": "meetup.py",
+      "test": "meetup_test.py",
+      "selected": true
+    },
+    {
+      "slug": "sgf-parsing",
+      "instruction_chars": 4883,
+      "solution": "sgf_parsing.py",
+      "test": "sgf_parsing_test.py",
+      "selected": true
+    },
+    {
+      "slug": "two-bucket",
+      "instruction_chars": 3411,
+      "solution": "two_bucket.py",
+      "test": "two_bucket_test.py",
+      "selected": true
+    },
+    {
+      "slug": "variable-length-quantity",
+      "instruction_chars": 2508,
+      "solution": "variable_length_quantity.py",
+      "test": "variable_length_quantity_test.py",
+      "selected": false
+    }
+  ],
+  "selected": [
+    "affine-cipher",
+    "bank-account",
+    "bowling",
+    "forth",
+    "linked-list",
+    "meetup",
+    "sgf-parsing",
+    "two-bucket"
+  ]
+}

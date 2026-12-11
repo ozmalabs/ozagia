@@ -1,0 +1,39 @@
+{
+  "agent_ran_tests": true,
+  "arm": "ir_compiled",
+  "changed_paths": [
+    "forth.py"
+  ],
+  "exercise": "forth",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "2b4173f63c74529da88441dfbbc02882b500d1f3060dc2c27e682897c8935603",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "forth__ir_compiled__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 8,
+  "test_commands": 3,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "54 passed in 0.02s",
+    "tail": "......................................................                   [100%]\n54 passed in 0.02s"
+  },
+  "tests_passed": true,
+  "tokens_in": 85013,
+  "tokens_out": 2614,
+  "tool_cache_files": [],
+  "tool_calls": 8,
+  "tool_calls_native": 8,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 3,
+    "write": 3
+  },
+  "wall_s": 30.676,
+  "workdir": "/tmp/ozagia_ir1_forth_efy09slc/work"
+}

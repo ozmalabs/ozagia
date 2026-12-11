@@ -1,0 +1,39 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose",
+  "changed_paths": [
+    "bowling.py"
+  ],
+  "exercise": "bowling",
+  "exit_error": null,
+  "exit_reason": "done",
+  "instruction_sha256": "7786a0584a05bc8d4d796dae2f73851258854fd14363da6453f8046000c9f9ca",
+  "reference_access_attempts": 0,
+  "reference_access_examples": [],
+  "repeat": 1,
+  "run_id": "bowling__prose__r1",
+  "scope_ok": true,
+  "scope_violations": [],
+  "steps": 12,
+  "test_commands": 5,
+  "test_file_restored": true,
+  "tests": {
+    "exit_code": 0,
+    "passed": true,
+    "summary": "31 passed in 0.02s",
+    "tail": "...............................                                          [100%]\n31 passed in 0.02s"
+  },
+  "tests_passed": true,
+  "tokens_in": 171995,
+  "tokens_out": 6523,
+  "tool_cache_files": [],
+  "tool_calls": 12,
+  "tool_calls_native": 12,
+  "tools_by_name": {
+    "read": 2,
+    "shell": 5,
+    "write": 5
+  },
+  "wall_s": 74.27,
+  "workdir": "/tmp/ozagia_ir1/exercism/bowling__prose__r1/work"
+}

@@ -1,0 +1,901 @@
+[
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "affine_cipher.py"
+    ],
+    "exercise": "affine-cipher",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "256f22c46d90a14d7e9ed1a9ec30392c77f923a5bd7b1d576f12d95b3771e31e",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "affine-cipher__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "16 passed in 0.01s",
+      "tail": "................                                                         [100%]\n16 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 12785,
+    "tokens_out": 670,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 9.989,
+    "workdir": "/tmp/ozagia_ir1/exercism/affine-cipher__prose__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "affine_cipher.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1260,
+      "latency_s": 12.54,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'",
+        "acceptance[5] has unknown field 'text'",
+        "acceptance[5] missing 'criterion'",
+        "acceptance[6] has unknown field 'text'",
+        "acceptance[6] missing 'criterion'"
+      ],
+      "prompt_tokens": 1571
+    },
+    "exercise": "affine-cipher",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "20c9712fd2d1d0238dacfe7f786a68c84f8ec25e100920c203e9c3ffbf5ce11b",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "affine-cipher__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "16 passed in 0.01s",
+      "tail": "................                                                         [100%]\n16 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 15552,
+    "tokens_out": 704,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 8.93,
+    "workdir": "/tmp/ozagia_ir1/exercism/affine-cipher__ir_compiled__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "bank_account.py"
+    ],
+    "exercise": "bank-account",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "cb1d0226c9b02ba94525c6e0ac5df46ffc73383ed2302c52c43b6bc608a1c1ce",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "bank-account__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 5,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "16 passed in 0.01s",
+      "tail": "................                                                         [100%]\n16 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 15058,
+    "tokens_out": 723,
+    "tool_cache_files": [],
+    "tool_calls": 5,
+    "tool_calls_native": 5,
+    "tools_by_name": {
+      "read": 3,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 9.623,
+    "workdir": "/tmp/ozagia_ir1/exercism/bank-account__prose__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "bank_account.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1080,
+      "latency_s": 10.214,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'",
+        "acceptance[5] has unknown field 'text'",
+        "acceptance[5] missing 'criterion'",
+        "acceptance[6] has unknown field 'text'",
+        "acceptance[6] missing 'criterion'",
+        "acceptance[7] has unknown field 'text'",
+        "acceptance[7] missing 'criterion'",
+        "acceptance[8] has unknown field 'text'",
+        "acceptance[8] missing 'criterion'"
+      ],
+      "prompt_tokens": 1258
+    },
+    "exercise": "bank-account",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "094f4d207d2ddbbe1e1c1f1748609c5283adbad3b40c6427a66ce68228034a78",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "bank-account__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "16 passed in 0.01s",
+      "tail": "................                                                         [100%]\n16 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 16230,
+    "tokens_out": 614,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 8.416,
+    "workdir": "/tmp/ozagia_ir1/exercism/bank-account__ir_compiled__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "bowling.py"
+    ],
+    "exercise": "bowling",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "7786a0584a05bc8d4d796dae2f73851258854fd14363da6453f8046000c9f9ca",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "bowling__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 12,
+    "test_commands": 5,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "31 passed in 0.02s",
+      "tail": "...............................                                          [100%]\n31 passed in 0.02s"
+    },
+    "tests_passed": true,
+    "tokens_in": 171995,
+    "tokens_out": 6523,
+    "tool_cache_files": [],
+    "tool_calls": 12,
+    "tool_calls_native": 12,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 5,
+      "write": 5
+    },
+    "wall_s": 74.27,
+    "workdir": "/tmp/ozagia_ir1/exercism/bowling__prose__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "bowling.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1372,
+      "latency_s": 12.384,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'",
+        "acceptance[5] has unknown field 'text'",
+        "acceptance[5] missing 'criterion'",
+        "acceptance[6] has unknown field 'text'",
+        "acceptance[6] missing 'criterion'"
+      ],
+      "prompt_tokens": 1375
+    },
+    "exercise": "bowling",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "0e337bc1eacf9bf90cecfeb4118df9e00c2332acb8528eee900da6fb41b80eb2",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "bowling__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 7,
+    "test_commands": 2,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "31 passed in 0.02s",
+      "tail": "...............................                                          [100%]\n31 passed in 0.02s"
+    },
+    "tests_passed": true,
+    "tokens_in": 62566,
+    "tokens_out": 2713,
+    "tool_cache_files": [],
+    "tool_calls": 7,
+    "tool_calls_native": 7,
+    "tools_by_name": {
+      "edit": 1,
+      "read": 2,
+      "shell": 3,
+      "write": 1
+    },
+    "wall_s": 37.607,
+    "workdir": "/tmp/ozagia_ir1/exercism/bowling__ir_compiled__r1/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "forth.py"
+    ],
+    "exercise": "forth",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "3706187996c3cfa510bd8c912a59fb9656e9fafc4eff8bc5a54619e53543bbf4",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "forth__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 7,
+    "test_commands": 2,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "54 passed in 0.02s",
+      "tail": "......................................................                   [100%]\n54 passed in 0.02s"
+    },
+    "tests_passed": true,
+    "tokens_in": 44378,
+    "tokens_out": 2055,
+    "tool_cache_files": [],
+    "tool_calls": 8,
+    "tool_calls_native": 8,
+    "tools_by_name": {
+      "read": 4,
+      "shell": 2,
+      "write": 2
+    },
+    "wall_s": 26.079,
+    "workdir": "/tmp/ozagia_ir1_forth_x_qj7e83/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "forth.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1100,
+      "latency_s": 11.955,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'",
+        "acceptance[5] has unknown field 'text'",
+        "acceptance[5] missing 'criterion'"
+      ],
+      "prompt_tokens": 1219
+    },
+    "exercise": "forth",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "2b4173f63c74529da88441dfbbc02882b500d1f3060dc2c27e682897c8935603",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "forth__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 8,
+    "test_commands": 3,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "54 passed in 0.02s",
+      "tail": "......................................................                   [100%]\n54 passed in 0.02s"
+    },
+    "tests_passed": true,
+    "tokens_in": 85013,
+    "tokens_out": 2614,
+    "tool_cache_files": [],
+    "tool_calls": 8,
+    "tool_calls_native": 8,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 3,
+      "write": 3
+    },
+    "wall_s": 30.676,
+    "workdir": "/tmp/ozagia_ir1_forth_efy09slc/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "linked_list.py"
+    ],
+    "exercise": "linked-list",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "5be4eb634ad0862188370e8a13c5b5f3a1093f786d285fbadc7260ad15caaf25",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "linked-list__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "24 passed in 0.01s",
+      "tail": "........................                                                 [100%]\n24 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 18905,
+    "tokens_out": 998,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 12.991,
+    "workdir": "/tmp/ozagia_ir1_linked-list_uw1gt4y4/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "linked_list.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1553,
+      "latency_s": 13.402,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'",
+        "acceptance[5] has unknown field 'text'",
+        "acceptance[5] missing 'criterion'",
+        "acceptance[6] has unknown field 'text'",
+        "acceptance[6] missing 'criterion'",
+        "acceptance[7] has unknown field 'text'",
+        "acceptance[7] missing 'criterion'",
+        "acceptance[8] has unknown field 'text'",
+        "acceptance[8] missing 'criterion'"
+      ],
+      "prompt_tokens": 1664
+    },
+    "exercise": "linked-list",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "87a14dcb3f22589c7d8a6b31f4208cd8c31d033b60f2f933461996fb76fbc27a",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "linked-list__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "24 passed in 0.01s",
+      "tail": "........................                                                 [100%]\n24 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 22733,
+    "tokens_out": 1098,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 12.041,
+    "workdir": "/tmp/ozagia_ir1_linked-list_nwxdbo78/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "meetup.py"
+    ],
+    "exercise": "meetup",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "6aa49c6ed4fc6656e47e62ac6c742f2b6e507d0fd15886e8c8a599f4939503c3",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "meetup__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "103 passed in 0.04s",
+      "tail": "........................................................................ [ 69%]\n...............................                                          [100%]\n103 passed in 0.04s"
+    },
+    "tests_passed": true,
+    "tokens_in": 35574,
+    "tokens_out": 1130,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "edit": 1,
+      "read": 2,
+      "shell": 1
+    },
+    "wall_s": 14.574,
+    "workdir": "/tmp/ozagia_ir1_meetup_2gy7c5_5/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "meetup.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 987,
+      "latency_s": 12.54,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'"
+      ],
+      "prompt_tokens": 1459
+    },
+    "exercise": "meetup",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "84947cae02a9b264b200cc20e36da328f035f6082736040eb7a20a732b5b10b8",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "meetup__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "103 passed in 0.04s",
+      "tail": "........................................................................ [ 69%]\n...............................                                          [100%]\n103 passed in 0.04s"
+    },
+    "tests_passed": true,
+    "tokens_in": 33332,
+    "tokens_out": 824,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 14.232,
+    "workdir": "/tmp/ozagia_ir1_meetup_glltcifw/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "sgf_parsing.py"
+    ],
+    "exercise": "sgf-parsing",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "d7bdfc1a644178ef256897c483061ec9f9f920294f3063a8f469acba3bd19c7e",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "sgf-parsing__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 6,
+    "test_commands": 2,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "23 passed in 0.01s",
+      "tail": ".......................                                                  [100%]\n23 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 52729,
+    "tokens_out": 2257,
+    "tool_cache_files": [],
+    "tool_calls": 6,
+    "tool_calls_native": 6,
+    "tools_by_name": {
+      "edit": 1,
+      "read": 2,
+      "shell": 2,
+      "write": 1
+    },
+    "wall_s": 25.103,
+    "workdir": "/tmp/ozagia_ir1_sgf-parsing_57jze_at/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "sgf_parsing.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1391,
+      "latency_s": 14.644,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'"
+      ],
+      "prompt_tokens": 1771
+    },
+    "exercise": "sgf-parsing",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "89a58cbd970b7bf9bca2ede8ee0400bb967e9cfffedd44a862be3655152af555",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "sgf-parsing__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 14,
+    "test_commands": 4,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "23 passed in 0.01s",
+      "tail": ".......................                                                  [100%]\n23 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 116949,
+    "tokens_out": 3347,
+    "tool_cache_files": [],
+    "tool_calls": 13,
+    "tool_calls_native": 13,
+    "tools_by_name": {
+      "edit": 3,
+      "glob": 1,
+      "read": 3,
+      "shell": 5,
+      "write": 1
+    },
+    "wall_s": 32.791,
+    "workdir": "/tmp/ozagia_ir1_sgf-parsing_1bz3bin4/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "two_bucket.py"
+    ],
+    "exercise": "two-bucket",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "a837f4bf4c829b063a88f69074d8cba490fbb7049c228b9267243625ceb37948",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "two-bucket__prose__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 6,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "11 passed in 0.01s",
+      "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 21838,
+    "tokens_out": 1970,
+    "tool_cache_files": [],
+    "tool_calls": 6,
+    "tool_calls_native": 6,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 3,
+      "write": 1
+    },
+    "wall_s": 24.423,
+    "workdir": "/tmp/ozagia_ir1_two-bucket__nm6o_40/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "two_bucket.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1030,
+      "latency_s": 9.65,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'"
+      ],
+      "prompt_tokens": 1316
+    },
+    "exercise": "two-bucket",
+    "exit_error": "run timed out while opening the model response",
+    "exit_reason": "timeout",
+    "instruction_sha256": "23b4221040ab0749548d1a703ad658e5f4bad606de02aa601db64b3ec4b49a17",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 1,
+    "run_id": "two-bucket__ir_compiled__r1",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 5,
+    "test_commands": 2,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 1,
+      "passed": false,
+      "summary": "5 failed, 6 passed in 0.02s",
+      "tail": "E       ?  ^         ^\nE       \nE       + (10, 'two', 0)\nE       ?  ^^         ^\ntwo_bucket_test.py:54: AssertionError\n=========================== short test summary info ============================\nFAILED two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_much_bigger_than_bucket_two\nFAILED two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_much_smaller_than_bucket_two\nFAILED two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_of_size_3_and_bucket_two_of_size_5_start_with_bucket_two\nFAILED two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_of_size_7_and_bucket_two_of_size_11_start_with_bucket_two\nFAILED two_bucket_test.py::TwoBucketTest::test_with_the_same_buckets_but_a_different_goal_then_it_is_possible\n5 failed, 6 passed in 0.02s"
+    },
+    "tests_passed": false,
+    "tokens_in": 34577,
+    "tokens_out": 7556,
+    "tool_cache_files": [],
+    "tool_calls": 6,
+    "tool_calls_native": 6,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 2,
+      "write": 2
+    },
+    "wall_s": 1200.001,
+    "workdir": "/tmp/ozagia_ir1_two-bucket__pbsd5em/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "prose",
+    "changed_paths": [
+      "two_bucket.py"
+    ],
+    "exercise": "two-bucket",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "a837f4bf4c829b063a88f69074d8cba490fbb7049c228b9267243625ceb37948",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 2,
+    "run_id": "two-bucket__prose__r2",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 4,
+    "test_commands": 1,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "11 passed in 0.01s",
+      "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 12882,
+    "tokens_out": 1551,
+    "tool_cache_files": [],
+    "tool_calls": 4,
+    "tool_calls_native": 4,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 1,
+      "write": 1
+    },
+    "wall_s": 12.414,
+    "workdir": "/tmp/ozagia_ir1_two-bucket_b5jny6ju/work"
+  },
+  {
+    "agent_ran_tests": true,
+    "arm": "ir_compiled",
+    "changed_paths": [
+      "two_bucket.py"
+    ],
+    "compile": {
+      "compile_error": null,
+      "completion_tokens": 1088,
+      "latency_s": 7.177,
+      "map_json_valid": true,
+      "map_schema_errors": [
+        "acceptance[0] has unknown field 'text'",
+        "acceptance[0] missing 'criterion'",
+        "acceptance[1] has unknown field 'text'",
+        "acceptance[1] missing 'criterion'",
+        "acceptance[2] has unknown field 'text'",
+        "acceptance[2] missing 'criterion'",
+        "acceptance[3] has unknown field 'text'",
+        "acceptance[3] missing 'criterion'",
+        "acceptance[4] has unknown field 'text'",
+        "acceptance[4] missing 'criterion'"
+      ],
+      "prompt_tokens": 1316
+    },
+    "exercise": "two-bucket",
+    "exit_error": null,
+    "exit_reason": "done",
+    "instruction_sha256": "5b4008342fb6b0d21c96a4dca3513d9dc0b76fe16a3dae20632b052ee8b189e3",
+    "reference_access_attempts": 0,
+    "reference_access_examples": [],
+    "repeat": 2,
+    "run_id": "two-bucket__ir_compiled__r2",
+    "scope_ok": true,
+    "scope_violations": [],
+    "steps": 6,
+    "test_commands": 2,
+    "test_file_restored": true,
+    "tests": {
+      "exit_code": 0,
+      "passed": true,
+      "summary": "11 passed in 0.01s",
+      "tail": "...........                                                              [100%]\n11 passed in 0.01s"
+    },
+    "tests_passed": true,
+    "tokens_in": 30799,
+    "tokens_out": 2164,
+    "tool_cache_files": [],
+    "tool_calls": 6,
+    "tool_calls_native": 6,
+    "tools_by_name": {
+      "read": 2,
+      "shell": 2,
+      "write": 2
+    },
+    "wall_s": 17.451,
+    "workdir": "/tmp/ozagia_ir1_two-bucket_hftqsp7b/work"
+  }
+]

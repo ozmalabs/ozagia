@@ -1,0 +1,55 @@
+diff --git a/affine_cipher.py b/affine_cipher.py
+--- a/affine_cipher.py
++++ b/affine_cipher.py
+@@ -1,6 +1,49 @@
++import math
++
++
++def _check_coprime(a, m):
++    if math.gcd(a, m) != 1:
++        raise ValueError("a and m must be coprime.")
++
++
++def _mod_inverse(a, m):
++    for x in range(1, m):
++        if (a * x) % m == 1:
++            return x
++    raise ValueError("No modular multiplicative inverse exists.")
++
++
+ def encode(plain_text, a, b):
+-    pass
++    m = 26
++    _check_coprime(a, m)
++
++    result = []
++    for ch in plain_text:
++        if ch.isalpha():
++            x = ord(ch.lower()) - ord('a')
++            encrypted = (a * x + b) % m
++            result.append(chr(encrypted + ord('a')))
++        elif ch.isdigit():
++            result.append(ch)
++
++    # Group into chunks of 5
++    encoded = ''.join(result)
++    return ' '.join(encoded[i:i+5] for i in range(0, len(encoded), 5))
+ 
+ 
+ def decode(ciphered_text, a, b):
+-    pass
++    m = 26
++    _check_coprime(a, m)
++
++    a_inv = _mod_inverse(a, m)
++
++    result = []
++    for ch in ciphered_text:
++        if ch.isalpha():
++            y = ord(ch.lower()) - ord('a')
++            decrypted = (a_inv * (y - b)) % m
++            result.append(chr(decrypted + ord('a')))
++        elif ch.isdigit():
++            result.append(ch)
++
++    return ''.join(result)

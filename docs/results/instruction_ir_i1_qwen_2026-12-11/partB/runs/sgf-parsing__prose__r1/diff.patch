@@ -1,0 +1,117 @@
+diff --git a/sgf_parsing.py b/sgf_parsing.py
+--- a/sgf_parsing.py
++++ b/sgf_parsing.py
+@@ -26,4 +26,112 @@
+ 
+ 
+ def parse(input_string):
+-    pass
++    if not input_string:
++        raise ValueError("tree missing")
++
++    pos = 0
++
++    def parse_value():
++        nonlocal pos
++        # pos is at '['
++        pos += 1  # skip '['
++        chars = []
++        while pos < len(input_string) and input_string[pos] != ']':
++            ch = input_string[pos]
++            if ch == '\\':
++                pos += 1
++                if pos >= len(input_string):
++                    break
++                escaped = input_string[pos]
++                if escaped == '\n':
++                    # newline after backslash is removed
++                    pos += 1
++                elif escaped in (' ', '\t'):
++                    # whitespace after backslash becomes space
++                    chars.append(' ')
++                    pos += 1
++                else:
++                    chars.append(escaped)
++                    pos += 1
++            elif ch == '\n':
++                chars.append('\n')
++                pos += 1
++            elif ch in (' ', '\t', '\r'):
++                # non-newline whitespace becomes space
++                chars.append(' ')
++                pos += 1
++            else:
++                chars.append(ch)
++                pos += 1
++        if pos >= len(input_string):
++            raise ValueError("properties without delimiter")
++        pos += 1  # skip ']'
++        return ''.join(chars)
++
++    def parse_node():
++        nonlocal pos
++        properties = {}
++        children = []
++
++        # Skip the semicolon
++        pos += 1
++
++        # Parse properties
++        while pos < len(input_string) and input_string[pos] not in '(;)':
++            # Parse property key (one or more uppercase letters)
++            key_start = pos
++            while pos < len(input_string) and input_string[pos].isalpha():
++                pos += 1
++            key = input_string[key_start:pos]
++
++            if not key:
++                raise ValueError("properties without delimiter")
++
++            if key != key.upper():
++                raise ValueError("property must be in uppercase")
++
++            # Parse property values
++            values = []
++            while pos < len(input_string) and input_string[pos] == '[':
++                values.append(parse_value())
++
++            if not values:
++                raise ValueError("properties without delimiter")
++
++            properties[key] = values
++
++        # Parse children (subtrees)
++        while pos < len(input_string) and input_string[pos] == '(':
++            pos += 1  # skip '('
++            if pos < len(input_string) and input_string[pos] == ';':
++                child = parse_node()
++            else:
++                raise ValueError("tree with no nodes")
++            children.append(child)
++            if pos < len(input_string) and input_string[pos] == ')':
++                pos += 1  # skip ')'
++
++        # If there's a semicolon, it means another node in sequence
++        if pos < len(input_string) and input_string[pos] == ';':
++            child = parse_node()
++            children.append(child)
++
++        return SgfTree(properties=properties, children=children)
++
++    if input_string[pos] != '(':
++        raise ValueError("tree missing")
++
++    pos += 1  # skip '('
++
++    if pos >= len(input_string) or input_string[pos] == ')':
++        raise ValueError("tree with no nodes")
++
++    if input_string[pos] != ';':
++        raise ValueError("tree missing")
++
++    result = parse_node()
++
++    if pos < len(input_string) and input_string[pos] == ')':
++        pos += 1
++
++    return result
