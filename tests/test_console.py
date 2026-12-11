@@ -126,7 +126,11 @@ def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path)
         assert completed["attempt_id"] == prior_attempt and completed["outcome"] == "failed"
         assert run["inference_slots"] == 4 and run["verifier_slots"] == 1
         assert run["attempts"][0]["phase"] == "inference / preparation"
-        assert run["work"][1]["blocked_by"] == ["First task"]
+        # Work rows are ordered by (created_at, last_seq, work_id). Both items
+        # can share a millisecond, and starting the first one moves its
+        # last_seq, so look the dependent row up by title, not by position.
+        dependent_row, = [row for row in run["work"] if row["title"] == "Dependent task"]
+        assert dependent_row["blocked_by"] == ["First task"]
         store.append_event(intent, "project.runner.parked", {"attempt_id": key})
         parked = snapshot()
         assert parked["controller"] == "not attached"
