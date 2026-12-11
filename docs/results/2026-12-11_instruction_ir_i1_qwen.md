@@ -475,3 +475,27 @@ OZAGIA_EVAL_LIVE=1 .venv/bin/python -m ozagia.eval.instruction_ir_i1 run --live 
 ```
 
 The IFEval verifier needs the `eval-ifeval` extra (absl-py, langdetect, nltk, immutabledict).
+
+## Second reviewer (inter-rater agreement)
+
+A second reviewer, an independent agent with no access to the first reviewer's
+classifications or this report, classified the same 36 gold constraints from
+`compile/audit_sheet.md` alone. Their results are in
+`compile/audit_classifications_reviewer2.json`; the comparison is in
+`compile/audit_agreement.json`.
+
+| | Reviewer 1 | Reviewer 2 |
+|---|---|---|
+| Audited recall (captured + paraphrased) | 83.3% | 83.3% |
+| Distorted | 5 | 5 |
+| Missed | 1 | 1 |
+
+- **Agreement on captured, missed or distorted:** 94.4%, Cohen's κ = 0.81.
+  This is the distinction the conclusions rest on. The two disagreements
+  (3311 g3 and 3718 g2) go in opposite directions, so the totals match.
+- **Four-class agreement:** κ = 0.28. That is low only because the reviewers
+  drew the line between *captured* and *paraphrased_captured* differently.
+  That boundary does not change recall.
+
+The audited recall of 83% holds across two reviewers. Distortion, about 14% of
+constraints, is the larger risk in model-compiled maps.

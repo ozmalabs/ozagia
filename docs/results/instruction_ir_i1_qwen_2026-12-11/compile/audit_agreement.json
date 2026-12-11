@@ -1,0 +1,157 @@
+{
+  "items": 36,
+  "four_class": [
+    0.5277777777777778,
+    0.2783018867924529
+  ],
+  "three_class": [
+    0.9444444444444444,
+    0.8054054054054054
+  ],
+  "binary": [
+    0.9444444444444444,
+    0.7999999999999999
+  ],
+  "recall_r1": 0.8333333333333334,
+  "recall_r2": 0.8333333333333334,
+  "distorted_r1": 5,
+  "distorted_r2": 5,
+  "disagreements": [
+    {
+      "item": [
+        331,
+        "g2"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        1300,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        1300,
+        "g3"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        1393,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        1566,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        1939,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        2207,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        2591,
+        "g2"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        2798,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3311,
+        "g2"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3311,
+        "g3"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "distorted"
+    },
+    {
+      "item": [
+        3540,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3718,
+        "g1"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3718,
+        "g2"
+      ],
+      "r1": "distorted",
+      "r2": "paraphrased_captured"
+    },
+    {
+      "item": [
+        3718,
+        "g3"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3724,
+        "g2"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    },
+    {
+      "item": [
+        3724,
+        "g3"
+      ],
+      "r1": "paraphrased_captured",
+      "r2": "captured"
+    }
+  ]
+}

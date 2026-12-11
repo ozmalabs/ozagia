@@ -1,0 +1,218 @@
+[
+  {
+    "constraint_id": "g1",
+    "prompt_key": 331,
+    "class": "distorted",
+    "reason": "The map counts only all-caps words that are adjectives or verbs, a stricter condition than any all-caps word."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 331,
+    "class": "captured",
+    "reason": "c2 and c5 state that the song contains no commas."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1300,
+    "class": "captured",
+    "reason": "c1 and c5 forbid commas in the response."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 1300,
+    "class": "paraphrased_captured",
+    "reason": "'Less than 1 times' is restated as no instances of the letter 'c', which is the same requirement."
+  },
+  {
+    "constraint_id": "g3",
+    "prompt_key": 1300,
+    "class": "captured",
+    "reason": "c3 and c7 require at least 250 words."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1314,
+    "class": "paraphrased_captured",
+    "reason": "'Less than 11' is restated as 'at most 10', which is equivalent for integer counts."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 1314,
+    "class": "paraphrased_captured",
+    "reason": "'Some words must be in all caps' restates at least one all-caps word, though 'some' could be read as implying more than one."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1393,
+    "class": "captured",
+    "reason": "c1 and c5 require 'synonyms' at least 3 times."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1566,
+    "class": "captured",
+    "reason": "c1 and c2 split the rule into English and all capitals, and c5 states both together."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1730,
+    "class": "captured",
+    "reason": "c1 requires the entire response to be wrapped in double quotation marks."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 1730,
+    "class": "paraphrased_captured",
+    "reason": "c2 and c3 require exactly five sections, each starting with 'Section X'."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1906,
+    "class": "paraphrased_captured",
+    "reason": "c1 to c3 require the brief's sentence, which is the goal text, to be repeated first unchanged, but they do not quote that sentence."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1939,
+    "class": "captured",
+    "reason": "c1 and c3 require the response to end with the exact phrase, so nothing can follow it."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 1944,
+    "class": "paraphrased_captured",
+    "reason": "The map forbids commas in 'the resume' instead of 'the response'; the two are the same when the response is the resume."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 1944,
+    "class": "missed",
+    "reason": "No criterion requires the response to start by repeating the request word for word."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 2207,
+    "class": "captured",
+    "reason": "c1, c2, c7 and c8 forbid both 'ours' and 'have'."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 2531,
+    "class": "distorted",
+    "reason": "The map requires lowercase only and drops the requirement that the response be in English."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 2591,
+    "class": "distorted",
+    "reason": "The map makes the markdown fence mandatory where gold makes it optional, and 'wrapped in JSON format' does not clearly require valid JSON."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 2591,
+    "class": "captured",
+    "reason": "c4, c5 and c8 require both 'medalist' and 'theta'."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 2616,
+    "class": "paraphrased_captured",
+    "reason": "'Italicized using markdown (*text*)' uses the same *...* syntax and the same at-least-one threshold as the highlight rule."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 2616,
+    "class": "paraphrased_captured",
+    "reason": "'At least twice' is the same threshold as 'at least 2 times'."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 2798,
+    "class": "captured",
+    "reason": "c1 and c3 forbid commas in the output."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3109,
+    "class": "paraphrased_captured",
+    "reason": "'More than 2 times' is equivalent to 'at least 3 times'."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3276,
+    "class": "distorted",
+    "reason": "The map requires all capital letters but drops the requirement that the response be in English."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 3276,
+    "class": "paraphrased_captured",
+    "reason": "'Exactly 5 or 6 sentences' includes the lower bound of at least 5."
+  },
+  {
+    "constraint_id": "g3",
+    "prompt_key": 3276,
+    "class": "paraphrased_captured",
+    "reason": "'Exactly 5 or 6 sentences' includes the upper bound of fewer than 7."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3311,
+    "class": "paraphrased_captured",
+    "reason": "'Entirely in Korean' is the same as ISO 639-1 code 'ko'."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 3311,
+    "class": "captured",
+    "reason": "c2 and c6 require a title in double angular brackets."
+  },
+  {
+    "constraint_id": "g3",
+    "prompt_key": 3311,
+    "class": "distorted",
+    "reason": "The map adds a third required keyword, 'objective', so the keyword rule is stricter than the gold set {indicator, management}."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3540,
+    "class": "captured",
+    "reason": "c1 and c3 forbid commas in the response."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3718,
+    "class": "captured",
+    "reason": "c1 requires the title to be wrapped in double angular brackets."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 3718,
+    "class": "paraphrased_captured",
+    "reason": "c3 requires repeating the exact entire request word for word before any other words, but it does not quote the request text."
+  },
+  {
+    "constraint_id": "g3",
+    "prompt_key": 3718,
+    "class": "captured",
+    "reason": "c2 forbids commas in the response."
+  },
+  {
+    "constraint_id": "g1",
+    "prompt_key": 3724,
+    "class": "paraphrased_captured",
+    "reason": "'At least 2 sections italicized using markdown (*text*)' matches the highlight rule's syntax and threshold."
+  },
+  {
+    "constraint_id": "g2",
+    "prompt_key": 3724,
+    "class": "captured",
+    "reason": "c3 and c7 forbid commas anywhere in the response."
+  },
+  {
+    "constraint_id": "g3",
+    "prompt_key": 3724,
+    "class": "captured",
+    "reason": "c4 and c8 require the response to finish with the exact phrase 'So what is next?'."
+  }
+]
