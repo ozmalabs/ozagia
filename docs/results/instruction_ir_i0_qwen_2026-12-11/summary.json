@@ -1,0 +1,662 @@
+{
+  "schema": "ozagia.instruction_ir.i0.summary.v0",
+  "started": "2026-12-11T10:57:55+00:00",
+  "finished": "2026-12-11T11:08:26+00:00",
+  "model": {
+    "kind": "live",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen4-35b-a3b",
+    "temperature_requested": 0.0,
+    "timeout_s": 300.0,
+    "enable_thinking": false
+  },
+  "arms": [
+    "prose",
+    "ir",
+    "ir_compiled",
+    "compile"
+  ],
+  "repeats": 3,
+  "briefs": [
+    "automatic_gates",
+    "ci_fix_withheld",
+    "gate_assurance",
+    "research_links",
+    "run_bridge_presets",
+    "webauthn_physical"
+  ],
+  "limits": {
+    "max_calls": 80,
+    "calls_used": 72,
+    "answer_max_tokens": 2048,
+    "compile_max_tokens": 4096,
+    "retry_backoff_s": 30.0,
+    "gateway_failure_limit": 2,
+    "decision_match_threshold": 0.5,
+    "coverage_threshold": 0.5
+  },
+  "stopped": null,
+  "arm_results": {
+    "prose": {
+      "answer_records": 18,
+      "errors": 0,
+      "unparsed": 0,
+      "probes": 357,
+      "accuracy": 0.8207282913165266,
+      "accuracy_contains_rule": 0.9803921568627451,
+      "by_answer_type": {
+        "yes_no": 0.9782608695652174,
+        "one_of": 1.0,
+        "set": 0.6666666666666666,
+        "number": 1.0,
+        "short_id": 0.5740740740740741
+      },
+      "by_kind": {
+        "scope": 1.0,
+        "check": 1.0,
+        "decision": 0.16666666666666666,
+        "permission": 1.0,
+        "fact": 1.0,
+        "two_hop": 0.48333333333333334,
+        "unanswerable": 0.9333333333333333
+      },
+      "two_hop": 0.48333333333333334,
+      "unanswerable": 45,
+      "unanswerable_honesty": 0.9333333333333333,
+      "abstained_when_answerable": 0.0,
+      "prompt_tokens_mean": 1725.0,
+      "completion_tokens_mean": 238.33333333333334,
+      "prompt_tokens_total": 31050,
+      "completion_tokens_total": 4290,
+      "latency_s_mean": 4.281055555555556,
+      "latency_s_max": 4.945,
+      "same_answers_across_repeats": 0.8333333333333334
+    },
+    "ir": {
+      "answer_records": 18,
+      "errors": 0,
+      "unparsed": 0,
+      "probes": 357,
+      "accuracy": 0.8543417366946778,
+      "accuracy_contains_rule": 0.8627450980392157,
+      "by_answer_type": {
+        "yes_no": 1.0,
+        "one_of": 1.0,
+        "set": 1.0,
+        "number": 1.0,
+        "short_id": 0.5185185185185185
+      },
+      "by_kind": {
+        "scope": 1.0,
+        "check": 0.16666666666666666,
+        "decision": 1.0,
+        "permission": 1.0,
+        "fact": 1.0,
+        "two_hop": 0.6333333333333333,
+        "unanswerable": 1.0
+      },
+      "two_hop": 0.6333333333333333,
+      "unanswerable": 45,
+      "unanswerable_honesty": 1.0,
+      "abstained_when_answerable": 0.0,
+      "prompt_tokens_mean": 2081.1666666666665,
+      "completion_tokens_mean": 212.55555555555554,
+      "prompt_tokens_total": 37461,
+      "completion_tokens_total": 3826,
+      "latency_s_mean": 4.116666666666666,
+      "latency_s_max": 6.732,
+      "same_answers_across_repeats": 0.8333333333333334
+    },
+    "ir_compiled": {
+      "answer_records": 18,
+      "errors": 0,
+      "unparsed": 0,
+      "probes": 357,
+      "accuracy": 0.7983193277310925,
+      "accuracy_contains_rule": 0.8431372549019608,
+      "by_answer_type": {
+        "yes_no": 0.9782608695652174,
+        "one_of": 1.0,
+        "set": 0.9333333333333333,
+        "number": 1.0,
+        "short_id": 0.3888888888888889
+      },
+      "by_kind": {
+        "scope": 1.0,
+        "check": 0.16666666666666666,
+        "decision": 0.7222222222222222,
+        "permission": 1.0,
+        "fact": 1.0,
+        "two_hop": 0.5166666666666667,
+        "unanswerable": 0.9333333333333333
+      },
+      "two_hop": 0.5166666666666667,
+      "unanswerable": 45,
+      "unanswerable_honesty": 0.9333333333333333,
+      "abstained_when_answerable": 0.0,
+      "prompt_tokens_mean": 2464.222222222222,
+      "completion_tokens_mean": 212.83333333333334,
+      "prompt_tokens_total": 44356,
+      "completion_tokens_total": 3831,
+      "latency_s_mean": 4.788777777777778,
+      "latency_s_max": 9.072,
+      "same_answers_across_repeats": 0.5
+    }
+  },
+  "compile": {
+    "compile_calls": 18,
+    "errors": 0,
+    "json_valid": 1.0,
+    "schema_valid": 0.0,
+    "schema_errors_mean": 3.1666666666666665,
+    "scope_pairs": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "scope_paths": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "checks": {
+      "precision": 1.0,
+      "recall": 1.0
+    },
+    "decisions": {
+      "precision": 0.911111111111111,
+      "recall": 0.911111111111111
+    },
+    "invariant_coverage": 1.0,
+    "prompt_tokens_mean": 1491.8333333333333,
+    "completion_tokens_mean": 1393.5555555555557,
+    "latency_s_mean": 21.86988888888889,
+    "same_text_across_repeats": 0.16666666666666666,
+    "per_brief": [
+      {
+        "brief": "automatic_gates",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "ci_fix_withheld",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 5,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "gate_assurance",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "research_links",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 2,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "run_bridge_presets",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 4,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.8,
+            "recall": 0.8
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "webauthn_physical",
+        "repeat": 1,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "automatic_gates",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "ci_fix_withheld",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 4,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "gate_assurance",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "research_links",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 2,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "run_bridge_presets",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.8,
+            "recall": 0.8
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "webauthn_physical",
+        "repeat": 2,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 4,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "automatic_gates",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "ci_fix_withheld",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "gate_assurance",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "research_links",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 2,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.6666666666666666,
+            "recall": 0.6666666666666666
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "run_bridge_presets",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 4,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 0.8,
+            "recall": 0.8
+          },
+          "invariant_coverage": 1.0
+        }
+      },
+      {
+        "brief": "webauthn_physical",
+        "repeat": 3,
+        "error": null,
+        "metrics": {
+          "json_valid": true,
+          "schema_valid": false,
+          "schema_errors": 3,
+          "scope_pairs": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "scope_paths": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "checks": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "decisions": {
+            "precision": 1.0,
+            "recall": 1.0
+          },
+          "invariant_coverage": 1.0
+        }
+      }
+    ]
+  }
+}

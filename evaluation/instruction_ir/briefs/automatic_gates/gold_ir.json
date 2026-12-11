@@ -1,0 +1,39 @@
+{
+  "schema": "ozagia.instruction_map.v0",
+  "id": "automatic_gates",
+  "goal": "A gate whose policy is automatic-v1 passes only when the evaluator finds all five conditions true, and a person's decisions and evidence follow the stated assurance levels.",
+  "scope": {
+    "write": ["src/ozagia/core/auto_gates.py", "tests/test_auto_gates.py", "docs/auto_gates.md"],
+    "read_only": ["src/ozagia/core/gate_policy.py", "src/ozagia/core/journal.py"],
+    "forbidden": ["src/ozagia/core/outcomes/**", "tests/fixtures/**", ".ozagia/**"]
+  },
+  "invariants": [
+    {"id": "i1", "text": "Unknown is not passing. If a condition cannot be read, the gate stays pending."},
+    {"id": "i2", "text": "The evaluator ticks every 15 seconds and writes only through the journal."},
+    {"id": "i3", "text": "An automatic override is valid only when the decision level is automatic too."}
+  ],
+  "decisions": [
+    {"id": "d1", "text": "A person who decides an automatic gate uses the Confirm write path.", "by": "owner", "applies_to": ["a2"]},
+    {"id": "d2", "text": "Evidence has no automatic form. A person records evidence at confirm.", "by": "owner", "applies_to": ["a3"]},
+    {"id": "d3", "text": "The reauthenticate floor applies to every setting, including per-gate overrides.", "by": "maintainer", "applies_to": ["a4"]}
+  ],
+  "acceptance": [
+    {"id": "a1", "criterion": "All 5 conditions, a to e, must hold for the evaluator to pass a gate.", "verified_by": ["tests/test_auto_gates.py::test_all_five_conditions_needed"]},
+    {"id": "a2", "criterion": "A person deciding an automatic gate is recorded at confirm with assurance_level automatic.", "verified_by": ["tests/test_auto_gates.py::test_person_decision_uses_confirm"]},
+    {"id": "a3", "criterion": "Evidence at the automatic level is refused, with a message that a person records it at confirm.", "verified_by": ["c1"]},
+    {"id": "a4", "criterion": "A per-gate override looser than its decision level is refused.", "verified_by": ["c1"]}
+  ],
+  "checks": [
+    {"id": "c1", "command": ".venv/bin/python -m pytest -q tests/test_auto_gates.py"},
+    {"id": "c2", "command": ".venv/bin/ruff check src tests"}
+  ],
+  "questions": [
+    {"id": "q1", "text": "Should the evaluator tick interval become a setting? Leave it at 15 seconds for now."}
+  ],
+  "rationale": {
+    "a1": "The five conditions are: a, every linked target is in the graph; b, no blocking review finding names a linked target; c, the working tree is clean for the linked targets; d, the test record is newer than the last edit to each target; e, the gate's policy is automatic-v1.",
+    "i1": "The risk is a gate that passes because the evaluator could not see a problem, so an unreadable condition holds the gate.",
+    "i2": "The evaluator runs on every tick, so it must not write files of its own.",
+    "d3": "The floor is stricter than the decision alone would require, and that is intended."
+  }
+}

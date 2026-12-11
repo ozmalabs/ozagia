@@ -1,0 +1,37 @@
+{
+  "schema": "ozagia.instruction_map.v0",
+  "id": "gate_assurance",
+  "goal": "Policy changes for decisions, evidence and gate overrides meet the assurance level their direction requires, so one confirm click cannot quietly weaken a gate.",
+  "scope": {
+    "write": ["src/ozagia/core/gate_policy.py", "tests/test_gate_policy.py", "docs/console.md"],
+    "read_only": ["src/ozagia/core/assurance.py", "src/ozagia/core/journal.py"],
+    "forbidden": ["src/ozagia/core/outcomes/**", "src/ozagia/core/webauthn.py", "tests/fixtures/**"]
+  },
+  "invariants": [
+    {"id": "i1", "text": "Fail closed: a policy that cannot be read refuses the change and is never replaced by a default."},
+    {"id": "i2", "text": "Physical is never downgraded without a physical assertion."},
+    {"id": "i3", "text": "Existing journal lines keep their hashes."}
+  ],
+  "decisions": [
+    {"id": "d1", "text": "A change that loosens a decision or evidence level needs at least reauthenticate. A change that tightens needs only confirm.", "by": "owner", "applies_to": ["a1", "a2"]},
+    {"id": "d2", "text": "A gate override may not be looser than the decision level it sits under.", "by": "owner", "applies_to": ["a3"]},
+    {"id": "d3", "text": "Policy changes go through the journal only. Nobody edits the policy file in place.", "by": "maintainer", "applies_to": ["i3"]}
+  ],
+  "acceptance": [
+    {"id": "a1", "criterion": "A loosening change without a reauthenticate grant is refused.", "verified_by": ["tests/test_gate_policy.py::test_loosening_needs_reauthenticate"]},
+    {"id": "a2", "criterion": "A tightening change is accepted at confirm.", "verified_by": ["tests/test_gate_policy.py::test_tightening_needs_confirm"]},
+    {"id": "a3", "criterion": "An override looser than its decision level is refused with a reason.", "verified_by": ["c1"]}
+  ],
+  "checks": [
+    {"id": "c1", "command": ".venv/bin/python -m pytest -q tests/test_gate_policy.py"},
+    {"id": "c2", "command": ".venv/bin/ruff check src tests"}
+  ],
+  "questions": [
+    {"id": "q1", "text": "Whether the terminal path must follow the same loosening rule is not decided."}
+  ],
+  "rationale": {
+    "d1": "A loosening that slips through is silent and cannot be seen without reading the journal. A tightening can always be undone later by a person.",
+    "i2": "A physical assertion is a security key signature over the change.",
+    "i3": "New fields are written only when they differ from their defaults, so a journal written before the change still verifies."
+  }
+}

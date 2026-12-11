@@ -1,0 +1,137 @@
+{
+  "schema": "ozagia.instruction_map.v0",
+  "id": "run_bridge_presets",
+  "goal": "Each project chooses who may start agent runs through run policy presets and field flags, and any loosening of a run field needs at least a reauthenticate grant.",
+  "scope": {
+    "write": [
+      "src/ozagia/core/gate_policy.py",
+      "src/ozagia/core/run_requests.py",
+      "src/ozagia/core/agent_bridge.py",
+      "tests/test_gate_policy_runs.py",
+      "docs/console.md"
+    ],
+    "read_only": [
+      "src/ozagia/access_cli.py",
+      "src/ozagia/core/attention.py"
+    ],
+    "forbidden": [
+      "src/ozagia/core/outcomes/**",
+      "web/e2e/**",
+      ".ozagia/**"
+    ]
+  },
+  "invariants": [
+    {
+      "id": "i1",
+      "text": "Preset values only write fields, and a field flag overrides a preset."
+    },
+    {
+      "id": "i2",
+      "text": "Loosening a run field needs at least reauthenticate."
+    },
+    {
+      "id": "i3",
+      "text": "Tests never use the real agent service socket."
+    },
+    {
+      "id": "i4",
+      "text": "A run request expires after 24 hours, and an expired request cannot be decided."
+    }
+  ],
+  "decisions": [
+    {
+      "id": "d1",
+      "text": "The single-user preset is the default, so a project with no run policy is run by one person.",
+      "by": "owner",
+      "applies_to": [
+        "a1"
+      ]
+    },
+    {
+      "id": "d2",
+      "text": "Each project chooses its run policy. There is no single answer for who may start runs.",
+      "by": "owner",
+      "applies_to": [
+        "a1",
+        "a4"
+      ]
+    },
+    {
+      "id": "d3",
+      "text": "Under team, an approver other than the requester decides each request.",
+      "by": "owner",
+      "applies_to": [
+        "a2"
+      ]
+    },
+    {
+      "id": "d4",
+      "text": "Automatic and terminal are refused as run levels.",
+      "by": "reviewer",
+      "applies_to": [
+        "a3"
+      ]
+    },
+    {
+      "id": "d5",
+      "text": "Three presets exist. single-user sets start owner and approval none. team sets start contributor and approval approver. open sets start contributor and approval none. All three set level confirm and quota_required false.",
+      "by": "owner",
+      "applies_to": [
+        "i1"
+      ]
+    }
+  ],
+  "acceptance": [
+    {
+      "id": "a1",
+      "criterion": "A project with no run policy behaves as single-user.",
+      "verified_by": [
+        "tests/test_gate_policy_runs.py::test_default_is_single_user"
+      ]
+    },
+    {
+      "id": "a2",
+      "criterion": "Under team, a request is decided only by an approver other than its requester.",
+      "verified_by": [
+        "tests/test_gate_policy_runs.py::test_requester_cannot_approve_own_request"
+      ]
+    },
+    {
+      "id": "a3",
+      "criterion": "A run level of automatic is refused with a reason.",
+      "verified_by": [
+        "c1"
+      ]
+    },
+    {
+      "id": "a4",
+      "criterion": "Loosening a run field at confirm is refused.",
+      "verified_by": [
+        "c1"
+      ]
+    }
+  ],
+  "checks": [
+    {
+      "id": "c1",
+      "command": ".venv/bin/python -m pytest -q tests/test_gate_policy_runs.py"
+    },
+    {
+      "id": "c2",
+      "command": ".venv/bin/ruff check src tests"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q1",
+      "text": "Should contributors be able to cancel another person's request? The owner has not decided."
+    }
+  ],
+  "rationale": {
+    "i2": "A field loosens when the start role moves down, approval drops from approver to none, the level drops, or quota checking is turned off.",
+    "i4": "A request that nobody decides within the window expires, and the store refuses to decide it afterwards.",
+    "d4": "A run is started by a person, and a terminal confirmation is not offered for site runs.",
+    "d5": "The preset writes only the four fields. The journal line keeps its hash when the object is absent.",
+    "q1": "A requester can cancel their own request while it is pending. Cancelling another person's request is the open question."
+  }
+}

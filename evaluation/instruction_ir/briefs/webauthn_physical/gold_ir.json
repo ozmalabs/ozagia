@@ -1,0 +1,43 @@
+{
+  "schema": "ozagia.instruction_map.v0",
+  "id": "webauthn_physical",
+  "goal": "The Physical assurance level works through WebAuthn security keys when the library and a registered key are present, and is refused with a reason, never downgraded, when either is missing.",
+  "scope": {
+    "write": ["src/ozagia/core/webauthn.py", "src/ozagia/core/cbor.py", "tests/test_webauthn.py", "docs/console.md"],
+    "read_only": ["src/ozagia/core/oidc.py", "src/ozagia/console.py"],
+    "forbidden": ["src/ozagia/core/outcomes/**", "src/ozagia/core/capabilities.py", "web/e2e/**"]
+  },
+  "invariants": [
+    {"id": "i1", "text": "Physical is never downgraded. A missing key or library refuses the request with a reason."},
+    {"id": "i2", "text": "A challenge is single use and expires after 5 minutes."},
+    {"id": "i3", "text": "The CBOR decoder refuses anything outside the WebAuthn subset."},
+    {"id": "i4", "text": "The cryptography library is imported only inside functions that verify signatures."}
+  ],
+  "decisions": [
+    {"id": "d1", "text": "The relying party ID is the public host, and the origin must match exactly.", "by": "owner", "applies_to": ["a1"]},
+    {"id": "d2", "text": "A key is enrolled only after a fresh sign-in, and that grant is spent once when the enrolment finishes.", "by": "owner", "applies_to": ["a2", "a3"]},
+    {"id": "d3", "text": "Removing a key needs a fresh sign-in for that key, and every removal is audited.", "by": "reviewer", "applies_to": ["a4"]},
+    {"id": "d4", "text": "A principal holds at most 16 keys.", "by": "owner", "applies_to": ["a5"]}
+  ],
+  "acceptance": [
+    {"id": "a1", "criterion": "Registration and assertion refuse an origin that does not match exactly.", "verified_by": ["tests/test_webauthn.py::test_origin_must_match"]},
+    {"id": "a2", "criterion": "A key is enrolled only after a fresh sign-in.", "verified_by": ["tests/test_webauthn.py::test_enrol_needs_sign_in"]},
+    {"id": "a3", "criterion": "A consumed challenge cannot be used again.", "verified_by": ["c1"]},
+    {"id": "a4", "criterion": "Removing a key is audited.", "verified_by": ["tests/test_webauthn.py::test_remove_is_audited"]},
+    {"id": "a5", "criterion": "A principal cannot register a seventeenth key.", "verified_by": ["c1"]}
+  ],
+  "checks": [
+    {"id": "c1", "command": ".venv/bin/python -m pytest -q tests/test_webauthn.py"},
+    {"id": "c2", "command": ".venv/bin/ruff check src tests"}
+  ],
+  "questions": [
+    {"id": "q1", "text": "Whether to build the optional command-line tool for listing and removing keys is open."}
+  ],
+  "rationale": {
+    "i1": "A fallback to confirm looked like success in the audit log, so it is refused outright.",
+    "i2": "A challenge could be replayed after its first use, so it is consumed before the write.",
+    "i4": "The module must import without the library so that the console still starts.",
+    "d1": "A challenge issued for one change cannot approve a different one, because the signature is bound to the change digest.",
+    "d3": "Removal is audited so that a stolen session cannot silently drop a key."
+  }
+}

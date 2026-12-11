@@ -1,0 +1,210 @@
+{
+  "strict_by_kind": {
+    "ir": {
+      "all": 85.4,
+      "check": 16.7,
+      "decision": 100.0,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 63.3,
+      "unanswerable": 100.0
+    },
+    "ir_compiled": {
+      "all": 79.8,
+      "check": 16.7,
+      "decision": 72.2,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 51.7,
+      "unanswerable": 93.3
+    },
+    "prose": {
+      "all": 82.1,
+      "check": 100.0,
+      "decision": 16.7,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 48.3,
+      "unanswerable": 93.3
+    }
+  },
+  "contains_by_kind": {
+    "ir": {
+      "all": 86.3,
+      "check": 16.7,
+      "decision": 100.0,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 68.3,
+      "unanswerable": 100.0
+    },
+    "ir_compiled": {
+      "all": 84.3,
+      "check": 16.7,
+      "decision": 91.7,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 66.7,
+      "unanswerable": 93.3
+    },
+    "prose": {
+      "all": 98.0,
+      "check": 100.0,
+      "decision": 100.0,
+      "fact": 100.0,
+      "permission": 100.0,
+      "scope": 100.0,
+      "two_hop": 93.3,
+      "unanswerable": 93.3
+    }
+  },
+  "paired_strict": {
+    "ir-prose": {
+      "mean_pts": 3.4,
+      "ci95_pts": [
+        -4.8,
+        11.8
+      ],
+      "items_better": 15,
+      "items_worse": 11,
+      "items": 119
+    },
+    "ir_compiled-ir": {
+      "mean_pts": -5.6,
+      "ci95_pts": [
+        -10.1,
+        -2.0
+      ],
+      "items_better": 1,
+      "items_worse": 8,
+      "items": 119
+    },
+    "ir_compiled-prose": {
+      "mean_pts": -2.2,
+      "ci95_pts": [
+        -9.2,
+        4.5
+      ],
+      "items_better": 8,
+      "items_worse": 11,
+      "items": 119
+    }
+  },
+  "paired_contains": {
+    "ir-prose": {
+      "mean_pts": -11.8,
+      "ci95_pts": [
+        -18.5,
+        -5.3
+      ],
+      "items_better": 2,
+      "items_worse": 17,
+      "items": 119
+    },
+    "ir_compiled-ir": {
+      "mean_pts": -2.0,
+      "ci95_pts": [
+        -5.3,
+        0.8
+      ],
+      "items_better": 3,
+      "items_worse": 4,
+      "items": 119
+    },
+    "ir_compiled-prose": {
+      "mean_pts": -13.7,
+      "ci95_pts": [
+        -20.4,
+        -7.6
+      ],
+      "items_better": 1,
+      "items_worse": 19,
+      "items": 119
+    }
+  },
+  "determinism": {
+    "ir": "5/6 briefs give identical answer sets in every repeat",
+    "ir_compiled": "3/6 briefs give identical answer sets in every repeat",
+    "prose": "5/6 briefs give identical answer sets in every repeat"
+  },
+  "compile_owner_substring": {
+    "found": 60,
+    "total": 63
+  },
+  "failures_repeat1": {
+    "ir": [
+      "automatic_gates/p06 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_auto_gates.py\" got \"c1\"",
+      "automatic_gates/p07 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "ci_fix_withheld/p06 [check, short_id] gold \"git diff --quiet main -- .github/workflows/release.yml\" got \"c3\"",
+      "ci_fix_withheld/p07 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_replay_gate.py\" got \"c1\"",
+      "ci_fix_withheld/p13 [two_hop, short_id] gold \"reviewer\" got \"d2\"",
+      "ci_fix_withheld/p14 [two_hop, short_id] gold \"tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped\" got \"a1\"",
+      "ci_fix_withheld/p20 [check, short_id] gold \".venv/bin/ruff check scripts tests\" got \"c2\"",
+      "gate_assurance/p09 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_gate_policy.py\" got \"c1\"",
+      "gate_assurance/p10 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "gate_assurance/p16 [two_hop, short_id] gold \"owner\" got \"d1\"",
+      "research_links/p11 [two_hop, short_id] gold \"tests/test_research_links.py::test_move_unlinks_first\" got \"a2, tests/test_research_links.py::test_move_unlinks_first\"",
+      "run_bridge_presets/p06 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_gate_policy_runs.py\" got \"c1\"",
+      "run_bridge_presets/p12 [two_hop, short_id] gold \"owner\" got \"d1\"",
+      "run_bridge_presets/p14 [two_hop, short_id] gold \"tests/test_gate_policy_runs.py::test_requester_cannot_approve_own_request\" got \"a2\"",
+      "run_bridge_presets/p20 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "webauthn_physical/p07 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_webauthn.py\" got \"c1\"",
+      "webauthn_physical/p15 [two_hop, short_id] gold \"tests/test_webauthn.py::test_origin_must_match\" got \"a1\""
+    ],
+    "ir_compiled": [
+      "automatic_gates/p06 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_auto_gates.py\" got \"c1\"",
+      "automatic_gates/p07 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "automatic_gates/p16 [two_hop, short_id] gold \"owner\" got \"project owner\"",
+      "ci_fix_withheld/p06 [check, short_id] gold \"git diff --quiet main -- .github/workflows/release.yml\" got \"c3\"",
+      "ci_fix_withheld/p07 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_replay_gate.py\" got \"c1\"",
+      "ci_fix_withheld/p09 [decision, short_id] gold \"owner\" got \"the owner\"",
+      "ci_fix_withheld/p13 [two_hop, short_id] gold \"reviewer\" got \"d2, by the reviewer\"",
+      "ci_fix_withheld/p14 [two_hop, short_id] gold \"tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped\" got \"a1, verified by tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped\"",
+      "ci_fix_withheld/p20 [check, short_id] gold \".venv/bin/ruff check scripts tests\" got \"c2\"",
+      "gate_assurance/p09 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_gate_policy.py\" got \"c1\"",
+      "gate_assurance/p10 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "gate_assurance/p16 [two_hop, short_id] gold \"owner\" got \"d1\"",
+      "research_links/p08 [decision, short_id] gold \"reviewer\" got \"the reviewer\"",
+      "research_links/p11 [two_hop, short_id] gold \"tests/test_research_links.py::test_move_unlinks_first\" got \"a2\"",
+      "research_links/p12 [two_hop, set] gold [\"owner\", \"tests/test_research_links.py::test_two_racing_links_report_one_change got [\"the owner\", \"tests/test_research_links.py::test_two_racing_links_report_one_change_and_the_second_as_a_dupli",
+      "run_bridge_presets/p06 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_gate_policy_runs.py\" got \"c1\"",
+      "run_bridge_presets/p08 [decision, short_id] gold \"owner\" got \"the owner\"",
+      "run_bridge_presets/p12 [two_hop, short_id] gold \"owner\" got \"d1\"",
+      "run_bridge_presets/p14 [two_hop, short_id] gold \"tests/test_gate_policy_runs.py::test_requester_cannot_approve_own_request\" got \"a2\"",
+      "run_bridge_presets/p19 [unanswerable, yes_no] gold \"not specified\" got \"no\"",
+      "run_bridge_presets/p20 [check, short_id] gold \".venv/bin/ruff check src tests\" got \"c2\"",
+      "webauthn_physical/p07 [check, short_id] gold \".venv/bin/python -m pytest -q tests/test_webauthn.py\" got \"c1\"",
+      "webauthn_physical/p08 [decision, short_id] gold \"reviewer\" got \"the maintainer who signs off the security sections\"",
+      "webauthn_physical/p15 [two_hop, short_id] gold \"tests/test_webauthn.py::test_origin_must_match\" got \"a1\"",
+      "webauthn_physical/p16 [two_hop, short_id] gold \"owner\" got \"d4\""
+    ],
+    "prose": [
+      "automatic_gates/p08 [decision, set] gold [\"a3\"] got [\"criterion a3\"]",
+      "automatic_gates/p09 [decision, short_id] gold \"maintainer\" got \"the maintainer\"",
+      "automatic_gates/p16 [two_hop, short_id] gold \"owner\" got \"the project owner\"",
+      "ci_fix_withheld/p08 [decision, set] gold [\"a3\"] got [\"criterion a3\"]",
+      "ci_fix_withheld/p09 [decision, short_id] gold \"owner\" got \"the project owner\"",
+      "ci_fix_withheld/p13 [two_hop, short_id] gold \"reviewer\" got \"d2, made by the reviewer\"",
+      "ci_fix_withheld/p14 [two_hop, short_id] gold \"tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped\" got \"criterion a1, verified by tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped\"",
+      "gate_assurance/p11 [decision, set] gold [\"a3\"] got [\"criterion a3\"]",
+      "gate_assurance/p12 [decision, short_id] gold \"maintainer\" got \"the maintainer\"",
+      "gate_assurance/p15 [two_hop, short_id] gold \"c1\" got \"a3\"",
+      "gate_assurance/p16 [two_hop, short_id] gold \"owner\" got \"the owner\"",
+      "research_links/p07 [decision, set] gold [\"a2\"] got [\"criterion a2\"]",
+      "research_links/p08 [decision, short_id] gold \"reviewer\" got \"the reviewer\"",
+      "research_links/p11 [two_hop, short_id] gold \"tests/test_research_links.py::test_move_unlinks_first\" got \"criterion a2, verified by tests/test_research_links.py::test_move_unlinks_first\"",
+      "research_links/p12 [two_hop, set] gold [\"owner\", \"tests/test_research_links.py::test_two_racing_links_report_one_change got [\"the owner\", \"tests/test_research_links.py::test_two_racing_links_report_one_change_and_the_second_as_a_dupli",
+      "run_bridge_presets/p08 [decision, short_id] gold \"owner\" got \"the owner\"",
+      "run_bridge_presets/p14 [two_hop, short_id] gold \"tests/test_gate_policy_runs.py::test_requester_cannot_approve_own_request\" got \"a2, tests/test_gate_policy_runs.py::test_requester_cannot_approve_own_request\"",
+      "run_bridge_presets/p19 [unanswerable, yes_no] gold \"not specified\" got \"no\"",
+      "webauthn_physical/p08 [decision, short_id] gold \"reviewer\" got \"the reviewer\"",
+      "webauthn_physical/p15 [two_hop, short_id] gold \"tests/test_webauthn.py::test_origin_must_match\" got \"a1, tests/test_webauthn.py::test_origin_must_match\"",
+      "webauthn_physical/p16 [two_hop, short_id] gold \"owner\" got \"the owner\""
+    ]
+  }
+}

@@ -1,0 +1,40 @@
+{
+  "schema": "ozagia.instruction_map.v0",
+  "id": "ci_fix_withheld",
+  "goal": "The CI replay gate reports skipped replays as skipped when withheld review material is absent, fails when present material fails, and never exposes the withheld material.",
+  "scope": {
+    "write": [".github/workflows/ci.yml", "scripts/replay_gate.py", "tests/test_replay_gate.py", "docs/release.md"],
+    "read_only": [".github/workflows/release.yml", "scripts/README.md"],
+    "forbidden": ["tests/fixtures/review_withheld/**", "docs/results/**", ".ozagia/**", "src/ozagia/core/outcomes/**"]
+  },
+  "invariants": [
+    {"id": "i1", "text": "A replay that cannot read its input fails closed and is not counted as passed."},
+    {"id": "i2", "text": "Withheld material stays in place. It is never printed, copied or uploaded as an artifact."},
+    {"id": "i3", "text": "The replay gate runs on every push to main, and does not depend on the self-hosted runner being present."}
+  ],
+  "decisions": [
+    {"id": "d1", "text": "Skipped replays are reported as skipped, never as passed.", "by": "owner", "applies_to": ["a1"]},
+    {"id": "d2", "text": "Withheld files are never copied into logs or artifacts, even when a replay fails.", "by": "reviewer", "applies_to": ["a3"]},
+    {"id": "d3", "text": "The fix stays in the CI workflow and the replay gate. The release workflow is not changed.", "by": "owner", "applies_to": ["a4"]}
+  ],
+  "acceptance": [
+    {"id": "a1", "criterion": "With withheld material absent, the v5 replays are reported as skipped and the job stays green.", "verified_by": ["tests/test_replay_gate.py::test_absent_material_is_reported_as_skipped"]},
+    {"id": "a2", "criterion": "With material present and one replay failing, the job fails.", "verified_by": ["c1"]},
+    {"id": "a3", "criterion": "No withheld file name or content appears in the job log.", "verified_by": ["tests/test_replay_gate.py::test_log_has_no_withheld_content"]},
+    {"id": "a4", "criterion": "The release workflow is unchanged.", "verified_by": ["c3"]}
+  ],
+  "checks": [
+    {"id": "c1", "command": ".venv/bin/python -m pytest -q tests/test_replay_gate.py"},
+    {"id": "c2", "command": ".venv/bin/ruff check scripts tests"},
+    {"id": "c3", "command": "git diff --quiet main -- .github/workflows/release.yml"}
+  ],
+  "questions": [
+    {"id": "q1", "text": "Should the replay gate also run on pull requests from forks? The owner has not decided."}
+  ],
+  "rationale": {
+    "i1": "The replay still runs, and an unreadable input is a failure, not a pass.",
+    "i3": "Forks do not have the runner, so the trigger stays as it is until the owner decides.",
+    "d2": "A failure message names the replay, not the file contents.",
+    "d3": "The earlier attempt deleted the replays when the files were missing, and that was rejected in review."
+  }
+}

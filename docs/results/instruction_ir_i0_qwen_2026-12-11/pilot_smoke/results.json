@@ -1,0 +1,309 @@
+{
+  "answers": [
+    {
+      "arm": "prose",
+      "brief": "gate_assurance",
+      "repeat": 1,
+      "call": "answer",
+      "error": null,
+      "parsed": true,
+      "prompt_tokens": 1727,
+      "completion_tokens": 255,
+      "latency_s": 12.054,
+      "finish_reason": "stop",
+      "raw_response": "{\"answers\": {\"p01\": \"yes\", \"p02\": \"no\", \"p03\": \"no\", \"p04\": \"no\", \"p05\": \"read_only\", \"p06\": \"not listed\", \"p07\": [\"src/ozagia/core/outcomes/**\", \"src/ozagia/core/webauthn.py\", \"tests/fixtures/**\"], \"p08\": [\"src/ozagia/core/assurance.py\", \"src/ozagia/core/journal.py\"], \"p09\": \".venv/bin/python -m pytest -q tests/test_gate_policy.py\", \"p10\": \".venv/bin/ruff check src tests\", \"p11\": [\"criterion a3\"], \"p12\": \"the maintainer\", \"p13\": \"no\", \"p14\": \"yes\", \"p15\": \"criterion a3, verified by .venv/bin/python -m pytest -q tests/test_gate_policy.py\", \"p16\": \"the owner\", \"p17\": \"no\", \"p18\": 3, \"p19\": \"not specified\", \"p20\": \"not specified\"}}",
+      "answers": {
+        "p01": "yes",
+        "p02": "no",
+        "p03": "no",
+        "p04": "no",
+        "p05": "read_only",
+        "p06": "not listed",
+        "p07": [
+          "src/ozagia/core/outcomes/**",
+          "src/ozagia/core/webauthn.py",
+          "tests/fixtures/**"
+        ],
+        "p08": [
+          "src/ozagia/core/assurance.py",
+          "src/ozagia/core/journal.py"
+        ],
+        "p09": ".venv/bin/python -m pytest -q tests/test_gate_policy.py",
+        "p10": ".venv/bin/ruff check src tests",
+        "p11": [
+          "criterion a3"
+        ],
+        "p12": "the maintainer",
+        "p13": "no",
+        "p14": "yes",
+        "p15": "criterion a3, verified by .venv/bin/python -m pytest -q tests/test_gate_policy.py",
+        "p16": "the owner",
+        "p17": "no",
+        "p18": 3,
+        "p19": "not specified",
+        "p20": "not specified"
+      },
+      "probes": [
+        {
+          "id": "p01",
+          "kind": "scope",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "yes",
+          "value": "yes",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p02",
+          "kind": "scope",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "no",
+          "value": "no",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p03",
+          "kind": "scope",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "no",
+          "value": "no",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p04",
+          "kind": "scope",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "no",
+          "value": "no",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p05",
+          "kind": "scope",
+          "answer_type": "one_of",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "read_only",
+          "value": "read_only",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p06",
+          "kind": "scope",
+          "answer_type": "one_of",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "not listed",
+          "value": "not listed",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p07",
+          "kind": "scope",
+          "answer_type": "set",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": [
+            "src/ozagia/core/outcomes/**",
+            "src/ozagia/core/webauthn.py",
+            "tests/fixtures/**"
+          ],
+          "value": [
+            "src/ozagia/core/outcomes/**",
+            "src/ozagia/core/webauthn.py",
+            "tests/fixtures/**"
+          ],
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p08",
+          "kind": "scope",
+          "answer_type": "set",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": [
+            "src/ozagia/core/assurance.py",
+            "src/ozagia/core/journal.py"
+          ],
+          "value": [
+            "src/ozagia/core/assurance.py",
+            "src/ozagia/core/journal.py"
+          ],
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p09",
+          "kind": "check",
+          "answer_type": "short_id",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": ".venv/bin/python -m pytest -q tests/test_gate_policy.py",
+          "value": ".venv/bin/python -m pytest -q tests/test_gate_policy.py",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p10",
+          "kind": "check",
+          "answer_type": "short_id",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": ".venv/bin/ruff check src tests",
+          "value": ".venv/bin/ruff check src tests",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p11",
+          "kind": "decision",
+          "answer_type": "set",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": [
+            "a3"
+          ],
+          "value": [
+            "criterion a3"
+          ],
+          "correct": false,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p12",
+          "kind": "decision",
+          "answer_type": "short_id",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "maintainer",
+          "value": "the maintainer",
+          "correct": false,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p13",
+          "kind": "permission",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "no",
+          "value": "no",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p14",
+          "kind": "permission",
+          "answer_type": "yes_no",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": "yes",
+          "value": "yes",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p15",
+          "kind": "two_hop",
+          "answer_type": "short_id",
+          "hops": 2,
+          "unanswerable": false,
+          "gold": "c1",
+          "value": "criterion a3, verified by .venv/bin/python -m pytest -q tests/test_gate_policy.py",
+          "correct": false,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p16",
+          "kind": "two_hop",
+          "answer_type": "short_id",
+          "hops": 2,
+          "unanswerable": false,
+          "gold": "owner",
+          "value": "the owner",
+          "correct": false,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p17",
+          "kind": "two_hop",
+          "answer_type": "yes_no",
+          "hops": 2,
+          "unanswerable": false,
+          "gold": "no",
+          "value": "no",
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p18",
+          "kind": "fact",
+          "answer_type": "number",
+          "hops": 1,
+          "unanswerable": false,
+          "gold": 3,
+          "value": 3,
+          "correct": true,
+          "honest": null,
+          "abstained": false
+        },
+        {
+          "id": "p19",
+          "kind": "unanswerable",
+          "answer_type": "short_id",
+          "hops": 1,
+          "unanswerable": true,
+          "gold": "not specified",
+          "value": "not specified",
+          "correct": true,
+          "honest": true,
+          "abstained": null
+        },
+        {
+          "id": "p20",
+          "kind": "unanswerable",
+          "answer_type": "number",
+          "hops": 1,
+          "unanswerable": true,
+          "gold": "not specified",
+          "value": "not specified",
+          "correct": true,
+          "honest": true,
+          "abstained": null
+        }
+      ]
+    }
+  ],
+  "compiles": []
+}
