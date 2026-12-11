@@ -127,3 +127,31 @@ Several came from instructions, not code:
 - **Not in I0:** agent edit runs, which would need the break/fix eval with
   IR-rendered briefs. Those come after I0 shows whether comprehension and
   compilation hold up.
+
+## Findings so far (I0, I1, I1 control; local Qwen, L1)
+
+The details are in `docs/results/2026-12-11_instruction_ir_i0_qwen.md` and
+`docs/results/2026-12-11_instruction_ir_i1_qwen.md`.
+
+- **Reading the map is not better than reading prose.** On IFEval, restating
+  the constraints as an explicit list adds +11 points over the prompt alone
+  [+3, +19]. Giving the same constraints as a JSON map instead of that list
+  adds nothing measurable: −3 [−11, +4]. The earlier gain of the map over prose
+  came from the restatement.
+- **Qwen can compile prose into a map, but not losslessly.** Audited recall is
+  83% (one reviewer, so it needs a second). Some constraints come out
+  distorted, and a dropped passage once made the downstream run refuse.
+  Answers built from compiled maps trail the plain list by 6 to 9 points.
+- **The agent-edit tasks are at ceiling** on Exercism. Prose and the map pass
+  equally often and both stay in scope, so harder tasks are needed.
+
+What this means for the plan:
+
+- At L1, the map's value is not comprehension. It is binding, checking,
+  inheritance and translation (I2 to I4).
+- The best rendering for L0 and L1 models is the map projected to an explicit
+  requirements list. That is exactly what the restatement arm measured.
+- Model-compiled maps stay proposals that a person confirms, and they are
+  checked against the source for omissions and distortions.
+- Native "modelese" (L2) needs a model trained to speak it. These results do
+  not test that.
