@@ -37,6 +37,7 @@ from typing import Any, Iterable, Mapping
 
 from ozagia.config import state_path
 from ozagia.core import gate_policy
+from ozagia.core import instruction_store
 from ozagia.core.outcomes.errors import OutcomeError, OutcomeNotFoundError, OutcomeStaleError, OutcomeTransitionError
 from ozagia.core.outcomes.effects import recorded_effect_result
 from ozagia.core.outcomes.gates import DEFAULT_POLICY_VERSION, _validation_records, decide_gate, gate_status
@@ -232,7 +233,7 @@ def _decide(owner_root: Any, project: ProjectRegistration, intent_id: str, gate_
                               policy.policy_version)
         binding = gate_policy.digest(gate_policy.decision_binding(
             intent.revision_hash, gate.payload, project.project_id, intent_id, gate_id, "approved",
-            policy.policy_version))
+            policy.policy_version, instruction_digest=instruction_store.effective_digest(store, intent_id)))
         base = _row(project.project_id, intent_id, gate_id, eligible=True,
                     policy_version=policy.policy_version)
         audit = {"at": moment, "issuer": "ozagia-policy", "subject": policy.policy_version,

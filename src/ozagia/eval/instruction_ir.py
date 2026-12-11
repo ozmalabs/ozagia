@@ -37,27 +37,24 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from ozagia.core.instruction_map import (  # noqa: F401  (re-exported for the eval and its tests)
+    NODE_FIELDS,
+    NODE_ID_RE,
+    SCHEMA,
+    SCOPE_CATEGORIES,
+    SECTIONS,
+    TEST_ID_RE,
+    TOP_KEYS,
+    VALIDATION_MODES,
+    incomplete_acceptance,
+    validate,
+)
 from ozagia.harness.native import ModelError, ModelTimeout, http_json, read_api_key
 
-SCHEMA = "ozagia.instruction_map.v0"
 ARMS = ("prose", "ir", "ir_compiled", "compile")
 NOT_SPECIFIED = "not specified"
 ANSWER_TYPES = ("yes_no", "one_of", "set", "number", "short_id")
 KINDS = ("scope", "check", "decision", "permission", "fact", "two_hop", "unanswerable")
-SECTIONS = ("invariants", "decisions", "acceptance", "checks", "questions")
-SCOPE_CATEGORIES = ("write", "read_only", "forbidden")
-TOP_KEYS = ("schema", "id", "goal", "scope", "invariants", "decisions", "acceptance",
-            "checks", "questions", "rationale")
-NODE_FIELDS = {
-    "invariants": ("id", "text"),
-    "decisions": ("id", "text", "by", "applies_to"),
-    "acceptance": ("id", "criterion", "verified_by"),
-    "checks": ("id", "command"),
-    "questions": ("id", "text"),
-}
-MAP_ID_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
-NODE_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
-TEST_ID_RE = re.compile(r"^tests/[A-Za-z0-9_./-]+(::[A-Za-z0-9_\[\]-]+)?$")
 PROBE_ID_RE = re.compile(r"^p\d{2}$")
 
 REPO = Path(__file__).resolve().parents[3]
@@ -134,129 +131,9 @@ class GatewayUnavailable(RuntimeError):
 
 
 # --------------------------------------------------------------------------- #
-# Instruction map schema v0 and validator (stdlib only)
+# Instruction map schema v0 and validator: defined in ozagia.core.instruction_map
 # --------------------------------------------------------------------------- #
-VALIDATION_MODES = ("strict", "proposal")
-
-
-def validate_map(doc: Any, mode: str = "strict") -> list[str]:
-    """Schema errors for an instruction map. An empty list means valid.
-
-    ``strict`` is the gold-map rule: every acceptance node names at least one verifier.
-    ``proposal`` is for a model-compiled map. An acceptance node with no verifier is allowed
-    there, and ``incomplete_acceptance`` lists those nodes. A proposal is not dispatchable.
-    """
-    if mode not in VALIDATION_MODES:
-        raise ValueError(f"validation mode must be one of {VALIDATION_MODES}, not {mode!r}")
-    if not isinstance(doc, dict):
-        return ["map must be a JSON object"]
-    errs: list[str] = []
-    for key in sorted(set(doc) - set(TOP_KEYS)):
-        errs.append(f"unknown field {key!r}")
-    for key in TOP_KEYS:
-        if key not in doc:
-            errs.append(f"missing field {key!r}")
-    if doc.get("schema") != SCHEMA:
-        errs.append(f"schema must be {SCHEMA!r}")
-    ident = doc.get("id")
-    if not isinstance(ident, str) or not MAP_ID_RE.match(ident):
-        errs.append("id must be a lowercase slug")
-    if not _nonempty(doc.get("goal")):
-        errs.append("goal must be non-empty text")
-
-    scope = doc.get("scope")
-    if not isinstance(scope, dict):
-        errs.append("scope must be an object")
-    else:
-        for key in sorted(set(scope) - set(SCOPE_CATEGORIES)):
-            errs.append(f"scope has unknown list {key!r}")
-        for cat in SCOPE_CATEGORIES:
-            globs = scope.get(cat)
-            if not isinstance(globs, list):
-                errs.append(f"scope.{cat} must be a list")
-                continue
-            for glob in globs:
-                if not _nonempty(glob):
-                    errs.append(f"scope.{cat} has an empty entry")
-                elif glob.startswith("/") or ".." in glob.split("/"):
-                    errs.append(f"scope.{cat} entry {glob!r} must be repo-relative")
-
-    node_ids: set[str] = set()
-    check_ids: set[str] = set()
-    for section, fields in NODE_FIELDS.items():
-        items = doc.get(section)
-        if not isinstance(items, list):
-            if section in doc:
-                errs.append(f"{section} must be a list")
-            continue
-        for i, item in enumerate(items):
-            where = f"{section}[{i}]"
-            if not isinstance(item, dict):
-                errs.append(f"{where} must be an object")
-                continue
-            for key in sorted(set(item) - set(fields)):
-                errs.append(f"{where} has unknown field {key!r}")
-            for key in fields:
-                if key not in item:
-                    errs.append(f"{where} missing {key!r}")
-            nid = item.get("id")
-            if not isinstance(nid, str) or not NODE_ID_RE.match(nid):
-                errs.append(f"{where} id must match {NODE_ID_RE.pattern}")
-            elif nid in node_ids:
-                errs.append(f"duplicate node id {nid!r}")
-            else:
-                node_ids.add(nid)
-                if section == "checks":
-                    check_ids.add(nid)
-            for key in fields:
-                if key in ("id", "applies_to", "verified_by"):
-                    continue
-                if key in item and not _nonempty(item[key]):
-                    errs.append(f"{where}.{key} must be non-empty text")
-            if section == "decisions":
-                if "applies_to" in item and not _str_list(item["applies_to"]):
-                    errs.append(f"{where}.applies_to must be a list of ids")
-    for section in NODE_FIELDS:
-        items = doc.get(section)
-        if not isinstance(items, list):
-            continue
-        for i, item in enumerate(items):
-            if not isinstance(item, dict):
-                continue
-            if "applies_to" in item and _str_list(item["applies_to"]):
-                for ref in item["applies_to"]:
-                    if ref not in node_ids:
-                        errs.append(f"{section}[{i}].applies_to names unknown id {ref!r}")
-            if "verified_by" in item:
-                if not _str_list(item["verified_by"]):
-                    errs.append(f"{section}[{i}].verified_by must be a list")
-                elif section == "acceptance" and not item["verified_by"]:
-                    if mode == "strict":
-                        errs.append(f"{section}[{i}] needs at least one verifier")
-                else:
-                    for ref in item["verified_by"]:
-                        if ref not in check_ids and not TEST_ID_RE.match(ref):
-                            errs.append(f"{section}[{i}].verified_by entry {ref!r} is neither "
-                                        "a check id nor a test id")
-    rationale = doc.get("rationale")
-    if not isinstance(rationale, dict):
-        errs.append("rationale must be an object keyed by node id")
-    else:
-        for key, text in rationale.items():
-            if key not in node_ids:
-                errs.append(f"rationale names unknown node {key!r}")
-            if not _nonempty(text):
-                errs.append(f"rationale[{key!r}] must be non-empty text")
-    return errs
-
-
-def incomplete_acceptance(doc: Any) -> list[str]:
-    """Ids of acceptance nodes that name no verifier. A gold map has none; a proposal may."""
-    if not isinstance(doc, dict) or not isinstance(doc.get("acceptance"), list):
-        return []
-    return [item["id"] for item in doc["acceptance"]
-            if isinstance(item, dict) and isinstance(item.get("id"), str)
-            and isinstance(item.get("verified_by"), list) and not item["verified_by"]]
+validate_map = validate
 
 
 def _nonempty(value: Any) -> bool:

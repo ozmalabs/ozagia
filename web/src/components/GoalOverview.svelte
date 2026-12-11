@@ -7,6 +7,7 @@
   import { trackerUrl } from '../lib/tracker';
   import type { GoalPayload, ReturnToWork } from '../lib/types';
   import Chip from './Chip.svelte';
+  import InstructionMap from './InstructionMap.svelte';
 
   let { goal, ondecide }: { goal: GoalPayload; ondecide: () => void } = $props();
 
@@ -83,6 +84,8 @@
     {/if}
   </section>
 {/if}
+
+<InstructionMap {goal} />
 
 <section aria-labelledby="criteria-title">
   <h2 id="criteria-title">Success criteria</h2>

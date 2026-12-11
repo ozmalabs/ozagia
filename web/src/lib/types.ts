@@ -197,6 +197,7 @@ export interface GoalPayload {
   cursor: number;
   linked: boolean;
   project_link_ids: string[];
+  instruction: InstructionPanel;
   work: GoalWork[];
   work_total: number;
   work_truncated: boolean;
@@ -334,6 +335,49 @@ export interface ResearchNodeDetail {
   truth_assessed: false;
   note: string;
   read_only: true;
+}
+
+/** One recorded instruction map state at the goal's current revision. */
+export interface InstructionSlot {
+  digest: string;
+  mode: 'proposal' | 'confirmed';
+  by: string;
+  at: number;
+  record_id: string;
+  seq: number;
+}
+
+/** A goal's instruction map: the one shown (a pending proposal, else the confirmed map) and its status. */
+export interface InstructionPanel {
+  revision_hash: string;
+  /** The map runs and gate decisions bind to, or null when the goal has no confirmed map. */
+  effective_digest: string | null;
+  effective: InstructionSlot | null;
+  pending: InstructionSlot | null;
+  shown: {
+    digest: string;
+    status: 'proposal' | 'confirmed';
+    by: string;
+    at: number;
+    /** The map as people read it, or null when it cannot be shown (see `error`). */
+    prose: string | null;
+    error: string | null;
+    /** Acceptance criteria with no check; a proposal with any of these cannot be confirmed. */
+    incomplete_acceptance: string[];
+  } | null;
+  can_confirm: boolean;
+}
+
+export interface InstructionConfirmResult {
+  schema: 'ozagia.console.instruction_result.v1';
+  intent_id: string;
+  revision_hash: string;
+  digest: string;
+  mode: 'proposal' | 'confirmed' | null;
+  changed: boolean;
+  duplicate: boolean;
+  record_id: string | null;
+  actor: string | null;
 }
 
 export interface ResearchLinkResult {

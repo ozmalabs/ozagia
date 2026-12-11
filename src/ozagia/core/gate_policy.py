@@ -324,13 +324,21 @@ def required_level(old: Policy, new: Policy) -> str:
 
 
 def decision_binding(revision_hash: str, gate_payload: Mapping[str, Any], project_id: str,
-                     intent_id: str, gate_id: str, decision: str, policy_version: str) -> dict[str, Any]:
-    """What a gate decision is bound to. A change to any field makes the digest stale."""
-    return {"project_id": project_id, "intent_id": intent_id, "gate_id": gate_id,
-            "revision_hash": revision_hash, "action_digest": gate_payload.get("action_digest"),
-            "target": gate_payload.get("target"), "expected_base": gate_payload.get("expected_base"),
-            "gate_policy_version": gate_payload.get("policy_version"), "decision": decision,
-            "assurance_policy_version": policy_version}
+                     intent_id: str, gate_id: str, decision: str, policy_version: str,
+                     instruction_digest: str | None = None) -> dict[str, Any]:
+    """What a gate decision is bound to. A change to any field makes the digest stale.
+
+    ``instruction_digest`` is the goal's confirmed instruction map at this revision. It is
+    included only when there is one, so the binding of a goal without a map is unchanged.
+    """
+    binding = {"project_id": project_id, "intent_id": intent_id, "gate_id": gate_id,
+               "revision_hash": revision_hash, "action_digest": gate_payload.get("action_digest"),
+               "target": gate_payload.get("target"), "expected_base": gate_payload.get("expected_base"),
+               "gate_policy_version": gate_payload.get("policy_version"), "decision": decision,
+               "assurance_policy_version": policy_version}
+    if instruction_digest is not None:
+        binding["instruction_digest"] = instruction_digest
+    return binding
 
 
 def policy_change_digest(project_id: str, expected_policy_version: str, policy: Policy) -> str:

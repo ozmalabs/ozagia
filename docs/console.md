@@ -1538,3 +1538,17 @@ project data. See
 
 These are gaps, not hidden behavior. The console is a local project workspace
 over journal-backed reports with a bounded set of reviewed work mutations.
+
+## Goal instruction map
+
+The goal page's Overview has an "Instruction map" panel. It shows the goal's
+map as a readable rendering, whether it is a proposal or confirmed, who recorded
+it, and its digest. A contributor confirms a pending proposal with "Confirm this
+map". The confirmation is fenced to the goal's current revision and names the
+proposal's digest. The route is `POST /api/instruction/confirm` and follows the
+same role, origin, CSRF, remote-write and audit rules as the other goal writes.
+
+Maps are set from the command line with `ozagia instruction`. Runs for a goal
+with a confirmed map send its requirements after the person's message. The
+schema, the storage, the binding changes and the open gaps are in
+[`instruction_map.md`](instruction_map.md).

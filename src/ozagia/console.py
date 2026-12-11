@@ -63,6 +63,8 @@ from ozagia.core import auto_gates as core_auto_gates
 from ozagia.core import apertures as core_apertures
 from ozagia.core import files as core_files
 from ozagia.core import gate_policy
+from ozagia.core import instruction_map as core_instruction_map
+from ozagia.core import instruction_store as core_instruction
 from ozagia.core import research_index as core_research_index
 from ozagia.core import research_links as core_research_links
 from ozagia.core import research_ui as core_research_ui
@@ -1013,6 +1015,7 @@ _WRITE_ROLES = {
     "/api/intent/create": "contributor", "/api/intent/revise": "contributor",
     "/api/project-link": "contributor", "/api/work/add": "contributor",
     "/api/research/link": "contributor", "/api/research/unlink": "contributor",
+    "/api/instruction/confirm": "contributor",
     "/api/work/cancel": "contributor", "/api/work/interrupt": "contributor",
     "/api/work/start": "contributor", "/api/work/queue-attempt": "contributor",
     "/api/work/finish": "contributor", "/api/evidence/record": "contributor",
@@ -1060,6 +1063,8 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
                 entry[key] = result[key]
     if route in _RESEARCH_LINK_ROUTES:
         entry.update(_research_audit_facts(extra, result, status))
+    if route in _INSTRUCTION_ROUTES:
+        entry.update(_instruction_audit_facts(extra, result, status))
     for key in ("assurance_level", "assurance_policy_version", "binding_digest", "credential_id"):
         if extra and isinstance(extra.get(key), str):
             entry[key] = extra[key]
@@ -1252,6 +1257,7 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str],
     if own_links:
         tracker = _project_intent_revision_detail(
             state_.projects, {"project_id": project_id, "intent_id": intent_id})["tracker_references"]
+    writes = bool(_server_writes(state_) and caller.signed_in and caller.grants.allows(project_id, "contributor"))
     return {
         "schema": "ozagia.console.goal.v1", "read_only": True,
         "project_id": project_id, "project_name": project.name, "intent_id": intent_id,
@@ -1262,8 +1268,8 @@ def _goal_payload(state_: ConsoleState, params: Mapping[str, str],
         "work": work, "work_total": len(work_items),
         "work_truncated": len(work_items) > MAX_GOAL_WORK,
         "tracker_references": tracker,
-        "writes": (_server_writes(state_) and caller.signed_in
-                   and caller.grants.allows(project_id, "contributor")),
+        "instruction": _instruction_panel(store, state, intent_id, writes),
+        "writes": writes,
         "role": caller.grants.role(project_id),
         "investigations": _goal_investigations(state_, project, state, intent_id),
         "console_writes": bool(_server_writes(state_) and caller.signed_in),
@@ -1494,6 +1500,101 @@ def _research_audit_ids(payload: Any) -> dict[str, str]:
         return {}
     return {key: payload[key] for key in ("intent_id", "investigation_id")
             if isinstance(payload.get(key), str)}
+
+
+def _instruction_panel(store: OutcomeStore, state: Any, intent_id: str, can_write: bool) -> dict[str, Any]:
+    """A goal's instruction map for the goal page: the map shown, its status and digests.
+
+    The shown map is the pending proposal when there is one, otherwise the confirmed map.
+    ``effective_digest`` is the map that runs and gate decisions bind to. A proposal is not in
+    effect until it is confirmed.
+    """
+    current = core_instruction.status_for_state(state, intent_id)
+    shown = current.pending or current.confirmed
+    panel: dict[str, Any] = {
+        "revision_hash": current.revision_hash, "effective_digest": current.effective_digest,
+        "effective": current.confirmed.public() if current.confirmed else None,
+        "pending": current.pending.public() if current.pending else None,
+        "shown": None, "can_confirm": False}
+    if shown is None:
+        return panel
+    status = "proposal" if shown is current.pending else "confirmed"
+    try:
+        doc = core_instruction.read_map(store, shown.digest)
+        prose = core_instruction_map.render_prose(doc)
+        error = None
+        incomplete = core_instruction_map.incomplete_acceptance(doc)
+    except (core_instruction.InstructionError, core_instruction_map.InstructionMapError) as exc:
+        prose, error, incomplete = None, getattr(exc, "code", "instruction_content_invalid"), []
+    panel["shown"] = {"digest": shown.digest, "status": status, "by": shown.actor, "at": shown.at,
+                      "prose": prose, "error": error, "incomplete_acceptance": incomplete}
+    panel["can_confirm"] = bool(can_write and status == "proposal" and error is None)
+    return panel
+
+
+_INSTRUCTION_ROUTES = frozenset({"/api/instruction/confirm"})
+_INSTRUCTION_CONFIRM_KEYS = frozenset({"project_id", "intent_id", "digest", "expected_revision_hash",
+                                       "idempotency_key"})
+
+
+def _instruction_confirm_write(state_: ConsoleState, payload: Any, caller: _Caller) -> dict[str, Any]:
+    """Confirm the pending instruction map of a goal, as the signed-in principal, fenced to its revision."""
+    name = "/api/instruction/confirm"
+    if not isinstance(payload, dict) or set(payload) != _INSTRUCTION_CONFIRM_KEYS:
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm",
+                           f"{name} requires project_id, intent_id, digest, expected_revision_hash "
+                           "and idempotency_key")
+    project_id, intent_id = payload["project_id"], payload["intent_id"]
+    digest, revision, key = payload["digest"], payload["expected_revision_hash"], payload["idempotency_key"]
+    if not isinstance(project_id, str) or not _PROJECT_ID_RE.fullmatch(project_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm", "project_id is invalid")
+    if not isinstance(intent_id, str) or not _INTENT_ID_RE.fullmatch(intent_id):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm", "intent_id is invalid")
+    if not isinstance(digest, str) or not _HASH_RE.fullmatch(digest):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm", "digest is invalid")
+    if not isinstance(revision, str) or not _HASH_RE.fullmatch(revision):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm",
+                           "expected_revision_hash is invalid")
+    if not isinstance(key, str) or not _IDEMPOTENCY_RE.fullmatch(key):
+        raise RequestError(HTTPStatus.BAD_REQUEST, "invalid_instruction_confirm", "idempotency_key is invalid")
+    _require_role(caller, project_id, "contributor")
+    project = _research_project(state_, project_id)
+    try:
+        store = OutcomeStore(project.root, state_dir=project.state_dir, actor=_ACTOR.get())
+        links = store.read_snapshot().project_links_for(intent_id)
+        if links and not any(link.payload.get("project_id") == project_id for link in links):
+            raise RequestError(HTTPStatus.NOT_FOUND, "goal_not_found",
+                               "this goal is not visible in this project")
+        return core_instruction.confirm(store, intent_id, digest=digest, expected_revision_hash=revision,
+                                        idempotency_key=key, actor=_ACTOR.get())
+    except core_instruction.InstructionError as exc:
+        raise RequestError(HTTPStatus(exc.status), exc.code, str(exc)) from None
+    except OutcomeNotFoundError as exc:
+        raise RequestError(HTTPStatus.NOT_FOUND, "goal_not_found", str(exc)) from None
+    except OutcomeIntegrityError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
+    except OSError as exc:
+        if exc.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+            raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_read_only",
+                               "this project's journal is read-only; the confirmation was not recorded") from None
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable",
+                           "this project's journal could not be written") from None
+    except OutcomeError as exc:
+        raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "instruction_failed", str(exc)) from None
+
+
+def _instruction_audit_facts(extra: dict[str, Any] | None, result: Any, status: int) -> dict[str, Any]:
+    """The goal and map digest a confirmation names, and whether it changed the journal."""
+    facts: dict[str, Any] = {}
+    if extra and isinstance(extra.get("intent_id"), str):
+        facts["intent_id"] = extra["intent_id"]
+    if isinstance(result, dict) and isinstance(result.get("digest"), str):
+        facts["instruction_digest"] = result["digest"]
+    if isinstance(result, dict) and isinstance(result.get("changed"), bool):
+        facts["outcome"] = "recorded" if result["changed"] else "duplicate"
+    elif status >= 400:
+        facts["outcome"] = "refused"
+    return facts
 
 
 def _research_link_write(state_: ConsoleState, payload: Any, caller: _Caller,
@@ -2251,14 +2352,16 @@ def _require_reauth(state_: ConsoleState, caller: _Caller, level: str, digest: s
 
 
 def _decision_binding(intent: Any, gate: Any, project_id: str, intent_id: str, gate_id: str,
-                      decision: str, policy_version: str) -> dict[str, Any]:
+                      decision: str, policy_version: str,
+                      instruction_digest: str | None = None) -> dict[str, Any]:
     """What a gate decision is bound to. A change to any field makes the digest stale.
 
     The automatic evaluator computes the same binding, so the audit line of an
     automatic decision carries the digest a person would have confirmed.
     """
     return gate_policy.decision_binding(intent.revision_hash, gate.payload, project_id, intent_id,
-                                        gate_id, decision, policy_version)
+                                        gate_id, decision, policy_version,
+                                        instruction_digest=instruction_digest)
 
 
 def _evidence_binding(claim: Mapping[str, Any], policy_version: str) -> dict[str, Any]:
@@ -2342,7 +2445,8 @@ def _gate_assurance_payload(state_: ConsoleState, params: Mapping[str, str],
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "journal_unavailable", str(exc)) from None
     except OutcomeError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE, "gate_unavailable", str(exc)) from None
-    binding = _decision_binding(intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version)
+    binding = _decision_binding(intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version,
+                                instruction_digest=core_instruction.effective_digest(store, intent_id))
     digest = gate_policy.digest(binding)
     reason = None if status in ("pending", decision) else "gate_not_pending"
     reply = _assurance_reply("ozagia.console.gate_assurance.v1", caller, level, policy.policy_version,
@@ -2489,7 +2593,8 @@ def _record_project_decision(state_: ConsoleState, payload: Any, caller: _Caller
             raise OutcomeTransitionError("intent is not actively linked to this project")
         if signed:
             digest = gate_policy.digest(_decision_binding(
-                intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version))
+                intent, gate, project_id, intent_id, gate_id, decision, policy.policy_version,
+                instruction_digest=core_instruction.effective_digest(store, intent_id)))
             _note_assurance(binding_digest=digest)
             if claimed_version != policy.policy_version or claimed_digest != digest:
                 raise RequestError(HTTPStatus.CONFLICT, "stale_assurance",
@@ -3584,6 +3689,7 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                   "/api/runs/submit", "/api/runs/cancel", "/api/runs/preview",
                                   "/api/runs/requests/decide", "/api/runs/requests/cancel",
                                   "/api/research/link", "/api/research/unlink",
+                                  "/api/instruction/confirm",
                                   "/auth/logout"):
                 self._method_not_allowed()
                 return
@@ -3678,6 +3784,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
             audit_token = _AUDIT_EXTRA.set(audit_extra)
             if split.path in _RESEARCH_LINK_ROUTES:
                 audit_extra.update(_research_audit_ids(payload))
+            if split.path in _INSTRUCTION_ROUTES and isinstance(payload, dict):
+                audit_extra.update(intent_id=payload.get("intent_id"))
             extra_headers: dict[str, str] | None = None
             try:
                 if split.path == "/api/assurance/reauth":
@@ -3742,6 +3850,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
         elif path in ("/api/research/link", "/api/research/unlink"):
             result = _research_link_write(state, payload, caller,
                                           unlink=path.endswith("/unlink"))
+        elif path == "/api/instruction/confirm":
+            result = _instruction_confirm_write(state, payload, caller)
         elif path == "/api/evidence/record":
             result = _record_project_evidence(state, payload, caller)
         elif path == "/api/evidence/assurance":

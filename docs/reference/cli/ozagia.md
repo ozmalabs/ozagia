@@ -53,6 +53,9 @@ The ozagia command: the graph, the daemon, the integrations and the agent.
     ozagia goal add|list|show|check|claim|drop|block|from-review ...
                                                   (graph-addressed goals;
                                                   ozagia.goals_cli)
+    ozagia instruction show|set|confirm|render|validate ...
+                                                  (a goal's instruction map;
+                                                  ozagia.instruction_cli)
     ozagia replace PATTERN REPLACEMENT [--glob G ...] [--key K ...] [--regex]
                    [--flags F] [--expect N] [--apply --plan-id ID] ...
                                                   (one pattern across files;
@@ -1122,6 +1125,96 @@ usage: ozagia goal from-review [-h] [--root ROOT] [--json]
 |---|---|---|---|---|
 | `--root` |  |  |  | repository root |
 | `--json` |  |  |  | print JSON |
+
+## `ozagia instruction`
+
+```
+usage: ozagia instruction [-h] {show,set,confirm,render,validate} ...
+```
+
+### `ozagia instruction show`
+
+```
+usage: ozagia instruction show [-h] --goal ID [--root ROOT]
+                               [--state-dir STATE_DIR] [--json]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--goal` |  |  |  | the goal (intent) ID |
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+
+### `ozagia instruction set`
+
+```
+usage: ozagia instruction set [-h] --goal ID [--root ROOT]
+                              [--state-dir STATE_DIR] [--json] --file FILE
+                              [--proposal] [--revision-hash REVISION_HASH]
+                              [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--goal` |  |  |  | the goal (intent) ID |
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+| `--file` |  |  |  | the map, as JSON |
+| `--proposal` |  |  |  | record it as a proposal to confirm, not as the map in effect |
+| `--revision-hash` |  |  |  | the revision it applies to (default: current) |
+| `--idempotency-key` |  |  |  | default: derived from the request |
+
+### `ozagia instruction confirm`
+
+```
+usage: ozagia instruction confirm [-h] --goal ID [--root ROOT]
+                                  [--state-dir STATE_DIR] [--json]
+                                  --digest DIGEST
+                                  [--revision-hash REVISION_HASH]
+                                  [--idempotency-key IDEMPOTENCY_KEY]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--goal` |  |  |  | the goal (intent) ID |
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+| `--digest` |  |  |  | the proposal's digest, as show prints it |
+| `--revision-hash` |  |  |  | the revision it applies to (default: current) |
+| `--idempotency-key` |  |  |  | default: derived from the request |
+
+### `ozagia instruction render`
+
+```
+usage: ozagia instruction render [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                 [--json] [--goal ID] [--file FILE]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+| `--goal` |  |  |  | the goal whose confirmed map to render |
+| `--file` |  |  |  | render this map file instead of a goal's map |
+
+### `ozagia instruction validate`
+
+```
+usage: ozagia instruction validate [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                   [--json] --file FILE [--proposal]
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+| `--file` |  |  |  | the map, as JSON |
+| `--proposal` |  |  |  | use the proposal rule (no check needed per criterion) |
 
 ## `ozagia who`
 

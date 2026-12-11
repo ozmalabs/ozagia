@@ -49,8 +49,9 @@ from ozagia.config import state_path
 from ozagia.core import access as core_access
 from ozagia.core import attention as core_attention
 from ozagia.core import gate_policy
+from ozagia.core import instruction_store as core_instruction
 from ozagia.core import run_requests as requests_store
-from ozagia.core.outcomes.errors import OutcomeError
+from ozagia.core.outcomes.errors import OutcomeError, OutcomeNotFoundError
 from ozagia.core.outcomes.project_workspace import ProjectRegistration
 from ozagia.core.outcomes.quota import active_hard_window_ids
 from ozagia.core.outcomes.store import OutcomeStore
@@ -134,7 +135,8 @@ ROLE_LABELS = {
     "roadmap-review": "Roadmap review agent",
 }
 _SUBMIT_KEYS = frozenset({"request", "session", "timeout_seconds", "idempotency_key",
-                          "binding_digest", "assurance_policy_version", "webauthn"})
+                          "binding_digest", "assurance_policy_version", "webauthn", "intent_id"})
+_INTENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIDE_KEYS = frozenset({"id", "decision", "binding_digest", "assurance_policy_version", "webauthn"})
 _CANCEL_REQUEST_KEYS = frozenset({"id"})
 
@@ -183,11 +185,18 @@ def may_use(actor: Actor, project_id: str, entry: dict[str, Any] | None) -> bool
 
 
 def run_binding(project_id: str, session: str | None, text_sha: str, timeout: int,
-                policy_version: str) -> dict[str, Any]:
-    """What a run start is bound to. A change to any field makes the digest stale."""
-    return {"kind": "run_start", "purpose": "start", "project_id": project_id, "session": session or "new",
-            "request_sha256": text_sha, "timeout_seconds": timeout,
-            "runs_policy_version": policy_version}
+                policy_version: str, instruction_digest: str | None = None) -> dict[str, Any]:
+    """What a run start is bound to. A change to any field makes the digest stale.
+
+    ``instruction_digest`` is the goal's confirmed instruction map. It is included only when the
+    run's goal has one, so the binding of a run without a map is unchanged.
+    """
+    binding = {"kind": "run_start", "purpose": "start", "project_id": project_id,
+               "session": session or "new", "request_sha256": text_sha, "timeout_seconds": timeout,
+               "runs_policy_version": policy_version}
+    if instruction_digest is not None:
+        binding["instruction_digest"] = instruction_digest
+    return binding
 
 
 def decision_binding(record: dict[str, Any], decision: str, project_id: str, policy_version: str) -> dict[str, Any]:
@@ -197,7 +206,7 @@ def decision_binding(record: dict[str, Any], decision: str, project_id: str, pol
     digest of a direct start of the same text.
     """
     run = run_binding(project_id, record["session"], record["text_sha256"], record["timeout_seconds"],
-                      policy_version)
+                      policy_version, instruction_digest=record.get("instruction_digest"))
     return {"kind": "run_decision", "purpose": decision, "request_id": record["id"],
             "requester_key": record["requester_key"], "run": run}
 
@@ -521,6 +530,7 @@ class StartPlan:
     binding: dict[str, Any]
     digest: str
     requested: bool = False
+    instruction_digest: str | None = None
 
     @property
     def approval(self) -> str:
@@ -986,18 +996,26 @@ class RunBridge:
         if not _plain_request(text) and not actor.grants.allows(project_id, "owner"):
             raise RunError(403, "owner_command_refused",
                            "only the owner can run slash commands from the site; send plain text instead")
+        # A goal with a confirmed instruction map sends the map's requirements after the person's message.
+        goal = _submit_intent(payload)
+        instruction = _goal_instruction(project, goal) if goal is not None else None
+        instruction_digest = None
+        if instruction is not None:
+            text = _with_instruction(text, instruction[0])
+            instruction_digest = instruction[1]
         if actor.governed and runs.quota_required:
             _require_quota(link.project, _now_ms() if now is None else now)
         # Approvers and owners start directly; only people below approver send a request.
         requested_for_approval = (actor.governed and runs.approval == "approver"
                                   and not actor.grants.allows(project_id, "approver"))
         text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
-        binding = run_binding(project_id, requested, text_sha, timeout, version)
+        binding = run_binding(project_id, requested, text_sha, timeout, version,
+                              instruction_digest=instruction_digest)
         return StartPlan(project_id=project_id, link=link, governed=actor.governed, runs=runs,
                          policy_version=version, session=requested, text=text, text_sha=text_sha,
                          timeout=timeout, key=key, key_sha=hashlib.sha256(key.encode("utf-8")).hexdigest(),
                          binding=binding, digest=gate_policy.digest(binding),
-                         requested=requested_for_approval)
+                         requested=requested_for_approval, instruction_digest=instruction_digest)
 
     def preview(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any, *,
                 now: int | None = None) -> dict[str, Any]:
@@ -1103,6 +1121,8 @@ class RunBridge:
                     "approved_by": ({"label": approved_by.label} if approved_by is not None else None)}
             if turn_id is not None:
                 turn["turn_id"] = turn_id
+            if plan.instruction_digest is not None:
+                turn["instruction_digest"] = plan.instruction_digest
             if entry is None:
                 entry = {"session": session, "project_id": plan.project_id,
                          "issuer": requester.issuer if creator else None,
@@ -1218,6 +1238,8 @@ class RunBridge:
                   "requester": {"issuer": actor.issuer, "subject": actor.subject, "label": actor.label},
                   "text": plan.text, "timeout_seconds": plan.timeout, "session": plan.session,
                   "policy_version": plan.policy_version}
+        if plan.instruction_digest is not None:
+            record["instruction_digest"] = plan.instruction_digest
         try:
             with self.request_store.transaction(now) as txn:
                 row, duplicate = requests_store.create(
@@ -1243,7 +1265,9 @@ class RunBridge:
         text = record["text"]
         text_sha = record["text_sha256"]
         timeout = record["timeout_seconds"]
-        binding = run_binding(project_id, record["session"], text_sha, timeout, governed_version)
+        digest = record.get("instruction_digest")
+        binding = run_binding(project_id, record["session"], text_sha, timeout, governed_version,
+                              instruction_digest=digest)
         # Each request is its own start: its replay key is the request ID, so two
         # requests with the same text from one requester never replay each other.
         key = f"request-{record['id']}"
@@ -1252,7 +1276,7 @@ class RunBridge:
                          policy_version=governed_version, session=record["session"], text=text,
                          text_sha=text_sha, timeout=timeout, key=key,
                          key_sha=hashlib.sha256(key.encode("utf-8")).hexdigest(), binding=binding,
-                         digest=gate_policy.digest(binding), requested=True)
+                         digest=gate_policy.digest(binding), requested=True, instruction_digest=digest)
 
     def requests(self, actor: Actor, projects: tuple[ProjectRegistration, ...], *,
                  now: int | None = None) -> dict[str, Any]:
@@ -1703,6 +1727,45 @@ def _plain_request(text: str) -> bool:
     """Plain text, or a coordinated request. Every other slash command runs owner-only work."""
     stripped = text.lstrip()
     return not stripped.startswith("/") or stripped.startswith("/coordinate ")
+
+
+def _submit_intent(payload: Any) -> str | None:
+    """The goal a run is for (``intent_id``), when the request names one."""
+    value = payload.get("intent_id") if isinstance(payload, dict) else None
+    if value is None:
+        return None
+    if not isinstance(value, str) or not _INTENT_RE.fullmatch(value):
+        raise RunError(400, "invalid_run_request", "the goal ID is not valid")
+    return value
+
+
+def _goal_instruction(project: ProjectRegistration, intent_id: str) -> tuple[str, str] | None:
+    """``(requirements text, digest)`` for the goal's confirmed map, or None. Refuses a goal not in this project."""
+    store = OutcomeStore(project.root, state_dir=project.state_dir)
+    try:
+        state = store.read_snapshot()
+        state.intent(intent_id)
+        links = state.project_links_for(intent_id)
+        if links and not any(link.payload.get("project_id") == project.project_id for link in links):
+            raise RunError(404, "goal_not_found", "this goal is not visible in this project")
+        return core_instruction.requirements_for_run(store, intent_id)
+    except OutcomeNotFoundError:
+        raise RunError(404, "goal_not_found", "this goal is not in this project") from None
+    except core_instruction.InstructionError as exc:
+        raise RunError(exc.status, exc.code, str(exc)) from None
+    except OutcomeError:
+        raise RunError(503, "goal_unavailable", "the goal could not be read") from None
+
+
+def _with_instruction(user_text: str, requirements: str) -> str:
+    """The person's message, then the goal's requirements. Refused when the result is too large to send."""
+    combined = f"{user_text}\n\n{requirements}"
+    if (len(combined) > REQUEST_MAX
+            or len(json.dumps(combined, ensure_ascii=False).encode("utf-8")) > REQUEST_STORED_MAX + 2):
+        raise RunError(400, "instruction_too_long",
+                       "the goal's instruction map plus this request is too long to send as one run request; "
+                       "shorten the request or the map")
+    return combined
 
 
 def _require_quota(project: ProjectRegistration, now: int) -> None:

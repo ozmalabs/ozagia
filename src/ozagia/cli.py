@@ -46,6 +46,9 @@
     ozagia goal add|list|show|check|claim|drop|block|from-review ...
                                                   (graph-addressed goals;
                                                   ozagia.goals_cli)
+    ozagia instruction show|set|confirm|render|validate ...
+                                                  (a goal's instruction map;
+                                                  ozagia.instruction_cli)
     ozagia replace PATTERN REPLACEMENT [--glob G ...] [--key K ...] [--regex]
                    [--flags F] [--expect N] [--apply --plan-id ID] ...
                                                   (one pattern across files;
@@ -1872,6 +1875,8 @@ def build_parser() -> argparse.ArgumentParser:
 
     from ozagia.goals_cli import add_parser as _goal_parser
     _goal_parser(sub)
+    from ozagia.instruction_cli import add_parser as _instruction_parser
+    _instruction_parser(sub)
 
     who = sub.add_parser("who", help="sessions that edited a file, and whether "
                                      "their edits are committed")
@@ -2195,6 +2200,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "goal":
         from ozagia.goals_cli import run as _goal_run
         return _goal_run(args)
+    if args.command == "instruction":
+        from ozagia.instruction_cli import run as _instruction_run
+        return _instruction_run(args)
     if args.command == "outcomes":
         from ozagia.outcomes_cli import run as _outcomes_run
         return _outcomes_run(args)

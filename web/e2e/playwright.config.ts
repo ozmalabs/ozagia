@@ -13,6 +13,8 @@ const a11yResearchPort = port + 8;
 const a11ySignedPort = port + 9;
 const a11yNoAccessPort = port + 10;
 const a11yApproverPort = port + 11;
+// The goal page's instruction map panel, with a proposed map on one goal.
+const instructionPort = port + 12;
 const python = process.env.OZAGIA_PYTHON ?? '../../.venv/bin/python';
 
 export default defineConfig({
@@ -112,6 +114,14 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
+      // Token mode with one goal that has a proposed instruction map, for the goal page's panel.
+      command: `${python} serve_instruction_fixture.py --port ${instructionPort}`,
+      url: `http://127.0.0.1:${instructionPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
       // Accessibility matrix: signed in with no project access at all.
       command: `${python} serve_oidc_fixture.py --port ${a11yNoAccessPort} --no-grants`,
       url: `http://127.0.0.1:${a11yNoAccessPort}/auth/login`,
@@ -141,6 +151,11 @@ export default defineConfig({
       name: 'firefox-research',
       testMatch: 'research.spec.ts',
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${researchPort}` },
+    },
+    {
+      name: 'firefox-instruction',
+      testMatch: 'instruction.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${instructionPort}` },
     },
     {
       name: 'firefox-signed-team',
