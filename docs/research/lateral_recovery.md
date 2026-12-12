@@ -100,7 +100,7 @@ stopped the cycle anyway:
   meta-analysis): setting a problem aside helps, more for divergent-thinking
   tasks and after a longer preparation period.
 
-### Search: restarting beats persisting
+### Search: when restarting helps
 
 - [Gomes, Selman et al.](https://www.cs.cornell.edu/gomes/MYPAPERS/gomes-et-al-jar00.pdf)
   showed that backtracking search often has heavy-tailed run times. Rapid
@@ -108,10 +108,11 @@ stopped the cycle anyway:
   magnitude on hard planning, scheduling and circuit-synthesis instances.
   This is why SAT solvers restart.
 - Modern SAT solvers keep their learned clauses across a restart. The
-  equivalent for an agent is to restart the context but carry over what was
-  learned.
+  useful analogy is that a change in search direction can preserve prior
+  learning. The solver results leave open how an agent should manage its
+  conversation.
 
-### LLMs: why a stuck model cannot fix itself in place
+### LLMs: context, feedback and independent review
 
 - [Huang et al. 2023](https://arxiv.org/abs/2310.01798): without external
   feedback, LLMs struggle to correct their own reasoning, and correction
@@ -128,46 +129,48 @@ stopped the cycle anyway:
   models tested became less reliable as input length grew.
 - [Reflexion](https://arxiv.org/html/2303.11366): written reflections on
   external feedback, kept in memory and carried into the next trial, improve
-  later attempts. This is a restart with notes.
+  later attempts.
 - [FrugalGPT](https://arxiv.org/abs/2305.05176v1): a cascade that moves to a
   stronger model only when the cheaper model's answer fails a reliability
   check matched the best single model at up to 98% lower cost.
 - Coding-agent behaviour:
   - [A study of 9,374 trajectories from 19 agents](https://arxiv.org/abs/2604.02547v1)
     found tasks with simple patches that every agent failed. The cause was
-    gaps in architectural reasoning and domain knowledge, which retrying does
-    not fix but research can.
+    gaps in architectural reasoning and domain knowledge, which may warrant investigation beyond the current context.
   - [Another study](https://arxiv.org/pdf/2511.00197.pdf) found that failed
     trajectories are longer and vary more than successful ones.
   - [MAST](https://arxiv.org/abs/2503.13657v2) lists step repetition and
     poor verification and termination among its 14 multi-agent failure modes.
 
-## What follows for ozagia
+## What the evidence suggests for ozagia
 
-1. **Trigger on meaning, effort and cost, not identical actions.** Trigger on
-   the same outcome at the same gate, the same assumption shared by every
-   attempt, and the same code being edited. Also apply a clock and spend
-   limit, the andon timer or SRE hour. A hosted CI run weighs more than a
-   local run.
-2. **Restart instead of reflecting in place.** The lateral move runs in a
-   fresh context and carries a short record of facts learned so far (the
-   SAT-solver and Reflexion pattern), not the transcript. This differs from
-   the advisor tool, which passes the full conversation.
-3. **Make lateral thinking a procedure.** List the constraints all failed
-   attempts share and relax one at a time. Following the fixation research,
-   ask for alternatives from the goal and the failure facts first, and show
-   the existing attempts only afterwards.
-4. **Treat research as its own move.** Many hard failures are knowledge gaps,
-   so after repeated failure the first move is to look for information outside
-   the current context.
-5. **Escalate to help, not to the operator.** Escalation brings in research,
-   then a stronger model through a cascade, then a different approach. A
-   person is called only when the clock or budget runs out, or a protected
-   boundary is involved.
-6. **Agree kill criteria when the goal is created.** A goal records the
-   condition that would make it wrong and the approved alternative. A change
-   of scope then follows a decision the user already made.
-7. **Batch probes when tests are expensive.** Change one thing at a time only
-   when a test is cheap.
-8. **Measure the benefit.** Gains vary by model (VLAA-GUI), so evaluate the
-   lateral move with the break/fix agent eval before making it a default.
+The incident gives us a question about judgement. At what point did the
+next hosted run have little chance of distinguishing the remaining
+explanations? The unchanged gate outcome makes the sequence worth examining.
+It tells us little about what each run taught the engineer. The later value
+of research also leaves open whether the same information would have been
+useful or discoverable earlier.
+
+The studies above examine different tasks and measure different outcomes.
+They offer hypotheses for the [plan](../plans/2026-12-13_lateral_recovery.md)
+to test in coding sessions.
+
+- **Fixation.** Reconsidering a shared assumption may expose an overlooked
+  option. Check whether the assumption is actually a user requirement
+  before treating it as negotiable.
+- **Aperture.** The history available to an agent and the evidence it
+  attends to are separate questions. With the same logs in view, the agent
+  might trace startup from the workload's perspective instead of comparing
+  launcher settings. A fresh context could still reproduce the original
+  fixation if the question stays the same.
+- **Knowledge gaps.** Research or an independent reviewer may supply missing
+  information. If the uncertainty concerns local behaviour, better
+  instrumentation may answer the question more directly.
+- **Cost.** Independent probes can share an expensive run. When one result
+  determines which probe is useful next, waiting for it can save work.
+
+These findings leave open how to recognise an impasse, when to intervene
+and whether intervention helps more than it distracts. In particular, the
+incident gives us little evidence about productive sequences of failures
+or successful checks that take work further from the user's goal. Both
+belong in the evaluation before choosing defaults.
