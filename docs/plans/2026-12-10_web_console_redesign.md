@@ -859,8 +859,8 @@ authority, minus the interactive confirmations.
 The hosted site has `--agent-service` with a read-only mount of the service
 directory. Runs stay at the single-user default.
 
-Follow-ups (status 2026-12-11; work in the `followups` worktree, not committed,
-report in [`docs/results/2026-12-11_followups_task_report.md`](../results/2026-12-11_followups_task_report.md)):
+Follow-ups (done in `7386918`, report in
+[`docs/results/2026-12-11_followups_task_report.md`](../results/2026-12-11_followups_task_report.md)):
 
 - **Done.** Attention entries for runs. The creator of a site-started run gets
   an action entry when it failed or was interrupted (not by their own cancel),
@@ -892,36 +892,6 @@ R6 leftovers (from `docs/results/2026-12-11_r6_task_report.md`):
 - **Done.** Two racing link requests: the second reports `changed: false,
   duplicate: true`. A two-thread test covers it.
 
-Next: R6 Investigate, then R7 acceptance.
-
-### R6 checkpoint (2026-12-11): Investigate
-
-Details and test counts are in
-[`docs/results/2026-12-11_r6_task_report.md`](../results/2026-12-11_r6_task_report.md).
-
-- **Research section.** `/research` lists investigations per visible project,
-  searchable by question, ID or linked goal. Each opens at
-  `/r/PROJECT/INVESTIGATION/VIEW` with the six views as tabs. The palette
-  opens an investigation with `/open <question>`. The R1 placeholder is gone.
-- **Link operation.** `investigation.linked` and `investigation.unlinked`
-  events in the goal's journal, through the generic `append_event` path. The
-  outcomes schema is unchanged. Links are fenced to the goal's revision and
-  idempotent. Contributors only. Current links come from replaying the events.
-- **Investigate lens.** The goal's fourth tab lists its linked investigations,
-  with a picker to link one and an unlink with confirmation. Each opens the six
-  views. A record cell opens the inspector, which lists typed neighbours, so
-  claim → source → evidence moves inside the drawer.
-- **Contradictions as conditions.** An open contradiction of an investigation
-  linked to a goal is a `contradiction` condition at rank 4. It is never
-  urgent. It clears when the reviewer confirms or dismisses the contradiction
-  record, or when the claim's status changes.
-- **Authority.** `/api/research` keeps its system-only check. The new routes
-  check the viewer or contributor role per project. OIDC mode is covered by
-  tests.
-
-Not done in R6: a signed-in browser test of the research pages (only token
-mode is covered end to end), and creating investigations from the site.
-
 ### R6 checkpoint (2026-12-11): Investigate
 
 Done in `0e4a7a4`:
@@ -951,6 +921,9 @@ The review blocked on four issues, all fixed before commit:
 - view routes that bypassed the loader;
 - one malformed file breaking shared pages;
 - unlinking a missing investigation.
+
+Not done in R6: a signed-in browser test of the research pages (only token
+mode is covered end to end), and creating investigations from the site.
 
 Next: R7 acceptance. It has three parts:
 
@@ -987,6 +960,49 @@ Next: R7 acceptance. It has three parts:
 After the sessions: move the classic operator views under System, then
 retire `/classic`. The R5 and R6 follow-ups are listed in their
 checkpoints.
+
+## Status (2026-12-12, main at `05f8522`)
+
+R0–R7 are built, reviewed and live on `ozagia.hrdwrbob.net`. The hosted site
+has:
+
+- sign-in through Authentik;
+- signed-in writes, governed by roles and gate assurance (Confirm,
+  Re-authenticate, Physical with WebAuthn, Automatic, Terminal);
+- runs through the agent service, in single-user mode by default;
+- the research lens;
+- daily owner-state backups.
+
+The agent service runs bundle `0.1.5.dev0-console-followups.7386918`.
+`~/.ozagia/current` still points at the older bundle.
+
+Since R7:
+
+- **Follow-ups** (`7386918`): all done except the two items noted above.
+- **Instruction maps on goals** (`98a7629`, I2 in
+  [the instruction-IR plan](2026-12-11_instruction_ir.md)):
+  - a goal panel shows the confirmed map and its digest;
+  - gate and run approvals bind to that digest;
+  - runs for such goals receive a requirements list.
+
+  Carrying a map forward on revision, site runs using a goal's map, and checks
+  before dispatch are in progress (I3).
+
+Open:
+
+1. **User sessions with the owner.** The script is ready
+   (`docs/results/2026-12-11_r7_user_sessions_script.md`). The owner will run
+   them later.
+2. **A human screen-reader pass**, using the checklist in the R7
+   accessibility report.
+3. **System section.** After the sessions, move the classic operator views
+   (graph, status, worktree, testing, actions) under System, then retire
+   `/classic`.
+4. **Runs started in the terminal** are not in the inbox, and the bridge
+   cannot see continuations sent from the terminal (see follow-ups).
+5. **CI on `05f8522` is red.** `REPO_SHAPE.md` was not regenerated, and
+   `test_graph_surface.py::test_full_surface_unchanged` needs its expected
+   surface updated if the new tools are intended.
 
 ## Open questions
 

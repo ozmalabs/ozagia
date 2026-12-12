@@ -84,13 +84,17 @@ Several came from instructions, not code:
 
 ## Phases
 
-| Phase | Scope | Exit |
-|---|---|---|
-| I0: measure (now) | Instruction map schema v0. A corpus of briefs, each with a hand-written gold IR and probe questions with fixed answers. A live Qwen eval of (a) comprehension, prose versus IR plus primer, and (b) compilation, prose to IR, scored against gold and by round-trip probes. | Recorded in `docs/results/`, with accuracy, token counts and failure examples per arm. |
-| I1: SDK schema | An `instruction-map` schema and prose spec in `ozma-sdk` (draft branch), with the SDK's partial-projection rule. | The schema validates the I0 corpus. |
-| I2: binding | Ozagia stores instruction maps with goal revisions. Gate and run approvals bind to the IR digest. Briefs are rendered per model level. | No behaviour change for prose-only users. Approvals show the rendered IR. |
-| I3: checks | Scope enforcement, verifier coverage and decision-conflict checks run on the IR before dispatch. | Each check has a test that seeds a known instruction defect. |
-| I4: dialect | A compact dialect for instruction maps, with a translation table per model family. An L2 probe and acknowledgement for models that speak it. | Measured against I0 on tokens and accuracy. |
+Status as of 2026-12-12, main at `05f8522`.
+
+| Phase | Scope | Exit | Status |
+|---|---|---|---|
+| I0: measure | Instruction map schema v0. A corpus of briefs, each with a hand-written gold IR and probe questions with fixed answers. A live Qwen eval of (a) comprehension, prose versus IR plus primer, and (b) compilation, prose to IR. | Recorded in `docs/results/`. | **Done** (`8f50d28`). |
+| I0b: independent corpora | IFEval (Apache-2.0, reference verifiers vendored): prose, IR, compiled IR and a restated-prose control. InFoBench (MIT) compile recall. Harder Exercism edits with checked constraints. Two blind reviewers for each compile audit. | Results with intervals and inter-rater agreement. | **Done.** I1 (`2107c1c`), control (`04058a4`), second reviewer (`0df419a`), I1b (`3e6dca2`), InFoBench second reviewer (`dc0c66d`), primer v0.2 (`401bc04`, not adopted). |
+| I1: SDK schema | An `instruction-map` prose spec in `ozma-sdk`, with the SDK's partial-projection rule. | The schema validates the corpus. | **Draft.** Branch `draft/instruction-map`, prose spec only. No JSON schema file and no PR yet. |
+| I2: binding | Ozagia stores instruction maps with goal revisions. Gate and run approvals bind to the confirmed map's digest. Briefs are rendered as requirement lists. | No behaviour change without a map. Approvals show the rendered map. | **Done** (`98a7629`). It has `ozagia.core.instruction_map`, the `instruction.map_set` / `instruction.map_confirmed` events, digest-bound gate and run approvals, the CLI, and the goal panel. |
+| I3: checks | Carry a confirmed map forward on revision as a proposal. Site runs use the goal's map. `dispatch_check`: verifier coverage, unknown checks, scope conflicts, decision conflicts, dropped inheritance. | Each check has a test that seeds a known defect. | **In progress** (worktree `instruction-ir-i3`). |
+| I3c: coordinator | The coordinator builds worker briefs from the confirmed map (`brief_for_worker`), records the digest and refuses workers wider than the map's scope. | Worker briefs come from the map, with a test. | **Unblocked.** The coordinator files were committed in `05f8522`. The four changes are listed in `docs/results/2026-12-11_instruction_ir_i2_task_report.md`. |
+| I4 / L2: dialect | A model trained to compile and speak the map natively. | Measured against Qwen's I0b numbers. | **Delayed by the owner.** The dataset, LoRA recipe and two CPU pilots are done (`44cc412`). The GPU window waits; the 3090 is held by Qwen4. Open defect: the adapter invents check names. The next step is to put the allowed-check list in the prompt. |
 
 ## I0 design
 
@@ -128,33 +132,62 @@ Several came from instructions, not code:
   IR-rendered briefs. Those come after I0 shows whether comprehension and
   compilation hold up.
 
-## Findings so far (I0, I1, I1 control; local Qwen, L1)
+## Findings so far (local Qwen, L1)
 
-The details are in `docs/results/2026-12-11_instruction_ir_i0_qwen.md` and
-`docs/results/2026-12-11_instruction_ir_i1_qwen.md`.
+The details are in the `docs/results/2026-12-11_instruction_ir_*` reports.
 
-- **Reading the map is not better than reading prose.** On IFEval, restating
-  the constraints as an explicit list adds +11 points over the prompt alone
-  [+3, +19]. Giving the same constraints as a JSON map instead of that list
-  adds nothing measurable: −3 [−11, +4]. The earlier gain of the map over prose
-  came from the restatement.
-- **Qwen can compile prose into a map, but not losslessly.** Audited recall is
-  83% (one reviewer, so it needs a second). Some constraints come out
-  distorted, and a dropped passage once made the downstream run refuse.
-  Answers built from compiled maps trail the plain list by 6 to 9 points.
-- **The agent-edit tasks are at ceiling** on Exercism. Prose and the map pass
-  equally often and both stay in scope, so harder tasks are needed.
+- **Restating requirements helps; the map format does not add to that.** On
+  IFEval, an explicit "Requirements:" list adds +11 points over the prompt
+  alone [+3, +19]. The same constraints as a JSON map add nothing over that
+  list: −3 [−11, +4]. A map Qwen compiled itself trails the list by 6 to 9
+  points.
+- **Qwen compiles prose into maps with high recall, but distortion depends on
+  the corpus.** Two blind reviewers took part on each corpus.
 
-What this means for the plan:
+  | Corpus | Audited recall | Distorted | Agreement |
+  |---|---|---|---|
+  | IFEval | 83% | about 14% | κ 0.81 |
+  | InFoBench | 94–97% | 1–2% | 95% raw, κ 0.45–0.51; low prevalence of misses |
 
-- At L1, the map's value is not comprehension. It is binding, checking,
-  inheritance and translation (I2 to I4).
-- The best rendering for L0 and L1 models is the map projected to an explicit
-  requirements list. That is exactly what the restatement arm measured.
-- Model-compiled maps stay proposals that a person confirms, and they are
-  checked against the source for omissions and distortions.
-- Native "modelese" (L2) needs a model trained to speak it. These results do
-  not test that.
+  The InFoBench disagreements came from an audit sheet that hid the goal.
+  Audit sheets now show it. IFEval's terse numeric and format rules are the
+  ones that get tightened or narrowed.
+- **Primer v0.2** ("name the artifact in the goal") did not improve anything.
+  On InFoBench its precision was lower. v0.1 stays the default.
+- **Agent edits do not discriminate yet.**
+  - On constrained Exercism tasks, the requirements-list arm passed 10/10 tests
+    and 10/10 constraints. Prose and compiled maps scored 9–10 of 10.
+  - No run broke scope.
+  - With ten tasks, no difference between arms is significant. SWE-bench-style
+    tasks are the next step.
+
+What this means:
+
+- At L0 and L1, render the map as an explicit requirements list. The map's
+  value is binding, checking, inheritance and translation, not comprehension.
+- Model-compiled maps are proposals that a person confirms. They are checked
+  against the source for distortion, which matters more than omission.
+- Native modelese (L2) needs a trained model and is not tested yet.
+
+## Owner decisions
+
+- **2026-12-11:** instructions as a graph or IR, following the ozma-ai
+  protocol. Test with Qwen now; use an independent corpus where possible.
+- **2026-12-12:** L2 training is delayed. Any contributor may confirm a map
+  proposal. When a goal is revised, its confirmed map is carried forward as a
+  proposal. Primer: add the artifact rule, then measure it. It was measured
+  and not adopted.
+
+## Next
+
+1. Finish I3 and merge it.
+2. I3c: wire the coordinator to `brief_for_worker`. It is unblocked now.
+3. SWE-bench-style agent tasks with checked scope, so the arms can be told
+   apart.
+4. An SDK JSON schema file for the instruction map, and a PR from
+   `draft/instruction-map`.
+5. L2, when the owner schedules the GPU window. Put the check vocabulary in the
+   prompt first.
 
 ## Score omitted and altered requirements
 
