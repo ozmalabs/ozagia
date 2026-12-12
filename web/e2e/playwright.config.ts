@@ -15,6 +15,8 @@ const a11yNoAccessPort = port + 10;
 const a11yApproverPort = port + 11;
 // The goal page's instruction map panel, with a proposed map on one goal.
 const instructionPort = port + 12;
+// The goal page's carried-forward map: a goal revised outside the site, then confirmed for its revision.
+const carryPort = port + 13;
 const python = process.env.OZAGIA_PYTHON ?? '../../.venv/bin/python';
 
 export default defineConfig({
@@ -114,6 +116,14 @@ export default defineConfig({
       stdout: 'pipe',
     },
     {
+      // Token mode with one goal whose confirmed map is carried forward to a revision made outside the site.
+      command: `${python} serve_carry_fixture.py --port ${carryPort}`,
+      url: `http://127.0.0.1:${carryPort}/`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
       // Token mode with one goal that has a proposed instruction map, for the goal page's panel.
       command: `${python} serve_instruction_fixture.py --port ${instructionPort}`,
       url: `http://127.0.0.1:${instructionPort}/`,
@@ -156,6 +166,11 @@ export default defineConfig({
       name: 'firefox-instruction',
       testMatch: 'instruction.spec.ts',
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${instructionPort}` },
+    },
+    {
+      name: 'firefox-carry',
+      testMatch: 'carry.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${carryPort}` },
     },
     {
       name: 'firefox-signed-team',

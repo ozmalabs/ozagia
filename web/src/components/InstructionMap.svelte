@@ -1,7 +1,14 @@
 <script lang="ts">
   import { postJson, randomId } from '../lib/api';
   import { loadGoal } from '../lib/goal.svelte';
-  import { instructionProblem, instructionStatus, shortDigest } from '../lib/instruction';
+  import {
+    blockedText,
+    blockingFindings,
+    confirmLabel,
+    instructionProblem,
+    instructionStatus,
+    shortDigest,
+  } from '../lib/instruction';
   import type { Problem } from '../lib/research';
   import type { GoalPayload, InstructionConfirmResult } from '../lib/types';
   import Alert from './Alert.svelte';
@@ -9,13 +16,17 @@
 
   /**
    * The goal's instruction map: the rendering people read, its status and digest. A contributor
-   * confirms a pending proposal here. Confirmation is fenced to the goal's current revision and is
-   * recorded with the digest, so the confirmed text is the text that was shown.
+   * confirms a pending proposal here, or a map carried forward from an earlier revision, in one step.
+   * Confirmation is fenced to the goal's current revision and is recorded with the digest, so the
+   * confirmed text is the text that was shown. A map with a blocking check cannot be confirmed.
    */
   let { goal }: { goal: GoalPayload } = $props();
 
   const panel = $derived(goal.instruction);
   const shown = $derived(panel.shown);
+  const findings = $derived(shown?.findings ?? []);
+  const blocks = $derived(blockingFindings(findings));
+  const warnings = $derived(findings.filter((item) => item.severity === 'warn'));
   let busy = $state(false);
   let notice = $state('');
   let problem = $state<Problem | null>(null);
@@ -51,7 +62,11 @@
   <div class="head">
     <h2 id="instruction-heading">Instruction map</h2>
     {#if shown}
-      <Chip label={shown.status === 'confirmed' ? 'Confirmed' : 'Proposal'} tone={shown.status === 'confirmed' ? 'ok' : 'act'} />
+      {#if shown.status === 'carried' || panel.carry?.recorded}
+        <Chip label={shown.status === 'confirmed' ? 'Confirmed' : 'Carried forward'} tone={shown.status === 'confirmed' ? 'ok' : 'act'} />
+      {:else}
+        <Chip label={shown.status === 'confirmed' ? 'Confirmed' : 'Proposal'} tone={shown.status === 'confirmed' ? 'ok' : 'act'} />
+      {/if}
     {/if}
   </div>
 
@@ -64,23 +79,53 @@
       <span class="visually-hidden">full digest {shown.digest}</span>
     </p>
 
+    {#if panel.carry}
+      <div class="changes">
+        <h3>What changed since revision {panel.carry.source_revision}</h3>
+        <ul>
+          {#each panel.carry.changes as change, index (index)}
+            <li>{change}</li>
+          {/each}
+        </ul>
+        <p class="muted">Check that the map below still fits this revision before you confirm it.</p>
+      </div>
+    {/if}
+
     {#if shown.error}
       <Alert urgent title="This map cannot be shown"><p>The stored copy of this map cannot be read ({shown.error}), so it cannot be confirmed or run.</p></Alert>
     {:else if shown.prose}
       <pre class="prose">{shown.prose}</pre>
     {/if}
 
-    {#if shown.status === 'proposal' && shown.incomplete_acceptance.length}
+    {#if shown.status !== 'confirmed' && shown.incomplete_acceptance.length}
       <p class="muted">
         Needs a check before it can be confirmed: {shown.incomplete_acceptance.join(', ')}.
       </p>
     {/if}
 
+    {#if blocks.length}
+      <Alert urgent title="Blocking checks">
+        <p>{blockedText(findings)}</p>
+        <ul class="findings">
+          {#each blocks as item, index (index)}
+            <li><code>{item.code}</code> {item.message}</li>
+          {/each}
+        </ul>
+      </Alert>
+    {/if}
+    {#if warnings.length}
+      <ul class="findings warn" aria-label="Warnings about this map">
+        {#each warnings as item, index (index)}
+          <li><code>{item.code}</code> {item.message}</li>
+        {/each}
+      </ul>
+    {/if}
+
     {#if panel.can_confirm}
       <p>
-        <button type="button" class="button" data-variant="act" disabled={busy} onclick={confirm}>Confirm this map</button>
+        <button type="button" class="button" data-variant="act" disabled={busy} onclick={confirm}>{confirmLabel(panel)}</button>
       </p>
-    {:else if shown.status === 'proposal' && !goal.writes}
+    {:else if shown.status !== 'confirmed' && !goal.writes}
       <p class="muted">Confirming a map needs the contributor role on this project.</p>
     {/if}
   {/if}
@@ -111,6 +156,11 @@
     font-size: var(--text-lg);
   }
 
+  h3 {
+    margin: 0 0 var(--space-2);
+    font-size: var(--text-base);
+  }
+
   p {
     margin: 0;
   }
@@ -127,6 +177,17 @@
 
   .id {
     overflow-wrap: anywhere;
+  }
+
+  .changes ul,
+  .findings {
+    margin: 0;
+    padding-left: var(--space-4);
+    font-size: var(--text-sm);
+  }
+
+  .findings.warn {
+    color: var(--color-text-muted);
   }
 
   .prose {

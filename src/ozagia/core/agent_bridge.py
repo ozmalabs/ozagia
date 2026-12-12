@@ -135,7 +135,8 @@ ROLE_LABELS = {
     "roadmap-review": "Roadmap review agent",
 }
 _SUBMIT_KEYS = frozenset({"request", "session", "timeout_seconds", "idempotency_key",
-                          "binding_digest", "assurance_policy_version", "webauthn", "intent_id"})
+                          "binding_digest", "assurance_policy_version", "webauthn", "intent_id",
+                          "omit_instruction"})
 _INTENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 _DECIDE_KEYS = frozenset({"id", "decision", "binding_digest", "assurance_policy_version", "webauthn"})
 _CANCEL_REQUEST_KEYS = frozenset({"id"})
@@ -145,13 +146,15 @@ class RunError(Exception):
     """A refusal or an unavailable service, with the HTTP status and a stable code."""
 
     def __init__(self, status: int, code: str, message: str, *, reason: str | None = None,
-                 headers: dict[str, str] | None = None) -> None:
+                 headers: dict[str, str] | None = None, details: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.status = int(status)
         self.code = code
         self.message = message
         self.reason = reason
         self.headers = dict(headers or {})
+        # Structured facts for the site (for example the length of an instruction map), never secrets.
+        self.details = details
 
 
 @dataclass(frozen=True)
@@ -531,6 +534,7 @@ class StartPlan:
     digest: str
     requested: bool = False
     instruction_digest: str | None = None
+    instruction: dict[str, Any] | None = None
 
     @property
     def approval(self) -> str:
@@ -996,13 +1000,15 @@ class RunBridge:
         if not _plain_request(text) and not actor.grants.allows(project_id, "owner"):
             raise RunError(403, "owner_command_refused",
                            "only the owner can run slash commands from the site; send plain text instead")
-        # A goal with a confirmed instruction map sends the map's requirements after the person's message.
+        # A goal's confirmed instruction map is sent after the person's message. A goal whose map is
+        # only carried forward says so in the text, since that map is not in effect yet.
         goal = _submit_intent(payload)
+        omit = _submit_omit(payload)
         instruction = _goal_instruction(project, goal) if goal is not None else None
         instruction_digest = None
+        instruction_facts: dict[str, Any] | None = None
         if instruction is not None:
-            text = _with_instruction(text, instruction[0])
-            instruction_digest = instruction[1]
+            text, instruction_digest, instruction_facts = _apply_instruction(text, instruction, omit=omit)
         if actor.governed and runs.quota_required:
             _require_quota(link.project, _now_ms() if now is None else now)
         # Approvers and owners start directly; only people below approver send a request.
@@ -1015,7 +1021,8 @@ class RunBridge:
                          policy_version=version, session=requested, text=text, text_sha=text_sha,
                          timeout=timeout, key=key, key_sha=hashlib.sha256(key.encode("utf-8")).hexdigest(),
                          binding=binding, digest=gate_policy.digest(binding),
-                         requested=requested_for_approval, instruction_digest=instruction_digest)
+                         requested=requested_for_approval, instruction_digest=instruction_digest,
+                         instruction=instruction_facts)
 
     def preview(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any, *,
                 now: int | None = None) -> dict[str, Any]:
@@ -1023,6 +1030,12 @@ class RunBridge:
         try:
             plan = self.plan_start(actor, projects, payload, now=now)
         except RunError as exc:
+            # A map too long to send, or blocked, is a refusal the site shows with its facts, not an error.
+            if exc.code in _INSTRUCTION_REFUSALS:
+                return {"schema": SCHEMA_PREVIEW, "available": False, "reason": exc.code,
+                        "message": exc.message, "level": None, "binding_digest": None,
+                        "policy_version": None, "approval": None, "requires": None,
+                        "instruction": exc.details}
             if exc.status in (400, 503) and exc.code not in ("gate_policy_unavailable",):
                 raise
             return {"schema": SCHEMA_PREVIEW, "available": False, "reason": exc.code,
@@ -1044,11 +1057,12 @@ class RunBridge:
                 return {"schema": SCHEMA_PREVIEW, "available": False, "reason": exc.code,
                         "message": exc.message, "level": None, "binding_digest": None,
                         "policy_version": plan.policy_version, "approval": plan.approval,
-                        "requires": requires}
+                        "requires": requires, "instruction": plan.instruction}
         return {"schema": SCHEMA_PREVIEW, "available": True, "reason": None, "message": None,
                 "level": plan.level if plan.governed else None, "binding_digest": plan.digest,
                 "policy_version": plan.policy_version, "approval": plan.approval, "requires": requires,
-                "session": plan.session or "new", "timeout_seconds": plan.timeout}
+                "session": plan.session or "new", "timeout_seconds": plan.timeout,
+                "instruction": plan.instruction}
 
     def submit(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any,
                facts: dict[str, Any], *, now_ms: int | None = None,
@@ -1739,8 +1753,31 @@ def _submit_intent(payload: Any) -> str | None:
     return value
 
 
-def _goal_instruction(project: ProjectRegistration, intent_id: str) -> tuple[str, str] | None:
-    """``(requirements text, digest)`` for the goal's confirmed map, or None. Refuses a goal not in this project."""
+def _submit_omit(payload: Any) -> bool:
+    """Whether the person chose to send the request without the goal's map (``omit_instruction``)."""
+    value = payload.get("omit_instruction") if isinstance(payload, dict) else None
+    if value is None:
+        return False
+    if type(value) is not bool:
+        raise RunError(400, "invalid_run_request", "omit_instruction must be true or false")
+    return value
+
+
+@dataclass(frozen=True)
+class _RunInstruction:
+    """A goal's instruction state for a run: ``confirmed`` (requirements to send), ``carried`` (a note
+    only) or ``none``."""
+
+    state: str
+    digest: str | None = None
+    requirements: str | None = None
+    note: str | None = None
+    # The digest of a carried map (not in effect, so never part of a binding); shown in the preview.
+    carried_digest: str | None = None
+
+
+def _goal_instruction(project: ProjectRegistration, intent_id: str) -> _RunInstruction:
+    """The goal's instruction state for a run. Refuses a goal not in this project, and a map with blocking findings."""
     store = OutcomeStore(project.root, state_dir=project.state_dir)
     try:
         state = store.read_snapshot()
@@ -1748,23 +1785,80 @@ def _goal_instruction(project: ProjectRegistration, intent_id: str) -> tuple[str
         links = state.project_links_for(intent_id)
         if links and not any(link.payload.get("project_id") == project.project_id for link in links):
             raise RunError(404, "goal_not_found", "this goal is not visible in this project")
-        return core_instruction.requirements_for_run(store, intent_id)
+        found = core_instruction.requirements_for_run(store, intent_id, scope_root=str(project.root))
+        if found is not None:
+            requirements, digest = found
+            return _RunInstruction("confirmed", digest, requirements, None)
+        carried = core_instruction.carry_for_run(store, intent_id)
+        if carried is None:
+            return _RunInstruction("none")
+        return _RunInstruction("carried", note=carried[1], carried_digest=carried[0])
     except OutcomeNotFoundError:
         raise RunError(404, "goal_not_found", "this goal is not in this project") from None
     except core_instruction.InstructionError as exc:
-        raise RunError(exc.status, exc.code, str(exc)) from None
+        raise RunError(exc.status, exc.code, str(exc), details=_findings_facts(exc.details)) from None
     except OutcomeError:
         raise RunError(503, "goal_unavailable", "the goal could not be read") from None
 
 
-def _with_instruction(user_text: str, requirements: str) -> str:
-    """The person's message, then the goal's requirements. Refused when the result is too large to send."""
+def _findings_facts(details: Any) -> dict[str, Any] | None:
+    """The blocking findings of a refused map, as the site shows them (code, nodes, message)."""
+    if not isinstance(details, list):
+        return None
+    return {"findings": [{"code": item.get("code"), "nodes": item.get("nodes"), "message": item.get("message")}
+                         for item in details if isinstance(item, dict)]}
+
+
+def _apply_instruction(text: str, instruction: _RunInstruction, *, omit: bool) -> tuple[str, str | None, dict[str, Any]]:
+    """The run text for a goal's instruction state: ``(text, instruction digest, facts for the preview)``.
+
+    Sending without the map (``omit``) sends the person's text alone, and the preview says so. The map's
+    digest is then not part of the binding, the same as a goal with no map.
+    """
+    if instruction.state == "confirmed" and not omit:
+        requirements = instruction.requirements or ""
+        combined = _with_instruction(text, requirements)
+        return combined, instruction.digest, _instruction_facts("confirmed", instruction.digest, text, requirements)
+    if instruction.state == "confirmed":
+        return text, None, _instruction_facts("omitted", None, text, None)
+    if instruction.state == "carried":
+        combined = _with_instruction(text, instruction.note or "", state="carried")
+        return combined, None, _instruction_facts("carried", instruction.carried_digest, text, None)
+    return text, None, _instruction_facts("none", None, text, None)
+
+
+def _instruction_facts(state: str, digest: str | None, text: str, requirements: str | None) -> dict[str, Any]:
+    """What the preview shows about a goal's map: its state, digest and the length of what would be sent."""
+    rendered = len(requirements) if requirements is not None else 0
+    combined = len(text) + (2 + rendered if requirements is not None else 0)
+    return {"state": state, "digest": digest, "rendered_length": rendered,
+            "combined_length": combined, "limit": REQUEST_MAX,
+            "fits": combined <= REQUEST_MAX and _stored_fits(text, requirements)}
+
+
+def _stored_fits(text: str, requirements: str | None) -> bool:
+    combined = text if requirements is None else f"{text}\n\n{requirements}"
+    return len(json.dumps(combined, ensure_ascii=False).encode("utf-8")) <= REQUEST_STORED_MAX + 2
+
+
+_INSTRUCTION_REFUSALS = frozenset({"instruction_too_long", "instruction_blocked"})
+
+
+def _with_instruction(user_text: str, requirements: str, *, state: str = "confirmed") -> str:
+    """The person's message, a blank line, then the goal's requirements or note.
+
+    Refused when the result is too large to send. The refusal's details give the sizes, so the site
+    can say how much to cut, or offer to send without a confirmed map.
+    """
     combined = f"{user_text}\n\n{requirements}"
     if (len(combined) > REQUEST_MAX
             or len(json.dumps(combined, ensure_ascii=False).encode("utf-8")) > REQUEST_STORED_MAX + 2):
         raise RunError(400, "instruction_too_long",
                        "the goal's instruction map plus this request is too long to send as one run request; "
-                       "shorten the request or the map")
+                       "shorten the request, or send it without the map",
+                       details={"state": state, "rendered_length": len(requirements),
+                                "message_length": len(user_text), "combined_length": len(combined),
+                                "limit": REQUEST_MAX, "fits": False})
     return combined
 
 

@@ -1557,13 +1557,57 @@ over journal-backed reports with a bounded set of reviewed work mutations.
 ## Goal instruction map
 
 The goal page's Overview has an "Instruction map" panel. It shows the goal's
-map as a readable rendering, whether it is a proposal or confirmed, who recorded
-it, and its digest. A contributor confirms a pending proposal with "Confirm this
-map". The confirmation is fenced to the goal's current revision and names the
-proposal's digest. The route is `POST /api/instruction/confirm` and follows the
-same role, origin, CSRF, remote-write and audit rules as the other goal writes.
+map as a readable rendering, whether it is a proposal, confirmed or carried
+forward, who recorded it, its digest, its checks and what changed. A
+contributor confirms a pending proposal with "Confirm this map". The
+confirmation is fenced to the goal's current revision and names the proposal's
+digest. The route is `POST /api/instruction/confirm`, and follows the same role,
+origin, CSRF, remote-write and audit rules as the other goal writes. Maps are set
+from the command line with `ozagia instruction`. The schema, the storage and the
+binding are in [`instruction_map.md`](instruction_map.md).
 
-Maps are set from the command line with `ozagia instruction`. Runs for a goal
-with a confirmed map send its requirements after the person's message. The
-schema, the storage, the binding changes and the open gaps are in
-[`instruction_map.md`](instruction_map.md).
+### Carried-forward maps
+
+When a goal is revised and the new revision has no map, but an earlier revision
+had a confirmed map, that map is carried forward to the new revision as a
+proposal. A revision made on this site is recorded at once: the journal gets an
+`instruction.map_set` proposal whose `derived_from` names the earlier revision
+and digest. A revision made elsewhere has no record yet. The panel then shows
+the map as "Carried forward", with what the goal revision changed since the
+source revision (outcome, criteria, project, interpretation). Reading the panel
+records nothing. "Confirm for this revision" records the offer and confirms it
+in one request.
+
+Until a carried map is confirmed:
+
+- a run for that goal says in its text that no confirmed map applies to this
+  revision, and names the previous map's digest; the run's binding has no map
+  digest, the same as a goal with no map;
+- a gate decision's preview says it binds to no map;
+- `ozagia instruction show` reports the carried map and the command that
+  confirms it.
+
+### Checks before dispatch
+
+Confirming a map runs the dispatch checks (`dispatch_check` in
+`ozagia.core.instruction_map`). A **blocking** finding stops the confirmation.
+The panel lists each finding and names the decision that resolves it: a
+decision whose `conflicts_with` names the items in the finding. Warnings are
+listed and do not stop anything. A run for a goal whose confirmed map has a
+blocking finding is refused, which can only happen when the stored map changed
+outside the normal path. `ozagia instruction check FILE` or `--goal ID` prints
+the same findings, and exits 1 on a blocking finding.
+
+The rules and their lexicon are in [`instruction_map.md`](instruction_map.md#checks-before-dispatch).
+
+### Runs for a goal
+
+A run started from a goal's Runs page (`/p/<project>/g/<goal>/run`, linked from
+the goal's Overview) sends the goal's confirmed map after the person's message.
+Follow-ups in the Run lens do not name the goal yet. The composer shows, as you type, how
+many characters the map adds and the 8,000-character limit. A request whose
+map and message together exceed the limit is refused before it is sent, with
+both sizes. The one alternative offered is "Send without the map". It sends the
+person's message alone, and the composer says so. The map is never trimmed or
+dropped silently.
+

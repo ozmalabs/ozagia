@@ -14,6 +14,7 @@
     signInAgain,
     type ParkedAssurance,
   } from '../../lib/assurance';
+  import { gateInstructionText } from '../../lib/instruction';
   import { lines, refsProblem, REF_RE, requestKey } from '../../lib/ops';
   import { session } from '../../lib/session.svelte';
   import { UNSUPPORTED_TEXT, physicalAssertion, webauthnSupported } from '../../lib/webauthn';
@@ -351,6 +352,9 @@
         <dd>{preview.reauth_ready ? 'yes, for this request' : 'not yet'}</dd>
       {/if}
     </dl>
+    {#if mode === 'decision' && gateInstructionText(preview.instruction)}
+      <p class="terminal" data-testid="gate-instruction">{gateInstructionText(preview.instruction)}</p>
+    {/if}
     {#if preview.available && preview.level === 'physical'}
       <p class="terminal">
         <strong>Security key:</strong> your key will ask you to confirm. Nothing is recorded until it signs {mode === 'decision' ? 'this gate, its revision and your decision' : 'this evidence claim for the current revision'}.

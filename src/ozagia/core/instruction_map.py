@@ -17,7 +17,9 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import posixpath
 import re
+from fnmatch import fnmatchcase
 from typing import Any, Iterable, Mapping
 
 SCHEMA = "ozagia.instruction_map.v0"
@@ -34,7 +36,9 @@ NODE_FIELDS = {
     "questions": ("id", "text"),
 }
 # Fields a node may carry but need not. ``derived_from`` marks an invariant inherited from a base rule set.
-OPTIONAL_NODE_FIELDS = {"invariants": ("derived_from",)}
+# ``conflicts_with`` on a decision names the nodes it resolves: decision ids, or the ids of inherited
+# base rules, or scope entries (see :func:`dispatch_check`).
+OPTIONAL_NODE_FIELDS = {"invariants": ("derived_from",), "decisions": ("conflicts_with",)}
 MAP_ID_RE = re.compile(r"^[a-z][a-z0-9_-]*$")
 NODE_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 TEST_ID_RE = re.compile(r"^tests/[A-Za-z0-9_./-]+(::[A-Za-z0-9_\[\]-]+)?$")
@@ -134,6 +138,9 @@ def validate(doc: Any, mode: str = "strict") -> list[str]:
                     errs.append(f"{where}.applies_to must be a list of ids")
             if "derived_from" in item and not _nonempty(item["derived_from"]):
                 errs.append(f"{where}.derived_from must be a non-empty reference")
+            if section == "decisions" and "conflicts_with" in item and not (
+                    _str_list(item["conflicts_with"]) and all(_nonempty(ref) for ref in item["conflicts_with"])):
+                errs.append(f"{where}.conflicts_with must be a list of non-empty references")
     for section in NODE_FIELDS:
         items = doc.get(section)
         if not isinstance(items, list):
@@ -316,6 +323,8 @@ def render_requirements(doc: Mapping[str, Any]) -> dict[str, Any]:
         line = f"Decision {item['id']}, decided by {_one_line(item['by'])}: {_sentence(item['text'])}"
         if item["applies_to"]:
             line += " It applies to " + _join(item["applies_to"]) + "."
+        if item.get("conflicts_with"):
+            line += " It resolves a conflict with " + _join(item["conflicts_with"]) + "."
         items.append(line)
     for item in doc["acceptance"]:
         verifiers = [f"{ref} (`{_one_line(checks[ref])}`)" if ref in checks else ref
@@ -361,6 +370,8 @@ def render_prose(doc: Mapping[str, Any]) -> str:
     section("Decisions", [
         [f"  {item['id']} (decided by {item['by'].strip()}): {item['text'].strip()}"]
         + ([f"      Applies to: {', '.join(item['applies_to'])}"] if item["applies_to"] else [])
+        + ([f"      Resolves a conflict with: {', '.join(item['conflicts_with'])}"]
+           if item.get("conflicts_with") else [])
         + why(item["id"])
         for item in doc["decisions"]])
     section("Acceptance criteria", [
@@ -376,13 +387,16 @@ def render_prose(doc: Mapping[str, Any]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def brief_for_worker(doc: Mapping[str, Any], worker_scope: Mapping[str, Any]) -> str:
+def brief_for_worker(doc: Mapping[str, Any], worker_scope: Mapping[str, Any], *,
+                      scope_root: str | None = None) -> str:
     """Requirements text for one coordinator worker, with its scope narrowed from the map's.
 
     ``worker_scope`` is ``{"write": [...], "read_only": [...], "forbidden": [...]}``, where ``write``
     is required and the other two are optional. A worker may only get write paths the map allows
     (exact glob match), and read-only paths the map allows to be read or written. Forbidden paths
     are the map's plus the worker's. Anything else raises :class:`InstructionMapError`.
+
+    The narrowed map must pass :func:`dispatch_check`; a blocking finding also raises.
 
     Not called yet: the coordinator's worker briefs are not wired to it (see the I2 report).
     """
@@ -406,7 +420,231 @@ def brief_for_worker(doc: Mapping[str, Any], worker_scope: Mapping[str, Any]) ->
     forbidden = sorted(set(map_scope["forbidden"]) | set(worker_scope.get("forbidden", [])))
     narrowed = copy.deepcopy(dict(doc))
     narrowed["scope"] = {"write": write, "read_only": read_only, "forbidden": forbidden}
+    blocks = blocking(dispatch_check(doc, scope_root=scope_root))
+    if not blocks:
+        blocks = blocking(dispatch_check(narrowed, scope_root=scope_root))
+    if blocks:
+        raise InstructionMapError("the worker's brief has blocking findings: " + summarize(blocks))
     return render_requirements(narrowed)["text"]
+
+
+# --------------------------------------------------------------------------- #
+# Checks before dispatch
+# --------------------------------------------------------------------------- #
+BLOCK = "block"
+WARN = "warn"
+SEVERITIES = (BLOCK, WARN)
+# The decision lexicon. A decision's polarity is "forbid" when its text has a forbid phrase, and "allow"
+# when it has an allow word and no forbid phrase. Forbid phrases are removed from the text before the
+# allow words are looked for, so "must not" is not also read as "must". Text with both kinds, or
+# neither, has no polarity and is never called a conflict. That keeps the rule conservative.
+FORBID_PHRASES = ("must not", "must never", "may not", "not allowed", "not permitted", "can't", "cannot",
+                  "do not", "don't", "never", "forbidden", "forbid", "forbids", "prohibit", "prohibits",
+                  "disallow", "disallows", "refuse", "refuses", "reject", "rejects")
+ALLOW_WORDS = ("allow", "allows", "allowed", "permit", "permits", "permitted", "must", "may",
+               "required", "requires")
+_FORBID_RES = tuple(re.compile(r"\b" + re.escape(phrase) + r"\b") for phrase in FORBID_PHRASES)
+_ALLOW_RES = tuple(re.compile(r"\b" + re.escape(word) + r"\b") for word in ALLOW_WORDS)
+
+
+def decision_polarity(text: Any) -> str | None:
+    """``"forbid"`` or ``"allow"`` for a decision's text, or None when the lexicon cannot tell."""
+    rest = " ".join(str(text or "").lower().split())
+    forbid = False
+    for pattern in _FORBID_RES:
+        if pattern.search(rest):
+            forbid = True
+            rest = pattern.sub(" ", rest)
+    allow = any(pattern.search(rest) for pattern in _ALLOW_RES)
+    if forbid and not allow:
+        return "forbid"
+    if allow and not forbid:
+        return "allow"
+    return None
+
+
+def dispatch_check(doc: Mapping[str, Any], *, scope_root: str | None = None,
+                   inherited: Iterable[Mapping[str, str]] | None = None) -> list[dict[str, Any]]:
+    """The checks a map must pass before dispatch, as findings ``{code, severity, nodes, message}``.
+
+    ``severity`` is ``block`` (do not dispatch until the map changes or a decision resolves it) or
+    ``warn``. ``nodes`` are node ids, or scope entries for a scope finding. An empty list means no
+    findings. Findings come in rule order. Rules:
+
+    * ``unverified_acceptance`` (block). An acceptance node names no ``verified_by``.
+    * ``unknown_check`` (block). A ``verified_by`` entry is neither a check id nor a ``tests/`` path.
+    * ``scope_conflict`` (block). A write entry equals or glob-overlaps a forbidden entry (a glob
+      counts as overlapping when either pattern matches the other as a literal string). A forbidden
+      entry matches every write entry. A write entry lies outside ``scope_root``, checked only when
+      ``scope_root`` is given: it is absolute, has ``..``, or resolves outside the root lexically.
+    * ``decision_conflict`` (block). Two decisions share an ``applies_to`` target and one has allow
+      polarity while the other has forbid polarity (see :func:`decision_polarity`). Also (block, with
+      ``inherited``) an invariant whose text differs from its base rule, with no decision whose
+      ``applies_to`` names it. Without ``inherited`` the second rule cannot tell an override apart, so
+      each inherited invariant with no such decision is a warning instead.
+    * ``dropped_inheritance`` (block, with ``inherited``). A base rule has no invariant with
+      ``derived_from`` that names it.
+    * ``empty_goal`` (warn). The goal text is blank, or the map has no acceptance criteria.
+    * ``no_checks`` (warn). The map has no ``checks``.
+
+    Escape. A ``scope_conflict``, ``dropped_inheritance`` or two-decision ``decision_conflict`` is
+    resolved by a decision whose ``conflicts_with`` names every node in the finding (the decision
+    itself is not one of them). The override rule is resolved by a decision whose ``applies_to``
+    names the invariant. ``unverified_acceptance`` and ``unknown_check`` have no decision escape:
+    :func:`validate` already refuses such maps at confirmation, so the fix is a verifier or a check.
+
+    Checks run on the map as given. They do not validate it: call :func:`validate` first when the
+    map is untrusted. Raises :class:`InstructionMapError` only for a malformed base rule.
+    """
+    if not isinstance(doc, Mapping):
+        raise InstructionMapError("map must be a JSON object")
+    findings: list[dict[str, Any]] = []
+
+    def add(code: str, severity: str, nodes: list[str], message: str) -> None:
+        findings.append({"code": code, "severity": severity, "nodes": nodes, "message": message})
+
+    decisions = _items(doc, "decisions")
+    invariants = _items(doc, "invariants")
+    acceptance = _items(doc, "acceptance")
+    checks = _items(doc, "checks")
+    scope = doc.get("scope") if isinstance(doc.get("scope"), Mapping) else {}
+    write = _strs(scope.get("write"))
+    forbidden = _strs(scope.get("forbidden"))
+    check_ids = {item.get("id") for item in checks}
+    resolutions = [(item.get("id"), set(_strs(item.get("conflicts_with")))) for item in decisions]
+
+    def resolved(nodes: list[str], exclude: tuple[Any, ...] = ()) -> bool:
+        return any(set(nodes) <= refs for decision_id, refs in resolutions if decision_id not in exclude)
+
+    for item in acceptance:
+        node = item.get("id")
+        verifiers = _strs(item.get("verified_by"))
+        if not verifiers:
+            add("unverified_acceptance", BLOCK, [node],
+                f"Acceptance {node} names no check or test that verifies it. Name one.")
+        for ref in verifiers:
+            if ref not in check_ids and not TEST_ID_RE.match(ref):
+                add("unknown_check", BLOCK, [node],
+                    f"Acceptance {node} is verified by {ref!r}, which is neither a check in this map "
+                    "nor a tests/ path.")
+
+    covering = {ref for ref in forbidden if write and all(fnmatchcase(path, ref) for path in write)}
+    for ref in sorted(covering):
+        if not resolved([ref]):
+            add("scope_conflict", BLOCK, [ref],
+                f"Forbidden {ref} covers the whole write scope ({', '.join(write)}), so nothing can be edited. "
+                f"Add a decision whose conflicts_with names {ref}, or narrow the forbidden entry.")
+    for path in write:
+        for ref in forbidden:
+            if ref in covering or not _overlaps(path, ref):
+                continue
+            if not resolved([path, ref]):
+                add("scope_conflict", BLOCK, [path, ref],
+                    f"Write path {path} is also forbidden by {ref}. Add a decision whose conflicts_with "
+                    f"names both {path} and {ref}, or remove one.")
+        if scope_root is not None and _outside(path, str(scope_root)) and not resolved([path]):
+            add("scope_conflict", BLOCK, [path],
+                f"Write path {path} lies outside the scope root {scope_root}. Add a decision whose "
+                f"conflicts_with names {path} if the write is intended.")
+
+    for i, first in enumerate(decisions):
+        for second in decisions[i + 1:]:
+            shared = set(_strs(first.get("applies_to"))) & set(_strs(second.get("applies_to")))
+            if not shared:
+                continue
+            first_pol = decision_polarity(first.get("text"))
+            second_pol = decision_polarity(second.get("text"))
+            if first_pol is None or second_pol is None or first_pol == second_pol:
+                continue
+            ids = [first.get("id"), second.get("id")]
+            if resolved(ids, exclude=tuple(ids)):
+                continue
+            add("decision_conflict", BLOCK, ids,
+                f"Decisions {ids[0]} ({first_pol}) and {ids[1]} ({second_pol}) apply to "
+                f"{', '.join(sorted(shared))} and disagree. Add a decision whose conflicts_with names "
+                f"both {ids[0]} and {ids[1]}.")
+
+    decided = {ref for item in decisions for ref in _strs(item.get("applies_to"))}
+    if inherited is not None:
+        base = _base_rules(inherited)
+        present = {inv["derived_from"]: inv for inv in invariants if isinstance(inv.get("derived_from"), str)}
+        for base_id, base_text in base.items():
+            inv = present.get(base_id)
+            if inv is None:
+                if not resolved([base_id]):
+                    add("dropped_inheritance", BLOCK, [base_id],
+                        f"Inherited rule {base_id} is missing from the map. Restore it, or add a decision "
+                        f"whose conflicts_with names {base_id}.")
+            elif _same_text(inv.get("text"), base_text) or inv.get("id") in decided:
+                continue
+            else:
+                add("decision_conflict", BLOCK, [inv.get("id")],
+                    f"Invariant {inv.get('id')} changes inherited rule {base_id} without a decision that "
+                    f"applies to it. Add a decision whose applies_to names {inv.get('id')}.")
+    else:
+        for inv in invariants:
+            if isinstance(inv.get("derived_from"), str) and inv.get("id") not in decided:
+                add("decision_conflict", WARN, [inv.get("id")],
+                    f"Inherited invariant {inv.get('id')} has no decision that applies to it. Pass the "
+                    "inherited rules to check whether it changes the rule.")
+
+    if not _text(doc.get("goal")):
+        add("empty_goal", WARN, [], "The map has no goal text.")
+    elif not acceptance:
+        add("empty_goal", WARN, [], "The map names no acceptance criteria, so nothing says when the goal is done.")
+    if not checks:
+        add("no_checks", WARN, [], "The map names no check to run. A criterion may still name a tests/ path.")
+    return findings
+
+
+def blocking(findings: Iterable[Mapping[str, Any]]) -> list[dict[str, Any]]:
+    """The findings that block dispatch."""
+    return [dict(item) for item in findings if item.get("severity") == BLOCK]
+
+
+def summarize(findings: Iterable[Mapping[str, Any]], limit: int = 5) -> str:
+    """One line per finding, the first ``limit`` of them, for an error message."""
+    return "; ".join(f"{item['code']}: {item['message']}" for item in list(findings)[:limit])
+
+
+def _items(doc: Mapping[str, Any], section: str) -> list[dict[str, Any]]:
+    value = doc.get(section)
+    return [item for item in value if isinstance(item, dict)] if isinstance(value, list) else []
+
+
+def _strs(value: Any) -> list[str]:
+    return [item for item in value if isinstance(item, str)] if isinstance(value, list) else []
+
+
+def _overlaps(path: str, ref: str) -> bool:
+    return path == ref or fnmatchcase(path, ref) or fnmatchcase(ref, path)
+
+
+def _outside(path: str, scope_root: str) -> bool:
+    """True when a repo-relative write path would resolve outside ``scope_root``. Lexical, no symlinks."""
+    if path.startswith("/") or ".." in path.split("/"):
+        return True
+    root = posixpath.normpath(scope_root)
+    joined = posixpath.normpath(posixpath.join(root, path))
+    return not (joined == root or joined.startswith(root.rstrip("/") + "/"))
+
+
+def _base_rules(inherited: Iterable[Mapping[str, str]]) -> dict[str, str]:
+    base: dict[str, str] = {}
+    for rule in inherited:
+        base_id, text = rule.get("id"), rule.get("text")
+        if not _nonempty(base_id) or not _nonempty(text):
+            raise InstructionMapError("a base rule needs a non-empty id and text")
+        base[base_id] = text
+    return base
+
+
+def _same_text(first: Any, second: Any) -> bool:
+    return _one_line(str(first or "")) == _one_line(str(second or ""))
+
+
+def _text(value: Any) -> str:
+    return value.strip() if isinstance(value, str) else ""
 
 
 def _sentence(text: str) -> str:
@@ -424,8 +662,10 @@ def _join(items: Iterable[str]) -> str:
 
 
 __all__ = [
-    "INHERITED_PREFIX", "InstructionMapError", "MAP_ID_RE", "MAX_MAP_BYTES", "NODE_FIELDS",
-    "NODE_ID_RE", "OPTIONAL_NODE_FIELDS", "SCHEMA", "SCOPE_CATEGORIES", "SECTIONS", "TEST_ID_RE",
-    "TOP_KEYS", "VALIDATION_MODES", "brief_for_worker", "canonical", "digest", "inherit",
-    "inherited_node_id", "incomplete_acceptance", "render_prose", "render_requirements", "validate",
+    "ALLOW_WORDS", "BLOCK", "FORBID_PHRASES", "INHERITED_PREFIX", "InstructionMapError", "MAP_ID_RE",
+    "MAX_MAP_BYTES", "NODE_FIELDS", "NODE_ID_RE", "OPTIONAL_NODE_FIELDS", "SCHEMA", "SCOPE_CATEGORIES",
+    "SECTIONS", "SEVERITIES", "TEST_ID_RE", "TOP_KEYS", "VALIDATION_MODES", "WARN", "blocking",
+    "brief_for_worker", "canonical", "decision_polarity", "digest", "dispatch_check", "inherit",
+    "inherited_node_id", "incomplete_acceptance", "render_prose", "render_requirements", "summarize",
+    "validate",
 ]

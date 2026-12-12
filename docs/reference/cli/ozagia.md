@@ -1129,7 +1129,7 @@ usage: ozagia goal from-review [-h] [--root ROOT] [--json]
 ## `ozagia instruction`
 
 ```
-usage: ozagia instruction [-h] {show,set,confirm,render,validate} ...
+usage: ozagia instruction [-h] {show,set,confirm,render,check,validate} ...
 ```
 
 ### `ozagia instruction show`
@@ -1200,6 +1200,21 @@ usage: ozagia instruction render [-h] [--root ROOT] [--state-dir STATE_DIR]
 | `--json` |  |  |  | print JSON |
 | `--goal` |  |  |  | the goal whose confirmed map to render |
 | `--file` |  |  |  | render this map file instead of a goal's map |
+
+### `ozagia instruction check`
+
+```
+usage: ozagia instruction check [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json] (--file FILE | --goal ID)
+```
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | owner repository root |
+| `--state-dir` |  |  |  | journal directory (default: the root's state dir) |
+| `--json` |  |  |  | print JSON |
+| `--file` |  |  |  | the map, as JSON |
+| `--goal` |  |  |  | the goal whose map to check |
 
 ### `ozagia instruction validate`
 

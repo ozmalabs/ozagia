@@ -1503,33 +1503,52 @@ def _research_audit_ids(payload: Any) -> dict[str, str]:
 
 
 def _instruction_panel(store: OutcomeStore, state: Any, intent_id: str, can_write: bool) -> dict[str, Any]:
-    """A goal's instruction map for the goal page: the map shown, its status and digests.
+    """A goal's instruction map for the goal page: the map shown, its status, digests and checks.
 
-    The shown map is the pending proposal when there is one, otherwise the confirmed map.
-    ``effective_digest`` is the map that runs and gate decisions bind to. A proposal is not in
-    effect until it is confirmed.
+    The shown map is the pending proposal when there is one, else the confirmed map, else a map
+    carried forward from an earlier revision (status ``carried``, not recorded yet). ``effective_digest``
+    is the map that runs and gate decisions bind to. A proposal or a carry is not in effect until it is
+    confirmed. Reading this panel writes nothing. ``findings`` are the dispatch checks of the shown map.
     """
     current = core_instruction.status_for_state(state, intent_id)
     shown = current.pending or current.confirmed
+    carried = current.carry if shown is None else None
     panel: dict[str, Any] = {
         "revision_hash": current.revision_hash, "effective_digest": current.effective_digest,
         "effective": current.confirmed.public() if current.confirmed else None,
         "pending": current.pending.public() if current.pending else None,
+        "carry": current.carry.public() if current.carry else None,
         "shown": None, "can_confirm": False}
-    if shown is None:
+    if shown is None and carried is None:
         return panel
-    status = "proposal" if shown is current.pending else "confirmed"
+    if shown is not None:
+        status = "proposal" if shown is current.pending else "confirmed"
+        digest, by, at = shown.digest, shown.actor, shown.at
+    else:
+        status, digest, by, at = "carried", carried.digest, None, None
     try:
-        doc = core_instruction.read_map(store, shown.digest)
+        doc = core_instruction.read_map(store, digest)
         prose = core_instruction_map.render_prose(doc)
         error = None
         incomplete = core_instruction_map.incomplete_acceptance(doc)
+        findings = core_instruction_map.dispatch_check(doc, scope_root=str(store.root))
     except (core_instruction.InstructionError, core_instruction_map.InstructionMapError) as exc:
-        prose, error, incomplete = None, getattr(exc, "code", "instruction_content_invalid"), []
-    panel["shown"] = {"digest": shown.digest, "status": status, "by": shown.actor, "at": shown.at,
-                      "prose": prose, "error": error, "incomplete_acceptance": incomplete}
-    panel["can_confirm"] = bool(can_write and status == "proposal" and error is None)
+        prose, error, incomplete, findings = None, getattr(exc, "code", "instruction_content_invalid"), [], []
+    blocked = bool(core_instruction_map.blocking(findings))
+    panel["shown"] = {"digest": digest, "status": status, "by": by, "at": at, "prose": prose,
+                      "error": error, "incomplete_acceptance": incomplete, "findings": findings}
+    panel["can_confirm"] = bool(can_write and status in ("proposal", "carried") and error is None
+                                and not blocked and not incomplete)
     return panel
+
+
+def _gate_instruction(status: Any) -> dict[str, Any]:
+    """What a gate decision says about the goal's map: the digest it binds to, or that it binds to none."""
+    if status.confirmed is not None:
+        return {"state": "confirmed", "digest": status.effective_digest, "carried_digest": None}
+    if status.carry is not None:
+        return {"state": "carried", "digest": None, "carried_digest": status.carry.digest}
+    return {"state": "none", "digest": None, "carried_digest": None}
 
 
 _INSTRUCTION_ROUTES = frozenset({"/api/instruction/confirm"})
@@ -1566,7 +1585,8 @@ def _instruction_confirm_write(state_: ConsoleState, payload: Any, caller: _Call
             raise RequestError(HTTPStatus.NOT_FOUND, "goal_not_found",
                                "this goal is not visible in this project")
         return core_instruction.confirm(store, intent_id, digest=digest, expected_revision_hash=revision,
-                                        idempotency_key=key, actor=_ACTOR.get())
+                                        idempotency_key=key, actor=_ACTOR.get(),
+                                        scope_root=str(project.root))
     except core_instruction.InstructionError as exc:
         raise RequestError(HTTPStatus(exc.status), exc.code, str(exc)) from None
     except OutcomeNotFoundError as exc:
@@ -2011,8 +2031,22 @@ def _revise_project_intent(projects: tuple[ProjectRegistration, ...],
     except OSError as exc:
         raise RequestError(HTTPStatus.SERVICE_UNAVAILABLE,
                            "intent_revision_storage_failed", str(exc)) from None
+    _carry_forward_after_revision(store, intent_id)
     return {"schema": "ozagia.console.project_intent_revision_result.v1",
             "project_id": project_id, "read_only": False, **result}
+
+
+def _carry_forward_after_revision(store: OutcomeStore, intent_id: str) -> None:
+    """Journal the carried-forward instruction map for a goal revised here, when an earlier revision had one.
+
+    The revision is already recorded and is not undone by a failure here. The goal page still offers
+    the carry, and a confirmation records it, so a failure is logged and not raised.
+    """
+    try:
+        core_instruction.record_carry_forward(store, intent_id, actor=_ACTOR.get())
+    except (core_instruction.InstructionError, OutcomeError, OSError):
+        LOGGER.warning("the carried-forward instruction map for goal %s was not recorded", intent_id,
+                       exc_info=True)
 
 
 # --------------------------------------------------------------------------- #
@@ -2451,7 +2485,8 @@ def _gate_assurance_payload(state_: ConsoleState, params: Mapping[str, str],
     reason = None if status in ("pending", decision) else "gate_not_pending"
     reply = _assurance_reply("ozagia.console.gate_assurance.v1", caller, level, policy.policy_version,
                              binding, digest, state_, reason_extra=reason)
-    reply.update(gate_status=status, gate_id=gate_id, intent_id=intent_id, project_id=project_id)
+    reply.update(gate_status=status, gate_id=gate_id, intent_id=intent_id, project_id=project_id,
+                 instruction=_gate_instruction(core_instruction.status_for_state(snapshot, intent_id)))
     return reply
 
 

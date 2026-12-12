@@ -10,7 +10,8 @@ export type Route =
   | { name: 'projects' }
   | { name: 'project'; projectId: string }
   | { name: 'goal'; projectId: string; intentId: string; lens: Lens; investigationId?: string; view?: InvestigationView }
-  | { name: 'runs' }
+  /** The Runs composer. With `goal`, a run started here is for that goal and sends its instruction map. */
+  | { name: 'runs'; goal?: { projectId: string; intentId: string } }
   | { name: 'run'; session: string }
   | { name: 'research' }
   | { name: 'investigation'; projectId: string; investigationId: string; view: InvestigationView }
@@ -45,6 +46,10 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
       else if (m[3]) route.view = 'library';
       return route;
     },
+  ],
+  [
+    new RegExp(`^/p/${SEGMENT}/g/${SEGMENT}/run/?$`),
+    (m) => ({ name: 'runs', goal: { projectId: decode(m[1]), intentId: decode(m[2]) } }),
   ],
   [/^\/runs\/?$/, () => ({ name: 'runs' })],
   [new RegExp(`^/runs/${SEGMENT}/?$`), (m) => ({ name: 'run', session: decode(m[1]) })],
@@ -91,6 +96,8 @@ export const href = {
   goal: (projectId: string, intentId: string, lens: Lens = 'overview') =>
     `/p/${encode(projectId)}/g/${encode(intentId)}${lens === 'overview' ? '' : `/${lens}`}`,
   runs: () => '/runs',
+  /** The Runs composer for one goal: its runs send the goal's instruction map. */
+  goalRun: (projectId: string, intentId: string) => `/p/${encode(projectId)}/g/${encode(intentId)}/run`,
   run: (session: string) => `/runs/${encode(session)}`,
   research: () => '/research',
   investigation: (projectId: string, investigationId: string, view: InvestigationView = 'library') =>

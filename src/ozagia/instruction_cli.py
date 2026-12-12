@@ -5,6 +5,7 @@
     ozagia instruction confirm --goal ID --digest D [--revision-hash H] [--idempotency-key K]
     ozagia instruction render [--goal ID] [--file MAP.json] [--json]
     ozagia instruction validate --file MAP.json [--proposal] [--json]
+    ozagia instruction check (--file MAP.json | --goal ID) [--json]
 
 ``set`` records a map at the goal's current revision. Without ``--proposal`` the map is confirmed
 at once and takes effect for runs and gate decisions. With ``--proposal`` it waits for
@@ -14,7 +15,15 @@ the command applies to; by default it is the goal's current revision.
 ``validate`` needs no goal. ``render`` without ``--file`` renders the goal's confirmed map, the
 text a run receives.
 
-Exit codes: 0 done, 1 the map is invalid, 2 the request was refused or could not be read.
+``show`` also reports a map carried forward from an earlier revision. It is a proposal that a
+``confirm`` with its digest records and confirms in one step.
+
+``check`` runs the dispatch checks (see ``ozagia.core.instruction_map.dispatch_check``) on a map file,
+or on the map a goal is waiting to confirm, or on its confirmed map when none is waiting. Blocking
+findings exit 1. Warnings are printed and exit 0.
+
+Exit codes: 0 done (or only warnings), 1 the map is invalid or has blocking findings, 2 the request
+was refused or could not be read.
 Every command takes ``--root R`` (the owner repository) and ``--state-dir DIR``.
 """
 from __future__ import annotations
@@ -77,6 +86,11 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
     common(ren, goal=False)
     ren.add_argument("--goal", default=None, metavar="ID", help="the goal whose confirmed map to render")
     ren.add_argument("--file", default=None, help="render this map file instead of a goal's map")
+    chk = sub.add_parser("check", help="run the dispatch checks on a map file or a goal's map")
+    common(chk, goal=False)
+    chk_src = chk.add_mutually_exclusive_group(required=True)
+    chk_src.add_argument("--file", default=None, help="the map, as JSON")
+    chk_src.add_argument("--goal", default=None, metavar="ID", help="the goal whose map to check")
     val = sub.add_parser("validate", help="check a map file against the schema, without a goal")
     common(val, goal=False)
     val.add_argument("--file", required=True, help="the map, as JSON")
@@ -88,12 +102,16 @@ def run(args: argparse.Namespace) -> int:
     try:
         if args.action == "validate":
             return _validate(args)
+        if args.action == "check" and args.file is not None:
+            return _check_file(args)
         root = Path(args.root).expanduser().resolve() if args.root else repo_root()
         store = OutcomeStore(root, state_dir=args.state_dir, actor=_actor())
         if args.action == "show":
             return _show(store, args)
         if args.action == "render":
             return _render(store, args)
+        if args.action == "check":
+            return _check_goal(store, args)
         if args.action == "set":
             return _set(store, args)
         return _confirm(store, args)
@@ -144,9 +162,10 @@ def _emit(payload: dict[str, Any], args: argparse.Namespace, lines: list[str]) -
 def _show(store: OutcomeStore, args: argparse.Namespace) -> int:
     current = istore.status(store, args.goal)
     shown = current.pending or current.confirmed
+    shown_digest = shown.digest if shown is not None else (current.carry.digest if current.carry else None)
     prose = None
-    if shown is not None:
-        prose = imap.render_prose(istore.read_map(store, shown.digest))
+    if shown_digest is not None:
+        prose = imap.render_prose(istore.read_map(store, shown_digest))
     lines = [f"Goal {args.goal} at revision {current.revision_hash}"]
     if current.confirmed is not None:
         lines.append(f"Confirmed: {current.confirmed.digest} by {current.confirmed.actor}"
@@ -157,11 +176,67 @@ def _show(store: OutcomeStore, args: argparse.Namespace) -> int:
         lines.append(f"Proposal awaiting confirmation: {current.pending.digest} by {current.pending.actor}")
         lines.append(f"Confirm with: ozagia instruction confirm --goal {args.goal} "
                      f"--digest {current.pending.digest}")
+    if current.carry is not None and not current.carry.recorded:
+        lines.append(f"Carried forward from revision {current.carry.source_revision} "
+                     f"(digest {current.carry.digest}): a proposal, not in effect yet.")
+        lines.append(f"Confirm with: ozagia instruction confirm --goal {args.goal} "
+                     f"--digest {current.carry.digest}")
+    elif current.carry is not None and current.pending is not None:
+        lines.append(f"The proposal above was carried forward from revision {current.carry.source_revision}.")
+    if current.carry is not None:
+        lines += [f"  - {change}" for change in current.carry.changes]
     if prose:
         lines += ["", prose.rstrip()]
     _emit({"schema": "ozagia.instruction.show.v1", **current.public(), "shown_prose": prose},
           args, lines)
     return 0
+
+
+def _findings_lines(findings: list[dict[str, Any]]) -> list[str]:
+    if not findings:
+        return ["  no findings"]
+    return [f"  {item['severity']}: {item['code']}: {item['message']}" for item in findings]
+
+
+def _check_result(source: str, digest: str | None, findings: list[dict[str, Any]],
+                  args: argparse.Namespace, *, extra: dict[str, Any] | None = None) -> int:
+    blocks = imap.blocking(findings)
+    lines = [f"{source}: {'blocked' if blocks else 'ok'}"
+             + (f" (digest {digest})" if digest else "")]
+    lines += _findings_lines(findings)
+    payload = {"schema": "ozagia.instruction.check.v1", "source": source, "digest": digest,
+               "ok": not blocks, "findings": findings, **(extra or {})}
+    _emit(payload, args, lines)
+    return 1 if blocks else 0
+
+
+def _check_file(args: argparse.Namespace) -> int:
+    doc = _read_map(args.file)
+    errors = imap.validate(doc, "proposal")
+    if errors:
+        lines = [f"{args.file}: invalid (proposal rule)"] + [f"  {error}" for error in errors]
+        _emit({"schema": "ozagia.instruction.check.v1", "source": args.file, "digest": None,
+               "ok": False, "findings": [], "errors": errors}, args, lines)
+        return 1
+    findings = imap.dispatch_check(doc)
+    return _check_result(args.file, imap.digest(doc), findings, args)
+
+
+def _check_goal(store: OutcomeStore, args: argparse.Namespace) -> int:
+    current = istore.status(store, args.goal)
+    slot = current.pending or current.confirmed
+    if slot is not None:
+        doc = istore.read_map(store, slot.digest)
+        which = "pending" if slot is current.pending else "confirmed"
+    elif current.carry is not None:
+        doc = istore.read_map(store, current.carry.digest)
+        which = "carried forward (not recorded)"
+    else:
+        return _fail("no_map", "this goal has no instruction map to check", args)
+    digest = imap.digest(doc)
+    findings = imap.dispatch_check(doc, scope_root=str(store.root))
+    return _check_result(f"goal {args.goal} ({which} map)", digest, findings, args,
+                         extra={"goal": args.goal, "status": which})
 
 
 def _render(store: OutcomeStore, args: argparse.Namespace) -> int:
@@ -215,7 +290,7 @@ def _set(store: OutcomeStore, args: argparse.Namespace) -> int:
     digest = imap.digest(doc)
     key = args.idempotency_key or _key("set", args.goal, revision, digest, store.actor, mode)
     result = istore.set_map(store, args.goal, doc, mode=mode, expected_revision_hash=revision,
-                            idempotency_key=key, actor=store.actor)
+                            idempotency_key=key, actor=store.actor, scope_root=str(store.root))
     verb = "recorded" if result["changed"] else "already recorded"
     lines = [f"{verb}: {mode} map {digest} at revision {revision}"]
     if mode == istore.PROPOSAL:
@@ -228,7 +303,7 @@ def _confirm(store: OutcomeStore, args: argparse.Namespace) -> int:
     revision = args.revision_hash or istore.status(store, args.goal).revision_hash
     key = args.idempotency_key or _key("confirm", args.goal, revision, args.digest, store.actor)
     result = istore.confirm(store, args.goal, digest=args.digest, expected_revision_hash=revision,
-                            idempotency_key=key, actor=store.actor)
+                            idempotency_key=key, actor=store.actor, scope_root=str(store.root))
     verb = "confirmed" if result["changed"] else "already confirmed"
     _emit(result, args, [f"{verb}: map {args.digest} at revision {revision}"])
     return 0

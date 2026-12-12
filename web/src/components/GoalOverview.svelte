@@ -4,6 +4,7 @@
   import { actorLabel } from '../lib/assurance';
   import { absoluteTime, relativeTime } from '../lib/format';
   import { lastCursor, saveCursor } from '../lib/goal.svelte';
+  import { href } from '../lib/routes';
   import { trackerUrl } from '../lib/tracker';
   import type { GoalPayload, ReturnToWork } from '../lib/types';
   import Chip from './Chip.svelte';
@@ -86,6 +87,7 @@
 {/if}
 
 <InstructionMap {goal} />
+<p class="goal-run"><a href={href.goalRun(goal.project_id, goal.intent_id)}>Start a run for this goal</a></p>
 
 <section aria-labelledby="criteria-title">
   <h2 id="criteria-title">Success criteria</h2>

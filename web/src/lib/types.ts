@@ -347,26 +347,65 @@ export interface InstructionSlot {
   seq: number;
 }
 
-/** A goal's instruction map: the one shown (a pending proposal, else the confirmed map) and its status. */
+/** A dispatch check finding on a map: `block` stops confirmation and runs, `warn` is shown only. */
+export interface InstructionFinding {
+  code: string;
+  severity: 'block' | 'warn';
+  /** Node ids, or scope entries for a scope finding. */
+  nodes: string[];
+  message: string;
+}
+
+/** The confirmed map of an earlier revision, offered for this revision (see the goal's `carry`). */
+export interface InstructionCarry {
+  digest: string;
+  source_revision: number;
+  source_revision_hash: string;
+  /** True once the offer is a pending proposal in the journal; false while it is only offered. */
+  recorded: boolean;
+  /** What the goal revision changed since the source revision, for the person who confirms. */
+  changes: string[];
+}
+
+/** A goal's instruction map: the one shown (a pending proposal, else the confirmed map, else a carry) and its status. */
 export interface InstructionPanel {
   revision_hash: string;
   /** The map runs and gate decisions bind to, or null when the goal has no confirmed map. */
   effective_digest: string | null;
   effective: InstructionSlot | null;
   pending: InstructionSlot | null;
+  carry: InstructionCarry | null;
   shown: {
     digest: string;
-    status: 'proposal' | 'confirmed';
-    by: string;
-    at: number;
+    /** `carried` is a map from an earlier revision that is not recorded for this one yet. */
+    status: 'proposal' | 'confirmed' | 'carried';
+    /** Who confirmed or proposed the map; null for a carry that is not recorded yet. */
+    by: string | null;
+    at: number | null;
     /** The map as people read it, or null when it cannot be shown (see `error`). */
     prose: string | null;
     error: string | null;
     /** Acceptance criteria with no check; a proposal with any of these cannot be confirmed. */
     incomplete_acceptance: string[];
+    findings: InstructionFinding[];
   } | null;
   can_confirm: boolean;
 }
+
+/** What a run would send for a goal's map, from the run preview (see `RunPreview.instruction`). */
+export interface RunInstructionFacts {
+  state: 'confirmed' | 'carried' | 'omitted' | 'none';
+  digest: string | null;
+  rendered_length: number;
+  combined_length: number;
+  limit: number;
+  fits: boolean;
+}
+
+/** A refused preview can carry the goal's blocking findings instead of the facts. */
+export type RunPreviewInstruction =
+  | RunInstructionFacts
+  | { findings: { code: string | null; nodes: string[] | null; message: string | null }[] };
 
 export interface InstructionConfirmResult {
   schema: 'ozagia.console.instruction_result.v1';
@@ -444,6 +483,8 @@ export interface AssurancePreview {
   binding: Record<string, unknown>;
   binding_digest: string;
   gate_status?: string;
+  /** What a gate decision says about the goal's map: confirmed (bound), carried (not in effect) or none. */
+  instruction?: { state: 'confirmed' | 'carried' | 'none'; digest: string | null; carried_digest: string | null } | null;
 }
 
 /** Who may start runs from the site: the run part of the gate policy (absent in a journal = these defaults). */
@@ -630,6 +671,8 @@ export interface RunPreview {
   /** starter: this person sends it at the level; approver: it waits for an approver; nobody: local console. */
   requires: 'starter' | 'approver' | 'nobody' | null;
   reauth_ready?: boolean;
+  /** The goal's map facts when the request names a goal (`intent_id`); null or absent otherwise. */
+  instruction?: RunPreviewInstruction | null;
 }
 
 export type RunRequestStatus =

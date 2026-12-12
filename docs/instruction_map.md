@@ -20,6 +20,9 @@ the eval harness uses (`ozagia.eval.instruction_ir` imports them from core).
   `invariants`, `decisions` (`by`, `applies_to`), `acceptance` (`verified_by`),
   `checks` (`command`), `questions`, `rationale` (prose keyed by node id).
 - An invariant may carry `derived_from`, the ID of the base rule it inherits.
+- A decision may carry `conflicts_with`: the ids it resolves. It names decision
+  ids, the ids of inherited base rules, or scope entries, depending on the
+  finding it resolves (see [Checks before dispatch](#checks-before-dispatch)).
 - Two validation modes. `strict` requires every acceptance criterion to name a
   check or test. `proposal` allows a criterion with no check, and
   `incomplete_acceptance` lists those. A proposal with such a gap cannot be
@@ -87,13 +90,39 @@ temporary file, fsync and rename. A read refuses a file that is not a regular
 file, is over the size limit, or does not hash to its name. A symlink is
 refused.
 
+## Carry-forward
+
+A revision with no map of its own takes the newest confirmed map of an earlier
+revision of the same goal, as a proposal (`instruction.map_set`, mode
+`proposal`, with `derived_from` naming the earlier revision and digest). It is
+not in effect until confirmed. `record_carry_forward` journals it when the site
+revises a goal. For a revision made elsewhere the state is computed, and
+`confirm` journals it just before the confirmation, so one request takes the map
+from the earlier revision to confirmed. Reading the state writes nothing.
+
+`Status.carry` holds the offer: its digest, the source revision, whether it is
+recorded, and `changes`, which says what the goal revision changed in the
+outcome, criteria, project and interpretation.
+
 ## Runs
 
 When a run names its goal (`intent_id` in the submit payload) and the goal has
 a confirmed map, the bridge sends the person's message, a blank line, then
 `render_requirements(map).text`. The request limit still applies to the whole
-text (8,000 characters); a combined text that is too long is refused with
-`instruction_too_long`.
+text (8,000 characters). A combined text that is too long is refused with
+`instruction_too_long`, and the refusal's `details` give the rendered length,
+the combined length and the limit. A request may then carry
+`omit_instruction: true`, which sends the message alone. The preview reports the
+state (`confirmed`, `carried`, `omitted` or `none`) and the digest.
+
+A goal whose current revision has a carried map and no confirmed map sends the
+message followed by a sentence that says no confirmed map applies and names the
+previous map's digest. Its binding has no map digest.
+
+The site's Runs page, reached from a goal's Overview, sends `intent_id`. The
+Run lens's follow-up box does not: a run's goal can belong to another project,
+and a run for such a goal would be refused, so the follow-up needs the run view
+to say whether the goal is visible in this project first.
 
 - The run's turn records `instruction_digest`.
 - A request for an approver stores `instruction_digest` with the request, and the
@@ -103,16 +132,17 @@ text (8,000 characters); a combined text that is too long is refused with
   Without a map the binding is the same as before, so old previews and approvals
   still match.
 - A goal with a proposal only, or no map, sends the person's message unchanged.
-
-The site's run form does not send `intent_id` yet, so only callers of the bridge
-or of the submit route pass it.
+  A goal with a carried map sends the note described above.
+- A run for a goal whose confirmed map has a blocking finding is refused with
+  `instruction_blocked`, and nothing is sent.
 
 ## Gate decisions
 
 `gate_policy.decision_binding` takes an optional `instruction_digest`. The
 console's gate binding and the automatic gate evaluator both pass the goal's
 confirmed digest, so the two stay equal. Without a map the key is absent and the
-digest is unchanged.
+digest is unchanged. A gate preview reports its instruction state, so an
+approver sees when a decision binds to no map because only a carried map exists.
 
 ## Command line
 
@@ -122,22 +152,64 @@ ozagia instruction set --goal ID --file MAP.json [--proposal] [--revision-hash H
 ozagia instruction confirm --goal ID --digest D [--revision-hash H]
 ozagia instruction render [--goal ID | --file MAP.json] [--json]
 ozagia instruction validate --file MAP.json [--proposal] [--json]
+ozagia instruction check (--file MAP.json | --goal ID) [--json]
 ```
 
 `set` without `--proposal` confirms the map at once, since the owner's terminal
 is the confirmation. `--revision-hash` defaults to the goal's current revision.
-Exit codes: 0 done, 1 an invalid map, 2 refused or unreadable.
+`check` with `--goal` checks the map waiting for confirmation, or the confirmed
+map, or the carried map when neither is recorded. Exit codes: 0 done (warnings
+allowed), 1 an invalid map or a blocking finding, 2 refused or unreadable.
 
 ## Console
 
-The goal page's Overview shows an "Instruction map" panel. It shows the map as
-`render_prose`, whether it is a proposal or confirmed, who recorded it, and its
-digest. A contributor confirms a pending proposal with **Confirm this map**.
-Confirmation goes to `POST /api/instruction/confirm` with `project_id`,
-`intent_id`, `digest`, `expected_revision_hash` and `idempotency_key`. The route
-needs the contributor role, the same-origin and CSRF checks, the remote-write
-flag, and it is audited. The audit line carries the goal ID, the digest and the
-outcome (`recorded` or `duplicate`).
+The goal page's Overview shows an "Instruction map" panel, described in
+[`console.md`](console.md#goal-instruction-map). The panel's data is
+`status_for_state` plus `dispatch_check` on the shown map.
+
+## Checks before dispatch
+
+`instruction_map.dispatch_check(map, *, scope_root=None, inherited=None)`
+returns findings `{code, severity, nodes, message}`. `severity` is `block` or
+`warn`. `nodes` are node ids, or scope entries for a scope finding.
+
+| Code | Severity | Fires when | Escape |
+|---|---|---|---|
+| `unverified_acceptance` | block | an acceptance criterion has no `verified_by` | none; add a check or test path (`validate` refuses it at confirmation anyway) |
+| `unknown_check` | block | a `verified_by` entry is neither a check id nor a `tests/` path | none; name a declared check |
+| `scope_conflict` | block | a write entry equals or glob-overlaps a forbidden entry; a forbidden entry matches every write entry; a write entry lies outside `scope_root` (checked only when given) | a decision whose `conflicts_with` names every node in the finding |
+| `decision_conflict` | block | two decisions share an `applies_to` target and their texts have opposite polarity (see the lexicon); or, with `inherited`, an inherited invariant changes its base text with no decision that `applies_to` it | for two decisions: a decision whose `conflicts_with` names both; for an override: a decision whose `applies_to` names the invariant |
+| `dropped_inheritance` | block | with `inherited`, a base rule has no invariant with that `derived_from` | a decision whose `conflicts_with` names the base rule id |
+| `decision_conflict` | warn | without `inherited`, an inherited invariant has no decision that `applies_to` it | a decision that `applies_to` it, or pass `inherited` |
+| `empty_goal` | warn | the goal text is blank, or there are no acceptance criteria | |
+| `no_checks` | warn | there is no `checks` entry | |
+
+Findings a decision resolves are not reported. The escape is the
+`conflicts_with` edge from the SDK draft (`conflicts_with` records the
+resolution of overlapping decisions). A resolving decision is not itself one of
+the decisions it names.
+
+Lexicon for decision polarity. A text has the **forbid** polarity when it has a
+forbid phrase: `must not`, `must never`, `may not`, `not allowed`, `not
+permitted`, `can't`, `cannot`, `do not`, `don't`, `never`, `forbidden`,
+`forbid`, `forbids`, `prohibit`, `prohibits`, `disallow`, `disallows`, `refuse`,
+`refuses`, `reject`, `rejects`. It has the **allow** polarity when, after the
+forbid phrases are removed, it has an allow word: `allow`, `allows`, `allowed`,
+`permit`, `permits`, `permitted`, `must`, `may`, `required`, `requires`. Text
+with both polarities, or neither, has no polarity and is never a conflict. The
+rule is whole-word and case-insensitive, and it is conservative on purpose: a
+false block costs a person an override.
+
+Globs are compared as strings with `fnmatch`, where `*` also matches `/`. Two
+globs overlap when either one matches the other as a literal string. The
+comparison can over-report for unusual globs, which is why each block has an
+escape.
+
+Confirmation (`confirm` and a confirmed `set`) refuses a map with a blocking
+finding, before anything is journaled, and names the findings. A run with a
+goal refuses a confirmed map with one (`instruction_blocked`). The coordinator's
+`brief_for_worker` checks the map and the narrowed worker scope, and refuses a
+blocking finding. The coordinator does not call it yet.
 
 ## Not yet
 
@@ -146,6 +218,8 @@ outcome (`recorded` or `duplicate`).
 - The coordinator does not render worker briefs from maps. Its briefs are in
   files another session has changed; see the I2 report for the change needed.
 - Inheritance is a library function. No caller applies the repository's rules.
-- Revising a goal drops its map from runs until a new one is set.
-- No check is run on a map before dispatch (scope enforcement and decision
-  conflicts are I3).
+- The coordinator does not call `brief_for_worker` yet (its file is blocked).
+- Only the site's Runs page sends `intent_id`. The Run lens's follow-up box does
+  not, until the run view reports whether the goal is visible in this project.
+- Inherited rules are not applied to a live map by default: `dispatch_check`
+  gets `inherited` only when a caller passes it.

@@ -1,8 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import InstructionMap from '../src/components/InstructionMap.svelte';
-import { instructionProblem, instructionStatus, shortDigest } from '../src/lib/instruction';
-import type { GoalPayload, InstructionPanel } from '../src/lib/types';
+import {
+  blockedText,
+  blockingFindings,
+  confirmLabel,
+  instructionProblem,
+  instructionStatus,
+  shortDigest,
+} from '../src/lib/instruction';
+import type { GoalPayload, InstructionFinding, InstructionPanel } from '../src/lib/types';
 
 const postJson = vi.fn();
 const loadGoal = vi.fn();
@@ -26,6 +33,7 @@ function proposal(overrides: Partial<InstructionPanel> = {}): InstructionPanel {
     effective_digest: null,
     effective: null,
     pending: { digest: DIGEST, mode: 'proposal', by: 'compiler', at: 1, record_id: 'r1', seq: 4 },
+    carry: null,
     shown: {
       digest: DIGEST,
       status: 'proposal',
@@ -34,10 +42,40 @@ function proposal(overrides: Partial<InstructionPanel> = {}): InstructionPanel {
       prose: 'Goal\n  Reject duplicate keys.\n\nChecks\n  c1: python -m pytest -q',
       error: null,
       incomplete_acceptance: [],
+      findings: [],
     },
     can_confirm: true,
     ...overrides,
   };
+}
+
+const BLOCK: InstructionFinding = {
+  code: 'scope_conflict',
+  severity: 'block',
+  nodes: ['docs/private/x.md', 'docs/private/*'],
+  message: 'Write path docs/private/x.md is also forbidden by docs/private/*.',
+};
+const WARN: InstructionFinding = {
+  code: 'no_checks',
+  severity: 'warn',
+  nodes: [],
+  message: 'The map names no check to run.',
+};
+
+/** A carry: the confirmed map of revision 1, offered for revision 2 and not recorded yet. */
+function carried(overrides: Partial<InstructionPanel> = {}): InstructionPanel {
+  return proposal({
+    pending: null,
+    carry: {
+      digest: DIGEST,
+      source_revision: 1,
+      source_revision_hash: OLD,
+      recorded: false,
+      changes: ['The requested outcome changed from "Ship it" to "Ship it safely".'],
+    },
+    shown: { ...proposal().shown!, status: 'carried', by: null, at: null },
+    ...overrides,
+  });
 }
 
 function goal(panel: InstructionPanel | null, writes = true): GoalPayload {
@@ -74,6 +112,40 @@ describe('instruction status', () => {
 
   it('shows the first twelve characters of a digest', () => {
     expect(shortDigest(DIGEST)).toBe('abababababab');
+  });
+
+  it('says a carried map is from an earlier revision and is not in effect until confirmed', () => {
+    expect(instructionStatus(carried())).toBe(
+      'Carried forward from revision 1. Not in effect for this revision until you confirm it. Runs send the message alone until then.',
+    );
+  });
+
+  it('says a recorded carry is a proposal that came from an earlier revision', () => {
+    const recorded = proposal({ carry: { ...carried().carry!, recorded: true } });
+    expect(instructionStatus(recorded)).toBe('Proposed by compiler. Not in effect yet. It was carried forward from revision 1. Runs do not use it until it is confirmed.');
+  });
+
+  it('labels the confirm button for a carried map as a confirmation for this revision', () => {
+    expect(confirmLabel(carried())).toBe('Confirm for this revision');
+    expect(confirmLabel(proposal({ carry: { ...carried().carry!, recorded: true } }))).toBe('Confirm for this revision');
+    expect(confirmLabel(proposal())).toBe('Confirm this map');
+  });
+});
+
+describe('dispatch findings', () => {
+  it('keeps only the blocking findings', () => {
+    expect(blockingFindings([BLOCK, WARN])).toEqual([BLOCK]);
+    expect(blockingFindings([WARN])).toEqual([]);
+  });
+
+  it('says how many checks block confirmation, and what the person can add', () => {
+    expect(blockedText([BLOCK, WARN])).toMatch(/^One check blocks confirmation\. /);
+    expect(blockedText([BLOCK, BLOCK])).toMatch(/^2 checks block confirmation/);
+    expect(blockedText([WARN])).toBe('');
+  });
+
+  it('names the fix for a refused dispatch', () => {
+    expect(instructionProblem({ code: 'dispatch_blocked', message: 'x' }).message).toMatch(/blocking finding/);
   });
 });
 
@@ -176,6 +248,27 @@ describe('InstructionMap panel', () => {
     });
     render(InstructionMap, { props: { goal: goal(panel) } });
     expect(screen.getByText('This map cannot be shown')).toBeTruthy();
+  });
+
+  it('shows the carried map, what changed, and confirms it for this revision in one step', async () => {
+    render(InstructionMap, { props: { goal: goal(carried()) } });
+    expect(screen.getByText('Carried forward')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'What changed since revision 1' })).toBeTruthy();
+    expect(screen.getByText(/requested outcome changed from "Ship it"/)).toBeTruthy();
+    await fireEvent.click(screen.getByRole('button', { name: 'Confirm for this revision' }));
+    await waitFor(() => expect(loadGoal).toHaveBeenCalledWith('fixture', 'intent-i2'));
+    expect(postJson).toHaveBeenCalledWith('/api/instruction/confirm', expect.objectContaining({ digest: DIGEST }));
+  });
+
+  it('lists blocking findings, explains them, and offers no confirm button', () => {
+    const panel = proposal({ can_confirm: false, shown: { ...proposal().shown!, findings: [BLOCK, WARN] } });
+    render(InstructionMap, { props: { goal: goal(panel) } });
+    expect(screen.getByText('Blocking checks')).toBeTruthy();
+    expect(screen.getByText(/One check blocks confirmation/)).toBeTruthy();
+    expect(screen.getByText(/is also forbidden by docs\/private/)).toBeTruthy();
+    expect(screen.getByLabelText('Warnings about this map').textContent).toContain('The map names no check to run.');
+    expect(screen.queryByRole('button', { name: 'Confirm this map' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Confirm for this revision' })).toBeNull();
   });
 
   it('shows an empty state for a goal with no map', () => {

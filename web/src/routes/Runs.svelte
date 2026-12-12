@@ -4,12 +4,13 @@
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Row from '../components/Row.svelte';
+  import RunInstructionNote from '../components/RunInstructionNote.svelte';
   import { ApiError, describeError, randomId } from '../lib/api';
   import { LEVEL_LABELS, REFUSAL_TEXT, clearParked, parkedFor, type ParkedAssurance } from '../lib/assurance';
   import { href } from '../lib/routes';
   import { navigate } from '../lib/router.svelte';
   import { assureRun } from '../lib/run-assure';
-  import { cancelRequest, decideRequest, loadRequests, loadRuns, previewRun, startRun } from '../lib/run-api';
+  import { cancelRequest, decideRequest, goalFields, loadRequests, loadRuns, previewRun, startRun } from '../lib/run-api';
   import {
     REQUEST_STATUS_LABELS,
     hasHiddenCharacters,
@@ -29,7 +30,7 @@
     unavailable,
     updatedText,
   } from '../lib/runs';
-  import type { RunLevel, RunPreview, RunRequestView, RunRequests, RunsOverview } from '../lib/types';
+  import type { RunLevel, RunPreview, RunPreviewInstruction, RunRequestView, RunRequests, RunsOverview } from '../lib/types';
 
   type Load =
     | { status: 'loading' }
@@ -39,8 +40,13 @@
   // Refresh the list while the page is open; the run page has the live output.
   const REFRESH_MS = 5000;
 
+  /** The goal this composer starts runs for, from the goal page's link. Its runs send the goal's map. */
+  let { goal }: { goal?: { projectId: string; intentId: string } } = $props();
+
   let load = $state<Load>({ status: 'loading' });
   let requests = $state<RunRequests | null>(null);
+  // What the goal's map would do with the request as typed, refreshed as the person types.
+  let goalFacts = $state<RunPreviewInstruction | null>(null);
   let text = $state('');
   let timeout = $state(1800);
   let sending = $state(false);
@@ -108,15 +114,44 @@
     return REFUSAL_TEXT[reason] ?? preview.message ?? 'This run cannot be sent here.';
   }
 
+  // While a goal is named, the composer previews what the goal's map adds to the request as it is typed.
+  $effect(() => {
+    const typed = text;
+    const intentId = goal?.intentId;
+    if (!intentId || !typed.trim() || typed.length > 8_000) {
+      goalFacts = null;
+      return;
+    }
+    const timer = setTimeout(() => {
+      previewRun(typed, randomId(), timeout, undefined, { intent_id: intentId })
+        .then((preview) => {
+          if (text === typed) goalFacts = preview.instruction ?? null;
+        })
+        .catch(() => {
+          if (text === typed) goalFacts = null;
+        });
+    }, 400);
+    return () => clearTimeout(timer);
+  });
+
   async function start(event: SubmitEvent) {
     event.preventDefault();
+    await send(false);
+  }
+
+  /**
+   * Sends the composer's request. `omit` sends it without the goal's map, which the person chose after
+   * the map was refused as too long. Without a goal, `omit` changes nothing.
+   */
+  async function send(omit: boolean) {
     if (!limits || textError || timeoutProblem || sending) return;
+    const goalOption = goal ? { intent_id: goal.intentId, omit_instruction: omit } : undefined;
     const key = attempt && attempt.text === text && attempt.timeout === timeout ? attempt.key : randomId();
     attempt = { text, timeout, key };
     sending = true;
     notice = null;
     try {
-      const preview = await previewRun(text, key, timeout);
+      const preview = await previewRun(text, key, timeout, undefined, goalOption);
       if (!preview.available) {
         notice = { urgent: true, text: refusalText(preview) };
         return;
@@ -126,11 +161,11 @@
         scope: pageScope(),
         digest: preview.binding_digest ?? '',
         endpoint: '/api/runs/submit',
-        body: { request: text, timeout_seconds: timeout, idempotency_key: key },
+        body: { request: text, timeout_seconds: timeout, idempotency_key: key, ...goalFields(goalOption) },
         at: Date.now(),
       };
       if (preview.requires === 'approver') {
-        const outcome = sendOutcome(await startRun(text, key, timeout));
+        const outcome = sendOutcome(await startRun(text, key, timeout, undefined, undefined, goalOption));
         attempt = null;
         text = '';
         notice = {
@@ -146,7 +181,8 @@
         preview.policy_version ?? '',
         preview.reauth_ready === true,
         parked,
-        (assurance) => startRun(text, key, timeout, undefined, preview.requires === 'nobody' ? undefined : assurance),
+        (assurance) =>
+          startRun(text, key, timeout, undefined, preview.requires === 'nobody' ? undefined : assurance, goalOption),
       );
       if (!reply) return;
       clearParked();
@@ -257,12 +293,21 @@
   {#if canStart}
     <section class="compose" aria-labelledby="start-heading">
       <h2 id="start-heading">Start a run</h2>
+      {#if goal}
+        <p class="note" data-testid="run-goal">
+          For goal <a href={href.goal(goal.projectId, goal.intentId)}><code>{goal.intentId}</code></a>. Its confirmed
+          instruction map is sent with the request.
+        </p>
+      {/if}
       <form onsubmit={start}>
         <label for="run-request">What should the agent do?</label>
         <textarea id="run-request" rows="4" bind:value={text} aria-describedby="run-request-help"></textarea>
         <p id="run-request-help" class="help" class:problem={textError !== null && text.length > 0}>
           {#if textError && text.length > 0}{textError}{:else}Up to {data.limits?.request_max.toLocaleString()} characters.{/if}
         </p>
+        {#if goal}
+          <RunInstructionNote facts={goalFacts} {sending} onsendwithout={() => send(true)} />
+        {/if}
         <div class="options">
           <label class="timeout">
             Time limit (seconds)

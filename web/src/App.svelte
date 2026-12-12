@@ -289,7 +289,7 @@
             view={current.view}
           />
         {:else if current.name === 'runs'}
-          <Runs />
+          <Runs goal={current.goal} />
         {:else if current.name === 'run'}
           <Run session={current.session} />
         {:else if current.name === 'research'}
