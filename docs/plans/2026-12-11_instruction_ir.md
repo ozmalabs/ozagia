@@ -92,7 +92,7 @@ Status as of 2026-12-12, main at `05f8522`.
 | I0b: independent corpora | IFEval (Apache-2.0, reference verifiers vendored): prose, IR, compiled IR and a restated-prose control. InFoBench (MIT) compile recall. Harder Exercism edits with checked constraints. Two blind reviewers for each compile audit. | Results with intervals and inter-rater agreement. | **Done.** I1 (`2107c1c`), control (`04058a4`), second reviewer (`0df419a`), I1b (`3e6dca2`), InFoBench second reviewer (`dc0c66d`), primer v0.2 (`401bc04`, not adopted). |
 | I1: SDK schema | An `instruction-map` prose spec in `ozma-sdk`, with the SDK's partial-projection rule. | The schema validates the corpus. | **Draft.** Branch `draft/instruction-map`, prose spec only. No JSON schema file and no PR yet. |
 | I2: binding | Ozagia stores instruction maps with goal revisions. Gate and run approvals bind to the confirmed map's digest. Briefs are rendered as requirement lists. | No behaviour change without a map. Approvals show the rendered map. | **Done** (`98a7629`). It has `ozagia.core.instruction_map`, the `instruction.map_set` / `instruction.map_confirmed` events, digest-bound gate and run approvals, the CLI, and the goal panel. |
-| I3: checks | Carry a confirmed map forward on revision as a proposal. Site runs use the goal's map. `dispatch_check`: verifier coverage, unknown checks, scope conflicts, decision conflicts, dropped inheritance. | Each check has a test that seeds a known defect. | **In progress** (worktree `instruction-ir-i3`). |
+| I3: checks | Carry a confirmed map forward on revision as a proposal. Site runs use the goal's map. `dispatch_check`: verifier coverage, unknown checks, scope conflicts, decision conflicts, dropped inheritance. | Each check has a test that seeds a known defect. | **Done** (`4dff34b`), except the coordinator (I3c). A revision is carried on the site revise route and on confirm, not on read, because GETs stay read-only. `unverified_acceptance` and `unknown_check` have no decision escape, because a confirmed map must be fully verified. Only the Runs page sends the goal; the Run lens does not yet. Details: `docs/results/2026-12-12_instruction_ir_i3_task_report.md`. |
 | I3c: coordinator | The coordinator builds worker briefs from the confirmed map (`brief_for_worker`), records the digest and refuses workers wider than the map's scope. | Worker briefs come from the map, with a test. | **Unblocked.** The coordinator files were committed in `05f8522`. The four changes are listed in `docs/results/2026-12-11_instruction_ir_i2_task_report.md`. |
 | I4 / L2: dialect | A model trained to compile and speak the map natively. | Measured against Qwen's I0b numbers. | **Delayed by the owner.** The dataset, LoRA recipe and two CPU pilots are done (`44cc412`). The GPU window waits; the 3090 is held by Qwen4. Open defect: the adapter invents check names. The next step is to put the allowed-check list in the prompt. |
 
@@ -180,13 +180,12 @@ What this means:
 
 ## Next
 
-1. Finish I3 and merge it.
-2. I3c: wire the coordinator to `brief_for_worker`. It is unblocked now.
-3. SWE-bench-style agent tasks with checked scope, so the arms can be told
+1. I3c: wire the coordinator to `brief_for_worker`. It is unblocked now.
+2. SWE-bench-style agent tasks with checked scope, so the arms can be told
    apart.
-4. An SDK JSON schema file for the instruction map, and a PR from
+3. An SDK JSON schema file for the instruction map, and a PR from
    `draft/instruction-map`.
-5. L2, when the owner schedules the GPU window. Put the check vocabulary in the
+4. L2, when the owner schedules the GPU window. Put the check vocabulary in the
    prompt first.
 
 ## Score omitted and altered requirements
