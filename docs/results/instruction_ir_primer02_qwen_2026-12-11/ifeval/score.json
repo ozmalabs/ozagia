@@ -1,0 +1,3401 @@
+{
+  "corpus": "ifeval",
+  "items": 100,
+  "invented_note": "Invented checks are scored for IFEval only. Its checks name the 25 IFEval ids as ifeval:<id>, so a command outside that set is invented. InFoBench has no verifier vocabulary, so its check commands are counted but not scored as invented.",
+  "primary": "lexical, content-token Jaccard at or above 0.5; a lower bound",
+  "per_item": {
+    "v0.1": [
+      {
+        "id": "1148",
+        "gold": 1,
+        "compiled": 0,
+        "matched": 0,
+        "json_valid": false,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1153",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 2,
+        "invented": 2,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "1180",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "1203",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 2,
+        "invented": 2,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1258",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "advice"
+        ]
+      },
+      {
+        "id": "1300",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "1307",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "1314",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1348",
+        "gold": 3,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "biography"
+        ]
+      },
+      {
+        "id": "1377",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "doc"
+        ]
+      },
+      {
+        "id": "1392",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "1393",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1477",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1535",
+        "gold": 2,
+        "compiled": 2,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "1561",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1566",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response",
+          "song"
+        ]
+      },
+      {
+        "id": "1571",
+        "gold": 3,
+        "compiled": 12,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 6,
+        "invented": 6,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1580",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "story"
+        ]
+      },
+      {
+        "id": "1593",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "all"
+        ]
+      },
+      {
+        "id": "1609",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1619",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rap"
+        ]
+      },
+      {
+        "id": "1634",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rubric"
+        ]
+      },
+      {
+        "id": "1691",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1705",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "email"
+        ]
+      },
+      {
+        "id": "1730",
+        "gold": 2,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post",
+          "response"
+        ]
+      },
+      {
+        "id": "1759",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1779",
+        "gold": 2,
+        "compiled": 13,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary",
+          "write"
+        ]
+      },
+      {
+        "id": "1823",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1879",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1906",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "1928",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1939",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "option"
+        ]
+      },
+      {
+        "id": "1943",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": 1,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "detail",
+          "step"
+        ]
+      },
+      {
+        "id": "1944",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "resume"
+        ]
+      },
+      {
+        "id": "1999",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "summary"
+        ]
+      },
+      {
+        "id": "2023",
+        "gold": 1,
+        "compiled": 12,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2035",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "joke"
+        ]
+      },
+      {
+        "id": "2097",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "essay"
+        ]
+      },
+      {
+        "id": "2139",
+        "gold": 2,
+        "compiled": 10,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "2143",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2192",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2207",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2209",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "2225",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2299",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "joke"
+        ]
+      },
+      {
+        "id": "2309",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2311",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2392",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary"
+        ]
+      },
+      {
+        "id": "2416",
+        "gold": 3,
+        "compiled": 9,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary"
+        ]
+      },
+      {
+        "id": "2417",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2432",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2436",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "2482",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2517",
+        "gold": 1,
+        "compiled": 14,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "haiku"
+        ]
+      },
+      {
+        "id": "2531",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "2577",
+        "gold": 2,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": 1,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "2590",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "each"
+        ]
+      },
+      {
+        "id": "2591",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "sheet"
+        ]
+      },
+      {
+        "id": "2616",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2662",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "2691",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "2759",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "2768",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "2790",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rap"
+        ]
+      },
+      {
+        "id": "2798",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "2817",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "pitch"
+        ]
+      },
+      {
+        "id": "2844",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2871",
+        "gold": 1,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2918",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rubric",
+          "summary"
+        ]
+      },
+      {
+        "id": "2997",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "30",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 4,
+        "invented": 4,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3057",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3079",
+        "gold": 1,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "3081",
+        "gold": 1,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3109",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "fiction"
+        ]
+      },
+      {
+        "id": "3126",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "3131",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "3276",
+        "gold": 3,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "331",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "3311",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "title"
+        ]
+      },
+      {
+        "id": "3376",
+        "gold": 2,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3407",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3424",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "story"
+        ]
+      },
+      {
+        "id": "349",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "advice",
+          "short"
+        ]
+      },
+      {
+        "id": "3505",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "pro"
+        ]
+      },
+      {
+        "id": "3536",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "3540",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "easier"
+        ]
+      },
+      {
+        "id": "3549",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "haiku"
+        ]
+      },
+      {
+        "id": "3557",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3617",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "name"
+        ]
+      },
+      {
+        "id": "3619",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "document"
+        ]
+      },
+      {
+        "id": "3691",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "371",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3718",
+        "gold": 3,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "resume"
+        ]
+      },
+      {
+        "id": "3724",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "374",
+        "gold": 2,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rewrite"
+        ]
+      },
+      {
+        "id": "3749",
+        "gold": 1,
+        "compiled": 2,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": 1,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3752",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3753",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": 1,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3756",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      }
+    ],
+    "v0.2": [
+      {
+        "id": "1148",
+        "gold": 1,
+        "compiled": 0,
+        "matched": 0,
+        "json_valid": false,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1153",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "1180",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "1203",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1258",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "advice"
+        ]
+      },
+      {
+        "id": "1300",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "1307",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "1314",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1348",
+        "gold": 3,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "biography"
+        ]
+      },
+      {
+        "id": "1377",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "doc"
+        ]
+      },
+      {
+        "id": "1392",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "1393",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1477",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1535",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "1561",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1566",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response",
+          "song"
+        ]
+      },
+      {
+        "id": "1571",
+        "gold": 3,
+        "compiled": 12,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1580",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "story"
+        ]
+      },
+      {
+        "id": "1593",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "all"
+        ]
+      },
+      {
+        "id": "1609",
+        "gold": 2,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1619",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rap"
+        ]
+      },
+      {
+        "id": "1634",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rubric"
+        ]
+      },
+      {
+        "id": "1691",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1705",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "email"
+        ]
+      },
+      {
+        "id": "1730",
+        "gold": 2,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post",
+          "response"
+        ]
+      },
+      {
+        "id": "1759",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1779",
+        "gold": 2,
+        "compiled": 12,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary",
+          "write"
+        ]
+      },
+      {
+        "id": "1823",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "1879",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1906",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "1928",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "1939",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "option"
+        ]
+      },
+      {
+        "id": "1943",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "detail",
+          "step"
+        ]
+      },
+      {
+        "id": "1944",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "resume"
+        ]
+      },
+      {
+        "id": "1999",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "summary"
+        ]
+      },
+      {
+        "id": "2023",
+        "gold": 1,
+        "compiled": 12,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2035",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "joke"
+        ]
+      },
+      {
+        "id": "2097",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "essay"
+        ]
+      },
+      {
+        "id": "2139",
+        "gold": 2,
+        "compiled": 10,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "2143",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2192",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2207",
+        "gold": 1,
+        "compiled": 10,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2209",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "2225",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2299",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "joke"
+        ]
+      },
+      {
+        "id": "2309",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2311",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2392",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary"
+        ]
+      },
+      {
+        "id": "2416",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "itinerary"
+        ]
+      },
+      {
+        "id": "2417",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2432",
+        "gold": 1,
+        "compiled": 10,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "2436",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "2482",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "answer"
+        ]
+      },
+      {
+        "id": "2517",
+        "gold": 1,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "haiku"
+        ]
+      },
+      {
+        "id": "2531",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "2577",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "2590",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "each"
+        ]
+      },
+      {
+        "id": "2591",
+        "gold": 2,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "sheet"
+        ]
+      },
+      {
+        "id": "2616",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2662",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "2691",
+        "gold": 1,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "2759",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "2768",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "2790",
+        "gold": 1,
+        "compiled": 12,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rap"
+        ]
+      },
+      {
+        "id": "2798",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "2817",
+        "gold": 1,
+        "compiled": 11,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "pitch"
+        ]
+      },
+      {
+        "id": "2844",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2871",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "2918",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "rubric",
+          "summary"
+        ]
+      },
+      {
+        "id": "2997",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "30",
+        "gold": 3,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 4,
+        "invented": 4,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3057",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3079",
+        "gold": 1,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "3081",
+        "gold": 1,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3109",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 2,
+        "invented": 2,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "fiction"
+        ]
+      },
+      {
+        "id": "3126",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "3131",
+        "gold": 2,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "post"
+        ]
+      },
+      {
+        "id": "3276",
+        "gold": 3,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "331",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 3,
+        "invented": 3,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "3311",
+        "gold": 3,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "title"
+        ]
+      },
+      {
+        "id": "3376",
+        "gold": 2,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3407",
+        "gold": 2,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3424",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "story"
+        ]
+      },
+      {
+        "id": "349",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "advice",
+          "short"
+        ]
+      },
+      {
+        "id": "3505",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "pro"
+        ]
+      },
+      {
+        "id": "3536",
+        "gold": 1,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "song"
+        ]
+      },
+      {
+        "id": "3540",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "easier"
+        ]
+      },
+      {
+        "id": "3549",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "haiku"
+        ]
+      },
+      {
+        "id": "3557",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3617",
+        "gold": 1,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "name"
+        ]
+      },
+      {
+        "id": "3619",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "document"
+        ]
+      },
+      {
+        "id": "3691",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "371",
+        "gold": 2,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "3718",
+        "gold": 3,
+        "compiled": 2,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "resume"
+        ]
+      },
+      {
+        "id": "3724",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tweet"
+        ]
+      },
+      {
+        "id": "374",
+        "gold": 2,
+        "compiled": 7,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 3,
+        "invented": 3,
+        "has_invented": true,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "rewrite"
+        ]
+      },
+      {
+        "id": "3749",
+        "gold": 1,
+        "compiled": 2,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": 1,
+        "has_invented": true,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3752",
+        "gold": 1,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3753",
+        "gold": 1,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "3756",
+        "gold": 1,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": 0,
+        "has_invented": false,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      }
+    ]
+  },
+  "aggregate": {
+    "v0.1": {
+      "gold": 157,
+      "compiled_texts": 606,
+      "matched": 67,
+      "recall": 0.4267515923566879,
+      "precision": 0.11056105610561057,
+      "json_valid": 99,
+      "strict_valid": 13,
+      "proposal_valid": 83,
+      "check_nodes": 18,
+      "maps_with_invented_check": 8,
+      "invented_checks": 18,
+      "artifact_applicable": 76,
+      "artifact_named": 71,
+      "artifact_named_rate": 0.9342105263157895
+    },
+    "v0.2": {
+      "gold": 157,
+      "compiled_texts": 624,
+      "matched": 63,
+      "recall": 0.4012738853503185,
+      "precision": 0.10096153846153846,
+      "json_valid": 99,
+      "strict_valid": 7,
+      "proposal_valid": 87,
+      "check_nodes": 13,
+      "maps_with_invented_check": 5,
+      "invented_checks": 13,
+      "artifact_applicable": 76,
+      "artifact_named": 70,
+      "artifact_named_rate": 0.9210526315789473
+    }
+  },
+  "paired": {
+    "recall": {
+      "diff": -0.02547770700636942,
+      "lo": -0.061643835616438325,
+      "hi": 0.006666666666666654,
+      "clusters": 100
+    },
+    "precision": {
+      "diff": -0.009599517644072103,
+      "lo": -0.020244829562539993,
+      "hi": 8.768724881257073e-05,
+      "clusters": 100
+    },
+    "strict_valid": {
+      "diff": -0.06,
+      "lo": -0.12000000000000001,
+      "hi": 0.0,
+      "clusters": 100
+    },
+    "proposal_valid": {
+      "diff": 0.040000000000000036,
+      "lo": -0.040000000000000036,
+      "hi": 0.12,
+      "clusters": 100
+    },
+    "maps_with_invented_check": {
+      "diff": -0.03,
+      "lo": -0.09,
+      "hi": 0.03,
+      "clusters": 100
+    },
+    "artifact_named": {
+      "diff": -0.013157894736842146,
+      "lo": -0.052631578947368474,
+      "hi": 0.026315789473684292,
+      "clusters": 76
+    },
+    "artifact_applicable_items": 76
+  }
+}

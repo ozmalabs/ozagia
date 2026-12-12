@@ -1,0 +1,25 @@
+{
+  "schema": "ozagia.instruction_ir.primer02.compile_run.v0",
+  "corpus": "ifeval",
+  "primer": "v0.2",
+  "primer_sha256": "b0278967d4273d1acaeef605dcabee3ecce03274f98c0b18604bf2d4d38509e9",
+  "started": "2026-12-12T03:47:52+00:00",
+  "finished": "2026-12-12T03:55:48+00:00",
+  "model": {
+    "kind": "live",
+    "base_url": "http://127.0.0.1:18020/v1",
+    "model": "qwen4-35b-a3b",
+    "temperature_requested": 0.0,
+    "timeout_s": 300.0,
+    "enable_thinking": false
+  },
+  "items_planned": 100,
+  "records": 100,
+  "calls_used": 100,
+  "max_calls": 100,
+  "stopped": null,
+  "errors": 0,
+  "prompt_tokens_total": 58532,
+  "completion_tokens_total": 47034,
+  "latency_s_total": 475.633
+}

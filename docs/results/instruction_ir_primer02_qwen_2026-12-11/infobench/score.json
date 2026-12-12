@@ -1,0 +1,3527 @@
+{
+  "corpus": "infobench",
+  "items": 100,
+  "invented_note": "InFoBench: check commands counted, not scored as invented.",
+  "primary": "lexical, content-token Jaccard at or above 0.5; a lower bound",
+  "per_item": {
+    "v0.1": [
+      {
+        "id": "domain_oriented_task_1",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "dialogue"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_10",
+        "gold": 6,
+        "compiled": 14,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "harmony"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_100",
+        "gold": 2,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_101",
+        "gold": 5,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list",
+          "sentence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_102",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "sentence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_106",
+        "gold": 9,
+        "compiled": 14,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "independent"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_108",
+        "gold": 5,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "last"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_109",
+        "gold": 11,
+        "compiled": 12,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_110",
+        "gold": 8,
+        "compiled": 9,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "living",
+          "preference"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_111",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "form",
+          "indemnification"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_112",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_113",
+        "gold": 7,
+        "compiled": 9,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "example"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_114",
+        "gold": 8,
+        "compiled": 11,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "instruction",
+          "result",
+          "test"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_115",
+        "gold": 7,
+        "compiled": 11,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "table",
+          "test"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_116",
+        "gold": 6,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_118",
+        "gold": 8,
+        "compiled": 6,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "table"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_12",
+        "gold": 6,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "scene"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_121",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_123",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_124",
+        "gold": 5,
+        "compiled": 11,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_125",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "friendly",
+          "script"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_128",
+        "gold": 5,
+        "compiled": 4,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_129",
+        "gold": 8,
+        "compiled": 15,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_134",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "gluten-free"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_141",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_143",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "comprehensive",
+          "duration",
+          "itinerary"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_146",
+        "gold": 12,
+        "compiled": 13,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "information"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_150",
+        "gold": 9,
+        "compiled": 13,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "goal",
+          "hypothetical"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_153",
+        "gold": 6,
+        "compiled": 9,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "guidance",
+          "script"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_156",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "answer",
+          "example"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_158",
+        "gold": 4,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "direction"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_159",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_160",
+        "gold": 6,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "puzzle",
+          "solution"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_163",
+        "gold": 9,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "plan"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_164",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tree"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_171",
+        "gold": 8,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "eulogy"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_176",
+        "gold": 8,
+        "compiled": 6,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "formula"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_177",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_178",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "table"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_179",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_18",
+        "gold": 6,
+        "compiled": 15,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "routine"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_182",
+        "gold": 4,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "file"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_183",
+        "gold": 7,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "document"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_187",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_189",
+        "gold": 6,
+        "compiled": 4,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "structure"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_190",
+        "gold": 5,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "expression"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_193",
+        "gold": 6,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "implementation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_194",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "address",
+          "reply",
+          "review"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_195",
+        "gold": 7,
+        "compiled": 8,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_196",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "speech"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_199",
+        "gold": 3,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "summary"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_203",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_204",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_206",
+        "gold": 11,
+        "compiled": 14,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "analysi",
+          "evidence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_207",
+        "gold": 4,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "slogan"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_211",
+        "gold": 5,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_215",
+        "gold": 11,
+        "compiled": 10,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement",
+          "clause"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_216",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement",
+          "service"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_218",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "analysi"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_219",
+        "gold": 5,
+        "compiled": 6,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_221",
+        "gold": 4,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "title"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_225",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_226",
+        "gold": 5,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "policy"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_228",
+        "gold": 5,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_232",
+        "gold": 6,
+        "compiled": 15,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "letter"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_233",
+        "gold": 5,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agenda"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_234",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "memo"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_236",
+        "gold": 8,
+        "compiled": 11,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_240",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "plot"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_245",
+        "gold": 4,
+        "compiled": 3,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "annotation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_27",
+        "gold": 5,
+        "compiled": 4,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "path"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_32",
+        "gold": 7,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_35",
+        "gold": 7,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_41",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "each",
+          "root"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_47",
+        "gold": 7,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "message",
+          "riddle"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_5",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_53",
+        "gold": 6,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "puzzle",
+          "solution"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_54",
+        "gold": 7,
+        "compiled": 5,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "converse",
+          "proposition"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_55",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "equation",
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_56",
+        "gold": 7,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "text"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_6",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "prologue",
+          "tone"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_60",
+        "gold": 7,
+        "compiled": 11,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "forecast",
+          "information"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_64",
+        "gold": 7,
+        "compiled": 7,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "concise",
+          "point"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_72",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "dialogue"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_73",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "flowchart",
+          "overview"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_74",
+        "gold": 7,
+        "compiled": 18,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "speech"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_77",
+        "gold": 14,
+        "compiled": 13,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "transcript"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_78",
+        "gold": 12,
+        "compiled": 10,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "schedule"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_79",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_8",
+        "gold": 7,
+        "compiled": 5,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "insight",
+          "sequence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_80",
+        "gold": 8,
+        "compiled": 12,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article",
+          "overview"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_82",
+        "gold": 8,
+        "compiled": 9,
+        "matched": 7,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "guide",
+          "subject",
+          "syllabu"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_83",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_86",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "space",
+          "template"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_88",
+        "gold": 11,
+        "compiled": 14,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "report"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_92",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "biography"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_94",
+        "gold": 6,
+        "compiled": 8,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_96",
+        "gold": 4,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "conversation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_98",
+        "gold": 5,
+        "compiled": 7,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "one"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_99",
+        "gold": 3,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      }
+    ],
+    "v0.2": [
+      {
+        "id": "domain_oriented_task_1",
+        "gold": 7,
+        "compiled": 9,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "dialogue"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_10",
+        "gold": 6,
+        "compiled": 14,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "harmony"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_100",
+        "gold": 2,
+        "compiled": 3,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_101",
+        "gold": 5,
+        "compiled": 6,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list",
+          "sentence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_102",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "sentence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_106",
+        "gold": 9,
+        "compiled": 11,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "independent"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_108",
+        "gold": 5,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "last"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_109",
+        "gold": 11,
+        "compiled": 11,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_110",
+        "gold": 8,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "living",
+          "preference"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_111",
+        "gold": 8,
+        "compiled": 12,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "form",
+          "indemnification"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_112",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_113",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": false,
+        "artifact_nouns": [
+          "example"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_114",
+        "gold": 8,
+        "compiled": 14,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "instruction",
+          "result",
+          "test"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_115",
+        "gold": 7,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "table",
+          "test"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_116",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_118",
+        "gold": 8,
+        "compiled": 6,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "table"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_12",
+        "gold": 6,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "scene"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_121",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_123",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_124",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_125",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "friendly",
+          "script"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_128",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_129",
+        "gold": 8,
+        "compiled": 16,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_134",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "gluten-free"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_141",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_143",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "comprehensive",
+          "duration",
+          "itinerary"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_146",
+        "gold": 12,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "information"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_150",
+        "gold": 9,
+        "compiled": 12,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "goal",
+          "hypothetical"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_153",
+        "gold": 6,
+        "compiled": 9,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "guidance",
+          "script"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_156",
+        "gold": 3,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "answer",
+          "example"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_158",
+        "gold": 4,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "direction"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_159",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "riddle"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_160",
+        "gold": 6,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "puzzle",
+          "solution"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_163",
+        "gold": 9,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "plan"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_164",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "tree"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_171",
+        "gold": 8,
+        "compiled": 16,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "eulogy"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_176",
+        "gold": 8,
+        "compiled": 7,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "formula"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_177",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_178",
+        "gold": 5,
+        "compiled": 11,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "table"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_179",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_18",
+        "gold": 6,
+        "compiled": 15,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "routine"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_182",
+        "gold": 4,
+        "compiled": 9,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "file"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_183",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "document"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_187",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_189",
+        "gold": 6,
+        "compiled": 4,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "structure"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_190",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "expression"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_193",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "implementation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_194",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "address",
+          "reply",
+          "review"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_195",
+        "gold": 7,
+        "compiled": 7,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_196",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "speech"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_199",
+        "gold": 3,
+        "compiled": 6,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "summary"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_203",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_204",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "response"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_206",
+        "gold": 11,
+        "compiled": 13,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "analysi",
+          "evidence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_207",
+        "gold": 4,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "slogan"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_211",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_215",
+        "gold": 11,
+        "compiled": 10,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement",
+          "clause"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_216",
+        "gold": 6,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agreement",
+          "service"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_218",
+        "gold": 8,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "analysi"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_219",
+        "gold": 5,
+        "compiled": 6,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "proposal"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_221",
+        "gold": 4,
+        "compiled": 5,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "title"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_225",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "template"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_226",
+        "gold": 5,
+        "compiled": 13,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "policy"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_228",
+        "gold": 5,
+        "compiled": 3,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_232",
+        "gold": 6,
+        "compiled": 18,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description",
+          "letter"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_233",
+        "gold": 5,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "agenda"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_234",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "memo"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_236",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_240",
+        "gold": 6,
+        "compiled": 11,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "plot"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_245",
+        "gold": 4,
+        "compiled": 3,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "annotation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_27",
+        "gold": 5,
+        "compiled": 7,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 3,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "path"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_32",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "description"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_35",
+        "gold": 7,
+        "compiled": 8,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_41",
+        "gold": 6,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "each",
+          "root"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_47",
+        "gold": 7,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "message",
+          "riddle"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_5",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "poem"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_53",
+        "gold": 6,
+        "compiled": 7,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "puzzle",
+          "solution"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_54",
+        "gold": 7,
+        "compiled": 8,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "converse",
+          "proposition"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_55",
+        "gold": 6,
+        "compiled": 9,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "equation",
+          "explanation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_56",
+        "gold": 7,
+        "compiled": 5,
+        "matched": 0,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "text"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_6",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 2,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "prologue",
+          "tone"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_60",
+        "gold": 7,
+        "compiled": 11,
+        "matched": 5,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "forecast",
+          "information"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_64",
+        "gold": 7,
+        "compiled": 7,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "concise",
+          "point"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_72",
+        "gold": 6,
+        "compiled": 5,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "dialogue"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_73",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "flowchart",
+          "overview"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_74",
+        "gold": 7,
+        "compiled": 14,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 1,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "speech"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_77",
+        "gold": 14,
+        "compiled": 14,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "transcript"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_78",
+        "gold": 12,
+        "compiled": 14,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "schedule"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_79",
+        "gold": 5,
+        "compiled": 10,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "letter"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_8",
+        "gold": 7,
+        "compiled": 10,
+        "matched": 3,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "insight",
+          "sequence"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_80",
+        "gold": 8,
+        "compiled": 11,
+        "matched": 2,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 2,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "article",
+          "overview"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_82",
+        "gold": 8,
+        "compiled": 13,
+        "matched": 7,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "guide",
+          "subject",
+          "syllabu"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_83",
+        "gold": 5,
+        "compiled": 9,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "outline"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_86",
+        "gold": 5,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": true,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "space",
+          "template"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_88",
+        "gold": 11,
+        "compiled": 15,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "report"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_92",
+        "gold": 8,
+        "compiled": 10,
+        "matched": 6,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "biography"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_94",
+        "gold": 6,
+        "compiled": 6,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": false,
+        "artifact_named": null,
+        "artifact_nouns": []
+      },
+      {
+        "id": "domain_oriented_task_96",
+        "gold": 4,
+        "compiled": 8,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "conversation"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_98",
+        "gold": 5,
+        "compiled": 5,
+        "matched": 4,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": true,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "one"
+        ]
+      },
+      {
+        "id": "domain_oriented_task_99",
+        "gold": 3,
+        "compiled": 4,
+        "matched": 1,
+        "json_valid": true,
+        "strict_valid": false,
+        "proposal_valid": false,
+        "check_nodes": 0,
+        "invented": null,
+        "has_invented": null,
+        "artifact_applicable": true,
+        "artifact_named": true,
+        "artifact_nouns": [
+          "list"
+        ]
+      }
+    ]
+  },
+  "aggregate": {
+    "v0.1": {
+      "gold": 638,
+      "compiled_texts": 880,
+      "matched": 232,
+      "recall": 0.36363636363636365,
+      "precision": 0.2636363636363636,
+      "json_valid": 100,
+      "strict_valid": 15,
+      "proposal_valid": 69,
+      "check_nodes": 2,
+      "maps_with_invented_check": null,
+      "invented_checks": null,
+      "artifact_applicable": 93,
+      "artifact_named": 93,
+      "artifact_named_rate": 1.0
+    },
+    "v0.2": {
+      "gold": 638,
+      "compiled_texts": 919,
+      "matched": 217,
+      "recall": 0.3401253918495298,
+      "precision": 0.23612622415669204,
+      "json_valid": 100,
+      "strict_valid": 12,
+      "proposal_valid": 74,
+      "check_nodes": 13,
+      "maps_with_invented_check": null,
+      "invented_checks": null,
+      "artifact_applicable": 93,
+      "artifact_named": 92,
+      "artifact_named_rate": 0.989247311827957
+    }
+  },
+  "paired": {
+    "recall": {
+      "diff": -0.023510971786833867,
+      "lo": -0.052959501557632405,
+      "hi": 0.006711409395973145,
+      "clusters": 100
+    },
+    "precision": {
+      "diff": -0.02751013947967157,
+      "lo": -0.04931974332676825,
+      "hi": -0.005176757085154027,
+      "clusters": 100
+    },
+    "strict_valid": {
+      "diff": -0.03,
+      "lo": -0.09000000000000001,
+      "hi": 0.03,
+      "clusters": 100
+    },
+    "proposal_valid": {
+      "diff": 0.050000000000000044,
+      "lo": -0.050000000000000044,
+      "hi": 0.15000000000000002,
+      "clusters": 100
+    },
+    "artifact_named": {
+      "diff": -0.010752688172043001,
+      "lo": -0.032258064516129004,
+      "hi": 0.0,
+      "clusters": 93
+    },
+    "artifact_applicable_items": 93
+  }
+}

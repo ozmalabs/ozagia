@@ -105,8 +105,21 @@ PRIMER_V01 = PRIMER.replace(
     "criterion, check or question. The keys are never goal or scope. They explain a node and "
     "add no facts.",
 )
-PRIMERS = {"v0": PRIMER, "v0.1": PRIMER_V01}
+# v0.2 is v0.1 plus one instruction on the goal line: name the kind of artifact the work
+# produces, in the goal text itself. It was written after the I1 and I1b compile audits, where
+# most reviewer disagreements were maps whose goal never named the output's type.
+PRIMER_V02_GOAL_LINE = "- goal: the outcome the work must reach."
+PRIMER_V02 = PRIMER_V01.replace(
+    PRIMER_V02_GOAL_LINE,
+    PRIMER_V02_GOAL_LINE + " The goal must name the kind of artifact or output to be produced, "
+    "in the goal text itself, for example \"a liability waiver\", \"a JSON object\" or "
+    "\"a Python module\".",
+)
+PRIMERS = {"v0": PRIMER, "v0.1": PRIMER_V01, "v0.2": PRIMER_V02}
 assert PRIMER_V01 != PRIMER and '"id" (a lowercase' not in PRIMER
+assert PRIMER_V02 != PRIMER_V01 and PRIMER_V02.count("\n") == PRIMER_V01.count("\n")
+assert PRIMER_V02.count("\n- goal: the outcome the work must reach. The goal must name the kind") == 1
+assert PRIMER_V01.count(PRIMER_V02_GOAL_LINE) == 1
 
 COMPILE_TASK = """Task: convert the brief in the user message into one instruction map that follows the schema above. Keep every fact the brief states. Use the field names and id patterns above. State nothing the brief does not say. Reply with the JSON object only, no commentary."""
 
