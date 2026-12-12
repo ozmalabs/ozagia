@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-forward-dependency","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"replacement_check":true,"forward_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"hypothesis":"Measure delivery with the same contract checks available during implementation."},
+  {"id":"qwen4-completion-recheck","parent":"qwen4-forward-dependency","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"replacement_check":true,"forward_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"completion_recheck":true,"hypothesis":"Refreshing stale contract passes at completion exposes regressions while there is time for one repair."}
+]

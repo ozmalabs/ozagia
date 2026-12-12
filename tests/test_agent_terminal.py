@@ -422,8 +422,12 @@ def test_plain_language_logo_request_can_survive_false_scope_block(tmp_path, mon
     assert coordinator.plan(goal, local_edit=local_edit) == Plan.local_edit(goal)
 
 
-def test_direct_implementation_dispatches_one_worker_without_model_plan(tmp_path, monkeypatch):
-    monkeypatch.setattr(Coordinator, 'plan', lambda *_: pytest.fail('must not call the model planner'))
+@pytest.mark.parametrize(('request_text', 'task'), [
+    ('/implement Add a local logo', 'Add a local logo'),
+    ('Add the Ozma logo to the TUI', 'Add the Ozma logo to the TUI'),
+])
+def test_direct_implementation_dispatches_one_worker_without_model_plan(tmp_path, monkeypatch, request_text, task):
+    monkeypatch.setattr(Coordinator, 'plan', lambda *_args, **_kwargs: pytest.fail('must not call the model planner'))
     calls = []
 
     def batch(self, assignments, *, kind, admission):
@@ -431,11 +435,29 @@ def test_direct_implementation_dispatches_one_worker_without_model_plan(tmp_path
         return []
 
     monkeypatch.setattr(Coordinator, 'batch', batch)
-    AgentWorkflow(Workspace(tmp_path), 'stub', [], lambda *_: None).submit('/implement Add a local logo')
+    AgentWorkflow(Workspace(tmp_path), 'stub', [], lambda *_: None).submit(request_text)
     assert len(calls) == 1
     assignments, kind, intent_id = calls[0]
     assert kind == 'implementation' and intent_id
-    assert assignments == (Assignment('Implement local change', 'Add a local logo', 8),)
+    assert assignments == (Assignment('Implement local change', task, 8),)
+
+
+@pytest.mark.parametrize('request_text', [
+    '/coordinate Add the Ozma logo to the TUI',
+    'Add the Ozma logo to the TUI and push the changes.',
+])
+def test_explicit_planning_or_external_scope_keeps_planner(tmp_path, monkeypatch, request_text):
+    requests = []
+
+    def plan(self, request, **_kwargs):
+        requests.append(request)
+        return Plan('Change terminal logo', (Assignment('Edit', request),), None,
+                    kind='implementation', boundary='Scope decision required')
+
+    monkeypatch.setattr(Coordinator, 'plan', plan)
+    monkeypatch.setattr(Coordinator, 'batch', lambda *_args, **_kwargs: pytest.fail('boundary must block dispatch'))
+    AgentWorkflow(Workspace(tmp_path), 'stub', [], lambda *_: None).submit(request_text)
+    assert requests == [request_text.removeprefix('/coordinate ')]
 
 
 def test_empty_planner_output_retries_with_shorter_prompt_on_same_model(tmp_path, monkeypatch):
@@ -480,6 +502,7 @@ def test_worker_step_limit_summary_is_not_an_implementation_result(tmp_path, mon
     def turn(state, exe, options, prompt, emit, **kwargs):
         config = json.loads(kwargs['env']['OPENCODE_CONFIG_CONTENT'])['agents'][options[-1]]
         assert 'steps' not in config
+        assert 'no Ozagia model-step cap for this attempt' in prompt
         for _ in range(4):
             emit('Step', '')
         emit('Ozagia', 'I reached the maximum number of steps.')
@@ -495,6 +518,9 @@ def test_read_only_worker_keeps_tool_error_when_no_report(tmp_path, monkeypatch)
     coordinator = Coordinator('stub', [], lambda *_: None, WorkerCancellation(), tmp_path)
 
     def turn(state, exe, options, prompt, emit, **kwargs):
+        config = json.loads(kwargs['env']['OPENCODE_CONFIG_CONTENT'])['agents'][options[-1]]
+        assert config['steps'] == 4
+        assert 'at most 4 OpenCode model steps for this attempt' in prompt
         emit('Tool', {'name': 'read', 'status': 'error', 'title': '', 'error': 'Permission denied'})
         return 0
 
@@ -639,6 +665,79 @@ def test_coordinator_admission_respects_canonical_quota_and_gate(tmp_path):
     store.record_gate(intent, 'fixture-gate')
     with pytest.raises(OutcomeError, match='fixture-gate'):
         admission.check()
+
+
+@pytest.mark.parametrize('delivery', ['fresh', 'refork', 'stale', 'oversize', 'bounded-investigation'])
+def test_context_handover_preserves_partial_edits_and_attempt(tmp_path, monkeypatch, delivery):
+    root = tmp_path / 'repo'
+    root.mkdir()
+    monkeypatch.chdir(root)
+    subprocess.run(['git', 'init', '-q'], check=True)
+    source = root / 'fixture.py'
+    source.write_text('LABEL = "old"\n')
+    subprocess.run(['git', 'add', 'fixture.py'], check=True)
+    subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                    'commit', '-qm', 'fixture'], check=True)
+    monkeypatch.setenv('OZAGIA_WORKER_CONTEXT_LIMIT', '16000')
+    store = OutcomeStore(root, state_dir=tmp_path / 'outcomes')
+    goal = store.submit_intent('Change the label and check it')
+    admission = Admission(store, goal['intent_id'], goal['revision_hash'])
+    coordinator = Coordinator('stub', [], lambda *_: None, WorkerCancellation(), tmp_path / 'workers')
+    if delivery == 'refork':
+        coordinator.planning_checkpoint = ('ses_plan', 900)
+    calls = []
+
+    def turn(state, exe, options, prompt, emit, *, env, cancellation, fork=False):
+        calls.append((state.session, fork))
+        config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+        if len(calls) == 1:
+            assert config['compaction'] == {'auto': False}
+            state.session = 'ses_outgoing'
+            if delivery == 'bounded-investigation':
+                emit('Tool', {'name': 'read', 'status': 'completed', 'title': 'fixture.py'})
+            else:
+                source.write_text('LABEL = "new"\n')
+                emit('Tool', {'name': 'edit', 'status': 'completed', 'title': 'fixture.py'})
+            emit('Step', {'reason': 'tool-calls', 'tokens': {'input': 500, 'output': 40, 'cache': {'read': 12400}}})
+            assert cancellation.requested
+            return 1
+        if len(calls) == 2:
+            assert all(rule['effect'] == 'deny' for rule in config['agents'][options[-1]]['permissions'])
+            assert state.session == 'ses_outgoing' and not fork
+            if delivery == 'stale':
+                source.write_text('LABEL = "external change"\n')
+            emit('Step', {})
+            emit('Ozagia', json.dumps({'decisions': 'Keep the new label', 'failed_approaches': '',
+                                      'verification': 'Still pending', 'next_step': 'Confirm the label'}))
+            return 0
+        assert 'Keep the new label' in prompt and 'Confirm the label' in prompt
+        if delivery == 'bounded-investigation':
+            assert config['agents'][options[-1]]['steps'] == 3
+            assert source.read_text() == 'LABEL = "old"\n'
+        else:
+            assert source.read_text() == 'LABEL = "new"\n'
+        state.session = 'ses_successor'
+        emit('Step', {'reason': 'stop', 'tokens': {'input': 100}})
+        emit('Ozagia', 'Confirmed the label.')
+        return 0
+
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    kind = 'investigation' if delivery == 'bounded-investigation' else 'implementation'
+    context = 'é' * 6000 if delivery == 'oversize' else ''
+    _, status, report, _ = coordinator.run(Assignment('Change label', 'Edit fixture.py', 5), context, kind, admission)
+    events = [record.payload.get('kind') for record in store.materialize().records]
+    if delivery == 'stale':
+        assert len(calls) == 2 and status == 'Needs review' and 'workspace changed' in report
+        assert 'terminal.context_successor' not in events
+    elif delivery == 'oversize':
+        assert len(calls) == 2 and status == 'Needs review' and 'does not fit in a fresh session' in report
+        assert 'terminal.context_handover' in events and 'terminal.context_successor' not in events
+    else:
+        branch = ('ses_plan', True) if delivery == 'refork' else (None, False)
+        assert calls == [branch, ('ses_outgoing', False), branch], report
+        assert status == 'Reported' and report == 'Confirmed the label.'
+        assert events.count('terminal.context_handover') == events.count('terminal.context_successor') == 1
+    assert events.count('terminal.worker_usage') == 1
 
 
 def test_recorded_estimate_uses_replayed_forecast(tmp_path):

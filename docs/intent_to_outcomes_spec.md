@@ -105,6 +105,28 @@ For the pilot, use a disposable worker with the operator's Docker cloud credits 
 
 ## Workflow DAGs and gates
 
+Orchestration is itself an intervention subject to the same outcome discipline
+as the work it coordinates. A plan, reviewer, fork, handover, compaction or
+extra verifier records why it was selected, its estimated cost, the alternative
+route it replaces, and the evidence expected to show benefit. Direct effects
+observed in the intervention run are not counterfactual claims: a fork can
+record reused input tokens, a reviewer can record a detected defect, and a
+verification can record a pass or failure. Claims that the intervention saved
+time, prevented a failure, reduced rework or improved quality require a matched
+baseline arm with the same model, task, permissions, workspace, verification
+and relevant cache conditions. Report the observation and paired difference
+separately; when no baseline exists, label the benefit unproven rather than
+using the intervention's estimate as evidence of its own value.
+
+Each orchestration record should retain an intervention ID, route and reason,
+baseline-arm reference when available, predicted benefit, estimated and actual
+cost, observed effect, counterfactual effect if measured, confidence and
+evidence references. The coordinating layer must be able to answer why it
+created an agent, reviewer or fork and what the matched alternative did. A
+configured workflow is a reason to execute a route, not evidence that the route
+helped. This applies recursively to Ozagia's own planning, advisory and review
+layers.
+
 A process definition pins a DAG version, typed inputs and outputs, and nodes for human, model, tool or deterministic steps. Edges declare the outcomes that enable downstream nodes. A gate is a node that persists its decision and controls dependent work. Users can configure a human approval, a model review with explicit instructions, a deterministic check, any supported evaluator, or a direct edge with no gate. The host enforces applicable organization policy and action permissions independently of the process definition.
 
 Validate acyclicity, edge conditions, input compatibility and join rules before starting. Persist completed node results and gate decisions. Bind each decision to its evaluator, input versions and the step or action it governs. On recovery, resume from recorded state and reconcile uncertain effects before retrying them. Failure, rejection, timeout and cancellation can route to explicit fallback, compensation, escalation or terminal nodes. Bounded retries create new attempts at a node. Revised plans or rework that would revisit earlier nodes use a new DAG run linked to the original. Distinguish a node timeout from an operator stop and from revocation. A timeout follows the configured DAG edges. An operator stop closes admission for new work on the affected intent, including queued recovery and compensation, and signals in-flight attempts. Record and reconcile effects already in flight. Revocation immediately invalidates the affected grants and stops dependent effects, while independently authorized work can continue. Recovery and compensation require current authorization and applicable gates at dispatch and effect time. After a stop, an operator can explicitly authorize a separate recovery run.

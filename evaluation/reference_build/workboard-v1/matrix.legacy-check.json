@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-project-checks","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"hypothesis":"Measure delivery with general public project checks."},
+  {"id":"qwen4-legacy-check","parent":"qwen4-project-checks","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"hypothesis":"A public check tied to the legacy dependency rule helps detect and repair migration defects."}
+]

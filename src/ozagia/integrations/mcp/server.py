@@ -1570,7 +1570,8 @@ def _validate_args(schema: dict[str, Any], args: Any) -> dict[str, Any]:
 class DevMemoryServer:
     def __init__(self, memory: DevMemory | None, *, mode: str = "coding",
                  workspace: str | Path | None = None, surface: str = "full",
-                 tool_allowlist: list[str] | tuple[str, ...] | None = None):
+                 tool_allowlist: list[str] | tuple[str, ...] | None = None,
+                 test_python: str | None = None):
         if mode not in {"coding", "research", "combined"}:
             raise ValueError("mode must be one of: coding, research, combined")
         if surface not in SURFACES:
@@ -1711,6 +1712,20 @@ class DevMemoryServer:
         if mode == "combined":
             self._load_research_dev_context()
         self._load_research_fetch_tool()
+        if mode in {"coding", "combined"}:
+            from ozagia.integrations.mcp.project_tests import PLAN_TOOL, plan_tests
+
+            name = PLAN_TOOL["name"]
+            self._tools.append(PLAN_TOOL)
+            self._schemas[name] = PLAN_TOOL["inputSchema"]
+            self._handlers[name] = lambda args: plan_tests(self.workspace, args)
+        if test_python is not None and mode in {"coding", "combined"}:
+            from ozagia.integrations.mcp.project_tests import TOOL, run_tests
+
+            name = TOOL["name"]
+            self._tools.append(TOOL)
+            self._schemas[name] = TOOL["inputSchema"]
+            self._handlers[name] = lambda args: run_tests(self.workspace, args, test_python)
         self._apply_tool_allowlist(tool_allowlist)
 
     def _apply_tool_allowlist(self, allowlist: list[str] | tuple[str, ...] | None
@@ -3468,9 +3483,14 @@ def main(argv: list[str] | None = None) -> int:
                    help="restrict tools/list and tools/call to this tool; repeatable")
     p.add_argument("--deny-all-tools", action="store_true",
                    help="expose no tools (mutually exclusive with --allow-tool)")
+    p.add_argument("--test-python", help="enable local pytest with this trusted Python interpreter")
     args = p.parse_args(argv)
     if args.deny_all_tools and args.tool_allowlist:
         p.error("--deny-all-tools cannot be combined with --allow-tool")
+    if args.test_python and not (Path(args.test_python).is_absolute()
+                                 and os.access(args.test_python, os.X_OK)
+                                 and Path(args.test_python).is_file()):
+        p.error("--test-python requires an absolute path to an executable interpreter")
     if args.surface not in SURFACES:
         p.error(f"--surface/OZAGIA_SURFACE must be one of {', '.join(SURFACES)}, "
                 f"got {args.surface!r}")
@@ -3482,10 +3502,13 @@ def main(argv: list[str] | None = None) -> int:
         args.dump = str(state_path(args.root, "graph.json"))
     if args.journal is None:
         args.journal = str(state_path(args.root, "journal.jsonl"))
-    mem = _load_memory(args) if args.mode in {"coding", "combined"} else None
+    tests_only = (args.surface == "full" and args.tool_allowlist
+                  and set(args.tool_allowlist) <= {"dev_plan_tests", "dev_run_tests"})
+    mem = _load_memory(args) if args.mode in {"coding", "combined"} and not tests_only else None
     try:
         server = DevMemoryServer(mem, mode=args.mode, workspace=args.root,
                                  surface=args.surface,
+                                 test_python=args.test_python,
                                  tool_allowlist=([] if args.deny_all_tools
                                                 else args.tool_allowlist))
     except ValueError as exc:

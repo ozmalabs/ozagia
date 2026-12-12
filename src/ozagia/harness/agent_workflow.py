@@ -70,8 +70,11 @@ class AgentWorkflow:
                     emit('Revised follow-up', '; '.join(f'{step.title} — {step.task}' for step in plan.workers))
                 self.report(coordinator.batch(plan.workers, context=self.report_context, admission=admission), emit)
             return
-        direct = request.startswith('/implement ')
-        goal = request.removeprefix('/implement ' if direct else '/coordinate ').strip()
+        explicit_edit = request.startswith('/implement ')
+        goal = request.removeprefix('/implement ' if explicit_edit else '/coordinate ').strip()
+        local_edit = local_ui_edit(goal)
+        auto_edit = local_edit is not None and not request.startswith('/coordinate ')
+        direct = explicit_edit or auto_edit
         store = self.workspace.store
         if not direct and (review := re.fullmatch(
                 r'(?is)review (?:roadmap item )?([a-z]+\d+)(?: using ([^:\n—]+))?(?:\s*[:—]\s*(.+))?', goal)):
@@ -98,11 +101,10 @@ class AgentWorkflow:
             revision_hash = store.inspect(self.workspace.intent)['intent']['revision_hash']
             Admission(store, self.workspace.intent, revision_hash).check()
         emit('Coordinator', 'Preparing a local editing worker.' if direct else 'Preparing a plan to delegate this request.')
-        self.publish(('activity_phase', 'Planning how to do the requested work'))
+        self.publish(('activity_phase', 'Preparing the local edit' if direct else 'Planning how to do the requested work'))
         context = '\n'.join(f'{kind}: {text[:750]}' for kind, text in list(self.messages)[-8:]
                             if kind in {'You', 'Plan', 'Coordinator report'})
         contents = goal + ('\n\nRecent coordinator context:\n' + context if context else '')
-        local_edit = local_ui_edit(goal)
         had_intent = self.workspace.intent is not None
         state = store.materialize()
         active_caps = active_hard_window_ids(state, at_ms=int(time.time() * 1000))
@@ -174,7 +176,10 @@ class AgentWorkflow:
         }, expected_revision_hash=intent_revision)
         self.publish(('activity_phase', 'Waiting for the implementation agent' if plan.kind == 'implementation'
                          else 'Waiting for the agents to report back'))
-        constraints = {'implementation_request': goal} if plan.kind == 'implementation' and not direct else {}
+        constraints = ({'implementation_request': goal}
+                       if plan.kind == 'implementation' and (not direct or plan != original) else {})
+        if auto_edit and not explicit_edit and context:
+            constraints['context'] = context
         reports = coordinator.batch(plan.workers, kind=plan.kind, admission=admission, **constraints)
         self.report(reports, emit, kind=plan.kind)
         if (plan.follow_up and revision and not self.cancellation.requested

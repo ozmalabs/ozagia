@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-inferred-scope","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"hypothesis":"Measure guidance without considering previous check results."},
+  {"id":"qwen4-current-evidence","parent":"qwen4-inferred-scope","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"remember_passes":true,"hypothesis":"Acknowledging checks that already passed on the current workspace reduces redundant recommendations and reruns."}
+]

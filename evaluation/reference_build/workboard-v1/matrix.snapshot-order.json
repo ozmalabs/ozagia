@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-legacy-check","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"hypothesis":"The dependency check addresses link preservation but does not assess snapshot order."},
+  {"id":"qwen4-snapshot-order","parent":"qwen4-legacy-check","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"hypothesis":"A separate snapshot-order check helps detect and repair incorrect import or export ordering."}
+]

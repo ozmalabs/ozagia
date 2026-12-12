@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-legacy-replacement","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"replacement_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"hypothesis":"General and legacy replacement checks may miss an ID-order dependency bug."},
+  {"id":"qwen4-forward-dependency","parent":"qwen4-legacy-replacement","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"replacement_check":true,"forward_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"hypothesis":"An isolated forward-dependency check detects order-sensitive legacy imports."}
+]

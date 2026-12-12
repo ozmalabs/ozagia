@@ -6,6 +6,89 @@ Status: harness shipped. The `opencode` driver has run live (the 14-session pilo
 Code: `src/ozagia/eval/agent.py`. Tasks: `evaluation/agent_e2e/tasks.json`.
 Tests: `tests/test_agent_eval_migrated.py`. Plan: `docs/features/DEV_TOOLING_V2_PLAN.md`, item V6.
 
+## Coordinator routing comparison
+
+Run `python -m ozagia.eval.coordinator_ablation --repeats 2` to compare direct
+dispatch with `/coordinate` on matched terminal branding tasks. Each trial starts
+with a fresh temporary checkout and outcome journal. An independent check inspects
+the resulting files without executing edited code. The JSON report includes wall
+time, backend turns, step events, usage reported by the backend, repeated
+lookups, and scope decisions. Follow-up offers are reported separately and are
+not run.
+
+The default backend is scripted, so offline runs check workflow and verification.
+To measure model behavior, use `--live` with `OZAGIA_EVAL_LIVE=1`, operator
+approval, and an explicit `--model PROVIDER/MODEL` for each hosted or local
+model you want to compare. Step events are a count of model steps, not a measure
+of tokens or spend.
+
+To compare how execution inherits a cross-cutting plan, run
+`python -m ozagia.eval.coordinator_forks --live --model PROVIDER/MODEL --context-limit 196608 --output-reserve 16384 --repeats 2`
+with the same live opt-in. Each trial creates one read-only OpenCode planning
+session for a lifecycle migration across three files, then runs three arms from
+the same filesystem baseline: continue the planning session, fork it once per
+step, or translate it into written handoffs for fresh sessions. All workers use the same
+model and can edit only their assigned file. They run serially to avoid GPU
+contention. The report separates the shared planning turn from execution, checks
+session identities and file contents, and reports lookup repetition, edit-tool
+errors, elapsed time, and provider-reported token and cache usage. Continuing
+runs last so the forks always branch from the untouched planning session.
+
+Use the selected model's configured limits. To hold the work fixed while
+increasing planning history, pass `--appendix-rows 0 --appendix-rows 6000`.
+The appendix is synthetic historical inventory, so this tests the cost of
+carrying context forward rather than the value of a richer planning task.
+The report gives the first and peak input size per turn (uncached plus cached
+input as reported by OpenCode), and headroom after reserving output. These
+are observations of finished model steps, not pre-dispatch measurements.
+
+Each assignment records its context delivery cost: initial prompt occupancy,
+growth during execution, uncached initial tokens, repeated lookups, and
+verification errors. `ContextCost` can also represent an estimated uncached
+token range for a prospective route; a cache hit is not assumed. Occupancy
+and prefill are separate because a cached prefix still occupies the window.
+The handoff arm creates one tools-off translation turn from a fork of the
+planning session. Each handoff references that shared measurement of time and
+tokens; charge it once when comparing route totals. Repeated lookups and failed
+checks are observable effects, not a direct measure of information lost in translation.
+
+For the [context-continuity qualification matrix](plans/2026-12-11_context_continuity.md), use
+`python -m ozagia.eval.context_continuity --live --model PROVIDER/MODEL --context-limit 196608 --output-reserve 16384`
+with the selected model's actual limits and the same live opt-in. The fixture
+places an approval after the planning checkpoint, sets up a completed receipt,
+and compares continuing, OpenCode's in-session summary, a fresh handover, and
+a re-fork with the handover. It checks the result and receipt independently.
+Use `--long-rows` to calibrate how close the large fixture gets to the model's
+effective context limit. OpenCode summary compaction is distinct from an opaque
+provider-managed checkpoint; the local Qwen backend only exercises the former.
+
+## Harness-effect evidence
+
+An Ozagia route must not report its own estimate as proof of benefit. The
+evaluation distinguishes direct observations from counterfactual conclusions:
+reused input tokens, reviewer findings, tool calls, verification results and
+workspace changes are observed in the run; saved time, prevented failures,
+reduced rework and quality improvements require a matched baseline.
+
+For each orchestration intervention, compare the same model, task, permissions,
+workspace, independent check, context limit and relevant cache state with the
+route omitted or replaced. Keep the intervention's estimated benefit beside
+the measured paired difference, and label the difference unproven when the
+baseline is absent. This applies to planning, reviewers, subagents, forks,
+handovers and compaction, including Ozagia's own coordinator layers.
+
+The coordinator-fork and context-continuity runners are intended for this
+purpose. Their reports should be read as separate measurements of prompt
+occupancy, uncached and cached input, translation, prefill, wall time,
+verification and repeated discovery. A lower token count establishes token
+reduction; it does not by itself establish time saved. A detected defect
+establishes detection; prevention requires the matched no-review arm to show
+the defect would otherwise survive the independent check.
+
+The [whole-build reference benchmark](plans/2026-12-11_reference_build.md)
+applies this comparison to a single persistent product and retains parent
+lineage for harness refinements.
+
 ## Why
 
 Retrieval metrics (recall at a token budget) measure whether the right files

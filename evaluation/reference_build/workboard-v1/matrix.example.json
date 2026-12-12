@@ -1,0 +1,11 @@
+[
+  {"id":"reference","route":"reference","hypothesis":"The acceptance suite accepts an independently implemented solution."},
+  {"id":"qwen4-direct","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"One local worker can deliver the whole build."},
+  {"id":"qwen4-planned","parent":"qwen4-direct","route":"ozagia-planned","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"Planning improves cross-interface delivery enough to justify an extra turn."},
+  {"id":"qwen4-fork","parent":"qwen4-planned","route":"ozagia-fork","model":"llama-cpp/qwen4-35b-a3b","context_limit":180224,"hypothesis":"Starting at the planning checkpoint improves continuity; measure actual fork use and prefill."},
+  {"id":"qwen4-opencode","parent":"qwen4-direct","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"Direct OpenCode shows the incremental effect of Ozagia on a matched local model."},
+  {"id":"qwen38-planned","parent":"qwen4-planned","route":"ozagia-planned","model":"opencode-go/qwen3.8-max","hypothesis":"An all-Qwen3.8 build changes delivery quality and resource use relative to all-Qwen4."},
+  {"id":"sol-planned","parent":"qwen4-planned","route":"ozagia-planned","model":"9router/gpt-6.2-sol","hypothesis":"An all-Sol build supplies a stronger-model reference on the same harness."},
+  {"id":"sol-qwen4","parent":"qwen4-planned","route":"ozagia-planned","planner":"9router/gpt-6.2-sol","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"A stronger planner resolves cross-interface design problems for the same local worker."},
+  {"id":"luna-planned","parent":"qwen4-planned","route":"ozagia-planned","model":"9router/gpt-6-luna","hypothesis":"An all-Luna build offers a different verified delivery and cost tradeoff."}
+]

@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-direct-guarded","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"Measure delivery under the restricted editing profile."},
+  {"id":"qwen4-project-checks","parent":"qwen4-direct-guarded","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"hypothesis":"When the worker can request project check results during implementation, it can use them to diagnose and fix failures."}
+]

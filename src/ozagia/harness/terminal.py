@@ -32,12 +32,18 @@ def _tool_title(tool, state, *, cwd=None):
             return display(candidate.as_posix()).replace('\n', ' ').replace('\t', ' ')[:300]
     return title
 
-def run_turn(workspace, exe, options, request, emit, *, cancellation=None, env=None, finish_reasons=None, cwd=None):
+def run_turn(workspace, exe, options, request, emit, *, cancellation=None, env=None, finish_reasons=None, cwd=None,
+             fork=False):
     if workspace.request is None:
         workspace.request = request
     command = [exe, 'run', '--standalone', '--format', 'json', *options]
     if workspace.session:
         command.extend(['--session', workspace.session])
+    if fork:
+        if not workspace.session:
+            raise ValueError('Forking requires a source session.')
+        command.append('--fork')
+        workspace.session = None  # Capture the child ID from the backend events.
     with ExitStack() as cleanup, subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, start_new_session=True, env=env, cwd=cwd,
                           text=True, encoding='utf-8', errors='replace') as proc:
@@ -95,7 +101,7 @@ def run_turn(workspace, exe, options, request, emit, *, cancellation=None, env=N
                 elif kind == 'step_finish':
                     if finish_reasons is not None and isinstance(part.get('reason'), str):
                         finish_reasons.append(part['reason'])
-                    emit('Step', '')
+                    emit('Step', part)
                 elif kind == 'error':
                     emit('Agent error', display(event.get('error')))
         except KeyboardInterrupt:

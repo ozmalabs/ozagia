@@ -37,17 +37,32 @@ for the current revision of a saved goal. A backend turn ending does not
 establish that the goal was achieved.
 
 Enter a request directly (or use `/coordinate REQUEST`). The coordinator shows
-its plan and starts eligible work automatically. Attempts are recorded in the
-outcome journal, and required gates and active hard quota windows apply to
-dispatch. The terminal can reserve `worker-steps` when a window uses that unit;
-it defers under a cap it cannot enforce. A plan above its recorded steps forecast
-or remaining allowance goes to a separate tool-free reviewer. The reviewer may
-recommend a cheaper plan or approve the proposed work within the existing cap.
+its plan and starts eligible work automatically. Explicit local terminal icon,
+logo, or branding edits and `/implement TASK` can go straight to one editing
+worker. Use `/coordinate REQUEST` to ask for a planning turn first. Attempts
+are recorded in the outcome journal. Required gates and active hard quota
+windows apply to dispatch. The terminal can reserve `worker-steps` when a window
+uses that unit; it defers under a cap it cannot enforce. A plan above its recorded
+steps forecast or remaining allowance goes to a separate tool-free reviewer.
+The reviewer may recommend a cheaper plan or approve the work within the existing cap.
 The coordinator journals the review and rechecks admission before dispatch.
 Type `estimate` with a saved goal open
 to view its comparable-run forecast without a model call when sufficient
 evidence exists. Other estimates are labeled heuristic. Investigations use
 read-only workers; implementation uses one local editing worker.
+
+Set `OZAGIA_WORKER_CONTEXT_LIMIT` to the selected model's usable context in
+tokens (at least 8192) to enable context handovers for local investigation and
+implementation workers. Set it in the agent service's environment when using
+that service. Ozagia counts cached and uncached tokens, reserves at least a
+fifth of the window, and stops at a completed tool step when it reaches that
+reserve. A tools-off turn records progress, decisions, failed approaches, and
+pending verification. The successor re-forks the planning checkpoint when it
+fits, or starts fresh with the handover. The same attempt and remaining step
+budget apply; an unpinnable or changed checkout pauses the transfer. The journal
+links the outgoing and successor sessions. Worker claims are not verification.
+See the [context continuity plan](plans/2026-12-11_context_continuity.md) for
+the routing defaults, evidence, and remaining qualification work.
 
 The upper **Status** pane shows the coordinator's current activity and the active
 request's tool-call and successful edit-operation counts. **Ctrl+O** folds or

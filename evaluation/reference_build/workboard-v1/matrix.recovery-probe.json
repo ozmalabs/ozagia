@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-recovery-blind","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"forward_check":true,"recovery_probe":"blind","hypothesis":"Measure repair from the known-regressed checkout using on-demand checks."},
+  {"id":"qwen4-recovery-with-feedback","parent":"qwen4-recovery-blind","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"forward_check":true,"recovery_probe":"with_feedback","hypothesis":"A completion recheck's failure output helps the worker recover from a known regression."}
+]

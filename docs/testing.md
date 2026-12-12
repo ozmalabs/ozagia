@@ -11,6 +11,115 @@ executor for interactive shell commands; a captured `cargo test` uses
 the graph-aware planner and the integration points for bounded tasks and code
 review.
 
+## Tests as a first-class worker capability
+
+A worker asking for a failing test's output is asking for evidence about the
+project. A command such as `python -m unittest discover -s tests | tail -40`
+expresses a suite and an output preference; the shell is just one way to
+obtain the result. Ozagia should let a worker discover, select, run, and
+understand project tests directly, inside the existing permission and budget
+boundaries.
+
+- **Discover:** identify the project's runner, test locations, selectors, and
+  prerequisites from project configuration and evidence. Report uncertainty
+  when the project has no clear test contract.
+- **Select:** reuse the affected-test planner. Explain what a narrow check
+  covers and what remains untested. Honor explicit suite requests; never
+  silently substitute a subset.
+- **Run:** execute a project check against the current workspace and return
+  the effective selection, exit status, elapsed time, and useful output to
+  the requesting worker. The worker decides what to repair and when to rerun.
+- **Understand:** distinguish assertion failures, collection or startup
+  errors, timeouts, and missing prerequisites. Preserve failure locations and
+  link to full evidence when compact output omits details. Associate results
+  with the workspace state that was tested.
+
+Developer checks support the edit–test–repair loop. Independent acceptance
+can reuse execution infrastructure while keeping its own criteria and
+evidence. A selected test plan, a passing targeted run, and a passing
+acceptance gate are separate claims.
+
+The [Workboard benchmark](plans/2026-12-11_reference_build.md) exercises the
+first slice: a worker can ask for CLI smoke results or developer test output
+during the build. Project-wide discovery, graph-aware selection, and durable
+test evidence remain integration work for that worker-facing capability.
+
+Before editing, `dev_plan_tests` accepts proposed repository paths, rather
+than requiring a Git diff. It reports graph freshness, linked test IDs and
+selection reasons, fallback, and coverage gaps without executing anything.
+Regular coordinator editing workers can use it without enabling pytest.
+Graph links and project-declared mappings explain what to check; they are
+separate from measured line or branch coverage and from passing test results.
+
+### Tenet contract evidence
+
+For a project exporting Tenet-compatible OpenAPI, opt into the adapter in
+`.ozagia.toml`:
+
+```toml
+[adapters]
+modules = ["ozagia.integrations.tenet:register"]
+```
+
+Put the exported JSON at `contracts/openapi.json` and optionally declare
+individual rule-to-test relationships in `contracts/gamma-tests.json`:
+
+```json
+{
+  "links": [
+    {
+      "operation": "checkout",
+      "rule": "requires_prior",
+      "value": "addToCart",
+      "test": "tests/test_ordering.py::test_checkout_without_cart_raises",
+      "outcome": "rejected"
+    }
+  ]
+}
+```
+
+`value` is the exact declared rule value (one entry for a list-valued rule).
+`test` is an indexed test's repository-relative file and qualified name.
+`outcome` is `allowed` or `rejected` and describes the expected behavior in
+that test. Use `dev_gamma_contracts` with the OpenAPI operation ID to see
+rules, linked tests, mapped outcomes, and unresolved mappings in the graph.
+These are project declarations; they do not report that the test ran or that
+it asserted every property of the rule.
+
+### Patterns from other harnesses
+
+| Reference | What it provides | What Ozagia can reuse |
+| --- | --- | --- |
+| [Codex cloud environments](https://developers.openai.com/codex/environments/cloud-environments) and [AGENTS.md](https://developers.openai.com/codex/guides/agents-md) | Project instructions tell the agent which checks to run; a prepared environment gives those commands the runtime and dependencies. | Resolve the runner, working directory, and environment together. Report missing prerequisites as setup problems. |
+| [Aider testing](https://aider.chat/docs/usage/lint-test.html#testing) | A configured command or `/test` runs the suite and feeds failures and output into the repair loop. Automatic runs after edits are opt-in. | Return actionable feedback to the editing session and let the worker decide when to rerun. |
+| [Claude Code hooks](https://code.claude.com/docs/en/hooks) | Hooks return feedback after edits or when the model tries to stop; projects can put checks at either point. | Treat on-demand checks and a completion gate as separate controls. Use the existing outcome policy for completion. |
+| [VS Code Testing API](https://code.visualstudio.com/api/extension-guides/testing) and [agent testing guide](https://code.visualstudio.com/docs/agents/guides/test-code-with-ai) | Test adapters expose discovered test items, run profiles, and per-test results. The agent guide emphasizes matching project setup and diagnosing the source of a failure. | Use stable selectors and typed results; keep framework-specific execution and interpretation in a runner adapter. |
+
+The first production slice, `dev_run_tests`, uses `ozagia.core.testing.plan`
+for affected selection and `ozagia.core.task_exec.LocalExecutor` for bounded
+pytest execution. Set `OZAGIA_WORKER_TEST_PYTHON` to the absolute path of a
+trusted project interpreter to enable it for regular coordinator editing
+workers, or start the MCP server with `--test-python PATH --allow-tool
+dev_run_tests`. This authorizes running trusted repository code locally; the
+executor uses a minimal environment but is not the Workboard sandbox.
+
+The tool accepts `affected`, `all` (all discovered files within policy), or
+`files` (explicit discovered test files). It returns what ran, the exit or
+timeout, bounded pytest output, and a receipt under the Ozagia state directory
+with workspace pins before and after execution. A full selection over the run
+cap is blocked rather than silently shortened.
+
+Evaluate against an arm that can run the same tests in the same environment
+and budget. The restricted Workboard baseline tests the availability of
+feedback; a test-capable command baseline is needed to test whether
+structured feedback and selection add value. Measure time to first useful
+result, failed checks followed by edits and successful reruns, repeat checks
+on unchanged state, test time, and independent acceptance.
+The [test-capable Workboard matrix](../evaluation/reference_build/workboard-v1/matrix.test-capable.json)
+compares a fixed command interface with named checks. Both interfaces use
+the same sandbox, scripts, outputs, and limits. This isolates the interface
+change; graph-based selection is a separate comparison for an existing repo.
+
 ## Modes
 
 From least to most inclusive:

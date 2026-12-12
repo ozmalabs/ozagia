@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-reported-scope","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"contract_context":true,"recommend_checks":true,"hypothesis":"Worker-reported scope can trigger contract-linked recommendations."},
+  {"id":"qwen4-inferred-scope","parent":"qwen4-reported-scope","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"legacy_check":true,"order_check":true,"contract_context":true,"recommend_checks":true,"infer_scope":true,"hypothesis":"Inferring scope when it is omitted delivers relevant check recommendations that reported scope alone misses."}
+]

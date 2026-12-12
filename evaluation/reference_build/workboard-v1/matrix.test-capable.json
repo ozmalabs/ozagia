@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-check-commands","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","check_commands":true,"hypothesis":"The worker can run the same checks through a command-oriented interface."},
+  {"id":"qwen4-project-checks","parent":"qwen4-check-commands","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","project_checks":true,"hypothesis":"Named checks and descriptions help the worker choose useful feedback."}
+]

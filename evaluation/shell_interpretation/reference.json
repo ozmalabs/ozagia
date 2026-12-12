@@ -1,0 +1,29 @@
+{
+  "version": "1.0.0",
+  "facts": [
+    {"feature": "and-list", "dialect": "POSIX", "meaning": "The right side of && runs only if the left side returns zero.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_09_03"},
+    {"feature": "or-list", "dialect": "POSIX", "meaning": "The right side of || runs only if the left side returns nonzero.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_09_03"},
+    {"feature": "pipeline", "dialect": "POSIX", "meaning": "Connect stdout to the following command's stdin. Without pipefail, a non-negated pipeline returns the last command's status.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_09_02"},
+    {"feature": "merge-stderr", "dialect": "POSIX", "meaning": "2>&1 duplicates the current stdout descriptor onto stderr. Redirections are applied left to right.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_07"},
+    {"feature": "bash-pipe-merge", "dialect": "Bash", "meaning": "|& pipes stderr as well as stdout, with the implicit duplication applied after explicit redirections on the first command.", "source": "https://www.gnu.org/software/bash/manual/html_node/Pipelines.html"},
+    {"feature": "quoted-words", "dialect": "POSIX", "meaning": "Quoting affects token recognition and expansion; a quoted shell operator is data.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/V3_chap02.html#tag_19_02"},
+    {"feature": "tail", "dialect": "GNU Coreutils", "meaning": "tail -n N selects the last N lines; stdin is used if no file is named.", "source": "https://www.gnu.org/software/coreutils/manual/html_node/tail-invocation.html"},
+    {"feature": "cd", "dialect": "POSIX", "meaning": "Change the working directory in the current shell execution environment.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cd.html"},
+    {"feature": "git.status", "dialect": "Git", "meaning": "Show working tree and index status.", "source": "https://git-scm.com/docs/git-status"},
+    {"feature": "git.diff", "dialect": "Git", "meaning": "Show differences between the selected trees, index, or working tree.", "source": "https://git-scm.com/docs/git-diff"},
+    {"feature": "rg", "dialect": "ripgrep", "meaning": "Search for lines matching a pattern.", "source": "https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md"},
+    {"feature": "cat", "dialect": "POSIX", "meaning": "Write input files, or stdin, to stdout.", "source": "https://pubs.opengroup.org/onlinepubs/9799919799/utilities/cat.html"},
+    {"feature": "pytest", "dialect": "pytest", "meaning": "Run selected tests; -k selects by keyword expression.", "source": "https://docs.pytest.org/en/stable/how-to/usage.html"},
+    {"feature": "cargo.test", "dialect": "Cargo", "meaning": "Compile and execute unit, integration and documentation tests; options control selection.", "source": "https://doc.rust-lang.org/cargo/commands/cargo-test.html"},
+    {"feature": "npm.test", "dialect": "npm", "meaning": "Run the package's test script; the package determines what the script does.", "source": "https://docs.npmjs.com/cli/v11/commands/npm-test"},
+    {"feature": "jq", "dialect": "jq", "meaning": "Apply the given filter to JSON inputs.", "source": "https://jqlang.org/manual/"}
+  ],
+  "interpretations": {
+    "shell:git.status": "changes",
+    "shell:git.diff": "changes",
+    "shell:rg": "search",
+    "shell:cat": "read",
+    "shell:pytest": "verify",
+    "shell:cargo.test": "verify"
+  }
+}

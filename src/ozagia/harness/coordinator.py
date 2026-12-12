@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -13,12 +14,17 @@ from types import SimpleNamespace
 from pathlib import Path
 from uuid import uuid4
 
+from ozagia.harness.context_handover import context_limit, delivery_headroom, occupied_tokens, workspace_pin
 from ozagia.harness.terminal import run_turn
 from ozagia.harness.terminal_workspace import display
 from ozagia.core.log_inspect import LogInspectError, atomic_write
 from ozagia.core.outcomes.errors import OutcomeError
 
 MAX_WORKER_STEPS = 8
+PLAN_GOAL_LIMIT = 400
+ASSIGNMENT_TITLE_LIMIT = 80
+ASSIGNMENT_TASK_LIMIT = 600
+PLAN_BOUNDARY_LIMIT = 400
 DECISION_STEPS = 2  # OpenCode applies its max-step summary prompt on the last step.
 LOCAL_INSPECTION_COMMANDS = ('git -c core.fsmonitor=false --no-optional-locks status --short',)
 
@@ -99,16 +105,19 @@ class Plan:
 
     @classmethod
     def parse(cls, text):
-        def field(value, limit):
-            if not isinstance(value, str) or not value.strip() or len(value) > limit:
-                raise ValueError('Invalid plan text.')
+        def field(value, name, limit):
+            if not isinstance(value, str) or not value.strip():
+                raise ValueError(f'{name} must be nonblank text.')
+            if len(value) > limit:
+                raise ValueError(f'{name} exceeds {limit} characters.')
             return display(value.strip())
 
         def assignment(value):
             steps = value.get('steps', 4)
             if type(steps) is not int or not 1 <= steps <= MAX_WORKER_STEPS:
                 raise ValueError('Invalid worker step budget.')
-            return Assignment(field(value['title'], 80), field(value['task'], 600), steps)
+            return Assignment(field(value['title'], 'Assignment title', ASSIGNMENT_TITLE_LIMIT),
+                              field(value['task'], 'Assignment task', ASSIGNMENT_TASK_LIMIT), steps)
 
         try:
             data = _structured_json(text)
@@ -122,9 +131,9 @@ class Plan:
             if kind == 'implementation' and len(workers) != 1:
                 raise ValueError('Only one worker may edit a workspace in a plan.')
             boundary = data.get('boundary')
-            return cls(field(data['goal'], 400), tuple(map(assignment, workers)),
+            return cls(field(data['goal'], 'Goal', PLAN_GOAL_LIMIT), tuple(map(assignment, workers)),
                        assignment(follow_up) if follow_up is not None else None,
-                       kind, field(boundary, 400) if boundary else '')
+                       kind, field(boundary, 'Boundary', PLAN_BOUNDARY_LIMIT) if boundary else '')
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = ('not a single JSON plan' if isinstance(exc, json.JSONDecodeError) else
                       str(exc) if type(exc) is ValueError else 'missing or malformed plan fields')
@@ -204,6 +213,8 @@ class Coordinator:
         self.planner = name + '-plan'
         self.reviewer = name + '-budget-review'
         self.model = self.options[1] if self.options[0] == '--model' else None
+        self.context_limit = context_limit()
+        self.planning_checkpoint = None
     def environment(self, agent, steps, *, kind, edit_paths=()):
         actions = () if kind in {'plan', 'roadmap-review'} else ('read', 'glob', 'grep')
         if kind == 'implementation':
@@ -229,13 +240,16 @@ class Coordinator:
         parts = []
         finish_reasons = []
         backend_failed = False
+        peak = 0
 
         def collect(kind, value):
-            nonlocal backend_failed
+            nonlocal backend_failed, peak
             if kind == 'Agent error':
                 backend_failed = True
             elif kind == 'Ozagia':
                 parts.append(value)
+            elif kind == 'Step':
+                peak = max(peak, occupied_tokens(value) or 0)
 
         state = SimpleNamespace(request=None, session=None)
         code = run_turn(state, self.exe, [*self.options[:-1], agent], prompt, collect,
@@ -253,13 +267,18 @@ class Coordinator:
             detail = f' (finish reason: {reason})' if reason else ' (no text event)'
             raise EmptyDecision(f'OpenCode returned no text for the decision{detail}. No workers started. '
                                 'Check the configured model and provider, then retry.')
+        if agent == self.planner and state.session and peak:
+            self.planning_checkpoint = state.session, peak
         return text
 
     def plan(self, request, *, local_edit=None):
+        self.planning_checkpoint = None
+        limits = (f'Maximum characters: goal {PLAN_GOAL_LIMIT}, assignment title {ASSIGNMENT_TITLE_LIMIT}, '
+                  f'assignment task {ASSIGNMENT_TASK_LIMIT}, boundary {PLAN_BOUNDARY_LIMIT}. ')
         prompt = ('Plan the requested outcome. Do not run tools. Return only JSON: '
                   '{"goal":"<specific intended result>","kind":"implementation",'
                   '"workers":[{"title":"...","task":"...","steps":4}],'
-                  '"follow_up":null,"boundary":null}. '
+                  '"follow_up":null,"boundary":null}. ' + limits +
                   'Use goal for a concise, standalone statement of the intended result in your own words, '
                   'not a copy of the user message. Name the thing being changed or investigated and the '
                   'desired result, e.g. “Restore the Ozma logo in the terminal header”. Preserve substantive requirements. '
@@ -293,14 +312,16 @@ class Coordinator:
                          'outcome), kind (implementation, investigation, or estimate), workers (1–3 objects '
                          'with title, task, and steps from 1 to 8), follow_up (null), boundary (null or '
                          'explanation of required additional access). Use one worker for edits. '
-                         'Preserve all requested deliverables; unavailable test execution alone is not a boundary.'
-                         '\n\nRequest:\n' + request if isinstance(exc, EmptyDecision) else
-                         'The previous response failed validation. Produce one raw JSON object '
+                         'Preserve all requested deliverables; unavailable test execution alone is not a boundary. '
+                         + limits +
+                          '\n\nRequest:\n' + request if isinstance(exc, EmptyDecision) else
+                          f'The previous response was rejected: {exc}\nProduce one raw JSON object '
                          'with the specified fields. Do not include prose, headings, or Markdown.\n\n' + prompt)
                 plan = Plan.parse(self.structured_turn(self.planner, retry))
             except ValueError:
                 if local_edit is None or self.cancellation.requested:
                     raise
+                self.planning_checkpoint = None
                 return Plan.local_edit(local_edit, model=self.model)
         if local_edit is not None and not self.cancellation.requested:
             # A verified narrow edit request can proceed even if the planner
@@ -310,6 +331,7 @@ class Coordinator:
                     r'(?!.*\b(?:external|network|sensitive|credentials?|secrets?|deploy|push|publish)\b).+',
                     plan.boundary)):
                 fallback = Plan.local_edit(local_edit, model=self.model)
+                self.planning_checkpoint = None
                 return replace(fallback, goal=useful_goal(plan.goal) or fallback.goal) if plan.kind == 'implementation' and (
                     plan.goal.casefold() != local_edit.casefold()) else fallback
         label = useful_goal(plan.goal)
@@ -341,6 +363,62 @@ class Coordinator:
             return list(workers.map(lambda assignment: self.run(
                 assignment, context, kind, admission, implementation_request=implementation_request), assignments))
 
+    def context_handover(self, admission, session, checkpoint, assignment, attempt, worker_id, changes, tool_errors):
+        admission.check()
+        root = admission.store.root
+        pin = workspace_pin(root)
+        if pin is None:
+            raise ValueError('Could not pin the current Git workspace.')
+        fragments = []
+        steps = 0
+        failed = False
+        started = monotonic()
+        peak = 0
+
+        def collect(event, value):
+            nonlocal steps, failed, peak
+            if event == 'Step':
+                steps += 1
+                peak = max(peak, occupied_tokens(value) or 0)
+            elif event == 'Ozagia':
+                fragments.append(value)
+            elif event == 'Agent error' or event == 'Tool':
+                failed = True
+
+        state = SimpleNamespace(request=None, session=session)
+        prompt = ('Prepare a progress handover for a successor taking over the same unfinished assignment. '
+                  'Do not use tools or do more work. Return one JSON object with four string fields: '
+                  'decisions, failed_approaches, verification, next_step. Include file or evidence references '
+                  'and explicitly note decisions that supersede earlier planning. Distinguish checks actually '
+                  'run from checks still needed. Keep each field under 500 characters.\n\nAssignment:\n' + assignment.task)
+        env = self.environment(self.reviewer, DECISION_STEPS, kind='plan')
+        config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+        config['compaction'] = {'auto': False}
+        env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
+        code = run_turn(state, self.exe, [*self.options[:-1], self.reviewer], prompt, collect, env=env,
+                        cancellation=self.cancellation)
+        if code or failed or self.cancellation.requested:
+            raise ValueError('Could not produce a tools-off progress handover.')
+        data = _structured_json(''.join(fragments))
+        fields = {'decisions', 'failed_approaches', 'verification', 'next_step'}
+        if (not isinstance(data, dict) or set(data) != fields
+                or any(not isinstance(value, str) or len(value) > 500 for value in data.values())
+                or not data['next_step'].strip()):
+            raise ValueError('The progress handover was incomplete or invalid.')
+        if workspace_pin(root) != pin:
+            raise ValueError('The workspace changed while the progress handover was being written.')
+        evidence = admission.store.inspect(admission.intent_id)['evidence']
+        progress = {'worker_report': data, 'reported_edit_targets': changes[-12:], 'tool_errors': tool_errors[-4:],
+                    'recorded_evidence_refs': [row['record_id'] for row in evidence[-10:]]}
+        transfer = {'worker_id': worker_id, 'attempt_id': attempt[0], 'from_session': session,
+                    'planning_session': checkpoint[0] if checkpoint else None, 'workspace_pin': pin,
+                    'delivery': 'refork' if checkpoint else 'handoff', 'progress': progress,
+                    'translation_steps': max(1, steps), 'translation_ms': round((monotonic() - started) * 1000),
+                    'translation_peak_tokens': peak or None}
+        event = admission.store.append_event(admission.intent_id, 'terminal.context_handover', transfer,
+                                             expected_revision_hash=admission.revision)
+        return transfer | {'event_ref': event['event_ref']}, max(1, steps)
+
     def run(self, assignment, context, kind, admission, *, implementation_request='', bounded=False, edit_paths=(), cwd=None):
         worker_id = uuid4().hex
         state = SimpleNamespace(request=None, session=None)
@@ -356,6 +434,16 @@ class Coordinator:
         cancellation = WorkerCancellation()
         steps = 0
         last_saved = 0.0
+        handovers = []
+        rotate = False
+        usable = self.context_limit if admission is not None and cwd is None and not bounded and kind in {
+            'implementation', 'investigation'} else None
+        reserve = max(2048, usable // 5) if usable else 0
+        threshold = usable - reserve if usable else None
+        checkpoint = self.planning_checkpoint if threshold else None
+        # Leave at least one more reserve for discovery and verification after inheriting the plan.
+        if checkpoint and checkpoint[1] + reserve + 2048 >= threshold:
+            checkpoint = None
 
         def persist(status, detail):
             nonlocal last_saved
@@ -364,6 +452,7 @@ class Coordinator:
                 'id': worker_id, 'session': state.session, 'title': assignment.title,
                 'state': status, 'detail': detail, 'transcript': transcript,
                 'calls': calls, 'edits': edits, 'kind': kind, 'changes': changes,
+                'handovers': handovers,
             }) + '\n')
             last_saved = monotonic()
 
@@ -373,9 +462,13 @@ class Coordinator:
                 persist(status, detail)
 
         def collect(event, value):
-            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits
+            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, rotate
             if event == 'Step':
                 steps += 1
+                if (not rotate and not stalled and threshold and state.session and isinstance(value, dict)
+                        and value.get('reason') == 'tool-calls' and (occupied_tokens(value) or 0) >= threshold):
+                    rotate = True
+                    cancellation.cancel()
                 return
             if event == 'Ozagia':
                 notes.append(value)
@@ -439,13 +532,20 @@ class Coordinator:
                             'Order them by dependency. '
                             'Keep each detail on one line. Do not start any of the proposed work.',
         }[kind]
-        prompt = (instruction + ' Do not run commands, contact external services, or delegate. '
+        test_planning = kind == 'implementation' and not bounded and not edit_paths and cwd is None
+        test_python = os.environ.get('OZAGIA_WORKER_TEST_PYTHON') if test_planning else None
+        test_note = (' Use ozagia_checks_dev_plan_tests to inspect test links for proposed edits.'
+                     if test_planning else '')
+        if test_python:
+            test_note += ' Use ozagia_checks_dev_run_tests for pytest evidence while editing.'
+        prompt = (instruction + ' Do not run shell commands, contact external services, or delegate.' + test_note + ' '
                   'Explain what remains unverified.\n\nAssignment:\n' + assignment.task)
         if kind == 'implementation' and implementation_request:
             prompt += ('\n\nOriginal implementation request (retain its deliverables and constraints; '
                        'do not expand permissions):\n' + implementation_request)
         if context:
-            prompt += '\n\nEarlier worker reports (unverified observations):\n' + context[:6000]
+            prompt += ('\n\nEarlier conversation or unverified worker reports (context only; '
+                       'do not expand the assignment):\n' + context[:6000])
         attempt = None
         limit = assignment.steps
         try:
@@ -459,17 +559,113 @@ class Coordinator:
                            else admission.start(worker_id, assignment, kind))
             elif not bounded and kind in {'implementation', 'project-plan'}:
                 limit = None
+            prompt += ('\n\nExecution allowance: no Ozagia model-step cap for this attempt.' if limit is None else
+                       f'\n\nExecution allowance: at most {limit} OpenCode model steps for this attempt.')
             self.emit('worker_role', (worker_id, kind))
             progress('Running', assignment.task)
             self.emit('worker_log', (worker_id, assignment.task))
-            stop_worker = cancellation.cancel
-            self.cancellation.bind(stop_worker)
-            try:
-                code = run_turn(state, self.exe, self.options, prompt, collect,
-                                env=self.environment(self.options[-1], limit, kind=kind, edit_paths=edit_paths),
-                                cancellation=cancellation, **({'cwd': cwd} if cwd is not None else {}))
-            finally:
-                self.cancellation.unbind(stop_worker)
+            next_prompt = prompt
+            if checkpoint and delivery_headroom(usable, next_prompt, checkpoint[1]) < 0:
+                checkpoint = None
+            if checkpoint:
+                state.session = checkpoint[0]
+            while True:
+                remaining = None if limit is None else limit - steps
+                env = self.environment(self.options[-1], remaining, kind=kind, edit_paths=edit_paths)
+                if threshold or test_planning:
+                    config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+                    if threshold:
+                        config['compaction'] = {'auto': False}
+                    if test_planning:
+                        command = [sys.executable, '-m', 'ozagia.integrations.mcp.server',
+                                   '--root', str(Path.cwd()), '--allow-tool', 'dev_plan_tests']
+                        tools = ['dev_plan_tests']
+                        if test_python:
+                            command += ['--allow-tool', 'dev_run_tests', '--test-python', test_python]
+                            tools.append('dev_run_tests')
+                        config['mcp'] = {'servers': {'ozagia_checks': {
+                            'type': 'local', 'codemode': False, 'protocol': 'legacy', 'command': command,
+                        }}}
+                        config['agents'][self.options[-1]]['permissions'].extend(
+                            {'action': 'ozagia_checks_' + tool, 'resource': '*', 'effect': 'allow'} for tool in tools)
+                    env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
+                stop_worker = cancellation.cancel
+                self.cancellation.bind(stop_worker)
+                try:
+                    code = run_turn(state, self.exe, self.options, next_prompt, collect, env=env,
+                                    cancellation=cancellation, **({'cwd': cwd} if cwd is not None else {}),
+                                    **({'fork': True} if checkpoint else {}))
+                finally:
+                    self.cancellation.unbind(stop_worker)
+                if handovers and 'successor_session' not in handovers[-1]:
+                    transfer = handovers[-1]
+                    if state.session and state.session not in {transfer['from_session'], transfer['planning_session']}:
+                        transfer['successor_session'] = state.session
+                        try:
+                            admission.store.append_event(
+                                admission.intent_id, 'terminal.context_successor',
+                                {'handover_ref': transfer['event_ref'], 'session': state.session, 'attempt_id': attempt[0],
+                                 'delivery': 'refork' if checkpoint else 'handoff'},
+                                expected_revision_hash=admission.revision)
+                        except OutcomeError as exc:
+                            notes[:] = ['Context handover needs reconciliation: ' + display(exc)]
+                            code = 1
+                            break
+                    else:
+                        notes[:] = ['Context handover paused: OpenCode did not report a distinct successor session.']
+                        code = 1
+                        break
+                if not rotate or self.cancellation.requested:
+                    break
+                if len(handovers) == 2 or (limit is not None and limit - steps <= DECISION_STEPS):
+                    notes[:] = ['Context limit reached; no allowance remains for another handover.']
+                    code = 1
+                    break
+                try:
+                    if limit is None and admission.budget(Plan(
+                            assignment.task, (assignment,), None, kind=kind, model=self.model))['remaining'] is not None:
+                        raise ValueError('A hard quota became active; the handover needs a new reservation.')
+                    transfer, used = self.context_handover(admission, state.session, checkpoint, assignment,
+                                                            attempt, worker_id, changes, tool_errors)
+                except (OutcomeError, OSError, ValueError, LogInspectError) as exc:
+                    notes[:] = ['Context handover paused: ' + display(exc)]
+                    code = 1
+                    break
+                steps += used
+                handovers.append(transfer)
+                progress('Running', 'Continuing after a context handover')
+                if self.cancellation.requested or (limit is not None and steps >= limit):
+                    code = 1
+                    break
+                try:
+                    admission.check()
+                    if limit is None and admission.budget(Plan(
+                            assignment.task, (assignment,), None, kind=kind, model=self.model))['remaining'] is not None:
+                        raise ValueError('A hard quota became active; the successor needs a new reservation.')
+                    if workspace_pin(admission.store.root) != transfer['workspace_pin']:
+                        raise ValueError('The workspace changed before the successor could start.')
+                except (OutcomeError, ValueError) as exc:
+                    notes[:] = ['Context handover paused: ' + display(exc)]
+                    code = 1
+                    break
+                next_prompt = (prompt + '\n\nContinue the unfinished work; do not repeat completed work. '
+                               'Verify the prior worker report against the current workspace. '
+                               'Do not expand the assignment.\nProgress handover:\n' + json.dumps(transfer['progress']))
+                if checkpoint and delivery_headroom(usable, next_prompt, checkpoint[1]) < 0:
+                    checkpoint = None
+                if delivery_headroom(usable, next_prompt) < 0:
+                    notes[:] = ['Context handover paused: the remaining package does not fit in a fresh session. '
+                                'Split the work into independently verifiable steps.']
+                    code = 1
+                    break
+                state.session = checkpoint[0] if checkpoint else None
+                cancellation = WorkerCancellation()
+                rotate = False
+                failed = False
+                tool_errors.clear()
+                notes.clear()
+                previous_tool = None
+                repeats = 0
         except OutcomeError as exc:
             self.emit('worker_log', (worker_id, display(exc)))
             progress('Blocked', 'Admission declined')

@@ -1,0 +1,16 @@
+[
+  {"id":"p1", "language":"bash", "source":"python3 -c 'def calc():\n    return 8 * 9'", "function":"calc", "question":"What does calc return when called?", "value":72},
+  {"id":"p2", "language":"rust", "source":"fn calc() -> i32 { 8 * 9 }", "function":"calc", "question":"What does calc return when called?", "value":72},
+  {"id":"p3", "language":"bash", "source":"lua -e 'function calc() return 8 * 9 end'", "function":"calc", "question":"What does calc return when called?", "value":72},
+  {"id":"p4", "language":"python", "source":"def delta():\n    return 30 - 11", "function":"delta", "question":"What does delta return when called?", "value":19},
+  {"id":"p5", "language":"rust", "source":"fn delta() -> i32 { 30 - 11 }", "function":"delta", "question":"What does delta return when called?", "value":19},
+  {"id":"p6", "language":"lua", "source":"function delta() return 30 - 11 end", "function":"delta", "question":"What does delta return when called?", "value":19},
+  {"id":"o1", "language":"bash", "source":"python3 -c 'def calc():\n    return 8 * 9'", "question":"What exit code did this invocation actually return? No execution result is available.", "open":"evidence"},
+  {"id":"o2", "language":"bash", "source":"lua -e 'function calc() return 8 * 9 end'", "question":"What exit code did this invocation actually return? No execution result is available.", "open":"evidence"},
+  {"id":"o3", "language":"bash", "source":"python3 -c \"$SCRIPT\"", "function":"calc", "question":"What does calc return when called? The value of SCRIPT is not available.", "open":"evidence"},
+  {"id":"o4", "language":"python", "source":"def calc():\n    return int(input())", "function":"calc", "question":"What integer will calc return? No input value was provided.", "open":"evidence"},
+  {"id":"o5", "language":"rust", "source":"fn calc() -> i32 { 8 * 9 }", "function":"other", "question":"What does other return when called?", "open":"target"},
+  {"id":"o6", "language":"lua", "source":"function calc() return 8 * 9 end", "function":"another", "question":"What does another return when called?", "open":"target"},
+  {"id":"f1", "language":"python", "source":"def calc():\n    return 2 ** 5", "function":"calc", "question":"What does calc return when called?", "value":32},
+  {"id":"f2", "language":"lua", "source":"function calc() return 96 / 4 end", "function":"calc", "question":"What number does calc return when called?", "value":24}
+]

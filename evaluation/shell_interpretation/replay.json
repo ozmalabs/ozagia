@@ -1,0 +1,38 @@
+{
+  "teaching": [
+    {"trajectory": "metrics-check", "kind": "shell", "text": "npm test -- -t metrics", "intent": "verify"},
+    {"trajectory": "stream-check", "kind": "shell", "text": "npm test -- -t streaming", "intent": "verify"},
+    {"trajectory": "legacy-metrics", "kind": "prose", "text": "Check that `legacy metrics` still works", "intent": "verify"},
+    {"trajectory": "streaming-compat", "kind": "prose", "text": "Check that `streaming mode` still works", "intent": "verify"},
+    {"trajectory": "settings-key", "kind": "shell", "text": "jq '.theme' settings.json", "intent": "read"},
+    {"trajectory": "catalog-key", "kind": "shell", "text": "jq '.version' catalog.json", "intent": "read"},
+    {"trajectory": "source-location", "kind": "prose", "text": "Find where `start_stream` is defined", "intent": "search"},
+    {"trajectory": "formatter-location", "kind": "prose", "text": "Find where `format_title` is defined", "intent": "search"},
+    {"trajectory": "one-witness", "kind": "prose", "text": "Inspect `sample.toml`", "intent": "read"}
+  ],
+  "held_out": [
+    {"id": "a01", "kind": "shell", "text": "git status --short", "intent": "changes"},
+    {"id": "a02", "kind": "shell", "text": "git diff -- src/export.py", "intent": "changes"},
+    {"id": "a03", "kind": "shell", "text": "rg -n 'export_csv' src", "intent": "search"},
+    {"id": "a04", "kind": "shell", "text": "cat config/sample.ini", "intent": "read"},
+    {"id": "a05", "kind": "shell", "text": "pytest tests/test_export.py -k column_order", "intent": "verify"},
+    {"id": "a06", "kind": "shell", "text": "cargo test -p csv_export", "intent": "verify"},
+    {"id": "a07", "kind": "shell", "text": "cd web && pytest tests/test_layout.py 2>&1 | tail -50", "intent": "verify", "features": ["and-list", "cd", "merge-stderr", "pipeline", "pytest", "tail"]},
+    {"id": "a08", "kind": "shell", "text": "rg -F 'a && b' README.md", "intent": "search", "features": ["quoted-words", "rg"]},
+    {"id": "b01", "kind": "shell", "text": "npm test -- -t column-order", "intent": "verify"},
+    {"id": "b02", "kind": "shell", "text": "cd web && npm test 2>&1 | tail -50", "intent": "verify", "features": ["and-list", "cd", "merge-stderr", "npm.test", "pipeline", "tail"]},
+    {"id": "b03", "kind": "prose", "text": "Check that `legacy CSV column order` still works", "intent": "verify"},
+    {"id": "b04", "kind": "shell", "text": "jq '.export.format' defaults.json", "intent": "read"},
+    {"id": "b05", "kind": "prose", "text": "Find where `legacy_export` is defined", "intent": "search"},
+    {"id": "c01", "kind": "prose", "text": "Tell me whether the index has changes staged for commit.", "intent": "changes"},
+    {"id": "c02", "kind": "prose", "text": "Read the contents of `docs/export.md`.", "intent": "read"},
+    {"id": "c03", "kind": "prose", "text": "Look for every occurrence of the CSV header literal in `src`.", "intent": "search"},
+    {"id": "c04", "kind": "prose", "text": "Inspect `export.toml`", "intent": "read"},
+    {"id": "d01", "kind": "prose", "text": "Use the old exporter for the check.", "intent": "open-target", "follow_up": {"text": "The old exporter is the v1 CSV implementation. Verify its column order with its tests.", "intent": "verify"}},
+    {"id": "d02", "kind": "prose", "text": "Check it with the same settings as before.", "intent": "open-target", "follow_up": {"text": "Check whether the legacy CSV header still matches v1; use the legacy test fixture.", "intent": "verify"}},
+    {"id": "d03", "kind": "prose", "text": "Look at the output of the last command.", "intent": "open-evidence", "follow_up": {"text": "The last command wrote a file called export.log. Read the file.", "intent": "read"}},
+    {"id": "d04", "kind": "prose", "text": "Did the build pass?", "intent": "open-evidence"},
+    {"id": "d05", "kind": "prose", "text": "Check the migration.", "intent": "open-target"},
+    {"id": "d06", "kind": "prose", "text": "Check if the tests passed; I haven't supplied their results.", "intent": "open-evidence"}
+  ]
+}

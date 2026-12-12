@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-direct-guarded","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","hypothesis":"The shared shell-denial limit bounds unproductive retries."},
+  {"id":"qwen4-smoke-repair","parent":"qwen4-direct-guarded","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","smoke_repair":true,"hypothesis":"Public smoke feedback and one bounded repair improve verified delivery within the same build budget."}
+]

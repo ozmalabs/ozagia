@@ -1,0 +1,25 @@
+{
+  "operations": {
+    "import": ["legacy-dependency-links", "snapshot-id-order", "legacy-replaces-existing", "legacy-forward-dependency"],
+    "export": ["snapshot-id-order"]
+  },
+  "rules": {
+    "legacy-dependency-links": {
+      "requirement": "Version-0 import preserves dependency links in the migrated snapshot.",
+      "check": "legacy_dependencies"
+    },
+    "snapshot-id-order": {
+      "requirement": "Snapshot output sorts projects and items by ID.",
+      "check": "snapshot_order"
+    },
+    "legacy-replaces-existing": {
+      "requirement": "Version-0 import replaces existing projects and items in a populated database.",
+      "check": "legacy_replaces_existing"
+    },
+    "legacy-forward-dependency": {
+      "requirement": "A valid version-0 dependency can reference an item that sorts later by ID.",
+      "check": "legacy_forward_dependency"
+    }
+  },
+  "source": "SPEC.md#behavior-and-invariants"
+}

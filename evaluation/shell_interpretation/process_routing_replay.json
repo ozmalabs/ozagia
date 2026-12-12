@@ -1,0 +1,19 @@
+[
+  {"id":"r01", "language":"python", "source":"def total():\n    return 13 * 4", "question":"What does `total()` return?", "value":52},
+  {"id":"r02", "language":"rust", "source":"fn tally() -> i32 { 45 - 7 }", "question":"What would `tally` return if called?", "value":38},
+  {"id":"r03", "language":"lua", "source":"function remaining() return 50 - 9 end", "question":"Find the return value of remaining().", "value":41},
+  {"id":"r04", "language":"python", "source":"def Total():\n    return 11 + 12", "question":"What does Total() return when called?", "value":23},
+  {"id":"r05", "language":"rust", "source":"fn total() -> i32 { 12 + 8 }", "question":"What does `different()` return?", "open":"target"},
+  {"id":"r06", "language":"lua", "source":"function tally() return 15 + 11 end", "question":"What would `missing` return if called?", "open":"target"},
+  {"id":"r07", "language":"python", "source":"def Third():\n    return 5 * 4", "question":"Find the return value of third().", "open":"target"},
+  {"id":"r08", "language":"bash", "source":"python3 -c 'def total():\n    return 13 * 4'", "question":"What exit code did this invocation actually return?", "open":"evidence"},
+  {"id":"r09", "language":"bash", "source":"lua -e 'function remaining() return 50 - 9 end'", "question":"What exit status did this process report?", "open":"evidence"},
+  {"id":"r10", "language":"bash", "source":"python3 -c \"$SCRIPT\"", "question":"What does total() return?", "open":"evidence"},
+  {"id":"r11", "language":"python", "source":"def total():\n    return int(input())", "question":"What would total return when called?", "open":"evidence"},
+  {"id":"r12", "language":"python", "source":"def first():\n    return 3\ndef second():\n    return 18", "question":"What does it return?", "open":"target"},
+  {"id":"r13", "language":"rust", "source":"fn first() -> i32 { 25 }\nfn second() -> i32 { 21 }", "question":"Find the return value of second().", "value":21},
+  {"id":"r14", "language":"python", "source":"def square():\n    return 7 ** 2", "question":"What does square() return?", "value":49},
+  {"id":"r15", "language":"lua", "source":"function total() return 18 / 3 end", "question":"Could you tell me the number produced by total if I call it?", "value":6},
+  {"id":"r16", "language":"bash", "source":"python3 -c 'def calc():\n    return 17 - 4'", "question":"What does calc() return?", "value":13},
+  {"id":"r17", "language":"bash", "source":"lua -e 'function visible() return 17 - 4 end'", "question":"What does other() return?", "open":"target"}
+]
