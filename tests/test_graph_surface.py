@@ -74,6 +74,8 @@ FULL_SURFACE_TOOLS = [
     "dev_live_diff", "dev_live_save", "dev_aws_cli_check",
     "dev_relay_plan", "dev_preflight_plan", "dev_runtime_status",
     "dev_runtime_logs", "research_fetch",
+    # Planning which tests cover an edit (05f8522); appended in coding and combined modes.
+    "dev_plan_tests",
 ]
 VERBS = ["find", "node", "expand", "impact", "edit", "create", "check", "note"]
 FEDERATION_TOOLS = ["federation_status", "federation_search", "federation_node", "federation_check"]
