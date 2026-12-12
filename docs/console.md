@@ -1611,3 +1611,18 @@ both sizes. The one alternative offered is "Send without the map". It sends the
 person's message alone, and the composer says so. The map is never trimmed or
 dropped silently.
 
+### Worker briefs
+
+The coordinator's workers take the goal's confirmed map at dispatch. Each
+worker's brief is its assignment's task, then the map's requirements. An
+implementation worker may write only the map's write scope (or the narrower
+paths it was given), and its edit permission is limited to those paths. A worker
+whose given paths are wider than the map's write scope, or a map with a blocking
+finding, does not start: its report line gives the reason, and no attempt is
+admitted. Without a confirmed map, the brief is the assignment's task, as before.
+When the revision has only a carried-forward proposal, the brief adds one line
+saying no confirmed map applies to the revision. The proposal is not applied.
+The map's digest is written to the worker's record in the coordinator's worker
+directory. The journal does not record it. Roadmap-review and project-plan workers
+do not get the map.
+

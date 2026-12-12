@@ -291,7 +291,7 @@ def test_plain_language_project_plan_records_native_work_without_starting_it(tmp
     answer = json.dumps({'goal': 'Prepare the next release', 'milestones': [
         {'title': 'Release readiness', 'tasks': [{'title': 'Run smoke tests', 'detail': 'Record the results.'}]},
     ]})
-    def batch(self, assignments, *, kind, admission):
+    def batch(self, assignments, *, kind, admission, **_kwargs):
         assert kind == 'project-plan' and admission and assignments[0].task == request
         return [('Build plan', 'Reported', answer, 'worker')]
     monkeypatch.setattr(Coordinator, 'batch', batch)
@@ -430,7 +430,7 @@ def test_direct_implementation_dispatches_one_worker_without_model_plan(tmp_path
     monkeypatch.setattr(Coordinator, 'plan', lambda *_args, **_kwargs: pytest.fail('must not call the model planner'))
     calls = []
 
-    def batch(self, assignments, *, kind, admission):
+    def batch(self, assignments, *, kind, admission, **_kwargs):
         calls.append((assignments, kind, admission.intent_id))
         return []
 

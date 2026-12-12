@@ -17,6 +17,10 @@ from uuid import uuid4
 from ozagia.harness.context_handover import context_limit, delivery_headroom, occupied_tokens, workspace_pin
 from ozagia.harness.terminal import run_turn
 from ozagia.harness.terminal_workspace import display
+from ozagia.core import instruction_map as instruction_map_core
+from ozagia.core import instruction_store
+from ozagia.core.instruction_map import InstructionMapError
+from ozagia.core.instruction_store import InstructionError
 from ozagia.core.log_inspect import LogInspectError, atomic_write
 from ozagia.core.outcomes.errors import OutcomeError
 
@@ -27,9 +31,55 @@ ASSIGNMENT_TASK_LIMIT = 600
 PLAN_BOUNDARY_LIMIT = 400
 DECISION_STEPS = 2  # OpenCode applies its max-step summary prompt on the last step.
 LOCAL_INSPECTION_COMMANDS = ('git -c core.fsmonitor=false --no-optional-locks status --short',)
+NO_CONFIRMED_MAP_NOTE = 'Note: no confirmed instruction map for this revision.'
 
 class EmptyDecision(ValueError):
     """The configured backend completed without a usable text event."""
+
+
+class InstructionRefused(ValueError):
+    """The goal's instruction map does not allow this worker to start. The message is for the coordinator's output."""
+
+
+def instruction_brief(store, intent_id, revision_hash, assignment, kind, edit_paths):
+    """The worker's task text and write grant under the goal's confirmed instruction map.
+
+    Returns ``(task, digest, write)``. With a confirmed map, ``task`` is the assignment's task, then the
+    rendered requirements, and ``write`` is the worker's write grant. ``digest`` is the map's digest.
+    Without one, ``task`` is the assignment's task (plus one note when a proposal exists), and
+    ``digest`` and ``write`` are None. A proposal is never applied.
+
+    Raises :class:`InstructionRefused` when the map has blocking findings, when the worker's edit paths
+    are wider than the map's write scope, when the map allows no write path to an editing worker, or
+    when the goal's revision is no longer the one the work was planned against.
+    """
+    try:
+        current = instruction_store.status(store, intent_id)
+        if current.revision_hash != revision_hash:
+            raise InstructionRefused('The goal changed after this work was planned, so no worker started.')
+        if current.confirmed is None:
+            if current.pending is None and current.carry is None:
+                return assignment.task, None, None
+            return assignment.task + '\n\n' + NO_CONFIRMED_MAP_NOTE, None, None
+        doc = instruction_store.read_map(store, current.confirmed.digest)
+        scope_root = str(store.root)
+        blocks = instruction_map_core.blocking(instruction_map_core.dispatch_check(doc, scope_root=scope_root))
+        if blocks:
+            raise InstructionRefused('The goal\'s instruction map has blocking findings, so no worker started: '
+                                     + instruction_map_core.summarize(blocks))
+        scope = doc['scope']
+        if edit_paths and not set(edit_paths) <= set(scope['write']):
+            raise InstructionRefused('The worker\'s edit paths ' + ', '.join(edit_paths)
+                                     + ' are wider than the instruction map\'s write scope, so no worker started.')
+        write = list(edit_paths) or (list(scope['write']) if kind == 'implementation' else [])
+        if kind == 'implementation' and not write:
+            raise InstructionRefused('The instruction map allows no write path, so no editing worker started.')
+        text = instruction_map_core.brief_for_worker(
+            doc, {'write': write, 'read_only': list(scope['read_only'])}, scope_root=scope_root)
+    except (InstructionMapError, InstructionError, OutcomeError) as exc:
+        raise InstructionRefused('The instruction map refused this worker: ' + str(exc)) from exc
+    return assignment.task + '\n\n' + text, current.confirmed.digest, tuple(write)
+
 
 def useful_goal(value):
     if not isinstance(value, str):
@@ -356,12 +406,12 @@ class Coordinator:
             raise ValueError('Budget reviewer did not explain the decision.')
         return envelope
 
-    def batch(self, assignments, *, context='', kind='investigation', admission=None, implementation_request=''):
+    def batch(self, assignments, *, context='', kind='investigation', admission=None, implementation_request='',
+              intent_id=None, revision_hash=None):
         with ThreadPoolExecutor(max_workers=len(assignments)) as workers:
-            if not implementation_request:
-                return list(workers.map(lambda assignment: self.run(assignment, context, kind, admission), assignments))
             return list(workers.map(lambda assignment: self.run(
-                assignment, context, kind, admission, implementation_request=implementation_request), assignments))
+                assignment, context, kind, admission, implementation_request=implementation_request,
+                intent_id=intent_id, revision_hash=revision_hash), assignments))
 
     def context_handover(self, admission, session, checkpoint, assignment, attempt, worker_id, changes, tool_errors):
         admission.check()
@@ -419,8 +469,10 @@ class Coordinator:
                                              expected_revision_hash=admission.revision)
         return transfer | {'event_ref': event['event_ref']}, max(1, steps)
 
-    def run(self, assignment, context, kind, admission, *, implementation_request='', bounded=False, edit_paths=(), cwd=None):
+    def run(self, assignment, context, kind, admission, *, implementation_request='', bounded=False, edit_paths=(),
+            cwd=None, intent_id=None, revision_hash=None):
         worker_id = uuid4().hex
+        instruction_digest = None
         state = SimpleNamespace(request=None, session=None)
         notes, transcript = [], [assignment.task]
         failed = False
@@ -453,6 +505,7 @@ class Coordinator:
                 'state': status, 'detail': detail, 'transcript': transcript,
                 'calls': calls, 'edits': edits, 'kind': kind, 'changes': changes,
                 'handovers': handovers,
+                **({'instruction_digest': instruction_digest} if instruction_digest else {}),
             }) + '\n')
             last_saved = monotonic()
 
@@ -532,6 +585,19 @@ class Coordinator:
                             'Order them by dependency. '
                             'Keep each detail on one line. Do not start any of the proposed work.',
         }[kind]
+        if intent_id is not None:
+            if admission is None:
+                raise ValueError('A worker under the goal\'s instruction map needs the goal admission.')
+            try:
+                brief_task, instruction_digest, write_grant = instruction_brief(
+                    admission.store, intent_id, revision_hash, assignment, kind, edit_paths)
+            except InstructionRefused as exc:
+                self.emit('worker_log', (worker_id, str(exc)))
+                progress('Blocked', 'Refused by the instruction map')
+                return assignment.title, 'Blocked', str(exc), worker_id
+        else:
+            brief_task, write_grant = assignment.task, None
+        grant_paths = edit_paths if write_grant is None else write_grant
         test_planning = kind == 'implementation' and not bounded and not edit_paths and cwd is None
         test_python = os.environ.get('OZAGIA_WORKER_TEST_PYTHON') if test_planning else None
         test_note = (' Use ozagia_checks_dev_plan_tests to inspect test links for proposed edits.'
@@ -539,7 +605,7 @@ class Coordinator:
         if test_python:
             test_note += ' Use ozagia_checks_dev_run_tests for pytest evidence while editing.'
         prompt = (instruction + ' Do not run shell commands, contact external services, or delegate.' + test_note + ' '
-                  'Explain what remains unverified.\n\nAssignment:\n' + assignment.task)
+                  'Explain what remains unverified.\n\nAssignment:\n' + brief_task)
         if kind == 'implementation' and implementation_request:
             prompt += ('\n\nOriginal implementation request (retain its deliverables and constraints; '
                        'do not expand permissions):\n' + implementation_request)
@@ -571,7 +637,7 @@ class Coordinator:
                 state.session = checkpoint[0]
             while True:
                 remaining = None if limit is None else limit - steps
-                env = self.environment(self.options[-1], remaining, kind=kind, edit_paths=edit_paths)
+                env = self.environment(self.options[-1], remaining, kind=kind, edit_paths=grant_paths)
                 if threshold or test_planning:
                     config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
                     if threshold:

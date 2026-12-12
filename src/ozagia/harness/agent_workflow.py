@@ -68,7 +68,8 @@ class AgentWorkflow:
                 self.publish(('activity_phase', 'Running a second check on the findings'))
                 if plan.workers != (assignment,):
                     emit('Revised follow-up', '; '.join(f'{step.title} — {step.task}' for step in plan.workers))
-                self.report(coordinator.batch(plan.workers, context=self.report_context, admission=admission), emit)
+                self.report(coordinator.batch(plan.workers, context=self.report_context, admission=admission,
+                                              intent_id=admission.intent_id, revision_hash=admission.revision), emit)
             return
         explicit_edit = request.startswith('/implement ')
         goal = request.removeprefix('/implement ' if explicit_edit else '/coordinate ').strip()
@@ -180,7 +181,8 @@ class AgentWorkflow:
                        if plan.kind == 'implementation' and (not direct or plan != original) else {})
         if auto_edit and not explicit_edit and context:
             constraints['context'] = context
-        reports = coordinator.batch(plan.workers, kind=plan.kind, admission=admission, **constraints)
+        reports = coordinator.batch(plan.workers, kind=plan.kind, admission=admission,
+                                    intent_id=admission.intent_id, revision_hash=admission.revision, **constraints)
         self.report(reports, emit, kind=plan.kind)
         if (plan.follow_up and revision and not self.cancellation.requested
                 and all(status == 'Reported' for _, status, _, _ in reports)):
