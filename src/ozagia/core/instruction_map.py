@@ -78,7 +78,7 @@ def validate(doc: Any, mode: str = "strict") -> list[str]:
     if doc.get("schema") != SCHEMA:
         errs.append(f"schema must be {SCHEMA!r}")
     ident = doc.get("id")
-    if not isinstance(ident, str) or not MAP_ID_RE.match(ident):
+    if not isinstance(ident, str) or not MAP_ID_RE.fullmatch(ident):
         errs.append("id must be a lowercase slug")
     if not _nonempty(doc.get("goal")):
         errs.append("goal must be non-empty text")
@@ -120,7 +120,7 @@ def validate(doc: Any, mode: str = "strict") -> list[str]:
                 if key not in item:
                     errs.append(f"{where} missing {key!r}")
             nid = item.get("id")
-            if not isinstance(nid, str) or not NODE_ID_RE.match(nid):
+            if not isinstance(nid, str) or not NODE_ID_RE.fullmatch(nid):
                 errs.append(f"{where} id must match {NODE_ID_RE.pattern}")
             elif nid in node_ids:
                 errs.append(f"duplicate node id {nid!r}")
@@ -160,7 +160,7 @@ def validate(doc: Any, mode: str = "strict") -> list[str]:
                         errs.append(f"{section}[{i}] needs at least one verifier")
                 else:
                     for ref in item["verified_by"]:
-                        if ref not in check_ids and not TEST_ID_RE.match(ref):
+                        if ref not in check_ids and not TEST_ID_RE.fullmatch(ref):
                             errs.append(f"{section}[{i}].verified_by entry {ref!r} is neither "
                                         "a check id nor a test id")
     rationale = doc.get("rationale")
@@ -523,7 +523,7 @@ def dispatch_check(doc: Mapping[str, Any], *, scope_root: str | None = None,
             add("unverified_acceptance", BLOCK, [node],
                 f"Acceptance {node} names no check or test that verifies it. Name one.")
         for ref in verifiers:
-            if ref not in check_ids and not TEST_ID_RE.match(ref):
+            if ref not in check_ids and not TEST_ID_RE.fullmatch(ref):
                 add("unknown_check", BLOCK, [node],
                     f"Acceptance {node} is verified by {ref!r}, which is neither a check in this map "
                     "nor a tests/ path.")

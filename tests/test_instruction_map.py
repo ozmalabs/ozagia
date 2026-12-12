@@ -263,3 +263,17 @@ def test_a_worker_brief_cannot_widen_the_map_scope():
 def test_a_worker_brief_adds_forbidden_paths_and_keeps_the_maps():
     text = imap.brief_for_worker(_map(), {"write": ["src/retry.py"], "forbidden": ["src/retry_old.py"]})
     assert "src/ozagia/core/**" in text and "src/retry_old.py" in text
+
+
+
+def test_ids_with_a_trailing_newline_are_refused():
+    # `$` also matches before a final newline, so ids must match in full
+    # (found by the ozma-sdk schema comparison, ozma-sdk#43).
+    assert imap.validate(_map(id="retry-fix\n"))
+    assert imap.validate(_map(questions=[{"id": "q1\n", "text": "Should backoff be jittered?"}]))
+    assert imap.validate(_map(acceptance=[{"id": "a1", "criterion": "retry gives up after five attempts",
+                                           "verified_by": ["tests/test_retry.py\n"]}],
+                              checks=[], decisions=[], rationale={}))
+    assert not imap.validate(_map(acceptance=[{"id": "a1", "criterion": "retry gives up after five attempts",
+                                               "verified_by": ["tests/test_retry.py"]}],
+                                  checks=[], decisions=[], rationale={}))
