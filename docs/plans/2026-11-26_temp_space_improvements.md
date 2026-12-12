@@ -137,3 +137,14 @@ legacy path; a symlink swapped after planning is refused at apply time.
 Each stage runs focused tests and ruff. The full suite runs after each stage is
 staged, and `REPO_SHAPE.md` is regenerated at commit time. No stage changes the
 sealed policy that unowned, unmarked or protected paths are never deleted.
+
+## Bound scratch growth during repeated evaluations
+
+Measure repeated fixture runs with a shared immutable input and isolated writable
+outputs. Track logical bytes, unique bytes, peak free-space pressure and retained
+failure evidence. Compare copies with supported copy-on-write storage without
+sharing mutable outputs.
+
+Interrupt allocation and cleanup at each recorded step. Require active leases,
+pins and unowned paths to survive collection. Reconcile the accounting ledger
+against actual storage before admitting another large run.

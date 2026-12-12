@@ -292,3 +292,13 @@ without approval never starts.
   separate approval.
 - Unknown permissions/usage remain unknown; never report a grant as
   administrator or a spend as exact without evidence.
+
+## Reconcile reservations with actual use
+
+Combine a short interactive job, a background index and a cancelled model fixture
+under a fixed synthetic budget. Record requested, reserved, consumed and released
+resources per scope. Exercise crash recovery and expiry with a controlled clock.
+
+Verify no double release, no reuse of an expired grant and no starvation of
+interactive work. Report wait time, peak simultaneous reservations and stranded
+capacity. Show unknown provider costs explicitly.

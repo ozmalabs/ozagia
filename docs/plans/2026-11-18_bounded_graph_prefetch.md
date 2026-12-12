@@ -118,3 +118,15 @@ cancellation behavior pass these tests. The current measured benefit is small
 and freshness handling crosses the MCP lifecycle, graph cache and invalidation
 paths. Reusing the existing same-root disk cache remains the lower-risk
 optimization for now.
+
+## Charge speculation to useful work
+
+Record predicted keys, actual consumption before expiry, bytes retained,
+cancellation and foreground latency. Compare disabled, fixed-budget and adaptive
+prefetch over an identical cold and warm query trace. Include a rapid branch
+switch and an abandoned session.
+
+Keep a hard per-session memory and work ceiling. Cancel stale work on revision
+change and prefer foreground reads under pressure. Require lower end-to-end wait
+at equal result coverage and acceptable p95 foreground time before enabling a
+policy by default.

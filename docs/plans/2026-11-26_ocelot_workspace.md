@@ -547,3 +547,15 @@ their limits are recorded in the slice sections above and in
 5. Does the OpenCode context hook have enough budget to include this state,
    or should it be a compact `ocelot_status` summary with links to the full
    tools? Start compact.
+
+## Keep workspace projections replaceable
+
+Compare the explicit Ocelot adapter with the standard-library fallback for the
+same pinned workspace. Add a changed adapter revision, missing optional dependency
+and expired projection. Report unavailable enrichment separately from missing
+project data.
+
+Verify qualified identities survive refresh and a read-only lookup never imports
+target code. Measure changed files read, projection bytes and latency for repeated
+references. Keep workspace evidence distinct from the offline shell interpretation
+experiment.

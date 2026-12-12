@@ -102,3 +102,15 @@ The approved two-arm Ocelot smoke test was run once per arm. Both passed the
 task check; the graph-intent run took longer and reported more input tokens in
 this sample. See [the pilot report](../results/ocelot_graph_intent_pilot_2026-11-16.md)
 for measurements and limitations. It is not evidence of average agent benefit.
+
+## Test the actual SDK client at both revisions
+
+At `05f8522` the HTTPS context, disclosure and inference contract tests passed
+locally against SDK `f5a6d27` and `86be6a6` (12 tests at each revision). Keep the
+existing CI pin and run the proposed successor separately. Record the resolved
+package path and reject a skipped client test in the conformance job.
+
+Exercise an edited approved file, changed checkout identity, stale snapshot and
+smaller output allowance. Verify typed refusals and bounded excerpts. Measure
+index refresh and response assembly separately. Treat loopback provider evidence
+and remote mesh delivery as independent gates.

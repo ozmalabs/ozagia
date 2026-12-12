@@ -319,3 +319,14 @@ timings. The synthetic benchmark
 shows measurable adapter build overhead and refresh cost; do not present it as
 an acceleration claim. The feature remains opt-in. Do not treat the phase
 labels above as completed acceptance gates.
+
+## Measure offline inventory fidelity
+
+Use two environments with shared modules, generated files and one unresolved
+external reference. Compare projected resources and provenance with a reviewed
+fixture. Preserve unknown defaults and unexpanded dependencies explicitly.
+
+Change a shared variable and verify affected dependents against a fresh index.
+Track files parsed, refresh time and unsupported constructs. Keep source
+declarations distinct from live state and exercise the offline path with no
+credentials or provider calls.

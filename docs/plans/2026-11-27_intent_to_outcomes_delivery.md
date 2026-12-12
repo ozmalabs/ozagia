@@ -3924,3 +3924,16 @@ See the [v7 study report](../results/intent_to_outcomes_stage3_v7_qwen4_study_20
 [fresh exact-hash review](../results/intent_to_outcomes_stage3_v7_qwen4_exact_hash_review_2026-12-06_r3/README.md),
 [task-fit review](../results/intent_to_outcomes_stage3_v7_qwen4_task_fit_review_2026-12-06/README.md),
 and [candidate package](../results/intent_to_outcomes_stage3_v7/README.md).
+
+## Reuse evidence across stages without broadening its scope
+
+For each stage link a journal revision to the exact subject, verifier,
+environment, result and unresolved evidence. Rebuild the view from events after
+interruption. Replay duplicate results, a corrected goal and a revoked approval.
+Keep the journal authoritative across terminal, console and worker views.
+
+For Stage 3 separate forecast calibration, observed cost and human intervention
+from rubric outcomes. For the calendar case require ordered provider revisions
+independently of synthetic recovery. For hosted stages retain separate provider,
+authority and disclosure prerequisites. Progress one independent fixture while a
+live dependency remains open.

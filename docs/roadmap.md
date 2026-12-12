@@ -11,6 +11,29 @@ but several integrations are implemented and not yet verified against a live
 host. `pyproject.toml` remains `0.1.5.dev0`; the Nov 30 commits are
 development/pilot work and do not constitute a release.
 
+## December 12 integration priorities
+
+The [project review](plans/2026-12-08_project_plan.md#december-12-delivery-review)
+links the detailed work for each stream. Retain the release gates and the
+historical plan audit below. No release or live operator approval follows
+from this update.
+
+1. **Restore reproducibility.** Verify the package in a clean environment,
+   check the staged repository reference and publish per-host smoke results.
+   Automate the [development checks](testing.md#development-checks-proposed-after-the-december-12-review)
+   and [rollback rehearsal](release.md#candidate-evidence-and-rollback-rehearsal).
+2. **Measure one task through completion.** Join the goal revision, graph
+   inputs, worker decisions, transactional edits, independent verification
+   and operator-visible journal. Separate progress, verified delivery and
+   voluntary stopping. Preserve unsuccessful attempts in every comparison.
+3. **Optimize measured costs.** Start with duplicate federation reads,
+   bounded ranking, test shard imbalance and unnecessary prompt history.
+   Require identical scope and correctness before accepting speedups.
+4. **Expand by demonstrated need.** Qualify one SDK client, workspace
+   adapter, research package and offline operations fixture independently.
+   Keep model experiments, external effects and release publication subject
+   to their existing approval and evidence rules.
+
 ## Where we are
 
 ### What has shipped
@@ -31,9 +54,11 @@ The 0.1.x line delivered the core platform and then Rust parity:
 | Federation | Sibling/explicit-member snapshots, qualified identities, read-only cross-repo search and declared links |
 | Model interface | Contracts, read-only self-graph/capabilities, task preflight and evidence store, task profile/critical path, model-facing maps (M3), a bounded structured edit/interaction path (M4), an offline prefetch planner/ledger, a stateful compact graph-engine prototype with supervised, resource-bounded fork-isolated background speculation and a thread fallback, and partial M5 linked/research/action joins with optional Ocelot research projection; M6 has an offline harness and one live run invalid for the map arm |
 
-The capability catalogue currently declares **104 capabilities across 14
-domains and 166 surfaces** (`ozagia capabilities list --json`). That number is
-an inventory, not a maturity claim.
+At `05f8522` on 2026-12-12, `ozagia capabilities list --json` reported
+**118 capabilities in 15 domains and 194 declared surfaces** in `catalogue`.
+The default page returned 25 items. Use catalogue totals for planning.
+The wider generated inventory counts additional surfaces. The local
+capability audit reported zero findings. Counts alone cannot establish maturity.
 
 ### What the evidence actually supports
 

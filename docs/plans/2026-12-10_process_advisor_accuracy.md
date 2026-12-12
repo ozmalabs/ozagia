@@ -24,3 +24,15 @@ remote retrieval, host policy changes, publishing, or deployment.
   a quoted draft false positive, a non-checked-out maintenance branch,
   sibling packages, local catalogue input, and declared versus observed
   policy. See [Development and release planning](../processes.md) for usage.
+
+## Test false authority and missed workflows
+
+Build a labeled fixture set with a disabled job, a quoted release example, a
+reusable workflow, an opaque external include and two packages publishing to
+different destinations. Compare discovery with hand-reviewed job edges, triggers
+and consumers.
+
+Report precision and recall for workflow discovery separately from incorrect
+authority assignments and explicit unknowns. Track cold and warm discovery time.
+Reject any regression that turns missing host evidence into an enforced control.
+Keep remote includes inert.

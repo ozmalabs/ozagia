@@ -45,3 +45,14 @@ The exported plan pins the manifest and profile digests and reports `recommendat
 - Keep [repository relationships](2026-11-27_repo_relationships.md) and their existing federation manifest/cache semantics. Add an explicitly configured, versioned organisation/project profile manifest (initial proposed format TOML) as a source; the local `core/project_registry.py` still maps project IDs to workspace/journal locations. Project policy sources come from trusted organisation configuration or a locally approved pinned export, not arbitrary repos. `core/supergraph.py` can project this as an optional typed section with source hashes and stale/unknown reporting; cache format changes need compatibility handling and must not rebuild on read.
 - Start with read-only effective-profile previews for `process discover`, `process plan`, and new-project planning, plus organisation/project/type/ownership filters in the relationship view. Only expose policy and owner details the caller may see. A proposed scaffold lists files and inherited profile pins; creating repositories, applying files, changing permissions, and enabling release workflows are separate operations.
 - Fixture acceptance: a new CLI inherits style and type defaults but no unwanted publisher; a new service gets its distinct promotion requirements; a project with two repos and a scoped monorepo component keeps ownership and dependencies separate; existing repo divergence and missing or conflicting authoritative policies are explicit; no-org projects work unchanged; archived membership grants nothing; inherited profiles resolve deterministically and graph cache staleness cannot silently change an approved plan. Assert organisational edges never affect dependency topology or confer permission.
+
+## Explain every effective setting
+
+Build a fixture with two teams sharing a repository, a project override, a missing
+parent and a policy cycle. Show the value, source revision, inheritance path and
+unresolved conflict for each setting. Distinguish organizational ownership from
+technical dependencies and execution grants.
+
+Change a parent profile and compare incremental recomputation with a complete
+rebuild. Verify unrelated projects remain unchanged. Cache by profile digest and
+explicit membership revision and measure invalidated descendants per edit.

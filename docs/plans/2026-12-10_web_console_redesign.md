@@ -998,3 +998,15 @@ kind of authenticator. Any registered WebAuthn credential that performs user
 verification can satisfy the Physical level, whether it is a roaming hardware
 key or a platform authenticator. Ozagia makes the level available; which
 devices a person registers is their choice.
+
+## Finish R7 with representative decisions
+
+Use the existing R7 script to observe whether a participant can identify a blocked
+goal, inspect supporting evidence, correct the scope and recover a draft without
+coaching. Record success, time, misleading labels and keyboard or
+assistive-technology barriers per task.
+
+Retain the December 11 restore and failure drills as separate evidence. Rehearse a
+stale browser revision and reconnect during an acknowledgement. Require accessible
+focus recovery and an unambiguous journal result. Check operator-view parity
+before retiring the classic route.

@@ -520,3 +520,15 @@ reviewable but unvalidated and does not authorize a blocking default.
 - The optional model pass adds candidates without changing deterministic
   evidence or blocking status.
 - Run time and report size stay within an explicit budget on Ozagia itself.
+
+## Protect the review holdout
+
+Freeze subject IDs, pinned revisions, evidence ranges and budgets before labeling.
+Split by repository so overlapping ranges cannot leak into the holdout. Have
+independent reviewers label actionable findings and missed defects before seeing
+tool rankings. Preserve disagreement and adjudication.
+
+Compare graph and graph-free results on identical subjects. Report coverage,
+abstentions, duplicate findings, false alarms per reviewed change and reviewer
+minutes alongside precision and recall. Keep interrupted and stale-index runs
+visible. Leave findings advisory until the existing human evidence gate passes.

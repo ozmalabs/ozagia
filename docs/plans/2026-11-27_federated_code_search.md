@@ -92,3 +92,15 @@ hit from a snapshot hit. Graph-mode family ranking is unchanged.
 - Shipped code mode is relevance-only: no `family_boost` on the library, CLI or
   MCP code surface. Graph-mode family ranking is unchanged; no member index was
   refreshed and no target was imported or written.
+
+## Bound fan-out while retaining recall
+
+Start with the same symbol name in multiple repositories and one missing snapshot.
+Compare sequential search with bounded per-member work and a common deadline. Keep
+alias, revision and source scope on every excerpt. A skipped member must leave an
+explicit gap.
+
+Benchmark cold and repeated queries with and without family ranking. Measure top-k
+recall, first useful hit, total latency and scanned bytes. Keep family ranking
+opt-in until representative cross-project queries improve without displacing the
+exact local definition.

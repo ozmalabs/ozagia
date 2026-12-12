@@ -155,3 +155,17 @@ What this means for the plan:
   checked against the source for omissions and distortions.
 - Native "modelese" (L2) needs a model trained to speak it. These results do
   not test that.
+
+## Score omitted and altered requirements
+
+Retain primer v0.1. The [v0.2
+comparison](../results/2026-12-11_instruction_ir_primer02_qwen.md) changed
+phrasing without improving lexical recall. Show the goal beside the original
+request during blinded review. Include negation, exceptions, quantities, ordering
+and a later correction that invalidates one instruction.
+
+Compare prose, the projected requirements list and the candidate graph against the
+same hidden behavior checks. Report omissions and invented constraints separately
+from syntax, token use and compile rate. Keep source spans and unresolved
+ambiguity through projection. Require confirmation before a proposal changes
+effective instructions.

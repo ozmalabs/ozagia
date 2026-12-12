@@ -239,3 +239,15 @@ preview is not a cutover rehearsal.
 The screening signals were recorded on 2026-12-04 from read-only repository
 inspection. They do not update the private candidate rows' reviewer decisions
 and do not create Ozagia intents or project links.
+
+## Rehearse migration without assuming ownership
+
+Start with an anonymized minimal export containing duplicate external IDs, missing
+owners, closed tasks and a renamed project. Record a field allowlist, source
+digest and explicit mapping. Quarantine unresolved records for review. Do not
+import unrelated application tables.
+
+Run the import twice into disposable state. Compare counts, references, unresolved
+ownership and duplicate effects. Restore the prior state and compare digests. Keep
+real export access, destination membership and cutover approval independent of
+this rehearsal.

@@ -125,3 +125,15 @@ paper-review bundles.
 - No automatic acceptance of numeric citation matches without review.
 - No network OCR/model service.
 - No truth or support verdicts.
+
+## Validate citation locations before expanding extraction
+
+Select native PDF text, scanned pages and mixed-column examples with hand-marked
+citations. Preserve original page coordinates and extraction method when
+normalizing whitespace. Compare native extraction with optional OCR only on failed
+regions.
+
+Score exact locator recovery and citation-to-source matching separately. Include
+ambiguous author names, repeated headings and unreadable pages. Record seconds per
+page and cache reuse by input digest, engine and settings. Require explicit
+uncertainty for ambiguous matches.

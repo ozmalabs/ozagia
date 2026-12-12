@@ -199,3 +199,17 @@ specification and verifier design draw from [E2E-SWE](https://arxiv.org/html/260
    Add automated tree selection only after enough repeated runs to distinguish
    ordinary variance from a useful refinement. Keep search outside user-task
    execution and authorization.
+
+## Separate delivery failures from worker behavior
+
+The [Workboard matrix](../results/workboard_qwen4_matrix_2026-12-11.md) recorded
+zero verified deliveries in the opening twelve builds. One candidate passed all
+four product checks and exceeded the developer-suite deadline. Preserve the
+deadline. Report planner stop, worker start, product behavior, migration,
+developer-suite runtime and delivery verdict per attempt.
+
+Before a new comparison, verify the clean reference and known regressions inside
+the exact sandbox. Check interpreter aliases, fixtures and timeouts. Pin the
+verifier digest and retain raw and rescored rows under different IDs. Use paired
+cost claims only for paired verified outcomes, with failure counts and total spend
+alongside them. Reserve an unseen project for confirmation.

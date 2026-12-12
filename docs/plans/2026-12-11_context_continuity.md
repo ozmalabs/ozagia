@@ -75,3 +75,17 @@ late approval intact across all four routes, but only two passed the exact
 file check. Earlier short-history runs also had failures. See the
 [recorded result](../results/context_continuity_qwen4_2026-12-11.md#calibrated-near-limit-run).
 Automatic enablement remains unqualified.
+
+## Route by required context and measured headroom
+
+In the [continuity pilot](../results/context_continuity_qwen4_2026-12-11.md), the
+long-history fork used 136,427 peak prompt tokens and the fresh handoff used
+3,588. Both passed the file check. Treat this as a reason to compare routes on
+unfinished work. Include the cost of producing and checking a handoff.
+
+Build a replay with a superseded decision, an uncommitted edit and one missing
+receipt. Reject a transfer that loses required evidence or inherits expired
+authority. Compare continuation, fork and fresh handoff at equal task and output
+budgets. Measure uncached input, peak occupancy, handoff latency, re-reads,
+correction and verified completion separately. Keep the original session until the
+successor acknowledges its inputs.

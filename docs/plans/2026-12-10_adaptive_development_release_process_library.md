@@ -78,3 +78,15 @@ Recommended Ozagia mapping: retain its existing release script/workflows, use `p
 - **Personal script, update only:** “Keep your present default branch. Review the proposed diff and run one smoke check if you choose to execute it. No evidence of distribution or a release request; version, tag, publication and deployment are not applicable. Optional: one CI job if remote checks would save time.”
 - **Explicit patch release with Release Please and a separate publisher:** “The release PR supplies the version/notes; the existing publisher supplies the package. Verify the pending PR's exact source/version and referenced build results; no replacement versioner and no parallel publisher. Until host rules and registry state are confirmed, publication readiness is unknown.”
 - **Hotfix on a maintained `1.4` line:** “Confirm the published `v1.4.2` source and the supported branch's ancestry. Plan a patch from that line (or start from the verified tag if no maintenance branch exists); don't include main's next minor. Propose `1.4.3`, notes for affected users, normal build/install verification and a forward-port task for main. Do not create the branch/tag or republish `1.4.2`.”
+
+## Measure recommendations against project practice
+
+Use a personal repository, a component monorepo and a maintained release branch.
+Ask maintainers to identify the minimum existing development and publication
+steps. Compare proposed cards with those answers. Score missed required steps and
+unnecessary ceremonies separately.
+
+Keep proposals read-only. Report source locations and unknown external
+requirements for each card. Preserve a valid no-release outcome. Reject an
+optimization that shortens the suggested path by losing a required approval or
+introducing a second publisher.

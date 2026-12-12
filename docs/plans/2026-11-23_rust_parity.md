@@ -605,3 +605,15 @@ Phase 6 needs Phases 1–2 for the Rust inventory.
    memory build), for pip specs and rustup components only, with the explicit
    `OZAGIA_LANGUAGE_AUTOINSTALL=0` opt-out. System and npm components are
    reported, never auto-installed.**
+
+## Validate refresh against a clean rebuild
+
+Replay a Rust module move, feature change, renamed import and deleted test beside
+a Python caller. Compare incremental symbols, references and selected tests with a
+fresh build. Include optional parser absence and stale SCIP or language-server
+evidence.
+
+Cache normalized semantic data only with source, tool version, feature set and
+workspace identity. Measure unchanged refresh, small edit and cold rebuild
+independently. Declare unresolved macros and conditional paths explicitly. Keep
+optional language tools outside the standard-library core.

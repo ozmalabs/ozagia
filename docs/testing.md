@@ -679,3 +679,26 @@ selection policy and does not change what each test asserts.
 - Some tests use `git`, `rg` and `jq`; CI installs ripgrep and jq. Tests that
   compare against historical commits skip when the commit is not in the clone;
   CI checks out with full history.
+
+## Development checks proposed after the December 12 review
+
+At `05f8522`, a fresh Python 3.13 development environment collected 9,805 tests.
+The older local environment failed collection in eleven modules because
+cryptography was missing. Preflight the installed extras and report the
+interpreter and missing dependency once. Register the runs_default marker used by
+the bridge and console fixtures before requiring strict markers.
+
+The current CI matrix runs the same lint and shell syntax steps across eight
+Python and shard combinations. Move version-independent checks to one required job
+with a pinned toolchain. Keep both Python test lanes. Compare the current
+file-size assignment in tests/conftest.py with whole-file scheduling by recent
+median duration per interpreter. Use size for unseen files, deterministic ties and
+a pinned timing input. Verify disjoint shard membership and equality to unsharded
+collection before adoption.
+
+Record slowest shard, wall time, cache misses, skips and first failures. Keep
+flaky retries visible. Run generated reference checks and repository shape checks
+from staged inputs before push. For web or bundled UI changes, add a required job
+covering the build, type check, tests, browser flows and committed bundle
+verification from web/README.md. Keep a full release run even if the developer
+loop uses affected tests.

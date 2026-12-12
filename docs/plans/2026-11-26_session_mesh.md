@@ -343,3 +343,14 @@ incompatible link is refused; cross-mesh links are invisible.
 4. A lease/message from another mesh id or repository is invisible.
 5. A message body containing a secret canary is redacted and the canary never
    appears in state, logs, status or another session's inbox.
+
+## Recover a claim after a worker disappears
+
+Use two disposable workers and one shared task. Delay heartbeats, interrupt a
+holder, reconnect it after reassignment and deliver a late completion. Record
+lease generation, task revision and observed effects separately.
+
+Require reconciliation before another effect when the earlier result is uncertain.
+Measure heartbeat traffic, recovery delay and duplicate claims. Show the same
+pending decision in the operator view and journal. An advisory claim alone cannot
+authorize an edit.

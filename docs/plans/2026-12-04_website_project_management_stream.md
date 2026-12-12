@@ -673,3 +673,15 @@ and JavaScript syntax checks pass. A follow-up browser accessibility smoke activ
 history button with Enter and checked its labelled event disclosures and
 column-scoped headers. The live evidence is in
 [`website_project_management_live_registry_api_smoke_2026-12-05.md`](../results/website_project_management_live_registry_api_smoke_2026-12-05.md).
+
+## Bound history reads and check client parity
+
+Use a long synthetic project history and a delayed event. Load the project summary
+first and request the evidence for one decision on demand. Bind pagination to
+journal revision and audience, and require explicit refresh when that view
+expires.
+
+Compare initial bytes, render latency and event counts against full history
+loading. Verify that the conversation, tracker and operator views agree on the
+same goal and pending approvals after reconnect. Leave all workflow transitions
+with the journal owner.

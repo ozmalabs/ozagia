@@ -358,3 +358,14 @@ message_rate = "60/5min"
   recorded.
 - A bridge failure must degrade to the local mesh and report `unknown`, not
   claim delivery or completion.
+
+## Reconcile a disconnected bridge
+
+Replay an acknowledged local event through an unavailable bridge, duplicate
+delivery and a remote revision change. Use synthetic scoped IDs. Distinguish local
+recording, remote acceptance and verified completion in the UI.
+
+Compare local-only behavior with delayed synchronization. Bound offline queue
+size, report gaps explicitly and recheck disclosure permissions on resume. Keep
+status reads local by default. No simulated receipt can establish a live provider
+result.

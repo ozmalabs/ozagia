@@ -202,3 +202,15 @@ phase; no implicit process or tunnel control.
 - No test starts a real SSH, SSM, AWS, Kubernetes, service or remote process.
 - Full suite and ruff pass; docs explain the config/state distinction and live
   gates.
+
+## Bound lifecycle recovery
+
+Exercise a disposable local service with a delayed readiness probe, startup
+failure and abandoned child. Track desired state, process incarnation, readiness
+and cleanup separately. Keep service readiness independent of any relay
+connection.
+
+Stop during startup and restart after stale state. Require bounded waits, explicit
+unresolved effects and cleanup of owned resources only. Measure startup, recovery
+and idle overhead. Leave external destinations and unattended operation behind
+their existing approval gates.

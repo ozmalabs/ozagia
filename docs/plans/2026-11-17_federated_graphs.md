@@ -51,3 +51,37 @@ remain. The
 implementation supports manually declared provenance-bearing links and declared
 dependency links, but does not infer semantic relationships from federated
 search.
+
+## Keep search metadata aligned with ranked hits
+
+At `05f8522`, the nonempty search in
+[federation.py](../../src/ozagia/core/federation.py) enumerates members before
+scanning and again for the returned metadata. Build hits and public metadata from
+the same captured member set. Test replacing one member snapshot between those
+operations. Return a consistent revision or an explicit stale result.
+
+The current path accumulates and sorts all hits before slicing. Evaluate a bounded
+top-k after family scoring while counting all matches. Preserve tie ordering,
+total count, empty queries, inaccessible members and zero limits. Compare exact
+results with the existing implementation at 1, 10 and 50 synthetic members. Track
+member reads, bytes parsed, peak memory and p95 latency.
+
+### Local baseline on 2026-12-12
+
+A synthetic Python 3.13.12 run at `05f8522` used ten explicit members including
+the anchor. Each version-2 snapshot contained one Repo and 1,000 File nodes
+named `widget1.py` through `widget1000.py`, with no edges. Search for
+`widget` with family ranking off. Wrap `_read_snapshot` with a counting spy
+and start a fresh `tracemalloc` trace immediately before each search.
+
+| Requested hits | Total matches | Snapshot reads | Peak traced MiB |
+| ---: | ---: | ---: | ---: |
+| 1 | 10,000 | 20 | 19.3 |
+| 20 | 10,000 | 20 | 19.1 |
+| 10,000 | 10,000 | 20 | 19.3 |
+
+Two local runs gave the same rounded values. The limit curtails returned
+rows while leaving the full scan and intermediate hit list in place. First
+target ten snapshot reads with identical results. Then measure the additional
+savings from bounded ranking independently. These figures cover traced
+Python allocations on this fixture only.

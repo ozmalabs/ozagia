@@ -151,3 +151,15 @@ Pandoc runner.
 - No mandatory embedding model, vector service or network call.
 - No automatic `supports` edge from a citation or a language model.
 - No bulk citation-graph mirroring.
+
+## Make a synthesis independently reproducible
+
+Pin a small mixed corpus with two versions of one paper and a retraction notice.
+Export the claim, supporting passage, contradicting passage, locator and source
+digest together. Reconstruct the report in a fresh state directory without network
+access.
+
+Check that a corrected source invalidates dependent summaries while retaining the
+earlier audit trail. Report unsupported documents, unresolved claims, duplicate
+sources and manual review effort. Keep claims awaiting review out of verified
+findings.

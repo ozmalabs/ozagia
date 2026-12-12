@@ -13,15 +13,116 @@ operational breadth third, live external integrations last**.
 
 ---
 
+## December 12 delivery review
+
+This update at `05f8522` adds proposed acceptance work to the existing
+release sequence. The [roadmap](../roadmap.md) governs release gates. Keep
+the dated evidence in each plan and track new results against a specific
+revision, environment and command.
+
+### First end-to-end demonstration
+
+Use one disposable repository and an approved synthetic change. Discover
+its process without executing target code. Capture the goal, a plan and the
+minimal supporting graph. Preview a two-file edit, change one base externally
+and recover from the partial result. Checkpoint the unresolved work and
+resume it with a revised instruction. Run the independent verifier in the
+fixture and compare the final journal in terminal and browser.
+
+Require the same scope, current authorization, preserved external bytes,
+a single record per effective mutation and an explicit unresolved result if
+verification cannot finish. Repeat with an unavailable optional adapter,
+a restarted worker and a stale receipt. Report first verified state, final
+state, time to stop, human corrections, peak memory and uncached input
+separately. Keep the offline replay independent of live model runs.
+
+### Workstream review order
+
+| Area | First decision | Evidence to retain |
+| --- | --- | --- |
+| Evaluation | Which assistance improves verified delivery? | Matched task outcomes, costs including failures and independent holdout |
+| Graph | Which work can be skipped safely? | Equal results, fresh identities, peak memory and p95 latency |
+| Coordination | Can a second client recover the current decision? | Replay, stale revisions, user acceptance and recovery |
+| Process | Does the adviser respect existing delivery practice? | Per-component provenance, explicit unknowns and package checks |
+| Sessions | Can ownership survive interruption? | Grant, cancellation, redaction and storage accounting tests |
+| Integration | Which exact consumer and provider combinations work? | Revision matrix, disclosure cases and offline behavior |
+| Operations | Are observations and resource lifetimes accurate? | Isolated state comparisons, readiness and cleanup |
+| Research | Can another reviewer reconstruct the claim? | Source versions, citation locations and contrary evidence |
+
+Assign one owner per acceptance case. Link its dependency, input digest,
+expected observation, failure case and evidence location to the work item.
+Keep blocked live checks visible while independent offline work proceeds.
+Use the [testing plan](../testing.md) and [release rehearsal](../release.md)
+for changes crossing these areas.
+
+### Detailed acceptance work
+
+**Evaluation**
+
+- [Separate delivery failures from worker behavior](2026-12-11_reference_build.md#separate-delivery-failures-from-worker-behavior)
+- [Route by required context and measured headroom](2026-12-11_context_continuity.md#route-by-required-context-and-measured-headroom)
+- [Score omitted and altered requirements](2026-12-11_instruction_ir.md#score-omitted-and-altered-requirements)
+- [Distinguish progress from voluntary stopping](2026-12-12_ocelot_shell_interpretation.md#distinguish-progress-from-voluntary-stopping)
+- [Protect the review holdout](2026-11-18_deep_review_orchestrator.md#protect-the-review-holdout)
+
+**Graph**
+
+- [Measure savings at the caller boundary](2026-11-25_graph_engine_protocol.md#measure-savings-at-the-caller-boundary)
+- [Charge speculation to useful work](2026-11-18_bounded_graph_prefetch.md#charge-speculation-to-useful-work)
+- [Keep search metadata aligned with ranked hits](2026-11-17_federated_graphs.md#keep-search-metadata-aligned-with-ranked-hits)
+- [Bound fan-out while retaining recall](2026-11-27_federated_code_search.md#bound-fan-out-while-retaining-recall)
+- [Validate refresh against a clean rebuild](2026-11-23_rust_parity.md#validate-refresh-against-a-clean-rebuild)
+- [Recover a partially applied change set](2026-11-14_graph_edit_and_session.md#recover-a-partially-applied-change-set)
+
+**Coordination**
+
+- [Reconcile interrupted work in one view](2026-12-08_coordinator_terminal.md#reconcile-interrupted-work-in-one-view)
+- [Reuse evidence across stages without broadening its scope](2026-11-27_intent_to_outcomes_delivery.md#reuse-evidence-across-stages-without-broadening-its-scope)
+- [Resolve a draft mismatch across clients](2026-12-06_tracker_ui_acceptance.md#resolve-a-draft-mismatch-across-clients)
+- [Finish R7 with representative decisions](2026-12-10_web_console_redesign.md#finish-r7-with-representative-decisions)
+- [Bound history reads and check client parity](2026-12-04_website_project_management_stream.md#bound-history-reads-and-check-client-parity)
+- [Rehearse migration without assuming ownership](2026-12-04_dev_manager_cutover_runbook.md#rehearse-migration-without-assuming-ownership)
+
+**Process**
+
+- [Measure recommendations against project practice](2026-12-10_adaptive_development_release_process_library.md#measure-recommendations-against-project-practice)
+- [Explain every effective setting](2026-12-10_organisation_project_graph_and_inheritance.md#explain-every-effective-setting)
+- [Test false authority and missed workflows](2026-12-10_process_advisor_accuracy.md#test-false-authority-and-missed-workflows)
+- [Verify the packaged adviser](2026-12-10_process_library_implementation.md#verify-the-packaged-adviser)
+
+**Sessions**
+
+- [Test expiry at every user-visible boundary](2026-11-17_session_secrets_ui.md#test-expiry-at-every-user-visible-boundary)
+- [Recover a claim after a worker disappears](2026-11-26_session_mesh.md#recover-a-claim-after-a-worker-disappears)
+- [Reconcile reservations with actual use](2026-11-26_resource_grants.md#reconcile-reservations-with-actual-use)
+- [Bound scratch growth during repeated evaluations](2026-11-26_temp_space_improvements.md#bound-scratch-growth-during-repeated-evaluations)
+
+**Integration**
+
+- [Test the actual SDK client at both revisions](2026-11-16_ozma_integration.md#test-the-actual-sdk-client-at-both-revisions)
+- [Reconcile a disconnected bridge](2026-11-26_ozma_mesh_bridge.md#reconcile-a-disconnected-bridge)
+- [Keep workspace projections replaceable](2026-11-26_ocelot_workspace.md#keep-workspace-projections-replaceable)
+
+**Operations**
+
+- [Bound lifecycle recovery](2026-11-16_runtime_services_tunnels.md#bound-lifecycle-recovery)
+- [Measure offline inventory fidelity](2026-11-16_iac_cloud_context.md#measure-offline-inventory-fidelity)
+
+**Research**
+
+- [Make a synthesis independently reproducible](2026-11-15_deferred_research_work.md#make-a-synthesis-independently-reproducible)
+- [Validate citation locations before expanding extraction](2026-11-16_ocr_citations.md#validate-citation-locations-before-expanding-extraction)
+- [Evaluate competing explanations on withheld evidence](2026-11-15_theory_competition.md#evaluate-competing-explanations-on-withheld-evidence)
+
 ## 1. Current architecture
 
 ### 1.1 What exists and works
 
 | Layer | State | Evidence |
 |---|---|---|
-| **Graph and retrieval** | Files, symbols, tests, docs, imports, references, call edges; incremental reingest; repo map with confidence-weighted fusion; lexical + graph search; callers, callees, impact | 1,753 tests in `core/memory.py`; retrieval eval on SWE-bench Verified stratified baseline (0.935/0.967/0.967 file recall at 500/900/1500 tokens) |
+| **Graph and retrieval** | Files, symbols, tests, docs, imports, references, call edges; incremental reingest; repo map with confidence-weighted fusion; lexical + graph search; callers, callees, impact | Incremental versus clean graph tests in `tests/test_reingest_adapter_inputs.py` and retrieval eval on SWE-bench Verified stratified baseline (0.935/0.967/0.967 file recall at 500/900/1500 tokens) |
 | **Languages** | Python by stdlib AST; tree-sitter tags for Rust, Lua, C, C++, Go, Java, JavaScript, TypeScript/TSX; optional LSP and SCIP | Rust parity bench (27 files, all targets met); live rust-analyzer tests |
-| **Editing** | Preview-first transactions; Python AST/symbol, Rust/Lua CST, JSON path, Markdown section, HCL block/attribute, optional YAML path edits; base-hash checks; atomic write; backup | 244 tests in `edit/`; no diff is input, only output |
+| **Editing** | Preview-first transactions; Python AST/symbol, Rust/Lua CST, JSON path, Markdown section, HCL block/attribute, optional YAML path edits; base-hash checks; atomic write; backup | Transaction checks in `tests/test_edit_txn.py` cover the shared write boundary |
 | **Review** | Deterministic change and whole-repo review; deep review with subjects, evidence excerpts, manifest, baseline deltas; optional model-pass (advisory only) | Synthetic fixture 4/4 TP, 8/8 labeled pairs; realistic corpus has 12 repo pins, 50 ranges, 62 reports but 0 human labels |
 | **Tasks, goals, evidence** | Bounded tasks, machine-checkable goals, evidence store, task preflight, task profiles, critical-path primitives | Goals are repo-level, graph-keyed, checked against graph/tree/test record |
 | **Sessions and integrations** | OpenCode plugin and TUI add-in; Codex, Kiro, Claude Code hooks/installers; agent harness and native loop; session profiles | OpenCode has live smoke runs; Codex, Kiro, Claude Code implemented but untested live |
@@ -95,16 +196,18 @@ src/ozagia/
 
 ### 1.3 Capability inventory
 
-The capability catalogue currently declares **104 capabilities across 14
-domains and 166 surfaces** (`ozagia capabilities list --json`). That number is
-an inventory, not a maturity claim. The capability audit reports zero findings.
+At `05f8522` on 2026-12-12, `ozagia capabilities list --json` reported
+**118 capabilities in 15 domains and 194 declared surfaces** in `catalogue`.
+The default page returned 25 items. Use catalogue totals for planning.
+The wider generated inventory counts additional surfaces. The local
+capability audit reported zero findings. Counts alone cannot establish maturity.
 
 ### 1.4 Test suite
 
 The suite is hermetic and sharded. Job and admission tests inject small
 test-only resource limits. `OZAGIA_TEST_SHARD=i/n` filters whole test files
 into four roughly even shards. CI runs the four shards on Python 3.12 and
-3.13. The full suite remains available unsharded. The latest target-enabled
+3.13. The full suite remains available unsharded. The historical target-enabled
 full run (2026-12-04) passed **8,342 tests, 40 skipped, 6 multiprocessing
 fork deprecation warnings** in 1,347.80s on Python 3.14.8. Ruff, generated
 docs (47 pages), and `git diff --check` pass.
@@ -118,10 +221,10 @@ records what remains for each and what is genuinely blocked.
 
 | Release | Theme | Status | Primary remaining work |
 |---|---|---|---|
-| **0.1.5** | Green and truthful | In progress; committed as `4d3ff1f` (no tag) | Live Codex, Kiro, Claude Code and OpenCode Desktop sessions; network-gated bundle build/installer smoke; realistic deep-review quality result (0.2.0) |
+| **0.1.5** | Green and truthful | In development at `05f8522` (0.1.5.dev0) | Live Codex, Kiro, Claude Code and OpenCode Desktop sessions; network-gated bundle build/installer smoke; realistic deep-review quality result (0.2.0) |
 | **0.2.0** | Evidence-grade review | Corpus acquired and pinned; noise audits done; 0 labels, no measured gate | Human labels on the frozen realistic corpus; precision/recall/noise/actionability results; go/no-go decision; SCA breadth decisions; semantic IaC validation |
 | **0.3.0** | Safe, observable sessions | Secrets core implemented; OpenCode prompt hook landed; native UI not | Native secret dialog/pill; HTTP fallback; persistence/revoke/expiry UI; live-host canary; session instrumentation across all hosts; status expansion; cross-session ownership; temp-space management; bounded-prefetch decision |
-| **0.4.0** | Connected repositories and model API | Federation base + declared links + family ranking landed; self-graph M5 partial; M6 offline | Representative real-query family evaluation; full node-union supergraph; incremental member cache; SCIP identities; org manifests/access control; M5 Ocelot/live-service integration; valid M6 matched-arm result; Ozma context provider |
+| **0.4.0** | Connected repositories and model API | Federation base + declared links + family ranking landed; self-graph M5 partial; M6 offline | Representative real-query family evaluation; full node-union supergraph; incremental member cache; SCIP identities; org manifests/access control; M5 Ocelot/live-service integration; valid M6 matched-arm result; qualify further Ozma context consumer revisions |
 | **0.5.0** | Guarded live operations | Offline IaC context and runtime/service/tunnel layer implemented | Live cloud/cluster providers behind explicit flags/policy/audit; semantic IaC validation; broader config families; real-host relay matrix; remote background services; Ozma mesh bridge to documented COORDINATION mesh |
 | **0.6.0+** | Depth and research | Rust Phase 7 partial; research stages A–D landed | Normalized SCIP cache; Rust dataflow; `migrates_to` graph edges; cross-language test mapping; macro/cfg expansion; language expansion from measured demand; reproducible review package; labeled-literature evaluation; OCR/PDF limits |
 

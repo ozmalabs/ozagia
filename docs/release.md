@@ -109,3 +109,16 @@ Delete or unpublish the GitHub release (`releases/latest` then falls back to
 the previous one) and delete the tag if it was never published. Never reuse
 a version number. Users who installed it upgrade with
 `ozagia self upgrade --version <previous>`.
+
+## Candidate evidence and rollback rehearsal
+
+Use one manifest for the source commit, exact SDK revision, interpreter, lock or
+resolved dependency set, generated references, UI bundle, wheel and installer
+digests. Verify installation in a clean environment outside the source tree.
+Confirm the bundled process catalog and console entry page survive packaging.
+
+For each supported platform, record first launch, upgrade from the previous
+release, interrupted upgrade, recovery and uninstall. Keep local wheel checks
+separate from signed bundle and live host acceptance. Reject a candidate with
+missing required jobs, unresolved reference drift or mismatched artifact digests.
+Retain the last known working artifact for rollback.

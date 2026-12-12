@@ -422,3 +422,14 @@ and revocable.
 5. **Host verification**: test the native secret dialog, prompt-storage order,
    host RPC-body logging and session storage; document the exact guarantee.
    This slice does not claim the host's own storage is erased.
+
+## Test expiry at every user-visible boundary
+
+Use synthetic canaries in a host fixture. Exercise cancellation, expiry, double
+submission and a disconnected UI. Verify the request status is understandable
+without revealing the value. Inspect model-visible context, logs, backups and
+exported reports for the canary.
+
+Retain only redacted pass or failure evidence. Repeat the approved scenario on
+each named host before claiming live coverage. Keep reference creation, permission
+to use it and delivery of a result separate.

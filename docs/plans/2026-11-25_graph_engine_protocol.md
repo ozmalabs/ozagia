@@ -681,3 +681,16 @@ plus extra `q` handles); keep it opt-in, not a default.
   it still has no second model, second real repository or live inline delivery.
 - The optimized model-facing interface is not yet exercised in the TUI/Desktop
   or other MCP hosts; only the live driver and unit tests cover it.
+
+## Measure savings at the caller boundary
+
+Replay find, outline, impact and test selection against the same repository
+revision through independent calls and a stateful session. Include tool
+descriptions, invalidations and retries in total encoded bytes. Require the same
+selected evidence at equal budgets.
+
+Change one dependency, switch branches and expire a session between reads. Verify
+that known-object suppression never hides changed data. Exercise timeout,
+cancellation and worker restart in both process and fallback modes. Compare a
+fresh interpreter or forkserver with the current fork path for deadlocks, startup
+time and peak memory before selecting a replacement.

@@ -36,3 +36,15 @@ Phases 1–3 use separate agent-owned modules. The integrating agent owns CLI ro
   CLI-reference drift and a duplicate terminal-brand wheel include in the
   working checkout are outside these phases. A temporary packaging smoke
   copy without that duplicate include verified the process TOML is in the wheel.
+
+## Verify the packaged adviser
+
+The December 12 local wheel build at `05f8522` included
+`ozagia/process_specs/builtin.toml` and the console entry page. Make this
+reproducible by installing the wheel outside the source checkout, comparing its
+process catalog to the source catalog and running the empty-project and
+maintained-line fixtures.
+
+Instrument file reads across discover, profile and plan. Reuse a bounded immutable
+inventory for one request and invalidate it on changed inputs. Compare outputs
+with a clean invocation and verify the inspected project remains byte-identical.

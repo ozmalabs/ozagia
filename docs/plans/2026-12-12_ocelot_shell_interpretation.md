@@ -187,3 +187,16 @@ editing. One control never passed, and the other passed at turn 7 but hit
 the turn limit. Replay the decision immediately after the passing receipt
 in the looping trajectory to isolate the effect of showing it in that
 history. Keep acceptance and voluntary stopping as separate outcomes.
+
+## Distinguish progress from voluntary stopping
+
+Replay the first decision after a passing receipt with identical history and the
+receipt visible or withheld. Counterbalance order and vary only the evidence under
+test. Keep all logged commands inert. Include an ambiguous intent for which
+deferring interpretation is correct.
+
+Score first verified state, next action, subsequent regressions, redundant reads
+and turns to voluntary stop. Include stale verifier, changed environment and
+restored-tree cases before reusing a receipt. Report distinct tasks separately
+from repeated decisions sampled at the same point. A correct stop on one history
+cannot qualify an automatic stopping rule.

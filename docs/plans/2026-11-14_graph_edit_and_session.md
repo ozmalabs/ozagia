@@ -206,3 +206,15 @@ blocked; persistence reload; unknown transition is honest; ids stable.
 - Session graph persistence must be atomic (temp + replace) and must not hold
   agent state; it is a dev receipt graph.
 - Concurrent workstreams must not edit shared files; integration is central.
+
+## Recover a partially applied change set
+
+Preview two related edits and change the second file externally before apply.
+Require the base-hash check to preserve the external edit. Keep a receipt for the
+first file and a visible partial result. Recovery must recheck current bytes
+before restoring or continuing.
+
+Exercise mixed line endings, a byte-order mark, backup failure and restart after
+replacement. Compare resulting bytes, backup identity and graph freshness. Keep
+all writes on the shared transaction path and invalidate only the affected graph
+keys after a verified write.

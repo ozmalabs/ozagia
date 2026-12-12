@@ -48,3 +48,13 @@ posting without prompting, including with keyboard-only browser navigation.
 Live-provider compatibility remains unchecked: actual GitHub and Jira access and
 permalink handling require a separately authorized read-only check against
 existing sandbox comments.
+
+## Resolve a draft mismatch across clients
+
+Open one saved draft in the terminal and browser. Change its source evidence, then
+deliver an older matching check after a newer mismatch. Both clients must show the
+latest applicable result, the intended destination and the evidence that changed.
+
+Exercise keyboard-only navigation, a long history and a removed tracker link.
+Verify that manual handoff remains distinct from matched delivery. Keep this test
+local with stubbed reads and check the journal for unintended writes.

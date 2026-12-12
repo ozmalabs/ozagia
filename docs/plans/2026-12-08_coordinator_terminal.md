@@ -123,3 +123,15 @@ revision. Live model behavior and representative operator review remain open.
    typing and paste at the boundary, pause, duplicate triggers, stale plan,
    missing authorization, and restart. Then rehearse explain → plan → parallel
    activity → report → automatic continuation with an operator.
+
+## Reconcile interrupted work in one view
+
+Show the goal revision, active assignment, remaining allowance and latest verified
+effect from the journal. Coalesce repeated progress without discarding decisions.
+On a correction, identify affected work and reconcile already committed effects
+before dispatching a replacement.
+
+Exercise a delayed worker reply, duplicate completion, terminal reconnect and
+cancellation racing final verification. Compare browser and terminal views of the
+same revision. Measure time to locate the next unresolved decision and ensure a
+stale reply cannot close a revised goal.

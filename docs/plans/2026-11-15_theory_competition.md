@@ -114,3 +114,14 @@ test.
 - No LLM inference in the core.
 - No claim that compatibility implies truth.
 - No substitution of citation counts for discriminating evidence.
+
+## Evaluate competing explanations on withheld evidence
+
+Freeze competing predictions, expected counterexamples and scoring criteria before
+revealing the withheld documents. Keep sources shared by several claims in one
+partition. Record whether each result supports, contradicts or leaves a prediction
+unresolved.
+
+Repeat the comparison after removing one influential source and expose conclusions
+that change. Require the report to preserve contrary evidence and distinguish a
+missing observation from a failed prediction.
