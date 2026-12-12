@@ -398,7 +398,7 @@ def brief_for_worker(doc: Mapping[str, Any], worker_scope: Mapping[str, Any], *,
 
     The narrowed map must pass :func:`dispatch_check`; a blocking finding also raises.
 
-    Not called yet: the coordinator's worker briefs are not wired to it (see the I2 report).
+    The coordinator calls this for each worker of a goal with a confirmed map.
     """
     _require_valid(doc, "strict")
     unknown = sorted(set(worker_scope) - set(SCOPE_CATEGORIES))

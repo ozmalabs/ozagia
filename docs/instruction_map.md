@@ -209,16 +209,17 @@ Confirmation (`confirm` and a confirmed `set`) refuses a map with a blocking
 finding, before anything is journaled, and names the findings. A run with a
 goal refuses a confirmed map with one (`instruction_blocked`). The coordinator's
 `brief_for_worker` checks the map and the narrowed worker scope, and refuses a
-blocking finding. The coordinator does not call it yet.
+blocking finding. The coordinator calls it for every worker of a goal with a confirmed
+map (`2af9dc8`), and refuses the worker on a blocking finding or a write path
+wider than the map's scope.
 
 ## Not yet
 
 - No site or model path sets a map. Only the CLI does. Compiling prose into a
   proposal (I-track model work) is a later step.
-- The coordinator does not render worker briefs from maps. Its briefs are in
-  files another session has changed; see the I2 report for the change needed.
 - Inheritance is a library function. No caller applies the repository's rules.
-- The coordinator does not call `brief_for_worker` yet (its file is blocked).
+- The coordinator records a worker's map digest on its worker record, not in
+  the journal. Roadmap-review and project-plan workers get no map.
 - Only the site's Runs page sends `intent_id`. The Run lens's follow-up box does
   not, until the run view reports whether the goal is visible in this project.
 - Inherited rules are not applied to a live map by default: `dispatch_check`
