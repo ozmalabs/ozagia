@@ -1,0 +1,34 @@
+{
+  "acceptance_text_renamed": 1,
+  "completion_tokens": 460,
+  "error_class": null,
+  "instance_id": "pytest-dev__pytest-7205",
+  "latency_s": 4.986,
+  "model_id": "qwen4-35b-a3b",
+  "model_label": "Swift fine-tune of Qwen4-35B-A3B (IQ4_XS)",
+  "prompt_tokens": 1811,
+  "provenance_missing": [],
+  "rendered_sha256": "5b25db387ea97c71b60fbe198a5c38c802e590df3e6e2c58ed6bf8ffe23106f2",
+  "schema_error_count": 0,
+  "served_since": "2026-12-12 18:59:10 AEDT",
+  "status": "ok",
+  "system_fingerprint": [
+    "b15497-bce42efb5"
+  ],
+  "weights": {
+    "parts": [
+      {
+        "bytes": 20516282336,
+        "mtime": "2026-12-12T07:20:59+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+      },
+      {
+        "bytes": 11520258240,
+        "mtime": "2026-12-04T12:01:48+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00002-of-00002.gguf",
+        "symlink_to": "../../UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+      }
+    ],
+    "path": "/scratch/qwen4/models/Swift-IQ4_XS/IQ4_XS/Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+  }
+}

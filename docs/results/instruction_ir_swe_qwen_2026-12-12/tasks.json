@@ -1,0 +1,502 @@
+{
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "tasks": [
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 72,
+          "text": "Keep the change under 72 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/python.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pyobj_property",
+          "signature": [
+            [
+              "arg",
+              "name",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pyobj_property in src/_pytest/python.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-6197",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/unittest.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pytest_pycollect_makeitem",
+          "signature": [
+            [
+              "arg",
+              "collector",
+              false
+            ],
+            [
+              "arg",
+              "name",
+              false
+            ],
+            [
+              "arg",
+              "obj",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pytest_pycollect_makeitem in src/_pytest/unittest.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-10081",
+      "python": "3.11",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 63,
+          "text": "Keep the change under 63 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/skipping.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pytest_addoption",
+          "signature": [
+            [
+              "arg",
+              "parser",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pytest_addoption in src/_pytest/skipping.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-7490",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "requests/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under requests/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        }
+      ],
+      "instance_id": "psf__requests-2931",
+      "python": "3.9",
+      "repo": "psf/requests"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/pathlib.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "get_lock_path",
+          "signature": [
+            [
+              "arg",
+              "path",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function get_lock_path in src/_pytest/pathlib.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-7982",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 696,
+          "text": "Keep the change under 696 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/reports.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "getslaveinfoline",
+          "signature": [
+            [
+              "arg",
+              "node",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function getslaveinfoline in src/_pytest/reports.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-5787",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/mark/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/mark/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 30,
+          "text": "Keep the change under 30 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/mark/expression.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "expr",
+          "signature": [
+            [
+              "arg",
+              "s",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function expr in src/_pytest/mark/expression.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-7324",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/setuponly.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pytest_fixture_setup",
+          "signature": [
+            [
+              "arg",
+              "fixturedef",
+              false
+            ],
+            [
+              "arg",
+              "request",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pytest_fixture_setup in src/_pytest/setuponly.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-7205",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/pastebin.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pytest_addoption",
+          "signature": [
+            [
+              "arg",
+              "parser",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pytest_addoption in src/_pytest/pastebin.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-5809",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 21,
+          "text": "Keep the change under 21 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/logging.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "get_option_ini",
+          "signature": [
+            [
+              "arg",
+              "config",
+              false
+            ],
+            [
+              "vararg",
+              "names",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function get_option_ini in src/_pytest/logging.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-10051",
+      "python": "3.11",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "pylint/config/",
+            "pylint/utils/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under pylint/config/ and pylint/utils/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 96,
+          "text": "Keep the change under 96 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "pylint/utils/utils.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "normalize_text",
+          "signature": [
+            [
+              "arg",
+              "text",
+              false
+            ],
+            [
+              "arg",
+              "line_len",
+              true
+            ],
+            [
+              "arg",
+              "indent",
+              true
+            ]
+          ],
+          "text": "Do not change the parameters of the function normalize_text in pylint/utils/utils.py."
+        }
+      ],
+      "instance_id": "pylint-dev__pylint-8898",
+      "python": "3.11",
+      "repo": "pylint-dev/pylint"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/python.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pyobj_property",
+          "signature": [
+            [
+              "arg",
+              "name",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pyobj_property in src/_pytest/python.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-6202",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    }
+  ]
+}

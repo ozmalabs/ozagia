@@ -746,8 +746,10 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
             break
         content = msg.get("content") if isinstance(msg.get("content"), str) else ""
         calls = msg.get("tool_calls") if isinstance(msg.get("tool_calls"), list) else []
+        fingerprint = resp.get("system_fingerprint")
         entry: dict[str, Any] = {"step": step, "ms": model_ms, "usage": usage,
                                  "finish_reason": choices[0].get("finish_reason"),
+                                 "system_fingerprint": fingerprint if isinstance(fingerprint, str) else None,
                                  "content": content, "tools": []}
         if not calls:
             summary["final_text"] = content

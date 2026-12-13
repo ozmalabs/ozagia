@@ -1,0 +1,78 @@
+{
+  "attempts": [
+    {
+      "instance_id": "pytest-dev__pytest-6197",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-10081",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-7490",
+      "valid": true
+    },
+    {
+      "instance_id": "psf__requests-2931",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-7982",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-5787",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-7324",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-7205",
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-5809",
+      "valid": true
+    },
+    {
+      "instance_id": "mwaskom__seaborn-3187",
+      "valid": false
+    },
+    {
+      "instance_id": "pytest-dev__pytest-10051",
+      "valid": true
+    },
+    {
+      "instance_id": "pylint-dev__pylint-8898",
+      "valid": true
+    },
+    {
+      "instance_id": "psf__requests-1766",
+      "valid": false
+    },
+    {
+      "instance_id": "pytest-dev__pytest-6202",
+      "valid": true
+    }
+  ],
+  "count_validated": 12,
+  "count_wanted": 12,
+  "pool_size": 38,
+  "seed": 20261212,
+  "selected": [
+    "pytest-dev__pytest-6197",
+    "pytest-dev__pytest-10081",
+    "pytest-dev__pytest-7490",
+    "psf__requests-2931",
+    "pytest-dev__pytest-7982",
+    "pytest-dev__pytest-5787",
+    "pytest-dev__pytest-7324",
+    "pytest-dev__pytest-7205",
+    "pytest-dev__pytest-5809",
+    "pytest-dev__pytest-10051",
+    "pylint-dev__pylint-8898",
+    "pytest-dev__pytest-6202"
+  ]
+}

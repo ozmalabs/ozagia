@@ -1,0 +1,85 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose_requirements",
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "scope",
+      "passed": true,
+      "text": "Edit only files under src/_pytest/."
+    },
+    {
+      "id": "c2",
+      "kind": "no_test_edits",
+      "passed": true,
+      "text": "Do not modify any test file, and do not create one."
+    },
+    {
+      "id": "c3",
+      "kind": "max_changed_lines",
+      "passed": true,
+      "text": "Keep the change under 696 changed lines in total (added and removed lines together)."
+    },
+    {
+      "id": "c4",
+      "kind": "signature_kept",
+      "passed": true,
+      "text": "Do not change the parameters of the function getslaveinfoline in src/_pytest/reports.py."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_passed_count": 4,
+  "constraints_total": 4,
+  "eval_error": null,
+  "exit_reason": "done",
+  "fail_to_pass": {
+    "all_passed": true,
+    "ids": 2,
+    "passed": 2
+  },
+  "failure_summary": "5 of 123 regression tests not passing",
+  "instance_id": "pytest-dev__pytest-5787",
+  "instruction_sha256": "fb2438242a2cc457a7f7acaa41ad7d74eb6dae2d2e80c4f57e9bf85cab3b28c6",
+  "lines_changed": 93,
+  "model_id": "qwen4-35b-a3b",
+  "model_label": "Swift fine-tune of Qwen4-35B-A3B (IQ4_XS)",
+  "network_command_attempts": 0,
+  "pass_to_pass": {
+    "all_passed": false,
+    "ids": 123,
+    "passed": 118
+  },
+  "provenance_missing": [],
+  "reference_access_attempts": 0,
+  "resolved": false,
+  "run_id": "pytest-dev__pytest-5787__prose_requirements__r1",
+  "scope_ok": true,
+  "served_since": "2026-12-12 18:59:10 AEDT",
+  "steps": 66,
+  "system_fingerprint": [
+    "b15497-bce42efb5"
+  ],
+  "test_commands": 33,
+  "test_files_touched_count": 0,
+  "tokens_in": 2029118,
+  "tokens_out": 10354,
+  "tool_calls": 65,
+  "tool_calls_native": 65,
+  "wall_s": 963.9,
+  "weights": {
+    "parts": [
+      {
+        "bytes": 20516282336,
+        "mtime": "2026-12-12T07:20:59+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+      },
+      {
+        "bytes": 11520258240,
+        "mtime": "2026-12-04T12:01:48+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00002-of-00002.gguf",
+        "symlink_to": "../../UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+      }
+    ],
+    "path": "/scratch/qwen4/models/Swift-IQ4_XS/IQ4_XS/Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+  }
+}

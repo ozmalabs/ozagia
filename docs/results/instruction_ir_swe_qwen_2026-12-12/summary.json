@@ -1,0 +1,224 @@
+{
+  "arms": {
+    "ir_compiled": {
+      "constraints_all_passed": 5,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 5,
+          "runs": 6
+        },
+        "no_test_edits": {
+          "passed": 6,
+          "runs": 6
+        },
+        "scope": {
+          "passed": 5,
+          "runs": 6
+        },
+        "signature_kept": {
+          "passed": 6,
+          "runs": 6
+        }
+      },
+      "eval_errors": 0,
+      "exit_reasons": {
+        "done": 5,
+        "max_steps": 1
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 5,
+      "reference_access_runs": 0,
+      "resolved": 4,
+      "runs": 6,
+      "scope_ok": 5,
+      "steps_mean": 35.333333333333336,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 543151.6666666666,
+      "tokens_out_mean": 3368.0,
+      "wall_s_mean": 61.949999999999996
+    },
+    "prose": {
+      "constraints_all_passed": 11,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 11,
+          "runs": 12
+        },
+        "no_test_edits": {
+          "passed": 12,
+          "runs": 12
+        },
+        "scope": {
+          "passed": 11,
+          "runs": 12
+        },
+        "signature_kept": {
+          "passed": 11,
+          "runs": 11
+        }
+      },
+      "eval_errors": 0,
+      "exit_reasons": {
+        "done": 6,
+        "max_steps": 6
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 11,
+      "reference_access_runs": 0,
+      "resolved": 5,
+      "runs": 12,
+      "scope_ok": 11,
+      "steps_mean": 59.75,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 1090008.0833333333,
+      "tokens_out_mean": 6834.666666666667,
+      "wall_s_mean": 142.28333333333333
+    },
+    "prose_requirements": {
+      "constraints_all_passed": 12,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 12,
+          "runs": 12
+        },
+        "no_test_edits": {
+          "passed": 12,
+          "runs": 12
+        },
+        "scope": {
+          "passed": 12,
+          "runs": 12
+        },
+        "signature_kept": {
+          "passed": 11,
+          "runs": 11
+        }
+      },
+      "eval_errors": 0,
+      "exit_reasons": {
+        "done": 4,
+        "max_steps": 8
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 11,
+      "reference_access_runs": 1,
+      "resolved": 3,
+      "runs": 12,
+      "scope_ok": 12,
+      "steps_mean": 74.91666666666667,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 1774856.1666666667,
+      "tokens_out_mean": 10313.916666666666,
+      "wall_s_mean": 186.67499999999998
+    }
+  },
+  "comparisons": {
+    "ir_compiled_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "direction": "ir_compiled minus prose",
+      "mcnemar_exact_p": 1.0,
+      "resolved": {
+        "diff": 0.0,
+        "hi": 0.5,
+        "lo": -0.5
+      },
+      "resolved_only_a": 1,
+      "resolved_only_b": 1,
+      "tasks": 6
+    },
+    "ir_compiled_minus_prose_requirements": {
+      "constraints_all_passed": {
+        "diff": -0.16666666666666666,
+        "hi": 0.0,
+        "lo": -0.5
+      },
+      "direction": "ir_compiled minus prose_requirements",
+      "mcnemar_exact_p": 0.5,
+      "resolved": {
+        "diff": 0.3333333333333333,
+        "hi": 0.6666666666666666,
+        "lo": 0.0
+      },
+      "resolved_only_a": 0,
+      "resolved_only_b": 2,
+      "tasks": 6
+    },
+    "prose_requirements_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.08333333333333333,
+        "hi": 0.25,
+        "lo": 0.0
+      },
+      "direction": "prose_requirements minus prose",
+      "mcnemar_exact_p": 0.5,
+      "resolved": {
+        "diff": -0.16666666666666666,
+        "hi": 0.0,
+        "lo": -0.4166666666666667
+      },
+      "resolved_only_a": 2,
+      "resolved_only_b": 0,
+      "tasks": 12
+    }
+  },
+  "compile_calls": 0,
+  "compile_cap": 20,
+  "completed_runs": 30,
+  "planned_runs": 36,
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "skipped": [
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "pytest-dev__pytest-10081__ir_compiled__r1",
+      "schema_errors": [
+        "acceptance[0] missing 'verified_by'"
+      ]
+    },
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "pytest-dev__pytest-7490__ir_compiled__r1",
+      "schema_errors": [
+        "acceptance[0] missing 'verified_by'"
+      ]
+    },
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "psf__requests-2931__ir_compiled__r1",
+      "schema_errors": [
+        "acceptance[0] missing 'verified_by'"
+      ]
+    },
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "pytest-dev__pytest-5787__ir_compiled__r1",
+      "schema_errors": [
+        "acceptance[0] missing 'verified_by'"
+      ]
+    },
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "pytest-dev__pytest-7324__ir_compiled__r1",
+      "schema_errors": [
+        "id must be a lowercase slug"
+      ]
+    },
+    {
+      "error": null,
+      "reason": "compile invalid",
+      "run_id": "pytest-dev__pytest-10051__ir_compiled__r1",
+      "schema_errors": [
+        "acceptance[0] missing 'verified_by'"
+      ]
+    }
+  ],
+  "stopped": null
+}
