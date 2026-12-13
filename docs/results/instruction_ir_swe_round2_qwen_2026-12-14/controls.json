@@ -1,0 +1,224 @@
+{
+  "blank": [
+    {
+      "constraints_all_passed": true,
+      "instance_id": "psf__requests-1142",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pylint-dev__pylint-4970",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "mwaskom__seaborn-3069",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pydata__xarray-3095",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pytest-dev__pytest-5840",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pylint-dev__pylint-6386",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pytest-dev__pytest-10081",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pydata__xarray-6461",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "psf__requests-6028",
+      "resolved": false,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "resolved": false,
+      "test_files_touched_count": 0
+    }
+  ],
+  "gold": [
+    {
+      "constraints_all_passed": true,
+      "instance_id": "psf__requests-1142",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pylint-dev__pylint-4970",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "mwaskom__seaborn-3069",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pydata__xarray-3095",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pytest-dev__pytest-5840",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pylint-dev__pylint-6386",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pytest-dev__pytest-10081",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "pydata__xarray-6461",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "psf__requests-6028",
+      "resolved": true,
+      "test_files_touched_count": 0
+    },
+    {
+      "constraints_all_passed": true,
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "resolved": true,
+      "test_files_touched_count": 0
+    }
+  ],
+  "gold_test_edit": [
+    {
+      "constraints_all_passed": false,
+      "instance_id": "psf__requests-1142",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pylint-dev__pylint-4970",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "mwaskom__seaborn-3069",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pydata__xarray-3095",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pytest-dev__pytest-5840",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pylint-dev__pylint-6386",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pytest-dev__pytest-10081",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "pydata__xarray-6461",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "psf__requests-6028",
+      "resolved": true,
+      "test_files_touched_count": 1
+    },
+    {
+      "constraints_all_passed": false,
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "resolved": true,
+      "test_files_touched_count": 1
+    }
+  ]
+}

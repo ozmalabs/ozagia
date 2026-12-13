@@ -1,0 +1,1 @@
+The instruction map above fails the schema check. The validator's errors are listed above. Write a corrected map for the same brief. Keep the content the brief asks for and change only what the errors require. Reply with one JSON object and nothing else.

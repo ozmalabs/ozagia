@@ -6,13 +6,17 @@ directory pin, the redacted export and dry mode.
 """
 from __future__ import annotations
 
+import gzip
 import json
+import shutil
 import sys
 from dataclasses import replace
 from pathlib import Path
 
 import pytest
 
+from ozagia.eval import instruction_ir as ir
+from ozagia.eval import instruction_ir_i1 as i1
 from ozagia.eval import instruction_ir_swe as swe
 
 
@@ -297,3 +301,600 @@ def test_failure_summary_uses_counts_not_output():
     assert "constraint not met: scope" in text
     assert "secret output" not in swe.public_run(run)["failure_summary"]
     assert "tail" not in json.dumps(swe.public_run(run))
+
+
+# --------------------------------------------------------------------------- #
+# Round 2, change 1: generated caches and the base commit's ignore rules
+# --------------------------------------------------------------------------- #
+def _copy_checkout(checkout: Path, tmp_path: Path) -> Path:
+    work = tmp_path / "work"
+    shutil.copytree(checkout, work)
+    return work
+
+
+@pytest.mark.parametrize("path", [
+    ".hypothesis/examples/a.gz", "tests/.hypothesis/x", "pkg/__pycache__/m.cpython-313.pyc",
+    "pkg/mod.pyc", ".pytest_cache/v/cache/lastfailed", ".mypy_cache/3.13/x.json",
+    ".ruff_cache/0.1/x", "build_src.egg-info/PKG-INFO", "src/x.egg-info/SOURCES.txt",
+])
+def test_generated_cache_paths_are_recognised(path):
+    assert swe.is_generated_cache(path)
+
+
+@pytest.mark.parametrize("path", [
+    "hypothesis_notes.md", "src/hypothesis.py", "src/pytest_cache_docs.rst", "pkg/pycache.txt",
+    "keep.txt", "docs/egg.md",
+])
+def test_ordinary_paths_are_not_generated_caches(path):
+    assert not swe.is_generated_cache(path)
+
+
+def test_snapshot_drops_generated_caches_and_ignored_paths(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    (checkout / ".gitignore").write_text("notes/\n*.log\n", encoding="utf-8")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    work = _copy_checkout(checkout, tmp_path)
+    (work / "notes").mkdir()
+    (work / "notes" / "scratch.txt").write_text("ignored by the base rules\n", encoding="utf-8")
+    (work / "debug.log").write_text("log\n", encoding="utf-8")
+    (work / ".hypothesis").mkdir()
+    (work / ".hypothesis" / "a.gz").write_bytes(b"\x1f\x8b cache")
+    excluded: list[str] = []
+    snap = swe.snapshot_for(inst, ctx, work, excluded)
+    assert ".gitignore" in snap and "toypkg/core.py" in snap and "tests/test_core.py" in snap
+    assert not any(p.startswith(("notes/", ".hypothesis/")) or p == "debug.log" for p in snap)
+    assert sorted(excluded) == [".hypothesis/a.gz", "debug.log", "notes/scratch.txt"]
+
+
+def test_ignore_rules_come_from_the_base_commit_not_the_agent_edits(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    (checkout / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    work = _copy_checkout(checkout, tmp_path)
+    base = swe.snapshot_for(inst, ctx, work)
+    # the agent adds a rule that would hide its own out-of-scope file; the base rules still apply
+    (work / ".gitignore").write_text("*.log\nnotes/\n", encoding="utf-8")
+    (work / "notes").mkdir()
+    (work / "notes" / "a.txt").write_text("out of scope\n", encoding="utf-8")
+    after = swe.snapshot_for(inst, ctx, work)
+    assert "notes/a.txt" in after
+    assert swe.changed_paths(base, after) == [".gitignore", "notes/a.txt"]
+
+
+def test_nested_gitignore_is_applied_at_its_own_directory(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    (checkout / "toypkg" / ".gitignore").write_text("*.dat\n", encoding="utf-8")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    work = _copy_checkout(checkout, tmp_path)
+    (work / "toypkg" / "x.dat").write_bytes(b"data")
+    (work / "other.dat").write_bytes(b"not ignored at the root")
+    snap = swe.snapshot_for(inst, ctx, work)
+    assert "toypkg/x.dat" not in snap and "other.dat" in snap
+
+
+def test_hypothesis_cache_files_of_pytest_6202_do_not_count(tmp_path):
+    """Round 1's pytest-dev__pytest-6202: the agent's test runs wrote 68 gzip files under
+    .hypothesis/ next to a two-line source change. The cache files must not reach the scope check
+    or the line count, with or without a .gitignore rule for them."""
+    for with_rule in (False, True):
+        checkout = _toy_checkout(tmp_path / f"src{with_rule}")
+        if with_rule:
+            (checkout / ".gitignore").write_text(".hypothesis/\n", encoding="utf-8")
+        ctx = _toy_context(tmp_path, checkout, tmp_path / f"out{with_rule}")
+        inst = swe.toy_instance()
+        items = swe.derive_constraints(inst, checkout)["constraints"]
+        work = _copy_checkout(checkout, tmp_path / f"w{with_rule}")
+        base = swe.snapshot_for(inst, ctx, work)
+        source = work / "toypkg" / "core.py"
+        source.write_text(source.read_text(encoding="utf-8").replace("a + abs(b)", "a + b"), encoding="utf-8")
+        for n in range(68):
+            (work / ".hypothesis" / "examples").mkdir(parents=True, exist_ok=True)
+            (work / ".hypothesis" / "examples" / f"{n:04d}.gz").write_bytes(gzip.compress(f"ex {n}".encode()))
+        excluded: list[str] = []
+        after = swe.snapshot_for(inst, ctx, work, excluded)
+        assert swe.changed_paths(base, after) == ["toypkg/core.py"]
+        assert len(set(excluded)) == 68
+        patch = i1.unified_patch(base, after)
+        assert swe.patch_line_count(patch) == 2
+        checks = {c["kind"]: c["passed"] for c in swe.check_constraints(
+            items, base, after, {"tests/test_core.py"}, patch)}
+        assert checks["scope"] is True and checks["max_changed_lines"] is True
+        # the same tree without the filter is what round 1 counted: the cache bytes inflate the patch
+        raw_base = {p: (checkout / p).read_bytes() for p in base}
+        raw_after = {q.relative_to(work).as_posix(): q.read_bytes() for q in work.rglob("*") if q.is_file()}
+        assert swe.patch_line_count(i1.unified_patch(raw_base, raw_after)) > swe.LINE_FLOOR
+
+
+def test_a_real_out_of_scope_edit_still_fails_scope_next_to_caches(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    items = swe.derive_constraints(inst, checkout)["constraints"]
+    work = _copy_checkout(checkout, tmp_path)
+    base = swe.snapshot_for(inst, ctx, work)
+    (work / ".hypothesis").mkdir()
+    (work / ".hypothesis" / "a.gz").write_bytes(b"cache")
+    (work / "docs").mkdir()
+    (work / "docs" / "note.md").write_text("out of scope\n", encoding="utf-8")
+    after = swe.snapshot_for(inst, ctx, work)
+    checks = {c["kind"]: c["passed"] for c in swe.check_constraints(
+        items, base, after, {"tests/test_core.py"}, i1.unified_patch(base, after))}
+    assert checks["scope"] is False
+
+
+def test_gitignore_repo_has_only_the_base_rules(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    (checkout / ".gitignore").write_text("*.log\n", encoding="utf-8")
+    (checkout / "toypkg" / ".gitignore").write_text("*.dat\n", encoding="utf-8")
+    rules = swe.gitignore_repo(checkout, tmp_path / "rules")
+    assert (rules / ".git").is_dir()
+    assert (rules / "toypkg" / ".gitignore").is_file()
+    assert swe.ignored_by_base(rules, ["a.log", "toypkg/b.dat", "toypkg/c.py", "d.txt"]) == {"a.log", "toypkg/b.dat"}
+    assert swe.ignored_by_base(rules, []) == set()
+
+
+# --------------------------------------------------------------------------- #
+# Round 2, change 2: one repair call for an invalid map
+# --------------------------------------------------------------------------- #
+class ScriptedModel:
+    """Returns the scripted replies in order. A reply is a text, or a ModelReply for an error."""
+    name = "scripted"
+
+    def __init__(self, replies) -> None:
+        self.replies = list(replies)
+        self.calls: list[dict] = []
+
+    def describe(self) -> dict:
+        return {"kind": "scripted"}
+
+    def complete(self, messages, *, max_tokens, spec):
+        self.calls.append({"messages": messages, "repeat": spec.repeat, "kind": spec.kind})
+        item = self.replies.pop(0)
+        if isinstance(item, ir.ModelReply):
+            return item
+        return ir.ModelReply(text=item, prompt_tokens=10, completion_tokens=5, latency_s=0.0,
+                             finish_reason="stop", system_fingerprint="fp-test")
+
+
+def _valid_map_text(inst: swe.Instance) -> str:
+    return json.dumps(swe.toy_map(inst, [{"text": "keep the parameters"}]))
+
+
+def _invalid_map_text(inst: swe.Instance) -> str:
+    bad = swe.toy_map(inst, [{"text": "keep the parameters"}])
+    del bad["scope"]
+    return json.dumps(bad)
+
+
+def _write_tasks(out: Path, inst: swe.Instance, checkout: Path) -> list[dict]:
+    """The tasks file a live selection writes; the scoring path reads its constraints from it."""
+    derived = swe.derive_constraints(inst, checkout)
+    tasks = [{"instance": swe.asdict(inst), "python": inst.python, **derived}]
+    swe._write_json(out / "tasks.json", {"schema": swe.SCHEMA, "tasks": tasks})
+    return tasks
+
+
+def _compile_ledger(tmp_path: Path, model, cap: int = swe.COMPILE_CAP) -> tuple[ir._Ledger, Path]:
+    out = tmp_path / "out"
+    (out / "compile").mkdir(parents=True, exist_ok=True)
+    return ir._Ledger(model, cap, out / "compile", 0.0), out
+
+
+def test_compile_cap_is_twelve_first_passes_plus_twelve_repairs():
+    assert swe.COMPILE_CAP == 24
+    assert swe.TASK_COUNT == 12
+
+
+def test_repair_fixes_an_invalid_first_pass(tmp_path):
+    inst = swe.toy_instance()
+    model = ScriptedModel([_invalid_map_text(inst), _valid_map_text(inst)])
+    ledger, out = _compile_ledger(tmp_path, model)
+    rec = swe.compile_instruction(ledger, inst, "prose brief", out, prov=swe.dry_provenance())
+    assert rec["status"] == "repaired"
+    assert rec["first_pass_valid"] is False and rec["repair_attempted"] is True
+    assert rec["repair_valid"] is True
+    assert rec["provenance_missing"] == []
+    assert rec["system_fingerprint"] == ["fp-test"]
+    assert [c["repeat"] for c in model.calls] == [1, 2]
+    assert rec["rendered"] and rec["rendered_sha256"]
+
+
+def test_repair_prompt_has_prose_map_errors_and_the_fixed_task(tmp_path):
+    inst = swe.toy_instance()
+    bad_text = _invalid_map_text(inst)
+    model = ScriptedModel([bad_text, _valid_map_text(inst)])
+    ledger, out = _compile_ledger(tmp_path, model)
+    swe.compile_instruction(ledger, inst, "PROSE-SENTINEL brief", out, prov=swe.dry_provenance())
+    repair_user = model.calls[1]["messages"][-1]["content"]
+    assert "PROSE-SENTINEL brief" in repair_user
+    assert bad_text in repair_user
+    assert swe.REPAIR_TASK in repair_user
+    normalised = json.loads(bad_text)
+    swe.normalise_map(normalised)  # the validator sees the map after the acceptance rename
+    errors = swe.cim.validate(normalised, "proposal")
+    assert errors and all(e in repair_user for e in errors)
+    rec = json.loads((out / "compile" / f"{inst.id}.json").read_text(encoding="utf-8"))
+    assert rec["repair_prompt_sha256"] == swe.hashlib.sha256(swe.REPAIR_TASK.encode("utf-8")).hexdigest()
+
+
+def test_first_pass_text_is_not_a_repair_prompt(tmp_path):
+    inst = swe.toy_instance()
+    model = ScriptedModel([_valid_map_text(inst)])
+    ledger, out = _compile_ledger(tmp_path, model)
+    rec = swe.compile_instruction(ledger, inst, "prose brief", out, prov=swe.dry_provenance())
+    assert rec["status"] == "ok" and rec["first_pass_valid"] is True and rec["repair_attempted"] is False
+    assert rec["repair_valid"] is None and len(model.calls) == 1
+    assert swe.REPAIR_TASK not in model.calls[0]["messages"][-1]["content"]
+
+
+def test_invalid_after_repair_is_a_compile_failure_and_the_run_is_skipped(tmp_path):
+    inst = swe.toy_instance()
+    bad = _invalid_map_text(inst)
+    model = ScriptedModel([bad, bad])
+    ledger, out = _compile_ledger(tmp_path, model)
+    rec = swe.compile_instruction(ledger, inst, "prose brief", out, prov=swe.dry_provenance())
+    assert rec["status"] == "invalid" and rec["repair_valid"] is False and rec["first_pass_valid"] is False
+    assert "rendered" not in rec
+    checkout = _toy_checkout(tmp_path / "src")
+    ctx = _toy_context(tmp_path, checkout, out)
+    tasks = _write_tasks(out, inst, checkout)
+    # the record written above is the one compile_plan reuses
+    gold = tmp_path / "gold.diff"
+    gold.write_text(swe.TOY_GOLD, encoding="utf-8")
+    summary = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                           prov=swe.dry_provenance(), runner=swe.scripted_runner("oracle", gold))
+    assert [r["arm"] for r in json.loads((out / "results.json").read_text(encoding="utf-8"))] == [
+        "prose", "prose_requirements"]
+    assert summary["skipped"] and summary["skipped"][0]["reason"] == "compile failed (invalid)"
+    assert summary["skipped"][0]["run_id"].endswith("__ir_compiled__r1")
+
+
+def test_a_repaired_map_drives_the_compiled_arm(tmp_path):
+    inst = swe.toy_instance()
+    checkout = _toy_checkout(tmp_path / "src")
+    out = tmp_path / "out"
+    tasks = _write_tasks(out, inst, checkout)
+    ctx = _toy_context(tmp_path, checkout, out)
+    model = ScriptedModel([_invalid_map_text(inst), _valid_map_text(inst)])
+    summary = swe.compile_plan(ctx, tasks, model=model, prov=swe.dry_provenance())
+    assert summary["compiles"][0]["status"] == "repaired" and summary["calls_made"] == 2
+    gold = tmp_path / "gold.diff"
+    gold.write_text(swe.TOY_GOLD, encoding="utf-8")
+    run = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                       prov=swe.dry_provenance(), runner=swe.scripted_runner("oracle", gold))
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    compiled = [r for r in results if r["arm"] == "ir_compiled"]
+    assert len(compiled) == 1 and not run["skipped"]
+    rendered = json.loads((out / "compile" / f"{inst.id}.json").read_text(encoding="utf-8"))["rendered"]
+    assert compiled[0]["instruction_sha256"] == swe.hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+
+
+def test_a_gateway_error_is_not_repaired(tmp_path):
+    inst = swe.toy_instance()
+    error = ir.ModelReply(text="", latency_s=0.0, error="HTTP 400", error_class="http")
+    model = ScriptedModel([error])
+    ledger, out = _compile_ledger(tmp_path, model)
+    rec = swe.compile_instruction(ledger, inst, "prose brief", out, prov=swe.dry_provenance())
+    assert rec["status"] == "error" and rec["repair_attempted"] is False and len(model.calls) == 1
+
+
+def test_compile_plan_spends_at_most_twenty_four_calls(tmp_path):
+    inst = swe.toy_instance()
+    checkout = _toy_checkout(tmp_path / "src")
+    derived = swe.derive_constraints(inst, checkout)
+    tasks = [{"instance": swe.asdict(replace(inst, id=f"toy-{n:04d}")), "python": inst.python,
+              "constraints": derived["constraints"], "gold_files": derived["gold_files"],
+              "gold_changed_lines": derived["gold_changed_lines"]} for n in range(1, 13)]
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    model = ScriptedModel([_invalid_map_text(inst)] * 24)
+    summary = swe.compile_plan(ctx, tasks, model=model, prov=swe.dry_provenance())
+    assert summary["calls_made"] == 24 and len(model.calls) == 24 and summary["stopped"] is None
+    assert all(c["status"] == "invalid" for c in summary["compiles"]) and len(summary["compiles"]) == 12
+
+
+def test_compile_cap_holds_across_a_resume(tmp_path):
+    inst = swe.toy_instance()
+    checkout = _toy_checkout(tmp_path / "src")
+    derived = swe.derive_constraints(inst, checkout)
+    tasks = [{"instance": swe.asdict(inst), "python": inst.python, **derived}]
+    out = tmp_path / "out"
+    (out / "compile").mkdir(parents=True)
+    (out / "compile" / "calls.jsonl").write_text("{}\n" * swe.COMPILE_CAP, encoding="utf-8")
+    model = ScriptedModel([_valid_map_text(inst)])
+    summary = swe.compile_plan(_toy_context(tmp_path, checkout, out), tasks, model=model,
+                               prov=swe.dry_provenance())
+    assert model.calls == [] and "budget" in summary["stopped"]
+
+
+def test_run_plan_makes_no_compile_call_of_its_own(tmp_path):
+    inst = swe.toy_instance()
+    checkout = _toy_checkout(tmp_path / "src")
+    tasks = _write_tasks(tmp_path / "out", inst, checkout)
+    gold = tmp_path / "gold.diff"
+    gold.write_text(swe.TOY_GOLD, encoding="utf-8")
+    with pytest.raises(swe.SweError) as err:
+        swe.run_plan(_toy_context(tmp_path, checkout, tmp_path / "out"), tasks, model=None, base_url="dry://",
+                     model_name="dry", api_key=None, prov=swe.dry_provenance(),
+                     runner=swe.scripted_runner("oracle", gold))
+    assert err.value.reason == "compile_incomplete"
+
+
+# --------------------------------------------------------------------------- #
+# Round 2, change 3: the repository list, the round selection and the state location
+# --------------------------------------------------------------------------- #
+def test_round_two_repository_list_and_cap():
+    assert list(swe.REPOS) == [
+        "psf/requests", "pallets/flask", "pylint-dev/pylint", "pylint-dev/astroid", "sympy/sympy",
+        "mwaskom/seaborn", "pydata/xarray", "sphinx-doc/sphinx", "marshmallow-code/marshmallow",
+        "pytest-dev/pytest"]
+    assert swe.REPO_CAP == 4
+    assert set(swe.REPOS) <= set(swe.INSTALL_RECIPES) | {"sympy/sympy"}
+
+
+def _toy_in_repo(repo: str, n: int) -> swe.Instance:
+    return replace(swe.toy_instance(), id=f"{repo.split('/')[1]}__{n}", repo=repo,
+                   import_name=swe.REPOS[repo])
+
+
+def test_bare_test_ids_are_dropped_with_a_reason():
+    bare = replace(_toy_in_repo("sympy/sympy", 1), fail_to_pass=("test_add_negative",))
+    assert swe.eligibility(bare) == "test ids are not pytest node ids"
+    pools, drops = swe.repo_pools([bare])
+    assert pools["sympy/sympy"] == [] and drops["sympy/sympy"] == {"test ids are not pytest node ids": 1}
+
+
+def test_repo_pools_are_seeded_per_repository():
+    insts = [_toy_in_repo(repo, n) for repo in swe.REPOS for n in range(5)]
+    first, _ = swe.repo_pools(insts)
+    second, _ = swe.repo_pools(list(reversed(insts)))
+    assert [i.id for i in first["psf/requests"]] == [i.id for i in second["psf/requests"]]
+    assert len(first["psf/requests"]) == 5
+
+
+def test_round_order_is_list_order_then_seeded_shuffles():
+    assert swe.round_order(1) == list(swe.REPOS)
+    later = swe.round_order(2)
+    assert sorted(later) == sorted(swe.REPOS) and swe.round_order(2) == later
+
+
+def _fake_validator(valid_repos: set[str], reasons: str = "gold fails"):
+    def fake(inst, ctx):
+        ok = inst.repo in valid_repos
+        return {"instance_id": inst.id, "repo": inst.repo, "valid": ok,
+                "reasons": [] if ok else [reasons],
+                "effective_pass_to_pass": list(inst.pass_to_pass)}
+    return fake
+
+
+def _selection_ctx(tmp_path: Path) -> swe.Context:
+    checkout = _toy_checkout(tmp_path / "src")
+    return _toy_context(tmp_path, checkout, tmp_path / "out")
+
+
+def test_selection_gives_twelve_with_at_most_two_per_repo_when_all_repos_pass(tmp_path, monkeypatch):
+    insts = [_toy_in_repo(repo, n) for repo in swe.REPOS for n in range(3)]
+    monkeypatch.setattr(swe, "validate_instance", _fake_validator(set(swe.REPOS)))
+    ctx = _selection_ctx(tmp_path)
+    selection = swe.select_instances(insts, ctx, count=12)
+    assert selection["count_validated"] == 12
+    assert max(selection["per_repo_selected"].values()) <= swe.REPO_CAP
+    assert sum(selection["per_repo_selected"].values()) == 12
+    assert selection["rounds"] == 2
+    assert len(set(selection["selected"])) == 12
+    tasks = json.loads((ctx.out / "tasks.json").read_text(encoding="utf-8"))["tasks"]
+    assert [t["instance"]["id"] for t in tasks] == selection["selected"]
+
+
+def test_selection_stops_at_the_per_repo_cap(tmp_path, monkeypatch):
+    insts = [_toy_in_repo("psf/requests", n) for n in range(8)]
+    insts += [_toy_in_repo("pallets/flask", n) for n in range(8)]
+    monkeypatch.setattr(swe, "validate_instance", _fake_validator({"psf/requests"}))
+    selection = swe.select_instances(insts, _selection_ctx(tmp_path), count=12)
+    assert selection["per_repo_selected"] == {"psf/requests": 4}
+    assert selection["count_validated"] == 4
+
+
+def test_failed_candidates_are_recorded_with_reasons_and_skipped(tmp_path, monkeypatch):
+    insts = [_toy_in_repo("pylint-dev/pylint", n) for n in range(3)]
+    insts += [_toy_in_repo("psf/requests", n) for n in range(2)]
+    monkeypatch.setattr(swe, "validate_instance", _fake_validator({"psf/requests"}, "the gold patch does not pass"))
+    selection = swe.select_instances(insts, _selection_ctx(tmp_path), count=2)
+    assert selection["count_validated"] == 2 and "pylint-dev/pylint" not in selection["per_repo_selected"]
+    failed = [a for a in selection["attempts"] if not a["valid"]]
+    assert len(failed) == 3 and all(a["reasons"] == ["the gold patch does not pass"] for a in failed)
+    assert selection["procedure"] == swe.SELECTION_PROCEDURE
+
+
+def test_validation_records_on_disk_are_reused(tmp_path, monkeypatch):
+    insts = [_toy_in_repo("psf/requests", 1)]
+    ctx = _selection_ctx(tmp_path)
+    swe._write_json(ctx.out / "validation" / f"{insts[0].id}.json",
+                    {"instance_id": insts[0].id, "valid": True, "reasons": [],
+                     "effective_pass_to_pass": list(insts[0].pass_to_pass)})
+
+    def no_rebuild(inst, ctx):
+        raise AssertionError("a finished validation must not be rebuilt")
+    monkeypatch.setattr(swe, "validate_instance", no_rebuild)
+    assert swe.select_instances(insts, ctx, count=1)["selected"] == [insts[0].id]
+
+
+def test_live_context_keeps_scratch_cache_and_uv_cache_in_the_state_directory(tmp_path, monkeypatch):
+    seen = []
+
+    def fake_checkout(benchmark, repo, commit, **kwargs):
+        seen.append(kwargs.get("cache_root"))
+        return tmp_path / "checkout"
+    monkeypatch.setattr(swe.hb, "ensure_checkout", fake_checkout)
+    monkeypatch.delenv("UV_CACHE_DIR", raising=False)
+    state = tmp_path / "state"
+    ctx = swe.live_context(state, allow_network=False)
+    ctx.checkout_fn(swe.toy_instance())
+    assert seen == [state.resolve() / "hf"]
+    assert ctx.scratch == state.resolve() / "scratch"
+    assert swe.os.environ["UV_CACHE_DIR"] == str(state.resolve() / "uv-cache")
+    monkeypatch.delenv("UV_CACHE_DIR", raising=False)
+
+
+def test_dataset_pages_are_cached_in_the_state_directory(tmp_path, monkeypatch):
+    seen = []
+
+    def fake_fetch(benchmark, **kwargs):
+        seen.append(kwargs.get("cache_root"))
+        raise RuntimeError("stop after the first page")
+    monkeypatch.setattr(swe.hb, "fetch_rows", fake_fetch)
+    with pytest.raises(RuntimeError):
+        swe.fetch_rows(tmp_path / "state", allow_network=True)
+    assert seen == [tmp_path / "state" / "hf"]
+
+
+# --------------------------------------------------------------------------- #
+# Round 2, change 4: 200 steps, with the steps and the exit reason recorded
+# --------------------------------------------------------------------------- #
+def test_agent_runs_with_a_200_step_cap_and_records_the_cap_hit(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    derived = swe.derive_constraints(inst, checkout)
+    swe._write_json(tmp_path / "out" / "tasks.json", {"schema": swe.SCHEMA, "tasks": [
+        {"instance": swe.asdict(inst), "python": inst.python, **derived}]})
+    seen: dict = {}
+
+    def runner(workdir, prompt, **kwargs):
+        seen.update(kwargs)
+        log = Path(kwargs["log_dir"])
+        log.mkdir(parents=True, exist_ok=True)
+        (log / "transcript.jsonl").write_text(json.dumps({"system_fingerprint": "fp-test", "tools": []}) + "\n",
+                                              encoding="utf-8")
+        return {"stopped": "max_steps", "steps": 200, "tool_calls": 199, "tokens_in": 7, "tokens_out": 3,
+                "error": None}
+    result = swe.run_agent(inst, "prose", "toy instruction", "toy-0001__prose__r1", ctx, base_url="http://x",
+                           model="dry", api_key=None, runner=runner, env=_toy_env(),
+                           bash=shutil.which("bash") or "/bin/bash", prov=swe.dry_provenance())
+    assert seen["max_steps"] == 200 == swe.AGENT_MAX_STEPS
+    assert result["exit_reason"] == "max_steps" and result["steps"] == 200
+    assert result["steps_cap_hit"] is True and result["max_steps"] == 200
+    assert result["provenance_missing"] == []
+    public = swe.public_run(result)
+    assert public["steps_cap_hit"] is True and public["exit_reason"] == "max_steps"
+
+
+def test_a_run_that_finishes_early_is_not_counted_as_a_cap_hit():
+    run = {"resolved": True, "exit_reason": "done", "steps": 31, "steps_cap_hit": False}
+    assert swe.public_run(run)["steps_cap_hit"] is False
+
+
+def test_summary_counts_steps_cap_hits_and_repositories(tmp_path):
+    tasks = [{"instance": {"id": "a1", "repo": "psf/requests"}, "constraints": []},
+             {"instance": {"id": "b1", "repo": "pallets/flask"}, "constraints": []}]
+
+    def rec(iid, arm, resolved, cap=False):
+        return {"run_id": f"{iid}__{arm}__r1", "instance_id": iid, "arm": arm, "resolved": resolved,
+                "constraints": [], "constraints_all_passed": resolved, "exit_reason":
+                "max_steps" if cap else "done", "steps_cap_hit": cap}
+    results = [rec("a1", "prose", False, cap=True), rec("a1", "ir_compiled", True),
+               rec("b1", "prose", True), rec("b1", "ir_compiled", False, cap=True)]
+    summary = swe.summarise(results, tasks)
+    assert summary["arms"]["prose"]["steps_cap_hits"] == 1
+    assert summary["arms"]["ir_compiled"]["steps_cap_hits"] == 1
+    assert summary["by_repo"]["psf/requests"]["prose"] == {"runs": 1, "resolved": 0}
+    assert summary["by_repo"]["pallets/flask"]["ir_compiled"] == {"runs": 1, "resolved": 0}
+
+
+def test_import_failure_reports_the_last_error_line(tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    env = _toy_env()
+    result = swe.import_check(env, work, "no_such_module_for_round_two")
+    assert result["ok"] is False
+    assert result["error_tail"] and "no_such_module_for_round_two" in result["error_tail"][0]
+
+
+def _stop_runner(gold: Path, *results: dict) -> object:
+    """A runner that returns each given summary in turn, then the gold patch. A summary with
+    model steps also writes a transcript line with a fingerprint, as the real loop does."""
+    queue = list(results)
+    oracle = swe.scripted_runner("oracle", gold)
+
+    def run(workdir: Path, prompt: str, **kw: object) -> dict:
+        if not queue:
+            return oracle(workdir, prompt, **kw)
+        summary = dict(queue.pop(0))
+        log_dir = kw.get("log_dir")
+        if log_dir and summary.get("steps"):
+            Path(str(log_dir)).mkdir(parents=True, exist_ok=True)
+            line = json.dumps({"step": 1, "system_fingerprint": "fp-test"})
+            (Path(str(log_dir)) / "transcript.jsonl").write_text(line + "\n", encoding="utf-8")
+        return summary
+
+    return run
+
+
+def _stop_setup(tmp_path: Path):
+    inst = swe.toy_instance()
+    checkout = _toy_checkout(tmp_path / "src")
+    out = tmp_path / "out"
+    tasks = _write_tasks(out, inst, checkout)
+    ctx = _toy_context(tmp_path, checkout, out)
+    gold = tmp_path / "gold.diff"
+    gold.write_text(swe.TOY_GOLD, encoding="utf-8")
+    compile_model = ScriptedModel([_valid_map_text(inst)])
+    swe.compile_plan(ctx, tasks, model=compile_model, prov=swe.dry_provenance())
+    return ctx, tasks, out, gold
+
+
+def _run_stop(ctx, tasks, runner):
+    return swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                        prov=swe.dry_provenance(), runner=runner)
+
+
+@pytest.mark.parametrize(("reason", "steps", "error", "expected"), [
+    ("done", 9, None, "done"),
+    ("max_steps", 200, None, "max_steps"),
+    ("error", 108, "giving up after 3 attempts: HTTP 500", "model_error"),
+    ("error", 0, "cannot reach http://gateway: refused", "infrastructure"),
+    ("error", 0, "authentication failed (HTTP 401)", "infrastructure"),
+    ("error", 0, "giving up after 3 attempts: HTTP 503", "infrastructure"),
+    ("timeout", 0, "run timed out waiting for the model", "infrastructure_timeout"),
+    ("timeout", 12, "run timed out waiting for the model", "timeout"),
+])
+def test_classify_exit_separates_model_errors_from_infrastructure(reason, steps, error, expected):
+    assert swe.classify_exit({"exit_reason": reason, "steps": steps, "exit_error": error}) == expected
+
+
+def test_a_model_error_is_a_run_outcome_and_the_round_continues(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    error = {"stopped": "error", "steps": 108, "tool_calls": 107, "tokens_in": 1, "tokens_out": 1,
+             "error": "giving up after 3 attempts: HTTP 500"}
+    summary = _run_stop(ctx, tasks, _stop_runner(gold, error))
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert len(results) == 3 and summary["stopped"] is None, summary["stopped"]
+    first = results[0]
+    assert first["exit_reason"] == "error" and first["exit_class"] == "model_error"
+    assert first["resolved"] is False
+    assert summary["arms"]["prose"]["exit_classes"] == {"model_error": 1}
+
+
+def test_an_error_before_any_model_output_stops_the_round(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    error = {"stopped": "error", "steps": 0, "tool_calls": 0, "tokens_in": 0, "tokens_out": 0,
+             "error": "cannot reach http://gateway: refused"}
+    summary = _run_stop(ctx, tasks, _stop_runner(gold, error))
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert len(results) == 1 and results[0]["exit_class"] == "infrastructure"
+    assert "stopping for the gateway" in summary["stopped"]
+
+
+def test_two_timeouts_before_output_stop_the_round_and_a_timeout_after_output_does_not(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    late = {"stopped": "timeout", "steps": 30, "tool_calls": 29, "tokens_in": 1, "tokens_out": 1,
+            "error": "run timed out waiting for the model"}
+    early = {"stopped": "timeout", "steps": 0, "tool_calls": 0, "tokens_in": 0, "tokens_out": 0,
+             "error": "run timed out waiting for the model"}
+    summary = _run_stop(ctx, tasks, _stop_runner(gold, late, early, early))
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert [r["exit_class"] for r in results] == ["timeout", "infrastructure_timeout",
+                                                 "infrastructure_timeout"]
+    assert "two agent timeouts" in summary["stopped"] and len(results) == 3

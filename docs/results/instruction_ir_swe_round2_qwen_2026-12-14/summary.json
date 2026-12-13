@@ -1,0 +1,278 @@
+{
+  "arms": {
+    "ir_compiled": {
+      "constraints_all_passed": 12,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 12,
+          "runs": 12
+        },
+        "no_test_edits": {
+          "passed": 12,
+          "runs": 12
+        },
+        "scope": {
+          "passed": 12,
+          "runs": 12
+        },
+        "signature_kept": {
+          "passed": 10,
+          "runs": 10
+        }
+      },
+      "eval_errors": 0,
+      "exit_classes": {
+        "done": 7,
+        "max_steps": 5
+      },
+      "exit_reasons": {
+        "done": 7,
+        "max_steps": 5
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 7,
+      "reference_access_runs": 0,
+      "resolved": 4,
+      "runs": 12,
+      "scope_ok": 12,
+      "steps_cap_hits": 5,
+      "steps_mean": 103.0,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 4347702.5,
+      "tokens_out_mean": 32177.583333333332,
+      "wall_s_mean": 304.8333333333333
+    },
+    "prose": {
+      "constraints_all_passed": 12,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 12,
+          "runs": 12
+        },
+        "no_test_edits": {
+          "passed": 12,
+          "runs": 12
+        },
+        "scope": {
+          "passed": 12,
+          "runs": 12
+        },
+        "signature_kept": {
+          "passed": 10,
+          "runs": 10
+        }
+      },
+      "eval_errors": 0,
+      "exit_classes": {
+        "done": 3,
+        "max_steps": 8,
+        "model_error": 1
+      },
+      "exit_reasons": {
+        "done": 3,
+        "error": 1,
+        "max_steps": 8
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 7,
+      "reference_access_runs": 1,
+      "resolved": 2,
+      "runs": 12,
+      "scope_ok": 12,
+      "steps_cap_hits": 8,
+      "steps_mean": 145.91666666666666,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 4942224.0,
+      "tokens_out_mean": 16359.0,
+      "wall_s_mean": 214.70000000000002
+    },
+    "prose_requirements": {
+      "constraints_all_passed": 12,
+      "constraints_by_kind": {
+        "max_changed_lines": {
+          "passed": 12,
+          "runs": 12
+        },
+        "no_test_edits": {
+          "passed": 12,
+          "runs": 12
+        },
+        "scope": {
+          "passed": 12,
+          "runs": 12
+        },
+        "signature_kept": {
+          "passed": 10,
+          "runs": 10
+        }
+      },
+      "eval_errors": 0,
+      "exit_classes": {
+        "done": 2,
+        "max_steps": 10
+      },
+      "exit_reasons": {
+        "done": 2,
+        "max_steps": 10
+      },
+      "network_attempt_runs": 0,
+      "ran_tests": 4,
+      "reference_access_runs": 2,
+      "resolved": 2,
+      "runs": 12,
+      "scope_ok": 12,
+      "steps_cap_hits": 10,
+      "steps_mean": 168.5,
+      "test_files_touched_runs": 0,
+      "tokens_in_mean": 7251975.166666667,
+      "tokens_out_mean": 25036.75,
+      "wall_s_mean": 277.48333333333335
+    }
+  },
+  "by_repo": {
+    "mwaskom/seaborn": {
+      "ir_compiled": {
+        "resolved": 1,
+        "runs": 1
+      },
+      "prose": {
+        "resolved": 0,
+        "runs": 1
+      },
+      "prose_requirements": {
+        "resolved": 0,
+        "runs": 1
+      }
+    },
+    "psf/requests": {
+      "ir_compiled": {
+        "resolved": 1,
+        "runs": 2
+      },
+      "prose": {
+        "resolved": 1,
+        "runs": 2
+      },
+      "prose_requirements": {
+        "resolved": 1,
+        "runs": 2
+      }
+    },
+    "pydata/xarray": {
+      "ir_compiled": {
+        "resolved": 1,
+        "runs": 2
+      },
+      "prose": {
+        "resolved": 1,
+        "runs": 2
+      },
+      "prose_requirements": {
+        "resolved": 1,
+        "runs": 2
+      }
+    },
+    "pylint-dev/pylint": {
+      "ir_compiled": {
+        "resolved": 0,
+        "runs": 2
+      },
+      "prose": {
+        "resolved": 0,
+        "runs": 2
+      },
+      "prose_requirements": {
+        "resolved": 0,
+        "runs": 2
+      }
+    },
+    "pytest-dev/pytest": {
+      "ir_compiled": {
+        "resolved": 1,
+        "runs": 2
+      },
+      "prose": {
+        "resolved": 0,
+        "runs": 2
+      },
+      "prose_requirements": {
+        "resolved": 0,
+        "runs": 2
+      }
+    },
+    "sphinx-doc/sphinx": {
+      "ir_compiled": {
+        "resolved": 0,
+        "runs": 3
+      },
+      "prose": {
+        "resolved": 0,
+        "runs": 3
+      },
+      "prose_requirements": {
+        "resolved": 0,
+        "runs": 3
+      }
+    }
+  },
+  "comparisons": {
+    "ir_compiled_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "direction": "ir_compiled minus prose",
+      "mcnemar_exact_p": 0.5,
+      "resolved": {
+        "diff": 0.16666666666666666,
+        "hi": 0.4166666666666667,
+        "lo": 0.0
+      },
+      "resolved_only_a": 0,
+      "resolved_only_b": 2,
+      "tasks": 12
+    },
+    "ir_compiled_minus_prose_requirements": {
+      "constraints_all_passed": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "direction": "ir_compiled minus prose_requirements",
+      "mcnemar_exact_p": 0.625,
+      "resolved": {
+        "diff": 0.16666666666666666,
+        "hi": 0.5,
+        "lo": -0.16666666666666666
+      },
+      "resolved_only_a": 1,
+      "resolved_only_b": 3,
+      "tasks": 12
+    },
+    "prose_requirements_minus_prose": {
+      "constraints_all_passed": {
+        "diff": 0.0,
+        "hi": 0.0,
+        "lo": 0.0
+      },
+      "direction": "prose_requirements minus prose",
+      "mcnemar_exact_p": 1.0,
+      "resolved": {
+        "diff": 0.0,
+        "hi": 0.25,
+        "lo": -0.25
+      },
+      "resolved_only_a": 1,
+      "resolved_only_b": 1,
+      "tasks": 12
+    }
+  },
+  "compile_calls": 21,
+  "compile_cap": 24,
+  "completed_runs": 36,
+  "planned_runs": 36,
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "skipped": [],
+  "stopped": null
+}

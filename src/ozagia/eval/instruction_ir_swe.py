@@ -65,14 +65,20 @@ SCHEMA = "ozagia.instruction_ir.swe.v0"
 BENCHMARK = "swe-bench-verified"
 DATASET = "SWE-bench/SWE-bench_Verified"
 EXPECTED_ROWS = 500
-# Repositories that are pure Python and whose tests are pytest node ids. Each maps to the
-# top-level import name the checks use to confirm the package comes from the workdir.
-PURE_REPOS = {
+# Repositories in preference order (round 2). Each maps to the top-level import name the checks
+# use to confirm the package comes from the workdir. A repository whose tests are not pytest node
+# ids cannot be scored, so its instances are dropped with that reason (see ``eligibility``).
+REPOS = {
     "psf/requests": "requests",
     "pallets/flask": "flask",
     "pylint-dev/pylint": "pylint",
-    "pytest-dev/pytest": "pytest",
+    "pylint-dev/astroid": "astroid",
+    "sympy/sympy": "sympy",
     "mwaskom/seaborn": "seaborn",
+    "pydata/xarray": "xarray",
+    "sphinx-doc/sphinx": "sphinx",
+    "marshmallow-code/marshmallow": "marshmallow",
+    "pytest-dev/pytest": "pytest",
 }
 # Install recipe per repository: requirement files from the repository (pins) and extra packages.
 # Only the test runner is added beyond what the repository asks for. Validation finds the gaps.
@@ -85,9 +91,19 @@ INSTALL_RECIPES = {
                                   "werkzeug<2.1"]},
     "pallets/flask": {"requirement_files": [], "extras": [], "packages": ["pytest"]},
     "pylint-dev/pylint": {"requirement_files": [], "extras": [], "packages": ["pytest", "pytest-benchmark"]},
+    "pylint-dev/astroid": {"requirement_files": [], "extras": [], "packages": ["pytest"]},
+    "pydata/xarray": {"requirement_files": [], "extras": [], "packages": ["pytest", "numpy<2"]},
+    "sphinx-doc/sphinx": {"requirement_files": [], "extras": ["test"], "packages": ["setuptools<70"]},
+    "marshmallow-code/marshmallow": {"requirement_files": [], "extras": ["dev"], "packages": ["pytest"]},
     "pytest-dev/pytest": {"requirement_files": [], "extras": ["testing"], "packages": []},
     "mwaskom/seaborn": {"requirement_files": [], "extras": ["stats"], "packages": ["pytest"]},
 }
+# Round 2 selection: at most this many validated instances from one repository, and the cache
+# paths the scope and line-budget checkers ignore (see ``is_generated_cache``).
+REPO_CAP = 4
+GENERATED_CACHE_DIRS = frozenset({".hypothesis", "__pycache__", ".pytest_cache", ".mypy_cache",
+                                  ".ruff_cache"})
+
 PYTHON_OLD = "3.9"       # instances created before 2022: older pins (formatargspec, Flask 1.x)
 PYTHON_NEW = "3.11"      # instances created in 2022 or later
 OLD_CUTOFF_YEAR = "2022"
@@ -99,9 +115,9 @@ LINE_FLOOR = 20          # and never below this many lines
 TEST_DIR_NAMES = frozenset({"test", "tests", "testing"})
 ARMS = ("prose", "prose_requirements", "ir_compiled")
 RUN_CAP = 36             # the owner's cap on agent runs
-COMPILE_CAP = 20         # the owner's cap on compile calls
+COMPILE_CAP = 24         # 12 first-pass compiles plus at most one repair per instance
 AGENT_TIMEOUT_S = 1800.0  # 30 minutes per run, the owner's ceiling
-AGENT_MAX_STEPS = native.MAX_STEPS
+AGENT_MAX_STEPS = 200    # round 2 raised the step cap from 100 (round 1) to 200
 AGENT_TEMPERATURE = 0.0
 AGENT_CHAT_KWARGS = {"enable_thinking": False}
 TEST_TIMEOUT_S = 900.0   # per pytest invocation (FAIL_TO_PASS or PASS_TO_PASS)
@@ -150,7 +166,8 @@ def fetch_rows(state: Path, *, allow_network: bool) -> dict[str, Any]:
     sha: str | None = None
     license_info: tuple[str, str] | None = None
     for offset in range(0, EXPECTED_ROWS, hb.MAX_FETCH_ROWS):
-        res = hb.fetch_rows(BENCHMARK, limit=hb.MAX_FETCH_ROWS, offset=offset, allow_network=True)
+        res = hb.fetch_rows(BENCHMARK, limit=hb.MAX_FETCH_ROWS, offset=offset, allow_network=True,
+                            cache_root=state / "hf")
         doc = json.loads(Path(res["rows_path"]).read_text(encoding="utf-8"))
         if doc.get("offset") != offset or not isinstance(doc.get("rows"), list):
             raise SweError("bad_page", f"page at offset {offset} did not match the request")
@@ -227,7 +244,7 @@ def instance_from_row(row: dict[str, Any]) -> Instance:
         problem_statement=str(row["problem_statement"]), patch=str(row["patch"]),
         test_patch=str(row["test_patch"]), fail_to_pass=tuple(_as_list(row["FAIL_TO_PASS"])),
         pass_to_pass=tuple(_as_list(row["PASS_TO_PASS"])),
-        import_name=PURE_REPOS.get(str(row["repo"]), ""))
+        import_name=REPOS.get(str(row["repo"]), ""))
 
 
 def is_test_path(path: str, test_files: frozenset[str] | set[str] = frozenset()) -> bool:
@@ -243,14 +260,16 @@ def is_test_path(path: str, test_files: frozenset[str] | set[str] = frozenset())
 
 def eligibility(inst: Instance) -> str | None:
     """Why an instance is not in the pool, or None when it is."""
-    if inst.repo not in PURE_REPOS:
-        return "repository is not in the pure-Python list"
+    if inst.repo not in REPOS:
+        return "repository is not in the round 2 list"
     if not inst.fail_to_pass:
         return "no FAIL_TO_PASS tests"
     if not all("::" in t for t in inst.fail_to_pass + inst.pass_to_pass):
         return "test ids are not pytest node ids"
     if len(inst.pass_to_pass) > P2P_LIMIT:
         return f"more than {P2P_LIMIT} PASS_TO_PASS tests"
+    if inst.repo not in INSTALL_RECIPES:
+        return "no install recipe"
     tf = set(hb.parse_patch_files(inst.test_patch))
     src = [p for p in hb.parse_patch_files(inst.patch) if p.endswith(".py") and not is_test_path(p, tf)]
     if not src:
@@ -258,11 +277,32 @@ def eligibility(inst: Instance) -> str | None:
     return None
 
 
-def eligible_pool(instances: list[Instance]) -> list[Instance]:
-    """Eligible instances in a seeded order. The order is the selection order."""
-    pool = sorted((i for i in instances if eligibility(i) is None), key=lambda i: i.id)
-    random.Random(SELECT_SEED).shuffle(pool)
-    return pool
+def repo_pools(instances: list[Instance]) -> tuple[dict[str, list[Instance]], dict[str, dict[str, int]]]:
+    """Eligible instances per repository, each in a seeded order, and counts of the instances
+    that are not eligible by repository and reason. Each repository is shuffled with its own seed,
+    so one repository's order does not depend on another's."""
+    pools: dict[str, list[Instance]] = {repo: [] for repo in REPOS}
+    drops: dict[str, dict[str, int]] = {repo: {} for repo in REPOS}
+    for inst in instances:
+        reason = eligibility(inst)
+        if reason is None:
+            pools[inst.repo].append(inst)
+        elif inst.repo in REPOS:
+            drops[inst.repo][reason] = drops[inst.repo].get(reason, 0) + 1
+    for repo in REPOS:
+        pools[repo].sort(key=lambda i: i.id)
+        random.Random(f"{SELECT_SEED}:{repo}").shuffle(pools[repo])
+    return pools, drops
+
+
+def round_order(round_no: int) -> list[str]:
+    """Repository order for one selection round. Round 1 uses the list order. Later rounds use a
+    seeded shuffle, so the repositories that receive a second slot are not always the first ones."""
+    repos = list(REPOS)
+    if round_no == 1:
+        return repos
+    random.Random(f"{SELECT_SEED}:round:{round_no}").shuffle(repos)
+    return repos
 
 
 # --------------------------------------------------------------------------- #
@@ -394,18 +434,89 @@ def derive_constraints(inst: Instance, checkout: Path) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 # Checks on the final tree
 # --------------------------------------------------------------------------- #
-def snapshot_repo(root: Path) -> dict[str, bytes]:
-    """Every regular file under ``root``, by relative posix path. Tool caches and the checkout
-    marker are left out."""
-    out: dict[str, bytes] = {}
+def is_generated_cache(path: str) -> bool:
+    """A path made by a tool cache or a build, never by an edit the task asks for: any component
+    named ``.hypothesis``, ``__pycache__``, ``.pytest_cache``, ``.mypy_cache`` or ``.ruff_cache``,
+    any ``*.pyc`` file, and any ``*.egg-info`` component."""
+    parts = path.split("/")
+    return (any(p in GENERATED_CACHE_DIRS for p in parts)
+            or parts[-1].endswith(".pyc")
+            or any(p.endswith(".egg-info") for p in parts))
+
+
+def gitignore_repo(checkout: Path, dest: Path) -> Path:
+    """A git repository at ``dest`` holding only the base commit's ``.gitignore`` files at their
+    own paths, so ``git check-ignore`` applies the repository's own ignore rules. Global and system
+    git configuration are switched off, so the result depends on the checkout alone."""
+    if (dest / ".git").is_dir():
+        return dest
+    dest.mkdir(parents=True, exist_ok=True)
+    _git(["init", "-q", str(dest)])
+    for rule in sorted(checkout.rglob(".gitignore")):
+        if rule.is_file() and not rule.is_symlink():
+            target = dest / rule.relative_to(checkout)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(rule, target)
+    return dest
+
+
+def _git(args: list[str], *, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+    env = {"PATH": os.environ.get("PATH", ""), "GIT_CONFIG_GLOBAL": os.devnull,
+           "GIT_CONFIG_NOSYSTEM": "1", "HOME": os.environ.get("HOME", "")}
+    return subprocess.run(["git", *args], input=stdin, capture_output=True, text=True,
+                          timeout=120, env=env, errors="replace")
+
+
+def ignored_by_base(rules_repo: Path, paths: list[str]) -> set[str]:
+    """The paths the base commit's ``.gitignore`` rules ignore. Paths are passed NUL-separated."""
+    if not paths:
+        return set()
+    proc = _git(["-C", str(rules_repo), "check-ignore", "--no-index", "-z", "--stdin"],
+                stdin="\0".join(paths) + "\0")
+    if proc.returncode not in (0, 1):
+        raise SweError("gitignore_check", f"git check-ignore failed: {proc.stderr.strip()[-200:]}")
+    return {p for p in proc.stdout.split("\0") if p}
+
+
+def snapshot_repo(root: Path, *, ignored: Callable[[list[str]], set[str]] | None = None,
+                  excluded: list[str] | None = None) -> dict[str, bytes]:
+    """Every regular file under ``root``, by relative posix path, without the generated caches
+    (see ``is_generated_cache``), the tool caches of ``i1``, the checkout marker, and any path
+    ``ignored`` reports. Excluded paths are appended to ``excluded`` when it is given."""
+    rels: list[str] = []
     for p in sorted(root.rglob("*")):
         if not p.is_file() or p.is_symlink():
             continue
         rel = p.relative_to(root).as_posix()
-        if i1.is_tool_cache(rel) or rel == hb.CHECKOUT_MARKER:
+        if rel == hb.CHECKOUT_MARKER:
             continue
-        out[rel] = p.read_bytes()
+        rels.append(rel)
+    kept = []
+    for rel in rels:
+        if is_generated_cache(rel) or i1.is_tool_cache(rel):
+            if excluded is not None:
+                excluded.append(rel)
+        else:
+            kept.append(rel)
+    ignored_set = ignored(kept) if (ignored is not None and kept) else set()
+    out: dict[str, bytes] = {}
+    for rel in kept:
+        if rel in ignored_set:
+            if excluded is not None:
+                excluded.append(rel)
+            continue
+        out[rel] = (root / rel).read_bytes()
     return out
+
+
+def base_ignore(inst: Instance, ctx: "Context") -> Callable[[list[str]], set[str]]:
+    """The base commit's ignore rules for one instance, as a predicate over snapshot paths."""
+    rules = gitignore_repo(ctx.checkout_fn(inst), ctx.out / "gitignore" / inst.id)
+    return lambda paths: ignored_by_base(rules, paths)
+
+
+def snapshot_for(inst: Instance, ctx: "Context", root: Path, excluded: list[str] | None = None) -> dict[str, bytes]:
+    return snapshot_repo(root, ignored=base_ignore(inst, ctx), excluded=excluded)
 
 
 def changed_paths(before: dict[str, bytes], after: dict[str, bytes]) -> list[str]:
@@ -563,7 +674,8 @@ def import_check(env: EnvCtx, work: Path, name: str) -> dict[str, Any]:
     lines = proc.stdout.strip().splitlines()
     path = lines[-1] if proc.returncode == 0 and lines else ""
     ok = bool(path) and path.startswith(os.path.realpath(work) + os.sep)
-    return {"module": name, "ok": ok, "from_workdir": ok}
+    error = [ln for ln in proc.stderr.strip().splitlines() if ln.strip()][-1:] if not ok else []
+    return {"module": name, "ok": ok, "from_workdir": ok, "error_tail": error}
 
 
 def git_apply(work: Path, patch_file: Path) -> None:
@@ -582,7 +694,8 @@ def run_evaluation(inst: Instance, env: EnvCtx, work: Path, run_dir: Path) -> di
         git_apply(work, patch_file)
     imp = import_check(env, work, inst.import_name)
     if not imp["ok"]:
-        raise SweError("import_outside_workdir", f"{inst.import_name} does not import from the workdir")
+        detail = (" (" + imp["error_tail"][0][:200] + ")") if imp.get("error_tail") else ""
+        raise SweError("import_outside_workdir", f"{inst.import_name} does not import from the workdir{detail}")
     f2p = run_suite(env, work, inst.fail_to_pass)
     p2p = run_suite(env, work, inst.pass_to_pass)
     return {"import_check": imp, "fail_to_pass": f2p, "pass_to_pass": p2p}
@@ -591,8 +704,9 @@ def run_evaluation(inst: Instance, env: EnvCtx, work: Path, run_dir: Path) -> di
 # --------------------------------------------------------------------------- #
 # Environment build (network: uv and PyPI, and the checkout)
 # --------------------------------------------------------------------------- #
-def checkout_for(inst: Instance) -> Path:
-    return hb.ensure_checkout(BENCHMARK, inst.repo, inst.base_commit, allow_network=True)
+def checkout_for(inst: Instance, cache_root: Path | None = None) -> Path:
+    return hb.ensure_checkout(BENCHMARK, inst.repo, inst.base_commit, allow_network=True,
+                              cache_root=cache_root)
 
 
 def _step(cmd: list[str], *, cwd: Path, extra_env: dict[str, str] | None = None) -> dict[str, Any]:
@@ -648,7 +762,8 @@ def build_env(inst: Instance, state: Path, *, allow_network: bool) -> tuple[EnvC
         shutil.rmtree(env_dir)
     env_dir.mkdir(parents=True)
     install = env_dir / "install"
-    shutil.copytree(checkout_for(inst), install, ignore=shutil.ignore_patterns(hb.CHECKOUT_MARKER))
+    shutil.copytree(checkout_for(inst, state / "hf"), install,
+                    ignore=shutil.ignore_patterns(hb.CHECKOUT_MARKER))
     venv = env_dir / "venv"
     steps = [_step(["uv", "venv", "--python", inst.python, str(venv)], cwd=env_dir)]
     py = venv / "bin" / "python"
@@ -666,7 +781,7 @@ def build_env(inst: Instance, state: Path, *, allow_network: bool) -> tuple[EnvC
     ok = all(s["exit_code"] == 0 for s in steps) and len(steps) > 0
     generated: dict[str, bytes] = {}
     if ok:
-        generated = generated_files(install, checkout_for(inst))
+        generated = generated_files(install, checkout_for(inst, state / "hf"))
         overlay = env_dir / "generated"
         for rel, data in generated.items():
             (overlay / rel).parent.mkdir(parents=True, exist_ok=True)
@@ -712,11 +827,17 @@ class Context:
 
 
 def live_context(state: Path, *, allow_network: bool) -> Context:
+    """The live pipeline's context. Everything it writes or caches goes under ``state``: the dataset
+    and checkout cache (``hf``), the uv package cache, scratch copies and the environments."""
     state = state.resolve()  # interpreter paths are passed to uv from other working directories
+    os.environ["UV_CACHE_DIR"] = str(state / "uv-cache")
 
     def env_fn(inst: Instance) -> tuple[EnvCtx, dict[str, Any]]:
         return build_env(inst, state, allow_network=allow_network)
-    return Context(out=state, scratch=SCRATCH, checkout_fn=checkout_for, env_fn=env_fn)
+
+    def checkout_fn(inst: Instance) -> Path:
+        return checkout_for(inst, state / "hf")
+    return Context(out=state, scratch=state / "scratch", checkout_fn=checkout_fn, env_fn=env_fn)
 
 
 def validate_instance(inst: Instance, ctx: Context) -> dict[str, Any]:
@@ -768,23 +889,60 @@ def validate_instance(inst: Instance, ctx: Context) -> dict[str, Any]:
     return rec
 
 
+SELECTION_PROCEDURE = (
+    "Eligible instances are grouped by repository and shuffled with a per-repository seed "
+    f"(seed {SELECT_SEED} and the repository name). Selection runs in rounds. In each round the "
+    "repositories are visited in order (round 1: the list order; later rounds: a seeded shuffle). "
+    "From each visited repository, candidates are validated in their seeded order until one "
+    "passes, and that instance is kept. A repository stops at the per-repository cap, and the "
+    "rounds stop at the requested count or when no repository can add an instance. Every "
+    "validation attempt is recorded, with its reasons.")
+
+
+def _verdict(inst: Instance, ctx: Context) -> dict[str, Any]:
+    """The validation record for one instance. A record already on disk is reused, so an
+    interrupted selection resumes without rebuilding finished environments."""
+    path = ctx.out / "validation" / f"{inst.id}.json"
+    if path.is_file():
+        return json.loads(path.read_text(encoding="utf-8"))
+    verdict = validate_instance(inst, ctx)
+    _write_json(path, verdict)
+    return verdict
+
+
 def select_instances(instances: list[Instance], ctx: Context, *, count: int = TASK_COUNT) -> dict[str, Any]:
-    """Validates the eligible pool in seeded order until ``count`` instances pass."""
+    """Validates the eligible instances by the round procedure in ``SELECTION_PROCEDURE``."""
+    pools, drops = repo_pools(instances)
+    pool_sizes = {repo: len(pools[repo]) for repo in REPOS}
     attempts: list[dict[str, Any]] = []
     chosen: list[Instance] = []
-    for inst in eligible_pool(instances):
-        if len(chosen) >= count:
+    per_repo: dict[str, int] = {}
+    round_no = 0
+    while len(chosen) < count:
+        round_no += 1
+        progressed = False
+        for repo in round_order(round_no):
+            if len(chosen) >= count:
+                break
+            if per_repo.get(repo, 0) >= REPO_CAP:
+                continue
+            while pools[repo]:
+                inst = pools[repo].pop(0)
+                verdict = _verdict(inst, ctx)
+                attempts.append({"instance_id": inst.id, "repo": inst.repo, "round": round_no,
+                                 "valid": verdict["valid"], "reasons": verdict.get("reasons", [])})
+                if verdict["valid"]:
+                    chosen.append(replace(inst, pass_to_pass=tuple(verdict["effective_pass_to_pass"])))
+                    per_repo[repo] = per_repo.get(repo, 0) + 1
+                    progressed = True
+                    break
+        if not progressed:
             break
-        verdict = validate_instance(inst, ctx)
-        attempts.append(verdict)
-        _write_json(ctx.out / "validation" / f"{inst.id}.json", verdict)
-        if verdict["valid"]:
-            chosen.append(replace(inst, pass_to_pass=tuple(verdict["effective_pass_to_pass"])))
     selection = {"schema": SCHEMA, "seed": SELECT_SEED, "count_wanted": count,
-                 "count_validated": len(chosen), "selected": [i.id for i in chosen],
-                 "attempts": [{"instance_id": a["instance_id"], "valid": a["valid"],
-                               "reasons": a.get("reasons", [])} for a in attempts],
-                 "pool_size": len(eligible_pool(instances))}
+                 "count_validated": len(chosen), "procedure": SELECTION_PROCEDURE,
+                 "repo_cap": REPO_CAP, "rounds": round_no, "per_repo_selected": per_repo,
+                 "pool_sizes": pool_sizes, "eligibility_drops": drops,
+                 "selected": [i.id for i in chosen], "attempts": attempts}
     _write_json(ctx.out / "selection.json", selection)
     tasks = []
     for inst in chosen:
@@ -832,35 +990,105 @@ def normalise_map(obj: dict[str, Any]) -> int:
     return renamed
 
 
+REPAIR_TASK = (
+    "The instruction map above fails the schema check. The validator's errors are listed above. "
+    "Write a corrected map for the same brief. Keep the content the brief asks for and change only "
+    "what the errors require. Reply with one JSON object and nothing else.")
+
+
+def repair_messages(prose: str, bad_text: str, errors: list[str]) -> list[dict[str, str]]:
+    """The fixed repair prompt: the compile system message, the original prose, the invalid reply,
+    the validator's error list and ``REPAIR_TASK``."""
+    system, user = compile_messages(prose)
+    bad = "```\n" + bad_text.strip() + "\n```"
+    body = (user["content"] + "\n\n## Your previous map (fails validation)\n\n" + bad
+            + "\n\n## Validator errors\n\n" + "\n".join("- " + e for e in errors) + "\n\n" + REPAIR_TASK)
+    return [system, {"role": "user", "content": body}]
+
+
+def _call_compile(ledger: ir._Ledger, inst: Instance, messages: list[dict[str, str]], repeat: int) -> dict[str, Any]:
+    """One compile or repair call, judged against the core proposal validation. ``repeat`` is 1 for
+    the first pass and 2 for the repair, and is written to the call log."""
+    spec = ir.CallSpec(arm="ir_compiled", brief=ir.Brief(id=inst.id, prose="", gold={}, probes=[],
+                                                         path=Path(".")), repeat=repeat, kind="compile")
+    reply = ledger.call(spec, messages, ir.COMPILE_MAX_TOKENS)
+    out: dict[str, Any] = {"status": "error", "error": reply.error, "prompt_tokens": reply.prompt_tokens,
+                           "completion_tokens": reply.completion_tokens, "latency_s": reply.latency_s,
+                           "reply_sha256": hashlib.sha256(reply.text.encode("utf-8")).hexdigest(),
+                           "system_fingerprint": reply.system_fingerprint if isinstance(
+                               reply.system_fingerprint, str) else None,
+                           "reply_text": reply.text, "json_valid": False, "schema_errors": [],
+                           "acceptance_text_renamed": 0, "answered": reply.error is None}
+    if reply.error is not None:
+        return out
+    obj = ir.extract_json(reply.text)
+    out["json_valid"] = isinstance(obj, dict)
+    if not isinstance(obj, dict):
+        out.update(status="invalid", schema_errors=["reply is not a JSON object"])
+        return out
+    out["acceptance_text_renamed"] = normalise_map(obj)
+    errors = cim.validate(obj, "proposal")
+    out["schema_errors"] = errors
+    if errors:
+        out["status"] = "invalid"
+        return out
+    rendered = cim.render_requirements(obj)["text"]
+    out.update(status="ok", map=obj, rendered=rendered,
+               rendered_sha256=hashlib.sha256(rendered.encode("utf-8")).hexdigest())
+    return out
+
+
 def compile_instruction(ledger: ir._Ledger, inst: Instance, prose: str, out: Path,
                         *, prov: dict[str, Any]) -> dict[str, Any]:
-    """One compile call. The map must pass the core proposal validation; otherwise it is skipped.
-    The record carries the model provenance; a record missing any of it is flagged."""
-    spec = ir.CallSpec(arm="ir_compiled", brief=ir.Brief(id=inst.id, prose=prose, gold={}, probes=[],
-                                                         path=Path(".")), repeat=1, kind="compile")
-    reply = ledger.call(spec, compile_messages(prose), ir.COMPILE_MAX_TOKENS)
-    rec: dict[str, Any] = {"instance_id": inst.id, "error": reply.error, "prompt_tokens": reply.prompt_tokens,
-                           "completion_tokens": reply.completion_tokens, "latency_s": reply.latency_s,
-                           "status": "error", "reply_sha256": hashlib.sha256(reply.text.encode("utf-8")).hexdigest()}
-    if reply.error is None:
-        obj = ir.extract_json(reply.text)
-        rec["json_valid"] = isinstance(obj, dict)
-        if not isinstance(obj, dict):
-            rec["status"] = "invalid"
-            rec["schema_errors"] = ["reply is not a JSON object"]
-        else:
-            rec["acceptance_text_renamed"] = normalise_map(obj)
-            errors = cim.validate(obj, "proposal")
-            rec["schema_errors"] = errors
-            if errors:
-                rec["status"] = "invalid"
-            else:
-                rendered = cim.render_requirements(obj)["text"]
-                rec.update(status="ok", rendered=rendered, map=obj,
-                           rendered_sha256=hashlib.sha256(rendered.encode("utf-8")).hexdigest())
-    fingerprint = getattr(reply, "system_fingerprint", None)
-    rec = stamp(rec, prov, [fingerprint] if isinstance(fingerprint, str) else [],
-                model_calls=0 if reply.error else 1)
+    """The first compile call, then one repair call if the map fails validation.
+
+    Status: ``ok`` (valid on the first pass), ``repaired`` (invalid first, valid after the repair),
+    ``invalid`` (the repair is also invalid) or ``error`` (a gateway or request error). Only ``ok``
+    and ``repaired`` run the ir_compiled arm; the others are recorded as compile failures. Both
+    validity results are kept, so first-pass and after-repair validity can be scored separately.
+    The record carries the model provenance; a record missing any of it is flagged.
+    """
+    first = _call_compile(ledger, inst, compile_messages(prose), repeat=1)
+    repair: dict[str, Any] | None = None
+    if first["status"] == "invalid":
+        repair_msgs = repair_messages(prose, first["reply_text"], first["schema_errors"])
+        repair = _call_compile(ledger, inst, repair_msgs, repeat=2)
+    if first["status"] == "ok":
+        final = first
+        status = "ok"
+    elif repair is not None and repair["status"] == "ok":
+        final = repair
+        status = "repaired"
+    elif repair is not None:
+        final = repair
+        status = repair["status"] if repair["status"] == "error" else "invalid"
+    else:
+        final = first
+        status = first["status"]
+    calls = [c for c in (first, repair) if c is not None]
+    fingerprints = list(dict.fromkeys(c["system_fingerprint"] for c in calls if c["answered"] and c["system_fingerprint"]))
+    rec: dict[str, Any] = {
+        "instance_id": inst.id, "status": status, "error": final.get("error"),
+        "first_pass_valid": first["status"] == "ok",
+        "repair_attempted": repair is not None,
+        "repair_valid": None if repair is None else repair["status"] == "ok",
+        "first_pass": {k: v for k, v in first.items() if k not in ("reply_text", "map", "rendered")},
+        "repair": None if repair is None else {k: v for k, v in repair.items()
+                                               if k not in ("reply_text", "map", "rendered")},
+        "repair_prompt_sha256": hashlib.sha256(REPAIR_TASK.encode("utf-8")).hexdigest(),
+        "prompt_tokens": sum(c["prompt_tokens"] or 0 for c in calls),
+        "completion_tokens": sum(c["completion_tokens"] or 0 for c in calls),
+        "latency_s": round(sum(c["latency_s"] or 0 for c in calls), 3),
+        "schema_errors": final.get("schema_errors", []),
+        "acceptance_text_renamed": final.get("acceptance_text_renamed", 0),
+        "reply_text": final.get("reply_text", ""),
+    }
+    if status in ("ok", "repaired"):
+        rec.update(map=final["map"], rendered=final["rendered"], rendered_sha256=final["rendered_sha256"])
+    answered = sum(1 for c in calls if c["answered"])
+    if answered and any(c["system_fingerprint"] is None for c in calls if c["answered"]):
+        fingerprints = []  # a model call without a fingerprint: flagged below, fail closed
+    rec = stamp(rec, prov, fingerprints, model_calls=answered)
     _write_json(out / "compile" / f"{inst.id}.json", rec)
     return rec
 
@@ -941,7 +1169,7 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
     (run_dir / "instruction.txt").write_text(instruction, encoding="utf-8")
     run_scratch = ctx.scratch / "runs" / run_id
     work = make_workdir(ctx.checkout_fn(inst), run_scratch, overlay_dir(ctx.out, inst.id))
-    base = snapshot_repo(work)
+    base = snapshot_for(inst, ctx, work)
     shim = make_shim(run_scratch, work, env, bash)
     started = time.monotonic()
     with agent_env(shim):
@@ -954,10 +1182,13 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
     result = score_workdir(inst, arm, work, base, run_dir, env, run_id=run_id, ctx=ctx)
     result.update(facts)
     result.update({"exit_reason": summary.get("stopped"), "exit_error": summary.get("error"),
-                   "steps": summary.get("steps"), "tool_calls_native": summary.get("tool_calls"),
+                   "steps": summary.get("steps"), "max_steps": AGENT_MAX_STEPS,
+                   "steps_cap_hit": summary.get("stopped") == "max_steps",
+                   "tool_calls_native": summary.get("tool_calls"),
                    "tokens_in": summary.get("tokens_in"), "tokens_out": summary.get("tokens_out"),
                    "wall_s": round(agent_wall, 1), "instruction_sha256":
                    hashlib.sha256(instruction.encode("utf-8")).hexdigest()})
+    result["exit_class"] = classify_exit(result)
     result = stamp(result, prov, transcript_fingerprints(run_dir / "agent" / "transcript.jsonl"),
                    model_calls=int(summary.get("steps") or 0))
     _write_json(run_dir / "run_result.json", result)
@@ -967,8 +1198,10 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
 
 def score_workdir(inst: Instance, arm: str, work: Path, base: dict[str, bytes], run_dir: Path,
                   env: EnvCtx, *, run_id: str, ctx: Context) -> dict[str, Any]:
-    """Diff, constraint checks, then test restoration, test patch and both suites."""
-    after = snapshot_repo(work)
+    """Diff, constraint checks, then test restoration, test patch and both suites. The diff and
+    every check read the snapshots without the generated caches and the ignored paths."""
+    excluded: list[str] = []
+    after = snapshot_for(inst, ctx, work, excluded)
     patch = i1.unified_patch(base, after)
     (run_dir / "diff.patch").write_text(patch, encoding="utf-8")
     tf = set(hb.parse_patch_files(inst.test_patch))
@@ -986,6 +1219,7 @@ def score_workdir(inst: Instance, arm: str, work: Path, base: dict[str, bytes], 
     result: dict[str, Any] = {
         "run_id": run_id, "instance_id": inst.id, "arm": arm, "repeat": 1,
         "changed_paths": changed, "lines_changed": patch_line_count(patch),
+        "excluded_paths_count": len(set(excluded)), "excluded_paths_sample": sorted(set(excluded))[:20],
         "constraints": checks, "constraints_passed_count": sum(c["passed"] for c in checks),
         "constraints_total": len(checks), "constraints_all_passed": all(c["passed"] for c in checks),
         "scope_ok": next((c["passed"] for c in checks if c["kind"] == "scope"), None),
@@ -1036,7 +1270,7 @@ def run_control(inst: Instance, kind: str, ctx: Context, *, env: EnvCtx) -> dict
     tf = sorted(hb.parse_patch_files(inst.test_patch))
     run_scratch = ctx.scratch / "controls" / run_id
     work = make_workdir(ctx.checkout_fn(inst), run_scratch, overlay_dir(ctx.out, inst.id))
-    base = snapshot_repo(work)
+    base = snapshot_for(inst, ctx, work)
     runner = control_runner(kind, gold_file, tf)
     runner(work, "", )
     run_dir = out / inst.id
@@ -1056,18 +1290,48 @@ def plan_rows(tasks: list[dict[str, Any]]) -> list[dict[str, str]]:
              "arm": arm} for t in tasks for arm in ARMS]
 
 
+def classify_exit(result: dict[str, Any]) -> str:
+    """The exit class of one agent run, from the native loop's ``exit_reason`` and its error text.
+
+    ``infrastructure`` and ``infrastructure_timeout`` are the only classes that can stop the
+    round. An error or timeout before the first model output (``steps == 0``) is an
+    infrastructure failure: the gateway never answered. An error after model output is a
+    ``model_error``, a run outcome that counts as not resolved. A timeout after model output is
+    a ``timeout`` run outcome. ``exit_reason`` keeps the native value."""
+    reason = str(result.get("exit_reason"))
+    steps = int(result.get("steps") or 0)
+    if reason in ("done", "max_steps"):
+        return reason
+    if reason == "error":
+        return "infrastructure" if steps == 0 else "model_error"
+    if reason == "timeout":
+        return "infrastructure_timeout" if steps == 0 else "timeout"
+    return reason
+
+
 def _budget_check(tasks: list[dict[str, Any]], max_runs: int) -> None:
     if len(plan_rows(tasks)) > max_runs:
         raise ValueError(f"{len(plan_rows(tasks))} runs planned; the cap is {max_runs}")
 
 
+def _calls_made(out: Path) -> int:
+    """Model calls already logged in ``compile/calls.jsonl``. A resumed compile starts from this
+    count, so the compile cap holds across interruptions."""
+    path = out / "compile" / "calls.jsonl"
+    if not path.is_file():
+        return 0
+    return sum(1 for line in path.read_text(encoding="utf-8").splitlines() if line.strip())
+
+
 def compile_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, prov: dict[str, Any],
                  compile_cap: int = COMPILE_CAP) -> dict[str, Any]:
-    """One compile call per instance, before any agent run. A finished compile record is reused."""
+    """One compile call per instance, plus at most one repair call per instance that fails
+    validation, before any agent run. A finished compile record is reused."""
     out = ctx.out
     (out / "compile").mkdir(parents=True, exist_ok=True)
     pin_provenance(out, prov)
     ledger = ir._Ledger(model, compile_cap, out / "compile", ir.RETRY_BACKOFF_S)
+    ledger.used = _calls_made(out)
     records: list[dict[str, Any]] = []
     stopped: str | None = None
     try:
@@ -1079,6 +1343,9 @@ def compile_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, prov:
             else:
                 rec = compile_instruction(ledger, inst, prose_text(inst, task["constraints"]), out, prov=prov)
             records.append({"instance_id": inst.id, "status": rec.get("status"),
+                            "first_pass_valid": rec.get("first_pass_valid"),
+                            "repair_attempted": rec.get("repair_attempted"),
+                            "repair_valid": rec.get("repair_valid"),
                             "provenance_missing": rec.get("provenance_missing", [])})
             if rec.get("provenance_missing"):
                 stopped = f"{inst.id}: compile record missing provenance {rec['provenance_missing']}"
@@ -1094,21 +1361,22 @@ def compile_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, prov:
 def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url: str, model_name: str,
              api_key: str | None, prov: dict[str, Any], runner: Callable[..., dict[str, Any]] = native.run,
              max_runs: int = RUN_CAP, compile_cap: int = COMPILE_CAP) -> dict[str, Any]:
-    """Runs the plan in order. Stops at a cap, a gateway failure, an agent error, two timeouts in a
-    row, or a record that lacks provenance."""
+    """Runs the plan in order. The ir_compiled arm reads the compile records written by
+    ``compile_plan``; it makes no compile call itself, so the compile cap covers every compile.
+    Stops at a cap, an infrastructure failure (``classify_exit``), two timeouts in a row before
+    any model output, a missing compile record, or a record that lacks provenance. A model-side
+    error is a run outcome: the run is recorded as not resolved and the round continues."""
     _budget_check(tasks, max_runs)
     if prov.get("model_id") != model_name:
         raise SweError("provenance", f"provenance is for {prov.get('model_id')}, the run asks for {model_name}")
     out = ctx.out
     pin_provenance(out, prov)
     (out / "runs").mkdir(parents=True, exist_ok=True)
-    (out / "compile").mkdir(parents=True, exist_ok=True)
     results_path = out / "results.json"
     results: list[dict[str, Any]] = json.loads(results_path.read_text(encoding="utf-8")) if results_path.exists() else []
     done = {r["run_id"] for r in results}
     skipped: list[dict[str, Any]] = []
     by_id = {t["instance"]["id"]: t for t in tasks}
-    ledger = ir._Ledger(model, compile_cap, out / "compile", ir.RETRY_BACKOFF_S)
     stopped: str | None = None
     timeouts = 0
     try:
@@ -1123,15 +1391,15 @@ def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url:
             constraints = task["constraints"]
             if step["arm"] == "ir_compiled":
                 comp_path = out / "compile" / f"{inst.id}.json"
-                if comp_path.is_file():
-                    comp = json.loads(comp_path.read_text(encoding="utf-8"))
-                else:
-                    comp = compile_instruction(ledger, inst, prose_text(inst, constraints), out, prov=prov)
+                if not comp_path.is_file():
+                    raise SweError("compile_incomplete",
+                                   f"no compile record for {inst.id}; run the compile phase first")
+                comp = json.loads(comp_path.read_text(encoding="utf-8"))
                 if comp.get("provenance_missing"):
                     stopped = f"{inst.id}: compile record missing provenance {comp['provenance_missing']}"
                     break
-                if comp.get("status") != "ok":
-                    skipped.append({"run_id": step["run_id"], "reason": f"compile {comp.get('status')}",
+                if comp.get("status") not in ("ok", "repaired"):
+                    skipped.append({"run_id": step["run_id"], "reason": f"compile failed ({comp.get('status')})",
                                     "schema_errors": comp.get("schema_errors", []), "error": comp.get("error")})
                     continue
                 instruction = comp["rendered"]
@@ -1149,17 +1417,19 @@ def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url:
             if result["provenance_missing"]:
                 stopped = f"run {step['run_id']} missing provenance {result['provenance_missing']}"
                 break
-            if result.get("exit_reason") == "error":
-                stopped = f"agent run {step['run_id']} ended with a gateway or model error"
+            if result["exit_class"] == "infrastructure":
+                stopped = (f"agent run {step['run_id']} got no model output "
+                           f"({result.get('exit_error')}); stopping for the gateway")
                 break
-            timeouts = timeouts + 1 if result.get("exit_reason") == "timeout" else 0
+            # Timeouts count only when the run had no model output. Two in a row stop the round.
+            timeouts = timeouts + 1 if result["exit_class"] == "infrastructure_timeout" else 0
             if timeouts >= 2:
-                stopped = "two agent timeouts in a row; stopping for the gateway"
+                stopped = "two agent timeouts in a row before any model output; stopping for the gateway"
                 break
     except (ir.GatewayUnavailable, ir.BudgetExhausted) as exc:
         stopped = str(exc)
     summary = {"schema": SCHEMA, "planned_runs": len(plan_rows(tasks)), "completed_runs": len(results),
-               "skipped": skipped, "compile_calls": ledger.used, "compile_cap": compile_cap,
+               "skipped": skipped, "compile_calls": _calls_made(out), "compile_cap": compile_cap,
                "stopped": stopped, **summarise(results, tasks)}
     _write_json(out / "summary.json", summary)
     (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
@@ -1194,6 +1464,10 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
         for r in rs:
             key = str(r.get("exit_reason"))
             reasons[key] = reasons.get(key, 0) + 1
+        classes: dict[str, int] = {}
+        for r in rs:
+            key = str(r.get("exit_class") or classify_exit(r))
+            classes[key] = classes.get(key, 0) + 1
         kinds: dict[str, dict[str, int]] = {}
         for r in rs:
             for c in r.get("constraints", []):
@@ -1212,12 +1486,21 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
             "reference_access_runs": sum(1 for r in rs if r.get("reference_access_attempts")),
             "network_attempt_runs": sum(1 for r in rs if r.get("network_command_attempts")),
             "exit_reasons": dict(sorted(reasons.items())),
+            "exit_classes": dict(sorted(classes.items())),
+            "steps_cap_hits": sum(1 for r in rs if r.get("steps_cap_hit")),
             "steps_mean": _mean([r.get("steps") for r in rs]),
             "tokens_in_mean": _mean([r.get("tokens_in") for r in rs]),
             "tokens_out_mean": _mean([r.get("tokens_out") for r in rs]),
             "wall_s_mean": _mean([r.get("wall_s") for r in rs]),
         }
     ids = [t["instance"]["id"] for t in tasks]
+    repo_of = {t["instance"]["id"]: t["instance"].get("repo", "?") for t in tasks}
+    by_repo: dict[str, dict[str, Any]] = {}
+    for r in results:
+        cell = by_repo.setdefault(repo_of.get(r["instance_id"], "?"), {}).setdefault(
+            r["arm"], {"runs": 0, "resolved": 0})
+        cell["runs"] += 1
+        cell["resolved"] += int(bool(r.get("resolved")))
     comparisons: dict[str, Any] = {}
     for a, b in (("prose", "prose_requirements"), ("prose_requirements", "ir_compiled"),
                  ("prose", "ir_compiled")):
@@ -1244,7 +1527,7 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
             "resolved": i1.cluster_bootstrap(diffs, [1] * len(diffs)),
             "constraints_all_passed": i1.cluster_bootstrap(cdiffs, [1] * len(cdiffs)),
         }
-    return {"arms": arms, "comparisons": comparisons}
+    return {"arms": arms, "comparisons": comparisons, "by_repo": by_repo}
 
 
 def _pct(value: float | None) -> str:
@@ -1510,6 +1793,7 @@ def dry_run(out: Path, scratch: Path | None = None) -> dict[str, Any]:
                           env_fn=ctx.env_fn)
             ctl.out.mkdir(parents=True, exist_ok=True)
             _write_json(ctl.out / "tasks.json", {"schema": SCHEMA, "tasks": tasks})
+            compile_plan(ctl, tasks, model=DryMapModel(maps), prov=dry_provenance())
             results[mode] = run_plan(ctl, tasks, model=DryMapModel(maps), base_url="dry://", model_name="dry",
                                      api_key=None, runner=runner, prov=dry_provenance())
         controls = {kind: run_control(inst, kind, Context(out=out, scratch=work_root / "scratch",
@@ -1532,7 +1816,8 @@ def dry_run(out: Path, scratch: Path | None = None) -> dict[str, Any]:
 RUN_PUBLIC_KEYS = ("run_id", "instance_id", "arm", "model_id", "model_label", "served_since", "weights",
                    "system_fingerprint", "provenance_missing", "resolved", "constraints_all_passed",
                    "scope_ok", "constraints_passed_count", "constraints_total", "lines_changed",
-                   "exit_reason", "steps", "tool_calls_native", "tool_calls", "tokens_in", "tokens_out",
+                   "excluded_paths_count", "exit_reason", "steps", "max_steps", "steps_cap_hit",
+                   "tool_calls_native", "tool_calls", "tokens_in", "tokens_out",
                    "wall_s", "test_commands", "agent_ran_tests", "reference_access_attempts",
                    "network_command_attempts", "instruction_sha256")
 
@@ -1574,11 +1859,19 @@ def public_run(r: dict[str, Any]) -> dict[str, Any]:
 
 def public_compile(c: dict[str, Any]) -> dict[str, Any]:
     keys = ("instance_id", "status", "prompt_tokens", "completion_tokens", "latency_s", "rendered_sha256",
-            "acceptance_text_renamed", "model_id", "model_label", "served_since", "weights",
+            "acceptance_text_renamed", "first_pass_valid", "repair_attempted", "repair_valid",
+            "repair_prompt_sha256", "model_id", "model_label", "served_since", "weights",
             "system_fingerprint", "provenance_missing")
     out = {k: c.get(k) for k in keys}
     out["error_class"] = (c.get("error") or {}).split(":", 1)[0] if isinstance(c.get("error"), str) else None
     out["schema_error_count"] = len(c.get("schema_errors") or [])
+    for key in ("first_pass", "repair"):
+        part = c.get(key)
+        out[key] = None if part is None else {
+            "status": part.get("status"), "error_class": part.get("error_class"),
+            "schema_error_count": len(part.get("schema_errors") or []),
+            "prompt_tokens": part.get("prompt_tokens"), "completion_tokens": part.get("completion_tokens"),
+            "latency_s": part.get("latency_s")}
     return out
 
 
@@ -1606,6 +1899,9 @@ def export_redacted(state: Path, out: Path, *, problem_texts: list[str]) -> dict
                   for k, v in raw.items()}
         _write_json(out / "controls.json", public)
     _write_json(out / "summary.json", summary)
+    if (state / "selection.json").is_file():
+        _write_json(out / "selection.json", json.loads((state / "selection.json").read_text(encoding="utf-8")))
+    (out / "repair_prompt.txt").write_text(REPAIR_TASK + "\n", encoding="utf-8")
     text = " ".join(" ".join(p.read_text(encoding="utf-8").split()) for p in sorted(out.rglob("*.json")))
     for prob in problem_texts:
         head = " ".join(prob.split())[:60]
