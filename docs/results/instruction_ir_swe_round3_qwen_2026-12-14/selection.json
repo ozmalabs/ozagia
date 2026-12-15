@@ -1,0 +1,345 @@
+{
+  "attempts": [
+    {
+      "instance_id": "psf__requests-1766",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "psf/requests",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "psf__requests-1142",
+      "reasons": [],
+      "repo": "psf/requests",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "pallets__flask-5014",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "pallets/flask",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "pylint-dev__pylint-7080",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "pylint-dev/pylint",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "pylint-dev__pylint-7277",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "pylint-dev/pylint",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "pylint-dev__pylint-6528",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "pylint-dev/pylint",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "pylint-dev__pylint-4970",
+      "reasons": [],
+      "repo": "pylint-dev/pylint",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "mwaskom__seaborn-3187",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "mwaskom/seaborn",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "mwaskom__seaborn-3069",
+      "reasons": [],
+      "repo": "mwaskom/seaborn",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "pydata__xarray-3095",
+      "reasons": [],
+      "repo": "pydata/xarray",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7462",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8548",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9698",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 1,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "reasons": [],
+      "repo": "sphinx-doc/sphinx",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-5840",
+      "reasons": [],
+      "repo": "pytest-dev/pytest",
+      "round": 1,
+      "valid": true
+    },
+    {
+      "instance_id": "pylint-dev__pylint-6386",
+      "reasons": [],
+      "repo": "pylint-dev/pylint",
+      "round": 2,
+      "valid": true
+    },
+    {
+      "instance_id": "pytest-dev__pytest-10081",
+      "reasons": [],
+      "repo": "pytest-dev/pytest",
+      "round": 2,
+      "valid": true
+    },
+    {
+      "instance_id": "pydata__xarray-6461",
+      "reasons": [],
+      "repo": "pydata/xarray",
+      "round": 2,
+      "valid": true
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9258",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7985",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8621",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8721",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9229",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8595",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8551",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "reasons": [],
+      "repo": "sphinx-doc/sphinx",
+      "round": 2,
+      "valid": true
+    },
+    {
+      "instance_id": "psf__requests-1921",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "psf/requests",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "psf__requests-1724",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "psf/requests",
+      "round": 2,
+      "valid": false
+    },
+    {
+      "instance_id": "psf__requests-6028",
+      "reasons": [],
+      "repo": "psf/requests",
+      "round": 2,
+      "valid": true
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7889",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 3,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-9591",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 3,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-7440",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 3,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-8593",
+      "reasons": [
+        "the gold patch does not make every FAIL_TO_PASS test pass"
+      ],
+      "repo": "sphinx-doc/sphinx",
+      "round": 3,
+      "valid": false
+    },
+    {
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "reasons": [],
+      "repo": "sphinx-doc/sphinx",
+      "round": 3,
+      "valid": true
+    }
+  ],
+  "count_validated": 12,
+  "count_wanted": 12,
+  "eligibility_drops": {
+    "marshmallow-code/marshmallow": {},
+    "mwaskom/seaborn": {},
+    "pallets/flask": {},
+    "psf/requests": {},
+    "pydata/xarray": {
+      "more than 300 PASS_TO_PASS tests": 12
+    },
+    "pylint-dev/astroid": {},
+    "pylint-dev/pylint": {},
+    "pytest-dev/pytest": {
+      "test ids are not pytest node ids": 2
+    },
+    "sphinx-doc/sphinx": {},
+    "sympy/sympy": {
+      "test ids are not pytest node ids": 75
+    }
+  },
+  "per_repo_selected": {
+    "mwaskom/seaborn": 1,
+    "psf/requests": 2,
+    "pydata/xarray": 2,
+    "pylint-dev/pylint": 2,
+    "pytest-dev/pytest": 2,
+    "sphinx-doc/sphinx": 3
+  },
+  "pool_sizes": {
+    "marshmallow-code/marshmallow": 0,
+    "mwaskom/seaborn": 2,
+    "pallets/flask": 1,
+    "psf/requests": 8,
+    "pydata/xarray": 10,
+    "pylint-dev/astroid": 0,
+    "pylint-dev/pylint": 10,
+    "pytest-dev/pytest": 17,
+    "sphinx-doc/sphinx": 44,
+    "sympy/sympy": 0
+  },
+  "procedure": "Eligible instances are grouped by repository and shuffled with a per-repository seed (seed 20261212 and the repository name). Selection runs in rounds. In each round the repositories are visited in order (round 1: the list order; later rounds: a seeded shuffle). From each visited repository, candidates are validated in their seeded order until one passes, and that instance is kept. A repository stops at the per-repository cap, and the rounds stop at the requested count or when no repository can add an instance. Every validation attempt is recorded, with its reasons.",
+  "repo_cap": 4,
+  "rounds": 3,
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "seed": 20261212,
+  "selected": [
+    "psf__requests-1142",
+    "pylint-dev__pylint-4970",
+    "mwaskom__seaborn-3069",
+    "pydata__xarray-3095",
+    "sphinx-doc__sphinx-9658",
+    "pytest-dev__pytest-5840",
+    "pylint-dev__pylint-6386",
+    "pytest-dev__pytest-10081",
+    "pydata__xarray-6461",
+    "sphinx-doc__sphinx-11510",
+    "psf__requests-6028",
+    "sphinx-doc__sphinx-10673"
+  ]
+}

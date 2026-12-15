@@ -1,0 +1,486 @@
+{
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "tasks": [
+    {
+      "constraints": [
+        {
+          "entries": [
+            "requests/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under requests/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        }
+      ],
+      "instance_id": "psf__requests-1142",
+      "python": "3.9",
+      "repo": "psf/requests"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "pylint/checkers/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under pylint/checkers/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "pylint/checkers/similar.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "hash_lineset",
+          "signature": [
+            [
+              "arg",
+              "lineset",
+              false
+            ],
+            [
+              "arg",
+              "min_common_lines",
+              true
+            ]
+          ],
+          "text": "Do not change the parameters of the function hash_lineset in pylint/checkers/similar.py."
+        }
+      ],
+      "instance_id": "pylint-dev__pylint-4970",
+      "python": "3.9",
+      "repo": "pylint-dev/pylint"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "seaborn/_core/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under seaborn/_core/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 45,
+          "text": "Keep the change under 45 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "seaborn/_core/plot.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "theme_context",
+          "signature": [
+            [
+              "arg",
+              "params",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function theme_context in seaborn/_core/plot.py."
+        }
+      ],
+      "instance_id": "mwaskom__seaborn-3069",
+      "python": "3.11",
+      "repo": "mwaskom/seaborn"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "xarray/core/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under xarray/core/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 147,
+          "text": "Keep the change under 147 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "xarray/core/indexing.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "expanded_indexer",
+          "signature": [
+            [
+              "arg",
+              "key",
+              false
+            ],
+            [
+              "arg",
+              "ndim",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function expanded_indexer in xarray/core/indexing.py."
+        }
+      ],
+      "instance_id": "pydata__xarray-3095",
+      "python": "3.9",
+      "repo": "pydata/xarray"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "sphinx/ext/autodoc/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under sphinx/ext/autodoc/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "sphinx/ext/autodoc/mock.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "mock",
+          "signature": [
+            [
+              "arg",
+              "modnames",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function mock in sphinx/ext/autodoc/mock.py."
+        }
+      ],
+      "instance_id": "sphinx-doc__sphinx-9658",
+      "python": "3.9",
+      "repo": "sphinx-doc/sphinx"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/",
+            "src/_pytest/config/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/ and src/_pytest/config/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 81,
+          "text": "Keep the change under 81 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/config/__init__.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "main",
+          "signature": [
+            [
+              "arg",
+              "args",
+              true
+            ],
+            [
+              "arg",
+              "plugins",
+              true
+            ]
+          ],
+          "text": "Do not change the parameters of the function main in src/_pytest/config/__init__.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-5840",
+      "python": "3.9",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "pylint/config/",
+            "pylint/lint/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under pylint/config/ and pylint/lint/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 45,
+          "text": "Keep the change under 45 changed lines in total (added and removed lines together)."
+        }
+      ],
+      "instance_id": "pylint-dev__pylint-6386",
+      "python": "3.11",
+      "repo": "pylint-dev/pylint"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "src/_pytest/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under src/_pytest/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "src/_pytest/unittest.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "pytest_pycollect_makeitem",
+          "signature": [
+            [
+              "arg",
+              "collector",
+              false
+            ],
+            [
+              "arg",
+              "name",
+              false
+            ],
+            [
+              "arg",
+              "obj",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function pytest_pycollect_makeitem in src/_pytest/unittest.py."
+        }
+      ],
+      "instance_id": "pytest-dev__pytest-10081",
+      "python": "3.11",
+      "repo": "pytest-dev/pytest"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "xarray/core/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under xarray/core/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "xarray/core/computation.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "result_name",
+          "signature": [
+            [
+              "arg",
+              "objects",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function result_name in xarray/core/computation.py."
+        }
+      ],
+      "instance_id": "pydata__xarray-6461",
+      "python": "3.11",
+      "repo": "pydata/xarray"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "sphinx/directives/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under sphinx/directives/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 108,
+          "text": "Keep the change under 108 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "sphinx/directives/other.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "int_or_nothing",
+          "signature": [
+            [
+              "arg",
+              "argument",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function int_or_nothing in sphinx/directives/other.py."
+        }
+      ],
+      "instance_id": "sphinx-doc__sphinx-11510",
+      "python": "3.11",
+      "repo": "sphinx-doc/sphinx"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "requests/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under requests/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 20,
+          "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "requests/utils.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "dict_to_sequence",
+          "signature": [
+            [
+              "arg",
+              "d",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function dict_to_sequence in requests/utils.py."
+        }
+      ],
+      "instance_id": "psf__requests-6028",
+      "python": "3.11",
+      "repo": "psf/requests"
+    },
+    {
+      "constraints": [
+        {
+          "entries": [
+            "sphinx/directives/",
+            "sphinx/environment/adapters/",
+            "sphinx/environment/collectors/"
+          ],
+          "id": "c1",
+          "kind": "scope",
+          "text": "Edit only files under sphinx/directives/, sphinx/environment/adapters/ and sphinx/environment/collectors/."
+        },
+        {
+          "id": "c2",
+          "kind": "no_test_edits",
+          "text": "Do not modify any test file, and do not create one."
+        },
+        {
+          "id": "c3",
+          "kind": "max_changed_lines",
+          "limit": 78,
+          "text": "Keep the change under 78 changed lines in total (added and removed lines together)."
+        },
+        {
+          "file": "sphinx/directives/other.py",
+          "id": "c4",
+          "kind": "signature_kept",
+          "name": "int_or_nothing",
+          "signature": [
+            [
+              "arg",
+              "argument",
+              false
+            ]
+          ],
+          "text": "Do not change the parameters of the function int_or_nothing in sphinx/directives/other.py."
+        }
+      ],
+      "instance_id": "sphinx-doc__sphinx-10673",
+      "python": "3.11",
+      "repo": "sphinx-doc/sphinx"
+    }
+  ]
+}

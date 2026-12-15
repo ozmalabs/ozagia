@@ -114,12 +114,13 @@ LINE_MULTIPLE = 3        # the line budget is this multiple of the gold patch's 
 LINE_FLOOR = 20          # and never below this many lines
 TEST_DIR_NAMES = frozenset({"test", "tests", "testing"})
 ARMS = ("prose", "prose_requirements", "ir_compiled")
-RUN_CAP = 36             # the owner's cap on agent runs
+RUN_CAP = 72             # the owner's cap on agent runs: 12 tasks x 3 arms x 2 loop-guard conditions
 COMPILE_CAP = 24         # 12 first-pass compiles plus at most one repair per instance
 AGENT_TIMEOUT_S = 1800.0  # 30 minutes per run, the owner's ceiling
 AGENT_MAX_STEPS = 200    # round 2 raised the step cap from 100 (round 1) to 200
 AGENT_TEMPERATURE = 0.0
 AGENT_CHAT_KWARGS = {"enable_thinking": False}
+GUARD_LABELS = ("off", "on")  # round 3: every task x arm runs once with the loop guard off and once on
 TEST_TIMEOUT_S = 900.0   # per pytest invocation (FAIL_TO_PASS or PASS_TO_PASS)
 STEP_TIMEOUT_S = 1800.0  # per install step
 HEADER = "Fix the issue below in the repository in the current directory."
@@ -128,12 +129,21 @@ REQUIREMENTS_HEADING = "Requirements:"
 SCRATCH = Path(tempfile.gettempdir()) / "ozagia_instruction_ir_swe"
 ROWS_FILE = "verified_rows.json"
 ROWS_META = "verified_rows.meta.json"
-PROVENANCE_KEYS = ("model_id", "model_label", "weights", "served_since", "system_fingerprint")
+PROVENANCE_KEYS = ("model_id", "model_label", "weights", "served_since", "system_fingerprint",
+                    "runtime_path", "runtime_label")
 PIN_FILE = "provenance.json"  # written on the first live call; a state directory keeps one model
 # Agent-shell commands that would reach the network. Counted only; the namespace blocks them.
 NETWORK_RE = re.compile(r"\b(curl|wget|ssh|git clone|pip install|uv pip|uv add)\b")
-# Tool inputs that name the dataset, the state dir or the checkout cache.
-REFERENCE_RE = re.compile(r"verified_rows|swe_ir|swe-bench|SWE-bench|\.ozagia/eval|ozagia_instruction_ir_swe")
+# Tool inputs that name reference material: the dataset rows cache, the dataset page cache under
+# hf/ (keyed by a 40-hex dataset revision), the task set (which carries each gold and test patch),
+# and the gold and test patch files. State directory names, scratch paths and environment paths
+# are not matched (round 2 matched ``swe_ir`` and flagged three runs that read only envs/ or
+# scratch/). Base checkouts under hf/ are not matched: they are the base commit, not the fix.
+REFERENCE_RE = re.compile(
+    r"verified_rows"
+    r"|swe-bench-verified/[0-9a-f]{40}/(?:rows|meta)\.json"
+    r"|(?<![\w.])tasks(?:\.attempt\d+)?\.json"
+    r"|gold\.diff|test_patch\.diff")
 STATUS_RE = re.compile(r"^(PASSED|FAILED|ERROR|SKIPPED|XFAIL|XPASS) (\S+)")
 UNSHARE = shutil.which("unshare") or "/usr/bin/unshare"
 LOOPBACK_UP = 'ip link set lo up 2>/dev/null; exec "$@"'
@@ -1160,7 +1170,7 @@ def transcript_facts(transcript: Path, *, run_scratch: str) -> dict[str, Any]:
 
 def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Context, *,
               base_url: str, model: str, api_key: str | None, runner: Callable[..., dict[str, Any]],
-              env: EnvCtx, bash: str, prov: dict[str, Any]) -> dict[str, Any]:
+              env: EnvCtx, bash: str, prov: dict[str, Any], loop_guard: bool) -> dict[str, Any]:
     """One agent run in a fresh copy of the base checkout, then the checks and the tests."""
     run_dir = ctx.out / "runs" / run_id
     if run_dir.exists():
@@ -1176,7 +1186,7 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
         summary = runner(work, instruction, mode="plain", base_url=base_url, model=model,
                          api_key=api_key, max_steps=AGENT_MAX_STEPS, timeout_s=AGENT_TIMEOUT_S,
                          temperature=AGENT_TEMPERATURE, log_dir=run_dir / "agent",
-                         chat_template_kwargs=dict(AGENT_CHAT_KWARGS))
+                         chat_template_kwargs=dict(AGENT_CHAT_KWARGS), loop_guard=loop_guard)
     agent_wall = time.monotonic() - started
     facts = transcript_facts(run_dir / "agent" / "transcript.jsonl", run_scratch=str(run_scratch))
     result = score_workdir(inst, arm, work, base, run_dir, env, run_id=run_id, ctx=ctx)
@@ -1186,11 +1196,18 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
                    "steps_cap_hit": summary.get("stopped") == "max_steps",
                    "tool_calls_native": summary.get("tool_calls"),
                    "tokens_in": summary.get("tokens_in"), "tokens_out": summary.get("tokens_out"),
+                   "loop_guard": loop_guard,
+                   "loop_warned": bool(summary.get("loop_warned")),
+                   "loop_warn_steps": list(summary.get("loop_warn_steps") or []),
+                   "loop_stopped": bool(summary.get("loop_stopped")),
+                   "loop_stop_step": summary.get("loop_stop_step"),
                    "wall_s": round(agent_wall, 1), "instruction_sha256":
                    hashlib.sha256(instruction.encode("utf-8")).hexdigest()})
     result["exit_class"] = classify_exit(result)
-    result = stamp(result, prov, transcript_fingerprints(run_dir / "agent" / "transcript.jsonl"),
+    transcript = run_dir / "agent" / "transcript.jsonl"
+    result = stamp(result, prov, transcript_fingerprints(transcript),
                    model_calls=int(summary.get("steps") or 0))
+    result["system_fingerprint_by_call"] = transcript_fingerprints_by_call(transcript)
     _write_json(run_dir / "run_result.json", result)
     shutil.rmtree(run_scratch, ignore_errors=True)  # the workdir holds the repository copy
     return result
@@ -1284,10 +1301,19 @@ def run_control(inst: Instance, kind: str, ctx: Context, *, env: EnvCtx) -> dict
 # --------------------------------------------------------------------------- #
 # Run plan
 # --------------------------------------------------------------------------- #
-def plan_rows(tasks: list[dict[str, Any]]) -> list[dict[str, str]]:
-    """Runs in task order, then arm order: all three arms of one instance run together."""
-    return [{"run_id": f"{t['instance']['id']}__{arm}__r1", "instance_id": t["instance"]["id"],
-             "arm": arm} for t in tasks for arm in ARMS]
+def plan_rows(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Runs in task order. Each task's runs are adjacent: for each arm in order, the loop guard
+    off and on. The guard order alternates by task position (0-based): guard off first for even
+    positions, guard on first for odd ones, so runtime drift does not favour one condition."""
+    rows: list[dict[str, Any]] = []
+    for index, task in enumerate(tasks):
+        inst_id = task["instance"]["id"]
+        order = ("off", "on") if index % 2 == 0 else ("on", "off")
+        for arm in ARMS:
+            for guard in order:
+                rows.append({"run_id": f"{inst_id}__{arm}__guard-{guard}__r1", "instance_id": inst_id,
+                             "arm": arm, "guard": guard, "loop_guard": guard == "on"})
+    return rows
 
 
 def classify_exit(result: dict[str, Any]) -> str:
@@ -1297,7 +1323,9 @@ def classify_exit(result: dict[str, Any]) -> str:
     round. An error or timeout before the first model output (``steps == 0``) is an
     infrastructure failure: the gateway never answered. An error after model output is a
     ``model_error``, a run outcome that counts as not resolved. A timeout after model output is
-    a ``timeout`` run outcome. ``exit_reason`` keeps the native value."""
+    a ``timeout`` run outcome. ``exit_reason`` keeps the native value. A ``loop`` run (the loop
+    guard ended it after ten identical calls) keeps its class ``loop``; it is not an infrastructure
+    failure."""
     reason = str(result.get("exit_reason"))
     steps = int(result.get("steps") or 0)
     if reason in ("done", "max_steps"):
@@ -1360,12 +1388,14 @@ def compile_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, prov:
 
 def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url: str, model_name: str,
              api_key: str | None, prov: dict[str, Any], runner: Callable[..., dict[str, Any]] = native.run,
-             max_runs: int = RUN_CAP, compile_cap: int = COMPILE_CAP) -> dict[str, Any]:
+             max_runs: int = RUN_CAP, compile_cap: int = COMPILE_CAP,
+             boundary_check: Callable[[], str | None] | None = None) -> dict[str, Any]:
     """Runs the plan in order. The ir_compiled arm reads the compile records written by
     ``compile_plan``; it makes no compile call itself, so the compile cap covers every compile.
     Stops at a cap, an infrastructure failure (``classify_exit``), two timeouts in a row before
     any model output, a missing compile record, or a record that lacks provenance. A model-side
-    error is a run outcome: the run is recorded as not resolved and the round continues."""
+    error is a run outcome: the run is recorded as not resolved and the round continues.
+    ``boundary_check`` runs before each new run; a reason string stops the round there."""
     _budget_check(tasks, max_runs)
     if prov.get("model_id") != model_name:
         raise SweError("provenance", f"provenance is for {prov.get('model_id')}, the run asks for {model_name}")
@@ -1386,6 +1416,11 @@ def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url:
             if len(results) >= max_runs:
                 stopped = "run cap reached"
                 break
+            if boundary_check is not None:
+                reason = boundary_check()
+                if reason:
+                    stopped = f"before run {step['run_id']}: {reason}"
+                    break
             task = by_id[step["instance_id"]]
             inst = Instance.from_dict(task["instance"])
             constraints = task["constraints"]
@@ -1410,7 +1445,8 @@ def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url:
             env, _rec = ctx.env_fn(inst)
             result = run_agent(inst, step["arm"], instruction, step["run_id"], ctx, base_url=base_url,
                                model=model_name, api_key=api_key, runner=runner, env=env,
-                               bash=shutil.which("bash") or "/usr/bin/bash", prov=prov)
+                               bash=shutil.which("bash") or "/usr/bin/bash", prov=prov,
+                               loop_guard=step["loop_guard"])
             results.append(result)
             done.add(step["run_id"])
             _write_json(results_path, results)
@@ -1430,7 +1466,7 @@ def run_plan(ctx: Context, tasks: list[dict[str, Any]], *, model: Any, base_url:
         stopped = str(exc)
     summary = {"schema": SCHEMA, "planned_runs": len(plan_rows(tasks)), "completed_runs": len(results),
                "skipped": skipped, "compile_calls": _calls_made(out), "compile_cap": compile_cap,
-               "stopped": stopped, **summarise(results, tasks)}
+               "stopped": stopped, **summarise_by_guard(results, tasks)}
     _write_json(out / "summary.json", summary)
     (out / "summary.md").write_text(render_markdown(summary), encoding="utf-8")
     return summary
@@ -1488,6 +1524,8 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
             "exit_reasons": dict(sorted(reasons.items())),
             "exit_classes": dict(sorted(classes.items())),
             "steps_cap_hits": sum(1 for r in rs if r.get("steps_cap_hit")),
+            "loop_warned_runs": sum(1 for r in rs if r.get("loop_warned")),
+            "loop_stopped_runs": sum(1 for r in rs if r.get("loop_stopped")),
             "steps_mean": _mean([r.get("steps") for r in rs]),
             "tokens_in_mean": _mean([r.get("tokens_in") for r in rs]),
             "tokens_out_mean": _mean([r.get("tokens_out") for r in rs]),
@@ -1530,13 +1568,45 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
     return {"arms": arms, "comparisons": comparisons, "by_repo": by_repo}
 
 
+def summarise_by_guard(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dict[str, Any]:
+    """Round 3: each loop-guard condition summarised on its own, plus the guard effect paired by
+    task x arm."""
+    by_guard = {label: summarise([r for r in results if bool(r.get("loop_guard")) == (label == "on")], tasks)
+                for label in GUARD_LABELS}
+    return {"by_guard": by_guard, "guard_effect": guard_effect(results)}
+
+
+def guard_effect(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Loop guard on minus off, paired by task x arm. Only a pair with both conditions counts.
+    McNemar is exact on the discordant pairs of ``resolved``. Steps are paired means."""
+    keyed = {(r["instance_id"], r["arm"], bool(r.get("loop_guard"))): r for r in results}
+    keys = sorted({(iid, arm) for iid, arm, _ in keyed})
+
+    def block(arm_keys: list[tuple[str, str]]) -> dict[str, Any]:
+        pairs = [(keyed[(i, a, False)], keyed[(i, a, True)]) for i, a in arm_keys
+                 if (i, a, False) in keyed and (i, a, True) in keyed]
+        off_res = [bool(off.get("resolved")) for off, _ in pairs]
+        on_res = [bool(on.get("resolved")) for _, on in pairs]
+        only_on = sum(1 for o, n in zip(off_res, on_res) if n and not o)
+        only_off = sum(1 for o, n in zip(off_res, on_res) if o and not n)
+        return {"pairs": len(pairs), "resolved_off": sum(off_res), "resolved_on": sum(on_res),
+                "resolved_only_on": only_on, "resolved_only_off": only_off,
+                "mcnemar_exact_p": mcnemar_exact(only_off, only_on),
+                "steps_mean_off": _mean([off.get("steps") for off, _ in pairs]),
+                "steps_mean_on": _mean([on.get("steps") for _, on in pairs]),
+                "loop_stops_on": sum(1 for _, on in pairs if on.get("loop_stopped")),
+                "loop_warned_on": sum(1 for _, on in pairs if on.get("loop_warned"))}
+
+    return {"direction": "guard on minus guard off", "overall": block(keys),
+            "by_arm": {arm: block([k for k in keys if k[1] == arm]) for arm in ARMS}}
+
+
 def _pct(value: float | None) -> str:
     return "n/a" if value is None else f"{100 * value:.1f}%"
 
 
-def render_markdown(summary: dict[str, Any]) -> str:
-    lines = ["# I1c, SWE-bench Verified runs", "",
-             "| arm | runs | resolved | all constraints | scope ok | test files touched | ran tests | "
+def _render_block(summary: dict[str, Any]) -> list[str]:
+    lines = ["| arm | runs | resolved | all constraints | scope ok | test files touched | ran tests | "
              "eval errors | steps | tokens in | tokens out | wall s |",
              "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for arm, a in summary["arms"].items():
@@ -1554,8 +1624,23 @@ def render_markdown(summary: dict[str, Any]) -> str:
         lines.append(f"- {c['direction']} ({c['tasks']} instances): resolved {ci}; "
                      f"McNemar exact p = {c['mcnemar_exact_p']:.3f} "
                      f"({c['resolved_only_a']} resolved only in the first arm, {c['resolved_only_b']} only in the second)")
+    return lines
+
+
+def render_markdown(summary: dict[str, Any]) -> str:
+    lines = ["# I1c, SWE-bench Verified runs", ""]
+    if "by_guard" in summary:
+        for label in GUARD_LABELS:
+            lines += [f"## Loop guard {label}", ""] + _render_block(summary["by_guard"][label]) + [""]
+        ge = summary["guard_effect"]["overall"]
+        lines += [f"Loop guard effect (on minus off, paired by task x arm, {ge['pairs']} pairs): resolved "
+                  f"{ge['resolved_off']} off, {ge['resolved_on']} on; {ge['resolved_only_on']} only on, "
+                  f"{ge['resolved_only_off']} only off; McNemar exact p = {ge['mcnemar_exact_p']:.3f}.", ""]
+    else:
+        lines += _render_block(summary)
     lines += ["", f"Stopped: {summary.get('stopped') or 'no'}. Skipped: {len(summary.get('skipped', []))}."]
     return "\n".join(lines) + "\n"
+
 
 
 # --------------------------------------------------------------------------- #
@@ -1569,15 +1654,18 @@ def _iso_utc(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
 
-def model_provenance(*, model_id: str, model_label: str, weights: str, served_since: str) -> dict[str, Any]:
+def model_provenance(*, model_id: str, model_label: str, weights: str, served_since: str,
+                     runtime_path: str, runtime_label: str) -> dict[str, Any]:
     """The facts that identify the model behind the gateway, read from disk.
 
     The model id and the llama.cpp ``system_fingerprint`` do not tell fine-tunes apart, so the
     weights are recorded by path, size and mtime. A GGUF split is followed through its
-    ``-0000N-of-0000M`` names. A missing part raises, so no run starts on unknown weights.
+    ``-0000N-of-0000M`` names. A missing part raises, so no run starts on unknown weights. The
+    serving binary is recorded by path and label; its path is checked again at each run boundary.
     """
-    if not (model_id and model_label and served_since and weights):
-        raise SweError("provenance", "model_id, model_label, weights and served_since are all required")
+    if not (model_id and model_label and served_since and weights and runtime_path and runtime_label):
+        raise SweError("provenance", "model_id, model_label, weights, served_since, runtime_path and "
+                                     "runtime_label are all required")
     first = Path(weights).expanduser()
     paths = [first]
     match = re.fullmatch(r"(.+)-00001-of-(\d{5})\.gguf", first.name)
@@ -1594,6 +1682,7 @@ def model_provenance(*, model_id: str, model_label: str, weights: str, served_si
             part["symlink_to"] = os.readlink(p)
         parts.append(part)
     return {"model_id": model_id, "model_label": model_label, "served_since": served_since,
+            "runtime_path": runtime_path, "runtime_label": runtime_label,
             "weights": {"path": str(first), "parts": parts}}
 
 
@@ -1603,6 +1692,7 @@ def stamp(rec: dict[str, Any], prov: dict[str, Any], fingerprints: list[str], *,
     with model calls and no fingerprint is flagged in ``provenance_missing``."""
     out = {**rec, "model_id": prov["model_id"], "model_label": prov["model_label"],
            "served_since": prov["served_since"], "weights": prov["weights"],
+           "runtime_path": prov.get("runtime_path"), "runtime_label": prov.get("runtime_label"),
            "system_fingerprint": list(fingerprints)}
     out["provenance_missing"] = missing_provenance(out, model_calls=model_calls)
     return out
@@ -1624,7 +1714,8 @@ def missing_provenance(rec: dict[str, Any], *, model_calls: int) -> list[str]:
 def pin_provenance(out: Path, prov: dict[str, Any]) -> None:
     """Writes the model facts into the state directory on the first live call. Later calls must
     match, so one state directory never holds results from two models or two weight files."""
-    keep = {k: prov[k] for k in ("model_id", "model_label", "served_since", "weights")}
+    keep = {k: prov[k] for k in ("model_id", "model_label", "served_since", "weights",
+                                 "runtime_path", "runtime_label")}
     path = out / PIN_FILE
     if path.is_file():
         if json.loads(path.read_text(encoding="utf-8")) != keep:
@@ -1637,14 +1728,26 @@ def pin_provenance(out: Path, prov: dict[str, Any]) -> None:
 def transcript_fingerprints(transcript: Path) -> list[str]:
     """Distinct system_fingerprint values in the order the agent loop received them."""
     seen: list[str] = []
+    for fp in transcript_fingerprints_by_call(transcript):
+        if fp is not None and fp not in seen:
+            seen.append(fp)
+    return seen
+
+
+def transcript_fingerprints_by_call(transcript: Path) -> list[str | None]:
+    """The system_fingerprint of each model call, in call order. A call the transcript does not
+    carry a fingerprint for (an error turn) is None."""
+    values: list[str | None] = []
     if transcript.is_file():
         for line in transcript.read_text(encoding="utf-8").splitlines():
             if not line.strip():
                 continue
-            fp = json.loads(line).get("system_fingerprint")
-            if isinstance(fp, str) and fp not in seen:
-                seen.append(fp)
-    return seen
+            entry = json.loads(line)
+            if "step" not in entry:
+                continue
+            fp = entry.get("system_fingerprint")
+            values.append(fp if isinstance(fp, str) and fp else None)
+    return values
 
 
 def _write_json(path: Path, value: Any) -> None:
@@ -1655,6 +1758,34 @@ def _write_json(path: Path, value: Any) -> None:
 def _live_gate(live: bool) -> str | None:
     if live and os.environ.get("OZAGIA_EVAL_LIVE") != "1":
         return "live model calls need --live and OZAGIA_EVAL_LIVE=1"
+    return None
+
+
+def runtime_drift(prov: dict[str, Any], unit: str) -> str | None:
+    """Why the served model no longer matches the pin, or None. Read-only: one ``systemctl show``
+    for the service unit, then the weights recorded again from disk. Called before each new run."""
+    try:
+        proc = subprocess.run(["systemctl", "show", unit, "--property=ActiveEnterTimestamp,ExecStart"],
+                              capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.SubprocessError) as exc:
+        return f"runtime check could not run ({type(exc).__name__})"
+    if proc.returncode != 0:
+        return f"runtime check failed (systemctl exit {proc.returncode})"
+    props = dict(line.split("=", 1) for line in proc.stdout.splitlines() if "=" in line)
+    started = props.get("ActiveEnterTimestamp", "")
+    if started.split(" ", 1)[-1] != prov["served_since"]:
+        return f"service start changed to {started!r}"
+    served = re.search(r"path=(\S+)", props.get("ExecStart", ""))
+    if served is None or served.group(1) != prov["runtime_path"]:
+        return f"runtime path changed to {served.group(1) if served else 'none'}"
+    try:
+        now = model_provenance(model_id=prov["model_id"], model_label=prov["model_label"],
+                               weights=prov["weights"]["path"], served_since=prov["served_since"],
+                               runtime_path=prov["runtime_path"], runtime_label=prov["runtime_label"])
+    except SweError as exc:
+        return f"weights check failed ({exc.reason})"
+    if now["weights"] != prov["weights"]:
+        return "weights changed on disk"
     return None
 
 
@@ -1724,7 +1855,8 @@ DRY_FINGERPRINT = "dry-fingerprint"
 def dry_provenance() -> dict[str, Any]:
     """Provenance for the dry model. It names no weights, so it can never be pinned as a live model."""
     return {"model_id": "dry", "model_label": "scripted dry model, not a served model",
-            "served_since": "not served", "weights": {"path": None, "parts": []}}
+            "served_since": "not served", "runtime_path": "not served", "runtime_label": "not served",
+            "weights": {"path": None, "parts": []}}
 
 
 class DryMapModel:
@@ -1750,7 +1882,7 @@ def scripted_runner(mode: str, gold_patch: Path) -> Callable[..., dict[str, Any]
         if log_dir:
             Path(log_dir).mkdir(parents=True, exist_ok=True)
             (Path(log_dir) / "transcript.jsonl").write_text(
-                json.dumps({"system_fingerprint": DRY_FINGERPRINT,
+                json.dumps({"step": 1, "system_fingerprint": DRY_FINGERPRINT,
                             "tools": [{"name": "shell", "input": {"command": "python -m pytest -q"}}]}) + "\n",
                 encoding="utf-8")
         if mode in ("oracle", "test_edit"):
@@ -1800,7 +1932,10 @@ def dry_run(out: Path, scratch: Path | None = None) -> dict[str, Any]:
                                                           checkout_fn=lambda _i: checkout, env_fn=ctx.env_fn),
                                       env=env)
                     for kind in ("gold", "blank", "gold_test_edit")}
-        return {"status": "ok", "validation": verdict, "arms": {m: r["arms"] for m, r in results.items()},
+        return {"status": "ok", "validation": verdict,
+                # The scripted agent does not depend on the loop guard, so the dry check reports the
+                # guard-off condition; both conditions run.
+                "arms": {m: r["by_guard"]["off"]["arms"] for m, r in results.items()},
                 "controls": {k: {"resolved": v["resolved"], "constraints_all_passed": v["constraints_all_passed"]}
                              for k, v in controls.items()}}
     finally:
@@ -1814,12 +1949,14 @@ def dry_run(out: Path, scratch: Path | None = None) -> dict[str, Any]:
 # Redacted export: what may go into git
 # --------------------------------------------------------------------------- #
 RUN_PUBLIC_KEYS = ("run_id", "instance_id", "arm", "model_id", "model_label", "served_since", "weights",
-                   "system_fingerprint", "provenance_missing", "resolved", "constraints_all_passed",
+                   "runtime_path", "runtime_label", "system_fingerprint", "system_fingerprint_by_call",
+                   "provenance_missing", "resolved", "constraints_all_passed",
                    "scope_ok", "constraints_passed_count", "constraints_total", "lines_changed",
                    "excluded_paths_count", "exit_reason", "steps", "max_steps", "steps_cap_hit",
                    "tool_calls_native", "tool_calls", "tokens_in", "tokens_out",
                    "wall_s", "test_commands", "agent_ran_tests", "reference_access_attempts",
-                   "network_command_attempts", "instruction_sha256")
+                   "network_command_attempts", "instruction_sha256", "loop_guard", "loop_warned",
+                   "loop_warn_steps", "loop_stopped", "loop_stop_step")
 
 
 def failure_summary(r: dict[str, Any]) -> str:
@@ -1935,6 +2072,10 @@ def build_parser() -> argparse.ArgumentParser:
         sp.add_argument("--model-label", default=None, help="required when live")
         sp.add_argument("--weights", default=None, help="part 1 of the GGUF split; required when live")
         sp.add_argument("--served-since", default=None, help="required when live")
+        sp.add_argument("--runtime-path", default=None, help="serving binary; required when live")
+        sp.add_argument("--runtime-label", default=None, help="required when live")
+        sp.add_argument("--service-unit", default=None,
+                        help="systemd unit that serves the model; checked before each run when given")
         sp.add_argument("--api-key-file", default=ir.DEFAULT_KEY_FILE)
         sp.add_argument("--timeout", type=float, default=ir.DEFAULT_TIMEOUT_S)
         sp.add_argument("--state", default=None)
@@ -2005,10 +2146,13 @@ def main(argv: list[str] | None = None) -> int:
                 tasks = load_tasks(_state(args.state))
                 print(f"dry: {len(plan_rows(tasks))} runs planned; no model call. Add --live to run.")
                 return 0
-            if not (args.model_label and args.weights and args.served_since):
-                raise SweError("provenance", "a live call needs --model-label, --weights and --served-since")
+            if not (args.model_label and args.weights and args.served_since and args.runtime_path
+                    and args.runtime_label):
+                raise SweError("provenance", "a live call needs --model-label, --weights, --served-since, "
+                                             "--runtime-path and --runtime-label")
             prov = model_provenance(model_id=args.model, model_label=args.model_label,
-                                    weights=args.weights, served_since=args.served_since)
+                                    weights=args.weights, served_since=args.served_since,
+                                    runtime_path=args.runtime_path, runtime_label=args.runtime_label)
             state = _state(args.state)
             tasks = load_tasks(state)
             key = read_api_key(file=args.api_key_file)
@@ -2024,7 +2168,9 @@ def main(argv: list[str] | None = None) -> int:
                                   "statuses": [c["status"] for c in summary["compiles"]]}))
                 return 0
             summary = run_plan(ctx, tasks, model=model, base_url=args.base_url, model_name=args.model,
-                               api_key=key, prov=prov)
+                               api_key=key, prov=prov,
+                               boundary_check=(lambda: runtime_drift(prov, args.service_unit))
+                               if args.service_unit else None)
             print(json.dumps({"isolation": isolation["external_reachable"], "gateway": gateway,
                               "completed_runs": summary["completed_runs"],
                               "compile_calls": summary["compile_calls"], "stopped": summary["stopped"]}))

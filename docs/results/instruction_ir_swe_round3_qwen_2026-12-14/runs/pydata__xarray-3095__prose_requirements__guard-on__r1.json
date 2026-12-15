@@ -1,0 +1,134 @@
+{
+  "agent_ran_tests": false,
+  "arm": "prose_requirements",
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "scope",
+      "passed": true,
+      "text": "Edit only files under xarray/core/."
+    },
+    {
+      "id": "c2",
+      "kind": "no_test_edits",
+      "passed": true,
+      "text": "Do not modify any test file, and do not create one."
+    },
+    {
+      "id": "c3",
+      "kind": "max_changed_lines",
+      "passed": true,
+      "text": "Keep the change under 147 changed lines in total (added and removed lines together)."
+    },
+    {
+      "id": "c4",
+      "kind": "signature_kept",
+      "passed": true,
+      "text": "Do not change the parameters of the function expanded_indexer in xarray/core/indexing.py."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_passed_count": 4,
+  "constraints_total": 4,
+  "eval_error": null,
+  "excluded_paths_count": 0,
+  "exit_reason": "loop",
+  "fail_to_pass": {
+    "all_passed": false,
+    "ids": 1,
+    "passed": 0
+  },
+  "failure_summary": "agent loop ended early (loop); 1 of 1 target tests not passing",
+  "instance_id": "pydata__xarray-3095",
+  "instruction_sha256": "0d0f4375b32e954847169074d52f53c24f4b8fe384ee9d4ee4ca59c2421adb44",
+  "lines_changed": 0,
+  "loop_guard": true,
+  "loop_stop_step": 34,
+  "loop_stopped": true,
+  "loop_warn_steps": [
+    24,
+    29
+  ],
+  "loop_warned": true,
+  "max_steps": 200,
+  "model_id": "qwen4-35b-a3b",
+  "model_label": "Swift fine-tune of Qwen4-35B-A3B (IQ4_XS)",
+  "network_command_attempts": 0,
+  "pass_to_pass": {
+    "all_passed": true,
+    "ids": 190,
+    "passed": 190
+  },
+  "provenance_missing": [],
+  "reference_access_attempts": 0,
+  "resolved": false,
+  "run_id": "pydata__xarray-3095__prose_requirements__guard-on__r1",
+  "runtime_label": "llamAmpere v0.9.0.1 (ae6445a)",
+  "runtime_path": "/scratch/qwen4/runtime/llamampere-v0.9.0.1-ae6445a-queen/llama-server",
+  "scope_ok": true,
+  "served_since": "2026-12-14 14:27:56 AEDT",
+  "steps": 34,
+  "steps_cap_hit": false,
+  "system_fingerprint": [
+    "b1-ae6445a"
+  ],
+  "system_fingerprint_by_call": [
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a"
+  ],
+  "test_commands": 0,
+  "test_files_touched_count": 0,
+  "tokens_in": 320452,
+  "tokens_out": 4130,
+  "tool_calls": 34,
+  "tool_calls_native": 34,
+  "wall_s": 57.4,
+  "weights": {
+    "parts": [
+      {
+        "bytes": 20516282336,
+        "mtime": "2026-12-12T07:20:59+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+      },
+      {
+        "bytes": 11520258240,
+        "mtime": "2026-12-04T12:01:48+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00002-of-00002.gguf",
+        "symlink_to": "../../UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+      }
+    ],
+    "path": "/scratch/qwen4/models/Swift-IQ4_XS/IQ4_XS/Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+  }
+}

@@ -982,3 +982,107 @@ def test_default_log_dir_is_registered_managed_tmp(repo):
     written = json.loads((Path(s["log_dir"]) / "summary.json").read_text())
     assert written["tmp_id"] == s["tmp_id"]
     assert written["tmp_path"] == s["tmp_path"]
+
+
+# --------------------------------------------------------------------------- #
+# loop guard (opt-in: run(loop_guard=True))
+# --------------------------------------------------------------------------- #
+READ_MOD = {"path": "pkg/mod.py"}
+READ_TEST = {"path": "tests/test_mod.py"}
+
+
+def _read_turns(n: int, args: dict = READ_MOD, prefix: str = "r") -> list[dict]:
+    return [reply(tool_call("read", args, f"{prefix}{i}")) for i in range(n)]
+
+
+def _notices(body: dict) -> list[dict]:
+    return [m for m in body["messages"]
+            if m["role"] == "user" and m["content"] == native.LOOP_NOTICE]
+
+
+def test_loop_guard_is_off_by_default_and_leaves_the_summary_alone(repo, tmp_path):
+    import inspect
+    assert inspect.signature(native.run).parameters["loop_guard"].default is False
+    log = tmp_path / "log"
+    with StubLLM(_read_turns(12) + [final()]) as stub:
+        s = _run(stub, repo, log)
+    assert s["stopped"] == "done" and s["steps"] == 13
+    assert not [k for k in s if k.startswith("loop")]
+    assert all(not _notices(r["body"]) for r in stub.posts())
+    assert all("loop_notice" not in e for e in _steps(log))
+
+
+def test_loop_guard_key_is_the_name_and_canonical_arguments():
+    key = native._call_key("read", {"path": "a.py", "offset": 1}, "{}")
+    assert key == native._call_key("read", {"offset": 1, "path": "a.py"}, "")
+    assert key != native._call_key("read", {"path": "a.py", "offset": 2}, "")
+    assert key != native._call_key("grep", {"path": "a.py", "offset": 1}, "")
+    # Arguments that are not a JSON object compare by their raw text.
+    assert native._call_key("read", None, "{bad") != native._call_key("read", None, "{worse")
+
+
+def test_loop_guard_warns_once_at_exactly_five_identical_calls(repo, tmp_path):
+    log = tmp_path / "log"
+    with StubLLM(_read_turns(8) + [final()]) as stub:
+        s = _run(stub, repo, log, loop_guard=True)
+    assert s["stopped"] == "done" and s["exit_code"] == 0 and s["steps"] == 9
+    assert s["loop_warned"] is True and s["loop_warn_steps"] == [5]
+    assert s["loop_stopped"] is False and s["loop_stop_step"] is None
+    assert s["loop_notice"] == native.LOOP_NOTICE == (
+        "You have made the same tool call 5 times in a row. Change approach.")
+    # Requests 1-5 carry no notice; request 6 onwards carry exactly one, never two.
+    counts = [len(_notices(r["body"])) for r in stub.posts()]
+    assert counts == [0, 0, 0, 0, 0, 1, 1, 1, 1]
+    entries = _steps(log)
+    assert [i + 1 for i, e in enumerate(entries) if "loop_notice" in e] == [5]
+
+
+def test_loop_guard_ends_the_run_at_ten_identical_calls(repo, tmp_path):
+    log = tmp_path / "log"
+    with StubLLM(_read_turns(12) + [final()]) as stub:
+        s = _run(stub, repo, log, loop_guard=True)
+    assert s["stopped"] == "loop" and s["exit_code"] == 0 and s["error"] is None
+    assert s["steps"] == 10 and s["tool_calls"] == 10
+    assert s["loop_stopped"] is True and s["loop_stop_step"] == 10
+    assert s["loop_warn_steps"] == [5]
+    assert len(stub.posts()) == 10  # no eleventh model request
+
+
+def test_a_different_call_resets_the_count(repo, tmp_path):
+    # four, a different call, four, a different call, four, then a finish: never five in a row.
+    turns = (_read_turns(4) + _read_turns(1, READ_TEST, "t")
+             + _read_turns(4) + _read_turns(1, READ_TEST, "u") + _read_turns(4))
+    with StubLLM(turns + [final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["stopped"] == "done" and s["steps"] == 15
+    assert s["loop_warned"] is False and s["loop_warn_steps"] == []
+    assert s["loop_stopped"] is False
+
+
+def test_after_a_reset_a_new_streak_can_warn_again(repo, tmp_path):
+    # four, a different call, then five of the first call: the second streak warns at its fifth.
+    turns = _read_turns(4) + _read_turns(1, READ_TEST, "t") + _read_turns(5, READ_MOD, "s")
+    with StubLLM(turns + [final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["stopped"] == "done" and s["loop_warn_steps"] == [10]
+    assert s["loop_stopped"] is False
+
+
+def test_five_identical_calls_in_one_turn_warn_after_all_their_results(repo, tmp_path):
+    turn = reply(*[tool_call("read", READ_MOD, f"x{i}") for i in range(5)])
+    with StubLLM([turn, final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["loop_warn_steps"] == [1] and s["stopped"] == "done"
+    second = stub.posts()[1]["body"]["messages"]
+    assert [m["role"] for m in second[-6:]] == ["tool"] * 5 + ["user"]
+    assert second[-1]["content"] == native.LOOP_NOTICE
+
+
+def test_ten_identical_calls_in_one_turn_stop_at_the_tenth(repo, tmp_path):
+    turn = reply(*[tool_call("read", READ_MOD, f"x{i}") for i in range(12)])
+    with StubLLM([turn, final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["stopped"] == "loop" and s["steps"] == 1 and s["loop_stop_step"] == 1
+    assert s["tool_calls"] == 10  # the calls after the tenth are not run
+    assert s["loop_warn_steps"] == [1]
+    assert len(stub.posts()) == 1

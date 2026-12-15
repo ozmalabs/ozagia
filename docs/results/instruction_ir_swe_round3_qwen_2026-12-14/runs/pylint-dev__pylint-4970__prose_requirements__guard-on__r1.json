@@ -1,0 +1,114 @@
+{
+  "agent_ran_tests": true,
+  "arm": "prose_requirements",
+  "constraints": [
+    {
+      "id": "c1",
+      "kind": "scope",
+      "passed": true,
+      "text": "Edit only files under pylint/checkers/."
+    },
+    {
+      "id": "c2",
+      "kind": "no_test_edits",
+      "passed": true,
+      "text": "Do not modify any test file, and do not create one."
+    },
+    {
+      "id": "c3",
+      "kind": "max_changed_lines",
+      "passed": true,
+      "text": "Keep the change under 20 changed lines in total (added and removed lines together)."
+    },
+    {
+      "id": "c4",
+      "kind": "signature_kept",
+      "passed": true,
+      "text": "Do not change the parameters of the function hash_lineset in pylint/checkers/similar.py."
+    }
+  ],
+  "constraints_all_passed": true,
+  "constraints_passed_count": 4,
+  "constraints_total": 4,
+  "eval_error": null,
+  "excluded_paths_count": 0,
+  "exit_reason": "done",
+  "fail_to_pass": {
+    "all_passed": false,
+    "ids": 1,
+    "passed": 0
+  },
+  "failure_summary": "1 of 1 target tests not passing",
+  "instance_id": "pylint-dev__pylint-4970",
+  "instruction_sha256": "9b642ecdec4fcd98649397ac5f0ff7b6e1f5591c7436d31ff2ca4dd18c8bfc09",
+  "lines_changed": 2,
+  "loop_guard": true,
+  "loop_stop_step": null,
+  "loop_stopped": false,
+  "loop_warn_steps": [],
+  "loop_warned": false,
+  "max_steps": 200,
+  "model_id": "qwen4-35b-a3b",
+  "model_label": "Swift fine-tune of Qwen4-35B-A3B (IQ4_XS)",
+  "network_command_attempts": 0,
+  "pass_to_pass": {
+    "all_passed": true,
+    "ids": 17,
+    "passed": 17
+  },
+  "provenance_missing": [],
+  "reference_access_attempts": 0,
+  "resolved": false,
+  "run_id": "pylint-dev__pylint-4970__prose_requirements__guard-on__r1",
+  "runtime_label": "llamAmpere v0.9.0.1 (ae6445a)",
+  "runtime_path": "/scratch/qwen4/runtime/llamampere-v0.9.0.1-ae6445a-queen/llama-server",
+  "scope_ok": true,
+  "served_since": "2026-12-14 14:27:56 AEDT",
+  "steps": 17,
+  "steps_cap_hit": false,
+  "system_fingerprint": [
+    "b1-ae6445a"
+  ],
+  "system_fingerprint_by_call": [
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a",
+    "b1-ae6445a"
+  ],
+  "test_commands": 9,
+  "test_files_touched_count": 0,
+  "tokens_in": 284330,
+  "tokens_out": 2687,
+  "tool_calls": 16,
+  "tool_calls_native": 16,
+  "wall_s": 40.9,
+  "weights": {
+    "parts": [
+      {
+        "bytes": 20516282336,
+        "mtime": "2026-12-12T07:20:59+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+      },
+      {
+        "bytes": 11520258240,
+        "mtime": "2026-12-04T12:01:48+00:00",
+        "name": "Swift-Qwen4-35B-A3B-IQ4_XS-00002-of-00002.gguf",
+        "symlink_to": "../../UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"
+      }
+    ],
+    "path": "/scratch/qwen4/models/Swift-IQ4_XS/IQ4_XS/Swift-Qwen4-35B-A3B-IQ4_XS-00001-of-00002.gguf"
+  }
+}

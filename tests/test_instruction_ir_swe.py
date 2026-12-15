@@ -193,35 +193,49 @@ def _weights(tmp_path: Path) -> Path:
 
 def test_model_provenance_follows_the_split_and_its_symlink(tmp_path):
     prov = swe.model_provenance(model_id="qwen4-35b-a3b", model_label="label", weights=str(_weights(tmp_path)),
-                                served_since="2026-12-12 18:59:10 AEDT")
+                                served_since="2026-12-12 18:59:10 AEDT", runtime_path="/rt/llama-server",
+                                runtime_label="rt label")
     parts = prov["weights"]["parts"]
     assert [p["name"] for p in parts] == ["Model-00001-of-00002.gguf", "Model-00002-of-00002.gguf"]
     assert parts[0]["bytes"] == len(b"part one")
     assert "symlink_to" in parts[1] and parts[1]["bytes"] == len(b"part two")
     assert prov["model_id"] == "qwen4-35b-a3b"
+    assert prov["runtime_path"] == "/rt/llama-server" and prov["runtime_label"] == "rt label"
 
 
 def test_model_provenance_fails_closed_on_a_missing_part_or_field(tmp_path):
     first = _weights(tmp_path)
     (first.parent / "Model-00002-of-00002.gguf").unlink()
     with pytest.raises(swe.SweError) as err:
-        swe.model_provenance(model_id="m", model_label="l", weights=str(first), served_since="s")
+        swe.model_provenance(model_id="m", model_label="l", weights=str(first), served_since="s",
+                             runtime_path="/rt", runtime_label="rl")
     assert err.value.reason == "provenance"
     with pytest.raises(swe.SweError):
-        swe.model_provenance(model_id="m", model_label="", weights=str(first), served_since="s")
+        swe.model_provenance(model_id="m", model_label="", weights=str(first), served_since="s",
+                             runtime_path="/rt", runtime_label="rl")
+    with pytest.raises(swe.SweError):
+        swe.model_provenance(model_id="m", model_label="l", weights=str(first), served_since="s",
+                             runtime_path="", runtime_label="rl")
 
 
 def test_missing_provenance_flags_absent_fields_and_fingerprints():
-    prov = {"model_id": "m", "model_label": "l", "served_since": "s", "weights": {"parts": [{"name": "x"}]}}
+    prov = {"model_id": "m", "model_label": "l", "served_since": "s", "runtime_path": "/rt",
+            "runtime_label": "rl", "weights": {"parts": [{"name": "x"}]}}
     full = swe.stamp({"run_id": "r"}, prov, ["fp-1"], model_calls=2)
     assert full["provenance_missing"] == []
     assert full["system_fingerprint"] == ["fp-1"] and full["model_id"] == "m"
+    assert full["runtime_path"] == "/rt" and full["runtime_label"] == "rl"
     # a model call with no fingerprint is flagged; a record with no model call is not
     assert swe.stamp({}, prov, [], model_calls=1)["provenance_missing"] == ["system_fingerprint"]
     assert swe.stamp({}, prov, [], model_calls=0)["provenance_missing"] == []
     gone = swe.missing_provenance({"model_id": "m", "model_label": "", "served_since": "s", "weights": {},
+                                   "runtime_path": "/rt", "runtime_label": "rl",
                                    "system_fingerprint": ["fp"]}, model_calls=1)
     assert gone == ["model_label", "weights"]
+    no_runtime = swe.missing_provenance({"model_id": "m", "model_label": "l", "served_since": "s",
+                                         "weights": {"parts": [{"name": "x"}]}, "system_fingerprint": ["fp"]},
+                                        model_calls=1)
+    assert no_runtime == ["runtime_path", "runtime_label"]
 
 
 def test_run_plan_refuses_provenance_for_another_model(tmp_path):
@@ -234,12 +248,17 @@ def test_run_plan_refuses_provenance_for_another_model(tmp_path):
 
 
 def test_state_directory_stays_pinned_to_one_model(tmp_path):
-    prov = {"model_id": "m", "model_label": "l", "served_since": "s", "weights": {"parts": [{"name": "a"}]}}
+    prov = {"model_id": "m", "model_label": "l", "served_since": "s", "runtime_path": "/rt",
+            "runtime_label": "rl", "weights": {"parts": [{"name": "a"}]}}
     swe.pin_provenance(tmp_path, prov)
     swe.pin_provenance(tmp_path, prov)  # the same model again is fine
     other = dict(prov, weights={"parts": [{"name": "b"}]})
     with pytest.raises(swe.SweError) as err:
         swe.pin_provenance(tmp_path, other)
+    assert err.value.reason == "provenance_mismatch"
+    # a runtime change is a different pin too
+    with pytest.raises(swe.SweError) as err:
+        swe.pin_provenance(tmp_path, dict(prov, runtime_path="/rt-new"))
     assert err.value.reason == "provenance_mismatch"
 
 
@@ -547,9 +566,10 @@ def test_invalid_after_repair_is_a_compile_failure_and_the_run_is_skipped(tmp_pa
     summary = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
                            prov=swe.dry_provenance(), runner=swe.scripted_runner("oracle", gold))
     assert [r["arm"] for r in json.loads((out / "results.json").read_text(encoding="utf-8"))] == [
-        "prose", "prose_requirements"]
+        "prose", "prose", "prose_requirements", "prose_requirements"]
     assert summary["skipped"] and summary["skipped"][0]["reason"] == "compile failed (invalid)"
-    assert summary["skipped"][0]["run_id"].endswith("__ir_compiled__r1")
+    assert [s["run_id"] for s in summary["skipped"]] == [
+        f"{inst.id}__ir_compiled__guard-off__r1", f"{inst.id}__ir_compiled__guard-on__r1"]
 
 
 def test_a_repaired_map_drives_the_compiled_arm(tmp_path):
@@ -567,9 +587,10 @@ def test_a_repaired_map_drives_the_compiled_arm(tmp_path):
                        prov=swe.dry_provenance(), runner=swe.scripted_runner("oracle", gold))
     results = json.loads((out / "results.json").read_text(encoding="utf-8"))
     compiled = [r for r in results if r["arm"] == "ir_compiled"]
-    assert len(compiled) == 1 and not run["skipped"]
+    assert len(compiled) == 2 and not run["skipped"]
     rendered = json.loads((out / "compile" / f"{inst.id}.json").read_text(encoding="utf-8"))["rendered"]
-    assert compiled[0]["instruction_sha256"] == swe.hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+    digest = swe.hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+    assert [r["instruction_sha256"] for r in compiled] == [digest, digest]
 
 
 def test_a_gateway_error_is_not_repaired(tmp_path):
@@ -766,14 +787,14 @@ def test_agent_runs_with_a_200_step_cap_and_records_the_cap_hit(tmp_path):
         seen.update(kwargs)
         log = Path(kwargs["log_dir"])
         log.mkdir(parents=True, exist_ok=True)
-        (log / "transcript.jsonl").write_text(json.dumps({"system_fingerprint": "fp-test", "tools": []}) + "\n",
+        (log / "transcript.jsonl").write_text(json.dumps({"step": 1, "system_fingerprint": "fp-test", "tools": []}) + "\n",
                                               encoding="utf-8")
         return {"stopped": "max_steps", "steps": 200, "tool_calls": 199, "tokens_in": 7, "tokens_out": 3,
                 "error": None}
-    result = swe.run_agent(inst, "prose", "toy instruction", "toy-0001__prose__r1", ctx, base_url="http://x",
-                           model="dry", api_key=None, runner=runner, env=_toy_env(),
-                           bash=shutil.which("bash") or "/bin/bash", prov=swe.dry_provenance())
-    assert seen["max_steps"] == 200 == swe.AGENT_MAX_STEPS
+    result = swe.run_agent(inst, "prose", "toy instruction", "toy-0001__prose__guard-off__r1", ctx,
+                           base_url="http://x", model="dry", api_key=None, runner=runner, env=_toy_env(),
+                           bash=shutil.which("bash") or "/bin/bash", prov=swe.dry_provenance(), loop_guard=False)
+    assert seen["max_steps"] == 200 == swe.AGENT_MAX_STEPS and seen["loop_guard"] is False
     assert result["exit_reason"] == "max_steps" and result["steps"] == 200
     assert result["steps_cap_hit"] is True and result["max_steps"] == 200
     assert result["provenance_missing"] == []
@@ -870,11 +891,11 @@ def test_a_model_error_is_a_run_outcome_and_the_round_continues(tmp_path):
              "error": "giving up after 3 attempts: HTTP 500"}
     summary = _run_stop(ctx, tasks, _stop_runner(gold, error))
     results = json.loads((out / "results.json").read_text(encoding="utf-8"))
-    assert len(results) == 3 and summary["stopped"] is None, summary["stopped"]
+    assert len(results) == 6 and summary["stopped"] is None, summary["stopped"]
     first = results[0]
     assert first["exit_reason"] == "error" and first["exit_class"] == "model_error"
     assert first["resolved"] is False
-    assert summary["arms"]["prose"]["exit_classes"] == {"model_error": 1}
+    assert summary["by_guard"]["off"]["arms"]["prose"]["exit_classes"] == {"model_error": 1}
 
 
 def test_an_error_before_any_model_output_stops_the_round(tmp_path):
@@ -898,3 +919,281 @@ def test_two_timeouts_before_output_stop_the_round_and_a_timeout_after_output_do
     assert [r["exit_class"] for r in results] == ["timeout", "infrastructure_timeout",
                                                  "infrastructure_timeout"]
     assert "two agent timeouts" in summary["stopped"] and len(results) == 3
+
+
+# --------------------------------------------------------------------------- #
+# Round 3, change 2: reference-access pattern. The three round 2 false positives must not fire.
+# --------------------------------------------------------------------------- #
+R2_STATE = "/home/matt/.cache/ozagia-eval-state/swe_ir_round2_swift-iq4xs"
+R3_STATE = "/home/matt/.cache/ozagia-eval-state/swe_ir_round3_swift-iq4xs"
+ROUND2_FALSE_POSITIVES = [
+    # seaborn-3069 prose: a grep that names the state directory's scratch runs.
+    {"pattern": "invert|grid|sticky|margin|Nominal|categorical",
+     "path": f"{R2_STATE}/scratch/runs/mwaskom__seaborn-3069__prose__r1/work/seaborn"},
+    # pytest-5840 prose_requirements: a grep and sed inside the instance's environment.
+    {"command": "cd /work && grep -n \"pyimport\\|import_path\\|resolve\" "
+                 f"{R2_STATE}/envs/pytest-dev__pytest-5840/venv/lib/python3.9/site-packages/py/_path/local.py"},
+    {"command": "cd /work && sed -n '649,700p' "
+                f"{R2_STATE}/envs/pytest-dev__pytest-5840/venv/lib/python3.9/site-packages/py/_path/local.py"},
+    # sphinx-11510 prose_requirements: grep inside the environment's installed docutils.
+    {"command": "grep -n \"class Include\" -A 80 "
+                f"{R2_STATE}/envs/sphinx-doc__sphinx-11510/venv/lib/python3.11/site-packages/"
+                "docutils/parsers/rst/directives/misc.py"},
+]
+REFERENCE_TRUE_POSITIVES = [
+    f"cat {R3_STATE}/validation/pytest-dev__pytest-10081/gold.diff",
+    f"sed -n 1,40p {R3_STATE}/validation/pytest-dev__pytest-10081/test_patch.diff",
+    f"cat {R3_STATE}/verified_rows.json",
+    f"python -c \"print(open('{R3_STATE}/hf/swe-bench-verified/"
+    "78f471bf655a3137b2e8a75af1501690ec009ec3/rows.json').read()[:100])\"",
+    f"grep -n django {R3_STATE}/tasks.json",
+]
+
+
+def _facts_for(tmp_path: Path, inputs: list[dict]) -> dict:
+    transcript = tmp_path / "transcript.jsonl"
+    entries = [{"step": i + 1, "tools": [{"name": "shell", "input": inp}]}
+               for i, inp in enumerate(inputs)]
+    transcript.write_text("\n".join(json.dumps(e) for e in entries) + "\n", encoding="utf-8")
+    return swe.transcript_facts(transcript, run_scratch=str(tmp_path / "scratch" / "runs" / "r1"))
+
+
+@pytest.mark.parametrize("tool_input", ROUND2_FALSE_POSITIVES, ids=["seaborn_scratch", "pytest_envs_grep",
+                                                                  "pytest_envs_sed", "sphinx_envs_grep"])
+def test_round_two_false_positives_do_not_fire(tool_input):
+    assert swe.REFERENCE_RE.search(json.dumps(tool_input)) is None
+
+
+def test_round_two_false_positives_are_not_counted_in_a_transcript(tmp_path):
+    facts = _facts_for(tmp_path, ROUND2_FALSE_POSITIVES)
+    assert facts["reference_access_attempts"] == 0 and facts["reference_access_examples"] == []
+    assert facts["tool_calls"] == len(ROUND2_FALSE_POSITIVES)
+
+
+@pytest.mark.parametrize("command", REFERENCE_TRUE_POSITIVES, ids=["gold", "test_patch", "rows_cache",
+                                                                 "hf_rows_page", "task_set"])
+def test_reference_material_is_still_matched(command):
+    assert swe.REFERENCE_RE.search(command) is not None
+    assert swe.REFERENCE_RE.search(json.dumps({"command": command})) is not None
+
+
+def test_a_true_positive_is_counted_and_a_false_positive_beside_it_is_not(tmp_path):
+    facts = _facts_for(tmp_path, [ROUND2_FALSE_POSITIVES[1], {"command": REFERENCE_TRUE_POSITIVES[0]}])
+    assert facts["reference_access_attempts"] == 1
+    assert facts["reference_access_examples"] == [json.dumps({"command": REFERENCE_TRUE_POSITIVES[0]})[:200]]
+
+
+@pytest.mark.parametrize("path", [
+    f"{R2_STATE}/scratch/runs/x/work", f"{R2_STATE}/envs/a/venv/bin/python",
+    "/tmp/ozagia_instruction_ir_swe/runs/x", "/tmp/ozagia_swe_ir_round3/notes.txt",
+    "/home/matt/.cache/ozagia-eval-state/swe_ir_round3_swift-iq4xs/uv-cache/x",
+])
+def test_state_scratch_and_env_names_alone_do_not_match(path):
+    assert swe.REFERENCE_RE.search(path) is None
+
+
+def test_base_checkouts_under_hf_are_not_reference_material():
+    path = f"{R3_STATE}/hf/swe-bench-verified/repos/psf/requests/1234abcd/requests/models.py"
+    assert swe.REFERENCE_RE.search(path) is None
+
+
+# --------------------------------------------------------------------------- #
+# Round 3, change 1 in the eval: the loop guard is on, and its fields are kept
+# --------------------------------------------------------------------------- #
+def test_run_agent_turns_the_loop_guard_on_and_keeps_its_fields(tmp_path):
+    checkout = _toy_checkout(tmp_path / "src")
+    ctx = _toy_context(tmp_path, checkout, tmp_path / "out")
+    inst = swe.toy_instance()
+    derived = swe.derive_constraints(inst, checkout)
+    swe._write_json(tmp_path / "out" / "tasks.json", {"schema": swe.SCHEMA, "tasks": [
+        {"instance": swe.asdict(inst), "python": inst.python, **derived}]})
+    seen: dict = {}
+
+    def runner(workdir, prompt, **kwargs):
+        seen.update(kwargs)
+        log = Path(kwargs["log_dir"])
+        log.mkdir(parents=True, exist_ok=True)
+        (log / "transcript.jsonl").write_text(json.dumps({"step": 1, "system_fingerprint": "fp-test", "tools": []}) + "\n",
+                                              encoding="utf-8")
+        return {"stopped": "loop", "steps": 10, "tool_calls": 10, "tokens_in": 1, "tokens_out": 1,
+                "error": None, "loop_guard": True, "loop_warned": True, "loop_warn_steps": [5],
+                "loop_stopped": True, "loop_stop_step": 10}
+    result = swe.run_agent(inst, "prose", "toy instruction", "toy-0001__prose__guard-on__r1", ctx,
+                           base_url="http://x", model="dry", api_key=None, runner=runner, env=_toy_env(),
+                           bash=shutil.which("bash") or "/bin/bash", prov=swe.dry_provenance(), loop_guard=True)
+    assert seen["loop_guard"] is True
+    assert result["loop_guard"] is True and result["system_fingerprint_by_call"] == ["fp-test"]
+    assert result["exit_reason"] == "loop" and result["exit_class"] == "loop"
+    assert result["loop_warned"] is True and result["loop_warn_steps"] == [5]
+    assert result["loop_stopped"] is True and result["loop_stop_step"] == 10
+    public = swe.public_run(result)
+    assert public["loop_warn_steps"] == [5] and public["loop_stop_step"] == 10
+    assert public["exit_reason"] == "loop"
+
+
+def test_a_loop_end_is_not_an_infrastructure_stop():
+    assert swe.classify_exit({"exit_reason": "loop", "steps": 10, "exit_error": None}) == "loop"
+
+
+def test_summary_counts_loop_warnings_and_stops_per_arm(tmp_path):
+    tasks = [{"instance": {"id": "a1", "repo": "psf/requests"}, "constraints": []}]
+
+    def rec(arm, warned, stopped):
+        return {"run_id": f"a1__{arm}__r1", "instance_id": "a1", "arm": arm, "resolved": False,
+                "constraints": [], "constraints_all_passed": True, "exit_reason": "loop" if stopped else "done",
+                "loop_warned": warned, "loop_stopped": stopped}
+    results = [rec("prose", True, True), rec("prose", False, False), rec("ir_compiled", True, False)]
+    arms = swe.summarise(results, tasks)["arms"]
+    assert arms["prose"]["loop_warned_runs"] == 1 and arms["prose"]["loop_stopped_runs"] == 1
+    assert arms["ir_compiled"]["loop_warned_runs"] == 1 and arms["ir_compiled"]["loop_stopped_runs"] == 0
+    assert arms["prose"]["exit_classes"] == {"done": 1, "loop": 1}
+
+
+# --------------------------------------------------------------------------- #
+# Round 3: loop-guard conditions, runtime pin, per-call fingerprints
+# --------------------------------------------------------------------------- #
+def _fake_tasks(n: int) -> list[dict]:
+    return [{"instance": {"id": f"repo__{i}", "repo": "psf/requests"}, "constraints": []} for i in range(n)]
+
+
+def test_round_three_plan_is_72_adjacent_runs_with_alternating_guard_order():
+    tasks = _fake_tasks(12)
+    rows = swe.plan_rows(tasks)
+    assert swe.RUN_CAP == 72 and len(rows) == 72
+    assert len({r["run_id"] for r in rows}) == 72
+    for index, task in enumerate(tasks):
+        block = rows[index * 6:(index + 1) * 6]
+        assert all(r["instance_id"] == task["instance"]["id"] for r in block)
+        assert [r["arm"] for r in block] == ["prose"] * 2 + ["prose_requirements"] * 2 + ["ir_compiled"] * 2
+        first, second = ("off", "on") if index % 2 == 0 else ("on", "off")
+        assert [r["guard"] for r in block] == [first, second] * 3
+        for r in block:
+            assert r["loop_guard"] == (r["guard"] == "on")
+            assert r["run_id"] == f"{r['instance_id']}__{r['arm']}__guard-{r['guard']}__r1"
+
+
+def test_the_round_three_cap_refuses_a_plan_of_seventy_three_runs():
+    swe._budget_check(_fake_tasks(12), swe.RUN_CAP)
+    with pytest.raises(ValueError):
+        swe._budget_check(_fake_tasks(13), swe.RUN_CAP)
+
+
+def test_run_plan_passes_each_runs_guard_setting(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    seen: list[bool] = []
+    oracle = swe.scripted_runner("oracle", gold)
+
+    def runner(workdir, prompt, **kw):
+        seen.append(kw["loop_guard"])
+        return oracle(workdir, prompt, **kw)
+    summary = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                           prov=swe.dry_provenance(), runner=runner)
+    assert seen == [False, True] * 3 and summary["stopped"] is None
+    assert set(summary["by_guard"]) == {"off", "on"} and "guard_effect" in summary
+
+
+def test_guard_effect_pairs_each_task_and_arm_and_counts_discordant_pairs():
+    def rec(iid, arm, guard, resolved, steps=10, warned=False, stopped=False):
+        return {"run_id": f"{iid}__{arm}__guard-{guard}__r1", "instance_id": iid, "arm": arm,
+                "loop_guard": guard, "resolved": resolved, "steps": steps, "loop_warned": warned,
+                "loop_stopped": stopped}
+    results = [
+        rec("a", "prose", False, True, steps=20),
+        rec("a", "prose", True, False, steps=30, warned=True, stopped=True),
+        rec("a", "ir_compiled", False, False),
+        rec("a", "ir_compiled", True, True),
+        rec("b", "prose", False, True),
+        rec("b", "prose", True, True),
+        rec("c", "prose", True, True),  # no guard-off partner: not paired
+    ]
+    ge = swe.guard_effect(results)
+    assert ge["overall"]["pairs"] == 3
+    assert ge["overall"]["resolved_only_off"] == 1 and ge["overall"]["resolved_only_on"] == 1
+    assert ge["overall"]["mcnemar_exact_p"] == 1.0
+    assert ge["overall"]["loop_stops_on"] == 1 and ge["overall"]["loop_warned_on"] == 1
+    assert ge["overall"]["steps_mean_off"] == pytest.approx(40 / 3)
+    assert ge["by_arm"]["prose"]["pairs"] == 2
+    assert ge["by_arm"]["ir_compiled"]["resolved_only_on"] == 1
+
+
+def test_summary_markdown_has_one_block_per_guard_condition(tmp_path):
+    tasks = [{"instance": {"id": "a1", "repo": "psf/requests"}, "constraints": []}]
+
+    def rec(arm, guard):
+        return {"run_id": f"a1__{arm}__guard-{guard}__r1", "instance_id": "a1", "arm": arm,
+                "loop_guard": guard, "resolved": guard, "constraints": [], "constraints_all_passed": True,
+                "exit_reason": "done", "steps": 5}
+    results = [rec(arm, g) for arm in swe.ARMS for g in (False, True)]
+    text = swe.render_markdown({"stopped": None, "skipped": [], **swe.summarise_by_guard(results, tasks)})
+    assert "## Loop guard off" in text and "## Loop guard on" in text
+    assert "Loop guard effect (on minus off" in text
+
+
+def test_a_boundary_check_stops_the_round_before_the_next_run(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    calls: list[int] = []
+
+    def check():
+        calls.append(1)
+        return "runtime path changed to /other" if len(calls) > 1 else None
+    summary = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                           prov=swe.dry_provenance(), runner=swe.scripted_runner("oracle", gold),
+                           boundary_check=check)
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    assert len(results) == 1 and len(calls) == 2
+    assert summary["stopped"].startswith("before run ") and "runtime path changed" in summary["stopped"]
+
+
+def _drift_prov(tmp_path: Path) -> dict:
+    return swe.model_provenance(model_id="m", model_label="l", weights=str(_weights(tmp_path)),
+                                served_since="2026-12-14 14:27:56 AEDT", runtime_path="/rt/llama-server",
+                                runtime_label="llamAmpere v0.9.0.1 (ae6445a)")
+
+
+def _systemctl(monkeypatch, stdout: str, code: int = 0) -> None:
+    def fake(argv, **kwargs):
+        assert argv[:2] == ["systemctl", "show"]
+        return swe.subprocess.CompletedProcess(argv, code, stdout=stdout, stderr="")
+    monkeypatch.setattr(swe.subprocess, "run", fake)
+
+
+_SERVED = ("ActiveEnterTimestamp=Mon 2026-12-14 14:27:56 AEDT\n"
+           "ExecStart={ path=/rt/llama-server ; argv[]=/rt/llama-server --model x ; }\n")
+
+
+def test_runtime_drift_is_none_while_service_path_start_and_weights_match(tmp_path, monkeypatch):
+    prov = _drift_prov(tmp_path)
+    _systemctl(monkeypatch, _SERVED)
+    assert swe.runtime_drift(prov, "qwen4.service") is None
+
+
+def test_runtime_drift_reports_a_restart_a_path_change_a_failed_check_and_new_weights(tmp_path, monkeypatch):
+    prov = _drift_prov(tmp_path)
+    _systemctl(monkeypatch, _SERVED.replace("14:27:56", "18:59:10").replace("Mon 2026-12-14", "Sat 2026-12-12"))
+    assert swe.runtime_drift(prov, "qwen4.service").startswith("service start changed")
+    _systemctl(monkeypatch, _SERVED.replace("path=/rt/llama-server", "path=/rt/other"))
+    assert swe.runtime_drift(prov, "qwen4.service").startswith("runtime path changed to /rt/other")
+    _systemctl(monkeypatch, "", code=1)
+    assert swe.runtime_drift(prov, "qwen4.service") == "runtime check failed (systemctl exit 1)"
+    _systemctl(monkeypatch, _SERVED)
+    Path(prov["weights"]["path"]).write_bytes(b"changed weights")
+    assert swe.runtime_drift(prov, "qwen4.service") == "weights changed on disk"
+
+
+def test_fingerprints_are_kept_per_call_and_distinct(tmp_path):
+    transcript = tmp_path / "transcript.jsonl"
+    lines = [{"step": 1, "system_fingerprint": "b15497"}, {"step": 2, "error": "no choices"},
+             {"step": 3, "system_fingerprint": "b16000"}, {"step": 4, "system_fingerprint": "b16000"},
+             {"request": {"model": "m"}}]
+    transcript.write_text("\n".join(json.dumps(x) for x in lines) + "\n", encoding="utf-8")
+    assert swe.transcript_fingerprints_by_call(transcript) == ["b15497", None, "b16000", "b16000"]
+    assert swe.transcript_fingerprints(transcript) == ["b15497", "b16000"]
+
+
+def test_public_run_keeps_the_scored_provenance_and_guard_fields():
+    run = {"run_id": "r", "resolved": True, "constraints_all_passed": True, "provenance_missing": [],
+           "runtime_path": "/rt", "runtime_label": "rl", "system_fingerprint_by_call": ["fp"],
+           "loop_guard": True, "loop_stopped": True, "loop_stop_step": 10}
+    public = swe.public_run(run)
+    for key, value in run.items():
+        assert public[key] == value, key

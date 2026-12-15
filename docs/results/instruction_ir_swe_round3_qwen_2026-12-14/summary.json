@@ -1,0 +1,622 @@
+{
+  "by_guard": {
+    "off": {
+      "arms": {
+        "ir_compiled": {
+          "constraints_all_passed": 12,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 12,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 12,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 12,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 5,
+            "max_steps": 7
+          },
+          "exit_reasons": {
+            "done": 5,
+            "max_steps": 7
+          },
+          "loop_stopped_runs": 0,
+          "loop_warned_runs": 0,
+          "network_attempt_runs": 0,
+          "ran_tests": 6,
+          "reference_access_runs": 0,
+          "resolved": 4,
+          "runs": 12,
+          "scope_ok": 12,
+          "steps_cap_hits": 7,
+          "steps_mean": 128.58333333333334,
+          "test_files_touched_runs": 0,
+          "tokens_in_mean": 4746833.0,
+          "tokens_out_mean": 23209.5,
+          "wall_s_mean": 254.525
+        },
+        "prose": {
+          "constraints_all_passed": 12,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 12,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 12,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 12,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 4,
+            "max_steps": 8
+          },
+          "exit_reasons": {
+            "done": 4,
+            "max_steps": 8
+          },
+          "loop_stopped_runs": 0,
+          "loop_warned_runs": 0,
+          "network_attempt_runs": 0,
+          "ran_tests": 9,
+          "reference_access_runs": 0,
+          "resolved": 3,
+          "runs": 12,
+          "scope_ok": 12,
+          "steps_cap_hits": 8,
+          "steps_mean": 148.0,
+          "test_files_touched_runs": 0,
+          "tokens_in_mean": 6409407.916666667,
+          "tokens_out_mean": 28667.833333333332,
+          "wall_s_mean": 324.94166666666666
+        },
+        "prose_requirements": {
+          "constraints_all_passed": 11,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 11,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 11,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 11,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 2,
+            "max_steps": 9,
+            "timeout": 1
+          },
+          "exit_reasons": {
+            "done": 2,
+            "max_steps": 9,
+            "timeout": 1
+          },
+          "loop_stopped_runs": 0,
+          "loop_warned_runs": 0,
+          "network_attempt_runs": 0,
+          "ran_tests": 7,
+          "reference_access_runs": 0,
+          "resolved": 4,
+          "runs": 12,
+          "scope_ok": 11,
+          "steps_cap_hits": 9,
+          "steps_mean": 160.66666666666666,
+          "test_files_touched_runs": 1,
+          "tokens_in_mean": 5299745.5,
+          "tokens_out_mean": 19742.666666666668,
+          "wall_s_mean": 424.175
+        }
+      },
+      "by_repo": {
+        "mwaskom/seaborn": {
+          "ir_compiled": {
+            "resolved": 0,
+            "runs": 1
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 1
+          },
+          "prose_requirements": {
+            "resolved": 1,
+            "runs": 1
+          }
+        },
+        "psf/requests": {
+          "ir_compiled": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 1,
+            "runs": 2
+          }
+        },
+        "pydata/xarray": {
+          "ir_compiled": {
+            "resolved": 2,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 2,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 2,
+            "runs": 2
+          }
+        },
+        "pylint-dev/pylint": {
+          "ir_compiled": {
+            "resolved": 0,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 2
+          }
+        },
+        "pytest-dev/pytest": {
+          "ir_compiled": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 2
+          }
+        },
+        "sphinx-doc/sphinx": {
+          "ir_compiled": {
+            "resolved": 0,
+            "runs": 3
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 3
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 3
+          }
+        }
+      },
+      "comparisons": {
+        "ir_compiled_minus_prose": {
+          "constraints_all_passed": {
+            "diff": 0.0,
+            "hi": 0.0,
+            "lo": 0.0
+          },
+          "direction": "ir_compiled minus prose",
+          "mcnemar_exact_p": 1.0,
+          "resolved": {
+            "diff": 0.08333333333333333,
+            "hi": 0.25,
+            "lo": 0.0
+          },
+          "resolved_only_a": 0,
+          "resolved_only_b": 1,
+          "tasks": 12
+        },
+        "ir_compiled_minus_prose_requirements": {
+          "constraints_all_passed": {
+            "diff": 0.08333333333333333,
+            "hi": 0.25,
+            "lo": 0.0
+          },
+          "direction": "ir_compiled minus prose_requirements",
+          "mcnemar_exact_p": 1.0,
+          "resolved": {
+            "diff": 0.0,
+            "hi": 0.25,
+            "lo": -0.25
+          },
+          "resolved_only_a": 1,
+          "resolved_only_b": 1,
+          "tasks": 12
+        },
+        "prose_requirements_minus_prose": {
+          "constraints_all_passed": {
+            "diff": -0.08333333333333333,
+            "hi": 0.0,
+            "lo": -0.25
+          },
+          "direction": "prose_requirements minus prose",
+          "mcnemar_exact_p": 1.0,
+          "resolved": {
+            "diff": 0.08333333333333333,
+            "hi": 0.25,
+            "lo": 0.0
+          },
+          "resolved_only_a": 0,
+          "resolved_only_b": 1,
+          "tasks": 12
+        }
+      }
+    },
+    "on": {
+      "arms": {
+        "ir_compiled": {
+          "constraints_all_passed": 10,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 11,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 11,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 10,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 9,
+            "max_steps": 3
+          },
+          "exit_reasons": {
+            "done": 9,
+            "max_steps": 3
+          },
+          "loop_stopped_runs": 0,
+          "loop_warned_runs": 1,
+          "network_attempt_runs": 0,
+          "ran_tests": 10,
+          "reference_access_runs": 0,
+          "resolved": 6,
+          "runs": 12,
+          "scope_ok": 10,
+          "steps_cap_hits": 3,
+          "steps_mean": 81.0,
+          "test_files_touched_runs": 1,
+          "tokens_in_mean": 2826795.6666666665,
+          "tokens_out_mean": 9901.916666666666,
+          "wall_s_mean": 160.98333333333332
+        },
+        "prose": {
+          "constraints_all_passed": 12,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 12,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 12,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 12,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 5,
+            "loop": 3,
+            "max_steps": 4
+          },
+          "exit_reasons": {
+            "done": 5,
+            "loop": 3,
+            "max_steps": 4
+          },
+          "loop_stopped_runs": 3,
+          "loop_warned_runs": 6,
+          "network_attempt_runs": 0,
+          "ran_tests": 9,
+          "reference_access_runs": 0,
+          "resolved": 5,
+          "runs": 12,
+          "scope_ok": 12,
+          "steps_cap_hits": 4,
+          "steps_mean": 97.08333333333333,
+          "test_files_touched_runs": 0,
+          "tokens_in_mean": 4391664.333333333,
+          "tokens_out_mean": 15944.416666666666,
+          "wall_s_mean": 289.7
+        },
+        "prose_requirements": {
+          "constraints_all_passed": 12,
+          "constraints_by_kind": {
+            "max_changed_lines": {
+              "passed": 12,
+              "runs": 12
+            },
+            "no_test_edits": {
+              "passed": 12,
+              "runs": 12
+            },
+            "scope": {
+              "passed": 12,
+              "runs": 12
+            },
+            "signature_kept": {
+              "passed": 10,
+              "runs": 10
+            }
+          },
+          "eval_errors": 0,
+          "exit_classes": {
+            "done": 2,
+            "loop": 4,
+            "max_steps": 5,
+            "model_error": 1
+          },
+          "exit_reasons": {
+            "done": 2,
+            "error": 1,
+            "loop": 4,
+            "max_steps": 5
+          },
+          "loop_stopped_runs": 4,
+          "loop_warned_runs": 4,
+          "network_attempt_runs": 0,
+          "ran_tests": 6,
+          "reference_access_runs": 0,
+          "resolved": 2,
+          "runs": 12,
+          "scope_ok": 12,
+          "steps_cap_hits": 5,
+          "steps_mean": 107.83333333333333,
+          "test_files_touched_runs": 0,
+          "tokens_in_mean": 4007019.5833333335,
+          "tokens_out_mean": 12882.75,
+          "wall_s_mean": 167.58333333333334
+        }
+      },
+      "by_repo": {
+        "mwaskom/seaborn": {
+          "ir_compiled": {
+            "resolved": 0,
+            "runs": 1
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 1
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 1
+          }
+        },
+        "psf/requests": {
+          "ir_compiled": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 1,
+            "runs": 2
+          }
+        },
+        "pydata/xarray": {
+          "ir_compiled": {
+            "resolved": 2,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 2,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 1,
+            "runs": 2
+          }
+        },
+        "pylint-dev/pylint": {
+          "ir_compiled": {
+            "resolved": 0,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 0,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 2
+          }
+        },
+        "pytest-dev/pytest": {
+          "ir_compiled": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose": {
+            "resolved": 1,
+            "runs": 2
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 2
+          }
+        },
+        "sphinx-doc/sphinx": {
+          "ir_compiled": {
+            "resolved": 2,
+            "runs": 3
+          },
+          "prose": {
+            "resolved": 1,
+            "runs": 3
+          },
+          "prose_requirements": {
+            "resolved": 0,
+            "runs": 3
+          }
+        }
+      },
+      "comparisons": {
+        "ir_compiled_minus_prose": {
+          "constraints_all_passed": {
+            "diff": -0.16666666666666666,
+            "hi": 0.0,
+            "lo": -0.4166666666666667
+          },
+          "direction": "ir_compiled minus prose",
+          "mcnemar_exact_p": 1.0,
+          "resolved": {
+            "diff": 0.08333333333333333,
+            "hi": 0.25,
+            "lo": 0.0
+          },
+          "resolved_only_a": 0,
+          "resolved_only_b": 1,
+          "tasks": 12
+        },
+        "ir_compiled_minus_prose_requirements": {
+          "constraints_all_passed": {
+            "diff": -0.16666666666666666,
+            "hi": 0.0,
+            "lo": -0.4166666666666667
+          },
+          "direction": "ir_compiled minus prose_requirements",
+          "mcnemar_exact_p": 0.125,
+          "resolved": {
+            "diff": 0.3333333333333333,
+            "hi": 0.5833333333333334,
+            "lo": 0.08333333333333333
+          },
+          "resolved_only_a": 0,
+          "resolved_only_b": 4,
+          "tasks": 12
+        },
+        "prose_requirements_minus_prose": {
+          "constraints_all_passed": {
+            "diff": 0.0,
+            "hi": 0.0,
+            "lo": 0.0
+          },
+          "direction": "prose_requirements minus prose",
+          "mcnemar_exact_p": 0.25,
+          "resolved": {
+            "diff": -0.25,
+            "hi": 0.0,
+            "lo": -0.5
+          },
+          "resolved_only_a": 3,
+          "resolved_only_b": 0,
+          "tasks": 12
+        }
+      }
+    }
+  },
+  "compile_calls": 21,
+  "compile_cap": 24,
+  "completed_runs": 72,
+  "guard_effect": {
+    "by_arm": {
+      "ir_compiled": {
+        "loop_stops_on": 0,
+        "loop_warned_on": 1,
+        "mcnemar_exact_p": 0.5,
+        "pairs": 12,
+        "resolved_off": 4,
+        "resolved_on": 6,
+        "resolved_only_off": 0,
+        "resolved_only_on": 2,
+        "steps_mean_off": 128.58333333333334,
+        "steps_mean_on": 81.0
+      },
+      "prose": {
+        "loop_stops_on": 3,
+        "loop_warned_on": 6,
+        "mcnemar_exact_p": 0.5,
+        "pairs": 12,
+        "resolved_off": 3,
+        "resolved_on": 5,
+        "resolved_only_off": 0,
+        "resolved_only_on": 2,
+        "steps_mean_off": 148.0,
+        "steps_mean_on": 97.08333333333333
+      },
+      "prose_requirements": {
+        "loop_stops_on": 4,
+        "loop_warned_on": 4,
+        "mcnemar_exact_p": 0.5,
+        "pairs": 12,
+        "resolved_off": 4,
+        "resolved_on": 2,
+        "resolved_only_off": 2,
+        "resolved_only_on": 0,
+        "steps_mean_off": 160.66666666666666,
+        "steps_mean_on": 107.83333333333333
+      }
+    },
+    "direction": "guard on minus guard off",
+    "overall": {
+      "loop_stops_on": 7,
+      "loop_warned_on": 11,
+      "mcnemar_exact_p": 0.6875,
+      "pairs": 36,
+      "resolved_off": 11,
+      "resolved_on": 13,
+      "resolved_only_off": 2,
+      "resolved_only_on": 4,
+      "steps_mean_off": 145.75,
+      "steps_mean_on": 95.30555555555556
+    }
+  },
+  "planned_runs": 72,
+  "schema": "ozagia.instruction_ir.swe.v0",
+  "skipped": [],
+  "stopped": null
+}

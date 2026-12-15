@@ -62,7 +62,12 @@ DEFAULT_TMP_TTL_S = 7 * 24 * 60 * 60
 HTTP_ATTEMPTS = 3
 # Wait before the second attempt; doubled before each later one.
 RETRY_BACKOFF_S = 1.0
-STOP_REASONS = ("done", "max_steps", "timeout", "error")
+STOP_REASONS = ("done", "max_steps", "timeout", "error", "loop")
+# Loop guard (opt-in, `run(loop_guard=True)`): identical consecutive tool calls warn once per
+# streak at LOOP_WARN_AFTER and end the run at LOOP_STOP_AFTER. The notice text is fixed.
+LOOP_WARN_AFTER = 5
+LOOP_STOP_AFTER = 10
+LOOP_NOTICE = "You have made the same tool call 5 times in a row. Change approach."
 
 _DESCRIPTIONS = {
     "read": "Read a file (numbered lines) or list a directory.",
@@ -641,10 +646,16 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         timeout_s: float = DEFAULT_TIMEOUT_S, temperature: float | None = None,
         system_prompt: str | None = None, log_dir: str | Path | None = None,
         dump: str | Path | None = None, memory: Any = None,
-        chat_template_kwargs: dict[str, Any] | None = None) -> dict[str, Any]:
+        chat_template_kwargs: dict[str, Any] | None = None,
+        loop_guard: bool = False) -> dict[str, Any]:
     """Run the agent on `workdir` until it stops. Returns the summary (also
     written to `log_dir/summary.json`). `memory` (graph mode) is a loaded
-    `DevMemory`; without it the graph is loaded from `dump`."""
+    `DevMemory`; without it the graph is loaded from `dump`.
+
+    `loop_guard` (default off; off leaves the summary and transcript unchanged): after
+    LOOP_WARN_AFTER identical consecutive tool calls (same name and canonical arguments) a
+    user message with LOOP_NOTICE is added once per streak; after LOOP_STOP_AFTER the run ends
+    with stopped == "loop". A different call resets the streak."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
     started = time.monotonic()
@@ -679,6 +690,10 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
     warn = _plain_http_warning(base_url)
     if warn:
         print(warn, file=sys.stderr, flush=True)
+    if loop_guard:
+        summary.update(loop_guard=True, loop_notice=LOOP_NOTICE, loop_warned=False,
+                       loop_warn_steps=[], loop_stopped=False, loop_stop_step=None)
+    guard = _LoopGuard() if loop_guard else None
     try:
         if mode == "graph" and memory is None:
             memory = load_graph(workdir, dump)
@@ -769,6 +784,8 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                                             else json.dumps(fn.get("arguments") or {})}})
         messages.append({"role": "assistant", "content": content or None,
                          "tool_calls": norm_calls})
+        loop_warnings = 0
+        stop = False
         for call in norm_calls:
             name = call["function"]["name"]
             summary["tool_calls"] += 1
@@ -793,7 +810,25 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                 "output_chars": len(text),
                 "ms": round((time.perf_counter() - t1) * 1000, 1),
                 **rec, "output": text})
+            if guard is not None:
+                warn_now, stop = guard.observe(_call_key(
+                    name, args, call["function"]["arguments"]))
+                loop_warnings += int(warn_now)
+                if stop:
+                    break
+        if guard is not None:
+            # The notice follows every tool result of this turn, as the chat format requires.
+            for _ in range(loop_warnings):
+                messages.append({"role": "user", "content": LOOP_NOTICE})
+            if loop_warnings:
+                entry["loop_notice"] = LOOP_NOTICE
+                summary["loop_warned"] = True
+                summary["loop_warn_steps"].extend([step] * loop_warnings)
         _record(transcript, entry, scrub)
+        if stop:
+            summary.update(loop_stopped=True, loop_stop_step=step)
+            stopped = "loop"
+            break
     summary["stopped"] = stopped
     if stopped == "error":
         summary["exit_code"] = 1
@@ -811,6 +846,32 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
             except OSError as e:
                 summary["snapshot_error"] = f"{type(e).__name__}: {e}"
     return _finish(summary, log, started, scrub)
+
+
+def _call_key(name: str, args: dict[str, Any] | None, raw: Any) -> str:
+    """Identity of a tool call for the loop guard: its name and its canonical arguments (sorted
+    keys). Arguments that are not a JSON object compare by their raw text."""
+    body = (json.dumps(args, sort_keys=True, ensure_ascii=False, default=str)
+            if args is not None else json.dumps(raw, default=str))
+    return json.dumps([name, body])
+
+
+class _LoopGuard:
+    """Counts identical consecutive tool calls. A call that differs from the previous one starts
+    a new streak at 1."""
+
+    def __init__(self) -> None:
+        self.key: str | None = None
+        self.streak = 0
+
+    def observe(self, key: str) -> tuple[bool, bool]:
+        """Records one call. Returns (warn, stop): warn on the call that makes the streak
+        LOOP_WARN_AFTER long, stop on the call that makes it LOOP_STOP_AFTER long."""
+        if key == self.key:
+            self.streak += 1
+        else:
+            self.key, self.streak = key, 1
+        return self.streak == LOOP_WARN_AFTER, self.streak == LOOP_STOP_AFTER
 
 
 def _record(path: Path, entry: dict[str, Any], scrub: Any) -> None:
