@@ -120,6 +120,14 @@ AGENT_TIMEOUT_S = 1800.0  # 30 minutes per run, the owner's ceiling
 AGENT_MAX_STEPS = 200    # round 2 raised the step cap from 100 (round 1) to 200
 AGENT_TEMPERATURE = 0.0
 AGENT_CHAT_KWARGS = {"enable_thinking": False}
+# The loop rule used when the guard is on. Round 3 ran "consecutive" (its records carry no
+# loop_rule); later rounds run "window" (owner decision, 2026-12-15).
+AGENT_LOOP_RULE = "window"
+# Headline scoring (owner decision, 2026-12-15): a run is resolved when its target and regression
+# tests pass, every checked constraint holds, and the agent did not end on a model-side error.
+# ``tests_passed`` keeps the tests-only result. Records without ``score_rule`` (rounds 1-3) stored
+# the tests-only result under ``resolved``; headline_resolved() reads both.
+SCORE_RULE = "tests+constraints+no_model_error"
 GUARD_LABELS = ("off", "on")  # round 3: every task x arm runs once with the loop guard off and once on
 TEST_TIMEOUT_S = 900.0   # per pytest invocation (FAIL_TO_PASS or PASS_TO_PASS)
 STEP_TIMEOUT_S = 1800.0  # per install step
@@ -1170,7 +1178,8 @@ def transcript_facts(transcript: Path, *, run_scratch: str) -> dict[str, Any]:
 
 def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Context, *,
               base_url: str, model: str, api_key: str | None, runner: Callable[..., dict[str, Any]],
-              env: EnvCtx, bash: str, prov: dict[str, Any], loop_guard: bool) -> dict[str, Any]:
+              env: EnvCtx, bash: str, prov: dict[str, Any], loop_guard: bool,
+              loop_rule: str = AGENT_LOOP_RULE) -> dict[str, Any]:
     """One agent run in a fresh copy of the base checkout, then the checks and the tests."""
     run_dir = ctx.out / "runs" / run_id
     if run_dir.exists():
@@ -1182,11 +1191,14 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
     base = snapshot_for(inst, ctx, work)
     shim = make_shim(run_scratch, work, env, bash)
     started = time.monotonic()
+    guard_kw: dict[str, Any] = {"loop_guard": loop_guard}
+    if loop_guard:
+        guard_kw["loop_rule"] = loop_rule
     with agent_env(shim):
         summary = runner(work, instruction, mode="plain", base_url=base_url, model=model,
                          api_key=api_key, max_steps=AGENT_MAX_STEPS, timeout_s=AGENT_TIMEOUT_S,
                          temperature=AGENT_TEMPERATURE, log_dir=run_dir / "agent",
-                         chat_template_kwargs=dict(AGENT_CHAT_KWARGS), loop_guard=loop_guard)
+                         chat_template_kwargs=dict(AGENT_CHAT_KWARGS), **guard_kw)
     agent_wall = time.monotonic() - started
     facts = transcript_facts(run_dir / "agent" / "transcript.jsonl", run_scratch=str(run_scratch))
     result = score_workdir(inst, arm, work, base, run_dir, env, run_id=run_id, ctx=ctx)
@@ -1196,7 +1208,7 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
                    "steps_cap_hit": summary.get("stopped") == "max_steps",
                    "tool_calls_native": summary.get("tool_calls"),
                    "tokens_in": summary.get("tokens_in"), "tokens_out": summary.get("tokens_out"),
-                   "loop_guard": loop_guard,
+                   "loop_guard": loop_guard, "loop_rule": loop_rule if loop_guard else None,
                    "loop_warned": bool(summary.get("loop_warned")),
                    "loop_warn_steps": list(summary.get("loop_warn_steps") or []),
                    "loop_stopped": bool(summary.get("loop_stopped")),
@@ -1204,6 +1216,9 @@ def run_agent(inst: Instance, arm: str, instruction: str, run_id: str, ctx: Cont
                    "wall_s": round(agent_wall, 1), "instruction_sha256":
                    hashlib.sha256(instruction.encode("utf-8")).hexdigest()})
     result["exit_class"] = classify_exit(result)
+    result["tests_passed"] = bool(result.get("resolved"))
+    result["score_rule"] = SCORE_RULE
+    result["resolved"] = headline_resolved(result)
     transcript = run_dir / "agent" / "transcript.jsonl"
     result = stamp(result, prov, transcript_fingerprints(transcript),
                    model_calls=int(summary.get("steps") or 0))
@@ -1314,6 +1329,14 @@ def plan_rows(tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 rows.append({"run_id": f"{inst_id}__{arm}__guard-{guard}__r1", "instance_id": inst_id,
                              "arm": arm, "guard": guard, "loop_guard": guard == "on"})
     return rows
+
+
+def headline_resolved(r: dict[str, Any]) -> bool:
+    """Whether a run counts as resolved under SCORE_RULE. Works on records of every round: a
+    record without ``score_rule`` stored the tests-only result under ``resolved``."""
+    tests = r.get("tests_passed") if "score_rule" in r else r.get("resolved")
+    return (bool(tests) and bool(r.get("constraints_all_passed"))
+            and (r.get("exit_class") or classify_exit(r)) != "model_error")
 
 
 def classify_exit(result: dict[str, Any]) -> str:
@@ -1512,7 +1535,8 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
                 k["passed"] += int(c["passed"])
         arms[arm] = {
             "runs": len(rs),
-            "resolved": sum(1 for r in rs if r.get("resolved")),
+            "resolved": sum(1 for r in rs if headline_resolved(r)),
+            "tests_passed": sum(1 for r in rs if (r.get("tests_passed") if "score_rule" in r else r.get("resolved"))),
             "constraints_all_passed": sum(1 for r in rs if r.get("constraints_all_passed")),
             "constraints_by_kind": kinds,
             "scope_ok": sum(1 for r in rs if r.get("scope_ok")),
@@ -1538,7 +1562,7 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
         cell = by_repo.setdefault(repo_of.get(r["instance_id"], "?"), {}).setdefault(
             r["arm"], {"runs": 0, "resolved": 0})
         cell["runs"] += 1
-        cell["resolved"] += int(bool(r.get("resolved")))
+        cell["resolved"] += int(headline_resolved(r))
     comparisons: dict[str, Any] = {}
     for a, b in (("prose", "prose_requirements"), ("prose_requirements", "ir_compiled"),
                  ("prose", "ir_compiled")):
@@ -1549,7 +1573,7 @@ def summarise(results: list[dict[str, Any]], tasks: list[dict[str, Any]]) -> dic
             ra = [r for r in results if r["instance_id"] == iid and r["arm"] == a]
             rb = [r for r in results if r["instance_id"] == iid and r["arm"] == b]
             if ra and rb:
-                paired.append((int(bool(ra[0].get("resolved"))), int(bool(rb[0].get("resolved"))),
+                paired.append((int(headline_resolved(ra[0])), int(headline_resolved(rb[0])),
                                int(bool(ra[0].get("constraints_all_passed"))),
                                int(bool(rb[0].get("constraints_all_passed")))))
         if not paired:
@@ -1585,8 +1609,8 @@ def guard_effect(results: list[dict[str, Any]]) -> dict[str, Any]:
     def block(arm_keys: list[tuple[str, str]]) -> dict[str, Any]:
         pairs = [(keyed[(i, a, False)], keyed[(i, a, True)]) for i, a in arm_keys
                  if (i, a, False) in keyed and (i, a, True) in keyed]
-        off_res = [bool(off.get("resolved")) for off, _ in pairs]
-        on_res = [bool(on.get("resolved")) for _, on in pairs]
+        off_res = [headline_resolved(off) for off, _ in pairs]
+        on_res = [headline_resolved(on) for _, on in pairs]
         only_on = sum(1 for o, n in zip(off_res, on_res) if n and not o)
         only_off = sum(1 for o, n in zip(off_res, on_res) if o and not n)
         return {"pairs": len(pairs), "resolved_off": sum(off_res), "resolved_on": sum(on_res),
@@ -1950,13 +1974,13 @@ def dry_run(out: Path, scratch: Path | None = None) -> dict[str, Any]:
 # --------------------------------------------------------------------------- #
 RUN_PUBLIC_KEYS = ("run_id", "instance_id", "arm", "model_id", "model_label", "served_since", "weights",
                    "runtime_path", "runtime_label", "system_fingerprint", "system_fingerprint_by_call",
-                   "provenance_missing", "resolved", "constraints_all_passed",
+                   "provenance_missing", "resolved", "tests_passed", "score_rule", "constraints_all_passed",
                    "scope_ok", "constraints_passed_count", "constraints_total", "lines_changed",
                    "excluded_paths_count", "exit_reason", "steps", "max_steps", "steps_cap_hit",
                    "tool_calls_native", "tool_calls", "tokens_in", "tokens_out",
                    "wall_s", "test_commands", "agent_ran_tests", "reference_access_attempts",
                    "network_command_attempts", "instruction_sha256", "loop_guard", "loop_warned",
-                   "loop_warn_steps", "loop_stopped", "loop_stop_step")
+                   "loop_warn_steps", "loop_stopped", "loop_stop_step", "loop_rule")
 
 
 def failure_summary(r: dict[str, Any]) -> str:

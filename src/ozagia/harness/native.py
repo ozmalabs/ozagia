@@ -27,6 +27,7 @@ prints `summary.json` on stdout. See docs/native_loop.md.
 from __future__ import annotations
 
 import argparse
+import collections
 import contextlib
 import hashlib
 import http.client
@@ -63,11 +64,22 @@ HTTP_ATTEMPTS = 3
 # Wait before the second attempt; doubled before each later one.
 RETRY_BACKOFF_S = 1.0
 STOP_REASONS = ("done", "max_steps", "timeout", "error", "loop")
-# Loop guard (opt-in, `run(loop_guard=True)`): identical consecutive tool calls warn once per
-# streak at LOOP_WARN_AFTER and end the run at LOOP_STOP_AFTER. The notice text is fixed.
+# Loop guard (opt-in, `run(loop_guard=True)`). Two rules, chosen by `loop_rule`:
+# - "window" (default): among the last LOOP_WINDOW calls, LOOP_WINDOW_WARN identical ones warn
+#   once and LOOP_WINDOW_STOP identical ones end the run. One different call does not reset it.
+# - "consecutive" (round 3 of the I1c eval): identical calls in a row warn once per streak at
+#   LOOP_WARN_AFTER and end the run at LOOP_STOP_AFTER.
+# The notice text is fixed per rule.
+LOOP_RULES = ("window", "consecutive")
+LOOP_WINDOW = 10
+LOOP_WINDOW_WARN = 6
+LOOP_WINDOW_STOP = 8
 LOOP_WARN_AFTER = 5
 LOOP_STOP_AFTER = 10
 LOOP_NOTICE = "You have made the same tool call 5 times in a row. Change approach."
+LOOP_WINDOW_NOTICE = (f"You have made the same tool call {LOOP_WINDOW_WARN} times in your last "
+                      f"{LOOP_WINDOW} tool calls. Change approach.")
+LOOP_NOTICES = {"window": LOOP_WINDOW_NOTICE, "consecutive": LOOP_NOTICE}
 
 _DESCRIPTIONS = {
     "read": "Read a file (numbered lines) or list a directory.",
@@ -647,17 +659,21 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         system_prompt: str | None = None, log_dir: str | Path | None = None,
         dump: str | Path | None = None, memory: Any = None,
         chat_template_kwargs: dict[str, Any] | None = None,
-        loop_guard: bool = False) -> dict[str, Any]:
+        loop_guard: bool = False, loop_rule: str = "window") -> dict[str, Any]:
     """Run the agent on `workdir` until it stops. Returns the summary (also
     written to `log_dir/summary.json`). `memory` (graph mode) is a loaded
     `DevMemory`; without it the graph is loaded from `dump`.
 
-    `loop_guard` (default off; off leaves the summary and transcript unchanged): after
-    LOOP_WARN_AFTER identical consecutive tool calls (same name and canonical arguments) a
-    user message with LOOP_NOTICE is added once per streak; after LOOP_STOP_AFTER the run ends
-    with stopped == "loop". A different call resets the streak."""
+    `loop_guard` (default off; off leaves the summary and transcript unchanged) watches for
+    identical tool calls (same name and canonical arguments). With `loop_rule` "window", once
+    LOOP_WINDOW_WARN of the last LOOP_WINDOW calls are identical a user message with
+    LOOP_WINDOW_NOTICE is added, and at LOOP_WINDOW_STOP the run ends with stopped == "loop".
+    With "consecutive", the same happens at LOOP_WARN_AFTER and LOOP_STOP_AFTER calls in a row
+    (notice LOOP_NOTICE), and a different call resets the streak."""
     if mode not in MODES:
         raise ValueError(f"mode must be one of {MODES}, got {mode!r}")
+    if loop_rule not in LOOP_RULES:
+        raise ValueError(f"loop_rule must be one of {LOOP_RULES}, got {loop_rule!r}")
     started = time.monotonic()
     deadline = started + timeout_s
     workdir = Path(workdir).resolve()
@@ -691,9 +707,10 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
     if warn:
         print(warn, file=sys.stderr, flush=True)
     if loop_guard:
-        summary.update(loop_guard=True, loop_notice=LOOP_NOTICE, loop_warned=False,
-                       loop_warn_steps=[], loop_stopped=False, loop_stop_step=None)
-    guard = _LoopGuard() if loop_guard else None
+        summary.update(loop_guard=True, loop_rule=loop_rule, loop_notice=LOOP_NOTICES[loop_rule],
+                       loop_warned=False, loop_warn_steps=[], loop_stopped=False, loop_stop_step=None)
+    guard = (_WindowLoopGuard() if loop_rule == "window" else _LoopGuard()) if loop_guard else None
+    notice = LOOP_NOTICES[loop_rule]
     try:
         if mode == "graph" and memory is None:
             memory = load_graph(workdir, dump)
@@ -819,9 +836,9 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         if guard is not None:
             # The notice follows every tool result of this turn, as the chat format requires.
             for _ in range(loop_warnings):
-                messages.append({"role": "user", "content": LOOP_NOTICE})
+                messages.append({"role": "user", "content": notice})
             if loop_warnings:
-                entry["loop_notice"] = LOOP_NOTICE
+                entry["loop_notice"] = notice
                 summary["loop_warned"] = True
                 summary["loop_warn_steps"].extend([step] * loop_warnings)
         _record(transcript, entry, scrub)
@@ -872,6 +889,26 @@ class _LoopGuard:
         else:
             self.key, self.streak = key, 1
         return self.streak == LOOP_WARN_AFTER, self.streak == LOOP_STOP_AFTER
+
+
+class _WindowLoopGuard:
+    """Counts identical tool calls among the last LOOP_WINDOW. A key warns once when its count
+    reaches LOOP_WINDOW_WARN, and can warn again only after its count has fallen below that."""
+
+    def __init__(self) -> None:
+        self.recent: collections.deque[str] = collections.deque(maxlen=LOOP_WINDOW)
+        self.warned: set[str] = set()
+
+    def observe(self, key: str) -> tuple[bool, bool]:
+        """Records one call. Returns (warn, stop): warn on the call that brings its key to
+        LOOP_WINDOW_WARN in the window, stop on the call that brings it to LOOP_WINDOW_STOP."""
+        self.recent.append(key)
+        counts = collections.Counter(self.recent)
+        self.warned = {k for k in self.warned if counts[k] >= LOOP_WINDOW_WARN}
+        warn = counts[key] >= LOOP_WINDOW_WARN and key not in self.warned
+        if warn:
+            self.warned.add(key)
+        return warn, counts[key] >= LOOP_WINDOW_STOP
 
 
 def _record(path: Path, entry: dict[str, Any], scrub: Any) -> None:

@@ -1,0 +1,340 @@
+{
+  "consecutive_replay_matches_live_guard": "36 of 36",
+  "consecutive_replay_mismatches": [],
+  "guard_off_runs": 36,
+  "runs": [
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "mwaskom__seaborn-3069__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 57,
+      "window_stop_step": 59
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "mwaskom__seaborn-3069__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 30,
+      "window_stop_step": 32
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "done",
+      "resolved": false,
+      "run_id": "mwaskom__seaborn-3069__prose_requirements__guard-off__r1",
+      "steps": 73,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "psf__requests-1142__ir_compiled__guard-off__r1",
+      "steps": 17,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "psf__requests-1142__prose__guard-off__r1",
+      "steps": 15,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "psf__requests-1142__prose_requirements__guard-off__r1",
+      "steps": 18,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "psf__requests-6028__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "psf__requests-6028__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "psf__requests-6028__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 58,
+      "window_stop_step": 60
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "pydata__xarray-3095__ir_compiled__guard-off__r1",
+      "steps": 42,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "pydata__xarray-3095__prose__guard-off__r1",
+      "steps": 71,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": true,
+      "run_id": "pydata__xarray-3095__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "pydata__xarray-6461__ir_compiled__guard-off__r1",
+      "steps": 6,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": true,
+      "run_id": "pydata__xarray-6461__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": true,
+      "run_id": "pydata__xarray-6461__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-4970__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 28,
+      "window_stop_step": 30
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "done",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-4970__prose__guard-off__r1",
+      "steps": 10,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-4970__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 19,
+      "window_stop_step": 21
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "done",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-6386__ir_compiled__guard-off__r1",
+      "steps": 33,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-6386__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 55,
+      "window_stop_step": 57
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pylint-dev__pylint-6386__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 33,
+      "window_stop_step": 35
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "done",
+      "resolved": true,
+      "run_id": "pytest-dev__pytest-10081__ir_compiled__guard-off__r1",
+      "steps": 45,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pytest-dev__pytest-10081__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 16,
+      "window_stop_step": 18
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "timeout",
+      "resolved": false,
+      "run_id": "pytest-dev__pytest-10081__prose_requirements__guard-off__r1",
+      "steps": 37,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pytest-dev__pytest-5840__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 43,
+      "window_stop_step": 46
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pytest-dev__pytest-5840__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 99,
+      "window_stop_step": 101
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "pytest-dev__pytest-5840__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 21,
+      "window_stop_step": 23
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-10673__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 27,
+      "window_stop_step": 29
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-10673__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 30,
+      "window_stop_step": 32
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-10673__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 31,
+      "window_stop_step": 33
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-11510__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 106,
+      "window_stop_step": 108
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "done",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-11510__prose__guard-off__r1",
+      "steps": 80,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-11510__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": null,
+      "window_stop_step": null
+    },
+    {
+      "arm": "ir_compiled",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-9658__ir_compiled__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 23,
+      "window_stop_step": 25
+    },
+    {
+      "arm": "prose",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-9658__prose__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 28,
+      "window_stop_step": 30
+    },
+    {
+      "arm": "prose_requirements",
+      "exit_reason": "max_steps",
+      "resolved": false,
+      "run_id": "sphinx-doc__sphinx-9658__prose_requirements__guard-off__r1",
+      "steps": 200,
+      "window_first_warn_step": 22,
+      "window_stop_step": 24
+    }
+  ],
+  "steps_after_simulated_stop": 2837,
+  "steps_guard_off_total": 5247,
+  "warned_but_not_stopped_resolved": [],
+  "window_would_stop": 18,
+  "window_would_stop_by_exit": {
+    "max_steps": 18
+  },
+  "window_would_stop_resolved": [],
+  "window_would_warn": 18
+}

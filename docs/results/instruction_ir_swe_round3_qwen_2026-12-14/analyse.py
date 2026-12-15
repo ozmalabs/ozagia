@@ -4,6 +4,11 @@ Usage: python analyse.py --r2 <round2 export dir> --r3 <round3 export dir> --out
 
 Round 2 had no loop guard, so its runs count as guard off. Every test is exact and two-sided
 (McNemar on discordant pairs), from ozagia.eval.instruction_ir_swe.mcnemar_exact.
+
+"resolved" is the headline rule, ozagia.eval.instruction_ir_swe.headline_resolved (owner
+decision, 2026-12-15): tests pass, every checked constraint holds, and no model-side error. The
+exports store the tests-only result under "resolved"; load() keeps it as "tests_passed", and the
+"sensitivity_tests_only" block repeats the main comparisons on it.
 """
 from __future__ import annotations
 
@@ -13,13 +18,20 @@ import statistics
 from collections import Counter
 from pathlib import Path
 
-from ozagia.eval.instruction_ir_swe import ARMS, mcnemar_exact
+from ozagia.eval.instruction_ir_swe import ARMS, SCORE_RULE, headline_resolved, mcnemar_exact
 
 R2_FINGERPRINT = "b15497-bce42efb5"
 
 
 def load(export: Path) -> list[dict]:
-    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted((export / "runs").glob("*.json"))]
+    runs = []
+    for p in sorted((export / "runs").glob("*.json")):
+        r = json.loads(p.read_text(encoding="utf-8"))
+        if "score_rule" not in r:  # rounds 1-3: "resolved" is the tests-only result
+            r["tests_passed"] = bool(r["resolved"])
+        r["resolved"] = headline_resolved(r)
+        runs.append(r)
+    return runs
 
 
 def key(run: dict) -> tuple[str, str]:
@@ -110,16 +122,9 @@ def round_compare(r2: list[dict], r3_off: list[dict]) -> dict:
             "same_instance_set": sorted({k[0] for k in a}) == sorted({k[0] for k in b})}
 
 
-def model_error_unresolved(runs: list[dict]) -> list[dict]:
-    """Sensitivity: a model-side error (native exit_reason ``error`` after model output) counted as
-    not resolved, the literal round 2 decision. The primary numbers keep the scorer's result."""
-    out = []
-    for r in runs:
-        r = dict(r)
-        if r.get("exit_reason") == "error" and (r.get("steps") or 0) > 0:
-            r["resolved"] = False
-        out.append(r)
-    return out
+def tests_only(runs: list[dict]) -> list[dict]:
+    """Sensitivity: the tests-only result (the scorer's raw outcome) as "resolved"."""
+    return [{**r, "resolved": bool(r["tests_passed"])} for r in runs]
 
 
 def main() -> None:
@@ -143,12 +148,17 @@ def main() -> None:
         "arms_guard_off": {"table": arm_table(r3_off), "comparisons": arm_comparisons(r3_off)},
         "arms_guard_on": {"table": arm_table(r3_on), "comparisons": arm_comparisons(r3_on)},
         "round2_vs_round3_guard_off": round_compare(r2, r3_off),
-        "sensitivity_model_error_unresolved": {
-            "guard_effect": guard_effect(model_error_unresolved(r3))["overall"],
-            "arms_guard_on": arm_comparisons([r for r in model_error_unresolved(r3) if guard_of(r)]),
-            "arms_guard_off": arm_comparisons([r for r in model_error_unresolved(r3) if not guard_of(r)]),
-            "round2_vs_round3_guard_off": round_compare(model_error_unresolved(r2),
-                                                        [r for r in model_error_unresolved(r3) if not guard_of(r)])["overall"]},
+        "score_rule": SCORE_RULE,
+        "headline_changes": [{"run_id": r["run_id"], "tests_passed": r["tests_passed"],
+                              "constraints_all_passed": r.get("constraints_all_passed"),
+                              "exit_reason": r.get("exit_reason")}
+                             for r in r2 + r3 if r["tests_passed"] != r["resolved"]],
+        "sensitivity_tests_only": {
+            "guard_effect": guard_effect(tests_only(r3))["overall"],
+            "arms_guard_on": arm_comparisons([r for r in tests_only(r3) if guard_of(r)]),
+            "arms_guard_off": arm_comparisons([r for r in tests_only(r3) if not guard_of(r)]),
+            "round2_vs_round3_guard_off": round_compare(tests_only(r2),
+                                                        [r for r in tests_only(r3) if not guard_of(r)])["overall"]},
         "fingerprints": fingerprints,
         "provenance_missing_runs": sum(1 for r in r3 if r.get("provenance_missing")),
     }

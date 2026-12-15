@@ -995,9 +995,8 @@ def _read_turns(n: int, args: dict = READ_MOD, prefix: str = "r") -> list[dict]:
     return [reply(tool_call("read", args, f"{prefix}{i}")) for i in range(n)]
 
 
-def _notices(body: dict) -> list[dict]:
-    return [m for m in body["messages"]
-            if m["role"] == "user" and m["content"] == native.LOOP_NOTICE]
+def _notices(body: dict, notice: str = native.LOOP_NOTICE) -> list[dict]:
+    return [m for m in body["messages"] if m["role"] == "user" and m["content"] == notice]
 
 
 def test_loop_guard_is_off_by_default_and_leaves_the_summary_alone(repo, tmp_path):
@@ -1024,7 +1023,7 @@ def test_loop_guard_key_is_the_name_and_canonical_arguments():
 def test_loop_guard_warns_once_at_exactly_five_identical_calls(repo, tmp_path):
     log = tmp_path / "log"
     with StubLLM(_read_turns(8) + [final()]) as stub:
-        s = _run(stub, repo, log, loop_guard=True)
+        s = _run(stub, repo, log, loop_guard=True, loop_rule="consecutive")
     assert s["stopped"] == "done" and s["exit_code"] == 0 and s["steps"] == 9
     assert s["loop_warned"] is True and s["loop_warn_steps"] == [5]
     assert s["loop_stopped"] is False and s["loop_stop_step"] is None
@@ -1040,7 +1039,7 @@ def test_loop_guard_warns_once_at_exactly_five_identical_calls(repo, tmp_path):
 def test_loop_guard_ends_the_run_at_ten_identical_calls(repo, tmp_path):
     log = tmp_path / "log"
     with StubLLM(_read_turns(12) + [final()]) as stub:
-        s = _run(stub, repo, log, loop_guard=True)
+        s = _run(stub, repo, log, loop_guard=True, loop_rule="consecutive")
     assert s["stopped"] == "loop" and s["exit_code"] == 0 and s["error"] is None
     assert s["steps"] == 10 and s["tool_calls"] == 10
     assert s["loop_stopped"] is True and s["loop_stop_step"] == 10
@@ -1053,7 +1052,7 @@ def test_a_different_call_resets_the_count(repo, tmp_path):
     turns = (_read_turns(4) + _read_turns(1, READ_TEST, "t")
              + _read_turns(4) + _read_turns(1, READ_TEST, "u") + _read_turns(4))
     with StubLLM(turns + [final()]) as stub:
-        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True, loop_rule="consecutive")
     assert s["stopped"] == "done" and s["steps"] == 15
     assert s["loop_warned"] is False and s["loop_warn_steps"] == []
     assert s["loop_stopped"] is False
@@ -1063,7 +1062,7 @@ def test_after_a_reset_a_new_streak_can_warn_again(repo, tmp_path):
     # four, a different call, then five of the first call: the second streak warns at its fifth.
     turns = _read_turns(4) + _read_turns(1, READ_TEST, "t") + _read_turns(5, READ_MOD, "s")
     with StubLLM(turns + [final()]) as stub:
-        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True, loop_rule="consecutive")
     assert s["stopped"] == "done" and s["loop_warn_steps"] == [10]
     assert s["loop_stopped"] is False
 
@@ -1071,7 +1070,7 @@ def test_after_a_reset_a_new_streak_can_warn_again(repo, tmp_path):
 def test_five_identical_calls_in_one_turn_warn_after_all_their_results(repo, tmp_path):
     turn = reply(*[tool_call("read", READ_MOD, f"x{i}") for i in range(5)])
     with StubLLM([turn, final()]) as stub:
-        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True, loop_rule="consecutive")
     assert s["loop_warn_steps"] == [1] and s["stopped"] == "done"
     second = stub.posts()[1]["body"]["messages"]
     assert [m["role"] for m in second[-6:]] == ["tool"] * 5 + ["user"]
@@ -1081,8 +1080,67 @@ def test_five_identical_calls_in_one_turn_warn_after_all_their_results(repo, tmp
 def test_ten_identical_calls_in_one_turn_stop_at_the_tenth(repo, tmp_path):
     turn = reply(*[tool_call("read", READ_MOD, f"x{i}") for i in range(12)])
     with StubLLM([turn, final()]) as stub:
-        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True, loop_rule="consecutive")
     assert s["stopped"] == "loop" and s["steps"] == 1 and s["loop_stop_step"] == 1
     assert s["tool_calls"] == 10  # the calls after the tenth are not run
     assert s["loop_warn_steps"] == [1]
     assert len(stub.posts()) == 1
+
+
+# The window rule (the default when the guard is on): 6 of the last 10 calls warn, 8 stop.
+def test_the_window_rule_is_the_default_and_is_recorded(repo, tmp_path):
+    import inspect
+    assert inspect.signature(native.run).parameters["loop_rule"].default == "window"
+    with StubLLM([final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["loop_rule"] == "window" and s["loop_notice"] == native.LOOP_WINDOW_NOTICE == (
+        "You have made the same tool call 6 times in your last 10 tool calls. Change approach.")
+
+
+def test_an_unknown_loop_rule_is_refused(repo, tmp_path):
+    with pytest.raises(ValueError, match="loop_rule"):
+        native.run(repo, "x", mode="plain", loop_guard=True, loop_rule="streak",
+                   base_url="http://127.0.0.1:9/v1", model="m", log_dir=tmp_path / "a")
+
+
+def test_window_rule_warns_at_six_and_stops_at_eight_in_a_row(repo, tmp_path):
+    log = tmp_path / "log"
+    with StubLLM(_read_turns(12) + [final()]) as stub:
+        s = _run(stub, repo, log, loop_guard=True)
+    assert s["stopped"] == "loop" and s["steps"] == 8 and s["loop_stop_step"] == 8
+    assert s["loop_warn_steps"] == [6]
+    counts = [len(_notices(r["body"], native.LOOP_WINDOW_NOTICE)) for r in stub.posts()]
+    assert counts == [0] * 6 + [1, 1]
+
+
+def test_window_rule_stops_the_five_one_five_pattern(repo, tmp_path):
+    # Round 3's gap: five identical calls, one different, five again. The consecutive rule never
+    # stops it; the window rule warns at the 7th call and stops at the 9th.
+    turns = _read_turns(5) + _read_turns(1, READ_TEST, "t") + _read_turns(5, READ_MOD, "s")
+    with StubLLM(turns + [final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["stopped"] == "loop" and s["loop_warn_steps"] == [7] and s["loop_stop_step"] == 9
+    with StubLLM(turns + [final()]) as stub:
+        s = _run(stub, repo, tmp_path / "b", loop_guard=True, loop_rule="consecutive")
+    assert s["stopped"] == "done" and s["loop_warn_steps"] == [5, 11]
+
+
+def test_window_rule_leaves_an_edit_and_test_cycle_alone(repo, tmp_path):
+    # The same check call alternating with different reads: 5 of every 10, below the warning.
+    turns = []
+    for i in range(8):
+        turns += _read_turns(1, READ_TEST, f"t{i}") + _read_turns(1, {"path": f"pkg/f{i}.py"}, f"f{i}")
+    with StubLLM(turns + [final()]) as stub:
+        s = _run(stub, repo, tmp_path / "a", loop_guard=True)
+    assert s["stopped"] == "done" and s["loop_warn_steps"] == [] and s["loop_stopped"] is False
+
+
+def test_window_rule_warns_again_only_after_the_count_falls():
+    g = native._WindowLoopGuard()
+    seen = [g.observe("a") for _ in range(6)]
+    assert seen[-1] == (True, False) and not any(w for w, _ in seen[:-1])
+    assert g.observe("a") == (False, False)  # 7 of 10: already warned
+    for k in "bcdefghijk":
+        assert g.observe(k) == (False, False)  # "a" falls out of the window
+    seen = [g.observe("a") for _ in range(6)]
+    assert [w for w, _ in seen] == [False] * 5 + [True]  # a new run of "a" warns again

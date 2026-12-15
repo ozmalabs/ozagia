@@ -278,7 +278,9 @@ def test_dry_run_records_carry_provenance_and_pass(tmp_path):
     assert result["status"] == "ok"
     assert result["arms"]["oracle"]["prose"]["resolved"] == 1
     assert result["arms"]["blank"]["prose"]["resolved"] == 0
-    assert result["arms"]["test_edit"]["prose"]["resolved"] == 1
+    # Gold patch plus a test edit: the tests pass, but the broken constraint makes it not resolved.
+    assert result["arms"]["test_edit"]["prose"]["resolved"] == 0
+    assert result["arms"]["test_edit"]["prose"]["tests_passed"] == 1
     assert result["controls"]["gold"]["resolved"] is True
     runs = json.loads((tmp_path / "dry" / "arms" / "oracle" / "results.json").read_text(encoding="utf-8"))
     for rec in runs:
@@ -1096,7 +1098,7 @@ def test_guard_effect_pairs_each_task_and_arm_and_counts_discordant_pairs():
     def rec(iid, arm, guard, resolved, steps=10, warned=False, stopped=False):
         return {"run_id": f"{iid}__{arm}__guard-{guard}__r1", "instance_id": iid, "arm": arm,
                 "loop_guard": guard, "resolved": resolved, "steps": steps, "loop_warned": warned,
-                "loop_stopped": stopped}
+                "loop_stopped": stopped, "constraints_all_passed": True, "exit_reason": "done"}
     results = [
         rec("a", "prose", False, True, steps=20),
         rec("a", "prose", True, False, steps=30, warned=True, stopped=True),
@@ -1197,3 +1199,35 @@ def test_public_run_keeps_the_scored_provenance_and_guard_fields():
     public = swe.public_run(run)
     for key, value in run.items():
         assert public[key] == value, key
+
+
+def test_headline_resolved_needs_tests_constraints_and_no_model_error():
+    ok = {"resolved": True, "constraints_all_passed": True, "exit_reason": "done", "steps": 9}
+    assert swe.headline_resolved(ok)
+    # Records without score_rule (rounds 1-3) hold the tests-only result in "resolved".
+    assert not swe.headline_resolved({**ok, "constraints_all_passed": False})
+    assert not swe.headline_resolved({**ok, "exit_reason": "error"})  # model error after output
+    assert swe.headline_resolved({**ok, "exit_reason": "max_steps"})
+    # New records keep the tests-only result in "tests_passed".
+    new = {**ok, "score_rule": swe.SCORE_RULE, "tests_passed": True, "resolved": False}
+    assert swe.headline_resolved(new)
+    assert not swe.headline_resolved({**new, "tests_passed": False, "resolved": True})
+
+
+def test_run_agent_records_the_scoring_rule_and_the_loop_rule(tmp_path):
+    ctx, tasks, out, gold = _stop_setup(tmp_path)
+    seen: dict = {}
+    oracle = swe.scripted_runner("test_edit", gold)
+
+    def runner(workdir, prompt, **kw):
+        seen.update(kw)
+        return oracle(workdir, prompt, **kw)
+    summary = swe.run_plan(ctx, tasks, model=None, base_url="dry://", model_name="dry", api_key=None,
+                           prov=swe.dry_provenance(), runner=runner)
+    assert seen["loop_rule"] == "window" == swe.AGENT_LOOP_RULE
+    results = json.loads((out / "results.json").read_text(encoding="utf-8"))
+    for r in results:
+        assert r["score_rule"] == swe.SCORE_RULE and r["tests_passed"] is True
+        assert r["resolved"] is False  # a test file was edited
+        assert r["loop_rule"] == ("window" if r["loop_guard"] else None)
+    assert summary["by_guard"]["on"]["arms"]["prose"]["tests_passed"] == 1

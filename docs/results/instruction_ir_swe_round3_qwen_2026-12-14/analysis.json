@@ -13,20 +13,20 @@
       "ir_compiled minus prose_requirements": {
         "direction": "ir_compiled (second) minus prose_requirements (first)",
         "mcnemar_exact_p": 1.0,
-        "only_first": 1,
+        "only_first": 0,
         "only_second": 1,
         "pairs": 12,
-        "resolved_first": 4,
+        "resolved_first": 3,
         "resolved_second": 4
       },
       "prose_requirements minus prose": {
         "direction": "prose_requirements (second) minus prose (first)",
         "mcnemar_exact_p": 1.0,
         "only_first": 0,
-        "only_second": 1,
+        "only_second": 0,
         "pairs": 12,
         "resolved_first": 3,
-        "resolved_second": 4
+        "resolved_second": 3
       }
     },
     "table": {
@@ -64,7 +64,7 @@
         },
         "loop_stopped_runs": 0,
         "loop_warned_runs": 0,
-        "resolved": 4,
+        "resolved": 3,
         "runs": 12,
         "step_cap_hits": 9,
         "steps_mean": 160.7,
@@ -85,21 +85,21 @@
       },
       "ir_compiled minus prose_requirements": {
         "direction": "ir_compiled (second) minus prose_requirements (first)",
-        "mcnemar_exact_p": 0.125,
+        "mcnemar_exact_p": 0.0625,
         "only_first": 0,
-        "only_second": 4,
+        "only_second": 5,
         "pairs": 12,
-        "resolved_first": 2,
+        "resolved_first": 1,
         "resolved_second": 6
       },
       "prose_requirements minus prose": {
         "direction": "prose_requirements (second) minus prose (first)",
-        "mcnemar_exact_p": 0.25,
-        "only_first": 3,
+        "mcnemar_exact_p": 0.125,
+        "only_first": 4,
         "only_second": 0,
         "pairs": 12,
         "resolved_first": 5,
-        "resolved_second": 2
+        "resolved_second": 1
       }
     },
     "table": {
@@ -139,7 +139,7 @@
         },
         "loop_stopped_runs": 4,
         "loop_warned_runs": 4,
-        "resolved": 2,
+        "resolved": 1,
         "runs": 12,
         "step_cap_hits": 5,
         "steps_mean": 107.8,
@@ -185,8 +185,8 @@
         "only_first": 2,
         "only_second": 0,
         "pairs": 12,
-        "resolved_first": 4,
-        "resolved_second": 2
+        "resolved_first": 3,
+        "resolved_second": 1
       }
     },
     "direction": "guard on minus guard off",
@@ -198,7 +198,7 @@
       },
       "loop_stopped_runs": 0,
       "loop_warned_runs": 0,
-      "resolved": 11,
+      "resolved": 10,
       "runs": 36,
       "step_cap_hits": 24,
       "steps_mean": 145.8,
@@ -213,7 +213,7 @@
       },
       "loop_stopped_runs": 7,
       "loop_warned_runs": 11,
-      "resolved": 13,
+      "resolved": 12,
       "runs": 36,
       "step_cap_hits": 12,
       "steps_mean": 95.3,
@@ -283,13 +283,27 @@
       "only_first": 2,
       "only_second": 4,
       "pairs": 36,
-      "resolved_first": 11,
-      "resolved_second": 13
+      "resolved_first": 10,
+      "resolved_second": 12
     },
     "pairs": 36,
     "steps_paired_diff_mean": -50.4,
     "steps_paired_diff_median": -6.5
   },
+  "headline_changes": [
+    {
+      "constraints_all_passed": false,
+      "exit_reason": "done",
+      "run_id": "mwaskom__seaborn-3069__prose_requirements__guard-off__r1",
+      "tests_passed": true
+    },
+    {
+      "constraints_all_passed": true,
+      "exit_reason": "error",
+      "run_id": "pydata__xarray-6461__prose_requirements__guard-on__r1",
+      "tests_passed": true
+    }
+  ],
   "provenance_missing_runs": 0,
   "round2_runs": 36,
   "round2_vs_round3_guard_off": {
@@ -314,23 +328,23 @@
       },
       "prose_requirements": {
         "direction": "round 2 (first), round 3 guard off (second)",
-        "mcnemar_exact_p": 0.5,
+        "mcnemar_exact_p": 1.0,
         "only_first": 0,
-        "only_second": 2,
+        "only_second": 1,
         "pairs": 12,
         "resolved_first": 2,
-        "resolved_second": 4
+        "resolved_second": 3
       }
     },
     "direction": "round 3 guard off minus round 2 (runtime change only)",
     "overall": {
       "direction": "round 2 (first), round 3 guard off (second)",
-      "mcnemar_exact_p": 0.375,
+      "mcnemar_exact_p": 0.625,
       "only_first": 1,
-      "only_second": 4,
+      "only_second": 3,
       "pairs": 36,
       "resolved_first": 8,
-      "resolved_second": 11
+      "resolved_second": 10
     },
     "pairs": 36,
     "round2": {
@@ -410,7 +424,7 @@
         },
         "loop_stopped_runs": 0,
         "loop_warned_runs": 0,
-        "resolved": 4,
+        "resolved": 3,
         "runs": 12,
         "step_cap_hits": 9,
         "steps_mean": 160.7,
@@ -424,7 +438,8 @@
   "round3_guard_off_runs": 36,
   "round3_guard_on_runs": 36,
   "round3_runs": 72,
-  "sensitivity_model_error_unresolved": {
+  "score_rule": "tests+constraints+no_model_error",
+  "sensitivity_tests_only": {
     "arms_guard_off": {
       "ir_compiled minus prose": {
         "direction": "ir_compiled (second) minus prose (first)",
@@ -466,31 +481,31 @@
       },
       "ir_compiled minus prose_requirements": {
         "direction": "ir_compiled (second) minus prose_requirements (first)",
-        "mcnemar_exact_p": 0.0625,
+        "mcnemar_exact_p": 0.125,
         "only_first": 0,
-        "only_second": 5,
+        "only_second": 4,
         "pairs": 12,
-        "resolved_first": 1,
+        "resolved_first": 2,
         "resolved_second": 6
       },
       "prose_requirements minus prose": {
         "direction": "prose_requirements (second) minus prose (first)",
-        "mcnemar_exact_p": 0.125,
-        "only_first": 4,
+        "mcnemar_exact_p": 0.25,
+        "only_first": 3,
         "only_second": 0,
         "pairs": 12,
         "resolved_first": 5,
-        "resolved_second": 1
+        "resolved_second": 2
       }
     },
     "guard_effect": {
       "direction": "guard off (first), guard on (second)",
-      "mcnemar_exact_p": 1.0,
-      "only_first": 3,
+      "mcnemar_exact_p": 0.6875,
+      "only_first": 2,
       "only_second": 4,
       "pairs": 36,
       "resolved_first": 11,
-      "resolved_second": 12
+      "resolved_second": 13
     },
     "round2_vs_round3_guard_off": {
       "direction": "round 2 (first), round 3 guard off (second)",

@@ -84,7 +84,7 @@ Several came from instructions, not code:
 
 ## Phases
 
-Status as of 2026-12-12, main at `05f8522`.
+Status as of 2026-12-15, main at `47bdc9d` (I1c rows updated; the other rows as of `05f8522`).
 
 | Phase | Scope | Exit | Status |
 |---|---|---|---|
@@ -94,6 +94,7 @@ Status as of 2026-12-12, main at `05f8522`.
 | I2: binding | Ozagia stores instruction maps with goal revisions. Gate and run approvals bind to the confirmed map's digest. Briefs are rendered as requirement lists. | No behaviour change without a map. Approvals show the rendered map. | **Done** (`98a7629`). It has `ozagia.core.instruction_map`, the `instruction.map_set` / `instruction.map_confirmed` events, digest-bound gate and run approvals, the CLI, and the goal panel. |
 | I3: checks | Carry a confirmed map forward on revision as a proposal. Site runs use the goal's map. `dispatch_check`: verifier coverage, unknown checks, scope conflicts, decision conflicts, dropped inheritance. | Each check has a test that seeds a known defect. | **Done** (`4dff34b`), except the coordinator (I3c). A revision is carried on the site revise route and on confirm, not on read, because GETs stay read-only. `unverified_acceptance` and `unknown_check` have no decision escape, because a confirmed map must be fully verified. Only the Runs page sends the goal; the Run lens does not yet. Details: `docs/results/2026-12-12_instruction_ir_i3_task_report.md`. |
 | I3c: coordinator | The coordinator builds worker briefs from the confirmed map (`brief_for_worker`), records the digest and refuses workers wider than the map's scope. | Worker briefs come from the map, with a test. | **Done** (`2af9dc8`). Without a map, briefs are byte-identical to before. The digest is on the worker record, not in the journal. Under a map, implementation workers get the map's write globs instead of `*`; this is not yet tried against a live OpenCode run. |
+| I1c: SWE-bench agent tasks | SWE-bench Verified instances with checked constraints (scope, line budget, no test edits), three arms (`prose`, `prose_requirements`, `ir_compiled`), on the Swift fine-tune of Qwen4. | Arms told apart, or a measured reason why not. | **Three rounds run.** Round 1 (`a1fbc8a`, 30 runs), round 2 (`f2cf3db`, 36 runs, compile repair, 200-step cap), round 3 (`47bdc9d`, 72 runs, loop guard on and off, new runtime). No arm difference is significant yet. Scoring rule, loop rule and compile provenance revised on 2026-12-15 (see Owner decisions). |
 | I4 / L2: dialect | A model trained to compile and speak the map natively. | Measured against Qwen's I0b numbers. | **Delayed by the owner.** The dataset, LoRA recipe and two CPU pilots are done (`44cc412`). The GPU window waits; the 3090 is held by Qwen4. Open defect: the adapter invents check names. The next step is to put the allowed-check list in the prompt. |
 
 ## I0 design
@@ -161,6 +162,15 @@ The details are in the `docs/results/2026-12-11_instruction_ir_*` reports.
   - With ten tasks, no difference between arms is significant. SWE-bench-style
     tasks are the next step.
 
+- **SWE-bench agent tasks still do not separate the arms.** In round 3
+  (12 instances, revised scoring), guard on, `ir_compiled` resolved 6,
+  `prose` 5, `prose_requirements` 1; the largest gap is p = 0.0625. With the
+  guard off the arms are 4, 3 and 3. Most unresolved runs never edit: the
+  agent searches and reads until the step cap. The loop guard cut mean steps
+  from 146 to 95 without changing resolved counts (12 against 10, p = 0.69).
+  Replaying round 3 through the window loop rule, it would have stopped 18
+  guard-off runs, all of them unresolved cap hits.
+
 What this means:
 
 - At L0 and L1, render the map as an explicit requirements list. The map's
@@ -177,11 +187,21 @@ What this means:
   proposal. When a goal is revised, its confirmed map is carried forward as a
   proposal. Primer: add the artifact rule, then measure it. It was measured
   and not adopted.
+- **2026-12-15** (I1c round 3):
+  - A run is resolved only when its tests pass, every checked constraint
+    holds, and it did not end on a model-side error (`headline_resolved`).
+    The tests-only result is kept as `tests_passed`.
+  - The loop guard counts over a window: 6 identical calls in the last 10
+    warn, 8 stop (`loop_rule="window"`, the default). The round 3 rule stays
+    as `loop_rule="consecutive"`.
+  - The round 2 compile records are re-stamped with the round 2 runtime.
+  - Worktree work uses the worktree's own `.venv` (AGENTS.md).
 
 ## Next
 
-1. SWE-bench-style agent tasks with checked scope, so the arms can be told
-   apart.
+1. I1c round 4, when the owner approves it: the window rule live, on the same
+   12 instances. More instances would do more for the arm comparison than more
+   repeats, because most cells fail by never editing.
 2. Review and merge the SDK schema PR, ozma-sdk#43 (draft).
 3. L2, when the owner schedules the GPU window. Put the check vocabulary in the
    prompt first.

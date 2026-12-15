@@ -56,6 +56,9 @@ State directory: `/home/matt/.cache/ozagia-eval-state/swe_ir_round3_swift-iq4xs/
 
 ## Open questions for the owner
 
+**Answered 2026-12-15.** The owner accepted the recommendations: (1) a model error counts as not resolved, and a run that breaks a checked constraint is not resolved either; (2) later rounds use a window rule (6 of the last 10 calls warn, 8 stop); (3) the compile records are re-stamped with the round 2 runtime; (4) worktree work uses the worktree's own venv. The results document has the revised numbers. The questions as first asked:
+
+
 1. **Model errors in the headline numbers.** The scorer counts the `xarray-6461` error run as resolved. Round 2's rule counted model errors as not resolved. Both sensitivity versions are in `analysis.json`. Which one is the headline?
 2. **The guard's gap.** The five-then-one pattern never reaches ten. Should the next round count identical calls over a window, not in a row? That changes what "loop" means, so it is the owner's call.
 3. **Compile provenance.** Should the 12 round 2 compile records be re-stamped with a note that they came from the round 2 runtime? I left them as they were.

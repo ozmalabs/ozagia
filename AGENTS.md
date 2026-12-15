@@ -41,6 +41,10 @@ uv venv --python 3.13 .venv && uv pip install --python .venv/bin/python -e '.[de
 .venv/bin/ruff check src tests
 ```
 
+In a git worktree, create and use the worktree's own `.venv` with the same
+commands. The main checkout's `.venv` is an editable install of the main
+checkout's `src`, so tests run with it in a worktree test the wrong code.
+
 Site front end, after changing `web/`:
 
 ```
