@@ -45,3 +45,30 @@ arbitrary tuple members. `text_key` uses signed 64-bit line numbers while Python
 accepts any integer convertible by `int()`. Rust strings cannot represent
 unpaired Unicode surrogates. Errors are exposed as `KeyError`, with `Display`
 matching Python's strings for fixture-covered cases; `Debug` is Rust-specific.
+
+`ozagia-fs` is an opt-in bounded-read pilot corresponding to
+`src/ozagia/core/bounded_read.py`. On Unix it uses rustix 0.38 safe
+descriptor-relative `openat` calls. Every traversed directory and the leaf
+use `NOFOLLOW`; directory and leaf descriptors use `CLOEXEC`; the leaf also
+uses `NONBLOCK` and is checked with `fstat` before reads. It preserves the
+Python path error strings, limit-plus-one check, and non-regular-file error.
+`ReadError::NegativeLimit` and `ReadError::ExceededLimit` preserve Python's
+`ValueError` distinction; filesystem failures are `ReadError::Io`.
+`rust/fixtures/bounded-read.tsv` is checked by the Rust tests and
+`rust/scripts/validate_bounded_read_fixtures.py` against Python source. The
+fixtures include byte outcomes, limits, path errors, missing files, symlinks,
+directories, and a FIFO when the host supports creating one.
+
+The Rust suite also repeatedly swaps a path ancestor between a real directory
+and an outside symlink while reading. Every successful read must return the
+inside sentinel; lookup errors are allowed while the link occupies the path.
+
+The Unix implementation depends on rustix 0.38 and its platform syscall
+backends; review the resolved dependency tree and test each supported Unix
+platform before dispatch. Non-Unix builds fail closed with
+`safe bounded read unavailable`. This race test is stress evidence, not a
+formal concurrency proof. Python remains authoritative; there are no
+production callers or dispatch changes. The `read_bytes` limit is signed
+64-bit in Rust, while Python integers are unbounded. The platform may also
+expose different OS errors for missing, permission, or traversal failures, as
+the Python implementation does.
