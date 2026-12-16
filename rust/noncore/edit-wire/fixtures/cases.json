@@ -1,10 +1,523 @@
 [
-  {"name":"empty lines","request":{"version":1,"op":"from_lines","source":""},"response":{"version":1,"ok":true,"result":{"text":"","leaves":[],"stats":{"leaves":0,"chars":0}}}},
-  {"name":"unicode and line ends","request":{"version":1,"op":"from_lines","source":"a😀\nβ"},"response":{"version":1,"ok":true,"result":{"text":"a😀\nβ","leaves":[{"kind":"line","text":"a😀\n","start":0,"end":3,"child_index":0},{"kind":"line","text":"β","start":3,"end":4,"child_index":1}],"stats":{"leaves":2,"chars":4,"line":2}}}},
-  {"name":"replace scalar range","request":{"version":1,"op":"replace","source":"a😀\nz","start":1,"end":2,"text":"Q"},"response":{"version":1,"ok":true,"result":{"text":"aQ\nz","leaves":[{"kind":"line","text":"a","start":0,"end":1,"child_index":0},{"kind":"replacement","text":"Q","start":1,"end":2,"child_index":1},{"kind":"line","text":"\n","start":2,"end":3,"child_index":2},{"kind":"line","text":"z","start":3,"end":4,"child_index":3}],"stats":{"leaves":4,"chars":4,"line":3,"replacement":1}}}},
-  {"name":"insert","request":{"version":1,"op":"insert","source":"ab","at":1,"text":"🙂"},"response":{"version":1,"ok":true,"result":{"text":"a🙂b","leaves":[{"kind":"line","text":"a","start":0,"end":1,"child_index":0},{"kind":"replacement","text":"🙂","start":1,"end":2,"child_index":1},{"kind":"line","text":"b","start":2,"end":3,"child_index":2}],"stats":{"leaves":3,"chars":3,"line":2,"replacement":1}}}},
-  {"name":"delete range error","request":{"version":1,"op":"delete","source":"abc","start":0,"end":4},"response":{"version":1,"ok":false,"error":{"code":"range_out_of_bounds","message":"range 0:4 outside 0:3"}}},
-  {"name":"unknown field","request":{"version":1,"op":"render","source":"x","extra":true},"response":{"version":1,"ok":false,"error":{"code":"invalid_request","message":"unknown field: extra"}}},
-  {"name":"python unavailable","request":{"version":1,"op":"from_python","source":"x = 1\n"},"response":{"version":1,"ok":false,"error":{"code":"capability_unavailable","message":"from_python tokenization is unavailable"}}},
-  {"name":"capabilities","request":{"version":1,"op":"capabilities","python_tokenization":false},"response":{"version":1,"ok":true,"result":{"operations":["from_lines","from_python","render","insert","delete","replace","records","stats"],"from_python":false,"offset_unit":"unicode_scalar","offset_type":"i64"}}}
+  {
+    "name": "empty lines",
+    "request": {
+      "version": 1,
+      "op": "from_lines",
+      "source": ""
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "from_lines",
+      "result": {
+        "text": "",
+        "leaves": [],
+        "stats": {
+          "leaves": 0,
+          "chars": 0
+        }
+      }
+    }
+  },
+  {
+    "name": "unicode lines",
+    "request": {
+      "version": 1,
+      "op": "from_lines",
+      "source": "a😀\nβ"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "from_lines",
+      "result": {
+        "text": "a😀\nβ",
+        "leaves": [
+          {
+            "kind": "line",
+            "text": "a😀\n"
+          },
+          {
+            "kind": "line",
+            "text": "β"
+          }
+        ],
+        "stats": {
+          "leaves": 2,
+          "chars": 4,
+          "line": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "render",
+    "request": {
+      "version": 1,
+      "op": "render",
+      "source": "x\r\ny"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "render",
+      "result": {
+        "text": "x\r\ny"
+      }
+    }
+  },
+  {
+    "name": "replace scalar range",
+    "request": {
+      "version": 1,
+      "op": "replace",
+      "source": "a😀\nz",
+      "start": 1,
+      "end": 2,
+      "text": "Q"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "replace",
+      "result": {
+        "text": "aQ\nz",
+        "leaves": [
+          {
+            "kind": "line",
+            "text": "a"
+          },
+          {
+            "kind": "replacement",
+            "text": "Q"
+          },
+          {
+            "kind": "line",
+            "text": "\n"
+          },
+          {
+            "kind": "line",
+            "text": "z"
+          }
+        ],
+        "stats": {
+          "leaves": 4,
+          "chars": 4,
+          "line": 3,
+          "replacement": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "insert",
+    "request": {
+      "version": 1,
+      "op": "insert",
+      "source": "ab",
+      "at": 1,
+      "text": "🙂"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "insert",
+      "result": {
+        "text": "a🙂b",
+        "leaves": [
+          {
+            "kind": "line",
+            "text": "a"
+          },
+          {
+            "kind": "replacement",
+            "text": "🙂"
+          },
+          {
+            "kind": "line",
+            "text": "b"
+          }
+        ],
+        "stats": {
+          "leaves": 3,
+          "chars": 3,
+          "line": 2,
+          "replacement": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "delete",
+    "request": {
+      "version": 1,
+      "op": "delete",
+      "source": "a😀\nz",
+      "start": 1,
+      "end": 3
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "delete",
+      "result": {
+        "text": "az",
+        "leaves": [
+          {
+            "kind": "line",
+            "text": "a"
+          },
+          {
+            "kind": "line",
+            "text": "z"
+          }
+        ],
+        "stats": {
+          "leaves": 2,
+          "chars": 2,
+          "line": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "from leaves",
+    "request": {
+      "version": 1,
+      "op": "from_leaves",
+      "source": "a b",
+      "leaves": [
+        {
+          "kind": "word",
+          "text": "a"
+        },
+        {
+          "kind": "space",
+          "text": " "
+        },
+        {
+          "kind": "word",
+          "text": "b"
+        }
+      ]
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "from_leaves",
+      "result": {
+        "text": "a b",
+        "leaves": [
+          {
+            "kind": "word",
+            "text": "a"
+          },
+          {
+            "kind": "space",
+            "text": " "
+          },
+          {
+            "kind": "word",
+            "text": "b"
+          }
+        ],
+        "stats": {
+          "leaves": 3,
+          "chars": 3,
+          "word": 2,
+          "space": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "leaf kind collisions",
+    "request": {
+      "version": 1,
+      "op": "from_leaves",
+      "source": "xy",
+      "leaves": [
+        {
+          "kind": "chars",
+          "text": "x"
+        },
+        {
+          "kind": "leaves",
+          "text": "y"
+        }
+      ]
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "from_leaves",
+      "result": {
+        "text": "xy",
+        "leaves": [
+          {
+            "kind": "chars",
+            "text": "x"
+          },
+          {
+            "kind": "leaves",
+            "text": "y"
+          }
+        ],
+        "stats": {
+          "leaves": 1,
+          "chars": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "cst records",
+    "request": {
+      "version": 1,
+      "op": "cst_records",
+      "source": "a😀\nβ"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "cst_records",
+      "result": {
+        "cst_records": [
+          {
+            "kind": "line",
+            "text": "a😀\n",
+            "start": 0,
+            "end": 3,
+            "child_index": 0
+          },
+          {
+            "kind": "line",
+            "text": "β",
+            "start": 3,
+            "end": 4,
+            "child_index": 1
+          }
+        ]
+      }
+    }
+  },
+  {
+    "name": "stats",
+    "request": {
+      "version": 1,
+      "op": "stats",
+      "source": "a\nb"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "stats",
+      "result": {
+        "stats": {
+          "leaves": 2,
+          "chars": 3,
+          "line": 2
+        }
+      }
+    }
+  },
+  {
+    "name": "delete range error",
+    "request": {
+      "version": 1,
+      "op": "delete",
+      "source": "abc",
+      "start": 0,
+      "end": 4
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "delete",
+      "error": {
+        "code": "range_out_of_bounds",
+        "message": "range 0:4 outside 0:3"
+      }
+    }
+  },
+  {
+    "name": "invalid leaves",
+    "request": {
+      "version": 1,
+      "op": "from_leaves",
+      "source": "ab",
+      "leaves": [
+        {
+          "kind": "word",
+          "text": "a"
+        }
+      ]
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "from_leaves",
+      "error": {
+        "code": "invalid_leaves",
+        "message": "leaf structure does not round-trip the source"
+      }
+    }
+  },
+  {
+    "name": "unknown field",
+    "request": {
+      "version": 1,
+      "op": "render",
+      "source": "x",
+      "extra": true
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "render",
+      "error": {
+        "code": "invalid_request",
+        "message": "request does not match the version 1 JSON shape"
+      }
+    }
+  },
+  {
+    "name": "null field",
+    "request": {
+      "version": 1,
+      "op": "render",
+      "source": null
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "render",
+      "error": {
+        "code": "invalid_request",
+        "message": "field source has the wrong JSON type"
+      }
+    }
+  },
+  {
+    "name": "unsupported version",
+    "request": {
+      "version": 2,
+      "op": "render",
+      "source": "x"
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "render",
+      "error": {
+        "code": "unsupported_version",
+        "message": "version must be 1"
+      }
+    }
+  },
+  {
+    "name": "unknown operation",
+    "request": {
+      "version": 1,
+      "op": "unknown",
+      "source": "x"
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "unknown",
+      "error": {
+        "code": "unknown_operation",
+        "message": "unknown operation: unknown"
+      }
+    }
+  },
+  {
+    "name": "python unavailable",
+    "request": {
+      "version": 1,
+      "op": "from_python",
+      "source": "x = 1\n"
+    },
+    "response": {
+      "version": 1,
+      "ok": false,
+      "op": "from_python",
+      "error": {
+        "code": "capability_unavailable",
+        "message": "from_python tokenization is unavailable"
+      }
+    },
+    "python_response": {
+      "version": 1,
+      "ok": true,
+      "op": "from_python",
+      "result": {
+        "text": "x = 1\n",
+        "leaves": [
+          {
+            "kind": "NAME",
+            "text": "x"
+          },
+          {
+            "kind": "trivia",
+            "text": " "
+          },
+          {
+            "kind": "OP",
+            "text": "="
+          },
+          {
+            "kind": "trivia",
+            "text": " "
+          },
+          {
+            "kind": "NUMBER",
+            "text": "1"
+          },
+          {
+            "kind": "NEWLINE",
+            "text": "\n"
+          }
+        ],
+        "stats": {
+          "leaves": 6,
+          "chars": 6,
+          "NAME": 1,
+          "trivia": 2,
+          "OP": 1,
+          "NUMBER": 1,
+          "NEWLINE": 1
+        }
+      }
+    }
+  },
+  {
+    "name": "capabilities",
+    "request": {
+      "version": 1,
+      "op": "capabilities"
+    },
+    "response": {
+      "version": 1,
+      "ok": true,
+      "op": "capabilities",
+      "result": {
+        "operations": [
+          "from_lines",
+          "from_leaves",
+          "render",
+          "insert",
+          "delete",
+          "replace",
+          "cst_records",
+          "stats"
+        ],
+        "from_python": false,
+        "offset_unit": "unicode_scalar",
+        "offset_type": "i64"
+      }
+    }
+  }
 ]
