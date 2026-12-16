@@ -1094,6 +1094,14 @@ version = "0.1.0"
 dependencies = [
  "leptos",
  "ozagia-interaction",
+ "ozagia-widget-ir",
+]
+
+[[package]]
+name = "ozagia-widget-ir"
+version = "0.1.0"
+dependencies = [
+ "ozagia-interaction",
 ]
 
 [[package]]
