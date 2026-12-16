@@ -14,6 +14,52 @@ pub enum Mode {
     Auto,
 }
 
+impl Mode {
+    pub const ALL: [Self; 4] = [Self::Setup, Self::Project, Self::Agentic, Self::Auto];
+
+    /// Stable value for preferences, CLI arguments, and view bindings.
+    pub const fn key(self) -> &'static str {
+        match self {
+            Self::Setup => "setup",
+            Self::Project => "project",
+            Self::Agentic => "agentic",
+            Self::Auto => "auto",
+        }
+    }
+
+    /// Full user-facing name shared by terminal, web, and widget presenters.
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Setup => "Ozagia management",
+            Self::Project => "Project management",
+            Self::Agentic => "Agentic",
+            Self::Auto => "Auto",
+        }
+    }
+
+    pub const fn compact_label(self) -> &'static str {
+        match self {
+            Self::Setup => "Setup",
+            Self::Project => "Project",
+            Self::Agentic => "Agentic",
+            Self::Auto => "Auto",
+        }
+    }
+
+    pub fn parse_key(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|mode| mode.key() == value)
+    }
+
+    pub const fn next(self) -> Self {
+        match self {
+            Self::Setup => Self::Project,
+            Self::Project => Self::Agentic,
+            Self::Agentic => Self::Auto,
+            Self::Auto => Self::Setup,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Scope {
     pub kind: ScopeKind,
@@ -35,6 +81,81 @@ pub struct Resolution {
     pub action: Option<String>,
     pub rationale: String,
     pub ambiguity: Option<String>,
+}
+
+/// Framework-neutral mode header model. Renderers consume the same selected
+/// mode, resolved mode, scope, action, reason, and ambiguity values.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModeSummary {
+    pub selected: Mode,
+    pub effective: Mode,
+    pub scope: Scope,
+    pub action: Option<String>,
+    pub rationale: String,
+    pub ambiguity: Option<String>,
+}
+
+impl ModeSummary {
+    pub fn from_resolution(selected: Mode, resolution: &Resolution) -> Self {
+        Self {
+            selected,
+            effective: resolution.mode,
+            scope: resolution.scope.clone(),
+            action: resolution.action.clone(),
+            rationale: resolution.rationale.clone(),
+            ambiguity: resolution.ambiguity.clone(),
+        }
+    }
+
+    pub fn headline(&self) -> String {
+        if self.ambiguity.is_some() {
+            format!("{} · unresolved", self.selected.label())
+        } else if self.selected == Mode::Auto {
+            format!("Auto → {}", self.effective.label())
+        } else if self.selected != self.effective {
+            format!("{} → {}", self.selected.label(), self.effective.label())
+        } else {
+            self.selected.label().to_owned()
+        }
+    }
+
+    /// Complete explanation text for a mode header or confirmation prompt.
+    /// It always includes scope, target, action, rationale, and ambiguity.
+    pub fn explanation_text(&self) -> String {
+        let scope = match self.scope.kind {
+            ScopeKind::Host => "host",
+            ScopeKind::Project => "project",
+            ScopeKind::Task => "task",
+            ScopeKind::Unresolved => "unresolved scope",
+        };
+        let target = self
+            .scope
+            .target
+            .as_deref()
+            .map(|target| format!(" · target {target}"))
+            .unwrap_or_default();
+        let action = self.action.as_deref().unwrap_or("unresolved");
+        let ambiguity = self
+            .ambiguity
+            .as_deref()
+            .map(|reason| format!(" · ambiguity {reason}"))
+            .unwrap_or_else(|| " · ambiguity none".to_owned());
+        format!(
+            "{} · scope {}{} · action {} · rationale {}{}",
+            self.headline(),
+            scope,
+            target,
+            action,
+            self.rationale,
+            ambiguity
+        )
+    }
+
+    /// Explicit mode conflicts must be resolved by the user. Auto proposals
+    /// are explained and still require the normal task preview before effects.
+    pub fn requires_mode_confirmation(&self) -> bool {
+        self.ambiguity.is_some() || (self.selected != Mode::Auto && self.selected != self.effective)
+    }
 }
 
 impl Resolution {
@@ -523,6 +644,86 @@ mod tests {
             },
             "focused project",
         )
+    }
+
+    #[test]
+    fn mode_keys_labels_and_cycle_share_one_contract() {
+        let expected = [
+            (Mode::Setup, "setup", "Ozagia management", "Setup"),
+            (Mode::Project, "project", "Project management", "Project"),
+            (Mode::Agentic, "agentic", "Agentic", "Agentic"),
+            (Mode::Auto, "auto", "Auto", "Auto"),
+        ];
+        for (mode, key, label, compact) in expected {
+            assert_eq!(mode.key(), key);
+            assert_eq!(mode.label(), label);
+            assert_eq!(mode.compact_label(), compact);
+            assert_eq!(Mode::parse_key(key), Some(mode));
+        }
+        assert_eq!(Mode::parse_key("unknown"), None);
+        assert_eq!(
+            Mode::ALL.map(Mode::next),
+            [Mode::Project, Mode::Agentic, Mode::Auto, Mode::Setup,]
+        );
+    }
+
+    #[test]
+    fn mode_summary_presents_auto_resolution_without_losing_scope_or_reason() {
+        let resolution = Resolution::for_action(
+            Mode::Project,
+            Scope {
+                kind: ScopeKind::Task,
+                target: Some("task:7".into()),
+            },
+            "set_priority",
+            "explicit task target",
+        );
+        let summary = ModeSummary::from_resolution(Mode::Auto, &resolution);
+        assert_eq!(summary.headline(), "Auto → Project management");
+        assert_eq!(summary.scope.target.as_deref(), Some("task:7"));
+        assert_eq!(summary.action.as_deref(), Some("set_priority"));
+        assert_eq!(summary.rationale, "explicit task target");
+        assert_eq!(summary.ambiguity, None);
+        assert!(!summary.requires_mode_confirmation());
+        let explanation = summary.explanation_text();
+        for part in [
+            "Auto → Project management",
+            "scope task",
+            "target task:7",
+            "action set_priority",
+            "rationale explicit task target",
+            "ambiguity none",
+        ] {
+            assert!(
+                explanation.contains(part),
+                "missing {part} from {explanation}"
+            );
+        }
+
+        let unresolved = Resolution::unresolved("multiple targets", "choose one");
+        let unresolved_summary = ModeSummary::from_resolution(Mode::Auto, &unresolved);
+        assert_eq!(unresolved_summary.headline(), "Auto · unresolved");
+        assert!(unresolved_summary.requires_mode_confirmation());
+        assert!(unresolved_summary
+            .explanation_text()
+            .contains("ambiguity choose one"));
+
+        let conflict = ModeSummary::from_resolution(
+            Mode::Project,
+            &Resolution::resolved(
+                Mode::Setup,
+                Scope {
+                    kind: ScopeKind::Host,
+                    target: Some("host".into()),
+                },
+                "request targets host setup",
+            ),
+        );
+        assert_eq!(
+            conflict.headline(),
+            "Project management → Ozagia management"
+        );
+        assert!(conflict.requires_mode_confirmation());
     }
 
     fn sign_in(state: &mut AppState, principal_id: &str) {
