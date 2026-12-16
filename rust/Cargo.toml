@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ozagia-contracts"]
+members = ["crates/ozagia-contracts", "crates/ozagia-config"]
 
 [workspace.package]
 edition = "2021"

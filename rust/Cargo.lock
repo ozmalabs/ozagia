@@ -3,5 +3,12 @@
 version = 3
 
 [[package]]
+name = "ozagia-config"
+version = "0.1.0"
+dependencies = [
+ "ozagia-contracts",
+]
+
+[[package]]
 name = "ozagia-contracts"
 version = "0.1.0"
