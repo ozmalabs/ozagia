@@ -14,6 +14,16 @@ mod legacy_models;
 pub use legacy_models::{
     parse_legacy_models_slice, Environment, LegacyModelsSlice, ModelError, RemoteState, Service,
 };
+mod legacy_relays;
+pub use legacy_relays::{parse_relays, Relay, RelayError, RelaySpec, Scalar};
+mod legacy_runtime;
+pub use legacy_runtime::{
+    parse_runtime, RuntimeConfig, RuntimeError, RuntimeService, RuntimeTunnel,
+};
+mod legacy_migration;
+pub use legacy_migration::{
+    parse_legacy_migration, LegacyMigration, MigrationError, MigrationFsFacts, MigrationPair,
+};
 mod registry_validation;
 pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
