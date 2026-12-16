@@ -32,10 +32,10 @@ ln -s "../download/v$version" "$rel/latest/download"
 home="$work/home"
 mkdir -p "$home"
 touch "$home/.bashrc" "$home/.profile"
-run() { env -i HOME="$home" SHELL=/bin/bash TERM="${TERM:-xterm}" \
+run() { env -i HOME="$home" TMPDIR="$tmpdir" SHELL=/bin/bash TERM="${TERM:-xterm}" \
             PATH="$home/.ozagia/bin:/usr/local/bin:/usr/bin:/bin" "$@"; }
 # The installer as a new user runs it: ~/.ozagia/bin not on PATH yet.
-fresh() { env -i HOME="$home" SHELL=/bin/bash TERM="${TERM:-xterm}" \
+fresh() { env -i HOME="$home" TMPDIR="$tmpdir" SHELL=/bin/bash TERM="${TERM:-xterm}" \
               PATH="/usr/local/bin:/usr/bin:/bin" "$@"; }
 
 echo "==> install $name ($version)"
