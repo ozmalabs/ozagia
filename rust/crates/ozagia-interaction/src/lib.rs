@@ -257,6 +257,8 @@ pub const APPLICATION_LOCAL_SLOTS: [LocalSlotDeclaration; 4] = [
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AdapterError {
     MissingSlot(&'static str),
+    DuplicateSlot(&'static str),
+    UnexpectedSlot(String),
     WrongOwner(&'static str),
     WrongType(&'static str),
     InvalidMode(String),
@@ -271,6 +273,22 @@ pub fn application_local_state(
     selected_run: Option<String>,
     declarations: &[LocalSlotDeclaration],
 ) -> Result<ApplicationLocalState, AdapterError> {
+    for declaration in declarations {
+        if !APPLICATION_LOCAL_SLOTS
+            .iter()
+            .any(|slot| slot.name == declaration.name)
+        {
+            return Err(AdapterError::UnexpectedSlot(declaration.name.to_owned()));
+        }
+        if declarations
+            .iter()
+            .filter(|slot| slot.name == declaration.name)
+            .count()
+            != 1
+        {
+            return Err(AdapterError::DuplicateSlot(declaration.name));
+        }
+    }
     for expected in APPLICATION_LOCAL_SLOTS {
         let actual = declarations
             .iter()
@@ -818,9 +836,20 @@ mod tests {
     #[test]
     fn sdk_application_fixture_maps_only_declared_local_state() {
         let fixture = include_str!("../fixtures/ozagia-application.json");
+        let fingerprint = fixture.bytes().fold(0xcbf29ce484222325_u64, |hash, byte| {
+            (hash ^ u64::from(byte)).wrapping_mul(0x100000001b3)
+        });
+        assert_eq!(fingerprint, 0xacc0b58ca6e153b0);
         for declaration in APPLICATION_LOCAL_SLOTS {
             assert!(fixture.contains(&format!("\"{}\":{{\"owner\":\"local\"", declaration.name)));
         }
+        assert!(fixture.contains("\"draft\":{\"owner\":\"local\",\"value\":{\"type\":\"string\"}}"));
+        assert!(fixture.contains(
+            "\"selectedProject\":{\"owner\":\"local\",\"value\":{\"type\":[\"string\",\"null\"]}}"
+        ));
+        assert!(fixture.contains(
+            "\"selectedRun\":{\"owner\":\"local\",\"value\":{\"type\":[\"string\",\"null\"]}}"
+        ));
         assert!(fixture.contains("\"enum\":[\"auto\",\"setup\",\"project\",\"agentic\"]"));
         let state = AppState::default();
         let mapped = application_local_state(
@@ -855,6 +884,32 @@ mod tests {
         assert_eq!(
             application_local_state(&snapshot, None, None, &declarations),
             Err(AdapterError::WrongType("mode"))
+        );
+        let declarations = [
+            APPLICATION_LOCAL_SLOTS[0],
+            APPLICATION_LOCAL_SLOTS[0],
+            APPLICATION_LOCAL_SLOTS[1],
+            APPLICATION_LOCAL_SLOTS[2],
+            APPLICATION_LOCAL_SLOTS[3],
+        ];
+        assert_eq!(
+            application_local_state(&snapshot, None, None, &declarations),
+            Err(AdapterError::DuplicateSlot("mode"))
+        );
+        let declarations = [
+            APPLICATION_LOCAL_SLOTS[0],
+            APPLICATION_LOCAL_SLOTS[1],
+            APPLICATION_LOCAL_SLOTS[2],
+            APPLICATION_LOCAL_SLOTS[3],
+            LocalSlotDeclaration {
+                name: "unexpected",
+                locally_owned: true,
+                value_type: LocalSlotType::String,
+            },
+        ];
+        assert_eq!(
+            application_local_state(&snapshot, None, None, &declarations),
+            Err(AdapterError::UnexpectedSlot("unexpected".into()))
         );
     }
 
