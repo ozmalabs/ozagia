@@ -72,3 +72,28 @@ production callers or dispatch changes. The `read_bytes` limit is signed
 64-bit in Rust, while Python integers are unbounded. The platform may also
 expose different OS errors for missing, permission, or traversal failures, as
 the Python implementation does.
+
+`ozagia-security-policy` is an opt-in, std-only port of the pure `Grants`
+value behavior in `src/ozagia/core/access.py`. It provides a typed `Role`
+enum, project-role values, role-rank comparisons, ordered visible filtering,
+and system access checks. An empty grant denies all projects and system access
+by default. `everything` grants `Owner` for every project and allows system
+access. The shared `rust/fixtures/grants.tsv` cases run in Rust and through
+`rust/scripts/validate_grants_fixtures.py`, which extracts only the Python
+`Grants` class and role definitions without importing its dependencies.
+`Grants::local_operator()` and `Grants::nobody()` construct values equivalent
+to Python's `LOCAL_OPERATOR` and `NOBODY`; this slice does not expose global
+singleton constants.
+
+The Rust API accepts only valid `Role` enum values and `allows` takes a typed
+minimum role; Python accepts role strings and raises `KeyError` for unknown
+values. Rust construction also uses typed roles, so malformed role entries
+that Python's unvalidated `Grants` value can hold are not representable.
+Duplicate project IDs supplied to the Rust constructor use the last role,
+matching mapping construction. This crate does not parse registries or perform
+I/O, locking, audit, or grant mutations, and has no production callers.
+Registry validation normally rejects invalid role strings before they reach
+`Grants`; direct Python construction can still hold them, while Rust's typed
+`Role` deliberately makes such values unrepresentable. The workspace MSRV is
+Rust 1.70; the role comparison implementation uses `Option::is_some_and`, which
+is available since Rust 1.70.
