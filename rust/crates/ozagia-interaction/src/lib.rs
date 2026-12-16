@@ -146,8 +146,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingRequest {
     pub id: String,
-    pub principal_id: String,
-    pub session_generation: u64,
+    principal_id: String,
+    session_generation: u64,
     /// Captured at submission. Changing the current mode never retargets it.
     pub resolution: Resolution,
 }
@@ -155,16 +155,14 @@ pub struct PendingRequest {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
-    pub principal_id: String,
-    pub session_generation: u64,
+    principal_id: String,
+    session_generation: u64,
     pub draft: String,
     pub resolution: Resolution,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
-    /// Principal identity comes from the trusted host boundary, never a widget.
-    SetPrincipal(Option<String>),
     SetMode(Mode),
     SetDraft(String),
     Select {
@@ -190,8 +188,8 @@ pub enum WidgetHint {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppState {
-    pub principal_id: Option<String>,
-    pub session_generation: u64,
+    principal_id: Option<String>,
+    session_generation: u64,
     pub mode: Mode,
     pub draft: String,
     pub selections: BTreeMap<Mode, String>,
@@ -217,18 +215,6 @@ impl AppState {
     /// Apply a local event. Only explicit `Submit` can emit an effect.
     pub fn reduce(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::SetPrincipal(principal_id) => {
-                let principal_id = principal_id.filter(|id| !id.trim().is_empty());
-                if principal_id != self.principal_id {
-                    let Some(next_generation) = self.session_generation.checked_add(1) else {
-                        self.clear_principal_state();
-                        return Vec::new();
-                    };
-                    self.principal_id = principal_id;
-                    self.session_generation = next_generation;
-                    self.clear_local_state();
-                }
-            }
             Event::SetMode(mode) => self.mode = mode,
             Event::SetDraft(draft) => {
                 if self.principal_id.is_some() {
@@ -291,6 +277,25 @@ impl AppState {
         self.clear_local_state();
     }
 
+    /// Set or clear the authenticated principal from the trusted host
+    /// boundary. This is intentionally not a renderer `Event`. Returns false
+    /// only if the monotonic session generation is exhausted; state then
+    /// fails closed with no principal.
+    pub fn set_principal_trusted(&mut self, principal_id: Option<String>) -> bool {
+        let principal_id = principal_id.filter(|id| !id.trim().is_empty());
+        if principal_id == self.principal_id {
+            return true;
+        }
+        let Some(next_generation) = self.session_generation.checked_add(1) else {
+            self.clear_principal_state();
+            return false;
+        };
+        self.principal_id = principal_id;
+        self.session_generation = next_generation;
+        self.clear_local_state();
+        true
+    }
+
     /// Complete a request from the trusted task/service adapter only. This
     /// method is separate from renderer input events. Pass the original
     /// request returned in `Effect::Submit`.
@@ -329,7 +334,7 @@ mod tests {
     }
 
     fn sign_in(state: &mut AppState, principal_id: &str) {
-        state.reduce(Event::SetPrincipal(Some(principal_id.into())));
+        assert!(state.set_principal_trusted(Some(principal_id.into())));
     }
 
     #[test]
@@ -524,7 +529,7 @@ mod tests {
         });
         let Effect::Submit(old_request) = old_effect.into_iter().next().unwrap();
 
-        state.reduce(Event::SetPrincipal(None));
+        assert!(state.set_principal_trusted(None));
         assert!(state.principal_id.is_none());
         assert!(state.draft.is_empty());
         assert!(state.selections.is_empty());
@@ -587,7 +592,7 @@ mod tests {
         let mut state = AppState::default();
         sign_in(&mut state, "alice");
         state.session_generation = u64::MAX;
-        state.reduce(Event::SetPrincipal(Some("bob".into())));
+        assert!(!state.set_principal_trusted(Some("bob".into())));
         assert!(state.principal_id.is_none());
         assert_eq!(state.session_generation, u64::MAX);
         assert!(state
