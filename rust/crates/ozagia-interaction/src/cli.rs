@@ -1,7 +1,7 @@
 //! Deterministic, read-only plain-text presentation of interaction snapshots.
 //!
-//! This presenter intentionally omits identity, targets, action names, and
-//! free-form rationale/messages. Only status and mode metadata are rendered.
+//! This presenter renders routing explanations while omitting identity and
+//! effect details. Terminal control characters in user-visible text are escaped.
 
 use std::fmt::Write;
 
@@ -31,10 +31,13 @@ pub fn present(snapshot: &InteractionSnapshot) -> String {
         writeln!(out, "Mode: {}", summary.headline()).unwrap();
         writeln!(
             out,
-            "Explanation: selected {}; effective {}; scope {}; confirmation {}",
-            summary.selected.key(),
-            summary.effective.key(),
-            scope_label(summary.scope.kind),
+            "Explanation: {}",
+            escape_controls(&summary.explanation_text())
+        )
+        .unwrap();
+        writeln!(
+            out,
+            "Mode confirmation: {}",
             if summary.requires_mode_confirmation() {
                 "required"
             } else {
@@ -45,6 +48,7 @@ pub fn present(snapshot: &InteractionSnapshot) -> String {
     } else {
         writeln!(out, "Mode: {}", snapshot.selected_mode.label()).unwrap();
         writeln!(out, "Explanation: unavailable").unwrap();
+        writeln!(out, "Mode confirmation: unavailable").unwrap();
     }
 
     writeln!(out, "Draft: {}", escape_controls(&snapshot.draft)).unwrap();
@@ -81,15 +85,6 @@ pub fn present(snapshot: &InteractionSnapshot) -> String {
         }
     }
     out
-}
-
-fn scope_label(scope: crate::ScopeKind) -> &'static str {
-    match scope {
-        crate::ScopeKind::Host => "host",
-        crate::ScopeKind::Project => "project",
-        crate::ScopeKind::Task => "task",
-        crate::ScopeKind::Unresolved => "unresolved",
-    }
 }
 
 fn review_status(status: &ReviewStatus) -> &'static str {
@@ -165,26 +160,63 @@ mod tests {
     }
 
     #[test]
-    fn output_is_deterministic_and_redacts_identity_and_action_details() {
+    fn renders_complete_routing_explanation_and_is_deterministic() {
         let view = snapshot();
         let rendered = present(&view);
         assert_eq!(rendered, present(&view));
-        for secret in [
-            "secret-target",
-            "secret-action",
-            "secret-rationale",
-            "secret-ambiguity",
-            "secret-request",
-            "secret-review",
-            "secret-revision",
-            "secret-id",
-            "secret-message",
-        ] {
-            assert!(!rendered.contains(secret), "leaked {secret}");
-        }
+        assert!(rendered.contains(
+            "Explanation: Auto · unresolved · scope task · target secret-target · action secret-action · rationale secret-rationale · ambiguity secret-ambiguity"
+        ));
+        assert!(rendered.contains("Mode confirmation: required"));
         assert!(rendered.contains("Draft: draft text"));
         assert!(rendered.contains("ready (project)"));
         assert!(rendered.contains("failed"));
+    }
+
+    #[test]
+    fn escapes_hostile_control_text_in_every_routing_field() {
+        let mut view = snapshot();
+        let summary = view.mode_summary.as_mut().unwrap();
+        summary.scope.target = Some("target\n\u{1b}[2J".into());
+        summary.action = Some("action\r\u{7f}".into());
+        summary.rationale = "reason\t\u{9b}31m".into();
+        summary.ambiguity = Some("ambiguous\u{0}\u{1b}]title\u{7}".into());
+        let rendered = present(&view);
+        assert!(rendered.contains(r"target target\n\u{1b}[2J"));
+        assert!(rendered.contains(r"action action\r\u{7f}"));
+        assert!(rendered.contains(r"rationale reason\t\u{9b}31m"));
+        assert!(rendered.contains(r"ambiguity ambiguous\0\u{1b}]title\u{7}"));
+        let explanation = rendered
+            .lines()
+            .find(|line| line.starts_with("Explanation: "))
+            .unwrap();
+        assert!(!explanation.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn omits_principal_session_and_internal_ids() {
+        let mut view = snapshot();
+        view.pending[0].id = "PRINCIPAL_SESSION:secret".into();
+        view.reviews[0].review_id = "review-internal-secret".into();
+        view.reviews[0].request_id = "request-internal-secret".into();
+        view.reviews[0].revision = "revision-internal-secret".into();
+        view.outcomes.insert(
+            "outcome-internal-secret".into(),
+            Outcome::Failed {
+                message: "outcome-message-secret".into(),
+            },
+        );
+        let rendered = present(&view);
+        for secret in [
+            "PRINCIPAL_SESSION:secret",
+            "review-internal-secret",
+            "request-internal-secret",
+            "revision-internal-secret",
+            "outcome-internal-secret",
+            "outcome-message-secret",
+        ] {
+            assert!(!rendered.contains(secret), "leaked {secret}");
+        }
     }
 
     #[test]
