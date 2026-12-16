@@ -29,12 +29,29 @@ config source precedence, TOML parsing, security confinement, packaging, and
 rollback behavior remain outside this pilot. Python remains authoritative for
 all runtime behavior pending their separate parity and release gates.
 
+The config crate also implements ordinary `config_sources` / `config_path`
+selection with explicit root, `OZAGIA_CONFIG` and `OZAGIA_STATE_DIR` snapshot
+values, cwd, and home. It only probes `is_file`; it does not read TOML, access
+ambient environment variables, discover Git roots, perform scoped reads, or
+write files. Legacy env, root, then state sources precede the versioned repo
+source; when the env selector names the versioned file, it is classified as
+repo schema. The shared `rust/fixtures/config-sources.tsv` has 11 rows and is
+run by the Rust unit test and Python source validator, comparing the ordered
+`paths` list as well as active source and precedence. Relative roots and
+relative env paths use injected cwd. `~` and `~/...` use the
+injected home. `~user` expansion is not implemented (Python consults the user
+database); Rust treats it as a relative path. Symlink resolution follows the
+host filesystem through the existing-prefix resolver. Windows drive/UNC,
+case-folding, inaccessible paths, dangling symlinks, and concurrent namespace
+changes are not established as Python-compatible. Python remains authoritative
+until platform and packaging gates pass.
+
 Run `cargo fmt --check`, `cargo test --workspace`, and
 `cargo tree --workspace -e normal`. Run
 `python3 rust/scripts/validate_key_fixtures.py` and
 `python3 rust/scripts/validate_config_fixtures.py` to check the 21 key and 7
 shared configuration rows against Python source (plus a Python-only symlink
-ancestor probe). The Rust unit tests read those
+ancestor probe), and 10 config source rows. The Rust unit tests read those
 same fixture files via `include_str!`, so the cases are checked by both
 implementations without serde or other third-party crates.
 

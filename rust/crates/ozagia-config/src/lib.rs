@@ -2,6 +2,138 @@
 //! No environment reads or filesystem writes are performed.
 use std::path::{Component, Path, PathBuf};
 
+/// Ordinary configuration source selection. Files are only probed; contents
+/// are never opened or parsed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigSources {
+    pub root: PathBuf,
+    pub legacy: Option<PathBuf>,
+    pub legacy_kind: Option<&'static str>,
+    pub repo_config: PathBuf,
+    pub repo_exists: bool,
+    pub active: Option<PathBuf>,
+    pub precedence: Vec<&'static str>,
+    pub paths: Vec<PathBuf>,
+}
+
+impl ConfigSources {
+    pub fn active_kind(&self) -> Option<&'static str> {
+        if self.legacy.is_some() {
+            Some("legacy")
+        } else if self.repo_exists {
+            Some("repo")
+        } else {
+            None
+        }
+    }
+
+    pub fn paths(&self) -> &[PathBuf] {
+        &self.paths
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConfigError(pub String);
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+/// Select ordinary (non-scoped) config sources from explicit process inputs.
+/// `cwd` and `home` are injected; no ambient environment or Git is consulted.
+pub fn config_sources(
+    root: &Path,
+    env_config: Option<&str>,
+    env_state_dir: Option<&str>,
+    cwd: &Path,
+    home: &Path,
+) -> Result<ConfigSources, ConfigError> {
+    let absolute_root = if root.is_absolute() {
+        root.to_path_buf()
+    } else {
+        cwd.join(root)
+    };
+    let root = resolve(&absolute_root);
+    let repo = root.join("ozagia/config.toml");
+    let expand = |value: &str| -> PathBuf {
+        let expanded = if value == "~" {
+            home.to_path_buf()
+        } else if let Some(rest) = value.strip_prefix("~/") {
+            home.join(rest)
+        } else {
+            PathBuf::from(value)
+        };
+        resolve(&if expanded.is_absolute() {
+            expanded
+        } else {
+            cwd.join(expanded)
+        })
+    };
+    let mut legacy = None;
+    let mut kind = None;
+    let mut env_named_repo = false;
+    if let Some(value) = env_config.filter(|s| !s.is_empty()) {
+        let candidate = expand(value);
+        if !candidate.is_file() {
+            return Err(ConfigError(format!(
+                "$OZAGIA_CONFIG names {}, which is not a file",
+                candidate.display()
+            )));
+        } else if candidate == repo {
+            // The versioned file keeps the repository schema.
+            env_named_repo = true;
+        } else {
+            legacy = Some(candidate);
+            kind = Some("env");
+        }
+    }
+    if legacy.is_none() && !env_named_repo {
+        let root_legacy = root.join(".ozagia.toml");
+        if root_legacy.is_file() {
+            legacy = Some(root_legacy);
+            kind = Some("root");
+        } else {
+            let state = match env_state_dir.filter(|s| !s.is_empty()) {
+                Some(s) => {
+                    let p = PathBuf::from(s);
+                    resolve(&if p.is_absolute() { p } else { root.join(p) })
+                }
+                None => root.join(".ozagia"),
+            };
+            let state_legacy = state.join("config.toml");
+            if state_legacy.is_file() {
+                legacy = Some(state_legacy);
+                kind = Some("state");
+            }
+        }
+    }
+    let repo_exists = repo.is_file();
+    let active = legacy.clone().or_else(|| repo_exists.then(|| repo.clone()));
+    let precedence = [("legacy", legacy.is_some()), ("repo", repo_exists)]
+        .into_iter()
+        .filter_map(|(name, yes)| yes.then_some(name))
+        .collect();
+    let mut paths = Vec::new();
+    if let Some(path) = &legacy {
+        paths.push(path.clone());
+    }
+    if repo_exists {
+        paths.push(repo.clone());
+    }
+    Ok(ConfigSources {
+        root,
+        legacy,
+        legacy_kind: kind,
+        repo_config: repo,
+        repo_exists,
+        active,
+        precedence,
+        paths,
+    })
+}
+
 /// Resolve like `Path.resolve(strict=False)` by canonicalizing the longest
 /// existing prefix and lexically applying the remaining components.
 ///
@@ -155,6 +287,107 @@ mod tests {
                 external.join("resolved-state")
             );
         }
+        let _ = std::fs::remove_dir_all(base);
+    }
+
+    #[test]
+    fn shared_source_fixtures() {
+        let base = std::env::temp_dir().join(format!("ozagia-sources-{}", std::process::id()));
+        let root = base.join("project");
+        let home = base.join("home");
+        let cwd = base.join("work");
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        let data = include_str!("../../../fixtures/config-sources.tsv");
+        let mut count = 0;
+        for row in data
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        {
+            let f: Vec<_> = row.split('|').collect();
+            assert_eq!(f.len(), 9, "{row}");
+            let _ = std::fs::remove_dir_all(root.join(".ozagia"));
+            let _ = std::fs::remove_dir_all(root.join("ozagia"));
+            let _ = std::fs::remove_file(root.join(".ozagia.toml"));
+            let _ = std::fs::remove_file(cwd.join("legacy.toml"));
+            match f[1] {
+                "root" | "both" => {
+                    std::fs::write(root.join(".ozagia.toml"), "").unwrap();
+                }
+                _ => {}
+            }
+            match f[1] {
+                "state" | "both" | "relative_state" => {
+                    std::fs::create_dir_all(root.join("custom-state")).unwrap();
+                    std::fs::write(root.join("custom-state/config.toml"), "").unwrap();
+                }
+                _ => {}
+            }
+            if ["repo", "both", "env_repo"].contains(&f[1]) {
+                std::fs::create_dir_all(root.join("ozagia")).unwrap();
+                std::fs::write(root.join("ozagia/config.toml"), "").unwrap();
+            }
+            if f[1] == "env" || f[1] == "relative_env" {
+                std::fs::write(cwd.join("legacy.toml"), "").unwrap();
+            }
+            if f[1] == "missing_env" { /* missing intentionally */ }
+            let env = match f[1] {
+                "env" => Some(root.join("custom-env.toml").to_string_lossy().into_owned()),
+                "missing_env" => Some("missing.toml".to_owned()),
+                "env_repo" => Some(
+                    root.join("ozagia/config.toml")
+                        .to_string_lossy()
+                        .into_owned(),
+                ),
+                "relative_env" => Some("legacy.toml".to_owned()),
+                _ => None,
+            };
+            if f[1] == "env" {
+                std::fs::write(root.join("custom-env.toml"), "").unwrap();
+            }
+            let state = ["state", "both", "relative_state"]
+                .contains(&f[1])
+                .then_some("custom-state");
+            let input_root = if f[1] == "relative_root" {
+                Path::new("project")
+            } else {
+                &root
+            };
+            let got = config_sources(input_root, env.as_deref(), state, &cwd, &home);
+            if f[2] == "error" {
+                let err = got.unwrap_err();
+                assert_eq!(
+                    err.0,
+                    format!(
+                        "$OZAGIA_CONFIG names {}, which is not a file",
+                        cwd.join("missing.toml").display()
+                    ),
+                    "{row}"
+                );
+            } else {
+                let got = got.unwrap();
+                assert_eq!(got.active_kind().unwrap_or("none"), f[2], "{row}");
+                assert_eq!(got.legacy_kind.unwrap_or("none"), f[3], "{row}");
+                assert_eq!(got.precedence.join(","), f[4], "{row}");
+                let relative = |path: &Path| {
+                    path.strip_prefix(&base)
+                        .unwrap()
+                        .to_string_lossy()
+                        .replace('\\', "/")
+                };
+                assert_eq!(relative(&got.root), f[6], "{row}");
+                assert_eq!(
+                    got.active.as_deref().map(relative).unwrap_or_default(),
+                    f[7],
+                    "{row}"
+                );
+                let actual_paths: Vec<_> = got.paths.iter().map(|path| relative(path)).collect();
+                assert_eq!(actual_paths.join(","), f[8], "{row}");
+            }
+            count += 1;
+        }
+        assert_eq!(count, 11);
         let _ = std::fs::remove_dir_all(base);
     }
 }
