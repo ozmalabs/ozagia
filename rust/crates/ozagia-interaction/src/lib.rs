@@ -1,0 +1,302 @@
+//! Framework independent interaction state for the O2 Rust migration pilot.
+//!
+//! This crate stores local UI state and emits a typed request only after an
+//! explicit submit event. It has no renderer, network, filesystem, or model
+//! dependencies. A host must still authorize and validate every request.
+
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub enum Mode {
+    Setup,
+    Project,
+    Agentic,
+    Auto,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Scope {
+    pub kind: ScopeKind,
+    pub target: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ScopeKind {
+    Host,
+    Project,
+    Task,
+    Unresolved,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Resolution {
+    pub mode: Mode,
+    pub scope: Scope,
+    pub rationale: String,
+    pub ambiguity: Option<String>,
+}
+
+impl Resolution {
+    pub fn resolved(mode: Mode, scope: Scope, rationale: impl Into<String>) -> Self {
+        Self {
+            mode,
+            scope,
+            rationale: rationale.into(),
+            ambiguity: None,
+        }
+    }
+
+    pub fn unresolved(rationale: impl Into<String>, ambiguity: impl Into<String>) -> Self {
+        Self {
+            mode: Mode::Auto,
+            scope: Scope {
+                kind: ScopeKind::Unresolved,
+                target: None,
+            },
+            rationale: rationale.into(),
+            ambiguity: Some(ambiguity.into()),
+        }
+    }
+
+    pub fn can_dispatch(&self) -> bool {
+        self.ambiguity.is_none() && self.scope.kind != ScopeKind::Unresolved
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Outcome {
+    ReviewRequired { review_id: String },
+    Completed { receipt_id: String },
+    Failed { message: String },
+    Cancelled,
+    Stale { current_revision: Option<String> },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingRequest {
+    pub id: String,
+    /// Captured at submission. Changing the current mode never retargets it.
+    pub resolution: Resolution,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Request {
+    pub id: String,
+    pub draft: String,
+    pub resolution: Resolution,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Event {
+    SetMode(Mode),
+    SetDraft(String),
+    Select {
+        mode: Mode,
+        selection: Option<String>,
+    },
+    Submit {
+        request_id: String,
+        resolution: Resolution,
+    },
+    Resolve {
+        request_id: String,
+        outcome: Outcome,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Effect {
+    Submit(Request),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum WidgetHint {
+    SuggestedLabel(String),
+    SuggestedLayout(String),
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AppState {
+    pub mode: Mode,
+    pub draft: String,
+    pub selections: BTreeMap<Mode, String>,
+    pub pending: BTreeMap<String, PendingRequest>,
+    pub outcomes: BTreeMap<String, Outcome>,
+}
+
+impl Default for AppState {
+    fn default() -> Self {
+        Self {
+            mode: Mode::Auto,
+            draft: String::new(),
+            selections: BTreeMap::new(),
+            pending: BTreeMap::new(),
+            outcomes: BTreeMap::new(),
+        }
+    }
+}
+
+impl AppState {
+    /// Apply a local event. Only explicit `Submit` can emit an effect.
+    pub fn reduce(&mut self, event: Event) -> Vec<Effect> {
+        match event {
+            Event::SetMode(mode) => self.mode = mode,
+            Event::SetDraft(draft) => self.draft = draft,
+            Event::Select { mode, selection } => {
+                if let Some(selection) = selection {
+                    self.selections.insert(mode, selection);
+                } else {
+                    self.selections.remove(&mode);
+                }
+            }
+            Event::Submit {
+                request_id,
+                resolution,
+            } => {
+                if !resolution.can_dispatch()
+                    || request_id.is_empty()
+                    || self.pending.contains_key(&request_id)
+                    || self.outcomes.contains_key(&request_id)
+                {
+                    return Vec::new();
+                }
+                let request = Request {
+                    id: request_id.clone(),
+                    draft: self.draft.clone(),
+                    resolution: resolution.clone(),
+                };
+                self.pending.insert(
+                    request_id.clone(),
+                    PendingRequest {
+                        id: request_id,
+                        resolution,
+                    },
+                );
+                return vec![Effect::Submit(request)];
+            }
+            Event::Resolve {
+                request_id,
+                outcome,
+            } => {
+                if self.pending.remove(&request_id).is_some() {
+                    self.outcomes.insert(request_id, outcome);
+                }
+            }
+        }
+        Vec::new()
+    }
+
+    /// Hints are presentation-only. This method deliberately returns no state
+    /// transition or effect, even when a hint contains command-like text.
+    pub fn accept_hint(&mut self, _hint: WidgetHint) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn project_resolution() -> Resolution {
+        Resolution::resolved(
+            Mode::Project,
+            Scope {
+                kind: ScopeKind::Project,
+                target: Some("relay".into()),
+            },
+            "focused project",
+        )
+    }
+
+    #[test]
+    fn navigation_draft_and_selection_never_emit_effects() {
+        let mut state = AppState::default();
+        assert!(state
+            .reduce(Event::SetDraft("inspect status".into()))
+            .is_empty());
+        assert!(state
+            .reduce(Event::Select {
+                mode: Mode::Project,
+                selection: Some("task:7".into())
+            })
+            .is_empty());
+        assert!(state.reduce(Event::SetMode(Mode::Agentic)).is_empty());
+        assert_eq!(state.draft, "inspect status");
+        assert_eq!(state.selections[&Mode::Project], "task:7");
+    }
+
+    #[test]
+    fn submit_captures_original_resolution_and_switch_does_not_retarget() {
+        let mut state = AppState::default();
+        state.reduce(Event::SetDraft("raise priority".into()));
+        let effects = state.reduce(Event::Submit {
+            request_id: "r1".into(),
+            resolution: project_resolution(),
+        });
+        assert_eq!(
+            effects,
+            vec![Effect::Submit(Request {
+                id: "r1".into(),
+                draft: "raise priority".into(),
+                resolution: project_resolution()
+            })]
+        );
+        state.reduce(Event::SetMode(Mode::Setup));
+        assert_eq!(state.pending["r1"].resolution, project_resolution());
+        assert!(state
+            .reduce(Event::Submit {
+                request_id: "r1".into(),
+                resolution: project_resolution()
+            })
+            .is_empty());
+    }
+
+    #[test]
+    fn ambiguous_auto_and_unresolved_scope_cannot_dispatch() {
+        let mut state = AppState::default();
+        let resolution = Resolution::unresolved("multiple targets", "choose one target");
+        assert!(!resolution.can_dispatch());
+        assert!(state
+            .reduce(Event::Submit {
+                request_id: "r1".into(),
+                resolution
+            })
+            .is_empty());
+        assert!(state.pending.is_empty());
+    }
+
+    #[test]
+    fn typed_outcomes_close_only_the_matching_pending_request() {
+        let mut state = AppState::default();
+        state.reduce(Event::Submit {
+            request_id: "r1".into(),
+            resolution: project_resolution(),
+        });
+        state.reduce(Event::Resolve {
+            request_id: "unknown".into(),
+            outcome: Outcome::Completed {
+                receipt_id: "x".into(),
+            },
+        });
+        assert!(state.pending.contains_key("r1"));
+        state.reduce(Event::Resolve {
+            request_id: "r1".into(),
+            outcome: Outcome::ReviewRequired {
+                review_id: "review-1".into(),
+            },
+        });
+        assert!(!state.pending.contains_key("r1"));
+        assert_eq!(
+            state.outcomes["r1"],
+            Outcome::ReviewRequired {
+                review_id: "review-1".into()
+            }
+        );
+    }
+
+    #[test]
+    fn widget_hints_are_non_authoritative() {
+        let mut state = AppState::default();
+        let before = state.clone();
+        state.accept_hint(WidgetHint::SuggestedLabel("run arbitrary command".into()));
+        assert_eq!(state, before);
+    }
+}
