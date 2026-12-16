@@ -1,0 +1,71 @@
+# key|TOML value|normalized TOML value, or ! on validation error
+index.source_dirs|[" src ", "src", "./tests", "."]|["src", "tests", "."]
+index.source_dirs|[]|!
+index.source_dirs|["../escape"]|!
+index.source_dirs|["/absolute"]|!
+index.source_dirs|["src/*.py"]|!
+index.test_dirs|["tests", "tests"]|["tests"]
+index.map_dirs|[]|[]
+index.import_roots|["src", "src"]|["src"]
+index.docs_all|["docs/**"]|["docs/**"]
+index.key_docs|["README.md"]|["README.md"]
+index.command_docs|["docs/commands.md"]|["docs/commands.md"]
+index.changed_exclude|["vendor/**"]|["vendor/**"]
+index.entrypoint_prefixes|["src/main"]|["src/main"]
+index.docs|[" docs\\*.md ", "docs/*.md"]|["docs/*.md"]
+index.docs|["../secret"]|!
+index.docs|"not a list"|!
+index.skip_dirs|[" build ", "build"]|["build"]
+index.skip_dirs|["a/b"]|!
+memory.skip_dirs|[".cache"]|[".cache"]
+index.path_prefixes|["src", "src"]|["src"]
+index.path_prefixes|["src\\lib"]|!
+index.path_prefixes|["src/lib"]|!
+adapters.modules|["pkg.module:Adapter", "pkg.module:Adapter"]|["pkg.module:Adapter"]
+adapters.modules|["pkg..module:Adapter"]|["pkg..module:Adapter"]
+adapters.modules|["pkg.module:Adapter"]|["pkg.module:Adapter"]
+adapters.modules|["pkg.module:"]|!
+reads.outline_lines|10000000|10000000
+reads.outline_lines|10000001|!
+reads.structured_outline_bytes|1000000000|1000000000
+reads.structured_outline_bytes|true|!
+reads.structured_outline_lines|0|0
+reads.structured_outline_lines|-1|!
+reads.outline_bytes|1000000000|1000000000
+reads.outline_bytes|1000000001|!
+reads.repeat|" note "|"note"
+reads.repeat|"skip"|!
+reads.repeat_by_harness.pytest|"off"|"off"
+reads.repeat_by_harness.9bad|"stub"|!
+reads.repeat_by_harness.unittest|"invalid"|!
+tests.select|"off"|"none"
+testing.captured|"smoke"|"smoke"
+testing.captured|"off"|"none"
+testing.cache|false|false
+tests.cache|true|true
+tests.cache|1|!
+jobs.enabled|false|false
+lint.enabled|true|true
+lint.timeout_s|0.001|0.001
+lint.timeout_s|600.001|!
+lint.timeout_s|nan|!
+lint.python|"ruff"|"ruff"
+lint.rust|"cargo"|!
+migration.python|"  "|""
+migration.rust|"src\\rust"|"src/rust"
+migration.rust|"../rust"|!
+migration.infer|true|true
+security.tools|["cargo", "cargo"]|["cargo"]
+security.tools|["unknown"]|!
+security.max_findings|10000|10000
+security.max_findings|0|!
+security.fail_on|"high"|"high"
+security.fail_on|"urgent"|!
+security.secret_allowlist|["path:src/file", "rule:token"]|["path:src/file", "rule:token"]
+security.secret_allowlist|["sha256:"]|!
+security.finding_allowlist|["sha256:0123456789abcdef"]|["sha256:0123456789abcdef"]
+security.finding_allowlist|["sha256:ABCDEF0123456789"]|!
+security.finding_allowlist|["path:src/file", "rule:unused"]|["path:src/file", "rule:unused"]
+security.enabled|true|true
+security.allow_network|false|false
+security.block_secrets|true|true

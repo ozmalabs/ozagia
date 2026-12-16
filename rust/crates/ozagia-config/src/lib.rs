@@ -8,6 +8,8 @@ mod project_mapping;
 pub use project_mapping::{
     map_project_config, ProjectMapError, ProjectMapErrorKind, ProjectMapping,
 };
+mod registry_validation;
+pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
 /// Select sources using the scoped-read path contract. All process inputs are
 /// explicit and paths remain lexical, matching `Path.absolute()`.
