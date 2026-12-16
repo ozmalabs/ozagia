@@ -8,12 +8,22 @@ and response operation fields remain opaque JSON objects; no operation schema
 is interpreted. The small client reply helper mirrors Python's missing-ID
 acceptance and mismatched non-null-ID rejection.
 
+`request_expired` mirrors the server's expired-before-dispatch check for
+`tool` and `after`: only a JSON number in `deadline_ms` is considered, and
+expiration is strict (`now_ms > deadline_ms`). Booleans, missing fields,
+strings, and other operations are not expired. Shared cases in
+`fixtures/deadlines.json` are checked by Rust and by
+`scripts/validate_daemon_deadline_fixtures.py`, which calls the Python
+server's `_expired` predicate with a fixed clock. Rust compares numeric
+deadlines through `f64`; ordinary epoch-millisecond values are exact, while
+integer precision can be lost for values above 2^53.
+
 Shared cases in `fixtures/cases.json` are consumed by Rust tests and compared
 against `json.loads` plus the envelope rules in the source-tree Python
 validator. Python remains the behavior reference.
 
 Intentionally outside this codec: sockets, connection lifecycle, processing
-multiple frames, dispatch, deadlines/cancellation, response fallback sizing,
+multiple frames, dispatch, deadline execution/cancellation, response fallback sizing,
 and production routing. In particular, the Python server's oversized-response
 fallback selects different shapes based on dispatched operation results; that
 is server/dispatch behavior, not frame encoding. This crate does not claim

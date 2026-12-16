@@ -5,6 +5,32 @@ use std::fmt;
 pub const PROTOCOL_VERSION: u64 = 1;
 pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
+/// Return whether a `tool` or `after` request is expired before dispatch.
+/// `now_ms` is Unix epoch milliseconds. JSON integer deadlines are converted
+/// to `f64` for comparison, so very large values above 2^53 may lose integer
+/// precision; ordinary epoch-millisecond values remain exactly representable.
+/// This mirrors the Python server's strict `now_ms > deadline_ms` predicate.
+pub fn request_expired(request: &Value, now_ms: f64) -> bool {
+    let Some(object) = request.as_object() else {
+        return false;
+    };
+    if !matches!(
+        object.get("op").and_then(Value::as_str),
+        Some("tool" | "after")
+    ) {
+        return false;
+    }
+    let Some(deadline) = object.get("deadline_ms").and_then(|value| match value {
+        Value::Number(number) => Some(number),
+        _ => None,
+    }) else {
+        return false;
+    };
+    deadline
+        .as_f64()
+        .is_some_and(|deadline_ms| now_ms > deadline_ms)
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Frame {
     Blank,
@@ -170,6 +196,22 @@ mod tests {
             encode_frame(&over),
             Err(EncodeError::Oversized { bytes }) if bytes == MAX_MESSAGE_BYTES + 1
         ));
+    }
+
+    #[test]
+    fn deadline_shared_fixtures() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../fixtures/deadlines.json")).unwrap();
+        for case in fixture["cases"].as_array().unwrap() {
+            let request = &case["request"];
+            let now_ms = case["now_ms"].as_f64().unwrap();
+            assert_eq!(
+                request_expired(request, now_ms),
+                case["expired"].as_bool().unwrap(),
+                "{}",
+                case["name"].as_str().unwrap()
+            );
+        }
     }
 
     #[test]

@@ -1,0 +1,17 @@
+{
+  "cases": [
+    {"name":"bool-true","request":{"op":"tool","deadline_ms":true},"now_ms":1000,"expired":false},
+    {"name":"bool-false","request":{"op":"after","deadline_ms":false},"now_ms":1000,"expired":false},
+    {"name":"missing","request":{"op":"tool"},"now_ms":1000,"expired":false},
+    {"name":"string","request":{"op":"tool","deadline_ms":"999"},"now_ms":1000,"expired":false},
+    {"name":"integer-past","request":{"op":"tool","deadline_ms":999},"now_ms":1000,"expired":true},
+    {"name":"integer-equal","request":{"op":"after","deadline_ms":1000},"now_ms":1000,"expired":false},
+    {"name":"integer-future","request":{"op":"tool","deadline_ms":1001},"now_ms":1000,"expired":false},
+    {"name":"float-past","request":{"op":"after","deadline_ms":999.5},"now_ms":1000.0,"expired":true},
+    {"name":"float-equal","request":{"op":"tool","deadline_ms":1000.0},"now_ms":1000.0,"expired":false},
+    {"name":"float-future","request":{"op":"after","deadline_ms":1000.5},"now_ms":1000.0,"expired":false},
+    {"name":"other-op","request":{"op":"stats","deadline_ms":1},"now_ms":1000,"expired":false},
+    {"name":"invalid-op","request":{"op":1,"deadline_ms":1},"now_ms":1000,"expired":false},
+    {"name":"non-object","request":[{"op":"tool","deadline_ms":1}],"now_ms":1000,"expired":false}
+  ]
+}
