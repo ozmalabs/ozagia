@@ -207,6 +207,94 @@ pub struct InteractionSnapshot {
     pub outcomes: BTreeMap<String, Outcome>,
 }
 
+/// The SDK application draft's declared local state slots. This adapter is
+/// deliberately opt-in and carries no service task, principal, or session data.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApplicationLocalState {
+    pub mode: String,
+    pub draft: String,
+    pub selected_project: Option<String>,
+    pub selected_run: Option<String>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LocalSlotType {
+    Mode,
+    String,
+    NullableString,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LocalSlotDeclaration {
+    pub name: &'static str,
+    pub locally_owned: bool,
+    pub value_type: LocalSlotType,
+}
+
+pub const APPLICATION_LOCAL_SLOTS: [LocalSlotDeclaration; 4] = [
+    LocalSlotDeclaration {
+        name: "mode",
+        locally_owned: true,
+        value_type: LocalSlotType::Mode,
+    },
+    LocalSlotDeclaration {
+        name: "draft",
+        locally_owned: true,
+        value_type: LocalSlotType::String,
+    },
+    LocalSlotDeclaration {
+        name: "selectedProject",
+        locally_owned: true,
+        value_type: LocalSlotType::NullableString,
+    },
+    LocalSlotDeclaration {
+        name: "selectedRun",
+        locally_owned: true,
+        value_type: LocalSlotType::NullableString,
+    },
+];
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdapterError {
+    MissingSlot(&'static str),
+    WrongOwner(&'static str),
+    WrongType(&'static str),
+    InvalidMode(String),
+}
+
+/// Validate SDK supplied slot declarations and project the shared snapshot
+/// into precisely those local fields. The caller supplies schema facts so the
+/// SDK remains optional and untrusted declarations cannot widen the mapping.
+pub fn application_local_state(
+    snapshot: &InteractionSnapshot,
+    selected_project: Option<String>,
+    selected_run: Option<String>,
+    declarations: &[LocalSlotDeclaration],
+) -> Result<ApplicationLocalState, AdapterError> {
+    for expected in APPLICATION_LOCAL_SLOTS {
+        let actual = declarations
+            .iter()
+            .find(|slot| slot.name == expected.name)
+            .ok_or(AdapterError::MissingSlot(expected.name))?;
+        if !actual.locally_owned {
+            return Err(AdapterError::WrongOwner(expected.name));
+        }
+        if actual.value_type != expected.value_type {
+            return Err(AdapterError::WrongType(expected.name));
+        }
+    }
+    let mode = snapshot.selected_mode.key().to_owned();
+    if !["auto", "setup", "project", "agentic"].contains(&mode.as_str()) {
+        return Err(AdapterError::InvalidMode(mode));
+    }
+    Ok(ApplicationLocalState {
+        mode,
+        draft: snapshot.draft.clone(),
+        selected_project,
+        selected_run,
+    })
+}
+
 impl Resolution {
     pub fn resolved(mode: Mode, scope: Scope, rationale: impl Into<String>) -> Self {
         Self {
@@ -725,6 +813,49 @@ mod tests {
             },
             "focused project",
         )
+    }
+
+    #[test]
+    fn sdk_application_fixture_maps_only_declared_local_state() {
+        let fixture = include_str!("../fixtures/ozagia-application.json");
+        for declaration in APPLICATION_LOCAL_SLOTS {
+            assert!(fixture.contains(&format!("\"{}\":{{\"owner\":\"local\"", declaration.name)));
+        }
+        assert!(fixture.contains("\"enum\":[\"auto\",\"setup\",\"project\",\"agentic\"]"));
+        let state = AppState::default();
+        let mapped = application_local_state(
+            &state.snapshot(None),
+            Some("p1".into()),
+            None,
+            &APPLICATION_LOCAL_SLOTS,
+        )
+        .unwrap();
+        assert_eq!(mapped.mode, "auto");
+        assert_eq!(mapped.draft, "");
+        assert_eq!(mapped.selected_project.as_deref(), Some("p1"));
+        assert_eq!(mapped.selected_run, None);
+    }
+
+    #[test]
+    fn sdk_adapter_rejects_missing_remote_or_mistyped_slots() {
+        let state = AppState::default();
+        let snapshot = state.snapshot(None);
+        assert_eq!(
+            application_local_state(&snapshot, None, None, &APPLICATION_LOCAL_SLOTS[..3]),
+            Err(AdapterError::MissingSlot("selectedRun"))
+        );
+        let mut declarations = APPLICATION_LOCAL_SLOTS;
+        declarations[0].locally_owned = false;
+        assert_eq!(
+            application_local_state(&snapshot, None, None, &declarations),
+            Err(AdapterError::WrongOwner("mode"))
+        );
+        declarations[0] = APPLICATION_LOCAL_SLOTS[0];
+        declarations[0].value_type = LocalSlotType::String;
+        assert_eq!(
+            application_local_state(&snapshot, None, None, &declarations),
+            Err(AdapterError::WrongType("mode"))
+        );
     }
 
     #[test]
