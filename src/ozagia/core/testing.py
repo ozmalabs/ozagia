@@ -823,14 +823,15 @@ def _test_coverage_contract(root: Path, test_dirs: Sequence[str],
     return result
 
 
-def _declared_coverage_for(path: str, contract: Mapping[str, Any]) -> set[str]:
-    tests: set[str] = set()
+def matching_coverage_rules(paths: Sequence[str], contract: Mapping[str, Any]) -> list[dict[str, Any]]:
     if contract.get("status") != "valid":
-        return tests
-    for rule in contract.get("rules", ()):
-        if any(_pattern_matches(path, pattern) for pattern in rule["paths"]):
-            tests.update(rule["tests"])
-    return tests
+        return []
+    return [rule for rule in contract["rules"]
+            if any(_pattern_matches(path, pattern) for path in paths for pattern in rule["paths"])]
+
+
+def _declared_coverage_for(path: str, contract: Mapping[str, Any]) -> set[str]:
+    return {test for rule in matching_coverage_rules([path], contract) for test in rule["tests"]}
 
 
 def _discover_tests(root: Path, graph: Mapping[str, Any] | None,

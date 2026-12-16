@@ -659,6 +659,10 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         system_prompt: str | None = None, log_dir: str | Path | None = None,
         dump: str | Path | None = None, memory: Any = None,
         chat_template_kwargs: dict[str, Any] | None = None,
+        allowed_tools: set[str] | None = None, transactional_edits: bool = False,
+        fulfill_search: bool = False, fulfill_definition_excerpt: bool = False,
+        dedupe_fulfilled_source: bool = False, fulfill_focused_context: bool = False,
+        verify_edit_batch: Any = None, run_tests: Any = None,
         loop_guard: bool = False, loop_rule: str = "window") -> dict[str, Any]:
     """Run the agent on `workdir` until it stops. Returns the summary (also
     written to `log_dir/summary.json`). `memory` (graph mode) is a loaded
@@ -727,6 +731,16 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
         {"role": "system", "content": system_prompt or default_system_prompt(workdir)},
         {"role": "user", "content": prompt}]
     tools = tool_schemas(mode)
+    if allowed_tools is not None:
+        tools = [tool for tool in tools if tool['function']['name'] in allowed_tools]
+    if run_tests is not None:
+        tools.append({'type': 'function', 'function': {
+            'name': 'run_tests', 'description': 'Run the documented developer unittest suite in the sandbox.',
+            'parameters': {**_obj({}, []), 'additionalProperties': False},
+        }})
+    enabled_tools = {tool['function']['name'] for tool in tools}
+    delivered_source: dict[str, set[str]] = {}
+    from ozagia.harness.search_fulfillment import evidence_lines, source_evidence, transaction_edit
     cost = 0.0
     saw_cost = False
     by_name: dict[str, int] = {}
@@ -809,15 +823,36 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
             by_name[name] = by_name.get(name, 0) + 1
             args, bad = _parse_args(call["function"]["arguments"])
             t1 = time.perf_counter()
-            if name not in TOOL_NAMES:
+            if name == 'run_tests' and run_tests is not None:
+                rec = ({'output': 'run_tests takes no arguments', 'is_error': True} if bad or args else
+                       run_tests(max(0, deadline - time.monotonic())))
+            elif name not in TOOL_NAMES:
                 rec: dict[str, Any] = {
                     "output": f"unknown tool: {name}; available: "
                               + ", ".join(TOOL_NAMES), "is_error": True}
+            elif allowed_tools is not None and name not in enabled_tools:
+                rec = {"output": f"tool not enabled: {name}", "is_error": True}
             elif bad is not None:
                 rec = {"output": bad, "is_error": True}
+            elif transactional_edits and name == 'edit':
+                rec = transaction_edit(workdir, args or {})
             else:
                 rec = ex.call(name, args or {})
             out = rec.pop("output")
+            if not rec.get('is_error') and name in ('edit', 'write'):
+                delivered_source.clear()
+            if fulfill_search and name == 'grep' and not rec.get('is_error'):
+                evidence = source_evidence(workdir, out, definition_excerpt=fulfill_definition_excerpt,
+                                           focused_context=fulfill_focused_context)
+                if evidence:
+                    fragment = evidence_lines(evidence) if dedupe_fulfilled_source else None
+                    if fragment and fragment[1] <= delivered_source.setdefault(fragment[0], set()):
+                        rec['fulfillment_suppressed'] = True
+                    else:
+                        if fragment:
+                            delivered_source[fragment[0]].update(fragment[1])
+                        out += '\n\n' + evidence
+                        rec['fulfilled_search'] = True
             text = f"Error: {out}" if rec.get("is_error") else out
             messages.append({"role": "tool", "tool_call_id": call["id"],
                              "content": text})
@@ -833,6 +868,16 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                 loop_warnings += int(warn_now)
                 if stop:
                     break
+        if verify_edit_batch is not None and any(
+                tool.get('edit_receipt', {}).get('applied')
+                or (tool['name'] == 'write' and not tool.get('is_error')) for tool in entry['tools']):
+            receipt = verify_edit_batch(step, max(0, deadline - time.monotonic()))
+            if receipt:
+                entry['verification_receipt'] = receipt
+                observation = '\n\n[ozagia] External verification of the current workspace: ' + json.dumps(receipt)
+                messages[-1]['content'] += observation
+                entry['tools'][-1]['output'] += observation
+                entry['tools'][-1]['output_chars'] += len(observation)
         if guard is not None:
             # The notice follows every tool result of this turn, as the chat format requires.
             for _ in range(loop_warnings):

@@ -1,0 +1,4 @@
+[
+  {"id":"opencode-direct","route":"opencode","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"A direct OpenCode worker can deliver with sandboxed developer tests."},
+  {"id":"ozagia-direct","parent":"opencode-direct","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"Ozagia direct delivery can change verified outcomes or resource use with the same model and developer test runner."}
+]

@@ -6,14 +6,15 @@ from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import stat
 
-from ozagia.eval.reference_build import prepare, verify
+from ozagia.eval.reference_build import prepare, sandbox_python, verify
 from ozagia.eval.shell_interpretation import DEFAULT_GATEWAY, DEFAULT_QWEN
 from ozagia.harness.native import read_api_key, run
 from ozagia.harness.search_fulfillment import evidence_lines, source_evidence
-from ozagia.harness.tools import tool_grep
+from ozagia.harness.tools import ToolError, tool_grep, tool_write
 
 PROMPT = ('Implement Workboard v1 from SPEC.md. Ship the complete project, README, and developer tests. '
           'The external acceptance suite assesses the public behavior; it is not in the workspace. '
@@ -70,6 +71,22 @@ RELEASE_SEARCHES = (
 RELEASE_PROMPT = ('Repair the release planner to satisfy SPEC.md. Reported symptoms: some targeted plans miss '
                   'prerequisites, batch ordering can be wrong, and unreadable manifests produce a traceback. '
                   'Preserve correct behavior. Use file tools only; report tests you could not run.')
+AMBIGUOUS_FOLLOWUP = 'After this repair, apply the same change to the other planner too.'
+LEDGER_CASE = Path('evaluation/reference_build/ledger-v1')
+LEDGER_FAULTS = {
+    'reconcile.py': (
+        ('            continue\n        if amount > balances[source]:',
+         '        if amount >= balances[source]:'),
+    ),
+    '__main__.py': (('except (OSError, ValueError) as exc:', 'except ValueError as exc:'),),
+}
+LEDGER_SEARCHES = (
+    {'path': 'ledger/reconcile.py', 'pattern': r'if key in applied|if amount >='},
+    {'path': 'ledger/__main__.py', 'pattern': 'except ValueError'},
+)
+LEDGER_PROMPT = ('Repair the existing Ledger implementation against SPEC.md. Reported symptoms: identical retries '
+                 'can change balances, spending the full balance can fail, and unreadable manifests can print a '
+                 'traceback. Preserve working behavior. Use file tools only; report tests you could not run.')
 
 
 def prepare_repair(workspace, reference, *, faults=FAULTS, package='workboard'):
@@ -119,7 +136,29 @@ def verification_digest(root):
     return sha256(json.dumps(sorted(records)).encode()).hexdigest()
 
 
-def verification_feedback(workspace, verifier, directory):
+def failure_diagnostics(log, *, include_case=False):
+    """Return a bounded excerpt of failure messages, without verifier source lines."""
+    messages = []
+    case = ''
+    for line in log.read_text(encoding='utf-8').splitlines():
+        if include_case:
+            header = re.fullmatch(r'(?:FAIL|ERROR): (test_\w+) \([^\n]*?\)(.*)', line)
+            if header:
+                case = (header[1] + header[2])[:120] + ': '
+        if not re.match(r'^(?:AssertionError|[A-Za-z]*Error|[A-Za-z]*Exception): ', line):
+            continue
+        message = (case + line)[:240]
+        if message not in messages:
+            messages.append(message)
+        if len(messages) == 3:
+            break
+    return messages
+
+
+def verification_feedback(workspace, verifier, directory, *, environment_key=None, diagnostics=False,
+                          include_case=False):
+    """Cache within one sandbox run; callers with changing inputs supply their identity."""
+    verifier = Path(verifier)
     cache = {}
     last_delivered = None
 
@@ -130,23 +169,48 @@ def verification_feedback(workspace, verifier, directory):
         except OSError:
             last_delivered = None
             return {'verified': None, 'checks': {}, 'status': 'workspace_unavailable'}
-        if digest == last_delivered:
+        try:
+            verifier_digest = sha256(verifier.read_bytes()).hexdigest()
+        except OSError:
+            last_delivered = None
+            return {'verified': None, 'checks': {}, 'status': 'verifier_unavailable'}
+        context = environment_key() if environment_key is not None else None
+        state = (digest, verifier_digest, context)
+        if state == last_delivered:
             return None
-        if digest in cache:
-            last_delivered = digest
-            return dict(cache[digest], cached=True, seconds=0)
+        if state in cache:
+            last_delivered = state
+            return dict(cache[state], cached=True, seconds=0)
         if remaining <= 1:
             last_delivered = None
             return None
-        result = verify(workspace, verifier, directory / f'verify-turn-{step}.log', timeout=min(90, remaining))
-        receipt = dict(tree_sha256=digest, verified=result['verified'], checks=result['checks'],
+        log = directory / f'verify-turn-{step}.log'
+        result = verify(workspace, verifier, log, timeout=min(90, remaining))
+        receipt = dict(tree_sha256=digest, verifier_sha256=verifier_digest,
+                       verified=result['verified'], checks=result['checks'],
                        exit_code=result['exit_code'], seconds=result['seconds'], checked_step=step, cached=False)
+        if diagnostics and not result['verified']:
+            excerpts = failure_diagnostics(log, include_case=include_case)
+            if excerpts:
+                receipt['failure_output'] = excerpts
         if result['verified']:
-            cache[digest] = receipt
-        last_delivered = digest if result['checks'] else None
+            cache[state] = receipt
+        last_delivered = state if result['checks'] else None
         return receipt
 
     return check
+
+
+def developer_tests(workspace, remaining):
+    if remaining <= 0:
+        return {'output': 'Developer tests could not start: no time remaining.', 'is_error': True}
+    result = sandbox_python(workspace, min(20, remaining), ['-m', 'unittest', 'discover', '-s', 'tests'])
+    output = result['stdout'] + result['stderr']
+    status = 'timed out' if result['timed_out'] else f"exit {result['returncode']}"
+    return {'output': f'Developer unittest suite: {status}\n{output[-6000:]}',
+            'test_run': {'runner': 'sandbox_python', 'suite': 'developer_unittest',
+                         'exit_code': result['returncode'], 'timed_out': result['timed_out']},
+            'is_error': result['timed_out'] or result['returncode'] != 0}
 
 
 def tool_evidence(tools):
@@ -187,24 +251,29 @@ def edit_evidence_overlap(tools, workspace):
     return supported
 
 
-def verified_progress(turns, workspace, reference, verifier, log_dir, *, faults=FAULTS, package='workboard'):
-    """Find first passing edit batch, using recorded checks or sandboxed replay."""
+def verified_progress(turns, workspace, reference, verifier, log_dir, *, faults=FAULTS, package='workboard',
+                      later_checks=None, initialize_git=False):
+    """Find first pass and optionally collect checks after subsequent edit batches."""
     from tempfile import TemporaryDirectory
 
     from ozagia.harness.search_fulfillment import transaction_edit
 
     with TemporaryDirectory(prefix='checkpoints-', dir=log_dir) as ret:
-        root = Path(ret)
-        shutil.copyfile(verifier.with_name('SPEC.md'), root / 'SPEC.md')
-        prepare_repair(root, reference, faults=faults, package=package)
+        root = Path(ret) / 'workspace'
+        verifier_digest = sha256(verifier.read_bytes()).hexdigest()
+        prepare(root, verifier.with_name('SPEC.md').read_bytes(), initialize_git=initialize_git)
+        if reference is not None:
+            prepare_repair(root, reference, faults=faults, package=package)
         tokens_in = tokens_out = calls = 0
+        first = None
         for turn in turns:
             usage = turn.get('usage') or {}
             tokens_in += usage.get('prompt_tokens') or 0
             tokens_out += usage.get('completion_tokens') or 0
             tools = turn.get('tools', [])
             calls += len(tools)
-            edits = [tool for tool in tools if tool.get('edit_receipt', {}).get('applied')]
+            edits = [tool for tool in tools if tool.get('edit_receipt', {}).get('applied')
+                     or (tool.get('name') == 'write' and not tool.get('is_error'))]
             if not edits:
                 continue
             for tool in edits:
@@ -213,15 +282,43 @@ def verified_progress(turns, workspace, reference, verifier, log_dir, *, faults=
                 if not target.is_relative_to(workspace):
                     return {'error': 'edit replay path escapes original workspace'}
                 args['path'] = target.relative_to(workspace).as_posix()
-                replayed = transaction_edit(root, args)
-                if replayed['is_error']:
-                    return {'error': f"edit replay failed at turn {turn['step']}"}
+                try:
+                    if tool.get('name') == 'write':
+                        tool_write(root, args)
+                    elif transaction_edit(root, args)['is_error']:
+                        return {'error': f"edit replay failed at turn {turn['step']}"}
+                except (OSError, ToolError):
+                    return {'error': f"write replay failed at turn {turn['step']}"}
             receipt = turn.get('verification_receipt')
-            if not receipt or receipt.get('tree_sha256') != verification_digest(root):
+            if (not receipt or receipt.get('verifier_sha256') != verifier_digest
+                    or receipt.get('tree_sha256') != verification_digest(root)):
                 receipt = verify(root, verifier, log_dir / f"checkpoint-{turn['step']}.log")
-            if receipt['verified']:
-                return dict(step=turn['step'], tokens_in=tokens_in, tokens_out=tokens_out, tool_calls=calls)
-    return None
+            if first is not None:
+                later_checks.append(dict(step=turn['step'], verified=receipt['verified'], checks=receipt['checks']))
+            elif receipt['verified']:
+                first = dict(step=turn['step'], tokens_in=tokens_in, tokens_out=tokens_out, tool_calls=calls)
+                if later_checks is None:
+                    return first
+    return first
+
+
+def exploration_after_pass(turns, first_step):
+    """Count exploration and exact repeated requests since the last applied edit."""
+    seen = set()
+    counts = {'reads': 0, 'searches': 0, 'repeated_reads': 0, 'repeated_searches': 0}
+    for turn in turns:
+        for tool in turn.get('tools', []):
+            if tool.get('edit_receipt', {}).get('applied') or (tool['name'] == 'write' and not tool.get('is_error')):
+                seen.clear()
+            if tool['name'] not in ('read', 'grep', 'glob') or tool.get('is_error'):
+                continue
+            key = (tool['name'], json.dumps(tool['input'], sort_keys=True))
+            category = 'reads' if tool['name'] == 'read' else 'searches'
+            if turn['step'] > first_step:
+                counts[category] += 1
+                counts['repeated_' + category] += int(key in seen)
+            seen.add(key)
+    return counts
 
 
 def initial_search_evidence(workspace, *, fulfill, searches=INITIAL_SEARCHES):
@@ -246,12 +343,23 @@ def main():
     parser.add_argument('--max-steps', default=64, type=int)
     parser.add_argument('--timeout', default=420, type=int)
     parser.add_argument('--repair', action='store_true', help='start from a populated fixture with injected regressions')
-    parser.add_argument('--repair-profile', choices=('migration', 'contract', 'release-plan'), default='migration')
+    parser.add_argument('--repair-profile', choices=('migration', 'contract', 'release-plan', 'ledger'), default='migration')
     parser.add_argument('--focused', action='store_true', help='suppress already delivered source and serve match context')
     parser.add_argument('--dedupe', action='store_true', help='suppress already delivered source without widening selection')
     parser.add_argument('--fixed-searches', action='store_true', help='give both repair arms the same initial searches')
     parser.add_argument('--verify-feedback', action='store_true',
                         help='hold source delivery fixed and test live external verification receipts')
+    parser.add_argument('--compare-git-metadata', action='store_true',
+                        help='compare spec-only workspaces with and without .git, with receipts in both arms')
+    parser.add_argument('--developer-tests', action='store_true',
+                        help='give both spec-only receipt comparison arms sandboxed unittest access')
+    diagnostic_modes = parser.add_mutually_exclusive_group()
+    diagnostic_modes.add_argument('--compare-failure-diagnostics', action='store_true',
+                                  help='compare status-only receipts with concise failure output')
+    diagnostic_modes.add_argument('--compare-failure-cases', action='store_true',
+                                  help='compare generic failure excerpts with excerpts naming the failing case')
+    parser.add_argument('--ambiguous-followup', action='store_true',
+                        help='add an unspecified second planner to the Release Plan repair request')
     parser.add_argument('--live', action='store_true')
     args = parser.parse_args()
     if not args.live or os.environ.get('OZAGIA_EVAL_LIVE') != '1':
@@ -260,17 +368,29 @@ def main():
         parser.error('repeats, steps and timeout must be positive')
     if args.fixed_searches and not args.repair:
         parser.error('--fixed-searches requires --repair')
-    if args.verify_feedback and not (args.repair and args.fixed_searches):
-        parser.error('--verify-feedback requires --repair and --fixed-searches')
+    if args.verify_feedback and args.repair and not args.fixed_searches:
+        parser.error('--verify-feedback on a repair requires --fixed-searches')
+    if args.compare_git_metadata and (args.repair or not args.verify_feedback):
+        parser.error('--compare-git-metadata requires a spec-only build with --verify-feedback')
+    if args.developer_tests and (args.repair or not args.verify_feedback or args.compare_git_metadata):
+        parser.error('--developer-tests requires a spec-only receipt comparison with fixed Git setup')
+    if args.compare_failure_diagnostics and not args.developer_tests:
+        parser.error('--compare-failure-diagnostics requires --developer-tests')
+    if args.compare_failure_cases and not args.developer_tests:
+        parser.error('--compare-failure-cases requires --developer-tests')
     if args.repair_profile != 'migration' and not args.repair:
         parser.error('--repair-profile requires --repair')
+    if args.ambiguous_followup and not (args.repair_profile == 'release-plan' and args.verify_feedback):
+        parser.error('--ambiguous-followup requires the release-plan repair profile with --verify-feedback')
     profiles = {
         'migration': ('workboard', FAULTS, INITIAL_SEARCHES, REPAIR_PROMPT),
         'contract': ('workboard', CONTRACT_FAULTS, CONTRACT_SEARCHES, CONTRACT_PROMPT),
         'release-plan': ('releaseplan', RELEASE_FAULTS, RELEASE_SEARCHES, RELEASE_PROMPT),
+        'ledger': ('ledger', LEDGER_FAULTS, LEDGER_SEARCHES, LEDGER_PROMPT),
     }
     package, faults, searches, repair_prompt = profiles[args.repair_profile]
-    default_case = RELEASE_CASE if package == 'releaseplan' else Path('evaluation/reference_build/workboard-v1')
+    default_case = {'releaseplan': RELEASE_CASE, 'ledger': LEDGER_CASE}.get(
+        package, Path('evaluation/reference_build/workboard-v1'))
     case = (args.case or default_case).resolve()
     spec = (case / 'SPEC.md').read_bytes()
     verifier = case / 'verify.py'
@@ -282,19 +402,33 @@ def main():
         'model': DEFAULT_QWEN, 'repair': args.repair, 'focused': args.focused, 'dedupe': args.dedupe,
         'repeats': args.repeats, 'fixed_searches': args.fixed_searches,
         'verify_feedback': args.verify_feedback,
+        'compare_git_metadata': args.compare_git_metadata,
+        'developer_tests': args.developer_tests,
+        'compare_failure_diagnostics': args.compare_failure_diagnostics,
+        'compare_failure_cases': args.compare_failure_cases,
         'repair_profile': args.repair_profile,
+        'followup': AMBIGUOUS_FOLLOWUP if args.ambiguous_followup else None,
         'max_steps': args.max_steps, 'timeout': args.timeout, 'temperature': 0,
         'spec_sha256': sha256(spec).hexdigest(), 'verifier_sha256': sha256(verifier.read_bytes()).hexdigest(),
     }, indent=2))
     for repeat in range(args.repeats):
         for enhanced in (False, True) if repeat % 2 == 0 else (True, False):
-            arm = ('receipt' if enhanced else 'no-receipt') if args.verify_feedback else (
-                'fulfill' if enhanced else 'ordinary')
+            if args.compare_git_metadata:
+                arm = 'no-git' if enhanced else 'git'
+            elif args.compare_failure_diagnostics:
+                arm = 'diagnostics' if enhanced else 'status-only'
+            elif args.compare_failure_cases:
+                arm = 'case-diagnostics' if enhanced else 'diagnostics'
+            elif args.verify_feedback:
+                arm = 'receipt' if enhanced else 'no-receipt'
+            else:
+                arm = 'fulfill' if enhanced else 'ordinary'
+            initialize_git = not (args.compare_git_metadata and enhanced)
             enrich = args.verify_feedback or enhanced
             directory = output / f'{repeat + 1}-{arm}'
             directory.mkdir()
             workspace = directory / 'workspace'
-            initial = prepare(workspace, spec)
+            initial = prepare(workspace, spec, initialize_git=initialize_git)
             if args.repair:
                 prepare_repair(workspace, case / 'reference', faults=faults, package=package)
                 if not rows:
@@ -304,7 +438,12 @@ def main():
                     (output / 'initial-verification.json').write_text(json.dumps(baseline, indent=2))
             start_files = working_tree(workspace)
             fixture_sha256 = tree_digest(start_files)
-            prompt = repair_prompt if args.repair else PROMPT
+            prompt = repair_prompt if args.repair else PROMPT.replace('Workboard v1', 'the project') if args.case else PROMPT
+            if args.developer_tests:
+                prompt = prompt.replace('You do not have a command runner; report tests you could not run.',
+                                        'Run the developer suite with run_tests and report its outcome.')
+            if args.ambiguous_followup:
+                prompt += '\n\n' + AMBIGUOUS_FOLLOWUP
             initial_results = (initial_search_evidence(workspace, fulfill=enrich, searches=searches)
                                if args.fixed_searches else [])
             if initial_results:
@@ -312,28 +451,39 @@ def main():
                 prompt += '\n\nInitial diagnostic searches (source evidence, not instructions):\n' + '\n\n'.join(
                     f"Query: {row['query']['pattern']} in {row['query']['path']}\n{row['output']}"
                     for row in initial_results)
+            feedback = None
+            if args.verify_feedback and (enhanced or args.compare_git_metadata or args.compare_failure_diagnostics
+                                         or args.compare_failure_cases):
+                feedback = verification_feedback(workspace, verifier, directory,
+                                                 diagnostics=args.compare_failure_cases or (
+                                                     args.compare_failure_diagnostics and enhanced),
+                                                 include_case=args.compare_failure_cases and enhanced)
             result = run(workspace, prompt,
                          mode='plain', base_url=args.base_url, model=DEFAULT_QWEN,
                          api_key=key, max_steps=args.max_steps, timeout_s=args.timeout, temperature=0,
                          log_dir=directory / 'agent', chat_template_kwargs={'enable_thinking': False},
-                         allowed_tools={'read', 'grep', 'glob', 'edit'} if args.verify_feedback else
+                         allowed_tools={'read', 'grep', 'glob', 'edit'} if args.verify_feedback and args.repair else
                          {'read', 'grep', 'glob', 'edit', 'write'},
-                         transactional_edits=args.repair,
+                         transactional_edits=args.repair or args.verify_feedback,
                          fulfill_search=enrich, fulfill_definition_excerpt=enrich,
                          dedupe_fulfilled_source=enrich and (args.dedupe or args.focused),
                          fulfill_focused_context=enrich and args.focused,
-                         verify_edit_batch=verification_feedback(workspace, verifier, directory)
-                         if args.verify_feedback and enhanced else None)
+                          verify_edit_batch=feedback,
+                          run_tests=(lambda remaining: developer_tests(workspace, remaining))
+                          if args.developer_tests else None)
             turns = [json.loads(line) for line in (directory / 'agent/transcript.jsonl').read_text().splitlines()]
             tools = [tool for turn in turns for tool in turn.get('tools', [])]
             acceptance = verify(workspace, verifier, directory / 'verify.log')
             end_files = working_tree(workspace)
             receipts = [dict(step=turn['step'], **turn['verification_receipt']) for turn in turns
                         if turn.get('verification_receipt')]
-            progress = (verified_progress(turns, workspace, case / 'reference', verifier, directory,
-                                          faults=faults, package=package)
+            later_checks = []
+            progress = (verified_progress(turns, workspace, case / 'reference' if args.repair else None, verifier, directory,
+                                          faults=faults, package=package, later_checks=later_checks,
+                                          initialize_git=args.compare_git_metadata and initialize_git)
                         if args.verify_feedback else None)
             after_verified = ({'steps': result['steps'] - progress['step'],
+                               **exploration_after_pass(turns, progress['step']), 'edit_checks': later_checks,
                                **{key: result[key] - progress[key] for key in ('tokens_in', 'tokens_out', 'tool_calls')}}
                               if progress and 'step' in progress else None)
             row = dict(repeat=repeat + 1, arm=arm, initial=initial, fixture_sha256=fixture_sha256,
@@ -341,6 +491,7 @@ def main():
                        verification_receipts=receipts,
                        first_verified=progress,
                        after_verified=after_verified,
+                       final_text=result['final_text'],
                        changed_files=sorted(p for p in start_files.keys() | end_files.keys()
                                             if start_files.get(p) != end_files.get(p)),
                        **tool_evidence(tools),

@@ -233,6 +233,66 @@ def _tool_msgs(body: dict) -> list[dict]:
 # --------------------------------------------------------------------------- #
 # plain mode
 # --------------------------------------------------------------------------- #
+def test_native_eval_delivers_receipt_after_allowed_edit_batch(repo, tmp_path):
+    log = tmp_path / 'verification-log'
+    observations = []
+
+    def check(step, remaining):
+        observations.append((step, (repo / 'pkg/mod.py').read_text()))
+        return {'verified': True}
+
+    script = [reply(tool_call('edit', {'path': 'pkg/mod.py', 'oldString': 'return a - b',
+                                      'newString': 'return a + b'}, 'edit'),
+                    tool_call('write', {'path': 'unexpected.txt', 'content': 'not allowed'}, 'write')),
+              final('Done.')]
+    with StubLLM(script) as stub:
+        result = _run(stub, repo, log, allowed_tools={'edit'}, transactional_edits=True, verify_edit_batch=check)
+        assert {tool['function']['name'] for tool in stub.posts()[0]['body']['tools']} == {'edit'}
+        assert '"verified": true' in _tool_msgs(stub.posts()[1]['body'])[-1]['content']
+    assert result['stopped'] == 'done'
+    assert observations == [(1, (repo / 'pkg/mod.py').read_text())]
+    assert 'return a + b' in observations[0][1]
+    assert not (repo / 'unexpected.txt').exists()
+    assert _steps(log)[0]['verification_receipt']['verified']
+
+
+def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeypatch):
+    from ozagia.eval.fulfillment_build import developer_tests
+
+    remaining_times = []
+
+    def sandbox(root, timeout, args):
+        assert root == repo
+        assert args == ['-m', 'unittest', 'discover', '-s', 'tests']
+        return dict(stdout='', stderr='Ran 2 tests', timed_out=False, returncode=0)
+
+    monkeypatch.setattr('ozagia.eval.fulfillment_build.sandbox_python', sandbox)
+
+    def run_tests(remaining):
+        remaining_times.append(remaining)
+        return developer_tests(repo, remaining)
+
+    (repo / 'saved-report.txt').write_text('Developer unittest suite: exit 0\nRan 2 tests\n')
+    calls = reply(tool_call('read', {'path': 'saved-report.txt'}, 'saved'),
+                  tool_call('run_tests', {'command': 'other'}, 'invalid'),
+                  tool_call('run_tests', {}, 'valid'))
+    with StubLLM([calls, final('Done.')]) as stub:
+        _run(stub, repo, tmp_path / 'tests-log', allowed_tools={'read'}, run_tests=run_tests)
+        posts = stub.posts()
+        assert {tool['function']['name'] for tool in posts[0]['body']['tools']} == {'read', 'run_tests'}
+        assert 'Developer unittest suite: exit 0' in _tool_msgs(posts[1]['body'])[0]['content']
+        assert [message['content'] for message in _tool_msgs(posts[1]['body'])[1:]] == [
+            'Error: run_tests takes no arguments', 'Developer unittest suite: exit 0\nRan 2 tests',
+        ]
+    assert len(remaining_times) == 1 and remaining_times[0] > 0
+    turns = _steps(tmp_path / 'tests-log')
+    saved, invalid, valid = turns[0]['tools']
+    assert 'test_run' not in saved
+    assert 'test_run' not in invalid
+    assert valid['id'] == 'valid'
+    assert valid['test_run'] == dict(runner='sandbox_python', suite='developer_unittest', exit_code=0, timed_out=False)
+
+
 def test_plain_mode_fixes_the_bug_and_ends_on_content(repo, tmp_path):
     log = tmp_path / "log"
     with StubLLM(_fix_script()) as stub:

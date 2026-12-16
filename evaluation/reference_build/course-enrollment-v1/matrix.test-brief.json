@@ -1,0 +1,4 @@
+[
+  {"id":"previous-brief","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"legacy_test_brief":true,"hypothesis":"The previous test brief leaves behavior-level coverage to the worker."},
+  {"id":"behavior-brief","parent":"previous-brief","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"Asking workers to verify public examples improves developer coverage and verified delivery with the same tools."}
+]

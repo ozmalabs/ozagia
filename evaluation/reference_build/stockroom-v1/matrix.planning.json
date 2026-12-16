@@ -1,0 +1,4 @@
+[
+  {"id":"direct","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"A direct worker delivers the build with sandboxed developer tests."},
+  {"id":"planned","parent":"direct","route":"ozagia-planned","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"A tools-off plan can improve delivery enough to justify its overhead."}
+]

@@ -173,7 +173,266 @@ The [ten-minute rerun](../results/workboard_qwen4_pilot2_2026-12-11.md)
 separated implementation failures from build timeouts and exposed an
 undocumented planner output limit.
 The [12-run local Qwen4 matrix](../results/workboard_qwen4_matrix_2026-12-11.md)
-observed two fork requests and no fully verified builds.
+observed two fork requests and no fully verified builds. That was the opening
+calibration, not the current delivery baseline.
+
+### Current evidence and next comparison
+
+Status as of 2026-12-12, based on `main` at `df23eff`: the Workboard runner,
+public checks, contract guidance, completion recheck, and controlled recovery
+probe are implemented. These are evaluation mechanisms; their results do not
+qualify automatic completion or production defaults.
+
+- **Runnable feedback:** the [matched test-capable comparison](../results/workboard_qwen4_matrix_2026-12-11.md#matched-test-capable-interfaces)
+  verified 2/3 builds with named checks and 1/3 with fixed commands. Both
+  interfaces supported delivery; the discordant pair was a premature stop.
+- **Check selection:** [inferred scope](../results/workboard_qwen4_matrix_2026-12-11.md#inferred-operation-scope)
+  improved migration from 2/3 to 3/3, while full verification tied at 2/3.
+  The Workboard name heuristic is not a general graph-impact result.
+- **Refresh and repair:** [whole-build rechecks](../results/workboard_qwen4_matrix_2026-12-11.md#completion-time-rechecks)
+  found no failures across seven refreshed checks and triggered no repairs.
+  In the [controlled recovery probe](../results/workboard_qwen4_matrix_2026-12-11.md#controlled-recovery-from-a-stale-pass),
+  upfront failure output produced 3/3 verified artifacts versus 1/3 with a
+  regression notice alone. One feedback worker timed out after fixing the
+  artifact. This measures diagnosis for one injected fault, not the value
+  of always rechecking at completion.
+- **Cross-project evidence:** [Release Plan v1](2026-12-12_ocelot_shell_interpretation.md#distinguish-progress-from-voluntary-stopping)
+  is the first cross-project repair comparison. Both receipt arms reached
+  acceptance at turn 7, but only one stopped on the next response. It has
+  already informed calibration and cannot serve as the untouched holdout.
+
+1. **Keep the stopping decision separate.** The [paired Release Plan histories](../results/2026-12-12_ocelot_shell_interpretation.md#same-passing-workspace-different-histories)
+   had the same passing workspace. Seeing the receipt induced a stop in one
+   history and changed the next inspection tool in the other. Keep first
+   verified state, voluntary stop, and verified artifact at the cap distinct.
+   Test continuous behavior on an unseen task before adopting a stopping policy.
+2. **Check continuous repair on a new project.** The separately authored
+   [Ledger fixture](../../evaluation/reference_build/ledger-v1/SPEC.md) starts
+   at 3/6 after injection; the clean reference passes 6/6 in the same sandbox.
+   Freeze the receipt-visible and receipt-withheld arms before exposing the
+   task to the model. Compare independent acceptance, worker completion,
+   first verified state, subsequent regressions, and post-pass cost. The
+   control is verified offline at edit checkpoints, so the verifier's output
+   is the only additional evidence the treatment worker sees. This qualifies
+   a repair comparison. The [Ledger comparison](../results/2026-12-12_ocelot_shell_interpretation.md#continuous-repair-on-ledger-v1)
+   verified all four repairs, with two later turns in both receipt runs
+   versus 15 and 13 in the controls. Neither receipt run passed earlier.
+   Report timeout and failure costs alongside paired verified timing.
+3. **Check spec-only delivery.** The first new spec-only fixture is
+   [Window Report v1](../../evaluation/reference_build/window-report-v1/SPEC.md),
+   an offline CLI for aggregating room bookings. Start from the spec alone;
+   keep the reference and verifier outside the workspace. Both arms get the
+   same file tools and build budget. The receipt arm receives sandboxed
+   verification after successful writes and edits. The control is checked
+   at the same kind of checkpoint by offline replay. Distinguish first pass,
+   final acceptance, voluntary stop, and post-pass exploration.
+   The [first comparison](../results/2026-12-12_ocelot_shell_interpretation.md#spec-only-build-on-window-report-v1)
+   verified 1/2 receipt builds and 0/2 controls. Both controls failed only
+   their developer suites. The other receipt run never wrote a file and saw
+   no receipt. There was no jointly passing pair for a cost comparison.
+   The [Git metadata follow-up](../results/2026-12-12_ocelot_shell_interpretation.md#git-metadata-follow-up)
+   verified 1/2 builds in each setup; neither Git-present run repeated the
+   earlier metadata loop. The one jointly verified pair favored no Git on
+   time and model tokens, while the failed pair favored Git present on both.
+   Keep Window Report as a development fixture.
+4. **Measure receipts when developer tests are runnable.** Start both arms on
+   the fresh [Ballot Report spec](../../evaluation/reference_build/ballot-report-v1/SPEC.md)
+   with the same Git setup and developer test tool. `run_tests` runs fixed
+   unittest discovery in the read-only sandbox, without mounting the
+   independent verifier. Vary only the automatic acceptance receipt callback.
+   Track use and outcomes of developer tests as well as first pass, final
+   acceptance, voluntary stop, and cost. This comparison measures added
+   receipt value with developer test access; it does not isolate the value of
+   test access itself.
+   The [Ballot Report run](../results/2026-12-12_ocelot_shell_interpretation.md#spec-only-delivery-with-runnable-developer-tests)
+   exercised the developer test tool in all four arms but exposed an ambiguous
+   `OPTIONS` argument. All four workers parsed inline JSON while the verifier
+   expected a file path. Treat that run as fixture calibration. The
+   [revised comparison](../results/2026-12-12_ocelot_shell_interpretation.md#follow-up-with-explicit-file-arguments)
+   uses a worked invocation and requires rejection groups to pass a valid
+   input first. It verified one receipt build and no controls. The verified
+   worker kept running to the turn cap, while a control stopped with a
+   passing developer suite and an independently detected validation failure.
+   The [failure-diagnostic comparison](../results/2026-12-12_ocelot_shell_interpretation.md#status-only-receipts-versus-failure-diagnostics)
+   then verified 1/2 builds in each arm. Diagnostics reduced turns and tokens
+   in the one jointly verified pair, but both capped builds missed the same
+   extra-field validation rule. The generic exception excerpt omitted the
+   failing subtest. The [case-context comparison](../results/2026-12-12_ocelot_shell_interpretation.md#generic-excerpts-versus-failing-case-context)
+   verified 2/2 builds versus 1/2 with generic excerpts. The discordant
+   build failed its developer suite, and the extra-field failure did not
+   recur. A [matched checkpoint repair](../results/2026-12-12_ocelot_shell_interpretation.md#repair-from-the-same-malformed-row-checkpoint)
+   then reproduced the error but neither arm edited or repaired it within
+   eight turns. Both spent time on old backups and ran developer tests that
+   passed without exercising the failing input. Adding a [runnable targeted
+   check](../results/2026-12-12_ocelot_shell_interpretation.md#runnable-check-for-the-malformed-row)
+   repaired 2/2 versus 0/2 with developer tests alone, with the same
+   case-specific excerpt in both arms. On a distinct [signed-rank checkpoint](../results/2026-12-12_ocelot_shell_interpretation.md#runnable-check-for-a-signed-rank),
+   both arms repaired 2/2 and the targeted check confirmed the fix without
+   producing an earlier edit. All runs hit the turn cap. The [Ledger retry
+   comparison](../results/2026-12-12_ocelot_shell_interpretation.md#cross-project-targeted-check-ledger-retry)
+   verified 2/2 in both arms, with every worker editing at turn 3. Both
+   targeted-check workers stopped after confirming the fix; both controls
+   hit the cap. These three checkpoints show different observed effects.
+   Keep independent acceptance separate from public checks and freeze the
+   comparison before testing on an unseen whole build.
+5. **Frozen local holdout comparison (2026-12-14).** Use the existing native
+   receipt comparison with `--focused --verify-feedback --developer-tests`.
+   Freeze automatic status-only receipts versus no automatic receipts, with
+   local Qwen4 at temperature 0, three counterbalanced pairs, 32 turns and
+   240 seconds per run. Both arms get the same developer suite and file tools.
+   Use the newly authored [Stockroom v1 spec](../../evaluation/reference_build/stockroom-v1/SPEC.md)
+   with the reference and independent verifier outside worker checkouts. The
+   build couples inventory, reservations, transactional rollback, history, and
+   concurrent writers. Report delivery, first pass, voluntary stop and cost separately;
+   report failures and compare delivery cost only in jointly verified pairs.
+   This qualifies receipt feedback only; planning and context continuity need
+   their own matched routes.
+   The [Stockroom results](../results/2026-12-12_ocelot_shell_interpretation.md#frozen-spec-only-comparison-stockroom-v1)
+   verified 3/3 receipt builds and 2/3 controls at delivery. All six reached
+   a passing checkpoint; voluntary stops were 3/3 and 1/3 respectively.
+   The two jointly verified pairs disagreed on cost direction. Treat
+   Stockroom as observed evidence for this frozen comparison, and reserve a
+   separate unseen build for confirmation of a later candidate.
+6. **Calibrate direct versus planned delivery.** The local [Stockroom route
+   matrix](../../evaluation/reference_build/stockroom-v1/matrix.planning.json)
+   uses the same Qwen4 model and sandboxed developer tests in both editing
+   workers. `/coordinate` adds a tools-off planner with the spec overview;
+   `/implement` starts the worker directly. The 240-second deadline includes
+   planning. Measure planner admission, actual worker starts, developer test
+   use, independent acceptance, and model usage by role. Stockroom has already
+   informed calibration and is no longer a holdout.
+   The [route calibration](../results/2026-12-12_ocelot_shell_interpretation.md#stockroom-route-calibration-direct-versus-planned)
+   verified 2/2 planned builds and 1/2 direct. Planning was slower and used
+   more reported model tokens in the sole jointly verified pair. The seeded
+   order put direct first both times; explicitly counterbalance the next
+   comparison and use an unseen task before drawing a planning conclusion.
+   Freeze the follow-up before authoring the task: reuse the same two
+   candidates with `--counterbalance --repeats 2 --timeout 240`. Change only
+   the fixture and arm ordering. Compare final delivery and planner/worker
+   usage, with paired elapsed time only for jointly verified builds.
+   [Course Enrollment v1](../../evaluation/reference_build/course-enrollment-v1/SPEC.md)
+   is the new task: both CLI views share allocation rules for prerequisites,
+   preference rounds, slot conflicts, and limited seats. Its independent
+   verifier passes all six groups on the reference.
+   The [counterbalanced results](../results/2026-12-12_ocelot_shell_interpretation.md#counterbalanced-planning-comparison-course-enrollment-v1)
+   verified 2/2 direct builds and 0/2 planned. Both planned workers passed
+   their own developer suites but missed different CLI contracts. This
+   reverses the Stockroom result, with no jointly verified pair for timing.
+   Retain both task outcomes; do not treat planning as a qualified default.
+7. **Calibrate planner-to-worker context continuity.** The [Course Enrollment
+   continuity matrix](../../evaluation/reference_build/course-enrollment-v1/matrix.continuity.json)
+   compares a fresh worker session with an eligible fork of the planner's
+   session. Both arms keep the same model, planner, sandboxed developer tests,
+   180,224-token context limit, and 240-second deadline. Counterbalance two
+   pairs. Record actual fork requests and session IDs, acceptance, planner and
+   worker usage, and cache counters without assuming a fork reuses backend KV.
+   The [continuity comparison](../results/2026-12-12_ocelot_shell_interpretation.md#course-enrollment-context-continuity-fresh-versus-forked-worker)
+   verified 1/2 forked builds and 0/2 fresh builds. The other forked worker
+   stopped without a tool call after claiming it lacked workspace access.
+   First-step cache-read counts were identical across arms. Capture the
+   effective tool catalog at the fork boundary before attributing the
+   no-edit failure or recommending a fork default.
+   The benchmark's developer-test setup replaced the coordinator's MCP
+   server map, dropping `ozagia_checks_dev_plan_tests` while the worker
+   brief still advertised it. The runner now preserves both servers. Keep
+   pre-fix trace results separate from any rerun with the corrected catalog.
+   The [pre-fix request trace](../results/2026-12-12_ocelot_shell_interpretation.md#provider-request-trace-before-the-catalog-fix)
+   showed the same file and developer test tools on both arms, with the test
+   planning tool missing in all four runs. All workers called tools in the
+   traced rerun. The [corrected trace](../results/2026-12-12_ocelot_shell_interpretation.md#provider-request-trace-after-the-catalog-fix)
+   confirmed matching catalogs and use of both test tools by all four
+   workers. Fresh workers verified 2/2 and forked workers 0/2; both forked
+   workers implemented code but missed acceptance requirements. Keep the
+   original no-edit cause unresolved. The three samples do not qualify a
+   fork default or establish a backend prefill saving.
+8. **Expand the model and harness matrix after calibration.** Compare models
+   under one fixed route and harnesses on one fixed model. Keep hosted runs and
+   other live evaluations behind explicit operator opt-in.
+   The [fixed-model Course Enrollment matrix](../../evaluation/reference_build/course-enrollment-v1/matrix.harness.json)
+   compares direct OpenCode with Ozagia `/implement` in two counterbalanced
+   pairs. Both use local Qwen4, the same sandboxed developer test runner, and
+   a 240-second deadline. Ozagia also provides its normal worker brief and
+   graph-linked test planning, so treat this as a whole-route comparison.
+   The [fixed-model results](../results/2026-12-12_ocelot_shell_interpretation.md#fixed-model-harness-comparison-course-enrollment)
+   verified 1/2 Ozagia builds and 0/2 direct OpenCode builds. All three failed
+   builds passed their developer suites but rejected `student ID`. No pair
+   jointly verified. The remaining matrix item is a fixed-route model
+   comparison; hosted runs still need explicit operator opt-in.
+   Start with the [Qwen4 versus Sol matrix](../../evaluation/reference_build/course-enrollment-v1/matrix.models.json)
+   on `/implement`, with two counterbalanced pairs, the same sandboxed
+   developer test setup and a 240-second deadline per run. Course Enrollment
+   is a calibration fixture; the comparison varies the configured model and
+   provider together. Record independent acceptance, test use and reported
+   usage; compare delivery time only for jointly verified pairs. This run
+   included two approved hosted Sol attempts. The [fixed-route results](../results/2026-12-12_ocelot_shell_interpretation.md#fixed-route-model-comparison-qwen4-versus-gpt-62-sol)
+   verified 2/2 Sol builds and 1/2 Qwen4 builds. Sol used fewer worker steps
+   but took 47.719 seconds longer in the only jointly verified pair. The
+   second Qwen4 run timed out and failed the `student ID` checks. The next
+   [model matrix](../../evaluation/reference_build/course-enrollment-v1/matrix.models-luna.json)
+   pairs hosted GPT-6 Luna with new local Qwen4 runs under the same route,
+   developer test access, deadline, and counterbalancing. Use the new pairs
+   for timing and delivery comparisons; the Sol pairs remain separate.
+   The [Luna results](../results/2026-12-12_ocelot_shell_interpretation.md#fixed-route-model-comparison-qwen4-versus-gpt-6-luna)
+   verified 2/2 Luna builds and 1/2 Qwen4 builds. Luna used four fewer worker
+   steps and took 7.471 seconds longer in the only jointly verified pair.
+   The other Qwen4 build again failed the `student ID` checks. A direct
+   Sol–Luna comparison and held-out confirmation remain open.
+
+   ```sh
+   OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.reference_build \
+     --case evaluation/reference_build/course-enrollment-v1 \
+     --matrix evaluation/reference_build/course-enrollment-v1/matrix.models.json \
+     --out "$OUTPUT" --repeats 2 --counterbalance --timeout 240 --live
+   ```
+
+9. **Verify each public behavior independently.** The [Enrollment repair
+   comparison](../results/2026-12-12_ocelot_shell_interpretation.md#runnable-public-example-for-enrollment-student-lookup)
+   repaired CLI argument handling in both arms, but all four artifacts still
+   failed complete-input validation. The original CLI error had masked that
+   failure. Reuse test planning and execution to track separate evidence for
+   each behavior and refresh it after relevant edits. A passing example
+   establishes only the behavior it exercises.
+   The [validation follow-up](../results/2026-12-12_ocelot_shell_interpretation.md#separate-check-for-full-request-validation)
+   repaired the remaining defect in all four runs. One treatment confirmed
+   the fix through the public check; the other ran it only before editing
+   and hit the cap. Track which behavior was checked and on which workspace
+   version before treating it as verified in the worker report.
+   A [live coordinator probe](../results/2026-12-12_ocelot_shell_interpretation.md#live-coordinator-completion-probe)
+   repaired the defect and produced passing receipts on the final workspace.
+   The earlier shell denial still left the attempt at **Needs review**, and
+   no follow-up ran. Live qualification of the follow-up still needs a run
+   that reaches completion with missing evidence and remaining allowance.
+   Subsequent probes also did not reach that state: one ran tests despite a
+   deferral request, and the edit-only probe passed independent acceptance
+   but stalled before reporting. The controlled handoff in the same results
+   supplied the edit and a real initial report with no receipt. Qwen4 resumed
+   in the same session, ran the missing test, and closed the evidence gap;
+   independent acceptance passed 6/6. This verifies the continuation path,
+   while natural trigger frequency and matched delivery benefit remain open.
+   In the [matched probe with the bug still present](../results/2026-12-12_ocelot_shell_interpretation.md#controlled-follow-up-versus-review-only),
+   both continuations ran the missing test and found the failure, but spent
+   the eight-step allowance without editing. Both arms verified 0/2. Keep
+   evidence recovery distinct from code repair; a repair-budget comparison
+   must use a baseline with equivalent repair opportunity.
+   The [matched source-context probe](../results/2026-12-12_ocelot_shell_interpretation.md#matched-repair-allowance-with-focused-source-context)
+   gave both arms the same failure output and eight-step repair allowance.
+   Manually selected source excerpts led to 2/2 independently verified
+   repairs with fresh receipts versus 0/2 with failure output alone. Next
+   test whether existing test links and source-evidence helpers can select
+   useful excerpts from the final workspace without fixture-specific paths.
+   The [declaration-based prototype](../results/2026-12-12_ocelot_shell_interpretation.md#source-context-selected-from-test-declarations)
+   verified 0/2 in both arms. It found the CLI boundary but selected the
+   wrong validator. Before production use, test whether source selection
+   anchored to symbols called at that boundary improves retrieval. Keep
+   targeted receipts separate from broader regression coverage: one run
+   was Reported with a fresh targeted receipt but passed only 2/6 independent
+   groups.
+   A [one-hop direct-import probe](../results/2026-12-12_ocelot_shell_interpretation.md#source-context-anchored-to-direct-imports)
+   retrieved the intended request validator in both runs. Independent
+   acceptance passed 1/2 with the symbol anchor and 2/2 with word overlap;
+   one run per arm combined acceptance and a fresh passing receipt.
+   Keep this benchmark-only and use an unseen task to evaluate retrieval
+   and receipt completion before changing the production default.
 
 [HarnessFlow](https://arxiv.org/abs/2611.06254) keeps executable candidates,
 their parent links, validation outcomes, and traces so later experiments can
@@ -181,9 +440,9 @@ refine older candidates. [HarnessTax](https://arxiv.org/abs/2612.05657) supplies
 the matched-model comparison and overhead-accounting discipline. Whole-build
 specification and verifier design draw from [E2E-SWE](https://arxiv.org/html/2609.38335).
 
-1. Establish the reference and measure repeat variance on the same model and
-   route. Then compare models under the same route and harnesses on the same
-   model. Score end-to-end delivery independently of agent reports.
+1. Retain Workboard and Release Plan as development fixtures for estimating
+   repeat variance and diagnosing delivery failures. Score end-to-end delivery
+   independently of agent reports.
 2. Use the matrix as a lineage record: each changed candidate has a unique ID,
    an earlier parent and a testable hypothesis. Keep successful and failed
    outputs. Begin with one mechanism per comparison, such as a planner-model

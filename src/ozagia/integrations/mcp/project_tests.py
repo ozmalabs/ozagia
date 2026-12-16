@@ -13,7 +13,8 @@ from ozagia.harness.context_handover import workspace_pin
 TOOL = {
     'name': 'dev_run_tests',
     'description': 'Run project pytest checks. Select affected tests, all discovered tests, or explicit test files. '
-                   'Returns the actual selection, result, and a workspace-linked evidence reference.',
+                   'Returns the actual selection, result, and a workspace-linked evidence reference. '
+                   'When project test coverage rules are configured, reports evidence for each declared mapping.',
     'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
         'selection': {'type': 'string', 'enum': ['affected', 'all', 'files']},
         'files': {'type': 'array', 'minItems': 1, 'maxItems': 100, 'items': {'type': 'string'}},
@@ -27,6 +28,7 @@ PLAN_TOOL = {
         'paths': {'type': 'array', 'minItems': 1, 'maxItems': 50, 'items': {'type': 'string'}},
     }, 'required': ['paths']},
 }
+MISSING_EVIDENCE = 'Missing current passing test evidence for: '
 
 
 def plan_tests(root, args):
@@ -36,6 +38,70 @@ def plan_tests(root, args):
         'counts', 'omitted', 'omitted_truncated', 'fallback_used', 'fallback_reason',
         'refused', 'test_coverage_declaration', 'not_assessed',
     )} | {'executed': False}
+
+
+def _declared_test_evidence(declaration, output, workspace):
+    """Describe execution of declared test files, without inferring behavioral coverage."""
+    selected = set(output.get('files') or [])
+    rules = []
+    for rule in declaration['rules']:
+        missing = sorted(set(rule['tests']) - selected)
+        if missing:
+            status = 'not_fully_selected'
+        elif workspace['unchanged'] is not True:
+            status = 'workspace_unconfirmed'
+        elif output.get('ok') is True:
+            status = 'included_in_passing_run'
+        else:
+            status = 'run_did_not_pass'
+        rules.append({**rule, 'status': status, 'missing_test_files': missing})
+    return {**declaration, 'rules': rules}
+
+
+def completion_evidence_gap(root):
+    """Return a review reason for changed paths with unverified declared tests."""
+    root = Path(root).resolve()
+    if not (root / '.ozagia.toml').is_file():
+        return None
+    before = workspace_pin(root)
+    plan = testing.plan(root, task_class='worker_test')
+    declaration = plan['test_coverage_declaration']
+    if declaration['status'] == 'invalid':
+        return f"Project test coverage declaration is invalid: {declaration['reason']}"
+    rules = testing.matching_coverage_rules(plan['changed_files'], declaration)
+    if not rules:
+        return None
+    if before is None:
+        return 'Could not confirm the final workspace for declared tests.'
+
+    receipts = []
+    for path in state_path(root, 'worker-tests').glob('*.json'):
+        try:
+            modified = path.stat().st_mtime_ns
+            receipt = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(receipt, dict) or receipt.get('root') != str(root):
+            continue
+        if receipt.get('workspace') == {'before': before, 'after': before, 'unchanged': True}:
+            receipts.append((modified, path.name, receipt))
+
+    passed = set()
+    for _, _, receipt in sorted(receipts):
+        output = receipt.get('output')
+        files = output.get('files') if isinstance(output, dict) else None
+        if not isinstance(files, list) or not all(isinstance(file, str) for file in files):
+            continue
+        if receipt.get('test_status') == 'passed' and output.get('ok') is True:
+            passed.update(files)
+        else:
+            passed.difference_update(files)
+    if before != workspace_pin(root):
+        return 'The workspace changed while checking declared test evidence.'
+    missing = sorted({file for rule in rules for file in rule['tests']} - passed)
+    if missing:
+        return MISSING_EVIDENCE + ', '.join(missing)
+    return None
 
 
 def run_tests(root, args, python=None):
@@ -86,9 +152,14 @@ def run_tests(root, args, python=None):
     elif exit_code is not None:
         result['test_status'] = 'runner_error'
 
+    declaration = test_plan['test_coverage_declaration']
+    if declaration['status'] != 'not_configured':
+        result['declared_test_evidence'] = _declared_test_evidence(declaration, output, result['workspace'])
+
     receipt = state_path(root, 'worker-tests', f'{uuid4().hex}.json')
     receipt.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     result['receipt'] = str(receipt)
+    result['root'] = str(root)
     atomic_write(receipt, json.dumps(result, indent=2) + '\n')
     if len(output.get('text', '')) > 6000:
         text = output['text']

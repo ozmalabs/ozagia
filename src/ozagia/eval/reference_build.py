@@ -29,6 +29,8 @@ from ozagia.harness.context_handover import workspace_pin
 from ozagia.harness.terminal_workspace import Workspace
 
 GOAL = 'Build the complete Workboard project described in SPEC.md. Read the specification, implement the product, and deliver its source, usage documentation, and developer tests.'
+SPEC_GOAL = 'Build the project described in SPEC.md. Deliver its source, usage documentation, and developer tests.'
+BASELINE_TEST_PLAN_NOTE = ' Use ozagia_checks_dev_plan_tests to inspect test links for proposed edits.'
 ROUTES = {'reference', 'opencode', 'ozagia-direct', 'ozagia-planned', 'ozagia-fork', 'claude'}
 CASE = Path(__file__).resolve().parents[3] / 'evaluation/reference_build/workboard-v1'
 
@@ -47,6 +49,7 @@ def candidates(path):
             'id', 'parent', 'route', 'model', 'planner', 'context_limit', 'hypothesis', 'smoke_repair', 'project_checks',
             'check_commands', 'legacy_check', 'order_check', 'contract_context', 'recommend_checks', 'infer_scope',
             'remember_passes', 'replacement_check', 'forward_check', 'completion_recheck', 'recovery_probe',
+            'developer_tests', 'legacy_test_brief',
         }:
             raise ValueError('Unknown candidate fields')
         name, parent, route = row.get('id'), row.get('parent'), row.get('route')
@@ -63,9 +66,9 @@ def candidates(path):
             raise ValueError(f'{name}: planner is only configurable for planned routes')
         if route == 'ozagia-fork' and row.get('planner', row.get('model')) != row.get('model'):
             raise ValueError(f'{name}: fork candidates require the same planner and worker model')
-        if 'context_limit' in row and (route != 'ozagia-fork' or type(row['context_limit']) is not int
+        if 'context_limit' in row and (route not in {'ozagia-planned', 'ozagia-fork'} or type(row['context_limit']) is not int
                                        or not 8192 <= row['context_limit'] <= 9999999):
-            raise ValueError(f'{name}: context_limit requires a fork candidate and at least 8192 tokens')
+            raise ValueError(f'{name}: context_limit requires a planned or fork candidate and at least 8192 tokens')
         if route == 'ozagia-fork' and 'context_limit' not in row:
             raise ValueError(f'{name}: fork candidates must pin the model context limit')
         if 'smoke_repair' in row and (route != 'opencode' or type(row['smoke_repair']) is not bool):
@@ -73,6 +76,12 @@ def candidates(path):
         for field in ('project_checks', 'check_commands'):
             if field in row and (route != 'opencode' or type(row[field]) is not bool):
                 raise ValueError(f'{name}: {field} is a boolean for the direct OpenCode route')
+        if 'developer_tests' in row and (route not in {'opencode', 'ozagia-direct', 'ozagia-planned', 'ozagia-fork'}
+                                         or type(row['developer_tests']) is not bool):
+            raise ValueError(f'{name}: developer_tests is a boolean for OpenCode-backed routes')
+        if 'legacy_test_brief' in row and (route != 'ozagia-direct' or not row.get('developer_tests')
+                                          or type(row['legacy_test_brief']) is not bool):
+            raise ValueError(f'{name}: legacy_test_brief requires ozagia-direct with developer_tests')
         for field in ('legacy_check', 'order_check', 'replacement_check', 'forward_check'):
             if field in row and (type(row[field]) is not bool or not row.get('project_checks')):
                 raise ValueError(f'{name}: {field} requires project_checks')
@@ -81,7 +90,7 @@ def candidates(path):
                                 ('completion_recheck', 'infer_scope')):
             if field in row and (type(row[field]) is not bool or not row.get(required)):
                 raise ValueError(f'{name}: {field} requires {required}')
-        if sum(bool(row.get(field)) for field in ('smoke_repair', 'project_checks', 'check_commands')) > 1:
+        if sum(bool(row.get(field)) for field in ('smoke_repair', 'project_checks', 'check_commands', 'developer_tests')) > 1:
             raise ValueError(f'{name}: select only one verification intervention')
         if 'recovery_probe' in row and (not row.get('forward_check') or row.get('completion_recheck')
                                         or row['recovery_probe'] not in ('blind', 'with_feedback')):
@@ -90,9 +99,11 @@ def candidates(path):
     return rows
 
 
-def prepare(root, spec):
+def prepare(root, spec, *, initialize_git=True):
     root.mkdir()
     (root / 'SPEC.md').write_bytes(spec)
+    if not initialize_git:
+        return None
     for args in (('init', '-q'), ('add', 'SPEC.md'), ('-c', 'user.name=Fixture', '-c',
                  'user.email=fixture@example.invalid', 'commit', '-qm', 'Workboard v1')):
         argv, env = _safe_git.command(root, *args)
@@ -101,7 +112,7 @@ def prepare(root, spec):
     return subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root, env=env, text=True, timeout=10).strip()
 
 
-def sandbox_check(root, script, timeout, *args):
+def sandbox_python(root, timeout, args, *, script=None):
     # Run candidate code without the operator's home, credentials, or network.
     command = ['bwrap', '--unshare-all', '--die-with-parent', '--clearenv', '--ro-bind', '/usr', '/usr',
                '--proc', '/proc', '--dev', '/dev', '--tmpfs', '/tmp']
@@ -109,16 +120,28 @@ def sandbox_check(root, script, timeout, *args):
         if Path(path).exists():
             command.extend(['--ro-bind', path, path])
     command += ['--dir', '/bench-bin', '--symlink', '/usr/bin/python3', '/bench-bin/python',
-                '--ro-bind', str(root), '/candidate', '--ro-bind', str(script), '/verify.py',
-                '--setenv', 'PATH', '/bench-bin:/usr/bin:/bin', '--setenv', 'HOME', '/tmp', '--chdir', '/candidate',
-                '/usr/bin/python3', '-I', '-B', '/verify.py', *args]
+                '--ro-bind', str(root), '/candidate',
+                '--setenv', 'PATH', '/bench-bin:/usr/bin:/bin', '--setenv', 'HOME', '/tmp', '--chdir', '/candidate']
+    if script is not None:
+        command += ['--ro-bind', str(script), '/verify.py']
+    command += ['/usr/bin/python3', '-B', *args]
     return spawn_group(command, cwd=root, env={}, timeout_s=timeout)
+
+
+def sandbox_check(root, script, timeout, *args):
+    return sandbox_python(root, timeout, ['-I', '/verify.py', *args], script=script)
 
 
 def verify(root, verifier, log, timeout=90):
     result = sandbox_check(root, verifier, timeout)
     log.write_text(result['stdout'] + result['stderr'], encoding='utf-8')
-    cases = dict(re.findall(r'^(test_\w+) \(.*?\) \.\.\. (ok|FAIL|ERROR)$', result['stderr'], re.MULTILINE))
+    cases = {}
+    for name, status in re.findall(r'^[ \t]*(test_\w+) \([^\n]*\) \.\.\. (ok|FAIL|ERROR)$',
+                                   result['stderr'], re.MULTILINE):
+        # A failed subtest is printed on its own indented line. Roll it up
+        # under the parent group, with errors taking precedence over failures.
+        if name not in cases or status == 'ERROR' or (status == 'FAIL' and cases[name] == 'ok'):
+            cases[name] = status
     return {'verified': result['returncode'] == 0 and bool(cases), 'checks': cases,
             'seconds': result['seconds'], 'exit_code': result['returncode']}
 
@@ -219,7 +242,7 @@ def prepare_recovery_probe(root, case, artifacts):
             'detection': receipt['rounds'][0], 'feedback': feedback}
 
 
-def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None):
+def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None, *, goal=GOAL):
     exe = shutil.which('opencode')
     if not exe:
         raise ValueError('OpenCode is required for this candidate')
@@ -227,6 +250,12 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None)
     turns = []
     events = []
     native_turn = coordinator.run_turn
+    native_plan = coordinator.Coordinator.plan
+
+    def plan_without_fork(instance, *args, **kwargs):
+        plan = native_plan(instance, *args, **kwargs)
+        instance.planning_checkpoint = None
+        return plan
 
     def observe(state, backend, options, prompt, emit, *, repair=False, **kwargs):
         agent = options[-1]
@@ -237,12 +266,33 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None)
             # Planning has no tools. Give it the public overview, and leave
             # detailed requirements in the worker's authoritative checkout.
             overview = spec.split('\n## ', 1)[0].strip()
+            example = ('Read SPEC.md and implement the Workboard CLI, HTTP service, and SQLite store, including '
+                       'migration and concurrency. Deliver README.md and developer tests as specified.' if goal == GOAL
+                       else 'Read SPEC.md and implement its interfaces and behavior. Deliver README.md and developer tests.')
             prompt = ('Overview from SPEC.md (the worker has the full file):\n' + overview + '\n\n' + prompt +
-                      '\n\nKeep the task under 300 characters. A complete task at the right level of detail is: '
-                      '"Read SPEC.md and implement the Workboard CLI, HTTP service, and SQLite store, including '
-                      'migration and concurrency. Deliver README.md and developer tests as specified." '
-                       'Possible implementation rework is not a permission boundary. Use null for follow_up: '
-                      'the benchmark runs acceptance separately after the worker finishes.')
+                       '\n\nKeep the task under 300 characters. A complete task at the right level of detail is: '
+                       f'"{example}" '
+                        'Possible implementation rework is not a permission boundary. Use null for follow_up: '
+                       'the benchmark runs acceptance separately after the worker finishes.')
+        if role == 'worker' and row.get('developer_tests'):
+            from ozagia.eval.developer_check import ACTION
+
+            env = dict(kwargs['env'])
+            config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+            config.setdefault('mcp', {}).setdefault('servers', {})['developer'] = {
+                'type': 'local', 'codemode': False, 'protocol': 'legacy',
+                'command': [sys.executable, '-m', 'ozagia.eval.developer_check', str(root)],
+            }
+            config['agents'][agent]['permissions'].append({'action': ACTION, 'resource': '*', 'effect': 'allow'})
+            env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
+            kwargs['env'] = env
+            if row.get('legacy_test_brief'):
+                prompt = prompt.replace(coordinator.TEST_PLAN_NOTE, BASELINE_TEST_PLAN_NOTE, 1)
+                prompt += f'\n\nUse {ACTION} to run the developer unittest suite in the sandbox and report the result.'
+            else:
+                prompt += (f'\n\nUse {ACTION} to run the developer unittest suite in the sandbox after the last edit '
+                           'that could affect the results. Use failure output to repair and rerun within the deadline. '
+                           'Report which requested behaviors the results verify and which remain unverified.')
         counts, usage = Counter(), Counter()
         peak_prompt = None
         turn = {'role': role, 'model': options[1], 'fork': kwargs.get('fork', False)}
@@ -286,7 +336,9 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None)
     error = None
     smoke_result = None
     completion = None
-    with chdir(root), patch.dict(os.environ, env), patch.object(coordinator, 'run_turn', observe):
+    plan_method = plan_without_fork if row['route'] == 'ozagia-planned' and row.get('context_limit') else native_plan
+    with (chdir(root), patch.dict(os.environ, env), patch.object(coordinator, 'run_turn', observe),
+          patch.object(coordinator.Coordinator, 'plan', plan_method)):
         workspace = Workspace(root)
         workspace.store = OutcomeStore(root, state_dir=artifacts / 'outcomes')
         options = ['--model', row['model']]
@@ -349,7 +401,7 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None)
                     finally:
                         cancellation.unbind(turn_cancellation.cancel)
 
-                prompt = GOAL
+                prompt = goal
                 if recovery:
                     prompt = ('The Workboard checkout already contains an implementation. A regression was introduced '
                               'after a project check passed. Diagnose and repair it against SPEC.md without replacing '
@@ -381,7 +433,7 @@ def opencode_run(row, root, artifacts, timeout, spec, smoke=None, recovery=None)
             else:
                 mode = '/implement ' if row['route'] == 'ozagia-direct' else '/coordinate '
                 workflow = AgentWorkflow(workspace, exe, options, lambda *event: events.append(event), cancellation=cancellation)
-                workflow.submit(mode + GOAL)
+                workflow.submit(mode + goal)
         except (OutcomeError, OSError, ValueError) as exc:
             error = str(exc)
         finally:
@@ -507,13 +559,16 @@ def summarize(report):
     return {'case': report['case'], 'candidates': summaries, 'pairs': report.get('pairs', [])}
 
 
-def matrix(rows, case, output, repeats, seed, timeout):
+def matrix(rows, case, output, repeats, seed, timeout, *, counterbalance=False):
+    if counterbalance and (len(rows) != 2 or repeats % 2):
+        raise ValueError('counterbalancing requires two candidates and an even number of repeats')
     spec, verifier = (case / 'SPEC.md').read_bytes(), case / 'verify.py'
+    goal = GOAL if case.name == CASE.name else SPEC_GOAL
     smoke = case / 'smoke.py' if any(row.get('smoke_repair') or row.get('project_checks') or row.get('check_commands')
                                     for row in rows) else None
-    report = {'schema': 'ozagia.reference_build.v1', 'case': case.name, 'goal': GOAL,
+    report = {'schema': 'ozagia.reference_build.v1', 'case': case.name, 'goal': goal,
               'spec_sha256': digest(spec), 'verifier_sha256': digest(verifier.read_bytes()),
-              'seed': seed, 'timeout_seconds': timeout, 'candidates': rows, 'runs': []}
+              'seed': seed, 'counterbalanced': counterbalance, 'timeout_seconds': timeout, 'candidates': rows, 'runs': []}
     if smoke:
         report['smoke_sha256'] = digest(smoke.read_bytes())
     if any(row.get('contract_context') for row in rows):
@@ -523,7 +578,8 @@ def matrix(rows, case, output, repeats, seed, timeout):
     index = output / 'report.json'
     rng = random.Random(seed)
     for repeat in range(1, repeats + 1):
-        for row in rng.sample(rows, k=len(rows)):
+        order = (rows if repeat % 2 else reversed(rows)) if counterbalance else rng.sample(rows, k=len(rows))
+        for row in order:
             artifacts = output / f'{row["id"]}-{repeat}'
             artifacts.mkdir()
             root = artifacts / 'checkout'
@@ -536,12 +592,12 @@ def matrix(rows, case, output, repeats, seed, timeout):
                     execution = {'seconds': None}
                 elif route == 'claude':
                     driver = make_driver('claude', live=True, model=row['model'])
-                    execution = driver.run(root, GOAL, 'baseline', timeout, artifacts)
+                    execution = driver.run(root, goal, 'baseline', timeout, artifacts)
                 else:
                     recovery = prepare_recovery_probe(root, case, artifacts) if row.get('recovery_probe') else None
                     if recovery:
                         run['recovery_probe'] = recovery
-                    execution = opencode_run(row, root, artifacts, timeout, spec.decode('utf-8'), smoke, recovery)
+                    execution = opencode_run(row, root, artifacts, timeout, spec.decode('utf-8'), smoke, recovery, goal=goal)
                     if recovery:
                         result = sandbox_check(root, smoke, 25, 'legacy_forward_dependency')
                         (artifacts / 'recovery-final.log').write_text(result['stdout'] + result['stderr'], encoding='utf-8')
@@ -565,6 +621,7 @@ def main(argv=None):
     parser.add_argument('--out', type=Path)
     parser.add_argument('--repeats', type=int, default=1)
     parser.add_argument('--seed', type=int, default=31)
+    parser.add_argument('--counterbalance', action='store_true', help='alternate order for two candidates and even repeats')
     parser.add_argument('--timeout', type=int, default=1800)
     parser.add_argument('--live', action='store_true')
     args = parser.parse_args(argv)
@@ -582,9 +639,12 @@ def main(argv=None):
             parser.error(f'model runs require operator approval, --live and {LIVE_ENV}=1')
         if args.repeats < 1 or args.timeout < 1:
             parser.error('--repeats and --timeout must be positive')
+        if args.counterbalance and (len(rows) != 2 or args.repeats % 2):
+            parser.error('--counterbalance requires two candidates and an even number of repeats')
         output = args.out.resolve()
         output.mkdir(parents=True)
-        report = matrix(rows, args.case.resolve(), output, args.repeats, args.seed, args.timeout)
+        report = matrix(rows, args.case.resolve(), output, args.repeats, args.seed, args.timeout,
+                        counterbalance=args.counterbalance)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         parser.exit(2, f'{exc}\n')
     print(output / 'report.json')

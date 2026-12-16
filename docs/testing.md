@@ -160,7 +160,28 @@ The planner validates this contract on each plan. Invalid declarations are
 reported and ignored. Rules apply only to matching changed paths; in a mixed
 change, every other source file still needs usable graph or package evidence,
 or the configured fallback runs. The declaration selects named test files; it
-does not claim those tests passed.
+does not claim those tests passed. When these rules are configured,
+`dev_run_tests` includes `declared_test_evidence` in its response and receipt.
+For each rule it records missing test files and whether all mapped files were
+included in a passing run on an unchanged workspace. A failure of the overall
+run does not identify which mapped rule failed. The evidence applies to the
+receipt's workspace fingerprint; compare it with the current workspace after
+edits before reusing it. Even a passing run does not independently establish
+that the declaration covers the behavior, or that every case in a file ran.
+
+For coordinator implementation sessions with worker test execution enabled,
+completion also checks that every test file declared for the final changed
+paths has passing evidence on the final workspace fingerprint. Separate runs
+can supply evidence for different files. A later unsuccessful run invalidates
+evidence for the files selected in that run. Missing or stale evidence leaves
+the result at **Needs review** with the missing file names if they cannot be
+resolved. When a clean worker report lacks current evidence and there is
+allowance left, the coordinator gives the same session one follow-up, capped
+at eight model steps and subject to the original budget and permissions.
+The worker can run the missing tests and repair failures using its existing
+tools. The coordinator reads the resulting receipts even if the follow-up
+ends without a final report. It does not execute the declared tests itself.
+Older receipts without a repository identity cannot satisfy this check.
 
 These declarations affect `ozagia.core.testing.plan` only. Captured pytest
 commands continue to use `[tests] select` or `testing.captured`; a project

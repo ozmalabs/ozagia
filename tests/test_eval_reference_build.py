@@ -7,6 +7,22 @@ from ozagia.eval import reference_build
 from ozagia.eval import workboard_checks
 
 
+def test_verify_reports_subtest_failures_under_the_parent_group(tmp_path, monkeypatch):
+    stderr = (
+        'test_valid (__main__.Acceptance.test_valid) ... ok\n'
+        'test_invalid (__main__.Acceptance.test_invalid) ... \n'
+        "  test_invalid (__main__.Acceptance.test_invalid) (rank='+1') ... FAIL\n"
+        "  test_invalid (__main__.Acceptance.test_invalid) (rank='unicode') ... ERROR\n"
+        "  test_invalid (__main__.Acceptance.test_invalid) (rank='-1') ... FAIL\n"
+    )
+    monkeypatch.setattr(reference_build, 'sandbox_check', lambda *args: {
+        'stdout': '', 'stderr': stderr, 'returncode': 1, 'seconds': 0.1,
+    })
+    result = reference_build.verify(tmp_path, tmp_path / 'verify.py', tmp_path / 'verify.log')
+    assert not result['verified']
+    assert result['checks'] == {'test_valid': 'ok', 'test_invalid': 'ERROR'}
+
+
 def test_completion_refreshes_stale_contract_passes_and_rechecks_after_one_repair(tmp_path, monkeypatch):
     root = tmp_path / 'checkout'
     reference_build.prepare(root, b'# Workboard')
@@ -150,7 +166,9 @@ def test_contract_guidance_recommends_without_running_extra_checks(monkeypatch):
     assert calls == ['legacy_dependencies', 'legacy_dependencies']
 
 
-def test_tools_off_planner_gets_spec_and_delegates(tmp_path, monkeypatch):
+@pytest.mark.parametrize('goal', [reference_build.GOAL, reference_build.SPEC_GOAL])
+@pytest.mark.parametrize('fork_worker', [False, True])
+def test_tools_off_planner_gets_spec_and_delegates(tmp_path, monkeypatch, goal, fork_worker):
     root = tmp_path / 'checkout'
     overview = '# Public contract\nBuild a CLI that prints its stored work items.'
     spec = overview + '\n\n## Details\nSort by priority.'
@@ -168,11 +186,15 @@ def test_tools_off_planner_gets_spec_and_delegates(tmp_path, monkeypatch):
 
     def turn(state, exe, options, prompt, emit, **kwargs):
         calls.append(options[1])
+        config = json.loads(kwargs['env']['OPENCODE_CONFIG_CONTENT'])
         if options[-1].endswith('-plan'):
+            assert 'mcp' not in config
             assert overview in prompt
             assert 'Sort by priority.' not in prompt
             assert 'Keep the task under 300 characters' in prompt
             assert 'assignment task 600' in prompt
+            if goal == reference_build.SPEC_GOAL:
+                assert 'Workboard CLI' not in prompt
             if len(calls) == 2:
                 assert 'Assignment task exceeds 600 characters' in prompt
             task = 'x' * 601 if len(calls) == 1 else 'Implement and document SPEC.md.'
@@ -181,18 +203,44 @@ def test_tools_off_planner_gets_spec_and_delegates(tmp_path, monkeypatch):
                     'title': 'Build Workboard', 'task': task, 'steps': 4,
                 }], 'follow_up': None, 'boundary': None,
             }))
+            state.session = 'planner-session'
+            emit('Step', {'tokens': {'input': 150, 'cache': {}}})
         else:
+            assert bool(kwargs.get('fork')) == fork_worker
+            assert (state.session == 'planner-session') == fork_worker
             assert (root / 'SPEC.md').read_text() == spec
-            assert reference_build.GOAL in prompt
+            assert goal in prompt
+            assert 'developer' in config['mcp']['servers']
+            assert 'ozagia_checks' in config['mcp']['servers']
+            assert 'Use developer_run_tests' in prompt
+            assert 'exercises the documented public entry point' in prompt
+            assert 'after the last edit' in prompt
             emit('Ozagia', 'Implemented Workboard.')
         return 0
 
     monkeypatch.setattr(reference_build.coordinator, 'run_turn', turn)
-    row = {'route': 'ozagia-planned', 'model': 'local/worker', 'planner': 'local/planner'}
-    report = reference_build.opencode_run(row, root, tmp_path, 10, spec)
+    planner = 'local/worker' if fork_worker else 'local/planner'
+    row = {'route': 'ozagia-fork' if fork_worker else 'ozagia-planned', 'model': 'local/worker',
+           'planner': planner, 'developer_tests': True, 'context_limit': 180224}
+    report = reference_build.opencode_run(row, root, tmp_path, 10, spec, goal=goal)
 
     assert report['error'] is None
-    assert calls == ['local/planner', 'local/planner', 'local/worker']
+    assert calls == [planner, planner, 'local/worker']
+
+
+def test_two_candidate_matrix_counterbalances_order(tmp_path, monkeypatch):
+    case = tmp_path / 'case'
+    case.mkdir()
+    (case / 'SPEC.md').write_text('Build a project.')
+    (case / 'verify.py').touch()
+    rows = [dict(id='direct', route='ozagia-direct', model='local/worker'),
+            dict(id='planned', route='ozagia-planned', model='local/worker', parent='direct')]
+    monkeypatch.setattr(reference_build, 'prepare', lambda *args: 'revision')
+    monkeypatch.setattr(reference_build, 'opencode_run', lambda *args, **kwargs: {'seconds': 1})
+    monkeypatch.setattr(reference_build, 'verify', lambda *args: {'verified': True})
+    report = reference_build.matrix(rows, case, tmp_path, 2, 4, 240, counterbalance=True)
+    assert report['counterbalanced'] is True
+    assert [run['candidate'] for run in report['runs']] == ['direct', 'planned', 'planned', 'direct']
 
 
 @pytest.mark.parametrize(('baseline_verified', 'candidate_verified', 'delta'), [

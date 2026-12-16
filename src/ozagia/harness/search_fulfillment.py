@@ -59,8 +59,51 @@ def source_evidence(workdir: Path, output: str, *, definition_excerpt: bool = Fa
             scope = f'complete definition `{definition.name}`, lines {start}–{end}; surrounding file omitted'
         if end - start + 1 > _MAX_LINES or len('\n'.join(lines[start - 1:end]).encode()) > _MAX_BYTES:
             return None
+    return _format_excerpt(relative, lines, start, end, scope)
+
+
+def _format_excerpt(relative, lines, start, end, scope):
     body = '\n'.join(f'{i}: {line}' for i, line in enumerate(lines[start - 1:end], start))
     return f'[ozagia] Source evidence: {relative}, {scope}\n{body}'
+
+
+def source_excerpt_for_test(root, relative, terms, *, priority_terms=frozenset(), symbols=frozenset()):
+    """Select a bounded Python excerpt using terms from a declared test."""
+    target = root / relative
+    if target.suffix != '.py':
+        return None
+    try:
+        data = read_bytes(root, target, _MAX_PARSE_BYTES)
+        lines = data.decode('utf-8').splitlines()
+        tree = ast.parse(data)
+    except (OSError, ValueError, SyntaxError, RecursionError):
+        return None
+    if not lines:
+        return None
+    if len(data) <= _MAX_BYTES and len(lines) <= _MAX_LINES:
+        return _format_excerpt(relative, lines, 1, len(lines), 'complete file')
+    tokens = [terms.intersection(re.findall(r'[a-z]+', line.lower())) for line in lines]
+    definitions = [node for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    candidates = [node for node in definitions if node.name in symbols]
+    if candidates:
+        definitions = candidates
+    if not definitions:
+        return None
+    windows = [(start, min(node.end_lineno, start + 29)) for node in definitions
+               for start in range(node.lineno, max(node.lineno, node.end_lineno - 29) + 1)]
+    def relevance(window):
+        start, end = window
+        matched = set().union(*tokens[start - 1:end])
+        return len(matched & priority_terms), len(matched)
+
+    start, end = max(windows, key=relevance)
+    if not candidates and not any(tokens[start - 1:end]):
+        return None
+    while end >= start and len('\n'.join(lines[start - 1:end]).encode()) > _MAX_BYTES:
+        end -= 1
+    if end < start:
+        return None
+    return _format_excerpt(relative, lines, start, end, f'match context, lines {start}–{end}; surrounding file omitted')
 
 
 def evidence_lines(output: str) -> tuple[str, frozenset[str]] | None:

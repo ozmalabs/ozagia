@@ -1,0 +1,4 @@
+[
+  {"id":"fresh-worker","route":"ozagia-planned","model":"llama-cpp/qwen4-35b-a3b","context_limit":180224,"developer_tests":true,"hypothesis":"A fresh worker session can deliver the planner's assignment with sandboxed developer tests."},
+  {"id":"forked-worker","parent":"fresh-worker","route":"ozagia-fork","model":"llama-cpp/qwen4-35b-a3b","context_limit":180224,"developer_tests":true,"hypothesis":"Inheriting the planner session changes delivery or model usage relative to a fresh worker with the same context budget."}
+]

@@ -86,6 +86,63 @@ def _edit_grants(config, agent):
     return [rule["resource"] for rule in permissions if rule["action"] == "edit" and rule["effect"] == "allow"]
 
 
+def test_implementation_needs_review_when_declared_evidence_is_missing(tmp_path, monkeypatch):
+    from ozagia.integrations.mcp import project_tests
+
+    def turn(state, exe, options, prompt, emit, **kwargs):
+        emit('Tool', {'name': 'edit', 'status': 'completed', 'title': 'cli.py'})
+        emit('Ozagia', 'Done.')
+        return 0
+
+    monkeypatch.setenv('OZAGIA_WORKER_TEST_PYTHON', '/configured/python')
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    reason = 'Missing current passing test evidence for: tests/test_validation.py'
+    monkeypatch.setattr(project_tests, 'completion_evidence_gap', lambda root: reason)
+
+    _, status, report, _ = _coordinator(tmp_path).run(Assignment('Edit CLI', TASK, 4), '', 'implementation', None)
+
+    assert status == 'Needs review'
+    assert report == reason + '\n\nDone.'
+
+
+@pytest.mark.parametrize(('resolved', 'final_report'), [(True, True), (False, True), (True, False)])
+def test_implementation_rechecks_evidence_once_in_the_same_session(tmp_path, monkeypatch, resolved, final_report):
+    from ozagia.integrations.mcp import project_tests
+
+    reason = project_tests.MISSING_EVIDENCE + 'tests/test_validation.py'
+    gaps = iter([reason, None if resolved else reason])
+    calls = []
+
+    def turn(state, exe, options, prompt, emit, *, env, **kwargs):
+        config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
+        calls.append((state.session, prompt, config['agents'][options[-1]], kwargs.get('fork')))
+        if len(calls) == 1:
+            state.session = 'ses_worker'
+            emit('Tool', {'name': 'edit', 'status': 'completed', 'title': 'cli.py'})
+            emit('Ozagia', 'Initial report.')
+        elif final_report:
+            emit('Ozagia', 'Verification report.')
+        return 0
+
+    monkeypatch.setenv('OZAGIA_WORKER_TEST_PYTHON', '/configured/python')
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    monkeypatch.setattr(project_tests, 'completion_evidence_gap', lambda root: next(gaps))
+
+    _, status, report, _ = _coordinator(tmp_path).run(Assignment('Edit CLI', TASK, 4), '', 'implementation', None)
+
+    initial, followup = calls
+    assert initial[0] is None and followup[0] == 'ses_worker'
+    assert reason in followup[1]
+    assert followup[2]['permissions'] == initial[2]['permissions']
+    assert followup[2]['steps'] == coordinator_module.MAX_WORKER_STEPS
+    assert not followup[3]
+    assert status == ('Reported' if resolved and final_report else 'Needs review')
+    if final_report:
+        assert report == ('Verification report.' if resolved else reason + '\n\nVerification report.')
+    else:
+        assert report == 'The agent made edits but did not provide a final report.'
+
+
 def _worker_records(tmp_path):
     return [json.loads(path.read_text()) for path in (tmp_path / "workers").glob("*.json")]
 

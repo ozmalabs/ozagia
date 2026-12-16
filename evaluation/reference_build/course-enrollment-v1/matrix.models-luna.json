@@ -1,0 +1,4 @@
+[
+  {"id":"qwen4-direct","route":"ozagia-direct","model":"llama-cpp/qwen4-35b-a3b","developer_tests":true,"hypothesis":"Local Qwen4 provides a contemporaneous baseline on the fixed Ozagia implementation route."},
+  {"id":"luna-direct","parent":"qwen4-direct","route":"ozagia-direct","model":"9router/gpt-6-luna","developer_tests":true,"hypothesis":"Changing the configured model and provider to hosted Luna changes verified delivery or resource use on the same implementation route."}
+]
