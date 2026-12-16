@@ -2,6 +2,9 @@
 //! No environment reads or filesystem writes are performed.
 use std::path::{Component, Path, PathBuf};
 
+mod section;
+pub use section::{parse_config_section, ConfigSection, SectionError, SectionErrorKind};
+
 /// Ordinary configuration source selection. Files are only probed; contents
 /// are never opened or parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]

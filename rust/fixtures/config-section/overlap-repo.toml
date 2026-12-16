@@ -1,0 +1,4 @@
+[runtime]
+shared = 1
+repo_only = ["one", { enabled = true }]
+unicode = "雪"

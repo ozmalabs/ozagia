@@ -7,3 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 ozagia-contracts = { path = "../ozagia-contracts" }
+toml = "=0.8.19"
+
+[dev-dependencies]
+serde_json = "=1.0.133"
