@@ -1,8 +1,9 @@
 //! Framework-neutral, read-only widget descriptions for interaction snapshots.
 //!
-//! Projection intentionally drops authority and diagnostic details: principal
-//! and session data are not in the source snapshot, and IDs, targets, rationale,
-//! revisions, and free-form outcome messages are not copied into this IR.
+//! Projection exposes the complete user-facing mode explanation. It drops
+//! authority and diagnostic details: principal and session data are not in the
+//! source snapshot, and internal IDs, revisions, and free-form outcome messages
+//! are not copied into this IR. Renderers must escape user-visible text.
 
 use ozagia_interaction::{
     InteractionSnapshot, Mode, ModeSummary, Outcome, ReviewStatus, ScopeKind,
@@ -71,11 +72,16 @@ pub struct ModeOption {
     pub selected: bool,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ModeScopeSummary {
     pub selected: Mode,
     pub effective: Mode,
     pub scope: ScopeKind,
+    /// User-visible scope identity; renderers must escape this as text.
+    pub target: Option<String>,
+    pub action: Option<String>,
+    pub rationale: String,
+    pub ambiguity: Option<String>,
     pub confirmation_required: bool,
 }
 
@@ -186,6 +192,10 @@ fn project_summary(summary: &ModeSummary) -> ModeScopeSummary {
         selected: summary.selected,
         effective: summary.effective,
         scope: summary.scope.kind,
+        target: summary.scope.target.clone(),
+        action: summary.action.clone(),
+        rationale: summary.rationale.clone(),
+        ambiguity: summary.ambiguity.clone(),
         confirmation_required: summary.requires_mode_confirmation(),
     }
 }
@@ -309,11 +319,18 @@ mod tests {
         assert_eq!(ir.outcomes, [OutcomeState::Failed, OutcomeState::Completed]);
         assert_eq!(ir.reviews[0].status, ReviewState::Checking);
         let debug = format!("{ir:?}");
-        for secret in [
-            "SECRET_TARGET",
+        for detail in [
+            "SECRET_TARGET_PRINCIPAL_SESSION",
             "SECRET_ACTION",
             "SECRET_RATIONALE",
             "SECRET_AMBIGUITY",
+        ] {
+            assert!(
+                debug.contains(detail),
+                "missing user-visible explanation {detail}"
+            );
+        }
+        for private in [
             "SECRET_REQUEST",
             "SECOND_REQUEST",
             "SECRET_REVIEW",
@@ -322,7 +339,7 @@ mod tests {
             "SECRET_MESSAGE",
             "SECRET_RECEIPT",
         ] {
-            assert!(!debug.contains(secret), "leaked {secret}");
+            assert!(!debug.contains(private), "leaked {private}");
         }
     }
 
