@@ -5,9 +5,10 @@
 //! and migration filesystem facts. Python remains the production authority.
 use ozagia_config::{
     map_project_config, parse_legacy_flat, parse_legacy_migration, parse_legacy_models_slice,
-    parse_relays, parse_runtime, source_signature, validate_registry_value_at, validate_then_merge,
-    ConfigCache, ConfigCacheKey, LegacyFlatConfig, LegacyMigration, LegacyModelsSlice, MergeResult,
-    MigrationFsFacts, Relay, RuntimeConfig, SourceKind, SourceSignature,
+    parse_relays, parse_runtime, source_signature, validate_registry_value,
+    validate_registry_value_at, validate_then_merge, ConfigCache, ConfigCacheKey, LegacyFlatConfig,
+    LegacyMigration, LegacyModelsSlice, MergeResult, MigrationFsFacts, Relay, RuntimeConfig,
+    SourceKind, SourceSignature,
 };
 use ozagia_config::{read_scoped_config_sources, ConfigSources};
 use ozagia_security_config::{self as security, Policy};
@@ -455,12 +456,14 @@ pub fn load(inputs: &LoaderInputs) -> Result<LoadedConfig, LoadError> {
                     ]
                     .contains(&name.as_str())
                     {
-                        validate_registry_value_at(
-                            &format!("security.{name}"),
-                            value,
-                            &s.path.display().to_string(),
-                        )
-                        .map_err(|e| LoadError(e.to_string()))?;
+                        validate_registry_value(&format!("security.{name}"), value).map_err(
+                            |error| {
+                                LoadError(format!(
+                                    "{}: [security] {name}: {error}",
+                                    s.path.display()
+                                ))
+                            },
+                        )?;
                     }
                 }
             }

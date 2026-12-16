@@ -99,13 +99,13 @@
     "id": "versioned-security-fail-on-requires-string-list",
     "registry": "[security]\nfail_on = [1]\n",
     "expected_error": "fail_on: must be a string",
-    "rust_error": "must be a string"
+    "rust_error": "fail_on: must be a string"
   },
   {
     "id": "versioned-security-tools-requires-list",
     "registry": "[security]\ntools = \"all\"\n",
     "expected_error": "tools: must be a list",
-    "rust_error": "must be a list"
+    "rust_error": "tools: must be a list"
   },
   {
     "id": "legacy-runtime-command-requires-argv-list",
