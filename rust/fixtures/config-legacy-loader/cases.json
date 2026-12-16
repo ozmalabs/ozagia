@@ -58,5 +58,29 @@
     "id": "invalid-versioned-security-setting-is-rejected",
     "registry": "[security]\nenabled = \"yes\"\n",
     "expected_error": "true or false"
+  },
+  {
+    "id": "invalid-versioned-toml-is-rejected",
+    "registry": "[security\nenabled = true\n",
+    "expected_error": "Expected",
+    "rust_error": "invalid TOML"
+  },
+  {
+    "id": "versioned-security-section-must-be-a-table",
+    "registry": "security = \"bad\"\n",
+    "expected_error": "[security] must be a table",
+    "rust_error": "[security] must be a table"
+  },
+  {
+    "id": "versioned-security-boolean-is-strict",
+    "registry": "[security]\nallow_network = 1\n",
+    "expected_error": "must be true or false",
+    "rust_error": "must be true or false"
+  },
+  {
+    "id": "versioned-runtime-command-requires-argv-list",
+    "registry": "[runtime.services.api]\ncommand = \"python\"\n",
+    "expected_error": "command must be a non-empty argv list",
+    "rust_error": "command must be a non-empty argv list"
   }
 ]

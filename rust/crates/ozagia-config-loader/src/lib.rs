@@ -716,10 +716,11 @@ mod tests {
             });
             if let Some(expected_error) = c["expected_error"].as_str() {
                 let error = result.unwrap_err().0;
+                let rust_error = c["rust_error"].as_str().unwrap_or(expected_error);
                 assert!(
-                    error.contains(expected_error),
+                    error.contains(rust_error),
                     "{}",
-                    format!("{}: {error}", c["id"])
+                    format!("{}: expected {rust_error:?}, got {error:?}", c["id"])
                 );
                 continue;
             }
