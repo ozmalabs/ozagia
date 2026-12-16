@@ -146,6 +146,8 @@ pub enum Outcome {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingRequest {
     pub id: String,
+    pub principal_id: String,
+    pub session_generation: u64,
     /// Captured at submission. Changing the current mode never retargets it.
     pub resolution: Resolution,
 }
@@ -153,12 +155,16 @@ pub struct PendingRequest {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
+    pub principal_id: String,
+    pub session_generation: u64,
     pub draft: String,
     pub resolution: Resolution,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Event {
+    /// Principal identity comes from the trusted host boundary, never a widget.
+    SetPrincipal(Option<String>),
     SetMode(Mode),
     SetDraft(String),
     Select {
@@ -168,10 +174,6 @@ pub enum Event {
     Submit {
         request_id: String,
         resolution: Resolution,
-    },
-    Resolve {
-        request_id: String,
-        outcome: Outcome,
     },
 }
 
@@ -188,6 +190,8 @@ pub enum WidgetHint {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AppState {
+    pub principal_id: Option<String>,
+    pub session_generation: u64,
     pub mode: Mode,
     pub draft: String,
     pub selections: BTreeMap<Mode, String>,
@@ -198,6 +202,8 @@ pub struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            principal_id: None,
+            session_generation: 0,
             mode: Mode::Auto,
             draft: String::new(),
             selections: BTreeMap::new(),
@@ -211,13 +217,31 @@ impl AppState {
     /// Apply a local event. Only explicit `Submit` can emit an effect.
     pub fn reduce(&mut self, event: Event) -> Vec<Effect> {
         match event {
+            Event::SetPrincipal(principal_id) => {
+                let principal_id = principal_id.filter(|id| !id.trim().is_empty());
+                if principal_id != self.principal_id {
+                    let Some(next_generation) = self.session_generation.checked_add(1) else {
+                        self.clear_principal_state();
+                        return Vec::new();
+                    };
+                    self.principal_id = principal_id;
+                    self.session_generation = next_generation;
+                    self.clear_local_state();
+                }
+            }
             Event::SetMode(mode) => self.mode = mode,
-            Event::SetDraft(draft) => self.draft = draft,
+            Event::SetDraft(draft) => {
+                if self.principal_id.is_some() {
+                    self.draft = draft;
+                }
+            }
             Event::Select { mode, selection } => {
-                if let Some(selection) = selection {
-                    self.selections.insert(mode, selection);
-                } else {
-                    self.selections.remove(&mode);
+                if self.principal_id.is_some() {
+                    if let Some(selection) = selection {
+                        self.selections.insert(mode, selection);
+                    } else {
+                        self.selections.remove(&mode);
+                    }
                 }
             }
             Event::Submit {
@@ -226,6 +250,7 @@ impl AppState {
             } => {
                 if !resolution.can_dispatch()
                     || request_id.is_empty()
+                    || self.principal_id.is_none()
                     || self.pending.contains_key(&request_id)
                     || self.outcomes.contains_key(&request_id)
                 {
@@ -233,6 +258,8 @@ impl AppState {
                 }
                 let request = Request {
                     id: request_id.clone(),
+                    principal_id: self.principal_id.clone().unwrap(),
+                    session_generation: self.session_generation,
                     draft: self.draft.clone(),
                     resolution: resolution.clone(),
                 };
@@ -240,21 +267,45 @@ impl AppState {
                     request_id.clone(),
                     PendingRequest {
                         id: request_id,
+                        principal_id: self.principal_id.clone().unwrap(),
+                        session_generation: self.session_generation,
                         resolution,
                     },
                 );
                 return vec![Effect::Submit(request)];
             }
-            Event::Resolve {
-                request_id,
-                outcome,
-            } => {
-                if self.pending.remove(&request_id).is_some() {
-                    self.outcomes.insert(request_id, outcome);
-                }
-            }
         }
         Vec::new()
+    }
+
+    fn clear_local_state(&mut self) {
+        self.mode = Mode::Auto;
+        self.draft.clear();
+        self.selections.clear();
+        self.pending.clear();
+        self.outcomes.clear();
+    }
+
+    fn clear_principal_state(&mut self) {
+        self.principal_id = None;
+        self.clear_local_state();
+    }
+
+    /// Complete a request from the trusted task/service adapter only. This
+    /// method is separate from renderer input events. Pass the original
+    /// request returned in `Effect::Submit`.
+    pub fn resolve_trusted(&mut self, request: &Request, outcome: Outcome) {
+        let matches_current_session = self.pending.get(&request.id).is_some_and(|pending| {
+            pending.principal_id == request.principal_id
+                && pending.session_generation == request.session_generation
+                && pending.resolution == request.resolution
+                && self.principal_id.as_deref() == Some(request.principal_id.as_str())
+                && self.session_generation == request.session_generation
+        });
+        if matches_current_session {
+            self.pending.remove(&request.id);
+            self.outcomes.insert(request.id.clone(), outcome);
+        }
     }
 
     /// Hints are presentation-only. This method deliberately returns no state
@@ -277,9 +328,14 @@ mod tests {
         )
     }
 
+    fn sign_in(state: &mut AppState, principal_id: &str) {
+        state.reduce(Event::SetPrincipal(Some(principal_id.into())));
+    }
+
     #[test]
     fn navigation_draft_and_selection_never_emit_effects() {
         let mut state = AppState::default();
+        sign_in(&mut state, "alice");
         assert!(state
             .reduce(Event::SetDraft("inspect status".into()))
             .is_empty());
@@ -297,6 +353,7 @@ mod tests {
     #[test]
     fn submit_captures_original_resolution_and_switch_does_not_retarget() {
         let mut state = AppState::default();
+        sign_in(&mut state, "alice");
         state.reduce(Event::SetDraft("raise priority".into()));
         let effects = state.reduce(Event::Submit {
             request_id: "r1".into(),
@@ -306,6 +363,8 @@ mod tests {
             effects,
             vec![Effect::Submit(Request {
                 id: "r1".into(),
+                principal_id: "alice".into(),
+                session_generation: 1,
                 draft: "raise priority".into(),
                 resolution: project_resolution()
             })]
@@ -337,23 +396,44 @@ mod tests {
     #[test]
     fn typed_outcomes_close_only_the_matching_pending_request() {
         let mut state = AppState::default();
-        state.reduce(Event::Submit {
+        sign_in(&mut state, "alice");
+        let effect = state.reduce(Event::Submit {
             request_id: "r1".into(),
             resolution: project_resolution(),
         });
-        state.reduce(Event::Resolve {
-            request_id: "unknown".into(),
-            outcome: Outcome::Completed {
+        let Effect::Submit(request) = effect.into_iter().next().unwrap();
+        let mut wrong_request = request.clone();
+        wrong_request.id = "unknown".into();
+        state.resolve_trusted(
+            &wrong_request,
+            Outcome::Completed {
                 receipt_id: "x".into(),
             },
-        });
+        );
         assert!(state.pending.contains_key("r1"));
-        state.reduce(Event::Resolve {
-            request_id: "r1".into(),
-            outcome: Outcome::ReviewRequired {
+        let mut wrong_principal = request.clone();
+        wrong_principal.principal_id = "mallory".into();
+        state.resolve_trusted(
+            &wrong_principal,
+            Outcome::Completed {
+                receipt_id: "forged-principal".into(),
+            },
+        );
+        let mut wrong_generation = request.clone();
+        wrong_generation.session_generation += 1;
+        state.resolve_trusted(
+            &wrong_generation,
+            Outcome::Completed {
+                receipt_id: "forged-generation".into(),
+            },
+        );
+        assert!(state.pending.contains_key("r1"));
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
                 review_id: "review-1".into(),
             },
-        });
+        );
         assert!(!state.pending.contains_key("r1"));
         assert_eq!(
             state.outcomes["r1"],
@@ -427,5 +507,94 @@ mod tests {
             .as_deref()
             .unwrap()
             .contains("unauthorized"));
+    }
+
+    #[test]
+    fn sign_out_clears_state_and_late_response_cannot_match_reused_request_id() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        state.reduce(Event::SetDraft("private draft".into()));
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("project:alice-private".into()),
+        });
+        let old_effect = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        let Effect::Submit(old_request) = old_effect.into_iter().next().unwrap();
+
+        state.reduce(Event::SetPrincipal(None));
+        assert!(state.principal_id.is_none());
+        assert!(state.draft.is_empty());
+        assert!(state.selections.is_empty());
+        assert!(state.pending.is_empty());
+        assert!(state.outcomes.is_empty());
+        assert_eq!(state.mode, Mode::Auto);
+
+        sign_in(&mut state, "alice");
+        let new_effect = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        assert_eq!(state.pending["request-1"].session_generation, 3);
+        state.resolve_trusted(
+            &old_request,
+            Outcome::Completed {
+                receipt_id: "stale".into(),
+            },
+        );
+        assert!(state.outcomes.is_empty());
+        assert!(state.pending.contains_key("request-1"));
+        let Effect::Submit(new_request) = new_effect.into_iter().next().unwrap();
+        state.resolve_trusted(
+            &new_request,
+            Outcome::Completed {
+                receipt_id: "current".into(),
+            },
+        );
+        assert_eq!(
+            state.outcomes["request-1"],
+            Outcome::Completed {
+                receipt_id: "current".into()
+            }
+        );
+    }
+
+    #[test]
+    fn unauthenticated_edits_are_discarded_and_submit_is_blocked() {
+        let mut state = AppState::default();
+        state.reduce(Event::SetDraft("private offline text".into()));
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("private project".into()),
+        });
+        assert!(state.draft.is_empty());
+        assert!(state.selections.is_empty());
+        assert!(state
+            .reduce(Event::Submit {
+                request_id: "request-1".into(),
+                resolution: project_resolution(),
+            })
+            .is_empty());
+        sign_in(&mut state, "bob");
+        assert!(state.draft.is_empty());
+        assert!(state.selections.is_empty());
+    }
+
+    #[test]
+    fn generation_exhaustion_fails_closed() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        state.session_generation = u64::MAX;
+        state.reduce(Event::SetPrincipal(Some("bob".into())));
+        assert!(state.principal_id.is_none());
+        assert_eq!(state.session_generation, u64::MAX);
+        assert!(state
+            .reduce(Event::Submit {
+                request_id: "request-1".into(),
+                resolution: project_resolution(),
+            })
+            .is_empty());
     }
 }
