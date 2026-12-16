@@ -21,7 +21,12 @@ and leaf records, stats, stable error codes/messages, and capability reporting.
 The Rust tests check strict request and response round trips and bind each
 success payload shape to its operation. The Python validator independently
 exercises all `LosslessText` fixtures, including Python token leaves and exact
-range and round-trip errors.
+range and round-trip errors. For `LosslessText` failures it also checks the
+shared wire error category (`range_out_of_bounds` or `invalid_leaves`) against
+the failure operation. The Python capabilities oracle probes
+`LosslessText.from_python` by tokenizing the shared sample and checking its
+rendered text, leaves, and stats; the Rust fixture's `from_python: false`
+remains the pure crate capability declaration.
 
 Dependencies are pinned to serde 1.0.215 and serde_json 1.0.133 for Rust 1.70.
 The standalone lockfile also pins compatible transitive proc-macro dependencies
