@@ -1,0 +1,269 @@
+[
+  {
+    "name": "precedence_entries_unmapped",
+    "root": "/repo",
+    "legacy_path": "/repo/.ozagia.toml",
+    "registry_path": "/repo/ozagia/config.toml",
+    "legacy": {
+      "index": {
+        "source_dirs": [
+          "legacy"
+        ],
+        "test_dirs": [
+          "legacy-tests"
+        ]
+      },
+      "services": {
+        "same": {
+          "chart": "legacy"
+        },
+        "legacy-only": {
+          "chart": "l"
+        }
+      },
+      "runtime": {
+        "services": {
+          "same": {
+            "command": [
+              "legacy"
+            ]
+          }
+        }
+      },
+      "environments": {
+        "legacy-env": {}
+      },
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "registry": {
+      "index": {
+        "source_dirs": [
+          "registry"
+        ],
+        "map_dirs": [
+          "src"
+        ]
+      },
+      "services": {
+        "same": {
+          "environment": "registry-env"
+        },
+        "registry-only": {
+          "chart": "r"
+        }
+      },
+      "runtime": {
+        "services": {
+          "same": {
+            "relay": "registry",
+            "command": [
+              "run"
+            ]
+          },
+          "registry-only": {
+            "command": [
+              "r"
+            ]
+          }
+        }
+      },
+      "environments": {
+        "registry-env": {}
+      },
+      "relays": {
+        "registry": {
+          "specs": [
+            {
+              "kind": "ssh"
+            }
+          ]
+        }
+      }
+    },
+    "expected": {
+      "index": {
+        "source_dirs": [
+          "legacy"
+        ],
+        "test_dirs": [
+          "legacy-tests"
+        ],
+        "map_dirs": [
+          "src"
+        ]
+      },
+      "services": {
+        "same": {
+          "chart": "legacy"
+        },
+        "legacy-only": {
+          "chart": "l"
+        },
+        "registry-only": {
+          "chart": "r"
+        }
+      },
+      "runtime": {
+        "services": {
+          "same": {
+            "command": [
+              "legacy"
+            ]
+          },
+          "registry-only": {
+            "command": [
+              "r"
+            ]
+          }
+        }
+      },
+      "environments": {
+        "legacy-env": {},
+        "registry-env": {}
+      },
+      "relays": {
+        "registry": {
+          "specs": [
+            {
+              "kind": "ssh"
+            }
+          ]
+        }
+      },
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "legacy_unmapped": [
+      [
+        "old.key",
+        "reason"
+      ]
+    ],
+    "registry_unmapped": [
+      [
+        "new.key",
+        "reason"
+      ]
+    ],
+    "expected_unmapped": [
+      [
+        "new.key",
+        "reason"
+      ],
+      [
+        "old.key",
+        "reason"
+      ]
+    ]
+  },
+  {
+    "name": "registry-adapter-base",
+    "root": "/repo",
+    "registry_path": "/repo/ozagia/config.toml",
+    "registry": {
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "expected": {
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "legacy_unmapped": [],
+    "registry_unmapped": [],
+    "expected_unmapped": []
+  },
+  {
+    "name": "special-registry-legacy-path",
+    "root": "/other",
+    "legacy_path": "/other/ozagia/config.toml",
+    "legacy": {
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "expected": {
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "legacy_unmapped": [],
+    "registry_unmapped": [],
+    "expected_unmapped": []
+  },
+  {
+    "name": "empty-legacy-adapter-modules",
+    "root": "/repo",
+    "legacy_path": "/repo/.ozagia.toml",
+    "registry_path": "/repo/ozagia/config.toml",
+    "legacy": {
+      "adapters": {
+        "modules": []
+      }
+    },
+    "registry": {
+      "adapters": {
+        "modules": [
+          "a:b"
+        ]
+      }
+    },
+    "expected": {
+      "adapters": {
+        "modules": []
+      }
+    },
+    "expected_adapter_base": "/repo",
+    "legacy_unmapped": [],
+    "registry_unmapped": [],
+    "expected_unmapped": []
+  },
+  {
+    "name": "invalid-registry-entry-still-fails-when-shadowed",
+    "validation_only": true,
+    "root": "/repo",
+    "legacy_path": "/repo/.ozagia.toml",
+    "registry_path": "/repo/ozagia/config.toml",
+    "legacy": {
+      "runtime": {
+        "services": {
+          "same": {
+            "command": [
+              "run"
+            ]
+          }
+        }
+      }
+    },
+    "registry": {
+      "runtime": {
+        "services": {
+          "same": {
+            "command": [
+              "sh",
+              "-c",
+              "id"
+            ]
+          }
+        }
+      }
+    },
+    "expected_validation_error": "/repo/ozagia/config.toml"
+  }
+]

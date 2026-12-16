@@ -24,6 +24,11 @@ mod legacy_migration;
 pub use legacy_migration::{
     parse_legacy_migration, LegacyMigration, MigrationError, MigrationFsFacts, MigrationPair,
 };
+mod legacy_merge;
+pub use legacy_merge::{
+    merge_validated_sources, validate_then_merge, MergeResult, SourceInput, SourceKind,
+    ValidatedSource,
+};
 mod registry_validation;
 pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
