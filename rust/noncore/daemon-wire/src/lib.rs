@@ -1,5 +1,6 @@
 //! Pure framing and opaque-envelope helpers for daemon protocol v1.
 use serde_json::{Map, Value};
+use std::fmt;
 
 pub const PROTOCOL_VERSION: u64 = 1;
 pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
@@ -10,6 +11,34 @@ pub enum Frame {
     Json(Value),
     Error { id: Value, error: String },
     Oversized,
+}
+
+#[derive(Debug)]
+pub enum EncodeError {
+    Json(serde_json::Error),
+    Oversized { bytes: usize },
+}
+
+impl fmt::Display for EncodeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Json(error) => write!(f, "JSON encoding failed: {error}"),
+            Self::Oversized { bytes } => {
+                write!(
+                    f,
+                    "encoded frame is {bytes} bytes; limit is {MAX_MESSAGE_BYTES}"
+                )
+            }
+        }
+    }
+}
+
+impl std::error::Error for EncodeError {}
+
+impl From<serde_json::Error> for EncodeError {
+    fn from(error: serde_json::Error) -> Self {
+        Self::Json(error)
+    }
 }
 
 /// Decode a complete frame, counting every byte including its newline.
@@ -45,9 +74,12 @@ pub fn decode_frame(bytes: &[u8]) -> Frame {
 }
 
 /// Encode a JSON envelope as UTF-8 JSON followed by exactly one newline.
-pub fn encode_frame(value: &Value) -> Result<Vec<u8>, serde_json::Error> {
+pub fn encode_frame(value: &Value) -> Result<Vec<u8>, EncodeError> {
     let mut bytes = serde_json::to_vec(value)?;
     bytes.push(b'\n');
+    if bytes.len() > MAX_MESSAGE_BYTES {
+        return Err(EncodeError::Oversized { bytes: bytes.len() });
+    }
     Ok(bytes)
 }
 
@@ -124,6 +156,20 @@ mod tests {
         let bytes = encode_frame(&serde_json::json!({"ok": true})).unwrap();
         assert_eq!(bytes.last(), Some(&b'\n'));
         assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["ok"], true);
+    }
+
+    #[test]
+    fn encode_enforces_complete_frame_byte_limit() {
+        let exact = Value::String("x".repeat(MAX_MESSAGE_BYTES - 3));
+        let bytes = encode_frame(&exact).unwrap();
+        assert_eq!(bytes.len(), MAX_MESSAGE_BYTES);
+        assert_eq!(bytes.last(), Some(&b'\n'));
+
+        let over = Value::String("x".repeat(MAX_MESSAGE_BYTES - 2));
+        assert!(matches!(
+            encode_frame(&over),
+            Err(EncodeError::Oversized { bytes }) if bytes == MAX_MESSAGE_BYTES + 1
+        ));
     }
 
     #[test]
