@@ -2,7 +2,9 @@
 name = "ozagia-leptos"
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.70"
+# This optional renderer stays outside the core Rust 1.70 workspace. Its
+# resolved upstream SSR dependency graph currently requires Rust 1.89.
+rust-version = "1.89"
 license = "MIT"
 publish = false
 
