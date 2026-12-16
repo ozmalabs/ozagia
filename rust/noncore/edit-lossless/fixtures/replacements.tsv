@@ -1,0 +1,6 @@
+# source UTF-8 hex<TAB>start scalar<TAB>end scalar<TAB>replacement UTF-8 hex<TAB>expected source UTF-8 hex
+6162f09f9880	1	2	c3a9	61c3a9f09f9880
+ceb1f09d849ec3a9	1	3	f09f8c8d	ceb1f09f8c8d
+616263	1	1	21	61216263
+616263	0	3	78	78
+616263	3	3	7a	6162637a

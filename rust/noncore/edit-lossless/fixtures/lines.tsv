@@ -1,0 +1,8 @@
+# source UTF-8 hex<TAB>expected leaf text UTF-8 hex list; '-' means no leaves
+<empty>	-
+61	61
+610a	610a
+610a0a	610a,0a
+610d620d0a	610d,620d0a
+610b620c63	610b,620c,63
+61c28562e280a863e280a9	61c285,62e280a8,63e280a9
