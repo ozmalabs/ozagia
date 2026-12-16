@@ -32,6 +32,7 @@ pub enum ScopeKind {
 pub struct Resolution {
     pub mode: Mode,
     pub scope: Scope,
+    pub action: Option<String>,
     pub rationale: String,
     pub ambiguity: Option<String>,
 }
@@ -41,6 +42,22 @@ impl Resolution {
         Self {
             mode,
             scope,
+            action: None,
+            rationale: rationale.into(),
+            ambiguity: None,
+        }
+    }
+
+    pub fn for_action(
+        mode: Mode,
+        scope: Scope,
+        action: impl Into<String>,
+        rationale: impl Into<String>,
+    ) -> Self {
+        Self {
+            mode,
+            scope,
+            action: Some(action.into()),
             rationale: rationale.into(),
             ambiguity: None,
         }
@@ -53,6 +70,7 @@ impl Resolution {
                 kind: ScopeKind::Unresolved,
                 target: None,
             },
+            action: None,
             rationale: rationale.into(),
             ambiguity: Some(ambiguity.into()),
         }
@@ -61,6 +79,59 @@ impl Resolution {
     pub fn can_dispatch(&self) -> bool {
         self.ambiguity.is_none() && self.scope.kind != ScopeKind::Unresolved
     }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AutoCandidate {
+    pub mode: Mode,
+    pub scope: Scope,
+    pub action: String,
+    pub rationale: String,
+    /// Supplied by the authoritative caller after access resolution.
+    pub authorized: bool,
+    /// A conflict or other condition that requires the user to choose.
+    pub ambiguity: Option<String>,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AutoContext {
+    pub explicit_request: Option<AutoCandidate>,
+    pub selected_object_or_route: Option<AutoCandidate>,
+    pub focused_object: Option<AutoCandidate>,
+    pub active_project_or_session: Option<AutoCandidate>,
+    pub generic_overview: Option<AutoCandidate>,
+}
+
+/// Resolve Auto in the documented precedence order. A higher-priority
+/// unauthorized or ambiguous target stops resolution instead of falling
+/// through to a broader scope. The result is still only a proposal; callers
+/// must obtain normal preview/approval before consequential work.
+pub fn resolve_auto(context: AutoContext) -> Resolution {
+    let candidates = [
+        context.explicit_request,
+        context.selected_object_or_route,
+        context.focused_object,
+        context.active_project_or_session,
+        context.generic_overview,
+    ];
+    let Some(candidate) = candidates.into_iter().flatten().next() else {
+        return Resolution::unresolved("no target available", "select an authorized target");
+    };
+    if let Some(ambiguity) = candidate.ambiguity {
+        return Resolution::unresolved(candidate.rationale, ambiguity);
+    }
+    if !candidate.authorized {
+        return Resolution::unresolved(
+            candidate.rationale,
+            "the selected target is unavailable or unauthorized",
+        );
+    }
+    Resolution::for_action(
+        candidate.mode,
+        candidate.scope,
+        candidate.action,
+        candidate.rationale,
+    )
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -298,5 +369,63 @@ mod tests {
         let before = state.clone();
         state.accept_hint(WidgetHint::SuggestedLabel("run arbitrary command".into()));
         assert_eq!(state, before);
+    }
+
+    fn candidate(mode: Mode, kind: ScopeKind, target: &str, action: &str) -> AutoCandidate {
+        AutoCandidate {
+            mode,
+            scope: Scope {
+                kind,
+                target: Some(target.into()),
+            },
+            action: action.into(),
+            rationale: format!("target from {target}"),
+            authorized: true,
+            ambiguity: None,
+        }
+    }
+
+    #[test]
+    fn auto_uses_documented_precedence_and_explains_action() {
+        let explicit = candidate(Mode::Project, ScopeKind::Task, "task:7", "set_priority");
+        let focus = candidate(Mode::Agentic, ScopeKind::Task, "task:3", "run");
+        let resolution = resolve_auto(AutoContext {
+            explicit_request: Some(explicit),
+            focused_object: Some(focus),
+            ..AutoContext::default()
+        });
+        assert!(resolution.can_dispatch());
+        assert_eq!(resolution.mode, Mode::Project);
+        assert_eq!(resolution.scope.target.as_deref(), Some("task:7"));
+        assert_eq!(resolution.action.as_deref(), Some("set_priority"));
+        assert_eq!(resolution.rationale, "target from task:7");
+    }
+
+    #[test]
+    fn auto_stops_on_ambiguous_or_unauthorized_higher_priority_target() {
+        let mut explicit = candidate(Mode::Project, ScopeKind::Task, "task:7", "set_priority");
+        explicit.ambiguity = Some("choose one task".into());
+        let fallback = candidate(Mode::Project, ScopeKind::Project, "relay", "overview");
+        let ambiguous = resolve_auto(AutoContext {
+            explicit_request: Some(explicit),
+            active_project_or_session: Some(fallback.clone()),
+            ..AutoContext::default()
+        });
+        assert!(!ambiguous.can_dispatch());
+        assert_eq!(ambiguous.ambiguity.as_deref(), Some("choose one task"));
+
+        let mut denied = candidate(Mode::Project, ScopeKind::Task, "task:7", "set_priority");
+        denied.authorized = false;
+        let unauthorized = resolve_auto(AutoContext {
+            explicit_request: Some(denied),
+            active_project_or_session: Some(fallback),
+            ..AutoContext::default()
+        });
+        assert!(!unauthorized.can_dispatch());
+        assert!(unauthorized
+            .ambiguity
+            .as_deref()
+            .unwrap()
+            .contains("unauthorized"));
     }
 }
