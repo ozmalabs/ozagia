@@ -1,0 +1,5 @@
+[security]
+enabled = false
+fail_on = "HIGH"
+[secrets]
+providers = ["FILE"]

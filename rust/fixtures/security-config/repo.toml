@@ -1,0 +1,7 @@
+[security]
+enabled = "CANARY_SECRET_VALUE"
+max_findings = 20
+[secrets]
+allow_network = true
+unknown_canary_key = "CANARY_SECRET_VALUE"
+z_unknown = "SECOND_CANARY_SECRET"

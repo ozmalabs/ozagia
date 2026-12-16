@@ -1,0 +1,5 @@
+case	legacy	repo	env	assert
+override	legacy.toml	repo.toml	-	legacy
+environment	-	repo.toml	valid.env	env
+invalid-env	-	repo.toml	invalid.env	retain
+malformed	-	malformed.toml	-	redact

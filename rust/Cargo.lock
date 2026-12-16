@@ -90,6 +90,15 @@ name = "ozagia-security-cbor"
 version = "0.1.0"
 
 [[package]]
+name = "ozagia-security-config"
+version = "0.1.0"
+dependencies = [
+ "ozagia-config",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "ozagia-security-policy"
 version = "0.1.0"
 
