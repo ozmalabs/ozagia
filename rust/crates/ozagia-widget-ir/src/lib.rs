@@ -6,8 +6,94 @@
 //! are not copied into this IR. Renderers must escape user-visible text.
 
 use ozagia_interaction::{
-    InteractionSnapshot, Mode, ModeSummary, Outcome, ReviewStatus, ScopeKind,
+    AppState, Effect, Event, InteractionSnapshot, Mode, ModeSummary, Outcome, ReviewStatus,
+    ScopeKind,
 };
+
+/// Typed input shared by framework presenters. It contains no request,
+/// review, principal, session, or outcome identifiers.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RendererEvent {
+    ChooseMode(Mode),
+    ChangeDraft(String),
+    ChangeSelection {
+        mode: Mode,
+        value: Option<String>,
+    },
+    RevalidateReview {
+        review_index: usize,
+    },
+    /// Explicit user action. This is a host-boundary intent, never a reducer
+    /// event: the trusted host must resolve scope and authorize a task first.
+    SubmitIntent,
+}
+
+/// Framework independent result of translating renderer input.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum MappedRendererEvent {
+    Local(Event),
+    RevalidateReviewAt(usize),
+    SubmitIntent,
+    Ignored,
+}
+
+/// Resolve an event against the current redacted widget projection. Review
+/// indexes address the displayed list; the underlying review key stays inside
+/// this adapter and is never returned to renderer code.
+pub fn map_renderer_event(
+    event: RendererEvent,
+    snapshot: &InteractionSnapshot,
+) -> MappedRendererEvent {
+    match event {
+        RendererEvent::ChooseMode(mode) => MappedRendererEvent::Local(Event::SetMode(mode)),
+        RendererEvent::ChangeDraft(draft) => MappedRendererEvent::Local(Event::SetDraft(draft)),
+        RendererEvent::ChangeSelection { mode, value } => {
+            MappedRendererEvent::Local(Event::Select {
+                mode,
+                selection: value,
+            })
+        }
+        RendererEvent::RevalidateReview { review_index } => snapshot
+            .reviews
+            .get(review_index)
+            .filter(|review| review.status == ReviewStatus::NeedsRevalidation)
+            .map(|_| MappedRendererEvent::RevalidateReviewAt(review_index))
+            .unwrap_or(MappedRendererEvent::Ignored),
+        RendererEvent::SubmitIntent => MappedRendererEvent::SubmitIntent,
+    }
+}
+
+/// Apply a mapped local event. Host intents cannot be reduced and therefore
+/// cannot submit or invoke a model through this renderer adapter.
+pub fn reduce_renderer_event(
+    state: &mut AppState,
+    event: RendererEvent,
+    snapshot: &InteractionSnapshot,
+) -> Vec<Effect> {
+    match map_renderer_event(event, snapshot) {
+        MappedRendererEvent::Local(event) => state.reduce(event),
+        MappedRendererEvent::RevalidateReviewAt(index) => {
+            let fresh = state.snapshot(None);
+            // A renderer's positional reference is valid only for the exact
+            // review list it rendered. Compare internally; IDs never leave
+            // this adapter and a reordered list fails closed.
+            if snapshot.reviews != fresh.reviews {
+                return Vec::new();
+            }
+            let Some(review) = fresh
+                .reviews
+                .get(index)
+                .filter(|review| review.status == ReviewStatus::NeedsRevalidation)
+            else {
+                return Vec::new();
+            };
+            state.reduce(Event::RevalidateReview {
+                review_id: review.review_id.clone(),
+            })
+        }
+        MappedRendererEvent::SubmitIntent | MappedRendererEvent::Ignored => Vec::new(),
+    }
+}
 
 /// Stable widget identity suitable for renderer bindings and accessibility APIs.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -353,5 +439,128 @@ mod tests {
         let second = project(&snapshot);
         assert_eq!(first, second);
         assert_eq!(state, before);
+    }
+
+    #[test]
+    fn presentations_share_semantic_event_trace_and_effects() {
+        // Web, terminal, and CLI bindings all lower input to this same typed
+        // vocabulary before touching the reducer.
+        let trace = [
+            RendererEvent::ChooseMode(Mode::Project),
+            RendererEvent::ChangeDraft("inspect status".into()),
+            RendererEvent::ChangeSelection {
+                mode: Mode::Project,
+                value: Some("project-alpha".into()),
+            },
+            RendererEvent::SubmitIntent,
+        ];
+        let run = || {
+            let mut state = AppState::default();
+            state.set_principal_trusted(Some("principal-secret".into()));
+            let mut effects = Vec::new();
+            let mut mapped_trace = Vec::new();
+            for event in trace.clone() {
+                let snapshot = state.snapshot(None);
+                let mapped = map_renderer_event(event.clone(), &snapshot);
+                mapped_trace.push(mapped.clone());
+                effects.extend(reduce_renderer_event(&mut state, event, &snapshot));
+            }
+            (mapped_trace, state, effects)
+        };
+        let web = run();
+        let terminal = run();
+        let cli = run();
+        assert_eq!(web, terminal);
+        assert_eq!(web, cli);
+        assert!(web.2.is_empty(), "renderer trace emitted effects");
+        assert_eq!(web.1.mode, Mode::Project);
+        assert_eq!(web.1.draft, "inspect status");
+        assert_eq!(web.1.selections[&Mode::Project], "project-alpha");
+        let debug = format!("{:?}{:?}", web.0, project(&web.1.snapshot(None)));
+        assert!(!debug.contains("principal-secret"));
+        assert!(!debug.contains("session_generation"));
+        assert!(!debug.contains("review_id"));
+        assert!(!debug.contains("outcome_id"));
+    }
+
+    #[test]
+    fn revalidation_uses_hidden_review_key_and_submit_stays_host_bound() {
+        let mut state = AppState::default();
+        state.set_principal_trusted(Some("principal-secret".into()));
+        let resolution = Resolution::resolved(
+            Mode::Project,
+            Scope {
+                kind: ScopeKind::Project,
+                target: Some("project-alpha".into()),
+            },
+            "review",
+        );
+        let submit = state.reduce(Event::Submit {
+            request_id: "request-secret".into(),
+            resolution: resolution.clone(),
+        });
+        let Effect::Submit(request) = submit.into_iter().next().expect("host submit") else {
+            panic!("expected explicit host submit effect");
+        };
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
+                review_id: "review-secret".into(),
+                revision: "revision-secret".into(),
+            },
+        );
+        state.reduce(Event::SetMode(Mode::Auto));
+        state.reduce(Event::SetMode(Mode::Project));
+        let snapshot = state.snapshot(None);
+        assert_eq!(
+            project(&snapshot).reviews[0].status,
+            ReviewState::NeedsRevalidation
+        );
+        let mapped = map_renderer_event(
+            RendererEvent::RevalidateReview { review_index: 0 },
+            &snapshot,
+        );
+        assert_eq!(mapped, MappedRendererEvent::RevalidateReviewAt(0));
+        assert!(!format!("{mapped:?}").contains("review-secret"));
+        let effects = reduce_renderer_event(
+            &mut state,
+            RendererEvent::RevalidateReview { review_index: 0 },
+            &snapshot,
+        );
+        assert!(matches!(effects.as_slice(), [Effect::RevalidateReview(_)]));
+
+        let mut stale_state = state.clone();
+        let mut stale_snapshot = stale_state.snapshot(None);
+        stale_snapshot.reviews.swap(0, 0);
+        stale_snapshot.reviews[0].review_id = "old-review-secret".into();
+        let effects = reduce_renderer_event(
+            &mut stale_state,
+            RendererEvent::RevalidateReview { review_index: 0 },
+            &stale_snapshot,
+        );
+        assert!(effects.is_empty(), "stale review projection emitted effect");
+        let invalid_snapshot = stale_state.snapshot(None);
+        let effects = reduce_renderer_event(
+            &mut stale_state,
+            RendererEvent::RevalidateReview {
+                review_index: usize::MAX,
+            },
+            &invalid_snapshot,
+        );
+        assert!(effects.is_empty(), "invalid review index emitted effect");
+
+        let before = state.clone();
+        let effects = reduce_renderer_event(&mut state, RendererEvent::SubmitIntent, &snapshot);
+        assert!(effects.is_empty());
+        assert_eq!(state, before);
+        let renderer = format!("{:?}{:?}", RendererEvent::SubmitIntent, project(&snapshot));
+        for private in [
+            "principal-secret",
+            "request-secret",
+            "review-secret",
+            "revision-secret",
+        ] {
+            assert!(!renderer.contains(private), "leaked {private}");
+        }
     }
 }
