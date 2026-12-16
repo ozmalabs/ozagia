@@ -10,8 +10,10 @@ CST records, and stats follow the Python leaf model. Offsets count Unicode
 scalar values, matching Python `len(str)` for strings representable by Rust
 `str`. `from_python` is excluded because it depends on Python's tokenizer.
 
-The shared TSV fixtures are checked by both Rust unit tests and
-`scripts/validate_fixtures.py`. The pilot's representation limits remain:
+Shared line, replacement, snapshot, and error TSV fixtures are checked by
+both Rust unit tests and `scripts/validate_fixtures.py`, including resulting
+leaf boundaries, ordered CST/stat records, and stable error messages. The
+pilot's representation limits remain:
 unpaired Python surrogates cannot be represented, and a future bridge must
 check arbitrary-size Python integers before narrowing to the `i64` method
 arguments. These facts must be addressed before any runtime bridge is enabled.

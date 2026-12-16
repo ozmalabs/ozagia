@@ -275,6 +275,19 @@ mod tests {
             .map(|line| line.split('\t').collect())
     }
 
+    fn fixture_leaves(value: &str) -> Vec<Leaf> {
+        if value == "-" {
+            return Vec::new();
+        }
+        value
+            .split(';')
+            .map(|entry| {
+                let (kind, text) = entry.split_once('=').expect("kind=text fixture");
+                Leaf::new(decode_hex(kind), decode_hex(text))
+            })
+            .collect()
+    }
+
     #[test]
     fn shared_line_fixtures_match() {
         let fixture = include_str!("../fixtures/lines.tsv");
@@ -310,6 +323,60 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(actual.render(), decode_hex(fields[4]));
+            assert_eq!(actual.leaves, fixture_leaves(fields[5]));
+        }
+    }
+
+    #[test]
+    fn shared_snapshot_fixtures_match_cst_and_ordered_stats() {
+        let fixture = include_str!("../fixtures/snapshots.tsv");
+        for fields in fixture_rows(fixture) {
+            let leaves = fixture_leaves(fields[0]);
+            let text = LosslessText::new(leaves, None).unwrap();
+            let expected_records: Vec<CstRecord> = fields[1]
+                .split(';')
+                .map(|entry| {
+                    let parts: Vec<_> = entry.split(',').collect();
+                    CstRecord {
+                        kind: decode_hex(parts[0]),
+                        text: decode_hex(parts[1]),
+                        start: parts[2].parse().unwrap(),
+                        end: parts[3].parse().unwrap(),
+                        child_index: parts[4].parse().unwrap(),
+                    }
+                })
+                .collect();
+            let expected_stats: Vec<(String, usize)> = fields[2]
+                .split(';')
+                .map(|entry| {
+                    let (key, value) = entry.split_once('=').expect("key=count fixture");
+                    (decode_hex(key), value.parse().unwrap())
+                })
+                .collect();
+            assert_eq!(text.cst_records(), expected_records);
+            assert_eq!(text.stats(), expected_stats);
+        }
+    }
+
+    #[test]
+    fn shared_error_fixtures_match_python_messages_without_mutation() {
+        let fixture = include_str!("../fixtures/errors.tsv");
+        for fields in fixture_rows(fixture) {
+            let result = if fields[0] == "construct" {
+                LosslessText::new(fixture_leaves(fields[2]), Some(&decode_hex(fields[1])))
+                    .map(|_| ())
+            } else {
+                let mut text = LosslessText::from_lines(&decode_hex(fields[1]));
+                let before = text.clone();
+                let result = text.replace(
+                    fields[3].parse().unwrap(),
+                    fields[4].parse().unwrap(),
+                    &decode_hex(fields[5]),
+                );
+                assert_eq!(text, before);
+                result
+            };
+            assert_eq!(result.unwrap_err().to_string(), fields[6]);
         }
     }
 
