@@ -158,6 +158,55 @@ impl ModeSummary {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ModeChoice {
+    pub mode: Mode,
+    pub key: &'static str,
+    pub label: &'static str,
+    pub compact_label: &'static str,
+}
+
+impl ModeChoice {
+    pub const fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            key: mode.key(),
+            label: mode.label(),
+            compact_label: mode.compact_label(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingRequestView {
+    pub id: String,
+    pub resolution: Resolution,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingReviewView {
+    pub review_id: String,
+    pub request_id: String,
+    pub resolution: Resolution,
+    pub revision: String,
+    pub status: ReviewStatus,
+}
+
+/// Redacted, renderer-neutral state projection. It deliberately excludes the
+/// authenticated principal and session generations; renderers get the same
+/// records and mode metadata without receiving authority-bearing identity.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InteractionSnapshot {
+    pub mode_choices: [ModeChoice; 4],
+    pub selected_mode: Mode,
+    pub mode_summary: Option<ModeSummary>,
+    pub draft: String,
+    pub selections: BTreeMap<Mode, String>,
+    pub pending: Vec<PendingRequestView>,
+    pub reviews: Vec<PendingReviewView>,
+    pub outcomes: BTreeMap<String, Outcome>,
+}
+
 impl Resolution {
     pub fn resolved(mode: Mode, scope: Scope, rationale: impl Into<String>) -> Self {
         Self {
@@ -629,6 +678,38 @@ impl AppState {
     /// Hints are presentation-only. This method deliberately returns no state
     /// transition or effect, even when a hint contains command-like text.
     pub fn accept_hint(&mut self, _hint: WidgetHint) {}
+
+    /// Build the common read-only view consumed by web, terminal, and CLI
+    /// renderers. Creating a snapshot never emits an effect or changes state.
+    pub fn snapshot(&self, resolution: Option<&Resolution>) -> InteractionSnapshot {
+        InteractionSnapshot {
+            mode_choices: Mode::ALL.map(ModeChoice::new),
+            selected_mode: self.mode,
+            mode_summary: resolution.map(|value| ModeSummary::from_resolution(self.mode, value)),
+            draft: self.draft.clone(),
+            selections: self.selections.clone(),
+            pending: self
+                .pending
+                .values()
+                .map(|request| PendingRequestView {
+                    id: request.id.clone(),
+                    resolution: request.resolution.clone(),
+                })
+                .collect(),
+            reviews: self
+                .reviews
+                .values()
+                .map(|review| PendingReviewView {
+                    review_id: review.review_id.clone(),
+                    request_id: review.request_id.clone(),
+                    resolution: review.resolution.clone(),
+                    revision: review.revision.clone(),
+                    status: review.status.clone(),
+                })
+                .collect(),
+            outcomes: self.outcomes.clone(),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -724,6 +805,48 @@ mod tests {
             "Project management → Ozagia management"
         );
         assert!(conflict.requires_mode_confirmation());
+    }
+
+    #[test]
+    fn renderer_snapshot_is_deterministic_redacted_and_effect_free() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        state.reduce(Event::SetMode(Mode::Project));
+        state.reduce(Event::SetDraft("unsent text".into()));
+        let effects = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        let Effect::Submit(request) = effects.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
+        let before = state.clone();
+        let first = state.snapshot(Some(&request.resolution));
+        let second = state.snapshot(Some(&request.resolution));
+        assert_eq!(first, second);
+        assert_eq!(state, before);
+        assert_eq!(first.selected_mode, Mode::Project);
+        assert_eq!(
+            first.mode_choices.map(|choice| choice.key),
+            ["setup", "project", "agentic", "auto"]
+        );
+        assert_eq!(first.draft, "unsent text");
+        assert_eq!(first.pending.len(), 1);
+        assert!(first.reviews.is_empty());
+        assert_eq!(first.mode_summary.unwrap().headline(), "Project management");
+
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
+                review_id: "review-1".into(),
+                revision: "rev-3".into(),
+            },
+        );
+        let review_snapshot = state.snapshot(None);
+        assert!(review_snapshot.pending.is_empty());
+        assert_eq!(review_snapshot.reviews.len(), 1);
+        assert_eq!(review_snapshot.reviews[0].revision, "rev-3");
+        assert!(review_snapshot.mode_summary.is_none());
     }
 
     fn sign_in(state: &mut AppState, principal_id: &str) {
