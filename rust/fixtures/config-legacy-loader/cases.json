@@ -1,0 +1,62 @@
+[
+  {
+    "id": "legacy-policy-wins-flat-registry-fills",
+    "legacy": "[security]\nenabled = false\n[secrets]\nproviders = ['env']\n[tests]\nselect = 'all'\n",
+    "registry": "[index]\nsource_dirs = ['src']\n[security]\nenabled = true\n",
+    "expected": {
+      "active_kind": "legacy",
+      "security_enabled": false,
+      "source_dirs": [
+        "src"
+      ],
+      "legacy_kind": "root",
+      "tests_select": "all",
+      "security_origin": "legacy",
+      "max_findings": 200,
+      "max_findings_origin": "default",
+      "secret_providers": [
+        "env"
+      ],
+      "secret_providers_origin": "legacy",
+      "unmapped": [
+        [
+          "secrets",
+          "read by ozagia.core.secrets"
+        ]
+      ]
+    }
+  },
+  {
+    "id": "registry-only",
+    "registry": "[index]\nsource_dirs = ['src']\n[security]\nmax_findings = 50\n",
+    "expected": {
+      "active_kind": "repo",
+      "security_enabled": true,
+      "source_dirs": [
+        "src"
+      ],
+      "legacy_kind": null,
+      "tests_select": "all",
+      "security_origin": "default",
+      "max_findings": 50,
+      "max_findings_origin": "repo",
+      "secret_providers": [
+        "env",
+        "file"
+      ],
+      "secret_providers_origin": "default",
+      "unmapped": []
+    }
+  },
+  {
+    "id": "shadowed-invalid-registry-command-keeps-source-error",
+    "legacy": "[runtime.services.api]\ncommand = ['run']\n",
+    "registry": "[runtime.services.api]\ncommand = ['sh', '-c', 'id']\n",
+    "expected_error": "shell"
+  },
+  {
+    "id": "invalid-versioned-security-setting-is-rejected",
+    "registry": "[security]\nenabled = \"yes\"\n",
+    "expected_error": "true or false"
+  }
+]

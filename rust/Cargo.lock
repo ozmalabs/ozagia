@@ -130,6 +130,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ozagia-config-loader"
+version = "0.1.0"
+dependencies = [
+ "ozagia-config",
+ "ozagia-security-config",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
 name = "ozagia-contracts"
 version = "0.1.0"
 
