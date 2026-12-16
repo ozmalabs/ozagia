@@ -1,0 +1,16 @@
+{"id": "defaults-src", "root_has_src": true, "toml": ""}
+{"id": "defaults-no-src", "root_has_src": false, "toml": ""}
+{"id": "index-normalize", "root_has_src": true, "toml": "[index]\nsource_dirs = [\" src\\\\pkg/ \", \"src/pkg\"]\ntest_dirs = [\"tests/unit\"]\nskip_dirs = [\"custom\"]\npath_prefixes = [\"src\", \"docs\"]\ndocs = [\"GUIDE.md\"]\n"}
+{"id": "reads-all", "root_has_src": false, "toml": "[reads]\nstructured_outline_lines = 0\nstructured_outline_bytes = 9\noutline_lines = 12\noutline_bytes = 34\nrepeat = \"note\"\nrepeat_by_harness = { zed = \"off\", alpha = \"stub\" }\n"}
+{"id": "jobs-tests-lint", "root_has_src": true, "toml": "[jobs]\nenabled = true\n[tests]\nselect = \"affected\"\ncache = true\n[lint]\nenabled = false\ntimeout_s = 1\npython = \"off\"\nrust = \"rustfmt\"\n"}
+{"id": "iac-review", "root_has_src": false, "toml": "[iac]\nroots = [\"infra//live/./\", \"infra/live\"]\nskip_globs = [\"cache/*.tmp\", \"*.bak\"]\n[review]\nlayers = [\"docs/\", \"src\\\\core\"]\n"}
+{"id": "invalid-path", "root_has_src": true, "toml": "[index]\nsource_dirs = [\"../escape\"]\n"}
+{"id": "invalid-iac-limit", "root_has_src": false, "toml": "[iac]\nroots = [\"a\"]\nskip_globs = [\"../secret\"]\n"}
+{"id": "invalid-type", "root_has_src": true, "toml": "[reads]\noutline_lines = true\n"}
+{"id": "unknown-flat-key", "root_has_src": true, "toml": "[lint]\nnope = true\n"}
+{"id": "adapters-modules", "root_has_src": false, "toml": "[adapters]\nmodules = [\" pkg.one:Adapter \", \"\", \"pkg.two:Adapter\"]\n"}
+{"id":"memory-adapters","root_has_src":false,"toml":"[memory]\nskip_dirs = [\"custom-memory\"]\n[adapters]\nmodules = [\" mod:Adapter \", \"\", \"other:Thing\"]\n"}
+{"id":"index-fields","root_has_src":false,"toml":"[index]\ndocs_all = [\"ALL.md\"]\nkey_docs = [\"KEY.md\"]\ncommand_docs = [\"cmd.md\"]\nchanged_exclude = [\"generated/\"]\nentrypoint_prefixes = [\"bin/\"]\nimport_roots = [\"lib\\\\src\"]\npath_prefixes = [\"lib\"]\n"}
+{"id":"source-map-normalize","root_has_src":true,"toml":"[index]\nsource_dirs = [\"a//b\", \"a/./b\"]\ntest_dirs = [\"tests/unit\"]\n"}
+{"id":"invalid-lint-timeout","root_has_src":false,"toml":"[lint]\ntimeout_s = true\n"}
+{"id":"invalid-memory-name","root_has_src":false,"toml":"[memory]\nskip_dirs = [\"a/b\"]\n"}

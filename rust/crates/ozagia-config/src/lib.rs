@@ -8,6 +8,8 @@ mod project_mapping;
 pub use project_mapping::{
     map_project_config, ProjectMapError, ProjectMapErrorKind, ProjectMapping,
 };
+mod legacy_flat;
+pub use legacy_flat::{parse_legacy_flat, LegacyFlatConfig, LegacyFlatError};
 mod registry_validation;
 pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
