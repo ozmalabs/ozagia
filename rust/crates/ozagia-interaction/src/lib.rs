@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+pub mod cli;
+
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum Mode {
     Setup,

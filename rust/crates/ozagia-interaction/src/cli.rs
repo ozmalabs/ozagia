@@ -16,8 +16,8 @@ pub fn present(snapshot: &InteractionSnapshot) -> String {
         writeln!(
             out,
             "  {} ({}){}",
-            choice.key,
-            choice.label,
+            choice.mode.key(),
+            choice.mode.label(),
             if choice.mode == snapshot.selected_mode {
                 " [selected]"
             } else {
@@ -47,7 +47,7 @@ pub fn present(snapshot: &InteractionSnapshot) -> String {
         writeln!(out, "Explanation: unavailable").unwrap();
     }
 
-    writeln!(out, "Draft: {}", snapshot.draft).unwrap();
+    writeln!(out, "Draft: {}", escape_controls(&snapshot.draft)).unwrap();
     writeln!(out, "Pending requests:").unwrap();
     if snapshot.pending.is_empty() {
         writeln!(out, "  none").unwrap();
@@ -109,6 +109,16 @@ fn outcome_label(outcome: &Outcome) -> &'static str {
         Outcome::Cancelled => "cancelled",
         Outcome::Stale { .. } => "stale",
     }
+}
+
+fn escape_controls(value: &str) -> String {
+    let mut escaped = String::with_capacity(value.len());
+    for character in value.chars() {
+        for printable in character.escape_debug() {
+            escaped.push(printable);
+        }
+    }
+    escaped
 }
 
 #[cfg(test)]
@@ -190,5 +200,25 @@ mod tests {
         assert!(rendered.contains("Pending requests:\n  none"));
         assert!(rendered.contains("Reviews:\n  none"));
         assert!(rendered.contains("Outcomes:\n  none"));
+    }
+
+    #[test]
+    fn draft_controls_cannot_inject_terminal_sequences_or_lines() {
+        let mut view = snapshot();
+        view.draft = "one\n\u{1b}[31mred\u{1b}[0m".into();
+        let rendered = present(&view);
+        assert!(rendered.contains(r"Draft: one\n\u{1b}[31mred\u{1b}[0m"));
+        assert!(!rendered.contains('\u{1b}'));
+    }
+
+    #[test]
+    fn forged_choice_text_is_ignored_in_favor_of_closed_mode_labels() {
+        let mut view = snapshot();
+        view.mode_choices[0].key = "\u{1b}[2J";
+        view.mode_choices[0].label = "forged\nlabel";
+        let rendered = present(&view);
+        assert!(rendered.contains("setup (Ozagia management)"));
+        assert!(!rendered.contains("forged"));
+        assert!(!rendered.contains('\u{1b}'));
     }
 }
