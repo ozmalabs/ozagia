@@ -154,6 +154,39 @@ fn python_repr(v: &Value) -> String {
         _ => python_str(v),
     }
 }
+fn legacy_int(v: &Value, default: i64) -> i64 {
+    match v {
+        Value::Boolean(value) => i64::from(*value),
+        Value::Integer(value) => *value,
+        Value::Float(value) if value.is_finite() => {
+            if *value <= 1.0 {
+                1
+            } else if *value >= 1_000.0 {
+                1_000
+            } else {
+                *value as i64
+            }
+        }
+        Value::String(value) => {
+            let s = value.trim();
+            let digits = s.strip_prefix(['+', '-']).unwrap_or(s);
+            let bytes = digits.as_bytes();
+            let valid_underscores = bytes.iter().enumerate().all(|(i, byte)| {
+                *byte != b'_'
+                    || (i > 0
+                        && i + 1 < bytes.len()
+                        && bytes[i - 1].is_ascii_digit()
+                        && bytes[i + 1].is_ascii_digit())
+            });
+            if valid_underscores {
+                s.replace('_', "").parse::<i64>().unwrap_or(default)
+            } else {
+                default
+            }
+        }
+        _ => default,
+    }
+}
 fn secret_valid(k: &str, v: &Value) -> Option<Value> {
     match k {
         "providers" | "allow_cli" => {
@@ -363,7 +396,7 @@ fn legacy_security(k: &str, v: &Value) -> Option<Value> {
                 .then(|| text(&s))
         }
         "max_findings" => {
-            let n = v.as_integer().unwrap_or(200).clamp(1, 1_000);
+            let n = legacy_int(v, 200).clamp(1, 1_000);
             Some(int(n))
         }
         "tools" | "exclude" | "secret_allowlist" | "finding_allowlist" => v
@@ -612,5 +645,23 @@ mod tests {
             legacy_security("tools", &section["tools"]),
             Some(Value::Array(vec![text("one")]))
         );
+    }
+
+    #[test]
+    fn legacy_finding_count_uses_python_integer_coercion() {
+        for (raw, expected) in [
+            ("true", 1),
+            ("-4", 1),
+            ("9000", 1_000),
+            ("1500.9", 1_000),
+            ("' 1_000 '", 1_000),
+            ("'invalid'", 200),
+        ] {
+            let parsed: Value = format!("value = {raw}").parse().unwrap();
+            assert_eq!(
+                legacy_security("max_findings", &parsed["value"]),
+                Some(int(expected))
+            );
+        }
     }
 }
