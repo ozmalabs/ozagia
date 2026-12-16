@@ -1,0 +1,6 @@
+[index]
+source_dirs = ["src"]
+map_dirs = []
+import_roots = []
+path_prefixes = []
+command_docs = []

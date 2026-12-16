@@ -4,6 +4,10 @@ use std::path::{Component, Path, PathBuf};
 
 mod section;
 pub use section::{parse_config_section, ConfigSection, SectionError, SectionErrorKind};
+mod project_mapping;
+pub use project_mapping::{
+    map_project_config, ProjectMapError, ProjectMapErrorKind, ProjectMapping,
+};
 
 /// Select sources using the scoped-read path contract. All process inputs are
 /// explicit and paths remain lexical, matching `Path.absolute()`.
