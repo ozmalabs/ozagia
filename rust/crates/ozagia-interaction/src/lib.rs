@@ -136,7 +136,7 @@ pub fn resolve_auto(context: AutoContext) -> Resolution {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Outcome {
-    ReviewRequired { review_id: String },
+    ReviewRequired { review_id: String, revision: String },
     Completed { receipt_id: String },
     Failed { message: String },
     Cancelled,
@@ -144,10 +144,50 @@ pub enum Outcome {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReviewStatus {
+    Ready,
+    NeedsRevalidation,
+    Checking { attempt_id: u64 },
+    Stale { current_revision: Option<String> },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PendingReview {
+    pub review_id: String,
+    pub request_id: String,
+    pub resolution: Resolution,
+    pub revision: String,
+    pub status: ReviewStatus,
+    principal_id: String,
+    session_generation: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ReviewValidationRequest {
+    pub attempt_id: u64,
+    scope_generation: u64,
+    pub review_id: String,
+    pub request_id: String,
+    pub resolution: Resolution,
+    pub revision: String,
+    principal_id: String,
+    session_generation: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ReviewValidationResult {
+    Current { revision: String },
+    Stale { current_revision: Option<String> },
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PendingRequest {
     pub id: String,
     principal_id: String,
     session_generation: u64,
+    selection_snapshot: Option<String>,
+    scope_generation: u64,
     /// Captured at submission. Changing the current mode never retargets it.
     pub resolution: Resolution,
 }
@@ -157,6 +197,8 @@ pub struct Request {
     pub id: String,
     principal_id: String,
     session_generation: u64,
+    selection_snapshot: Option<String>,
+    scope_generation: u64,
     pub draft: String,
     pub resolution: Resolution,
 }
@@ -169,6 +211,9 @@ pub enum Event {
         mode: Mode,
         selection: Option<String>,
     },
+    RevalidateReview {
+        review_id: String,
+    },
     Submit {
         request_id: String,
         resolution: Resolution,
@@ -178,6 +223,7 @@ pub enum Event {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Effect {
     Submit(Request),
+    RevalidateReview(ReviewValidationRequest),
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -190,10 +236,13 @@ pub enum WidgetHint {
 pub struct AppState {
     principal_id: Option<String>,
     session_generation: u64,
+    scope_generation: u64,
+    validation_sequence: u64,
     pub mode: Mode,
     pub draft: String,
     pub selections: BTreeMap<Mode, String>,
     pub pending: BTreeMap<String, PendingRequest>,
+    pub reviews: BTreeMap<String, PendingReview>,
     pub outcomes: BTreeMap<String, Outcome>,
 }
 
@@ -202,10 +251,13 @@ impl Default for AppState {
         Self {
             principal_id: None,
             session_generation: 0,
+            scope_generation: 0,
+            validation_sequence: 0,
             mode: Mode::Auto,
             draft: String::new(),
             selections: BTreeMap::new(),
             pending: BTreeMap::new(),
+            reviews: BTreeMap::new(),
             outcomes: BTreeMap::new(),
         }
     }
@@ -215,7 +267,15 @@ impl AppState {
     /// Apply a local event. Only explicit `Submit` can emit an effect.
     pub fn reduce(&mut self, event: Event) -> Vec<Effect> {
         match event {
-            Event::SetMode(mode) => self.mode = mode,
+            Event::SetMode(mode) => {
+                if mode != self.mode {
+                    if !self.advance_scope_generation() {
+                        return Vec::new();
+                    }
+                    self.invalidate_reviews();
+                    self.mode = mode;
+                }
+            }
             Event::SetDraft(draft) => {
                 if self.principal_id.is_some() {
                     self.draft = draft;
@@ -224,11 +284,52 @@ impl AppState {
             Event::Select { mode, selection } => {
                 if self.principal_id.is_some() {
                     if let Some(selection) = selection {
+                        let changed = self.selections.get(&mode) != Some(&selection);
                         self.selections.insert(mode, selection);
+                        if changed {
+                            if !self.advance_scope_generation() {
+                                return Vec::new();
+                            }
+                            self.invalidate_reviews();
+                        }
                     } else {
-                        self.selections.remove(&mode);
+                        let changed = self.selections.remove(&mode).is_some();
+                        if changed {
+                            if !self.advance_scope_generation() {
+                                return Vec::new();
+                            }
+                            self.invalidate_reviews();
+                        }
                     }
                 }
+            }
+            Event::RevalidateReview { review_id } => {
+                let Some(review) = self.reviews.get_mut(&review_id) else {
+                    return Vec::new();
+                };
+                if review.resolution.mode != self.mode
+                    || review.status != ReviewStatus::NeedsRevalidation
+                    || self.principal_id.as_deref() != Some(review.principal_id.as_str())
+                    || self.session_generation != review.session_generation
+                {
+                    return Vec::new();
+                }
+                let Some(attempt_id) = self.validation_sequence.checked_add(1) else {
+                    return Vec::new();
+                };
+                self.validation_sequence = attempt_id;
+                review.status = ReviewStatus::Checking { attempt_id };
+                let request = ReviewValidationRequest {
+                    attempt_id,
+                    scope_generation: self.scope_generation,
+                    review_id: review.review_id.clone(),
+                    request_id: review.request_id.clone(),
+                    resolution: review.resolution.clone(),
+                    revision: review.revision.clone(),
+                    principal_id: review.principal_id.clone(),
+                    session_generation: review.session_generation,
+                };
+                return vec![Effect::RevalidateReview(request)];
             }
             Event::Submit {
                 request_id,
@@ -246,6 +347,8 @@ impl AppState {
                     id: request_id.clone(),
                     principal_id: self.principal_id.clone().unwrap(),
                     session_generation: self.session_generation,
+                    selection_snapshot: self.selections.get(&resolution.mode).cloned(),
+                    scope_generation: self.scope_generation,
                     draft: self.draft.clone(),
                     resolution: resolution.clone(),
                 };
@@ -255,6 +358,8 @@ impl AppState {
                         id: request_id,
                         principal_id: self.principal_id.clone().unwrap(),
                         session_generation: self.session_generation,
+                        selection_snapshot: self.selections.get(&resolution.mode).cloned(),
+                        scope_generation: self.scope_generation,
                         resolution,
                     },
                 );
@@ -269,7 +374,23 @@ impl AppState {
         self.draft.clear();
         self.selections.clear();
         self.pending.clear();
+        self.reviews.clear();
         self.outcomes.clear();
+    }
+
+    fn invalidate_reviews(&mut self) {
+        for review in self.reviews.values_mut() {
+            review.status = ReviewStatus::NeedsRevalidation;
+        }
+    }
+
+    fn advance_scope_generation(&mut self) -> bool {
+        let Some(next_generation) = self.scope_generation.checked_add(1) else {
+            self.clear_principal_state();
+            return false;
+        };
+        self.scope_generation = next_generation;
+        true
     }
 
     fn clear_principal_state(&mut self) {
@@ -292,6 +413,7 @@ impl AppState {
         };
         self.principal_id = principal_id;
         self.session_generation = next_generation;
+        self.scope_generation = 0;
         self.clear_local_state();
         true
     }
@@ -303,14 +425,84 @@ impl AppState {
         let matches_current_session = self.pending.get(&request.id).is_some_and(|pending| {
             pending.principal_id == request.principal_id
                 && pending.session_generation == request.session_generation
+                && pending.selection_snapshot == request.selection_snapshot
+                && pending.scope_generation == request.scope_generation
                 && pending.resolution == request.resolution
                 && self.principal_id.as_deref() == Some(request.principal_id.as_str())
                 && self.session_generation == request.session_generation
         });
         if matches_current_session {
             self.pending.remove(&request.id);
+            if let Outcome::ReviewRequired {
+                review_id,
+                revision,
+            } = &outcome
+            {
+                let status = if self.scope_generation == request.scope_generation
+                    && self.mode == request.resolution.mode
+                    && self.selections.get(&request.resolution.mode)
+                        == request.selection_snapshot.as_ref()
+                {
+                    ReviewStatus::Ready
+                } else {
+                    ReviewStatus::NeedsRevalidation
+                };
+                self.reviews.insert(
+                    review_id.clone(),
+                    PendingReview {
+                        review_id: review_id.clone(),
+                        request_id: request.id.clone(),
+                        resolution: request.resolution.clone(),
+                        revision: revision.clone(),
+                        status,
+                        principal_id: request.principal_id.clone(),
+                        session_generation: request.session_generation,
+                    },
+                );
+            }
             self.outcomes.insert(request.id.clone(), outcome);
         }
+    }
+
+    /// Apply a revalidation reply from the trusted service adapter. A reply
+    /// from a different mode, principal, generation, or prior checking cycle
+    /// is ignored. A changed revision remains blocked as stale.
+    pub fn resolve_review_trusted(
+        &mut self,
+        request: &ReviewValidationRequest,
+        result: ReviewValidationResult,
+    ) {
+        let Some(review) = self.reviews.get_mut(&request.review_id) else {
+            return;
+        };
+        let matches = review.status
+            == ReviewStatus::Checking {
+                attempt_id: request.attempt_id,
+            }
+            && review.request_id == request.request_id
+            && review.resolution == request.resolution
+            && review.revision == request.revision
+            && review.principal_id == request.principal_id
+            && review.session_generation == request.session_generation
+            && self.scope_generation == request.scope_generation
+            && self.mode == review.resolution.mode
+            && self.principal_id.as_deref() == Some(request.principal_id.as_str())
+            && self.session_generation == request.session_generation;
+        if !matches {
+            return;
+        }
+        review.status = match result {
+            ReviewValidationResult::Current { revision } if revision == review.revision => {
+                ReviewStatus::Ready
+            }
+            ReviewValidationResult::Current { revision } => ReviewStatus::Stale {
+                current_revision: Some(revision),
+            },
+            ReviewValidationResult::Stale { current_revision } => {
+                ReviewStatus::Stale { current_revision }
+            }
+            ReviewValidationResult::Unavailable => ReviewStatus::NeedsRevalidation,
+        };
     }
 
     /// Hints are presentation-only. This method deliberately returns no state
@@ -370,6 +562,8 @@ mod tests {
                 id: "r1".into(),
                 principal_id: "alice".into(),
                 session_generation: 1,
+                selection_snapshot: None,
+                scope_generation: 0,
                 draft: "raise priority".into(),
                 resolution: project_resolution()
             })]
@@ -406,7 +600,9 @@ mod tests {
             request_id: "r1".into(),
             resolution: project_resolution(),
         });
-        let Effect::Submit(request) = effect.into_iter().next().unwrap();
+        let Effect::Submit(request) = effect.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
         let mut wrong_request = request.clone();
         wrong_request.id = "unknown".into();
         state.resolve_trusted(
@@ -437,14 +633,183 @@ mod tests {
             &request,
             Outcome::ReviewRequired {
                 review_id: "review-1".into(),
+                revision: "rev-1".into(),
             },
         );
         assert!(!state.pending.contains_key("r1"));
         assert_eq!(
             state.outcomes["r1"],
             Outcome::ReviewRequired {
-                review_id: "review-1".into()
+                review_id: "review-1".into(),
+                revision: "rev-1".into()
             }
+        );
+    }
+
+    #[test]
+    fn pending_review_keeps_scope_and_requires_explicit_revalidation_on_return() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        assert!(state.reduce(Event::SetMode(Mode::Project)).is_empty());
+        let effects = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        let Effect::Submit(request) = effects.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
+                review_id: "review-1".into(),
+                revision: "rev-7".into(),
+            },
+        );
+        let original_scope = state.reviews["review-1"].resolution.clone();
+        assert_eq!(state.reviews["review-1"].status, ReviewStatus::Ready);
+
+        assert!(state.reduce(Event::SetMode(Mode::Setup)).is_empty());
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::NeedsRevalidation
+        );
+        assert!(state.reduce(Event::SetMode(Mode::Project)).is_empty());
+        assert_eq!(state.reviews["review-1"].resolution, original_scope);
+
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("task:another".into()),
+        });
+        assert_eq!(state.reviews["review-1"].resolution, original_scope);
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::NeedsRevalidation
+        );
+
+        let effects = state.reduce(Event::RevalidateReview {
+            review_id: "review-1".into(),
+        });
+        let Effect::RevalidateReview(validation) = effects.into_iter().next().unwrap() else {
+            panic!("expected a read-only revalidation effect")
+        };
+        assert_eq!(validation.revision, "rev-7");
+        assert_eq!(validation.resolution, original_scope);
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::Checking {
+                attempt_id: validation.attempt_id
+            }
+        );
+        state.reduce(Event::SetMode(Mode::Setup));
+        state.reduce(Event::SetMode(Mode::Project));
+        let second_effects = state.reduce(Event::RevalidateReview {
+            review_id: "review-1".into(),
+        });
+        let Effect::RevalidateReview(second_validation) =
+            second_effects.into_iter().next().unwrap()
+        else {
+            panic!("expected a second read-only revalidation effect")
+        };
+        state.resolve_review_trusted(
+            &validation,
+            ReviewValidationResult::Current {
+                revision: "rev-7".into(),
+            },
+        );
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::Checking {
+                attempt_id: second_validation.attempt_id
+            }
+        );
+        state.resolve_review_trusted(
+            &second_validation,
+            ReviewValidationResult::Current {
+                revision: "rev-7".into(),
+            },
+        );
+        assert_eq!(state.reviews["review-1"].status, ReviewStatus::Ready);
+    }
+
+    #[test]
+    fn changed_review_revision_stays_stale() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        state.reduce(Event::SetMode(Mode::Project));
+        let effects = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        let Effect::Submit(request) = effects.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
+                review_id: "review-1".into(),
+                revision: "rev-7".into(),
+            },
+        );
+        state.reduce(Event::SetMode(Mode::Setup));
+        state.reduce(Event::SetMode(Mode::Project));
+        let effects = state.reduce(Event::RevalidateReview {
+            review_id: "review-1".into(),
+        });
+        let Effect::RevalidateReview(validation) = effects.into_iter().next().unwrap() else {
+            panic!("expected a read-only revalidation effect")
+        };
+        state.resolve_review_trusted(
+            &validation,
+            ReviewValidationResult::Current {
+                revision: "rev-8".into(),
+            },
+        );
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::Stale {
+                current_revision: Some("rev-8".into())
+            }
+        );
+    }
+
+    #[test]
+    fn review_created_after_scope_change_starts_needing_revalidation() {
+        let mut state = AppState::default();
+        sign_in(&mut state, "alice");
+        state.reduce(Event::SetMode(Mode::Project));
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("project:relay".into()),
+        });
+        let effects = state.reduce(Event::Submit {
+            request_id: "request-1".into(),
+            resolution: project_resolution(),
+        });
+        let Effect::Submit(request) = effects.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
+
+        assert!(state.reduce(Event::SetMode(Mode::Setup)).is_empty());
+        assert!(state.reduce(Event::SetMode(Mode::Project)).is_empty());
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("project:other".into()),
+        });
+        state.reduce(Event::Select {
+            mode: Mode::Project,
+            selection: Some("project:relay".into()),
+        });
+        state.resolve_trusted(
+            &request,
+            Outcome::ReviewRequired {
+                review_id: "review-1".into(),
+                revision: "rev-7".into(),
+            },
+        );
+        assert_eq!(state.reviews["review-1"].resolution, project_resolution());
+        assert_eq!(
+            state.reviews["review-1"].status,
+            ReviewStatus::NeedsRevalidation
         );
     }
 
@@ -527,7 +892,9 @@ mod tests {
             request_id: "request-1".into(),
             resolution: project_resolution(),
         });
-        let Effect::Submit(old_request) = old_effect.into_iter().next().unwrap();
+        let Effect::Submit(old_request) = old_effect.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
 
         assert!(state.set_principal_trusted(None));
         assert!(state.principal_id.is_none());
@@ -551,7 +918,9 @@ mod tests {
         );
         assert!(state.outcomes.is_empty());
         assert!(state.pending.contains_key("request-1"));
-        let Effect::Submit(new_request) = new_effect.into_iter().next().unwrap();
+        let Effect::Submit(new_request) = new_effect.into_iter().next().unwrap() else {
+            panic!("expected submission effect")
+        };
         state.resolve_trusted(
             &new_request,
             Outcome::Completed {
