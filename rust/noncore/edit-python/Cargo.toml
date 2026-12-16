@@ -1,0 +1,20 @@
+[package]
+name = "ozagia-edit-python"
+version = "0.1.5-dev.0"
+edition = "2021"
+rust-version = "1.70"
+publish = false
+
+[lib]
+name = "ozagia_edit_v1"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+extension-module = ["pyo3/extension-module"]
+
+[dependencies]
+ozagia-edit-lossless = { path = "../edit-lossless" }
+pyo3 = { version = "=0.22.6", features = ["abi3-py312"] }
+
+[workspace]
