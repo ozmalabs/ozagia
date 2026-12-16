@@ -1,0 +1,23 @@
+# ozagia-daemon-wire
+
+Standalone, pure v1 daemon wire framing and envelope codec. It handles one
+newline-delimited UTF-8 JSON frame at a time, caps the complete frame including
+newline at 16 MiB, ignores whitespace-only frames, and constructs the Python
+daemon's error envelope for malformed JSON and non-object requests. Request
+and response operation fields remain opaque JSON objects; no operation schema
+is interpreted. The small client reply helper mirrors Python's missing-ID
+acceptance and mismatched non-null-ID rejection.
+
+Shared cases in `fixtures/cases.json` are consumed by Rust tests and compared
+against `json.loads` plus the envelope rules in the source-tree Python
+validator. Python remains the behavior reference.
+
+Intentionally outside this codec: sockets, connection lifecycle, processing
+multiple frames, dispatch, deadlines/cancellation, response fallback sizing,
+and production routing. In particular, the Python server's oversized-response
+fallback selects different shapes based on dispatched operation results; that
+is server/dispatch behavior, not frame encoding. This crate does not claim
+transport authority or caller authentication.
+
+Dependencies are pinned to versions already used by the Rust workspace and
+the crate targets Rust 1.70. It is not a root-workspace member.

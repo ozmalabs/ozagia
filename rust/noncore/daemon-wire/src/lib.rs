@@ -1,0 +1,189 @@
+//! Pure framing and opaque-envelope helpers for daemon protocol v1.
+use serde_json::{Map, Value};
+
+pub const PROTOCOL_VERSION: u64 = 1;
+pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Frame {
+    Blank,
+    Json(Value),
+    Error { id: Value, error: String },
+    Oversized,
+}
+
+/// Decode a complete frame, counting every byte including its newline.
+/// Error strings mirror the server's established envelope wording. JSON
+/// parser detail follows serde_json and can differ from CPython diagnostics.
+pub fn decode_frame(bytes: &[u8]) -> Frame {
+    if bytes.len() > MAX_MESSAGE_BYTES {
+        return Frame::Oversized;
+    }
+    if bytes.iter().all(u8::is_ascii_whitespace) {
+        return Frame::Blank;
+    }
+    let text = match std::str::from_utf8(bytes) {
+        Ok(text) => text,
+        Err(error) => {
+            return Frame::Error {
+                id: Value::Null,
+                error: format!("bad JSON: {error}"),
+            }
+        }
+    };
+    match serde_json::from_str::<Value>(text) {
+        Ok(value) if value.is_object() => Frame::Json(value),
+        Ok(_) => Frame::Error {
+            id: Value::Null,
+            error: "a request must be a JSON object".to_owned(),
+        },
+        Err(error) => Frame::Error {
+            id: Value::Null,
+            error: format!("bad JSON: {error}"),
+        },
+    }
+}
+
+/// Encode a JSON envelope as UTF-8 JSON followed by exactly one newline.
+pub fn encode_frame(value: &Value) -> Result<Vec<u8>, serde_json::Error> {
+    let mut bytes = serde_json::to_vec(value)?;
+    bytes.push(b'\n');
+    Ok(bytes)
+}
+
+/// Construct the established invalid-request envelope.
+pub fn error_envelope(id: Value, error: impl Into<String>) -> Value {
+    let mut map = Map::new();
+    map.insert("id".into(), id);
+    map.insert("ok".into(), Value::Bool(false));
+    map.insert("error".into(), Value::String(error.into()));
+    Value::Object(map)
+}
+
+/// Python client compatibility: a missing reply ID is accepted; a present
+/// non-null ID must equal the request ID.
+pub fn reply_id_matches(request_id: &Value, reply: &Value) -> bool {
+    reply
+        .as_object()
+        .and_then(|object| object.get("id"))
+        .map_or(true, |reply_id| {
+            reply_id.is_null() || reply_id == request_id
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn frame_limit_includes_newline() {
+        let mut exact = vec![b' '; MAX_MESSAGE_BYTES - 1];
+        exact.push(b'\n');
+        assert_eq!(decode_frame(&exact), Frame::Blank);
+        exact.push(b' ');
+        assert_eq!(decode_frame(&exact), Frame::Oversized);
+    }
+
+    #[test]
+    fn opaque_envelopes_and_ids() {
+        let request = br#"{"id":17,"op":"future","extra":{"x":[1,true,null]}}"#;
+        let Frame::Json(value) = decode_frame(request) else {
+            panic!("request")
+        };
+        assert_eq!(value["op"], "future");
+        assert_eq!(value["extra"]["x"][2], Value::Null);
+        let reply = serde_json::json!({"id":17,"ok":true,"new_field":{"x":1}});
+        assert!(reply_id_matches(&Value::from(17), &reply));
+        assert!(reply_id_matches(
+            &Value::from(17),
+            &serde_json::json!({"ok":true})
+        ));
+        assert!(!reply_id_matches(
+            &Value::from(17),
+            &serde_json::json!({"id":18})
+        ));
+    }
+
+    #[test]
+    fn invalid_and_blank_frames() {
+        assert_eq!(decode_frame(b" \t\r\n"), Frame::Blank);
+        assert!(matches!(decode_frame(b"[1]\n"), Frame::Error { error, .. }
+            if error == "a request must be a JSON object"));
+        assert!(
+            matches!(decode_frame(&[255, b'\n']), Frame::Error { error, .. }
+            if error.starts_with("bad JSON:"))
+        );
+        assert!(
+            matches!(decode_frame(b"not json\n"), Frame::Error { error, .. }
+            if error.starts_with("bad JSON:"))
+        );
+    }
+
+    #[test]
+    fn encode_is_newline_delimited() {
+        let bytes = encode_frame(&serde_json::json!({"ok": true})).unwrap();
+        assert_eq!(bytes.last(), Some(&b'\n'));
+        assert_eq!(serde_json::from_slice::<Value>(&bytes).unwrap()["ok"], true);
+    }
+
+    #[test]
+    fn shared_fixture_cases() {
+        let fixture: Value = serde_json::from_str(include_str!("../fixtures/cases.json")).unwrap();
+        assert_eq!(fixture["max_frame_bytes"], MAX_MESSAGE_BYTES);
+        for case in fixture["cases"].as_array().unwrap() {
+            let name = case["name"].as_str().unwrap();
+            let frame = if let Some(bytes) = case.get("bytes") {
+                bytes
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|byte| byte.as_u64().unwrap() as u8)
+                    .collect()
+            } else {
+                case.get("wire")
+                    .and_then(Value::as_str)
+                    .unwrap_or("")
+                    .as_bytes()
+                    .to_vec()
+            };
+            match case["kind"].as_str().unwrap() {
+                "request" | "response" => {
+                    let decoded = if case.get("cap_test").is_some() {
+                        let mut exact = br#"{"id":1,"op":"x"}"#.to_vec();
+                        exact.resize(MAX_MESSAGE_BYTES - 1, b' ');
+                        exact.push(b'\n');
+                        decode_frame(&exact)
+                    } else {
+                        decode_frame(&frame)
+                    };
+                    assert!(matches!(decoded, Frame::Json(_)), "{name}: {decoded:?}");
+                }
+                "blank" => assert_eq!(decode_frame(&frame), Frame::Blank, "{name}"),
+                "error" => assert!(
+                    matches!(decode_frame(&frame), Frame::Error { .. }),
+                    "{name}"
+                ),
+                "oversized" => assert_eq!(
+                    decode_frame(&vec![b' '; MAX_MESSAGE_BYTES + 1]),
+                    Frame::Oversized,
+                    "{name}"
+                ),
+                other => panic!("unknown fixture kind {other}"),
+            }
+        }
+        for case in fixture["reply_ids"].as_array().unwrap() {
+            let request_id = &case["request_id"];
+            let reply = if case["reply_id"].is_null() && case["name"] == "missing" {
+                serde_json::json!({})
+            } else {
+                serde_json::json!({"id": case["reply_id"]})
+            };
+            assert_eq!(
+                reply_id_matches(request_id, &reply),
+                case["accepted"],
+                "{}",
+                case["name"]
+            );
+        }
+    }
+}
