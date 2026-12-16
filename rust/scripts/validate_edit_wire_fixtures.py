@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Check shared edit-wire operation fixtures against LosslessText."""
+
 import json
 from pathlib import Path
 
@@ -22,6 +23,16 @@ def check_error(case):
             return
     except LosslessError as exc:
         assert str(exc) == expected, case["name"]
+        # Keep the wire category tied to the Python failure semantics too.
+        # These are the stable categories exposed by the host; serde's JSON
+        # diagnostics remain implementation-specific.
+        if op == "delete":
+            code = "range_out_of_bounds"
+        elif op == "from_leaves":
+            code = "invalid_leaves"
+        else:
+            raise AssertionError(f"no Python error mapping for {case['name']}")
+        assert case["response"]["error"]["code"] == code, case["name"]
     else:
         raise AssertionError(f"{case['name']}: expected LosslessError")
 
@@ -30,6 +41,22 @@ def check_success(case):
     req = case["request"]
     op = req["op"]
     if op == "capabilities":
+        from_python = callable(LosslessText.from_python)
+        sample = next(item for item in ALL_CASES if item["request"]["op"] == "from_python")
+        try:
+            doc = LosslessText.from_python(sample["request"]["source"])
+        except LosslessError:
+            from_python = False
+        else:
+            from_python = (
+                from_python and doc.render() == sample["python_response"]["result"]["text"]
+            )
+            assert [leaf.__dict__ for leaf in doc.leaves] == sample["python_response"]["result"][
+                "leaves"
+            ]
+            assert doc.stats() == sample["python_response"]["result"]["stats"]
+        assert from_python is True, "Python tokenizer capability must work on the shared probe"
+        assert case["response"]["result"]["from_python"] is False
         return
     if op == "from_python":
         doc = LosslessText.from_python(req["source"])
@@ -68,5 +95,6 @@ def validate(case):
 
 
 if __name__ == "__main__":
-    for fixture in json.loads(BASE.read_text(encoding="utf-8")):
+    ALL_CASES = json.loads(BASE.read_text(encoding="utf-8"))
+    for fixture in ALL_CASES:
         validate(fixture)
