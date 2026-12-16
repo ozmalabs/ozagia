@@ -18,6 +18,16 @@ server's `_expired` predicate with a fixed clock. Rust compares numeric
 deadlines through `f64`; ordinary epoch-millisecond values are exact, while
 integer precision can be lost for values above 2^53.
 
+This v1 wire contract has no cancellation message, cancellation token, or
+capability-negotiation exchange. A deadline only lets the server reject work
+before dispatch. Once a request may have been dispatched, a client timeout or
+connection loss leaves the operation outcome unknown; callers must reconcile
+through the owning API before retrying a potentially mutating operation.
+Implementations must not describe dropping a connection as cancellation or
+retry automatically after an uncertain outcome. Protocol-version negotiation
+and server capability reporting belong to the client/server lifecycle layer,
+which is outside this codec.
+
 Shared cases in `fixtures/cases.json` are consumed by Rust tests and compared
 against `json.loads` plus the envelope rules in the source-tree Python
 validator. Python remains the behavior reference.
