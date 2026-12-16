@@ -602,7 +602,8 @@ mod tests {
             let got = parse_legacy_flat(&parsed, case["root_has_src"].as_bool().unwrap(), id);
             let want = &expected[id];
             if want.get("error").is_some() {
-                assert!(got.is_err(), "{id} should be rejected: {got:?}");
+                let error = got.expect_err(&format!("{id} should be rejected"));
+                assert_eq!(error.source, id, "source context for {id}");
             } else {
                 let got = projection(got.unwrap());
                 assert_eq!(got, want["ok"], "case {id}");
