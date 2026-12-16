@@ -1,0 +1,11 @@
+# case|layout|env_config|state_override|legacy_kind
+external_env_ignored|repo|external|~|none|project|~|project/ozagia/config.toml|project/ozagia/config.toml|project/ozagia/config.toml
+root_before_state|root_and_state|~|custom-state|root|project|project/.ozagia.toml|project/ozagia/config.toml|project/.ozagia.toml|project/.ozagia.toml,project/ozagia/config.toml
+relative_state|state|~|custom-state|state|project|project/custom-state/config.toml|project/ozagia/config.toml|project/custom-state/config.toml|project/custom-state/config.toml
+repo_identity|repo|repo|~|none|project|~|project/ozagia/config.toml|project/ozagia/config.toml|project/ozagia/config.toml
+relative_env|env|relative|~|env|project|project/work/legacy.toml|project/ozagia/config.toml|project/work/legacy.toml|project/work/legacy.toml
+normalized_repo_identity|repo|parent|~|none|project|~|project/ozagia/config.toml|project/ozagia/config.toml|project/ozagia/config.toml
+normalized_inside_env|env|dot_relative|~|env|project|project/work/legacy.toml|project/ozagia/config.toml|project/work/legacy.toml|project/work/legacy.toml
+normalized_outside_env|repo|outside_parent|~|none|project|~|project/ozagia/config.toml|project/ozagia/config.toml|project/ozagia/config.toml
+parent_env_with_dotdot_ignored|repo|inside_parent|~|none|project|~|project/ozagia/config.toml|project/ozagia/config.toml|project/ozagia/config.toml
+absolute_state|absolute_state|~|absolute|state|project|project/custom-state/config.toml|project/ozagia/config.toml|project/custom-state/config.toml|project/custom-state/config.toml,project/ozagia/config.toml

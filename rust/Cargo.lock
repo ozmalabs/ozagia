@@ -69,6 +69,7 @@ name = "ozagia-config"
 version = "0.1.0"
 dependencies = [
  "ozagia-contracts",
+ "ozagia-fs",
  "serde_json",
  "toml",
 ]

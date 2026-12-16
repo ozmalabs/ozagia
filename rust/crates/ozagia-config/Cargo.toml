@@ -7,6 +7,7 @@ rust-version.workspace = true
 
 [dependencies]
 ozagia-contracts = { path = "../ozagia-contracts" }
+ozagia-fs = { path = "../ozagia-fs" }
 toml = "=0.8.19"
 
 [dev-dependencies]
