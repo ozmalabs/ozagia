@@ -19,9 +19,9 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(7),
+            Constraint::Length(6),
             Constraint::Min(5),
-            Constraint::Length(4),
+            Constraint::Length(3),
         ])
         .split(frame.size());
 
@@ -327,6 +327,26 @@ mod tests {
             let rendered = text_at(&value, width, height);
             assert!(rendered.contains("Modes"));
             assert!(rendered.contains("Interaction"));
+            for explanation in [
+                "setup",
+                "project",
+                "agentic",
+                "auto",
+                "Target:",
+                "project-root",
+                "Action:",
+                "read",
+                "Rationale:",
+                "inspect",
+                "Ambiguity:",
+                "choose",
+                "Confirmation:",
+            ] {
+                assert!(
+                    rendered.contains(explanation),
+                    "width {width}: {explanation}"
+                );
+            }
             assert!(!rendered.chars().any(char::is_control));
         }
     }
