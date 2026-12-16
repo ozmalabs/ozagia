@@ -1,0 +1,8 @@
+[
+ {"name":"absent","root":"/repo","path":null,"mtime_ns":null,"bytes":null},
+ {"name":"present","root":"/repo","path":"/repo/.ozagia.toml","mtime_ns":1700000000123456789,"bytes":"alpha"},
+ {"name":"path_switch","root":"/repo","path":"/repo/other.toml","mtime_ns":1700000000123456789,"bytes":"alpha"},
+ {"name":"same_size_same_mtime_changed_digest","root":"/repo","path":"/repo/.ozagia.toml","mtime_ns":1700000000123456789,"bytes":"bravo"},
+ {"name":"mtime_change","root":"/repo","path":"/repo/.ozagia.toml","mtime_ns":1700000000123456790,"bytes":"alpha"},
+ {"name":"root_change","root":"/other","path":"/repo/.ozagia.toml","mtime_ns":1700000000123456789,"bytes":"alpha"}
+]

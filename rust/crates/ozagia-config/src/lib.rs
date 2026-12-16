@@ -29,6 +29,8 @@ pub use legacy_merge::{
     merge_validated_sources, validate_then_merge, MergeResult, SourceInput, SourceKind,
     ValidatedSource,
 };
+mod legacy_cache;
+pub use legacy_cache::{source_signature, ConfigCache, ConfigCacheKey, SourceSignature};
 mod registry_validation;
 pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
