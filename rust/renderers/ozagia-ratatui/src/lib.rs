@@ -3,7 +3,8 @@
 //! This crate only draws a snapshot. It has no event handling, dispatch, IO,
 //! or authority-bearing principal/session data.
 
-use ozagia_interaction::{InteractionSnapshot, Outcome, ReviewStatus};
+use ozagia_interaction::{InteractionSnapshot, Mode};
+use ozagia_widget_ir::{ModeScopeSummary, OutcomeState, ReviewState, WidgetIr};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
@@ -14,6 +15,7 @@ use ratatui::{
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
+    let widgets = ozagia_widget_ir::project(snapshot);
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -23,12 +25,12 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
         ])
         .split(frame.size());
 
-    let mode_items: Vec<ListItem<'_>> = snapshot
-        .mode_choices
+    let mode_items: Vec<ListItem<'_>> = widgets
+        .modes
         .iter()
         .map(|choice| {
             let mode = choice.mode;
-            let selected = mode == snapshot.selected_mode;
+            let selected = choice.selected;
             let mut spans = vec![Span::raw(format!("{} ({})", mode.key(), mode.label()))];
             if selected {
                 spans.push(Span::styled(
@@ -44,35 +46,14 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
         rows[0],
     );
 
-    let explanation = snapshot
-        .mode_summary
-        .as_ref()
-        .map(|summary| {
-            format!(
-                "Mode: {}\nExplanation: selected {}; effective {}; scope {}; confirmation {}",
-                summary.headline(),
-                summary.selected.key(),
-                summary.effective.key(),
-                scope_label(summary.scope.kind),
-                if summary.requires_mode_confirmation() {
-                    "required"
-                } else {
-                    "not required"
-                }
-            )
-        })
-        .unwrap_or_else(|| {
-            format!(
-                "Mode: {}\nExplanation: unavailable",
-                snapshot.selected_mode.label()
-            )
-        });
-    let status = status_lines(snapshot);
-    let mut detail = vec![
-        Line::from(explanation),
-        Line::from(format!("Draft: {}", escape_controls(&snapshot.draft))),
-        Line::from(""),
-    ];
+    let explanation = explanation_lines(widgets.mode_summary.as_ref(), snapshot.selected_mode);
+    let status = status_lines(&widgets);
+    let mut detail = explanation;
+    detail.push(Line::from(format!(
+        "Draft: {}",
+        escape_controls(&widgets.draft)
+    )));
+    detail.push(Line::from(""));
     detail.extend(status);
     frame.render_widget(
         Paragraph::new(detail)
@@ -89,38 +70,95 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
     );
 }
 
-fn status_lines(snapshot: &InteractionSnapshot) -> Vec<Line<'static>> {
+fn explanation_lines(summary: Option<&ModeScopeSummary>, selected: Mode) -> Vec<Line<'static>> {
+    summary
+        .map(|summary| {
+            vec![
+                Line::from(format!(
+                    "Mode: {}",
+                    if summary.ambiguity.is_some() {
+                        "Needs clarification"
+                    } else {
+                        "Ready"
+                    }
+                )),
+                Line::from(format!(
+                    "Explanation: selected {}; effective {}; scope {}",
+                    summary.selected.key(),
+                    summary.effective.key(),
+                    scope_label(summary.scope)
+                )),
+                Line::from(format!(
+                    "Target: {}",
+                    escaped_option(summary.target.as_deref())
+                )),
+                Line::from(format!(
+                    "Action: {}",
+                    escaped_option(summary.action.as_deref())
+                )),
+                Line::from(format!(
+                    "Rationale: {}",
+                    escape_controls(&summary.rationale)
+                )),
+                Line::from(format!(
+                    "Ambiguity: {}",
+                    escaped_option(summary.ambiguity.as_deref())
+                )),
+                Line::from(format!(
+                    "Confirmation: {}",
+                    if summary.confirmation_required {
+                        "required"
+                    } else {
+                        "not required"
+                    }
+                )),
+            ]
+        })
+        .unwrap_or_else(|| {
+            vec![
+                Line::from(format!("Mode: {}", selected.label())),
+                Line::from("Explanation: unavailable"),
+            ]
+        })
+}
+
+fn escaped_option(value: Option<&str>) -> String {
+    value.map(escape_controls).unwrap_or_else(|| "none".into())
+}
+
+fn status_lines(widgets: &WidgetIr) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from("Pending requests:")];
-    if snapshot.pending.is_empty() {
+    if widgets.pending.is_empty() {
         lines.push(Line::from("  none"));
     } else {
         lines.extend(
-            snapshot.pending.iter().map(|request| {
-                Line::from(format!("  pending ({})", request.resolution.mode.key()))
-            }),
+            widgets
+                .pending
+                .iter()
+                .map(|request| Line::from(format!("  pending ({})", request.mode.key()))),
         );
     }
     lines.push(Line::from("Reviews:"));
-    if snapshot.reviews.is_empty() {
+    if widgets.reviews.is_empty() {
         lines.push(Line::from("  none"));
     } else {
-        lines.extend(snapshot.reviews.iter().map(|review| {
+        lines.extend(widgets.reviews.iter().map(|review| {
             Line::from(format!(
                 "  {} ({})",
-                review_status(&review.status),
-                review.resolution.mode.key()
+                review_status(review.status),
+                review.mode.key()
             ))
         }));
     }
     lines.push(Line::from("Outcomes:"));
-    if snapshot.outcomes.is_empty() {
+    if widgets.outcomes.is_empty() {
         lines.push(Line::from("  none"));
     } else {
         lines.extend(
-            snapshot
+            widgets
                 .outcomes
-                .values()
-                .map(|outcome| Line::from(format!("  {}", outcome_label(outcome)))),
+                .iter()
+                .map(|outcome| Line::from(format!("  {}", outcome_label(*outcome)))),
         );
     }
     lines
@@ -135,22 +173,22 @@ fn scope_label(scope: ozagia_interaction::ScopeKind) -> &'static str {
     }
 }
 
-fn review_status(status: &ReviewStatus) -> &'static str {
+fn review_status(status: ReviewState) -> &'static str {
     match status {
-        ReviewStatus::Ready => "ready",
-        ReviewStatus::NeedsRevalidation => "needs revalidation",
-        ReviewStatus::Checking { .. } => "checking",
-        ReviewStatus::Stale { .. } => "stale",
+        ReviewState::Ready => "ready",
+        ReviewState::NeedsRevalidation => "needs revalidation",
+        ReviewState::Checking => "checking",
+        ReviewState::Stale => "stale",
     }
 }
 
-fn outcome_label(outcome: &Outcome) -> &'static str {
+fn outcome_label(outcome: OutcomeState) -> &'static str {
     match outcome {
-        Outcome::ReviewRequired { .. } => "review required",
-        Outcome::Completed { .. } => "completed",
-        Outcome::Failed { .. } => "failed",
-        Outcome::Cancelled => "cancelled",
-        Outcome::Stale { .. } => "stale",
+        OutcomeState::ReviewRequired => "review required",
+        OutcomeState::Completed => "completed",
+        OutcomeState::Failed => "failed",
+        OutcomeState::Cancelled => "cancelled",
+        OutcomeState::Stale => "stale",
     }
 }
 
@@ -162,8 +200,8 @@ fn escape_controls(value: &str) -> String {
 mod tests {
     use super::*;
     use ozagia_interaction::{
-        Mode, ModeChoice, ModeSummary, PendingRequestView, PendingReviewView, Resolution, Scope,
-        ScopeKind,
+        Mode, ModeChoice, ModeSummary, Outcome, PendingRequestView, PendingReviewView, Resolution,
+        ReviewStatus, Scope, ScopeKind,
     };
     use ratatui::{backend::TestBackend, Terminal};
     use std::collections::BTreeMap;
@@ -173,11 +211,11 @@ mod tests {
             mode: Mode::Project,
             scope: Scope {
                 kind: ScopeKind::Project,
-                target: Some("TOP_SECRET_TARGET".into()),
+                target: Some("project-root\nsecond-line".into()),
             },
-            action: Some("TOP_SECRET_ACTION".into()),
-            rationale: "TOP_SECRET_REASON".into(),
-            ambiguity: Some("TOP_SECRET_AMBIGUITY".into()),
+            action: Some("read\u{1b}[2J".into()),
+            rationale: "inspect\r\ncarefully".into(),
+            ambiguity: Some("choose\u{7f}scope".into()),
         };
         InteractionSnapshot {
             mode_choices: [Mode::Setup, Mode::Project, Mode::Agentic, Mode::Auto]
@@ -242,8 +280,10 @@ mod tests {
     fn redacts_request_review_and_outcome_details() {
         let rendered = text(&snapshot());
         for secret in [
-            "TOP_SECRET",
-            "TOP_SECRET_AMBIGUITY",
+            "TOP_SECRET_PRINCIPAL_ID",
+            "TOP_SECRET_SESSION_ID",
+            "TOP_SECRET_ACTION_ID",
+            "TOP_SECRET_REASON_ID",
             "SECRET_REQUEST",
             "SECRET_REVIEW",
             "SECRET_REV",
@@ -259,6 +299,25 @@ mod tests {
         let rendered = text(&snapshot());
         assert!(rendered.contains("\\u{1b}[2J\\r\\nworld\\u{7f}"));
         assert!(!rendered.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn renders_complete_routing_explanation_with_escaped_text_and_redaction() {
+        let rendered = text_at(&snapshot(), 100, 40);
+        assert!(rendered.contains("Target: project-root\\nsecond-line"));
+        assert!(rendered.contains("Action: read\\u{1b}[2J"));
+        assert!(rendered.contains("Rationale: inspect\\r\\ncarefully"));
+        assert!(rendered.contains("Ambiguity: choose\\u{7f}scope"));
+        assert!(!rendered.chars().any(char::is_control));
+        for internal in [
+            "SECRET_REQUEST",
+            "SECRET_REVIEW",
+            "SECRET_REV",
+            "SECRET_OUTCOME",
+            "SECRET_MESSAGE",
+        ] {
+            assert!(!rendered.contains(internal), "rendered {internal}");
+        }
     }
 
     #[test]

@@ -169,8 +169,16 @@ name = "ozagia-ratatui"
 version = "0.1.0"
 dependencies = [
  "ozagia-interaction",
+ "ozagia-widget-ir",
  "ratatui",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "ozagia-widget-ir"
+version = "0.1.0"
+dependencies = [
+ "ozagia-interaction",
 ]
 
 [[package]]

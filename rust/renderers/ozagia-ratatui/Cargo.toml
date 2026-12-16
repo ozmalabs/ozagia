@@ -9,6 +9,7 @@ publish = false
 
 [dependencies]
 ozagia-interaction = { path = "../../crates/ozagia-interaction" }
+ozagia-widget-ir = { path = "../../crates/ozagia-widget-ir" }
 ratatui = "=0.24.0"
 # Keep transitive Unicode segmentation compatible with Cargo 1.70.
 unicode-segmentation = "=1.10.1"
