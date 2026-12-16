@@ -8,6 +8,7 @@ publish = false
 [workspace]
 
 [dependencies]
+crossterm = "=0.27.0"
 ozagia-interaction = { path = "../../crates/ozagia-interaction" }
 ozagia-widget-ir = { path = "../../crates/ozagia-widget-ir" }
 ratatui = "=0.24.0"

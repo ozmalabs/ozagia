@@ -3,8 +3,9 @@
 //! This crate only draws a snapshot. It has no event handling, dispatch, IO,
 //! or authority-bearing principal/session data.
 
-use ozagia_interaction::{InteractionSnapshot, Mode};
-use ozagia_widget_ir::{ModeScopeSummary, OutcomeState, ReviewState, WidgetIr};
+use crossterm::event::{Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ozagia_interaction::{AppState, Effect, InteractionSnapshot, Mode};
+use ozagia_widget_ir::{ModeScopeSummary, OutcomeState, RendererEvent, ReviewState, WidgetIr};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
@@ -12,6 +13,65 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, Paragraph, Wrap},
     Frame,
 };
+
+/// Identifies the component that currently owns keyboard traversal.
+/// Reverse Tab is a mode shortcut only at the dashboard root; nested controls
+/// and the editor retain their native traversal behavior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusOwner {
+    Dashboard,
+    Editor,
+    Picker,
+    Form,
+    Modal,
+    Approval,
+    Question,
+}
+
+/// Map an unhandled terminal input event to a framework-neutral mode event.
+/// Paste and key release events are intentionally never interpreted as keys.
+pub fn bind_mode_key(
+    event: &TerminalEvent,
+    focus: FocusOwner,
+    current: Mode,
+) -> Option<RendererEvent> {
+    if focus != FocusOwner::Dashboard {
+        return None;
+    }
+    let TerminalEvent::Key(key) = event else {
+        return None;
+    };
+    if key.kind != KeyEventKind::Press || !is_reverse_tab(key) {
+        return None;
+    }
+    Some(RendererEvent::ChooseMode(current.next()))
+}
+
+/// Apply a dashboard mode key through the same Widget IR reducer used by
+/// other renderers. The returned effects are those of the shared reducer;
+/// this binding itself never dispatches or performs IO.
+pub fn reduce_mode_key(
+    state: &mut AppState,
+    snapshot: &InteractionSnapshot,
+    event: &TerminalEvent,
+    focus: FocusOwner,
+) -> Vec<Effect> {
+    if state.mode != snapshot.selected_mode {
+        return Vec::new();
+    }
+    let Some(renderer_event) = bind_mode_key(event, focus, snapshot.selected_mode) else {
+        return Vec::new();
+    };
+    ozagia_widget_ir::reduce_renderer_event(state, renderer_event, snapshot)
+}
+
+fn is_reverse_tab(key: &KeyEvent) -> bool {
+    match key.code {
+        KeyCode::BackTab => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
+        KeyCode::Tab => key.modifiers == KeyModifiers::SHIFT,
+        _ => false,
+    }
+}
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
@@ -199,9 +259,10 @@ fn escape_controls(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossterm::event::{KeyEventState, KeyModifiers};
     use ozagia_interaction::{
-        Mode, ModeChoice, ModeSummary, Outcome, PendingRequestView, PendingReviewView, Resolution,
-        ReviewStatus, Scope, ScopeKind,
+        Event as InteractionEvent, Mode, ModeChoice, ModeSummary, Outcome, PendingRequestView,
+        PendingReviewView, Resolution, ReviewStatus, Scope, ScopeKind,
     };
     use ratatui::{backend::TestBackend, Terminal};
     use std::collections::BTreeMap;
@@ -244,6 +305,146 @@ mod tests {
             .into_iter()
             .collect(),
         }
+    }
+
+    fn key(code: KeyCode, modifiers: KeyModifiers, kind: KeyEventKind) -> TerminalEvent {
+        TerminalEvent::Key(KeyEvent {
+            code,
+            modifiers,
+            kind,
+            state: KeyEventState::NONE,
+        })
+    }
+
+    #[test]
+    fn backtab_keycode_and_shift_tab_bind_only_at_dashboard_focus() {
+        for event in [
+            key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press),
+            key(KeyCode::Tab, KeyModifiers::SHIFT, KeyEventKind::Press),
+        ] {
+            assert_eq!(
+                bind_mode_key(&event, FocusOwner::Dashboard, Mode::Auto),
+                Some(RendererEvent::ChooseMode(Mode::Setup))
+            );
+        }
+    }
+
+    #[test]
+    fn nested_focus_owners_keep_reverse_tab_traversal() {
+        let event = key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press);
+        for focus in [
+            FocusOwner::Editor,
+            FocusOwner::Picker,
+            FocusOwner::Form,
+            FocusOwner::Modal,
+            FocusOwner::Approval,
+            FocusOwner::Question,
+        ] {
+            assert_eq!(
+                bind_mode_key(&event, focus, Mode::Project),
+                None,
+                "{focus:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn paste_release_and_unrelated_keys_are_ignored() {
+        assert_eq!(
+            bind_mode_key(
+                &TerminalEvent::Paste("\u{1b}[Z".into()),
+                FocusOwner::Dashboard,
+                Mode::Auto,
+            ),
+            None
+        );
+        assert_eq!(
+            bind_mode_key(
+                &key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Release),
+                FocusOwner::Dashboard,
+                Mode::Auto,
+            ),
+            None
+        );
+        assert_eq!(
+            bind_mode_key(
+                &key(KeyCode::Tab, KeyModifiers::NONE, KeyEventKind::Press),
+                FocusOwner::Dashboard,
+                Mode::Auto,
+            ),
+            None
+        );
+        assert_eq!(
+            bind_mode_key(
+                &key(KeyCode::Char('x'), KeyModifiers::SHIFT, KeyEventKind::Press),
+                FocusOwner::Dashboard,
+                Mode::Auto,
+            ),
+            None
+        );
+        assert_eq!(
+            bind_mode_key(
+                &key(
+                    KeyCode::Tab,
+                    KeyModifiers::SHIFT | KeyModifiers::CONTROL,
+                    KeyEventKind::Press,
+                ),
+                FocusOwner::Dashboard,
+                Mode::Auto,
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn mode_cycle_reduces_locally_without_effects_or_changing_other_state() {
+        let mut state = AppState::default();
+        assert!(state.set_principal_trusted(Some("test-principal".into())));
+        state.draft = "preserve this draft".into();
+        state.reduce(InteractionEvent::Select {
+            mode: Mode::Project,
+            selection: Some("project-7".into()),
+        });
+        let before_draft = state.draft.clone();
+        let before_selections = state.selections.clone();
+        let mut visited = Vec::new();
+
+        for expected in [Mode::Setup, Mode::Project, Mode::Agentic, Mode::Auto] {
+            let current = state.snapshot(None);
+            let effects = reduce_mode_key(
+                &mut state,
+                &current,
+                &key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press),
+                FocusOwner::Dashboard,
+            );
+            assert!(effects.is_empty());
+            assert_eq!(state.mode, expected);
+            visited.push(state.mode);
+            assert_eq!(state.draft, before_draft);
+            assert_eq!(state.selections, before_selections);
+        }
+        assert_eq!(
+            visited,
+            [Mode::Setup, Mode::Project, Mode::Agentic, Mode::Auto]
+        );
+    }
+
+    #[test]
+    fn stale_snapshot_cannot_change_the_current_mode() {
+        let mut state = AppState::default();
+        state.reduce(InteractionEvent::SetMode(Mode::Project));
+        let stale_snapshot = InteractionSnapshot {
+            selected_mode: Mode::Auto,
+            ..snapshot()
+        };
+        let effects = reduce_mode_key(
+            &mut state,
+            &stale_snapshot,
+            &key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press),
+            FocusOwner::Dashboard,
+        );
+        assert!(effects.is_empty());
+        assert_eq!(state.mode, Mode::Project);
     }
 
     fn text(snapshot: &InteractionSnapshot) -> String {
