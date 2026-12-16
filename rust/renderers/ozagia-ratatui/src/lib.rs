@@ -162,7 +162,8 @@ fn escape_controls(value: &str) -> String {
 mod tests {
     use super::*;
     use ozagia_interaction::{
-        Mode, ModeChoice, PendingRequestView, PendingReviewView, Resolution, Scope, ScopeKind,
+        Mode, ModeChoice, ModeSummary, PendingRequestView, PendingReviewView, Resolution, Scope,
+        ScopeKind,
     };
     use ratatui::{backend::TestBackend, Terminal};
     use std::collections::BTreeMap;
@@ -176,13 +177,13 @@ mod tests {
             },
             action: Some("TOP_SECRET_ACTION".into()),
             rationale: "TOP_SECRET_REASON".into(),
-            ambiguity: None,
+            ambiguity: Some("TOP_SECRET_AMBIGUITY".into()),
         };
         InteractionSnapshot {
             mode_choices: [Mode::Setup, Mode::Project, Mode::Agentic, Mode::Auto]
                 .map(ModeChoice::new),
             selected_mode: Mode::Project,
-            mode_summary: None,
+            mode_summary: Some(ModeSummary::from_resolution(Mode::Project, &resolution)),
             draft: "hello\u{1b}[2J\r\nworld\u{7f}".into(),
             selections: BTreeMap::new(),
             pending: vec![PendingRequestView {
@@ -208,7 +209,11 @@ mod tests {
     }
 
     fn text(snapshot: &InteractionSnapshot) -> String {
-        let backend = TestBackend::new(100, 30);
+        text_at(snapshot, 100, 30)
+    }
+
+    fn text_at(snapshot: &InteractionSnapshot, width: u16, height: u16) -> String {
+        let backend = TestBackend::new(width, height);
         let mut terminal = Terminal::new(backend).unwrap();
         terminal.draw(|frame| render(frame, snapshot)).unwrap();
         terminal
@@ -238,6 +243,7 @@ mod tests {
         let rendered = text(&snapshot());
         for secret in [
             "TOP_SECRET",
+            "TOP_SECRET_AMBIGUITY",
             "SECRET_REQUEST",
             "SECRET_REVIEW",
             "SECRET_REV",
@@ -253,5 +259,16 @@ mod tests {
         let rendered = text(&snapshot());
         assert!(rendered.contains("\\u{1b}[2J\\r\\nworld\\u{7f}"));
         assert!(!rendered.chars().any(char::is_control));
+    }
+
+    #[test]
+    fn renders_at_supported_terminal_widths() {
+        let value = snapshot();
+        for (width, height) in [(34, 20), (52, 24), (80, 30)] {
+            let rendered = text_at(&value, width, height);
+            assert!(rendered.contains("Modes"));
+            assert!(rendered.contains("Interaction"));
+            assert!(!rendered.chars().any(char::is_control));
+        }
     }
 }
