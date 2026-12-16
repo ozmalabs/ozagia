@@ -10,6 +10,10 @@ pub use project_mapping::{
 };
 mod legacy_flat;
 pub use legacy_flat::{parse_legacy_flat, LegacyFlatConfig, LegacyFlatError};
+mod legacy_models;
+pub use legacy_models::{
+    parse_legacy_models_slice, Environment, LegacyModelsSlice, ModelError, RemoteState, Service,
+};
 mod registry_validation;
 pub use registry_validation::{validate_registry_value, validate_registry_value_at, RegistryError};
 
