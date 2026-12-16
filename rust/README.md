@@ -97,3 +97,21 @@ Registry validation normally rejects invalid role strings before they reach
 `Role` deliberately makes such values unrepresentable. The workspace MSRV is
 Rust 1.70; the role comparison implementation uses `Option::is_some_and`, which
 is available since Rust 1.70.
+
+`ozagia-security-cbor` is a std-only, no-unsafe port of
+`src/ozagia/core/cbor.py`. `Value` represents integers as `i128`, preserving the
+full unsigned and negative argument ranges of CBOR's 64-bit argument encoding.
+Maps are insertion-ordered `Vec<(Key, Value)>`; a set is used only to detect
+duplicates. The shared TSV contains normalized values, exact errors, consumed
+prefix offsets, and depth/item/byte boundary cases. Rust tests and
+`rust/scripts/validate_security_cbor_fixtures.py` both evaluate those rows;
+the Python validator extracts and executes the authoritative decoder source.
+No WebAuthn/authentication flow or production dispatch is wired to this crate.
+
+The typed map key enum excludes booleans, matching Python's explicit bool
+rejection before insertion (and avoiding Python's `True == 1` dictionary-key
+collision). Rust exposes errors as `CborError(&'static str)` with the source
+error strings. Python's `decode_prefix` also accepts `bytearray` and
+`memoryview`; Rust accepts a byte slice. Python returns arbitrary Python object
+types, while Rust uses the documented `Value` enum. Both support the same
+accepted CBOR data and limits in the fixture corpus.
