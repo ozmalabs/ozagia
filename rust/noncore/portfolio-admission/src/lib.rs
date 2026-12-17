@@ -75,38 +75,15 @@ pub enum Error {
     ActiveClaim,
 }
 
-/// The minimal durable journal operations used by this adapter. A production
-/// implementation must delegate to the B2 journal's OS-locked append/replay;
-/// this trait itself is not an ownership mechanism.
+/// Atomic B2 journal operations used by admission. A host implementation must
+/// map `ensure_qualified_claim` to one `QualifiedClaim` event under B2's locked
+/// append/replay path. This trait is not itself an ownership mechanism or
+/// production authority.
 pub trait ClaimJournal {
-    /// Atomically append or recognize the same approval by `idempotency`.
-    /// Reject a different event at that key or a first append at a stale
-    /// `expected_revision`. Return the revision after the approval event.
-    fn ensure_approval(
-        &mut self,
-        approval: &Approval,
-        task_key: &str,
-        expected_revision: u64,
-    ) -> Result<u64, Error>;
-    /// Ensure the same revision/path preview exists. Repeating an identical
-    /// preview must succeed; changing it must preserve B2 conflict fencing.
-    fn ensure_preview(
-        &mut self,
-        task_key: &str,
-        revision: u64,
-        paths: &[String],
-    ) -> Result<(), Error>;
-    /// Append a claim or recognize the identical active claim after a lost
-    /// reply. A different owner/epoch/expiry remains a conflict/fenced claim.
-    fn ensure_claim(
-        &mut self,
-        task_key: &str,
-        revision: u64,
-        owner: &str,
-        generation: u64,
-        expires_at: u64,
-        now: u64,
-    ) -> Result<(), Error>;
+    /// Append or recognize the identical qualified claim after a lost reply.
+    /// B2 validates address, snapshot, source revisions, expected revision,
+    /// paths, overlap, owner, generation and expiry before one append.
+    fn ensure_qualified_claim(&mut self, claim: &ApprovedClaim) -> Result<(), Error>;
     fn cancel(&mut self, task_key: &str, generation: u64) -> Result<(), Error>;
     fn commit(
         &mut self,
@@ -117,6 +94,44 @@ pub trait ClaimJournal {
         receipt: &str,
         now: u64,
     ) -> Result<(), Error>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ApprovedClaim {
+    pub task_key: String,
+    pub address: TaskAddress,
+    pub snapshot_digest: String,
+    pub source_revisions: SourceRevisions,
+    pub expected_revision: u64,
+    pub paths: Vec<String>,
+    pub owner: String,
+    pub generation: u64,
+    pub expires_at: u64,
+    pub now: u64,
+    pub idempotency: String,
+    pub receipt: String,
+}
+
+impl ApprovedClaim {
+    /// Serialize the B2 `Event::QualifiedClaim` wire shape. This does not append
+    /// or authorize; a host must pass the decoded event to B2's locked journal.
+    pub fn qualified_claim_event_json(&self) -> Result<String, Error> {
+        serde_json::to_string(&serde_json::json!({
+            "kind": "qualified_claim",
+            "task": self.task_key,
+            "address": self.address,
+            "snapshot_digest": self.snapshot_digest,
+            "source_revisions": self.source_revisions,
+            "revision": self.expected_revision,
+            "paths": self.paths,
+            "owner": self.owner,
+            "generation": self.generation,
+            "expires_at": self.expires_at,
+            "idempotency": self.idempotency,
+            "receipt": self.receipt,
+        }))
+        .map_err(|_| Error::InvalidApproval("cannot serialize B2 claim event"))
+    }
 }
 
 /// Bind an explicit approval to one row derived from the supplied B1 graph and
@@ -183,17 +198,21 @@ pub fn admit<J: ClaimJournal>(
         return Err(Error::TaskNotCandidate);
     }
     let task_key = approval.address.journal_key()?;
-    let preview_revision =
-        journal.ensure_approval(approval, &task_key, approval.expected_journal_revision)?;
-    journal.ensure_preview(&task_key, preview_revision, &approval.workspace_paths)?;
-    journal.ensure_claim(
-        &task_key,
-        preview_revision,
-        &approval.owner,
-        approval.generation,
-        approval.expires_at,
-        approval.now,
-    )?;
+    journal.ensure_qualified_claim(&ApprovedClaim {
+        task_key: task_key.clone(),
+        address: approval.address.clone(),
+        snapshot_digest: approval.snapshot_digest.clone(),
+        source_revisions: approval.source_revisions.clone(),
+        expected_revision: approval.expected_journal_revision,
+        paths: approval.workspace_paths.clone(),
+        owner: approval.owner.clone(),
+        generation: approval.generation,
+        expires_at: approval.expires_at,
+        now: approval.now,
+        idempotency: approval.idempotency.clone(),
+        receipt: approval.receipt.clone(),
+    })?;
+    let preview_revision = approval.expected_journal_revision;
     Ok(ClaimCapability {
         address: approval.address.clone(),
         qualified_task_id: approval.task_id.clone(),

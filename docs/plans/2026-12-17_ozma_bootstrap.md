@@ -347,36 +347,34 @@ tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live
 coordination workflow.
 
-B2 queue-admission boundary checkpoint: `cargo fmt --manifest-path
-rust/noncore/portfolio-admission/Cargo.toml -- --check` and
-`cargo test --offline --locked --manifest-path
-rust/noncore/portfolio-admission/Cargo.toml` pass (7 adapter tests). Admission
-now derives candidates directly from the B1 graph using the Rust queue reducer,
-checks the exact graph-export SHA-256 against the approval envelope, and
-validates normalized relative workspace paths. It refuses duplicate qualified
-tasks, invalid member scope, snapshot/source-revision drift, stale journal
-revision, absent operator/G2 approval, terminal/unknown-status work and unsafe
-paths; `unblocked_unknown` remains unchanged in the returned capability.
+B2 queue-admission boundary checkpoint (atomic event handoff): adapter
+formatting and `cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml` pass (8 tests). It derives
+candidates from B1 graph JSON via the Rust queue reducer, binds approval to the
+exact export SHA-256 and source revision vector, and rejects invalid scope,
+duplicate qualified tasks, stale snapshot/revisions, absent operator/G2
+approval, terminal/unknown-status work, and unsafe workspace paths. It
+preserves `unblocked_unknown` in the capability. The adapter's
+`ApprovedClaim::qualified_claim_event_json` emits B2's exact tagged
+`QualifiedClaim` shape; the typed `ClaimJournal` contract maps one admission to
+one atomic idempotent event. The regression pins the emitted address, digest,
+revision vector, paths, generation, expiry, idempotency key and receipt.
+Simulated lost claim replies retry the identical event without duplicate
+revision; this is a behavioral adapter fixture, not a concrete journal binding.
 
-`ClaimJournal` now specifies idempotent ensure semantics for approval,
-preview and claim. Simulated lost approval/claim replies retry without a second
-approval revision; conflicting approval/claim retries remain refusals. These
-seven tests exercise the adapter contract using an in-memory behavioral fixture,
-not a concrete B2 binding. The external B2 Linux harness independently passes
-all six append/replay acceptance cases with
+Current adjacent offline checks pass: portfolio-queue 2, portfolio-view 5,
+route-policy/MR1 16, and external B2 Linux claim harness 6 via
 `TMPDIR=/tmp cargo test --offline --locked --manifest-path
 /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`.
-Adjacent locked Rust tests pass: queue 2, portfolio-view 5, route-policy/MR1
-16; admission and route-policy formatting checks pass.
+The B2 README now documents the atomic `QualifiedClaim` event, exact-event
+idempotency, and six acceptance cases. Its `FileJournal` remains a disposable
+contract, not production authority. The adapter deliberately does not depend on
+a sibling checkout path, and no concrete host binding, SDK shared host lease,
+dispatch, live coordination, or production write is established. Operator/G2
+approval and exact graph-artifact digest also must be persisted/verified by an
+authorized host channel; those fields are not carried by B2's event. B3
+coordinator admission and B5 restart/transfer remain gated.
 
-This is an isolated adapter contract, not a production journal binding: the
-B2 crate describes its file writer as disposable/not production authority, and
-this adapter deliberately has no machine-specific dependency path to that
-sibling checkout. A host must implement `ClaimJournal` with B2 atomic
-append/replay; the SDK worker remains sole owner of the shared host lease.
-The B2 harness tests journal claims only, not the SDK lease, dispatch, live
-coordination, or production writes. No queue candidate, including
-`unblocked_unknown`, is dispatched by this work.
 
 MR0 handoff: B4 should record role and selected route, attempt/phase, provider
 outage/cancellation, token/time/cost receipt (including unknown cost), and

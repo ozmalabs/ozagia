@@ -1,5 +1,5 @@
 use ozagia_portfolio_admission::{
-    admit, Approval, ClaimJournal, Error, SourceRevisions, TaskAddress,
+    admit, Approval, ApprovedClaim, ClaimJournal, Error, SourceRevisions, TaskAddress,
 };
 use sha2::Digest;
 use std::collections::BTreeMap;
@@ -9,88 +9,41 @@ const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","m
 #[derive(Default)]
 struct Journal {
     revision: u64,
-    approval: Option<Approval>,
+    qualified_claim: Option<ApprovedClaim>,
+    wire_event: Option<String>,
     paths: Vec<String>,
     owner: Option<String>,
     generation: u64,
     expires_at: u64,
     cancelled: bool,
     commits: BTreeMap<String, String>,
-    lose_approval_reply_once: bool,
     lose_claim_reply_once: bool,
 }
 
 impl ClaimJournal for Journal {
-    fn ensure_approval(
-        &mut self,
-        approval: &Approval,
-        _: &str,
-        expected_revision: u64,
-    ) -> Result<u64, Error> {
-        if let Some(previous) = &self.approval {
-            return if previous == approval {
-                Ok(self.revision)
+    fn ensure_qualified_claim(&mut self, claim: &ApprovedClaim) -> Result<(), Error> {
+        if let Some(previous) = &self.qualified_claim {
+            return if previous == claim {
+                Ok(())
             } else {
-                Err(Error::Journal("approval idempotency conflict".into()))
+                Err(Error::Journal("qualified claim conflict".into()))
             };
         }
-        if self.revision != expected_revision {
+        if self.revision != claim.expected_revision {
             return Err(Error::StaleRevision);
         }
-        self.approval = Some(approval.clone());
-        self.revision += 1;
-        if self.lose_approval_reply_once {
-            self.lose_approval_reply_once = false;
-            return Err(Error::Journal("simulated lost approval reply".into()));
-        }
-        Ok(self.revision)
-    }
-    fn ensure_preview(&mut self, _: &str, revision: u64, paths: &[String]) -> Result<(), Error> {
-        if revision != self.revision {
-            return Err(Error::StaleRevision);
-        }
-        if self.paths == paths {
-            return Ok(());
-        }
-        if !self.paths.is_empty()
-            && paths.iter().any(|p| {
-                self.paths.iter().any(|q| {
-                    p == q || p.starts_with(&format!("{q}/")) || q.starts_with(&format!("{p}/"))
-                })
-            })
-        {
-            return Err(Error::ActiveClaim);
-        }
-        self.paths = paths.to_vec();
-        Ok(())
-    }
-    fn ensure_claim(
-        &mut self,
-        _: &str,
-        revision: u64,
-        owner: &str,
-        generation: u64,
-        expires_at: u64,
-        now: u64,
-    ) -> Result<(), Error> {
-        if revision != self.revision {
-            return Err(Error::StaleRevision);
-        }
-        if expires_at <= now {
+        if claim.expires_at <= claim.now {
             return Err(Error::InvalidApproval("expired"));
         }
-        if self.owner.is_some() && !self.cancelled && self.expires_at > now {
-            if self.owner.as_deref() == Some(owner)
-                && self.generation == generation
-                && self.expires_at == expires_at
-            {
-                return Ok(());
-            }
+        if self.owner.is_some() && !self.cancelled && self.expires_at > claim.now {
             return Err(Error::ActiveClaim);
         }
-        self.owner = Some(owner.into());
-        self.generation = generation;
-        self.expires_at = expires_at;
+        self.wire_event = Some(claim.qualified_claim_event_json()?);
+        self.qualified_claim = Some(claim.clone());
+        self.paths = claim.paths.clone();
+        self.owner = Some(claim.owner.clone());
+        self.generation = claim.generation;
+        self.expires_at = claim.expires_at;
         self.cancelled = false;
         if self.lose_claim_reply_once {
             self.lose_claim_reply_once = false;
@@ -98,16 +51,26 @@ impl ClaimJournal for Journal {
         }
         Ok(())
     }
-    fn cancel(&mut self, _: &str, generation: u64) -> Result<(), Error> {
+
+    fn cancel(&mut self, task_key: &str, generation: u64) -> Result<(), Error> {
+        if self
+            .qualified_claim
+            .as_ref()
+            .map(|claim| claim.task_key.as_str())
+            != Some(task_key)
+        {
+            return Err(Error::InvalidAddress);
+        }
         if self.generation != generation {
             return Err(Error::StaleRevision);
         }
         self.cancelled = true;
         Ok(())
     }
+
     fn commit(
         &mut self,
-        _: &str,
+        task_key: &str,
         _: u64,
         generation: u64,
         idempotency: &str,
@@ -121,7 +84,14 @@ impl ClaimJournal for Journal {
                 Err(Error::Journal("idempotency conflict".into()))
             };
         }
-        if self.cancelled || self.generation != generation {
+        if self
+            .qualified_claim
+            .as_ref()
+            .map(|claim| claim.task_key.as_str())
+            != Some(task_key)
+            || self.cancelled
+            || self.generation != generation
+        {
             return Err(Error::StaleRevision);
         }
         self.commits.insert(idempotency.into(), receipt.into());
@@ -189,7 +159,36 @@ fn explicit_approval_binds_qualified_task_and_preserves_unknown_readiness() {
     assert_eq!(capability.qualified_task_id, "sdk:p:T1");
     assert_eq!(capability.readiness, "unblocked_unknown");
     assert_eq!(capability.snapshot_digest, "g1");
-    assert_eq!(journal.revision, 1);
+    assert_eq!(journal.revision, 0);
+}
+
+#[test]
+fn emitted_event_matches_b2_qualified_claim_contract() {
+    let mut journal = Journal::default();
+    let capability = admit(
+        &mut journal,
+        GRAPH,
+        "g1",
+        &revisions(),
+        &approval("sdk:p:T1"),
+    )
+    .unwrap();
+    let event: serde_json::Value =
+        serde_json::from_str(journal.wire_event.as_deref().unwrap()).unwrap();
+    assert_eq!(event["kind"], "qualified_claim");
+    assert_eq!(event["task"], capability.address.journal_key().unwrap());
+    assert_eq!(event["address"]["portfolio_id"], "ozma");
+    assert_eq!(event["address"]["project_id"], "sdk");
+    assert_eq!(event["address"]["plan_id"], "p");
+    assert_eq!(event["address"]["task_id"], "T1");
+    assert_eq!(event["snapshot_digest"], "g1");
+    assert_eq!(event["source_revisions"]["sdk"], "rev-1");
+    assert_eq!(event["revision"], 0);
+    assert_eq!(event["paths"][0], "src/lib.rs");
+    assert_eq!(event["generation"], 1);
+    assert_eq!(event["expires_at"], 50);
+    assert_eq!(event["idempotency"], "admission-1");
+    assert_eq!(event["receipt"], "receipt");
 }
 
 #[test]
@@ -243,9 +242,9 @@ fn absent_approval_and_address_mismatch_refuse() {
 }
 
 #[test]
-fn approval_and_claim_lost_replies_retry_without_duplicate_revision() {
+fn qualified_claim_lost_reply_retries_same_atomic_event() {
     let mut journal = Journal {
-        lose_approval_reply_once: true,
+        lose_claim_reply_once: true,
         ..Journal::default()
     };
     let request = approval("sdk:p:T1");
@@ -253,9 +252,9 @@ fn approval_and_claim_lost_replies_retry_without_duplicate_revision() {
         admit(&mut journal, GRAPH, "g1", &revisions(), &request),
         Err(Error::Journal(_))
     ));
-    assert_eq!(journal.revision, 1);
+    assert_eq!(journal.revision, 0);
     let capability = admit(&mut journal, GRAPH, "g1", &revisions(), &request).unwrap();
-    assert_eq!(journal.revision, 1);
+    assert_eq!(journal.revision, 0);
     assert_eq!(capability.qualified_task_id, "sdk:p:T1");
 
     let mut second_journal = Journal {
@@ -266,10 +265,10 @@ fn approval_and_claim_lost_replies_retry_without_duplicate_revision() {
         admit(&mut second_journal, GRAPH, "g1", &revisions(), &request),
         Err(Error::Journal(_))
     ));
-    assert_eq!(second_journal.revision, 1);
+    assert_eq!(second_journal.revision, 0);
     let retried = admit(&mut second_journal, GRAPH, "g1", &revisions(), &request).unwrap();
     assert_eq!(retried.qualified_task_id, "sdk:p:T1");
-    assert_eq!(second_journal.revision, 1);
+    assert_eq!(second_journal.revision, 0);
 }
 
 #[test]
@@ -337,7 +336,7 @@ fn invalid_workspace_paths_are_rejected_before_journal_writes() {
             ),
             "accepted unsafe workspace path {path:?}"
         );
-        assert!(journal.approval.is_none());
+        assert!(journal.qualified_claim.is_none());
     }
     let mut duplicate = approval("sdk:p:T1");
     duplicate.workspace_paths = vec!["src/lib.rs".into(), "src\\lib.rs".into()];
@@ -346,7 +345,7 @@ fn invalid_workspace_paths_are_rejected_before_journal_writes() {
         admit(&mut journal, GRAPH, "g1", &revisions(), &duplicate),
         Err(Error::InvalidApproval(_))
     ));
-    assert!(journal.approval.is_none());
+    assert!(journal.qualified_claim.is_none());
 }
 
 #[test]
@@ -365,5 +364,5 @@ fn journal_revision_must_match_approval() {
         ),
         Err(Error::StaleRevision)
     );
-    assert!(journal.approval.is_none());
+    assert!(journal.qualified_claim.is_none());
 }

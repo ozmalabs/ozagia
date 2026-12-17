@@ -19,10 +19,11 @@ adapter crate itself does not claim durable ownership.
   expiry. The host must construct these fields from the reviewed approval; the
   booleans are assertions, not cryptographic authorization tokens.
 - Current snapshot and source revisions must exactly match the approval before
-  any journal operation. `ensure_approval` checks the expected journal revision
-  on first append and recognizes only an identical idempotent retry after a lost
-  reply. Preview and claim retries must likewise recognize only the exact same
-  paths/revision or owner/generation/expiry tuple; conflicting retries fail.
+  the atomic claim event. `ensure_qualified_claim` maps to B2's one
+  `QualifiedClaim` event: expected revision and idempotency key are validated
+  together with the address, graph snapshot, source revisions, paths, owner,
+  generation and expiry. Exact event retries after lost replies succeed;
+  conflicting reuse fails closed.
 - Workspace paths are nonempty normalized relative paths with no traversal,
   empty segments, controls, or duplicate spellings. This constrains journal
   preview scope; the host still must authorize the checkout root.
@@ -32,10 +33,16 @@ adapter crate itself does not claim durable ownership.
 - Only candidates with a nonempty, non-`unknown` task status and no blockers can
   be presented for approval. Blocked, absent, ambiguous, and out-of-scope tasks
   are refused by the B1 queue or this adapter.
-- Journal `Import` records the approved `TaskAddress` plus source revision
-  vector. `Preview` records paths at the resulting journal revision; `Claim`
-  applies B2 overlap, expiry and generation fencing. Cancellation and commit
-  delegate to B2. A claim is not an SDK host lease.
+- The host operation maps to one B2 `QualifiedClaim` event. The adapter exposes
+  its exact tagged JSON shape through `ApprovedClaim::qualified_claim_event_json`
+  and its typed interface through `ClaimJournal::ensure_qualified_claim`.
+  B2 atomically binds `TaskAddress`, snapshot digest, source revision vector,
+  expected revision, paths, owner, generation, expiry, idempotency and receipt.
+  The B2 event does not persist this adapter's exact graph-artifact digest,
+  operator/G2 approval booleans, or approval evidence refs. A host must persist
+  and verify those through its authorized approval/provenance channel before
+  submitting the event; this adapter is not that authority. Cancellation and
+  commit delegate to B2. A claim is not an SDK host lease.
 - There is no dispatch API. The SDK worker remains responsible for its shared
   host lease; neither this adapter nor a B2 claim replaces that contract.
 
