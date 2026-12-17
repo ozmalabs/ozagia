@@ -1168,6 +1168,39 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B2/B3 admission adapter to actual sibling FileJournal contract probe
+
+A disposable integration probe bound this branch's `ClaimJournal` trait to the
+actual sibling `ozagia-project-task-journal::FileJournal` implementation; it
+no longer relies only on the admission crate's in-memory `Journal` test double
+for the wire shape and persistence path. The probe ran outside both checkouts
+at `/tmp/ozagia-b3-join-probe` and used synthetic fixture approvals only. It
+passed admission of a qualified claim, append/replay of the exact
+`Event::QualifiedClaim`, identical-event retry deduplication, overlapping-path
+claim refusal for a competing qualified task, cancellation, and refusal to
+commit the cancelled generation. Replay after those operations retained one
+claim plus one cancellation event. The sibling source and journal were not
+modified; the journal was confined to a private disposable test directory and
+removed by the probe.
+
+Reproduction command:
+
+```sh
+TMPDIR=/tmp cargo run --offline --locked --manifest-path /tmp/ozagia-b3-join-probe/Cargo.toml
+```
+
+The probe is ephemeral, not checked in, and must not be mistaken for a
+production host binding: the sibling journal explicitly remains disposable,
+its directory setup/security limitations and authorization provenance remain
+unqualified, and its path is not a committed dependency. The local admission
+crate still has no production `ClaimJournal` implementation. A durable joined
+adapter requires the journal owner to promote an accepted crate/API into a
+portable dependency plus an authorized host to implement authenticated
+operator/G2 evidence, correct private-state placement, and the shared SDK host
+lease. Until then, this direct contract smoke establishes wire/behavior
+compatibility only; no live graph admission, claim, dispatch, or production
+write occurred.
+
 ## B1 scoped CLI briefs and impact honor revoked member visibility
 
 The existing scoped graph regression already proved revoked project roots are
