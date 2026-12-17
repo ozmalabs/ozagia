@@ -109,6 +109,28 @@ cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Car
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-failed-ci-gate-smoke.json > /tmp/ozagia-failed-ci-gate-queue.json
 ```
 
+## Admission source vector must exactly cover queue scope
+
+A second admission audit found that revision-map equality alone allowed a graph source vector to omit a queue member (with a correspondingly incomplete host-current map) or add an extra source revision outside the queue scope. Admission now requires the set of source-vector IDs to equal the queue's validated member scope and checks the vector length against the map size, so duplicate IDs also refuse. Any mismatch returns `SourceRevisionsChanged` before claim/event construction.
+
+Regressions cover omitted and self-consistent extra vector entries and assert no journal event. Verification: portfolio-admission 13 passed; portfolio-queue 4 passed; portfolio-client 3 passed; all relevant Rust formatting checks passed; Python portfolio/route tests 19 passed; scoped Ruff passed. Read-only actual `.ozagia/portfolio.json` graph → Rust queue smoke confirmed six source-vector IDs equal six queue members; 104 tasks, 0 candidates, 20 unknown, 84 blocked, 0 verified-done.
+
+Exact commands:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_route_request.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py tests/test_route_request.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-source-scope-smoke.json
+cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-source-scope-smoke.json > /tmp/ozagia-source-scope-queue.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

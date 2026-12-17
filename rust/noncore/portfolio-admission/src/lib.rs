@@ -170,6 +170,7 @@ pub fn prepare_claim(
     let queue = ozagia_portfolio_queue::project(graph_json).map_err(|_| Error::InvalidQueue)?;
     let graph_sources: GraphSourceVector =
         serde_json::from_str(graph_json).map_err(|_| Error::InvalidQueue)?;
+    let source_count = graph_sources.source_vector.len();
     let graph_revisions = graph_sources
         .source_vector
         .into_iter()
@@ -186,6 +187,11 @@ pub fn prepare_claim(
             ))
         })
         .collect::<Result<SourceRevisions, Error>>()?;
+    let queue_scope: BTreeSet<_> = queue.scope.iter().cloned().collect();
+    let graph_scope: BTreeSet<_> = graph_revisions.keys().cloned().collect();
+    if graph_scope.len() != source_count || graph_scope != queue_scope {
+        return Err(Error::SourceRevisionsChanged);
+    }
     if graph_revisions != *current_source_revisions {
         return Err(Error::SourceRevisionsChanged);
     }

@@ -284,6 +284,40 @@ fn changed_snapshot_or_source_revision_refuses_before_journal_write() {
 }
 
 #[test]
+fn graph_source_vector_must_exactly_cover_queue_scope() {
+    for extra in [false, true] {
+        let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
+        let sources = graph["source_vector"].as_array_mut().unwrap();
+        if extra {
+            sources.push(serde_json::json!({
+                "id":"extra", "declared":"rev-x", "observed":"rev-x", "dirty_digest":"clean", "plans":[]
+            }));
+        } else {
+            sources.clear();
+        }
+        let graph = graph.to_string();
+        let mut request = approval("sdk:p:T1");
+        request.graph_artifact_digest = format!("{:x}", sha2::Sha256::digest(graph.as_bytes()));
+        let current = if extra {
+            BTreeMap::from([
+                ("sdk".to_owned(), "rev-1".to_owned()),
+                ("extra".to_owned(), "rev-x".to_owned()),
+            ])
+        } else {
+            BTreeMap::new()
+        };
+        let mut journal = Journal::default();
+
+        assert_eq!(
+            admit(&mut journal, &graph, "g1", &current, &request),
+            Err(Error::SourceRevisionsChanged)
+        );
+        assert!(journal.qualified_claim.is_none());
+        assert!(journal.wire_event.is_none());
+    }
+}
+
+#[test]
 fn failed_ci_task_is_not_admitted() {
     let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
     let task = graph["tasks"]
