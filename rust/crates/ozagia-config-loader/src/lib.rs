@@ -9,7 +9,7 @@ use ozagia_config::{
     ConfigCache, ConfigCacheKey, LegacyFlatConfig, LegacyMigration, LegacyModelsSlice, MergeResult,
     MigrationFsFacts, Relay, RuntimeConfig, SourceKind, SourceSignature,
 };
-use ozagia_config::{read_scoped_config_sources, ConfigSources};
+use ozagia_config::{read_scoped_config_sources_with_metadata, ConfigSources};
 use ozagia_security_config::{self as security, Policy};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -168,32 +168,24 @@ pub fn load_cached_scoped_sources(
 }
 
 fn scoped_inputs(sources: &ConfigSources, facts: LoaderFacts) -> Result<LoaderInputs, LoadError> {
-    let raw = read_scoped_config_sources(sources)
+    let raw = read_scoped_config_sources_with_metadata(sources)
         .map_err(|e| LoadError(format!("configuration sources cannot be read safely: {e}")))?;
-    let by_path: BTreeMap<PathBuf, Vec<u8>> = raw.into_iter().collect();
+    let by_path: BTreeMap<PathBuf, (Vec<u8>, i128)> = raw
+        .into_iter()
+        .map(|(path, bytes, mtime_ns)| (path, (bytes, mtime_ns)))
+        .collect();
     let make_source = |path: Option<&PathBuf>| -> Result<Option<SourceBytes>, LoadError> {
         let Some(path) = path else { return Ok(None) };
-        let bytes = by_path
-            .get(path)
-            .ok_or_else(|| {
-                LoadError(format!(
-                    "selected config source {} was not read",
-                    path.display()
-                ))
-            })?
-            .clone();
-        let mtime_ns = std::fs::metadata(path)
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .map(|time| match time.duration_since(std::time::UNIX_EPOCH) {
-                Ok(duration) => duration.as_nanos() as i128,
-                Err(before_epoch) => -(before_epoch.duration().as_nanos() as i128),
-            })
-            .unwrap_or(0);
+        let (bytes, mtime_ns) = by_path.get(path).ok_or_else(|| {
+            LoadError(format!(
+                "selected config source {} was not read",
+                path.display()
+            ))
+        })?;
         Ok(Some(SourceBytes {
             path: path.clone(),
-            bytes,
-            mtime_ns,
+            bytes: bytes.clone(),
+            mtime_ns: *mtime_ns,
             readable: true,
         }))
     };
@@ -897,6 +889,8 @@ mod tests {
         let cached =
             load_cached_scoped_sources(&sources, LoaderFacts::default(), &mut cache).unwrap();
         assert!(std::sync::Arc::ptr_eq(&loaded, &cached));
+        let safe_snapshot = read_scoped_config_sources_with_metadata(&sources).unwrap();
+        assert_eq!(loaded.signatures.0.mtime_ns, safe_snapshot[0].2);
         assert_eq!(
             loaded.legacy_flat.as_ref().unwrap().source_dirs,
             vec!["src"]

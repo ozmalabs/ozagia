@@ -461,6 +461,12 @@ fn sha256_hex(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+/// Hash a JSON value using the journal's sorted-key canonical encoding.
+/// This is also the canonical content-hash convention for outcome revisions.
+pub fn canonical_content_hash(value: &Value) -> Result<String, JournalError> {
+    Ok(sha256_hex(&canonical_json(value)?))
+}
+
 fn integer(value: &Value, name: &str, minimum: i64, maximum: i64) -> Result<i64, JournalError> {
     let value = value
         .as_i64()

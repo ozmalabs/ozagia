@@ -174,6 +174,20 @@ pub fn read_scoped_config_sources(
     Ok(result)
 }
 
+/// Read selected sources and retain the modification time obtained from the
+/// same no-follow file handle as each byte snapshot.
+pub fn read_scoped_config_sources_with_metadata(
+    sources: &ConfigSources,
+) -> Result<Vec<(PathBuf, Vec<u8>, i128)>, ozagia_fs::ReadError> {
+    let mut result = Vec::new();
+    for path in &sources.paths {
+        let (bytes, mtime_ns) =
+            ozagia_fs::read_bytes_with_metadata(&sources.root, path, 2 * 1024 * 1024)?;
+        result.push((path.clone(), bytes, mtime_ns));
+    }
+    Ok(result)
+}
+
 /// Ordinary configuration source selection. Files are only probed; contents
 /// are never opened or parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -529,6 +543,10 @@ mod tests {
                 .unwrap();
         assert_eq!(selected.active_kind(), Some("repo"));
         assert_eq!(read_scoped_config_sources(&selected).unwrap().len(), 1);
+        let with_metadata = read_scoped_config_sources_with_metadata(&selected).unwrap();
+        assert_eq!(with_metadata.len(), 1);
+        assert_eq!(with_metadata[0].0, selected.paths[0]);
+        assert_eq!(with_metadata[0].1, b"[x]\na=1\n");
 
         std::fs::write(root.join(".ozagia.toml"), b"[legacy]\nvalue=2\n").unwrap();
         let selected =
@@ -596,6 +614,7 @@ mod tests {
             std::fs::remove_file(&config).unwrap();
             symlink(&outside, &config).unwrap();
             assert!(read_scoped_config_sources(&sources).is_err());
+            assert!(read_scoped_config_sources_with_metadata(&sources).is_err());
         }
         let _ = std::fs::remove_dir_all(base);
     }

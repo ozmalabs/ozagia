@@ -1,0 +1,61 @@
+{
+  "schema": "ozagia.interface_intent_dom.v1",
+  "adapter": "web/src/lib/interface-intent.ts",
+  "runtime_owner": "injected original Ozagia runtime; no production adapter",
+  "browser_validation": {
+    "browser": "Firefox 1509",
+    "node": "20.5.1",
+    "mode": "headless",
+    "cases": 4,
+    "owner": "in-memory fake"
+  },
+  "invalidation_sources_tested": [
+    "permission-loss",
+    "focus-change",
+    "property-change",
+    "dom-mutation",
+    "reconnect"
+  ],
+  "application_instance": "app-instance-a",
+  "authority_scope": "project-scope-a",
+  "initial_revision": 4,
+  "binding_generation": 1,
+  "owner_operation": {
+    "key": "private-review-key",
+    "label": "Review project change",
+    "effect": "Record the reviewed change."
+  },
+  "dom_projection": {
+    "private_owner_key_exposed": false,
+    "stable_id_scope": ["application_instance", "authority_scope", "binding_generation"],
+    "reorder_preserves_id_for_same_entity": true,
+    "scope_or_generation_change_invalidates_old_event": true
+  },
+  "trace": [
+    { "event": "render", "effects": 0 },
+    { "event": "select", "effects": 0 },
+    { "event": "patch-reorder", "base_revision": 4, "revision": 5, "effects": 0 },
+    { "event": "revoke-before-confirm", "visible_operations": 0, "old_event_accepted": false, "effects": 0 }
+  ],
+  "recipient_outcomes": [
+    {
+      "case": "acknowledgement-lost-after-effect",
+      "first_reply": "lost",
+      "reconciliation": "committed",
+      "retry_before_reconciliation": false,
+      "retry_after_reconciliation": false,
+      "final_receipt": "owner-confirmed",
+      "effect_count": 1
+    },
+    {
+      "case": "reply-lost-before-recipient-effect",
+      "first_reply": "lost",
+      "reconciliation": "absent",
+      "retry_before_reconciliation": false,
+      "retry_after_reconciliation": true,
+      "operation_identity_preserved_on_retry": true,
+      "final_receipt": "owner-confirmed",
+      "effect_count": 1
+    }
+  ]
+}

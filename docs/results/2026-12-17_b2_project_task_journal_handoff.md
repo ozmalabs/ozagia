@@ -455,6 +455,26 @@ The two new audit-reader tests also verify v1 compatibility, torn-tail
 non-mutation and rejection of a damaged complete-record hash. No bootstrap
 checkout files were changed.
 
+The six external B2 claim acceptance cases were copied into a private
+`/applications/data/projects/ozmadev/ozagia-current-claim-check.*` harness
+whose journal dependency points directly to this checkout and whose queue
+dependency points to the pinned bootstrap checkout. The current source passes
+6/6: preview required, live-claim fencing, conflict-preserving re-preview,
+race/restart, expired-overlap replay, and cancellation plus stale-sender
+fencing/lost-reply deduplication. Probe source SHA-256:
+`0947d3160116d0c2272ecd6d71343c31c77fdeaba0851302674fbd3a14377db5`.
+For the requested exact alignment, reran the same probe against
+`portfolio-queue` exported from bootstrap commit
+`25bf4b66563bf5484623721c6ffefcf57f8617e3` into a private scratch directory;
+the journal dependency still points to this checkout. It also passes 6/6 with
+`CARGO_BUILD_JOBS=1`, `TMPDIR=/tmp`, and
+`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`.
+The probe source hash is unchanged. No bootstrap checkout files were changed.
+The pre-existing integration manifest was also run and passed 6/6, but its
+journal path dependency targets `ozagia-i0o-hardening@c2ee867`, so that run is
+separate evidence and is not counted as validation of this checkout. No
+checkout outside Ozagia was edited.
+
 The exact bootstrap integration gap remains: B2 `QualifiedClaim` stores the
 portfolio/project/plan/task address, queue snapshot digest, source revision
 vector, task revision, paths, caller owner, local generation/expiry and

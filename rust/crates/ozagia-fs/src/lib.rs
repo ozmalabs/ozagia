@@ -214,6 +214,36 @@ pub fn read_bytes(root: &Path, path: &Path, limit: i64) -> Result<Vec<u8>, ReadE
     Ok(data)
 }
 
+/// Read bounded bytes and derive the modification time from the same opened
+/// file handle. This keeps cache metadata bound to the no-follow file that was
+/// read, even if its directory entry is replaced concurrently.
+pub fn read_bytes_with_metadata(
+    root: &Path,
+    path: &Path,
+    limit: i64,
+) -> Result<(Vec<u8>, i128), ReadError> {
+    if limit < 0 {
+        return Err(ReadError::NegativeLimit);
+    }
+    let file = open_regular(root, path)?;
+    let mtime_ns = file
+        .metadata()
+        .ok()
+        .and_then(|metadata| metadata.modified().ok())
+        .map(|time| match time.duration_since(std::time::UNIX_EPOCH) {
+            Ok(duration) => duration.as_nanos() as i128,
+            Err(before_epoch) => -(before_epoch.duration().as_nanos() as i128),
+        })
+        .unwrap_or(0);
+    let mut data = Vec::with_capacity((limit as usize).saturating_add(1).min(64 * 1024));
+    file.take((limit as u64).saturating_add(1))
+        .read_to_end(&mut data)?;
+    if data.len() as u64 > limit as u64 {
+        return Err(ReadError::ExceededLimit);
+    }
+    Ok((data, mtime_ns))
+}
+
 use std::io::Read;
 
 #[cfg(test)]
@@ -309,6 +339,26 @@ mod tests {
                 "not a regular file"
             );
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn metadata_read_returns_the_bounded_handle_snapshot() {
+        let root = temp();
+        let path = root.join("config.toml");
+        fs::write(&path, b"[index]\nsource_dirs=['src']\n").unwrap();
+        let expected = read_bytes(&root, &path, 128).unwrap();
+        let (actual, mtime_ns) = read_bytes_with_metadata(&root, &path, 128).unwrap();
+        assert_eq!(actual, expected);
+        let path_mtime_ns = fs::metadata(&path)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos() as i128;
+        assert_eq!(mtime_ns, path_mtime_ns);
+        assert!(read_bytes_with_metadata(&root, &path, 1).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 
