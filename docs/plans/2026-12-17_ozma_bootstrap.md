@@ -156,6 +156,26 @@ unknown or prose prerequisites stay unknown. No sibling writes are made.
   hard constraints, route explanations and reproducible tie-breaks; no
   hardcoded provider rules.
 
+**Pilot gate status at B1 checkpoint:** B2 (window 7) owns the canonical Rust
+journal/event and claim-fencing contract; the B1 graph is deliberately
+read-only. No journal snapshot/event schema handoff has landed in this branch,
+so B3 queue admission, durable pause/resume/revoke, and MR1's outcome/snapshot
+simulator remain gated. B4 (window 0) owns native-run receipt integration.
+Offline existing verification: `.venv/bin/python -m pytest -q
+ tests/test_harness_native.py` → 64 passed. This includes scripted provider
+inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,
+and HTTP deadline interruption. It does not prove a full B4 journey with
+checkpoint persistence, interrupted-tool resume without duplicate effect, or
+independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
+this evidence.
+
+MR0 handoff: B4 should record role and selected route, attempt/phase, provider
+outage/cancellation, token/time/cost receipt (including unknown cost), and
+independent verdict corrections as bounded events with stable event IDs. Replay
+must deduplicate events and preserve failed-attempt cost. The Astra-only-for-
+design preset is optional; model routes remain user-configurable. No provider
+rule is hardcoded, and no live model call is part of this checkpoint.
+
 ## First workload and rollout
 
 Start with SDK interface intent I0/I1/T0 → controller I3, OzmaOS I4, media I5
