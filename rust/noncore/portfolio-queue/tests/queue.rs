@@ -423,6 +423,8 @@ fn active_status_rows_are_not_unclaimed_candidates() {
         "in_progress",
         "Running",
         "Claimed",
+        "Implemented",
+        "Implemented · config signatures",
         "Active · worker owns task",
     ] {
         let mut input = graph();

@@ -99,9 +99,16 @@ fn is_active(status: &str) -> bool {
         .to_ascii_lowercase()
         .replace(['-', '_'], " ");
     let status = status.split_whitespace().collect::<Vec<_>>().join(" ");
-    ["active", "claimed", "in progress", "running", "started"]
-        .iter()
-        .any(|value| status == *value)
+    [
+        "active",
+        "claimed",
+        "in progress",
+        "running",
+        "started",
+        "implemented",
+    ]
+    .iter()
+    .any(|value| status == *value)
 }
 
 fn is_terminal(status: &str) -> bool {
