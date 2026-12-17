@@ -15,6 +15,37 @@ struct AttemptRow {
     last_seq: u64,
 }
 
+fn intent_revision_hash(payload: &Map<String, Value>) -> Result<String, String> {
+    let mut semantic = Map::new();
+    for key in [
+        "schema",
+        "intent_id",
+        "revision",
+        "parent",
+        "requested_outcome",
+        "criteria",
+        "context_refs",
+        "project_ref",
+        "interpretation",
+        "principal",
+        "conversation_ref",
+        "reason",
+    ] {
+        semantic.insert(
+            key.to_owned(),
+            payload
+                .get(key)
+                .cloned()
+                .ok_or_else(|| format!("intent revision missing {key}"))?,
+        );
+    }
+    let computed = sha256(&Value::Object(semantic))?;
+    if payload.get("revision_hash").and_then(Value::as_str) != Some(computed.as_str()) {
+        return Err("intent revision semantic hash mismatch".into());
+    }
+    Ok(computed)
+}
+
 #[derive(Clone)]
 struct WorkRow {
     id: String,
@@ -61,11 +92,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     return Err("intent submission payload is unsupported or conflicting".into());
                 }
                 current_revision_number = 1;
-                current_revision = data
-                    .get("revision_hash")
-                    .and_then(Value::as_str)
-                    .ok_or("intent revision hash missing")?
-                    .to_owned();
+                current_revision = intent_revision_hash(data)?;
                 intent_seen = true;
             }
             "intent.revised" => {
@@ -85,11 +112,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     );
                 }
                 current_revision_number += 1;
-                current_revision = data
-                    .get("revision_hash")
-                    .and_then(Value::as_str)
-                    .ok_or("revision hash missing")?
-                    .to_owned();
+                current_revision = intent_revision_hash(data)?;
             }
             "work.added" => {
                 if !intent_seen
@@ -831,6 +854,44 @@ mod journal_tests {
         );
     }
 
+    fn revision_payload(
+        intent: &str,
+        revision: u64,
+        parent: Option<&str>,
+        requested: &str,
+    ) -> Value {
+        let mut payload = serde_json::json!({
+            "schema":"ozagia.outcomes.intent_revision.v1", "intent_id":intent,
+            "revision":revision, "parent":parent, "revision_hash":"",
+            "requested_outcome":requested, "criteria":[], "context_refs":[],
+            "project_ref":null, "interpretation":null, "principal":"test",
+            "conversation_ref":null, "reason":"submitted", "request_hash":"fixture"
+        });
+        let object = payload.as_object_mut().unwrap();
+        let mut semantic = Map::new();
+        for key in [
+            "schema",
+            "intent_id",
+            "revision",
+            "parent",
+            "requested_outcome",
+            "criteria",
+            "context_refs",
+            "project_ref",
+            "interpretation",
+            "principal",
+            "conversation_ref",
+            "reason",
+        ] {
+            semantic.insert(key.to_owned(), object[key].clone());
+        }
+        object.insert(
+            "revision_hash".into(),
+            Value::String(sha256(&Value::Object(semantic)).unwrap()),
+        );
+        payload
+    }
+
     fn lifecycle_record(seq: u64, previous: Option<&str>, event: &str, payload: Value) -> Value {
         let mut value = record(seq, previous);
         value["event"] = Value::String(event.to_owned());
@@ -841,11 +902,8 @@ mod journal_tests {
 
     #[test]
     fn projects_pinned_work_and_refuses_impossible_or_unsupported_lifecycle() {
-        let revision = "a".repeat(64);
-        let intent_payload = serde_json::json!({
-            "schema":"ozagia.outcomes.intent_revision.v1", "intent_id":"intent-1",
-            "revision":1, "revision_hash":revision, "parent":null
-        });
+        let intent_payload = revision_payload("intent-1", 1, None, "work");
+        let revision = intent_payload["revision_hash"].as_str().unwrap().to_owned();
         let work_payload = serde_json::json!({
             "schema":"ozagia.outcomes.work.v1", "work_id":"work-1",
             "title":"Task", "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
@@ -856,6 +914,13 @@ mod journal_tests {
         let second_hash = required_string(&second, "record_hash").unwrap().to_owned();
         let projected =
             project_work(&journal(&[first.clone(), second.clone()]), "intent-1").unwrap();
+
+        let mut forged_payload = revision_payload("intent-1", 1, None, "work");
+        forged_payload["requested_outcome"] = Value::String("different meaning".into());
+        let forged = lifecycle_record(1, None, "intent.submitted", forged_payload);
+        assert!(project_work(&journal(&[forged]), "intent-1")
+            .unwrap_err()
+            .contains("semantic hash mismatch"));
         assert_eq!(projected["cursor"], 2);
         assert_eq!(projected["work"][0]["state"], "queued");
         assert_eq!(projected["work"][0]["stale"], false);
@@ -893,16 +958,12 @@ mod journal_tests {
 
     #[test]
     fn projects_queued_attempt_start_and_finish() {
-        let revision = "b".repeat(64);
-        let first = lifecycle_record(
-            1,
-            None,
-            "intent.submitted",
-            serde_json::json!({
-                "schema":"ozagia.outcomes.intent_revision.v1", "intent_id":"intent-1",
-                "revision":1, "revision_hash":revision, "parent":null
-            }),
-        );
+        let initial_revision = revision_payload("intent-1", 1, None, "work");
+        let revision = initial_revision["revision_hash"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial_revision);
         let h1 = required_string(&first, "record_hash").unwrap().to_owned();
         let second = lifecycle_record(
             2,

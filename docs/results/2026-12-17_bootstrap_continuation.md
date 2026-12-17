@@ -889,6 +889,10 @@ Fresh offline `ProjectRunner` journal replay after the fix returned cursor 13 wi
 A fresh disposable `OutcomeStore` fixture also emitted an actual `attempt.queued` → `attempt.started` → `attempt.finished(succeeded)` sequence. Rust projected that lifecycle to `completed` with no projection error, independently confirming the synthetic hash-chained unit case against Python's serializer/reducer event shapes.
 
 
+## Rust semantic revision hash canary
+
+The bounded work projection now recomputes each intent revision hash from exactly the Python reducer's semantic fields (`schema`, intent/revision/parent, requested outcome, criteria/context, project, interpretation, principal, conversation, reason), excluding record metadata and request fingerprint. Regression uses a canonically hashed revision and mutates semantic meaning while preserving the original revision digest; projection refuses it. Actual Python `OutcomeStore` journals with work lifecycle and queued-attempt lifecycle passed the Rust projection at cursors 6 and 8 respectively. Rust formatting, 7 unit/CLI tests, and strict Clippy passed.
+
 ## Fresh bootstrap gate snapshot
 
 Current authorized read-only export: `.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json` → snapshot `585a5704a29c758a24b3397d0d67f6985ab8e239572599e4535622893c7d01c6`, 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, 1 unresolved link, 0 omissions, 0 ambiguous task IDs, and all 133 CI states unknown. Rust queue projection over the exact export: 76 blocked, 57 unknown, zero candidates, zero verified-done, zero ambiguous. This is not an eligible B3 dispatch frontier.
