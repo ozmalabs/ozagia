@@ -11,8 +11,8 @@ use http_body_util::BodyExt;
 use ozagia_status_api::{
     router, router_with_apertures, router_with_read_sources, router_with_resources,
     router_with_view, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
-    OptionalReadSources, ResourceSource, ResourceSourceError, StatusSource, StatusSourceError,
-    ViewRequest, ViewSource, ViewSourceError,
+    OptionalReadSources, ReportViewSource, ResourceSource, ResourceSourceError, StatusSource,
+    StatusSourceError, ViewRequest, ViewSource, ViewSourceError,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -89,6 +89,35 @@ struct FakeView {
     calls: AtomicUsize,
     requests: Mutex<Vec<ViewRequest>>,
     fail: Mutex<Option<ViewSourceError>>,
+}
+
+struct Catalog(Value);
+
+impl ApertureSource for Catalog {
+    fn apertures(&self) -> Result<Value, ApertureSourceError> {
+        Ok(self.0.clone())
+    }
+}
+
+struct PrivateTree(std::path::PathBuf);
+
+impl PrivateTree {
+    fn new() -> Self {
+        static NEXT: AtomicUsize = AtomicUsize::new(0);
+        let path = std::path::PathBuf::from("/applications/data/projects/ozmadev").join(format!(
+            ".ozagia-view-test-{}-{}",
+            std::process::id(),
+            NEXT.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir(&path).unwrap();
+        Self(path)
+    }
+}
+
+impl Drop for PrivateTree {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
 }
 
 impl ViewSource for FakeView {
@@ -719,4 +748,94 @@ async fn view_source_errors_keep_missing_and_invalid_outcomes_distinct() {
         );
     }
     assert_eq!(source.calls.load(Ordering::SeqCst), 5);
+}
+
+#[test]
+fn report_view_source_composes_bounded_graph_read_and_pure_projection() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../crates/ozagia-report/fixtures/view/cases.json"
+    ))
+    .unwrap();
+    let case = &fixture["cases"][0];
+    let tree = PrivateTree::new();
+    std::fs::write(tree.0.join("graph.json"), case["graph"].to_string()).unwrap();
+    let catalog = json!({
+        case["aperture"]["id"].as_str().unwrap(): case["aperture"].clone()
+    });
+    let source = ReportViewSource::new(
+        "/repo".into(),
+        tree.0.clone(),
+        "graph.json".into(),
+        1024 * 1024,
+        Arc::new(Catalog(catalog)),
+    );
+    let actual = source
+        .view(&ViewRequest {
+            aperture: case["aperture"]["id"].as_str().unwrap().to_owned(),
+            depth: None,
+            node: None,
+        })
+        .unwrap();
+    assert_eq!(actual["nodes"], case["expected"]["nodes"]);
+    assert_eq!(actual["edges"], case["expected"]["edges"]);
+    assert_eq!(actual["groups"], case["expected"]["groups"]);
+    assert_eq!(actual["snapshot"]["root"], "/repo");
+    assert!(actual["provenance"]["sources"]
+        .as_array()
+        .unwrap()
+        .contains(&json!(tree.0.join("graph.json").to_string_lossy())));
+}
+
+#[test]
+fn report_view_source_refuses_missing_and_over_limit_graphs() {
+    let tree = PrivateTree::new();
+    let catalog = Arc::new(Catalog(json!({})));
+    let request = ViewRequest {
+        aperture: "architecture".into(),
+        depth: None,
+        node: None,
+    };
+    let missing = ReportViewSource::new(
+        "/repo".into(),
+        tree.0.clone(),
+        "missing.json".into(),
+        1024,
+        catalog.clone(),
+    );
+    assert_eq!(missing.view(&request), Err(ViewSourceError::MissingGraph));
+
+    std::fs::write(tree.0.join("graph.json"), b"{}").unwrap();
+    let oversized = ReportViewSource::new(
+        "/repo".into(),
+        tree.0.clone(),
+        "graph.json".into(),
+        1,
+        catalog,
+    );
+    assert_eq!(oversized.view(&request), Err(ViewSourceError::InvalidGraph));
+}
+
+#[cfg(unix)]
+#[test]
+fn report_view_source_refuses_symlinked_graph_files() {
+    use std::os::unix::fs::symlink;
+
+    let tree = PrivateTree::new();
+    std::fs::write(tree.0.join("real.json"), b"{}").unwrap();
+    symlink(tree.0.join("real.json"), tree.0.join("graph.json")).unwrap();
+    let source = ReportViewSource::new(
+        "/repo".into(),
+        tree.0.clone(),
+        "graph.json".into(),
+        1024,
+        Arc::new(Catalog(json!({}))),
+    );
+    assert_eq!(
+        source.view(&ViewRequest {
+            aperture: "architecture".into(),
+            depth: None,
+            node: None,
+        }),
+        Err(ViewSourceError::Unavailable)
+    );
 }

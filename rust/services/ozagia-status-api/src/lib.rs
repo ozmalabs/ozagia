@@ -4,7 +4,7 @@
 //! This crate does not parse credentials itself, create identity from headers,
 //! compose repository status, persist state, or dispatch operations.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{collections::BTreeMap, path::PathBuf, sync::Arc};
 
 use axum::{
     body::Body,
@@ -15,6 +15,7 @@ use axum::{
     routing::get,
     Router,
 };
+use ozagia_report::ViewOptions;
 use serde_json::{json, Value};
 
 pub const DEFAULT_TOP: usize = 10;
@@ -67,6 +68,70 @@ pub trait ViewSource: Send + Sync + 'static {
     fn view(&self, request: &ViewRequest) -> Result<Value, ViewSourceError>;
 }
 
+/// Host-composed graph view source using bounded, no-follow filesystem reads
+/// and the pure Rust report projection. The host supplies explicit project and
+/// state roots, graph path/size bound, and the already-authorized aperture
+/// catalog; this type performs no environment or target-project discovery.
+pub struct ReportViewSource {
+    project_root: PathBuf,
+    state_root: PathBuf,
+    graph_relative_path: PathBuf,
+    max_graph_bytes: i64,
+    apertures: Arc<dyn ApertureSource>,
+}
+
+impl ReportViewSource {
+    pub fn new(
+        project_root: PathBuf,
+        state_root: PathBuf,
+        graph_relative_path: PathBuf,
+        max_graph_bytes: i64,
+        apertures: Arc<dyn ApertureSource>,
+    ) -> Self {
+        Self {
+            project_root,
+            state_root,
+            graph_relative_path,
+            max_graph_bytes,
+            apertures,
+        }
+    }
+}
+
+impl ViewSource for ReportViewSource {
+    fn view(&self, request: &ViewRequest) -> Result<Value, ViewSourceError> {
+        let graph_path = self.state_root.join(&self.graph_relative_path);
+        let bytes = ozagia_fs::read_bytes(&self.state_root, &graph_path, self.max_graph_bytes)
+            .map_err(|error| match error {
+                ozagia_fs::ReadError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    ViewSourceError::MissingGraph
+                }
+                ozagia_fs::ReadError::ExceededLimit | ozagia_fs::ReadError::NegativeLimit => {
+                    ViewSourceError::InvalidGraph
+                }
+                ozagia_fs::ReadError::Io(_) => ViewSourceError::Unavailable,
+            })?;
+        let graph: Value =
+            serde_json::from_slice(&bytes).map_err(|_| ViewSourceError::InvalidGraph)?;
+        let catalog = self
+            .apertures
+            .apertures()
+            .map_err(|_| ViewSourceError::Unavailable)?;
+        let definitions = catalog.as_object().ok_or(ViewSourceError::Unavailable)?;
+        let aperture = definitions
+            .get(&request.aperture)
+            .ok_or(ViewSourceError::UnknownAperture)?;
+        let options = ViewOptions {
+            root: Some(self.project_root.to_string_lossy().into_owned()),
+            depth: request.depth.map(|depth| Value::from(depth as u64)),
+            scope_root: request.node.clone().map(Value::String),
+            source: Some(graph_path.to_string_lossy().into_owned()),
+        };
+        ozagia_report::build_view(&graph, aperture, &options)
+            .map_err(|_| ViewSourceError::InvalidView)
+    }
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct StatusSourceError;
 
@@ -76,7 +141,7 @@ pub struct ApertureSourceError;
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ResourceSourceError;
 
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewSourceError {
     MissingGraph,
     InvalidGraph,

@@ -16,8 +16,11 @@ The host must inject trusted interfaces:
 - `ResourceSource` produces the host resource snapshot. Host probes, policy
   loading and resource history are not implemented here; tests use a fake.
 - `ViewSource` composes the bounded graph reader, aperture loader and pure
-  report projection for one validated `ViewRequest`. No such runtime source is
-  implemented here; tests use a fake.
+  report projection for one validated `ViewRequest`. `ReportViewSource`
+  composes `ozagia-fs::read_bytes` and `ozagia-report::build_view` using an
+  explicit project root, state root, graph-relative path, byte limit and
+  injected authorized aperture catalog. State-root discovery and aperture
+  parsing remain host responsibilities.
 - `OptionalReadSources` lets the host mount the aperture and resource routes
   together while preserving one shared authentication boundary.
 
@@ -44,16 +47,18 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Fifteen in-process HTTP tests cover auth ordering, per-route caller outcomes,
-source call counts, GET/HEAD, view query validation, typed view failures,
-method refusal and provider failure. These tests do not establish parity for
-the Python status/aperture/resource composition or the graph/view source,
-credential verification, cookies, OIDC sessions, aperture definition parsing
-or discovery, resource host probes, policy loading or history, real server
-sockets, CORS/proxy behavior, runtime identity, packaging, or rollback. This
-route is opt-in and not mounted in the Python console. The target is declared
-Rust 1.89 to match the available Axum 0.8 service scaffold; no Rust 1.70
-compatibility is claimed for this optional service crate.
+Eighteen in-process HTTP and source tests cover auth ordering, per-route caller
+outcomes, source call counts, GET/HEAD, view query validation, typed view
+failures, a shared Python/Rust projection fixture, missing/oversized graphs,
+symlink refusal, method refusal and provider failure. These tests do not
+establish parity for Python's state-root discovery, aperture definition
+loading/parsing or complete console output composition; credential verification,
+cookies, OIDC sessions, resource host probes, policy loading/history, real
+server sockets, CORS/proxy behavior, runtime identity, packaging, or rollback
+also remain open. This route is opt-in and not mounted in the Python console.
+The target is declared Rust 1.89 to match the available Axum 0.8 service
+scaffold; no Rust 1.70 compatibility is claimed for this optional service
+crate.
 
 ```sh
 TMPDIR=/tmp \
