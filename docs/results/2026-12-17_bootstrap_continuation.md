@@ -4204,6 +4204,21 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B2-B3 media plan queue refusal from current scoped snapshot
+
+Checked the same B1 snapshot for an independent media task. Its source vector
+pins `ozma-media` declared at `fcd41b0bce26ec7d92185374e06b02e019e10326` but
+observes `9af2dfd962e3a54d583d4033b8bdf547f8b82ee0`. All nine
+`ozma-media:media-fulfilment:Phase0` through `Phase8` rows are `unknown`, have
+`source_revision_state: stale`, and carry no task-level CI receipt; the graph's
+`ci_evidence` object is empty. The Rust queue projection reports no media
+candidates and leaves all nine unknown. No current-revision unclaimed media
+row exists in this snapshot, so there is no B2 proposal candidate.
+
+The exact next gate is a fresh authorized media snapshot after the source
+owner reconciles the declared/observed revision and supplies authoritative
+phase-level task/CI evidence. I did not inspect or change media files, infer
+readiness from historical context, or construct a synthetic claim.
 ## B2-B3 real SDK C0 source and CI eligibility trace
 
 Traced `ozma-sdk-coherence:sdk-coherence-01:C0` from the B1 snapshot
