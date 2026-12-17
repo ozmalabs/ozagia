@@ -517,6 +517,89 @@ esac
         runner.close()
 
 
+def test_parallel_disjoint_native_workers_use_isolated_checkouts(tmp_path, monkeypatch):
+    from test_harness_native import StubLLM, _run, final, reply, tool_call
+
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'native-state'))
+    store, intent, policy, first, dependent, milestone, source = fixture(tmp_path)
+    second_path = store.root / 'other.py'
+    second_path.write_text('assert False\n')
+    git(store.root, 'add', 'other.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add native disjoint worker fixture')
+    independent = store.add_work(intent, 'Update independent file')['work_id']
+    policy['baseline'] = candidate(store.root)
+    policy['tasks'] = {
+        first: {'paths': ['source.py'], 'edit_seconds': 10, 'verify_seconds': 5},
+        dependent: {'paths': ['source.py'], 'edit_seconds': 10, 'verify_seconds': 5},
+        independent: {'paths': ['other.py'], 'edit_seconds': 10, 'verify_seconds': 5},
+    }
+    policy.update(inference_slots=2, verifier_slots=2)
+    policy['window']['limit_units'] = 60
+
+    executable = tmp_path / 'verify-disjoint-native'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+case "$1" in
+  "{first}") grep -Fxq '    return "ready"' source.py ;;
+  "{dependent}") grep -Fxq '    return "updated"' source.py ;;
+  "{independent}") grep -Fxq 'assert independent_api()' other.py ;;
+  *) exit 64 ;;
+esac
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    barrier = threading.Barrier(2)
+    native_calls = []
+    call_lock = threading.Lock()
+    checkouts = {}
+
+    def execute(row, _config, _paused, checkout):
+        checkouts[row['work_id']] = checkout
+        if row['work_id'] in {first, independent}:
+            assert barrier.wait(timeout=5) in (0, 1)
+        if row['work_id'] == first:
+            edit_call = tool_call('edit', {
+                'path': 'source.py', 'oldString': 'original',
+                'newString': 'def first_api():\n    return "ready"'}, 'first-edit')
+        elif row['work_id'] == dependent:
+            edit_call = tool_call('edit', {
+                'path': 'source.py', 'oldString': 'return "ready"',
+                'newString': 'return "updated"'}, 'dependent-edit')
+        else:
+            edit_call = tool_call('edit', {
+                'path': 'other.py', 'oldString': 'assert False',
+                'newString': 'assert independent_api()'}, 'independent-edit')
+        with StubLLM([reply(edit_call), final('Applied the scoped change.')]) as stub:
+            result = _run(stub, checkout, tmp_path / 'native-logs' / row['work_id'],
+                          allowed_tools={'edit'}, transactional_edits=True)
+        assert result['stopped'] == 'done' and result['exit_code'] == 0
+        assert result['tool_calls'] == 1 and result['error'] is None
+        with call_lock:
+            native_calls.append((row['work_id'], result['model']))
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
+    try:
+        drive(runner, lambda: all(
+            row['state'] == 'completed' for row in store.inspect(intent)['work']))
+        assert {key for key, _model in native_calls} == {first, dependent, independent}
+        assert {model for _key, model in native_calls} == {'stub-model'}
+        assert checkouts[first] != checkouts[independent]
+        assert (checkouts[first] / 'source.py').read_text() == 'def first_api():\n    return "ready"\n'
+        assert (checkouts[independent] / 'other.py').read_text() == 'assert independent_api()\n'
+        assert (checkouts[dependent] / 'source.py').read_text() == (
+            'def first_api():\n    return "updated"\n')
+        assert source.read_text() == 'original\n'
+        assert second_path.read_text() == 'assert False\n'
+        detail = store.inspect(intent)
+        assert len(detail['attempts']) == 4 and len(detail['evidence']) == 3
+        assert {row['work_id'] for row in detail['work']
+                if row['state'] == 'completed'} == {first, dependent, independent, milestone}
+    finally:
+        runner.close()
+
+
 def test_native_verifier_failure_keeps_dependent_consumer_gated(tmp_path):
     store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
     policy['tasks'] = {

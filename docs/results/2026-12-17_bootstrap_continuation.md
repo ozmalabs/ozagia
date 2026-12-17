@@ -3163,6 +3163,30 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## B5 concurrent disjoint native workers and serialized dependent
+
+Added an offline integration case that drives three scoped edits through the
+native agent loop with scripted local responses: a producer and an independent
+worker enter execution together at a two-party barrier on separate isolated
+worktrees; a same-file dependent is admitted only after the producer passes the
+real SHA-256-pinned process verifier. All three work receipts pass and the
+milestone completes. Assertions check exact candidate bytes in each worker
+checkout and unchanged source checkout bytes. This demonstrates native
+parallelism for disjoint scopes without allowing overlapping edits to race; it
+does not prove external lease enforcement or multi-coordinator admission.
+
+Exact verification:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_parallel_disjoint_native_workers_use_isolated_checkouts
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_harness_native.py
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_harness_native.py
+```
+
+Result after the last test edit: focused canary 1 passed; both related suites
+96 passed in 45.54s; Ruff clean. No model/network endpoint or external repo was
+used.
+
 ## B5 scripted native workers with controller SIGKILL recovery
 
 Extended the disposable producer-consumer flow to run both edits through the
