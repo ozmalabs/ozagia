@@ -346,6 +346,18 @@ tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary \
 tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
+## B1 Python/Rust client acceptance on authorized plans
+
+Ran the manifest-backed Python `portfolio brief` and `portfolio impact` commands and Rust brief/impact commands against the same fresh authorized export. All projections bind to snapshot `ea792adbd4bf406ec5fabde89e002e4467b9634d11d21a6b63b88e3e50791f74` (6 members, 104 tasks). For SDK task T2, both clients agree on owner `Ozagia + SDK`, blockers `I1` and `T0`, and consumer T3. For the qualified SDK impact query, both clients return T2 as the match and the same six consumers: T3, T4, IQ, Ozagia I5, O2 and O4. This closes the current B1 client parity check for these actual authorized plan rows; it does not establish completeness, readiness, or write authority.
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b1-client-parity.json
+.venv/bin/python -m ozagia portfolio brief ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b1-python-brief.json
+.venv/bin/python -m ozagia portfolio impact ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b1-python-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-b1-client-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-b1-client-parity.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
