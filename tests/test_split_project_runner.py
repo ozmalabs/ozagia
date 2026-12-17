@@ -369,6 +369,124 @@ esac
         runner.close()
 
 
+def test_native_workers_complete_verified_producer_consumer_chain(tmp_path, monkeypatch):
+    from test_harness_native import StubLLM, _run, final, reply, tool_call
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'native-state'))
+
+    store, intent, policy, producer, consumer, milestone, source = fixture(tmp_path)
+    consumer_file = store.root / 'consumer.py'
+    consumer_file.write_text('assert False\n')
+    git(store.root, 'add', 'consumer.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add native consumer work fixture')
+    policy['baseline'] = candidate(store.root)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 10, 'verify_seconds': 5},
+        consumer: {'paths': ['consumer.py'], 'edit_seconds': 10, 'verify_seconds': 5},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+    policy['window']['limit_units'] = 40
+
+    executable = tmp_path / 'verify-native-chain'
+    checked, release = tmp_path / 'native-verifier-checked', tmp_path / 'release-native-verifier'
+    launches = tmp_path / 'native-verifier-launches'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+printf '%s\\n' "$1" >> "{launches}"
+case "$1" in
+  "{producer}")
+    grep -Fxq 'def ozma_api():' source.py
+    grep -Fxq '    return "ready"' source.py
+    echo 'producer API independently verified'
+    touch "{checked}"
+    while [ ! -e "{release}" ]; do sleep 0.01; done
+    ;;
+  "{consumer}")
+    grep -Fxq 'def ozma_api():' source.py
+    grep -Fxq '    return "ready"' source.py
+    grep -Fxq 'assert ozma_api() == "ready"' consumer.py
+    echo 'consumer integration independently verified'
+    ;;
+  *) exit 64 ;;
+esac
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    scripted_calls = []
+
+    def execute(row, _config, _paused, checkout):
+        if row['work_id'] == producer:
+            edit_call = tool_call('edit', {
+                'path': 'source.py', 'oldString': 'original',
+                'newString': 'def ozma_api():\n    return "ready"'}, 'producer-edit')
+        else:
+            edit_call = tool_call('edit', {
+                'path': 'consumer.py', 'oldString': 'assert False',
+                'newString': 'assert ozma_api() == "ready"'}, 'consumer-edit')
+        with StubLLM([reply(edit_call), final('Applied the scoped change.')]) as stub:
+            result = _run(stub, checkout, tmp_path / 'native-logs' / row['work_id'],
+                          allowed_tools={'edit'}, transactional_edits=True)
+        scripted_calls.append((row['work_id'], result['stopped'], result['exit_code'],
+                               result['tool_calls'], result['model']))
+        assert result['stopped'] == 'done' and result['exit_code'] == 0
+        assert result['tool_calls'] == 1 and result['error'] is None
+
+    def make_runner():
+        return SplitProjectRunner(
+            store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
+
+    runner = make_runner()
+    try:
+        drive(runner, lambda: bool(runner.events('parked')))
+        producer_parked = next(row for row in runner.events('parked')
+                               if row['work_id'] == producer)
+        producer_attempt = producer_parked['attempt_id']
+        deadline = time.monotonic() + 5
+        while not checked.exists():
+            assert time.monotonic() < deadline, 'verifier did not start before coordinator restart'
+            time.sleep(.01)
+        running = parked_verifier.inspect(runner.job_dir, producer_attempt)
+        assert running['status'] == 'running' and running['started_ms'] is not None
+        assert len(scripted_calls) == 1
+        assert launches.read_text().splitlines() == [producer]
+        runner.close()
+        runner = make_runner()
+        assert parked_verifier.inspect(runner.job_dir, producer_attempt) == running
+        assert len(scripted_calls) == 1
+        assert launches.read_text().splitlines() == [producer]
+        release.touch()
+        drive(runner, lambda: all(
+            row['state'] == 'completed'
+            for row in store.inspect(intent)['work']
+            if row['work_id'] in {producer, consumer, milestone}))
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        assert all(work[key]['state'] == 'completed' for key in (producer, consumer, milestone))
+        assert [call[:4] for call in scripted_calls] == [
+            (producer, 'done', 0, 1), (consumer, 'done', 0, 1)]
+        assert source.read_text() == 'original\n'
+        assert consumer_file.read_text() == 'assert False\n'
+        assert len(detail['evidence']) == 2
+        receipts = [json.loads(row['detail']) for row in detail['evidence']]
+        assert {receipt['status'] for receipt in receipts} == {'passed'}
+        assert {call[4] for call in scripted_calls} == {'stub-model'}
+        assert all('independently verified' in (parked_verifier.inspect(
+            runner.job_dir, receipt['job_id']) or {}).get('output', '') for receipt in receipts)
+        assert launches.read_text().splitlines() == [producer, consumer]
+        rust = subprocess.run(
+            ['cargo', 'run', '--quiet', '--offline', '--locked', '--manifest-path',
+             'rust/noncore/portfolio-client/Cargo.toml', '--', 'work', intent],
+            input=store.journal.read_bytes(), capture_output=True, check=True)
+        projection = json.loads(rust.stdout)
+        assert projection['authority'] == 'read_only_projection'
+        projected = {row['work_id']: row for row in projection['work']}
+        assert all(projected[key]['state'] == 'completed' and not projected[key]['stale']
+                   for key in (producer, consumer, milestone))
+    finally:
+        release.touch()
+        runner.close()
+
+
 def test_native_verifier_failure_keeps_dependent_consumer_gated(tmp_path):
     store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
     policy['tasks'] = {
