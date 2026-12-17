@@ -2602,8 +2602,10 @@ Verification after the final test edit:
 .venv/bin/ruff check tests/test_harness_native.py
 ```
 
-Result: 1 test passed; Ruff clean. Disposable local stub only; no live model
-provider or external checkout.
+Result: 1 test passed; Ruff clean. The complete offline native harness module
+also passed after this assertion change: `tests/test_harness_native.py` → 69
+passed in 30.50s. Disposable local stubs only; no live model provider or
+external checkout.
 
 ## Fresh authorized SDK graph parity canary
 
