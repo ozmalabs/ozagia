@@ -87,12 +87,22 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
     selected_members = [entry for entry in raw["members"]
                         if allowed_projects is None or
                         (isinstance(entry, dict) and entry.get("id") in allowed_projects)]
+    member_id_counts: dict[str, int] = {}
+    for entry in selected_members:
+        if isinstance(entry, dict) and isinstance(entry.get("id"), str):
+            member_id_counts[entry["id"]] = member_id_counts.get(entry["id"], 0) + 1
+    duplicate_member_ids = {member_id for member_id, count in member_id_counts.items() if count > 1}
     authorized_ids = {entry.get("id") for entry in selected_members if isinstance(entry, dict)}
     for entry in selected_members:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"].strip():
             members.append({"id": None, "state": "invalid", "reason": "member requires a non-empty id"})
             continue
         member_id = entry["id"]
+        if member_id in duplicate_member_ids:
+            members.append({"id": member_id, "root": None, "revision": entry.get("revision"),
+                            "observed": {"state": "ambiguous"}, "state": "invalid",
+                            "plans": [], "omissions": [], "reason": "duplicate member id"})
+            continue
         root_value = entry.get("root")
         root = Path(root_value).expanduser() if isinstance(root_value, str) else None
         if root is not None and not root.is_absolute():

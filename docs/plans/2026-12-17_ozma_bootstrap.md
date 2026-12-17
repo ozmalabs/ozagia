@@ -116,7 +116,13 @@ qualified IDs, reflected in `counts.ambiguous_task_ids` and Rust queue
 `ambiguous`. Impact reachability follows only resolved dependencies and
 `state=declared` impact links; unresolved declarations remain counted but never
 create consumers. Unrecognized dependency tokens are preserved as
-`unknown_dependencies`; it does not convert prose prerequisites into edges.
+`unknown_dependencies`; the importer does not convert prose prerequisites into
+edges.
+
+Manifest member IDs are also required to be unique: every entry sharing a
+repeated ID is retained as invalid/ambiguous without reading its root or plans.
+This prevents duplicate namespaces from aliasing distinct checkouts.
+
 The media plan's `R-media.impl` is a prose gate, not a ledger row, so its
 cross-project edge remains unresolved. The OS plan D3 is a prose section, not
 a task row. Ozma controller's archived plan is a narrative assessment without

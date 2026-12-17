@@ -229,6 +229,34 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     assert failed_brief["blockers"] == failed_brief["task"]["blockers"]
 
 
+def test_duplicate_member_ids_are_quarantined_before_checkout_reads(tmp_path, monkeypatch):
+    from ozagia.core import portfolio as module
+
+    first, second = tmp_path / "first", tmp_path / "second"
+    first.mkdir()
+    second.mkdir()
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "sdk", "root": str(first), "plans": [{"id": "p", "path": "plan.md"}]},
+        {"id": "sdk", "root": str(second), "plans": [{"id": "p", "path": "plan.md"}]}
+    ]}))
+    original_read = module._read
+    def guarded_read(root, path, limit):
+        if path == manifest.resolve():
+            return original_read(root, path, limit)
+        raise AssertionError("duplicate member checkout must not be read")
+    def forbidden_git(*args, **kwargs):
+        raise AssertionError("duplicate member checkout must not be inspected")
+    monkeypatch.setattr(module, "_git_state", forbidden_git)
+    monkeypatch.setattr(module, "_read", guarded_read)
+    graph = portfolio.load(manifest)
+    assert graph["tasks"] == []
+    assert [member["state"] for member in graph["members"]] == ["invalid", "invalid"]
+    assert all(member["reason"] == "duplicate member id" and member["root"] is None
+               for member in graph["members"])
+    assert graph["counts"]["members"] == 2
+
+
 def test_duplicate_qualified_task_ids_are_preserved_and_non_actionable(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| A | — | SDK | first row |\n| B | A | SDK | depends on ambiguous A |\n""")
     manifest = tmp_path / "manifest.json"
