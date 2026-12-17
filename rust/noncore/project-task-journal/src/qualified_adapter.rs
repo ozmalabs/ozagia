@@ -21,6 +21,7 @@ pub struct QualifiedCandidate {
     pub address: TaskAddress,
     pub source_revisions: SourceRevisionVector,
     pub expected_revision: u64,
+    pub readiness: String,
 }
 
 impl QualifiedCandidate {
@@ -56,6 +57,7 @@ impl QualifiedCandidate {
             expires_at,
             idempotency: idempotency.into(),
             receipt: receipt.into(),
+            admission: None,
         }
     }
 }
@@ -175,5 +177,6 @@ pub fn qualify_candidate(
         address,
         source_revisions,
         expected_revision,
+        readiness: readiness.to_owned(),
     })
 }

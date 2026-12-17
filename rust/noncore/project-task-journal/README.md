@@ -38,6 +38,28 @@ dispatch path. Python `OutcomeStore` remains authoritative.
   This adapter cannot validate
   grants, host leases, or the upstream graph's authorization.
 
+## B3 offline admission preflight
+
+`admission_adapter::prepare_claim` consumes an already-authorized B1 queue
+projection, the exact graph-export bytes, and caller-pinned source and journal
+revisions. It checks snapshot/scope/candidate eligibility through the B1-to-B2
+adapter, rejects stale graph or revision pins, missing approval references,
+unknown or insufficient budget/capacity, and an expired decision window. It
+returns one `PreparedAdmission` containing the atomic `QualifiedClaim` and the
+decision time that must be supplied to `FileJournal::append` before dispatch.
+
+The claim's optional `admission` evidence retains the operator and G2 approval
+references, graph digest, original B1 readiness, and budget/capacity quantities
+with their units. It is omitted from ordinary B2 claims, preserving their
+serialized shape and hash. Approval references are provenance supplied by the
+caller; this adapter does not authenticate them, grant access, check host
+leases, reserve capacity, or dispatch. B1 remains the graph/queue owner.
+
+`fixtures/admission-preflight.v1.json` pins the accepted and fail-closed cases.
+It includes an `unknown` readiness case to prove the original B1 classification
+is retained rather than upgraded by approval or admission. Raw-file SHA-256:
+`ea159a3b7d0d6218ecf1af38b563bb20d3f41a0d701b7de78c840992635a7486`.
+
 `fixtures/b3-public-contract.v1.json` is the machine-readable consumer
 contract. Its SHA-256 is recorded in the B2 handoff. The separate
 `fixtures/import-event.v1.json` and `fixtures/import-preview.v1.json` pin the

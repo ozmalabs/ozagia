@@ -283,3 +283,41 @@ Checkpoint source commit for the B2 contract:
 follow-up local commit. It does not close B3 admission, G2, or any production
 routing gate. Python `OutcomeStore` remains the canonical writer; the portfolio
 graph remains the existing B1 source.
+
+## B3 offline admission preflight checkpoint
+
+`admission_adapter::prepare_claim` consumes a caller-authorized
+`ozagia.portfolio-queue.v1` projection and exact graph-export bytes. It checks
+the graph digest, queue snapshot and task scope through the existing B1-to-B2
+adapter, caller-pinned source and journal revisions, operator and G2 approval
+references, decision expiry, and known sufficient budget and capacity. Resource
+quantities retain caller-supplied units. It returns one `PreparedAdmission`
+with a single atomic `QualifiedClaim` event and the decision time to pass to
+`FileJournal::append`. The journal then performs locked revision, path,
+overlap, expiry and generation checks before writing.
+
+The optional `AdmissionEvidence` on that claim records the approval references,
+graph-export digest, original B1 readiness, and budget/capacity quantities and
+units. It is omitted from ordinary B2 claims, preserving their serialized
+shape and the v1/v2 hash behavior. The machine-readable admission fixture
+contains accepted and rejected cases for stale graph/source/journal pins,
+missing approvals, unknown or insufficient budget/capacity, expiration and
+stale queue snapshots. Its unknown-readiness case proves that operator/G2
+approval does not rewrite B1 readiness.
+
+Fixture:
+`rust/noncore/project-task-journal/fixtures/admission-preflight.v1.json`;
+raw-file SHA-256 (including final LF):
+`ea159a3b7d0d6218ecf1af38b563bb20d3f41a0d701b7de78c840992635a7486`.
+Stable and Rust 1.70 each pass all 48 journal tests. This includes event
+serialization compatibility for B2 claims without admission evidence and
+append/restart/exact-retry reconstruction for a claim carrying approval
+provenance. Formatting and diff checks pass.
+
+This is a deterministic preflight, not an authorization service: approval
+references, the graph export and source revision vector are caller supplied;
+the adapter does not authenticate grants, check host leases, reserve live
+capacity, append, or dispatch. Queue and graph projection remain owned by B1.
+Python `OutcomeStore` remains the canonical writer. Durable pause/steer/resume/
+revoke, B3 runtime integration, native platform qualification and G2/G3/G4
+remain open.

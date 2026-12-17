@@ -19,6 +19,7 @@ pub const RECORD_SCHEMA: &str = RECORD_SCHEMA_V1;
 pub const MAX_RECORD_BYTES: usize = 1024 * 1024;
 pub const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 
+pub mod admission_adapter;
 pub mod import_preview;
 pub mod process_intent;
 pub mod qualified_adapter;
@@ -30,6 +31,23 @@ pub struct TaskAddress {
     pub project_id: String,
     pub plan_id: String,
     pub task_id: String,
+}
+
+/// Caller-provided approval and resource facts retained on an admitted claim.
+/// This is provenance, not an authentication credential or grant decision.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdmissionEvidence {
+    pub schema: String,
+    pub operator_approval_ref: String,
+    pub g2_approval_ref: String,
+    pub graph_export_sha256: String,
+    pub readiness: String,
+    pub budget_required: u64,
+    pub budget_available: u64,
+    pub budget_unit: String,
+    pub capacity_required: u64,
+    pub capacity_available: u64,
+    pub capacity_unit: String,
 }
 
 impl TaskAddress {
@@ -222,6 +240,9 @@ pub enum Event {
         expires_at: u64,
         idempotency: String,
         receipt: String,
+        /// Absent on legacy B2 claims, preserving their serialized bytes/hash.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        admission: Option<AdmissionEvidence>,
     },
     Cancel {
         task: String,
@@ -1014,6 +1035,7 @@ impl State {
                 expires_at,
                 idempotency,
                 receipt,
+                admission,
             } => {
                 validate_task_key(task)?;
                 if task != &address.journal_key() {
@@ -1054,6 +1076,31 @@ impl State {
                     || receipt.chars().any(char::is_control)
                     || paths.is_empty()
                 {
+                    return Err(Error::InvalidAddress);
+                }
+                if admission.as_ref().is_some_and(|evidence| {
+                    evidence.schema != admission_adapter::ADMISSION_EVIDENCE_SCHEMA
+                        || evidence.operator_approval_ref.trim().is_empty()
+                        || evidence.operator_approval_ref.trim() != evidence.operator_approval_ref
+                        || evidence.operator_approval_ref.chars().any(char::is_control)
+                        || evidence.g2_approval_ref.trim().is_empty()
+                        || evidence.g2_approval_ref.trim() != evidence.g2_approval_ref
+                        || evidence.g2_approval_ref.chars().any(char::is_control)
+                        || evidence.graph_export_sha256.len() != 64
+                        || !evidence
+                            .graph_export_sha256
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit())
+                        || !matches!(evidence.readiness.as_str(), "unknown" | "unblocked_unknown")
+                        || evidence.budget_required > evidence.budget_available
+                        || evidence.budget_unit.trim().is_empty()
+                        || evidence.budget_unit.trim() != evidence.budget_unit
+                        || evidence.budget_unit.chars().any(char::is_control)
+                        || evidence.capacity_required > evidence.capacity_available
+                        || evidence.capacity_unit.trim().is_empty()
+                        || evidence.capacity_unit.trim() != evidence.capacity_unit
+                        || evidence.capacity_unit.chars().any(char::is_control)
+                }) {
                     return Err(Error::InvalidAddress);
                 }
                 for path in paths {
