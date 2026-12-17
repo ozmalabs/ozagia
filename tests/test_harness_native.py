@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -228,6 +229,170 @@ def _steps(log: Path) -> list[dict]:
 
 def _tool_msgs(body: dict) -> list[dict]:
     return [m for m in body["messages"] if m["role"] == "tool"]
+
+
+def test_bootstrap_b4_lost_edit_reply(tmp_path, layout, monkeypatch):
+    """Native-only B4 canary: interrupt after commit, reconcile, then repair."""
+    from ozagia.edit.code_edit import CodeEditError
+    from ozagia.edit.span_edit import apply_span_edit
+    from ozagia.edit.txn import sha256_bytes
+    from ozagia.eval.fulfillment_build import developer_tests
+    from ozagia.eval.reference_build import sandbox_check
+    from ozagia.harness.context_handover import workspace_pin
+
+    root = tmp_path / 'repo'
+    root.mkdir()
+    tests = root / 'tests'
+    tests.mkdir()
+    target = root / 'calculator.py'
+    target.write_text(BROKEN + '\nif __name__ == "__main__":\n    import sys\n'
+                      '    print(add(*map(int, sys.argv[1:])))\n')
+    (tests / 'test_calculator.py').write_text(
+        'from unittest import TestCase\nfrom calculator import add\n\n'
+        'class CalculatorTests(TestCase):\n'
+        '    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n')
+    verifier = tmp_path / 'verify.py'
+    verifier.write_text(
+        'import subprocess, sys\n'
+        'for a, b, expected in ((-4, 6, 2), (7, 0, 7), (3, -5, -2)):\n'
+        '    check = subprocess.run([sys.executable, "-B", "-m", "calculator", str(a), str(b)],\n'
+        '                           capture_output=True, text=True, timeout=3)\n'
+        '    assert (check.returncode, check.stdout, check.stderr) == (0, f"{expected}\\n", ""), check\n')
+    verifier_sha256 = sha256_bytes(verifier.read_bytes())
+    _git(root, 'init', '-q')
+    _git(root, 'add', '.')
+    _git(root, 'commit', '-qm', 'Disposable calculator baseline')
+    state = tmp_path / 'state'
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(state))
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+    backups = state / 'edits' / 'backups'
+
+    original = target.read_bytes()
+    base_pin = workspace_pin(root)
+    header = 'def add(a, b):\n'
+    first_edit = {'path': target.name, 'oldString': header, 'newString': header + '    b = -b + 1\n'}
+    preview = apply_span_edit(root, target.name, header, first_edit['newString'])
+    assert base_pin and preview['ok'] and not preview['applied']
+    assert preview['base_sha256'] == sha256_bytes(original)
+    assert target.read_bytes() == original and not backups.exists()
+    plan = 'Inspect the addition function, apply a candidate, and run tests before reporting.'
+    checkpoint = {'model': 'stub-model', 'call_id': 'candidate-edit', 'scope': [target.name], 'plan': plan,
+                  'workspace_before': base_pin, 'edit': first_edit, 'preview': preview}
+    checkpoint_file = tmp_path / 'checkpoint.json'
+    checkpoint_file.write_text(json.dumps(checkpoint, indent=2))
+
+    # Fault injection wraps the real transaction in a separate process. SIGINT lands
+    # after atomic replace and before the edit tool can return or log its result.
+    child = '''
+import signal, sys
+from ozagia.edit import span_edit
+from ozagia.harness import native
+
+write_source = span_edit.write_source
+
+def interrupt_after_commit(*args, **kwargs):
+    write_source(*args, **kwargs)
+    signal.raise_signal(signal.SIGINT)
+
+span_edit.write_source = interrupt_after_commit
+native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
+           base_url=sys.argv[2], model='stub-model', log_dir=sys.argv[3],
+           allowed_tools={'read', 'edit'}, transactional_edits=True,
+           max_steps=4, timeout_s=10)
+'''
+    initial_log = tmp_path / 'interrupted'
+    initial_script = [reply(tool_call('read', {'path': target.name}, 'inspect')),
+                      reply(tool_call('edit', first_edit, 'candidate-edit'), content=plan)]
+    with StubLLM(initial_script) as stub:
+        start = time.monotonic()
+        interrupted = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(initial_log)],
+                                     capture_output=True, text=True, timeout=15)
+        interrupted_seconds = time.monotonic() - start
+        posts = stub.posts()
+    (initial_log / 'stderr.log').write_text(interrupted.stderr)
+    assert interrupted.returncode == -signal.SIGINT and 'KeyboardInterrupt' in interrupted.stderr
+    assert len(posts) == 2 and all(post['body']['model'] == 'stub-model' for post in posts)
+    assert 'return a - b' in _tool_msgs(posts[-1]['body'])[0]['content']
+    assert [tool['id'] for entry in _steps(initial_log) for tool in entry['tools']] == ['inspect']
+    assert not (initial_log / 'summary.json').exists()
+
+    recovery_start = time.monotonic()
+    saved = json.loads(checkpoint_file.read_text())
+    pending = saved['edit']
+    candidate = target.read_bytes()
+    recovery_pin = workspace_pin(root)
+    assert recovery_pin and recovery_pin != saved['workspace_before']
+    assert sha256_bytes(candidate) == saved['preview']['new_sha256']
+    first_backup, = backups.iterdir()
+    assert sha256_bytes(first_backup.read_bytes()) == saved['preview']['base_sha256']
+    assert candidate.count(b'b = -b + 1') == 1
+    # The old span still matches: dropping the base hash could apply this edit twice.
+    assert apply_span_edit(root, target.name, pending['oldString'], pending['newString'])['ok']
+    with pytest.raises(CodeEditError, match='stale base'):
+        apply_span_edit(root, target.name, pending['oldString'], pending['newString'],
+                        base_sha256=saved['preview']['base_sha256'], write=True)
+    assert list(backups.iterdir()) == [first_backup] and target.read_bytes() == candidate
+    reconciliation_seconds = time.monotonic() - recovery_start
+    before_review = sandbox_check(root, verifier, 10)
+    assert before_review['returncode'] == 1 and 'AssertionError' in before_review['stderr']
+
+    repair = {'path': target.name, 'oldString': 'b = -b + 1\n    return a - b', 'newString': 'return a + b'}
+    resumed_script = [reply(tool_call('read', {'path': target.name}, 'recover-read')),
+                      reply(tool_call('run_tests', {}, 'test-candidate')),
+                      reply(tool_call('edit', repair, 'repair')),
+                      reply(tool_call('run_tests', {}, 'test-repair')),
+                      final('Repaired addition; developer tests passed. Independent review pending.')]
+    resumed_log = tmp_path / 'resumed'
+    test_pins = []
+
+    def test_current_workspace(remaining):
+        before = workspace_pin(root)
+        result = developer_tests(root, remaining)
+        assert before and before == workspace_pin(root)
+        test_pins.append({'workspace': before, **result['test_run']})
+        return result
+
+    with StubLLM(resumed_script) as stub:
+        resume_start = time.monotonic()
+        result = native.run(root, 'Recover the calculator task. The candidate edit already committed. '
+                            'Inspect and test the current state; do not replay the candidate edit.',
+                            mode='plain', base_url=stub.url, model=saved['model'], log_dir=resumed_log,
+                            allowed_tools={'read', 'edit'}, transactional_edits=True,
+                            run_tests=test_current_workspace, max_steps=6, timeout_s=20)
+        resumed_posts = stub.posts()
+    assert result['stopped'] == 'done' and result['exit_code'] == 0 and len(resumed_posts) == 5
+    assert 'exit 1' in _tool_msgs(resumed_posts[2]['body'])[-1]['content']
+    assert 'exit 0' in _tool_msgs(resumed_posts[-1]['body'])[-1]['content']
+    assert 'Independent review pending.' in result['final_text']
+    assert {tool['function']['name'] for tool in resumed_posts[0]['body']['tools']} == {'read', 'edit', 'run_tests'}
+    receipts = [tool for entry in _steps(resumed_log) for tool in entry['tools'] if 'edit_receipt' in tool]
+    assert [tool['id'] for tool in receipts] == ['repair']
+    assert receipts[0]['edit_receipt']['base_sha256'] == sha256_bytes(candidate)
+    assert sorted(path.read_bytes() for path in backups.iterdir()) == sorted([original, candidate])
+    final_pin = workspace_pin(root)
+    assert final_pin and final_pin != recovery_pin
+    assert [(row['workspace'], row['exit_code'], row['timed_out']) for row in test_pins] == [
+        (recovery_pin, 1, False), (final_pin, 0, False)]
+    assert subprocess.check_output(['git', 'status', '--porcelain'], cwd=root, text=True) == ' M calculator.py\n'
+
+    after_review = sandbox_check(root, verifier, 10)
+    assert after_review['returncode'] == 0 and not after_review['timed_out']
+    assert final_pin == workspace_pin(root)
+    assert verifier_sha256 == sha256_bytes(verifier.read_bytes())
+    (tmp_path / 'b4-report.json').write_text(json.dumps({
+        'checkpoint': checkpoint_file.name,
+        'interrupted': {'status': 'lost_edit_reply', 'returncode': interrupted.returncode,
+                        'wall_seconds': round(interrupted_seconds, 3), 'provider_requests': len(posts),
+                        'fixture_usage': [row['usage'] for row in initial_script],
+                        'completed_tool_records': 1, 'unacknowledged_tool': 'edit', 'native_summary': None},
+        'reconciliation': {'status': 'committed_no_replay', 'workspace': recovery_pin,
+                           'seconds': round(reconciliation_seconds, 3),
+                           'seconds_to_resume': round(resume_start - recovery_start, 3)},
+        'resumed': {'summary': result, 'test_receipts': test_pins},
+        'review': {'verifier_sha256': verifier_sha256,
+                   'before': {'workspace': recovery_pin, **before_review},
+                   'after': {'workspace': final_pin, **after_review}},
+    }, indent=2))
 
 
 # --------------------------------------------------------------------------- #
