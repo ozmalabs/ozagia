@@ -1213,7 +1213,11 @@ passed: race/restart, lost-reply idempotency plus cancellation fence, expired
 overlap replay, live-claim epoch exclusion, active-conflict preservation across
 re-preview, and preview-required refusal. This confirms the disposable
 external journal contract cases still pass; it does not qualify that journal
-as production authority.
+as production authority. The harness calls the B1 queue projector directly
+and constructs B2 events for its test journal; it does not instantiate this
+repository's portfolio-admission crate against the sibling `FileJournal`.
+The joined B3 `ClaimJournal` host binding therefore remains unproven. The local
+admission tests use an in-memory adapter contract, not the sibling journal.
 
 The local admission adapter preserves the qualified task address, exact B1
 snapshot and source revision vector, expected journal revision, canonical
