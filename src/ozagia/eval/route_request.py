@@ -57,7 +57,7 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('task ID is ambiguous in the portfolio snapshot')
     task = matching[0]
     project, plan, local_id = task.get('project'), task.get('plan'), task.get('local_id')
-    if (not all(isinstance(value, str) and value.strip() and ':' not in value
+    if (not all(isinstance(value, str) and value.strip() == value and ':' not in value
                 for value in (project, plan, local_id))
             or task_id != f'{project}:{plan}:{local_id}'):
         raise ValueError('task qualified identity does not match portfolio fields')
