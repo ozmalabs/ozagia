@@ -504,6 +504,8 @@ def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path
     assert py_brief == rs_brief
     assert py_brief["blockers"] == rs_brief["blockers"]
     assert py_brief["consumers"] == rs_brief["consumers"] == ["sdk:api:T1"]
+    assert py_brief["impact_consumers"] == rs_brief["impact_consumers"]
+    assert set(py_brief["impact_consumers"]) == {"sdk:api:T1", "consumer:ui:C0"}
     assert {row["id"] for row in py_impact["consumers"]} == {
         row["id"] for row in rs_impact["consumers"]
     } == {"sdk:api:T1", "consumer:ui:C0"}

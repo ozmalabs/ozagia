@@ -61,6 +61,7 @@ struct Brief<'a> {
     task: &'a Task,
     blockers: &'a [String],
     consumers: Vec<&'a str>,
+    impact_consumers: Vec<&'a str>,
     unknown_dependencies: &'a [String],
     source_links: [SourceLink<'a>; 1],
 }
@@ -151,6 +152,60 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     Ok(graph)
 }
 
+fn affected_consumers<'a>(
+    graph: &'a Graph,
+    matched: &[&Task],
+) -> Result<Vec<&'a Task>, &'static str> {
+    let ids = matched
+        .iter()
+        .map(|task| task.id.as_str())
+        .collect::<BTreeSet<_>>();
+    let mut counts = BTreeMap::<&str, usize>::new();
+    for task in &graph.tasks {
+        *counts.entry(task.id.as_str()).or_default() += 1;
+    }
+    let mut adjacency: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    for edge in &graph.edges {
+        if edge.kind == "depends_on" && edge.state != "unresolved" {
+            adjacency.entry(&edge.to).or_default().push(&edge.from);
+        } else if edge.kind == "impacts" && edge.state == "declared" {
+            adjacency.entry(&edge.from).or_default().push(&edge.to);
+        }
+    }
+    let mut affected = BTreeSet::new();
+    let mut pending = VecDeque::from_iter(ids.iter().copied());
+    while let Some(current) = pending.pop_front() {
+        if let Some(next) = adjacency.get(current) {
+            for target in next {
+                if !ids.contains(target) && affected.insert(*target) {
+                    pending.push_back(target);
+                }
+            }
+        }
+    }
+    for task in matched {
+        for row in &graph.tasks {
+            if row.project == task.project
+                && row.plan == task.plan
+                && row.needs.iter().any(|need| need == &task.local_id)
+            {
+                affected.insert(row.id.as_str());
+            }
+        }
+    }
+    if affected
+        .iter()
+        .any(|id| counts.get(id).copied().unwrap_or(0) > 1)
+    {
+        return Err("impact traversal reaches ambiguous task ID");
+    }
+    Ok(graph
+        .tasks
+        .iter()
+        .filter(|task| affected.contains(task.id.as_str()))
+        .collect())
+}
+
 pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
     let graph = parse(input)?;
     let mut matches = graph.tasks.iter().filter(|t| t.id == task_id);
@@ -172,12 +227,18 @@ pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
     if consumers.windows(2).any(|pair| pair[0] == pair[1]) {
         return Err("brief consumers contain ambiguous task ID");
     }
+    let mut impact_consumers = affected_consumers(&graph, &[task])?
+        .into_iter()
+        .map(|row| row.id.as_str())
+        .collect::<Vec<_>>();
+    impact_consumers.sort_unstable();
     let result = Brief {
         ok: true,
         snapshot: &graph.snapshot_digest,
         task,
         blockers: &task.blockers,
         consumers,
+        impact_consumers,
         unknown_dependencies: task.unknown_dependencies.as_deref().unwrap_or_default(),
         source_links: [SourceLink {
             path: &task.source,
@@ -339,50 +400,7 @@ pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
     if matched.iter().any(|task| counts[task.id.as_str()] > 1) {
         return Err("impact match has ambiguous task ID");
     }
-    let ids = matched
-        .iter()
-        .map(|t| t.id.as_str())
-        .collect::<BTreeSet<_>>();
-    let mut adjacency: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for edge in &graph.edges {
-        if edge.kind == "depends_on" && edge.state != "unresolved" {
-            adjacency.entry(&edge.to).or_default().push(&edge.from);
-        } else if edge.kind == "impacts" && edge.state == "declared" {
-            adjacency.entry(&edge.from).or_default().push(&edge.to);
-        }
-    }
-    let mut affected = BTreeSet::new();
-    let mut pending = VecDeque::from_iter(ids.iter().copied());
-    while let Some(current) = pending.pop_front() {
-        if let Some(next) = adjacency.get(current) {
-            for target in next {
-                if !ids.contains(target) && affected.insert(*target) {
-                    pending.push_back(target);
-                }
-            }
-        }
-    }
-    for task in &matched {
-        for row in &graph.tasks {
-            if row.project == task.project
-                && row.plan == task.plan
-                && row.needs.iter().any(|n| n == &task.local_id)
-            {
-                affected.insert(row.id.as_str());
-            }
-        }
-    }
-    if affected
-        .iter()
-        .any(|id| counts.get(id).copied().unwrap_or(0) > 1)
-    {
-        return Err("impact traversal reaches ambiguous task ID");
-    }
-    let consumers = graph
-        .tasks
-        .iter()
-        .filter(|task| affected.contains(task.id.as_str()))
-        .collect();
+    let consumers = affected_consumers(&graph, &matched)?;
     let result = Impact {
         ok: true,
         query,

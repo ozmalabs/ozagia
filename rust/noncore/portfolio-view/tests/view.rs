@@ -32,6 +32,10 @@ fn brief_preserves_snapshot_blockers_consumers_and_source_link() {
     );
     assert_eq!(result["source_links"][0]["line"], 33);
     assert_eq!(result["consumers"], serde_json::json!([]));
+    assert_eq!(
+        result["impact_consumers"],
+        serde_json::json!(["ozagia:ozagia-ui-001:I5", "ozagia:ozagia-ui-001:O2"])
+    );
 }
 
 #[test]

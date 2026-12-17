@@ -1168,6 +1168,24 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B1 shared brief includes transitive portfolio impact
+
+The shared Python and Rust task briefs now retain the existing same-plan
+`consumers` field and add `impact_consumers`, using declared impact links and
+resolved dependency traversal. This closes a B1 usability gap: a worker can
+inspect the bounded task brief for downstream consumers across repositories
+without making a second query or mistaking an impact link for a blocking
+prerequisite. Both fields are sorted stable qualified IDs; ambiguous traversal
+refuses rather than selecting one row.
+
+Verification after code and test edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check` → clean.
+- `cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml` → 11 passed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed, including Rust/Python full brief, impact, and critical-path parity over one JSON export.
+- `.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py` → clean.
+- Actual authorized SDK T2 canary: Python and Rust briefs exactly equal on snapshot `b2c2ca39a28f761546da08172dea33432db76c33f93e0d0e4c74b4b57626d030`; direct same-plan consumer T3 remains distinct from six transitive/cross-project impact consumers, including Ozagia O2/I5/O4. This is impact visibility only; it does not confer readiness or approval.
+
 ## B1 unified CLI local-plan demonstration
 
 Executed the supported CLI using the authorized local manifest:
