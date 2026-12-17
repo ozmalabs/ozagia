@@ -2392,6 +2392,29 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 17 passed (2 suites).
 
+## Disposable Rust admission-to-B2 journal join
+
+Built and ran a Rust-only scratch integration harness under `/tmp` with path
+dependencies to this branch's `ozagia-portfolio-admission` and the sibling
+`ozagia-project-task-journal`. Its `ClaimJournal` adapter decodes the admission
+proposal's exact `qualified_claim_event_json` as the sibling's `Event`, checks
+every task/address/snapshot/source-revision/revision/path/owner/generation/
+expiry/idempotency/receipt field against the approved claim, then passes exactly
+that event to `FileJournal::append`. Cancellation and commit map to their
+canonical journal events. The scratch harness writes only its private temp JSONL
+journal; no source checkout or project graph is modified.
+
+Two offline integration tests passed. They verify one atomic qualified claim
+replays as one event; restarting the adapter and retrying the identical claim
+succeeds without a duplicate event; cancellation permits a strictly newer
+attempt generation; the cancelled generation cannot commit; the successor can
+commit; and a second qualified task with an overlapping active path is refused
+without appending. The separately run sibling B2 six-case acceptance harness
+covers race/restart, preview requirement, higher-epoch fencing, active conflict
+preservation, expired-overlap replay, cancellation, and lost-reply idempotency.
+
+Invocation: `TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml` → 2 passed. This scratch harness is a contract canary, not a committed runtime dependency or production binding: the sibling journal explicitly labels its file writer disposable and non-production; operator/G2 authentication, authority to select its journal path, host leases, coordinator ownership, effect dispatch, and hostile-path production guarantees remain out of scope. Do not promote this local path join into a published dependency without an accepted versioned B2 crate/API and deployment-owned path policy.
+
 ## Current B2/B3 handoff gate: replay oracle and no-candidate refusal
 
 The external disposable claim-check harness still passes all six acceptance
