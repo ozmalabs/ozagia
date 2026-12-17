@@ -425,6 +425,22 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-brief-parity-latest.json > /tmp/ozagia-rust-brief-latest.json
 ```
 
+## Shared brief evidence audit
+
+The bootstrap brief contract asks for owner/scope, dependencies and consumers, latest verified evidence, unresolved questions and source links. The current Python task payload and Rust `Task` payload both preserve CI evidence and source revision state; both brief wrappers also expose blockers, consumers, `unknown_dependencies`, snapshot identity and source links. The SDK T2 parity check above confirms the actual stale source pin and blockers are not upgraded or discarded. No additional evidence field or duplicate schema was added in this audit.
+
+The brief shape is intentionally not byte-identical across clients: Python includes the entire graph task record, while Rust serializes its typed task projection. Consumers should compare the shared identity/evidence fields, not expect identical extra metadata. Existing evidence remains observational and does not establish acceptance or authorize action. The machine-local `.ozagia/portfolio.json` remains ignored/untracked; its absolute member roots are not embedded in the importer or Rust view/queue/client implementation.
+
+Verification: Python portfolio/CLI **57 passed**, Rust view **10**, Rust client **3** passed; Ruff and Rust view format checks passed.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
