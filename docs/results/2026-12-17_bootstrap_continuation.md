@@ -2759,6 +2759,30 @@ after an explicit journal control event. These are fixture-level native journal
 checks, not evidence of a second independent CLI process or real portfolio
 producer/consumer acceptance.
 
+## B5 disposable producer-consumer and second-client canary
+
+Added a disposable two-task producer/consumer flow to the split-runner suite.
+The producer publishes an `ozma_api` definition into its isolated candidate;
+the dependent consumer receives the verified producer delta, asserts that API
+is present, and produces an integration assertion. Each task is independently
+verified using the scripted verifier receipt. The source checkout remains at
+its baseline. After both tasks complete, a fresh subprocess invokes the
+read-only `ozagia outcomes show --json` CLI against the same journal and
+observes the current journal cursor and a successful terminal attempt.
+
+Reproduction and regression command:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: 21 passed in 12.63s; Ruff clean. This establishes a deterministic
+producer→consumer candidate chain and graph-backed second-process read, but uses
+a fixture runner callback and fake verifier jobs—not two live native-model
+workers, nor an independent host/CLI client performing resume or task control.
+It is not a portfolio-authorized project run or release acceptance.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional

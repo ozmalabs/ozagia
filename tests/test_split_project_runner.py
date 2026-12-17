@@ -1,6 +1,8 @@
 import hashlib
 import json
 import multiprocessing
+import subprocess
+import sys
 import threading
 import time
 
@@ -182,6 +184,60 @@ def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status
             assert 'test receipt' in context and '+Update first' in context
     finally:
         resumed.close()
+
+def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path):
+    store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 1},
+        consumer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 1},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+    seen_consumer_base = []
+
+    def execute(row, _config, _paused, checkout):
+        target = checkout / source.name
+        if row['work_id'] == producer:
+            target.write_text('def ozma_api():\n    return "ready"\n')
+        else:
+            seen_consumer_base.append(target.read_text())
+            assert 'def ozma_api()' in seen_consumer_base[-1]
+            target.write_text('from sdk import ozma_api\n\nassert ozma_api() == "ready"\n')
+
+    def verify(row, _config):
+        return 0, 'producer contract passed' if row['work_id'] == producer else 'consumer integration passed'
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        for work_id in (producer, consumer):
+            drive(runner, lambda: any(
+                row['work_id'] == work_id for row in runner.events('parked')))
+            receipt = next(row for row in runner.events('parked') if row['work_id'] == work_id)
+            job_id = receipt['attempt_id']
+            assert jobs.receipts[job_id]['status'] == 'running'
+            jobs.finish(job_id)
+            runner.tick()
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        assert work[producer]['state'] == 'completed'
+        assert work[consumer]['state'] == 'completed'
+        assert seen_consumer_base == ['def ozma_api():\n    return "ready"\n']
+        assert source.read_text() == 'original\n'
+    finally:
+        runner.close()
+
+    # A fresh CLI process is a separate reader of the canonical outcome journal.
+    result = subprocess.run(
+        [sys.executable, '-m', 'ozagia.outcomes_cli', 'show', intent,
+         '--root', str(store.root), '--state-dir', str(store.directory), '--json'],
+        cwd=store.root, capture_output=True, text=True, check=True)
+    view = json.loads(result.stdout)
+    assert view['schema'] == 'ozagia.outcomes.view.v1'
+    assert view['cursor'] == store.materialize().cursor
+    assert view['current_work']['state'] == 'completed'
+    assert view['current_attempt']['state'] == 'terminal'
+    assert view['current_attempt']['outcome'] == 'succeeded'
+
 
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
