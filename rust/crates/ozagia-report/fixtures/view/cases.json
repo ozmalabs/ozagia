@@ -8965,6 +8965,174 @@
       },
       "name": "malformed edge refused",
       "options": {}
+    },
+    {
+      "aperture": {
+        "collapse": {
+          "by_attr": {
+            "File": "category"
+          }
+        },
+        "id": "attribute-groups",
+        "resolves": {
+          "nodes": [
+            "File"
+          ]
+        },
+        "title": "Attribute groups"
+      },
+      "expected": {
+        "aperture": "attribute-groups",
+        "edges": [],
+        "groups": [
+          {
+            "collapsed": 1,
+            "count": 1,
+            "id": "0",
+            "label": "0"
+          },
+          {
+            "collapsed": 1,
+            "count": 1,
+            "id": "False",
+            "label": "False"
+          },
+          {
+            "collapsed": 1,
+            "count": 1,
+            "id": "[]",
+            "label": "[]"
+          },
+          {
+            "collapsed": 1,
+            "count": 1,
+            "id": "{}",
+            "label": "{}"
+          }
+        ],
+        "layout": {
+          "kind": "force",
+          "seed": 7
+        },
+        "legend": {
+          "color": {
+            "0": "#2f7d6d",
+            "False": "#c0504d",
+            "[]": "#3b6ea5",
+            "{}": "#b07d2b"
+          },
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          }
+        },
+        "nodes": [
+          {
+            "attrs": {
+              "category": false
+            },
+            "group": "False",
+            "id": "1",
+            "key": "1",
+            "label": "File 1",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.0
+          },
+          {
+            "attrs": {
+              "category": 0
+            },
+            "group": "0",
+            "id": "2",
+            "key": "2",
+            "label": "File 2",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.0
+          },
+          {
+            "attrs": {
+              "category": []
+            },
+            "group": "[]",
+            "id": "3",
+            "key": "3",
+            "label": "File 3",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.0
+          },
+          {
+            "attrs": {
+              "category": {}
+            },
+            "group": "{}",
+            "id": "4",
+            "key": "4",
+            "label": "File 4",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.0
+          }
+        ],
+        "omitted": {
+          "by": {},
+          "edges": 0,
+          "nodes": 0,
+          "reason": "none"
+        },
+        "provenance": {
+          "derived": true,
+          "graph": "dev-memory",
+          "graph_schema": 2,
+          "sources": []
+        },
+        "schema": 1,
+        "snapshot": {
+          "freshness": null,
+          "generated_at": null,
+          "head": null,
+          "root": null
+        }
+      },
+      "graph": {
+        "edges": [],
+        "nodes": [
+          {
+            "attrs": {
+              "category": false
+            },
+            "id": 1,
+            "type": "File"
+          },
+          {
+            "attrs": {
+              "category": 0
+            },
+            "id": 2,
+            "type": "File"
+          },
+          {
+            "attrs": {
+              "category": []
+            },
+            "id": 3,
+            "type": "File"
+          },
+          {
+            "attrs": {
+              "category": {}
+            },
+            "id": 4,
+            "type": "File"
+          }
+        ],
+        "version": 2
+      },
+      "name": "falsey attribute values remain string groups",
+      "options": {}
     }
   ]
 }

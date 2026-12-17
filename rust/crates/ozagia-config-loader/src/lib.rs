@@ -687,9 +687,20 @@ mod tests {
         )
         .unwrap();
         for c in cases.as_array().unwrap() {
-            let legacy = c["legacy"].as_str().map(|s| SourceBytes {
+            let legacy_bytes = c["legacy"]
+                .as_str()
+                .map(|s| s.as_bytes().to_vec())
+                .or_else(|| {
+                    c["legacy_bytes"].as_array().map(|bytes| {
+                        bytes
+                            .iter()
+                            .map(|byte| byte.as_u64().unwrap() as u8)
+                            .collect()
+                    })
+                });
+            let legacy = legacy_bytes.map(|bytes| SourceBytes {
                 path: "/repo/.ozagia.toml".into(),
-                bytes: s.as_bytes().to_vec(),
+                bytes,
                 mtime_ns: 10,
                 readable: true,
             });
@@ -713,6 +724,16 @@ mod tests {
                     "{}",
                     format!("{}: {error}", c["id"])
                 );
+                continue;
+            }
+            if let Some(kind) = c["expected_error_kind"].as_str() {
+                let error = result.unwrap_err().0;
+                assert!(error.contains(".ozagia.toml"), "{}: {error}", c["id"]);
+                match kind {
+                    "toml" => assert!(error.contains("invalid TOML"), "{}: {error}", c["id"]),
+                    "utf8" => assert!(error.contains("invalid UTF-8"), "{}: {error}", c["id"]),
+                    _ => panic!("unknown expected error kind {kind}"),
+                }
                 continue;
             }
             let got = result.unwrap();

@@ -1,0 +1,126 @@
+{
+  "schema": "ozagia.project-task-admission-fixture.v1",
+  "graph_export": "{\"graph\":\"approved-export\"}\n",
+  "queue": {
+    "schema": "ozagia.portfolio-queue.v1",
+    "snapshot_digest": "sha256:admission-fixture-01",
+    "scope": ["sdk"],
+    "candidates": [
+      {
+        "id": "A",
+        "project": "sdk",
+        "status": "open",
+        "readiness": "unblocked_unknown",
+        "blockers": []
+      },
+      {
+        "id": "B",
+        "project": "sdk",
+        "status": "in_progress",
+        "readiness": "unknown",
+        "blockers": []
+      }
+    ],
+    "ambiguous": []
+  },
+  "base_request": {
+    "snapshot_digest": "sha256:admission-fixture-01",
+    "address": {
+      "portfolio_id": "ozma",
+      "project_id": "sdk",
+      "plan_id": "bootstrap",
+      "task_id": "A"
+    },
+    "source_revisions": {
+      "ozagia-checkout": "a1b2c3",
+      "ozma-plan": "e5afafa"
+    },
+    "current_source_revisions": {
+      "ozagia-checkout": "a1b2c3",
+      "ozma-plan": "e5afafa"
+    },
+    "expected_journal_revision": 0,
+    "current_journal_revision": 0,
+    "graph_export_sha256": "computed-by-fixture-test",
+    "operator_approval_ref": "approval:operator:42",
+    "g2_approval_ref": "approval:g2:17",
+    "budget_required": 3,
+    "budget_available": 5,
+    "budget_unit": "agent-minutes",
+    "capacity_required": 1,
+    "capacity_available": 2,
+    "capacity_unit": "worker-slots",
+    "paths": ["src/lib.rs"],
+    "owner": "worker-b3",
+    "generation": 7,
+    "expires_at": 100,
+    "decision_time": 5,
+    "idempotency": "claim-request-1",
+    "receipt": "claim-receipt-1"
+  },
+  "cases": [
+    {"name": "accepted", "expected": "prepared"},
+    {
+      "name": "accepted_unknown_readiness_preserved",
+      "expected": "prepared",
+      "overrides": {
+        "address": {
+          "portfolio_id": "ozma",
+          "project_id": "sdk",
+          "plan_id": "bootstrap",
+          "task_id": "B"
+        }
+      }
+    },
+    {
+      "name": "graph_changed",
+      "expected": "graph_changed",
+      "overrides": {"graph_export_sha256": "0000000000000000000000000000000000000000000000000000000000000000"}
+    },
+    {
+      "name": "source_revisions_changed",
+      "expected": "source_revisions_changed",
+      "overrides": {"current_source_revisions": {"ozagia-checkout": "changed", "ozma-plan": "e5afafa"}}
+    },
+    {
+      "name": "stale_journal_revision",
+      "expected": "stale_journal_revision",
+      "overrides": {"current_journal_revision": 1}
+    },
+    {
+      "name": "budget_unknown",
+      "expected": "budget_unknown",
+      "overrides": {"budget_available": null}
+    },
+    {
+      "name": "budget_exceeded",
+      "expected": "budget_exceeded",
+      "overrides": {"budget_required": 6}
+    },
+    {
+      "name": "capacity_unknown",
+      "expected": "capacity_unknown",
+      "overrides": {"capacity_available": null}
+    },
+    {
+      "name": "capacity_unavailable",
+      "expected": "capacity_unavailable",
+      "overrides": {"capacity_required": 3}
+    },
+    {
+      "name": "approval_missing",
+      "expected": "approval_missing",
+      "overrides": {"g2_approval_ref": ""}
+    },
+    {
+      "name": "invalid_decision_time",
+      "expected": "invalid_decision_time",
+      "overrides": {"expires_at": 5}
+    },
+    {
+      "name": "stale_snapshot",
+      "expected": "stale_snapshot",
+      "overrides": {"snapshot_digest": "sha256:stale"}
+    }
+  ]
+}

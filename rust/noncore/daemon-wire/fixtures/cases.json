@@ -1,7 +1,7 @@
 {
   "max_frame_bytes": 16777216,
   "cases": [
-    {"name":"request_opaque_fields_and_id","wire":"{\"id\":17,\"op\":\"future-op\",\"extra\":{\"x\":[1,true,null]}}\n","kind":"request","id":17,"op":"future-op","extra":{"x":[1,true,null]}},
+    {"name":"request_opaque_fields_and_id","wire":"{\"id\":17,\"op\":\"future-op\",\"extra\":{\"x\":[1,true,null]},\"large_integer\":18446744073709551617}\n","kind":"request","id":17,"op":"future-op","extra":{"x":[1,true,null]},"large_integer":18446744073709551617},
     {"name":"response_opaque_fields","wire":"{\"id\":17,\"ok\":true,\"new_field\":{\"x\":1}}\n","kind":"response","id":17,"ok":true,"new_field":{"x":1}},
     {"name":"blank_line","wire":"  \t\r\n","kind":"blank"},
     {"name":"malformed_json","wire":"not json\n","kind":"error","error":"bad JSON: Expecting value: line 1 column 1 (char 0)"},

@@ -1,0 +1,63 @@
+{
+  "schema": "ozagia.project-task-coordinator-control.v1",
+  "scope": "TaskAddress",
+  "initial_epoch": 0,
+  "independent_work_while_blocked": true,
+  "transitions": [
+    {
+      "action": "pause",
+      "expected_epoch": 0,
+      "epoch": 1,
+      "status": "paused",
+      "blocks_new_claims": true,
+      "cancels_current_claim": false
+    },
+    {
+      "action": "steer",
+      "expected_epoch": 1,
+      "epoch": 2,
+      "status": "paused",
+      "directive_retained_on_resume": true
+    },
+    {
+      "action": "resume",
+      "expected_epoch": 2,
+      "epoch": 3,
+      "status": "active",
+      "directive_retained_on_resume": true
+    },
+    {
+      "action": "revoke",
+      "expected_epoch": 3,
+      "epoch": 4,
+      "status": "revoked",
+      "cancels_current_claim": true,
+      "terminal": true
+    }
+  ],
+  "fencing": {
+    "stale_snapshot_safety_controls": ["pause", "revoke"],
+    "event_fields": [
+      "TaskAddress",
+      "snapshot_digest",
+      "SourceRevisionVector",
+      "expected_revision",
+      "expected_epoch",
+      "epoch",
+      "approval_ref",
+      "idempotency",
+      "receipt"
+    ],
+    "stale_epoch_rejected": true,
+    "exact_lost_reply_retry_returns_original_receipt": true,
+    "task_revision_changes_only_on_commit_or_import": true
+  },
+  "boundary": {
+    "graph_read": false,
+    "graph_write": false,
+    "host_lease": false,
+    "dispatch": false,
+    "python_outcome_store_remains_authoritative": true,
+    "approval_authentication": "caller_owned"
+  }
+}

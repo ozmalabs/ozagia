@@ -6,8 +6,8 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-ozagia-contracts = { path = "../ozagia-contracts" }
-ozagia-fs = { path = "../ozagia-fs" }
+ozagia-contracts = { path = "../ozagia-contracts", version = "0.1.0" }
+ozagia-fs = { path = "../ozagia-fs", version = "0.1.0" }
 toml = "=0.8.19"
 sha2 = "=0.10.9"
 

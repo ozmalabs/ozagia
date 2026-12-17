@@ -1,0 +1,19 @@
+[package]
+name = "ozagia-view-cli"
+version = "0.1.0"
+description = "Opt-in command line renderer for Ozagia graph reports."
+readme = "README.md"
+homepage = "https://github.com/ozmalabs/ozagia"
+repository = "https://github.com/ozmalabs/ozagia"
+documentation = "https://github.com/ozmalabs/ozagia/blob/main/docs/view.md"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "ozagia-view"
+path = "src/main.rs"
+
+[dependencies]
+ozagia-report = { path = "../ozagia-report", version = "0.1.0" }
+serde_json = "=1.0.133"

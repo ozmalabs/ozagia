@@ -119,15 +119,27 @@ mod unix_impl {
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         )?;
-        if FileType::from_raw_mode(fstat(file.as_fd())?.st_mode) != FileType::RegularFile {
-            return Err(stable_error("not a regular file"));
+        match FileType::from_raw_mode(fstat(file.as_fd())?.st_mode) {
+            FileType::RegularFile => {}
+            FileType::Directory => return Err(rustix::io::Errno::ISDIR.into()),
+            _ => return Err(stable_error("not a regular file")),
         }
         Ok(file)
     }
 
-    pub fn open_regular(root: &Path, path: &Path) -> io::Result<std::fs::File> {
+    pub fn open_regular_for_bounded_read(root: &Path, path: &Path) -> io::Result<std::fs::File> {
         let fd = open_regular_fd(root, path)?;
         Ok(fd.into())
+    }
+
+    pub fn open_regular(root: &Path, path: &Path) -> io::Result<std::fs::File> {
+        open_regular_for_bounded_read(root, path).map_err(|error| {
+            if error.raw_os_error() == Some(rustix::io::Errno::ISDIR.raw_os_error()) {
+                stable_error("not a regular file")
+            } else {
+                error
+            }
+        })
     }
 
     pub fn read_directory_names(
@@ -160,6 +172,25 @@ pub use unix_impl::open_regular;
 #[cfg(unix)]
 pub use unix_impl::read_directory_names;
 
+#[cfg(unix)]
+fn open_regular_for_bounded_read(root: &Path, path: &Path) -> io::Result<std::fs::File> {
+    unix_impl::open_regular_for_bounded_read(root, path)
+}
+
+#[cfg(not(unix))]
+fn open_regular_for_bounded_read(root: &Path, path: &Path) -> io::Result<std::fs::File> {
+    open_regular(root, path)
+}
+
+/// Compatibility name used by the O7 report reader for bounded directory scans.
+pub fn read_dir_names(
+    root: &Path,
+    path: &Path,
+    max_entries: usize,
+) -> io::Result<Vec<std::ffi::OsString>> {
+    read_directory_names(root, path, max_entries)
+}
+
 #[cfg(not(unix))]
 pub fn open_regular(_root: &Path, _path: &Path) -> io::Result<std::fs::File> {
     Err(stable_error("safe bounded read unavailable"))
@@ -178,6 +209,7 @@ pub fn read_directory_names(
 #[derive(Debug)]
 pub enum ReadError {
     Io(io::Error),
+    IsDirectory { raw_os_error: i32 },
     NegativeLimit,
     ExceededLimit,
 }
@@ -186,6 +218,7 @@ impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(err) => err.fmt(f),
+            Self::IsDirectory { .. } => f.write_str("not a regular file"),
             Self::NegativeLimit => f.write_str("negative read limit"),
             Self::ExceededLimit => f.write_str("file exceeds read limit"),
         }
@@ -194,6 +227,12 @@ impl std::fmt::Display for ReadError {
 impl std::error::Error for ReadError {}
 impl From<io::Error> for ReadError {
     fn from(err: io::Error) -> Self {
+        #[cfg(unix)]
+        if err.raw_os_error() == Some(rustix::io::Errno::ISDIR.raw_os_error()) {
+            return Self::IsDirectory {
+                raw_os_error: err.raw_os_error().expect("matched an OS error"),
+            };
+        }
         Self::Io(err)
     }
 }
@@ -204,7 +243,7 @@ pub fn read_bytes(root: &Path, path: &Path, limit: i64) -> Result<Vec<u8>, ReadE
     if limit < 0 {
         return Err(ReadError::NegativeLimit);
     }
-    let file = open_regular(root, path)?;
+    let file = open_regular_for_bounded_read(root, path)?;
     let mut data = Vec::with_capacity((limit as usize).saturating_add(1).min(64 * 1024));
     file.take((limit as u64).saturating_add(1))
         .read_to_end(&mut data)?;
@@ -225,7 +264,7 @@ pub fn read_bytes_with_metadata(
     if limit < 0 {
         return Err(ReadError::NegativeLimit);
     }
-    let file = open_regular(root, path)?;
+    let file = open_regular_for_bounded_read(root, path)?;
     let mtime_ns = file
         .metadata()
         .ok()

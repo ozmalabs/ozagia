@@ -27,6 +27,9 @@ def main():
                 if "legacy" in case:
                     legacy = root / ".ozagia.toml"
                     legacy.write_text(case["legacy"], encoding="utf-8")
+                elif "legacy_bytes" in case:
+                    legacy = root / ".ozagia.toml"
+                    legacy.write_bytes(bytes(case["legacy_bytes"]))
                 if "registry" in case:
                     registry = root / "ozagia" / "config.toml"
                     registry.parent.mkdir()
@@ -36,7 +39,16 @@ def main():
                 try:
                     config = load_project_config(root)
                 except ConfigError as exc:
-                    assert case.get("expected_error") in str(exc), case["id"]
+                    if "expected_error" in case:
+                        assert case["expected_error"] in str(exc), case["id"]
+                    elif case.get("expected_error_kind") == "toml":
+                        assert "table declaration" in str(exc), (case["id"], str(exc))
+                        assert ".ozagia.toml" in str(exc), (case["id"], str(exc))
+                    elif case.get("expected_error_kind") == "utf8":
+                        assert "'utf-8' codec can't decode" in str(exc), (case["id"], str(exc))
+                        assert ".ozagia.toml" in str(exc), (case["id"], str(exc))
+                    else:
+                        raise AssertionError(f"{case['id']}: unexpected error {exc}")
                     continue
                 assert "expected_error" not in case, case["id"]
                 security = load_security_config(root)
