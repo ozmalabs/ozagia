@@ -3163,6 +3163,27 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## B5 approval identity boundary audit
+
+The runner already has an offline policy gate requiring owner-approved worker
+and verifier executables to have distinct SHA-256 bytes. The focused approval
+tests prove an identical executable is refused before the authorization event
+is appended; the distinct-executable path proceeds to the next policy check.
+The native B5 run uses that approved verifier pin and records its passing
+receipt. This establishes implementation/verifier artifact separation only.
+It does not establish distinct human/model reviewer identity, independent
+judgment, or a separate review event; those remain unmet in the B5 table.
+
+Exact verification:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py::test_policy_refuses_identical_worker_and_verifier_bytes tests/test_project_runner.py::test_approve_rejects_same_worker_verifier_before_journal_authorization tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+.venv/bin/ruff check tests/test_project_runner.py tests/test_split_project_runner.py
+```
+
+Result: 3 tests passed; Ruff clean. Verifier executable separation is not a
+substitute for reviewer identity or owner approval of review outcomes.
+
 ## B5 native worker stale-verifier-result refusal
 
 Added a stale-result race using a scripted native edit and the actual
