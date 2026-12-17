@@ -228,6 +228,22 @@ def test_build_portfolio_preview_rejects_invalid_member_ids(invalid_members):
             inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
+@pytest.mark.parametrize(('field', 'value'), [
+    ('plan', ' plan'), ('plan', 'plan '),
+    ('local_id', ' T0'), ('local_id', 'T0 '),
+    ('project', ' sdk'), ('project', 'sdk '),
+])
+def test_build_portfolio_preview_refuses_whitespace_aliased_task_identity(field, value):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    task = graph['tasks'][0] | {field: value}
+    task['id'] = f"{task['project']}:{task['plan']}:{task['local_id']}"
+    graph['tasks'] = [task]
+    with pytest.raises(ValueError, match='qualified identity'):
+        build_portfolio_preview(
+            projection, graph, task['id'], 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
 @pytest.mark.parametrize('mutated_task', [
     {'plan': 'bad:plan'},
     {'local_id': 'bad:task'},

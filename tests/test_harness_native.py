@@ -11,6 +11,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -229,6 +230,411 @@ def _steps(log: Path) -> list[dict]:
 
 def _tool_msgs(body: dict) -> list[dict]:
     return [m for m in body["messages"] if m["role"] == "tool"]
+
+
+@pytest.fixture
+def bootstrap_b4_replay(tmp_path, layout, monkeypatch):
+    """Native-only B4 canary: interrupt after commit, reconcile, then repair."""
+    from ozagia.edit.code_edit import CodeEditError
+    from ozagia.edit.span_edit import apply_span_edit
+    from ozagia.edit.txn import sha256_bytes
+    from ozagia.core.model_graph import ModelNode
+    from ozagia.eval.fulfillment_build import developer_tests
+    from ozagia.eval.reference_build import sandbox_check
+    from ozagia.eval.route_evidence import SCHEMA, replay, route_profile
+    from ozagia.harness.context_handover import workspace_pin
+
+    root = tmp_path / 'repo'
+    root.mkdir()
+    tests = root / 'tests'
+    tests.mkdir()
+    target = root / 'calculator.py'
+    target.write_text(BROKEN + '\nif __name__ == "__main__":\n    import sys\n'
+                      '    print(add(*map(int, sys.argv[1:])))\n')
+    (tests / 'test_calculator.py').write_text(
+        'from unittest import TestCase\nfrom calculator import add\n\n'
+        'class CalculatorTests(TestCase):\n'
+        '    def test_add(self):\n        self.assertEqual(add(2, 3), 5)\n')
+    verifier = tmp_path / 'verify.py'
+    verifier.write_text(
+        'import subprocess, sys\n'
+        'for a, b, expected in ((-4, 6, 2), (7, 0, 7), (3, -5, -2)):\n'
+        '    check = subprocess.run([sys.executable, "-B", "-m", "calculator", str(a), str(b)],\n'
+        '                           capture_output=True, text=True, timeout=3)\n'
+        '    assert (check.returncode, check.stdout, check.stderr) == (0, f"{expected}\\n", ""), check\n')
+    verifier_sha256 = sha256_bytes(verifier.read_bytes())
+    _git(root, 'init', '-q')
+    _git(root, 'add', '.')
+    _git(root, 'commit', '-qm', 'Disposable calculator baseline')
+    state = tmp_path / 'state'
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(state))
+    monkeypatch.setenv('NO_PROXY', '127.0.0.1')
+    backups = state / 'edits' / 'backups'
+
+    original = target.read_bytes()
+    base_pin = workspace_pin(root)
+    header = 'def add(a, b):\n'
+    first_edit = {'path': target.name, 'oldString': header, 'newString': header + '    b = -b + 1\n'}
+    preview = apply_span_edit(root, target.name, header, first_edit['newString'])
+    assert base_pin and preview['ok'] and not preview['applied']
+    assert preview['base_sha256'] == sha256_bytes(original)
+    assert target.read_bytes() == original and not backups.exists()
+    plan = 'Inspect the addition function, apply a candidate, and run tests before reporting.'
+    checkpoint = {'model': 'stub-model', 'call_id': 'candidate-edit', 'scope': [target.name], 'plan': plan,
+                  'workspace_before': base_pin, 'edit': first_edit, 'preview': preview}
+    checkpoint_file = tmp_path / 'checkpoint.json'
+    checkpoint_file.write_text(json.dumps(checkpoint, indent=2))
+    route_file = tmp_path / 'route-events.jsonl'
+    route = route_profile(ModelNode(
+        id='fixture/stub-model', provider='fixture', model='stub-model', family='scripted', variant='default',
+        type='chat', size_class='unknown', params_total_b=None, params_active_b=None, context=None,
+        input_cost=None, output_cost=None, modalities_in=('text',), modalities_out=('text',),
+        capabilities=('tools',), tool_formats=('openai',), local=True, status='fixture', source='script',
+        confidence='fixture', notes='', catalog_source='', profile_source='b4-canary',
+    ), deployment='b4-loopback', model_revision='b4-script-v1', harness='ozagia.native/plain',
+        tool_protocol='openai', context_strategy='fresh-brief')
+
+    def emit(attempt, kind, data, *, suffix=None):
+        event = {'schema': SCHEMA, 'id': f'{attempt}:{suffix or kind}', 'scope': 'b4-fixture',
+                 'task_revision': base_pin, 'attempt': attempt, 'phase': 'implementation',
+                 'route_id': route['id'], 'kind': kind, 'data': data,
+                 'recorded_at': datetime.now(timezone.utc).isoformat()}
+        with route_file.open('a', encoding='utf-8') as log:
+            log.write(json.dumps(event, allow_nan=False) + '\n')
+        return event
+
+    def start_attempt(attempt, workspace):
+        emit(attempt, 'decision', {'route': route, 'graph_snapshot': None, 'policy': 'scripted-single-route-v1',
+                                  'estimator': None, 'exclusions': [], 'predictions': None, 'probability': None})
+        emit(attempt, 'start', {'workspace': workspace})
+
+    def finish_attempt(attempt, status, workspace, *, failure=None, intervention=None, **measurements):
+        emit(attempt, 'finish', {'status': status, 'workspace': workspace, 'failure': failure,
+                               'intervention': intervention, 'evidence': [f'{attempt}/transcript.jsonl'],
+                               'measurements': {
+                                   'wall_s': None, 'provider_requests': None, 'tool_calls': None,
+                                   'tokens_in': None, 'tokens_out': None, 'cost_usd': None,
+                                   'model_ms': None, 'tool_ms': None,
+                               } | measurements})
+
+    def project():
+        return replay(map(json.loads, route_file.read_text().splitlines()), scope='b4-fixture')
+
+    # Fault injection wraps the real transaction in a separate process. SIGINT lands
+    # after atomic replace and before the edit tool can return or log its result.
+    child = '''
+import signal, sys
+from ozagia.edit import span_edit
+from ozagia.harness import native
+
+write_source = span_edit.write_source
+
+def interrupt_after_commit(*args, **kwargs):
+    if sys.argv[4] == 'after':
+        write_source(*args, **kwargs)
+    signal.raise_signal(signal.SIGINT)
+
+span_edit.write_source = interrupt_after_commit
+native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
+           base_url=sys.argv[2], model='stub-model', log_dir=sys.argv[3],
+           allowed_tools={'read', 'edit'}, transactional_edits=True,
+           max_steps=4, timeout_s=10)
+'''
+    initial_log = tmp_path / 'interrupted'
+    initial_script = [reply(tool_call('read', {'path': target.name}, 'inspect')),
+                      reply(tool_call('edit', first_edit, 'candidate-edit'), content=plan)]
+    with StubLLM(initial_script) as stub:
+        start_attempt('interrupted', base_pin)
+        start = time.monotonic()
+        interrupted = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(initial_log), 'after'],
+                                     capture_output=True, text=True, timeout=15)
+        interrupted_seconds = time.monotonic() - start
+        posts = stub.posts()
+    (initial_log / 'stderr.log').write_text(interrupted.stderr)
+    assert interrupted.returncode == 0 and interrupted.stderr == ''
+    assert len(posts) == 2 and all(post['body']['model'] == 'stub-model' for post in posts)
+    assert 'return a - b' in _tool_msgs(posts[-1]['body'])[0]['content']
+    interrupted_steps = _steps(initial_log)
+    interrupted_tools = [tool for entry in interrupted_steps for tool in entry['tools']]
+    assert [tool['id'] for tool in interrupted_tools] == ['inspect', 'candidate-edit']
+    assert interrupted_tools[-1]['interrupted'] is True
+    assert interrupted_tools[-1]['effect_uncertain'] is True
+    assert interrupted_tools[-1]['is_error'] is True
+    interrupted_summary = json.loads((initial_log / 'summary.json').read_text())
+    assert interrupted_summary['stopped'] == 'interrupted'
+    assert interrupted_summary['exit_code'] == 1
+    assert project()['attempts'][0]['status'] == 'uncertain'
+
+    recovery_start = time.monotonic()
+    saved = json.loads(checkpoint_file.read_text())
+    pending = saved['edit']
+    candidate = target.read_bytes()
+    recovery_pin = workspace_pin(root)
+    assert recovery_pin and recovery_pin != saved['workspace_before']
+    assert sha256_bytes(candidate) == saved['preview']['new_sha256']
+    first_backup, = backups.iterdir()
+    assert sha256_bytes(first_backup.read_bytes()) == saved['preview']['base_sha256']
+    assert candidate.count(b'b = -b + 1') == 1
+    # The old span still matches: dropping the base hash could apply this edit twice.
+    assert apply_span_edit(root, target.name, pending['oldString'], pending['newString'])['ok']
+    with pytest.raises(CodeEditError, match='stale base'):
+        apply_span_edit(root, target.name, pending['oldString'], pending['newString'],
+                        base_sha256=saved['preview']['base_sha256'], write=True)
+    assert list(backups.iterdir()) == [first_backup] and target.read_bytes() == candidate
+    finish_attempt('interrupted', 'interrupted', recovery_pin, failure='lost_edit_reply',
+                   intervention='reconciled_committed_no_replay', wall_s=interrupted_seconds,
+                   provider_requests=len(posts), tool_calls=2, tokens_in=20, tokens_out=4)
+    reconciliation_seconds = time.monotonic() - recovery_start
+    before_review = sandbox_check(root, verifier, 10)
+    assert before_review['returncode'] == 1 and 'AssertionError' in before_review['stderr']
+
+    repair = {'path': target.name, 'oldString': 'b = -b + 1\n    return a - b', 'newString': 'return a + b'}
+    resumed_script = [reply(tool_call('read', {'path': target.name}, 'recover-read')),
+                      reply(tool_call('run_tests', {}, 'test-candidate')),
+                      reply(tool_call('edit', repair, 'repair')),
+                      reply(tool_call('run_tests', {}, 'test-repair')),
+                      final('Repaired addition; developer tests passed. Independent review pending.')]
+    resumed_log = tmp_path / 'resumed'
+    test_pins = []
+
+    def test_current_workspace(remaining):
+        before = workspace_pin(root)
+        result = developer_tests(root, remaining)
+        assert before and before == workspace_pin(root)
+        test_pins.append({'workspace': before, **result['test_run']})
+        return result
+
+    with StubLLM(resumed_script) as stub:
+        start_attempt('resumed', recovery_pin)
+        resume_start = time.monotonic()
+        result = native.run(root, 'Recover the calculator task. The candidate edit already committed. '
+                            'Inspect and test the current state; do not replay the candidate edit.',
+                            mode='plain', base_url=stub.url, model=saved['model'], log_dir=resumed_log,
+                            allowed_tools={'read', 'edit'}, transactional_edits=True,
+                            run_tests=test_current_workspace, max_steps=6, timeout_s=20)
+        resumed_posts = stub.posts()
+    assert result['stopped'] == 'done' and result['exit_code'] == 0 and len(resumed_posts) == 5
+    assert 'exit 1' in _tool_msgs(resumed_posts[2]['body'])[-1]['content']
+    assert 'exit 0' in _tool_msgs(resumed_posts[-1]['body'])[-1]['content']
+    assert 'Independent review pending.' in result['final_text']
+    assert {tool['function']['name'] for tool in resumed_posts[0]['body']['tools']} == {'read', 'edit', 'run_tests'}
+    resumed_steps = _steps(resumed_log)
+    resumed_tools = [tool for entry in resumed_steps for tool in entry['tools']]
+    receipts = [tool for tool in resumed_tools if 'edit_receipt' in tool]
+    assert [tool['id'] for tool in receipts] == ['repair']
+    assert receipts[0]['edit_receipt']['base_sha256'] == sha256_bytes(candidate)
+    assert sorted(path.read_bytes() for path in backups.iterdir()) == sorted([original, candidate])
+    final_pin = workspace_pin(root)
+    assert final_pin and final_pin != recovery_pin
+    assert [(row['workspace'], row['exit_code'], row['timed_out']) for row in test_pins] == [
+        (recovery_pin, 1, False), (final_pin, 0, False)]
+    assert subprocess.check_output(['git', 'status', '--porcelain'], cwd=root, text=True) == ' M calculator.py\n'
+
+    finish_attempt('resumed', 'completed', final_pin, intervention='fresh_recovery_brief',
+                   provider_requests=len(resumed_posts), model_ms=sum(step['ms'] for step in resumed_steps),
+                   tool_ms=sum(tool['ms'] for tool in resumed_tools), **{key: result[key] for key in
+                   ('wall_s', 'tool_calls', 'tokens_in', 'tokens_out', 'cost_usd')})
+    assert project()['observations'] == []
+    after_review = sandbox_check(root, verifier, 10)
+    assert after_review['returncode'] == 0 and not after_review['timed_out']
+    assert final_pin == workspace_pin(root)
+    assert verifier_sha256 == sha256_bytes(verifier.read_bytes())
+    rubric = 'calculator-cli-v1'
+    def review_artifact(name, result):
+        path = tmp_path / name
+        path.write_text(json.dumps({'verifier_sha256': verifier_sha256, 'workspace': final_pin, **result}, indent=2))
+        return f'{name}#sha256:{sha256_bytes(path.read_bytes())}'
+
+    accepted = {'result': 'accepted', 'workspace': final_pin, 'evidence': review_artifact('review-1.json', after_review),
+                'rubric': rubric, 'dimensions': {}, 'supersedes': None}
+    first_verdict = emit('resumed', 'verdict', accepted, suffix='review-1')
+    with route_file.open('a', encoding='utf-8') as log:
+        log.write(json.dumps(first_verdict) + '\n')
+    assert len(project()['observations']) == 1
+    reopened = emit('resumed', 'verdict', accepted | {'result': 'reopened', 'supersedes': first_verdict['id']},
+                    suffix='reopen')
+    assert project()['observations'] == []
+    # A later independent rerun resolves the scripted reopen on the same pin.
+    corrected_review = sandbox_check(root, verifier, 10)
+    assert corrected_review['returncode'] == 0 and workspace_pin(root) == final_pin
+    corrected = emit('resumed', 'verdict', accepted | {'supersedes': reopened['id'],
+                     'evidence': review_artifact('review-2.json', corrected_review)}, suffix='review-2')
+
+    cancelled_log = tmp_path / 'cancelled'
+    start_attempt('cancelled', final_pin)
+    with StubLLM(initial_script) as stub:
+        start = time.monotonic()
+        cancelled = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(cancelled_log), 'before'],
+                                   capture_output=True, text=True, timeout=15)
+        cancel_seconds = time.monotonic() - start
+        assert cancelled.returncode == 0 and cancelled.stderr == '' and len(stub.posts()) == 2
+    cancelled_tools = [tool for entry in _steps(cancelled_log) for tool in entry['tools']]
+    assert [tool['id'] for tool in cancelled_tools] == ['inspect', 'candidate-edit']
+    assert cancelled_tools[-1]['interrupted'] is True
+    assert cancelled_tools[-1]['effect_uncertain'] is True
+    assert json.loads((cancelled_log / 'summary.json').read_text())['stopped'] == 'interrupted'
+    assert workspace_pin(root) == final_pin and len(list(backups.iterdir())) == 2
+    finish_attempt('cancelled', 'cancelled', final_pin, intervention='scripted_sigint_before_commit',
+                   wall_s=cancel_seconds, provider_requests=2, tool_calls=2, tokens_in=20, tokens_out=4)
+
+    start_attempt('outage', final_pin)
+    with StubLLM([status(503)] * 3) as stub:
+        outage = native.run(root, 'Read the calculator source.', mode='plain', base_url=stub.url,
+                            model=route['model'], log_dir=tmp_path / 'outage', allowed_tools={'read'}, timeout_s=10)
+        outage_requests = len(stub.posts())
+    assert outage_requests == 3 and outage['stopped'] == 'error' and 'HTTP 503' in outage['error']
+    finish_attempt('outage', 'provider_outage', final_pin, failure='http_503', wall_s=outage['wall_s'],
+                   provider_requests=outage_requests, tool_calls=outage['tool_calls'])
+    assert workspace_pin(root) == final_pin and len(list(backups.iterdir())) == 2
+    projection = project()
+    assert projection['events'] == len(route_file.read_text().splitlines()) - 1
+    assert [row['status'] for row in projection['attempts']] == ['interrupted', 'completed', 'cancelled', 'provider_outage']
+    assert [row['event_id'] for row in projection['observations']] == [corrected['id']]
+    events = list(map(json.loads, route_file.read_text().splitlines()))
+    assert replay(events, scope='unrelated')['attempts'] == []
+    assert replay(events, scope='b4-fixture') == projection
+    with pytest.raises(ValueError, match='conflicting route event id'):
+        replay([*events, corrected | {'recorded_at': 'different'}], scope='b4-fixture')
+    rejected = corrected | {'id': 'resumed:alternative-correction', 'data': corrected['data'] |
+                            {'result': 'rejected', 'supersedes': corrected['id']}}
+    alternative = replay([*events, rejected], scope='b4-fixture')
+    assert [row['result'] for row in alternative['observations']] == ['rejected']
+    assert alternative['attempts'][0]['finish'] == projection['attempts'][0]['finish']
+    with pytest.raises(ValueError, match='invalid independent verdict'):
+        stale = rejected | {'data': rejected['data'] | {'workspace': base_pin}}
+        replay([*events, stale], scope='b4-fixture')
+    (tmp_path / 'b4-report.json').write_text(json.dumps({
+        'checkpoint': checkpoint_file.name,
+        'route_evidence': route_file.name,
+        'interrupted': {'status': 'lost_edit_reply', 'returncode': interrupted.returncode,
+                        'wall_seconds': round(interrupted_seconds, 3), 'provider_requests': len(posts),
+                        'fixture_usage': [row['usage'] for row in initial_script],
+                        'completed_tool_records': 1, 'unacknowledged_tool': 'edit', 'native_summary': None},
+        'reconciliation': {'status': 'committed_no_replay', 'workspace': recovery_pin,
+                           'seconds': round(reconciliation_seconds, 3),
+                           'seconds_to_resume': round(resume_start - recovery_start, 3)},
+        'resumed': {'summary': result, 'test_receipts': test_pins},
+        'review': {'verifier_sha256': verifier_sha256,
+                   'before': {'workspace': recovery_pin, **before_review},
+                   'after': {'workspace': final_pin, **after_review}},
+    }, indent=2))
+    return route_file
+
+
+def test_bootstrap_b4_lost_edit_reply(bootstrap_b4_replay):
+    assert bootstrap_b4_replay.is_file()
+
+
+def test_bootstrap_b4_route_request_boundary():
+    from ozagia.eval.route_evidence import replay
+    from ozagia.eval.route_request import build_request
+
+    projection = replay([], scope='authorized')
+    plan = {'snapshot': 'cold-start', 'scope': 'authorized', 'phase': 'implementation',
+            'rubric': 'fixture-v1', 'policy': {}, 'routes': []}
+    assert build_request(projection, plan)['replay'] == projection
+    with pytest.raises(ValueError, match='validated MR0 replay projection'):
+        build_request([], plan)
+    with pytest.raises(ValueError, match='scope does not match'):
+        build_request(projection, plan | {'scope': 'restricted'})
+    with pytest.raises(ValueError, match='plan must supply'):
+        build_request(projection, plan | {'replay': replay([], scope='restricted')})
+
+
+def test_bootstrap_b4_mr1_cli(tmp_path, request):
+    from ozagia.eval.route_evidence import replay
+    from ozagia.eval.route_request import build_request
+
+    manifest_path = os.environ.get('OZAGIA_MR1_MANIFEST')
+    if not manifest_path:
+        pytest.skip('set OZAGIA_MR1_MANIFEST to the external route-policy/Cargo.toml')
+    manifest = Path(manifest_path).resolve(strict=True)
+    events_path = request.getfixturevalue('bootstrap_b4_replay')
+    events = list(map(json.loads, events_path.read_text().splitlines()))
+    projection = replay(events, scope='b4-fixture')
+    candidate = projection['attempts'][0]['decision']['data']['route']
+    plan = {
+        'snapshot': 'b4-cli-v1', 'scope': 'b4-fixture', 'phase': 'implementation', 'rubric': 'calculator-cli-v1',
+        'policy': {'objective': 'highest_quality', 'confidence': 'P95', 'min_acceptance': 0.0},
+        'routes': [{key: candidate[key] for key in ('id', 'catalog_id', 'model_revision', 'execution')}
+                   | {'eligible': True, 'available': True, 'local': True}],
+    }
+
+    plan_path, replay_path = tmp_path / 'plan.json', tmp_path / 'replay.json'
+    plan_path.write_text(json.dumps(plan))
+    replay_path.write_text(json.dumps(projection))
+    adapter = [sys.executable, '-m', 'ozagia.eval.route_request', str(replay_path), str(plan_path)]
+    encoded = subprocess.check_output(adapter, text=True, timeout=10)
+    expected = build_request(projection, plan)
+    assert json.loads(encoded) == expected
+    assert expected['replay'] == projection
+    expected['routes'][0]['execution'].clear()
+    expected['replay']['attempts'].clear()
+    assert plan['routes'][0]['execution'] and projection['attempts']
+
+    target = tmp_path / 'route-policy-target'
+    subprocess.run(['cargo', 'build', '--locked', '--offline', '--quiet', '--manifest-path', str(manifest),
+                    '--target-dir', str(target)], check=True, timeout=120)
+    cli = [str(target / 'debug' / 'ozagia-route-policy')]
+
+    def simulate(payload):
+        result = subprocess.run(cli, input=payload, capture_output=True, text=True, timeout=10, check=True)
+        assert result.stderr == ''
+        return json.loads(result.stdout)
+
+    report = simulate(encoded)
+    assert report['schema'] == 'ozagia.route-report.v1' and report['snapshot'] == plan['snapshot']
+    assert report['selected'] == 'b4-loopback' and report['ranked'] == ['b4-loopback']
+    assessment, = report['assessments']
+    assert assessment['credited'] == ['resumed:review-2']
+    assert assessment['acceptance']['count'] == {'hits': 1, 'total': 1}
+    assert assessment['skills'] == {} and assessment['cost'] is None and assessment['delivery_ms'] is None
+    assert [row['status'] for row in projection['attempts']] == ['interrupted', 'completed', 'cancelled', 'provider_outage']
+
+    # The first reviewed attempt still owns this task's sample if it is reopened.
+    # A later reviewed retry must not refill the sample or increase its support.
+    review = next(event for event in events if event['id'] == 'resumed:review-2')
+    retry = [event | {'attempt': 'retry', 'id': 'retry:' + event['kind']} for event in events
+             if event['attempt'] == 'resumed' and event['kind'] != 'verdict']
+    retry.append(review | {'attempt': 'retry', 'id': 'retry:review',
+                           'data': review['data'] | {'supersedes': None}})
+    reopen = review | {'id': 'resumed:later-reopen', 'data': review['data'] |
+                       {'result': 'reopened', 'supersedes': review['id']}}
+    other_scope = [event | {'scope': 'other-scope', 'task_revision': 'other-task'} for event in retry]
+
+    def assess(events):
+        scoped = replay(events, scope=plan['scope'])
+        return simulate(json.dumps(build_request(scoped, plan)))['assessments'][0]
+
+    assert assess([*events, *retry, *other_scope])['credited'] == ['resumed:review-2']
+    withdrawn = assess([*events, *retry, reopen, *other_scope])
+    assert withdrawn['credited'] == [] and withdrawn['acceptance']['count']['total'] == 0
+    correction = reopen | {'id': 'resumed:review-rejected', 'data': reopen['data'] |
+                           {'result': 'rejected', 'supersedes': reopen['id']}}
+    corrected = assess([*events, *retry, reopen, correction, *other_scope])
+    assert corrected['credited'] == ['resumed:review-rejected']
+    assert corrected['acceptance']['count'] == {'hits': 0, 'total': 1}
+
+    # Historical outages do not overwrite B3's current snapshot; an explicit
+    # unavailable route in that snapshot blocks selection while retaining evidence.
+    unavailable_plan = plan | {'routes': [plan['routes'][0] | {'available': False}]}
+    unavailable = simulate(json.dumps(build_request(projection, unavailable_plan)))
+    assert unavailable['selected'] is None and unavailable['assessments'][0]['reasons'] == ['unavailable']
+    assert unavailable['assessments'][0]['credited'] == ['resumed:review-2']
+
+    changed_profile = plan['routes'][0] | {'execution': candidate['execution'] | {'context_strategy': 'other'}}
+    changed = simulate(json.dumps(build_request(projection, plan | {'routes': [changed_profile]})))
+    assert changed['assessments'][0]['acceptance']['count'] == {'hits': 0, 'total': 0}
+
+    wrong_plan = tmp_path / 'wrong-scope-plan.json'
+    wrong_plan.write_text(json.dumps(plan | {'scope': 'other-scope'}))
+    rejected = subprocess.run([*adapter[:-1], str(wrong_plan)], capture_output=True, text=True, timeout=10)
+    assert rejected.returncode == 2 and rejected.stdout == '' and 'scope does not match' in rejected.stderr
+    wrong_request = json.loads(encoded) | {'scope': 'other-scope'}
+    rejected = subprocess.run(cli, input=json.dumps(wrong_request), capture_output=True, text=True, timeout=10)
+    assert rejected.returncode == 2 and rejected.stdout == '' and 'invalid schema, scope' in rejected.stderr
+    (tmp_path / 'route-request.json').write_text(encoded)
+    (tmp_path / 'route-report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
 # --------------------------------------------------------------------------- #
