@@ -358,3 +358,38 @@ This advances only the offline B3 contract. B3 scope beyond one task address,
 consumer authorization, native platform behavior, runtime integration,
 production ownership, packaging and rollback remain open. G2/G3/G4 remain
 unchanged.
+
+## B2/B3 external retest checkpoint (December 17)
+
+The external claim-check suite was rerun against the current B2 journal using
+the fixture's private temporary directories, `TMPDIR=/tmp`, the disk-backed
+Cargo target under `/applications/data`, and two build jobs:
+
+```sh
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
+CARGO_BUILD_JOBS=2 TMPDIR=/tmp cargo test --offline --locked \
+  --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+All six external cases pass: preview is required for low-level claims, a higher
+epoch cannot steal an active claim, re-preview cannot remove a live conflict,
+expired overlapping handoffs replay at their authenticated decision time,
+cross-writer race/restart has one winner, and cancellation fences stale senders
+while exact lost-reply retry deduplicates. The journal crate independently
+passes 50/50 tests with `--offline --locked`. The failed-patch residue was
+removed before testing; the tested worktree was clean before this handoff
+update.
+
+Consumer contract fixture:
+`rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`;
+raw SHA-256 (including final LF):
+`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+The frozen Rust crate and lockfile are in local history beginning at
+`7886453ce8843dd7513a1e11b9b3e20d36f71154`; latest tested source before this
+handoff-only update is `ffc0162aaef24cc27688616430833f3f23f42b28`.
+
+This remains an offline adapter and replay contract. The integration checkout
+was not modified, and no graph, production authority, release, push or merge
+was performed. G2/G3/G4 remain intact; consumer-owned cross-checkout join,
+native platform qualification, runtime integration, packaging and rollback
+remain open.
