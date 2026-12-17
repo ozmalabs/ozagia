@@ -255,6 +255,21 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
     assert view['current_work']['state'] == 'completed'
     assert view['current_attempt']['state'] == 'terminal'
     assert view['current_attempt']['outcome'] == 'succeeded'
+    sequence = [(row['type'], row['status']) for row in view['records']
+                if row['display_type'] in {'work', 'attempt'}]
+    assert sequence == [
+        ('work.added', 'queued'),
+        ('work.added', 'queued'),
+        ('work.added', 'queued'),
+        ('attempt.started', 'running'),
+        ('work.transitioned', 'waiting'),
+        ('attempt.finished', 'succeeded'),
+        ('attempt.started', 'running'),
+        ('work.transitioned', 'waiting'),
+        ('attempt.finished', 'succeeded'),
+        ('attempt.started', 'running'),
+        ('attempt.finished', 'succeeded'),
+    ]
 
 
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):

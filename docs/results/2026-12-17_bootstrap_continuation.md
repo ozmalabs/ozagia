@@ -2789,7 +2789,8 @@ is present, and produces an integration assertion. Each task is independently
 verified using the scripted verifier receipt. The source checkout remains at
 its baseline. After both tasks complete, a fresh subprocess invokes the
 read-only `ozagia outcomes show --json` CLI against the same journal and
-observes the current journal cursor and a successful terminal attempt.
+observes the current journal cursor, successful terminal attempt, and exact
+work/attempt event lifecycle including dependent milestone completion.
 
 Reproduction and regression command:
 
