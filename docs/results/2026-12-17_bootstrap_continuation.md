@@ -4217,6 +4217,24 @@ an in-flight process verifier without duplicate launches on resume. This
 synthetic fixture evidence does not supply shared host lease enforcement,
 production B2 claim authority, or live dispatch approval.
 
+The B2 six-case disposable journal contract and portfolio-admission suite were
+rerun on current source with one Cargo job and the isolated
+`/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target` directory:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+```
+
+Results: B2 contract 6 passed; admission 19 passed. Admission already checks
+qualified project/plan/local task agreement, source pin state, exact graph
+artifact digest, same-snapshot scheduled candidate, and case-insensitive
+workspace path collisions. No new regression was warranted. These remain
+separate proofs: the B2 harness tests its disposable journal, whereas
+portfolio-admission tests a fake journal. The missing link is still the
+production-approved host adapter and authenticated G2/host-lease authority;
+this run does not join the six B2 tests to the admission adapter.
+
 ## Fresh B0-B1 graph, queue and importer safety audit
 
 On the current checkout, `tests/test_portfolio.py tests/test_cli.py` passed 82
