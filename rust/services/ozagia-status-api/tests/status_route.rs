@@ -815,6 +815,27 @@ fn report_view_source_refuses_missing_and_over_limit_graphs() {
     assert_eq!(oversized.view(&request), Err(ViewSourceError::InvalidGraph));
 }
 
+#[test]
+fn report_view_source_classifies_malformed_and_non_object_json_as_invalid_graph() {
+    let tree = PrivateTree::new();
+    let request = ViewRequest {
+        aperture: "architecture".into(),
+        depth: None,
+        node: None,
+    };
+    let source = ReportViewSource::new(
+        "/repo".into(),
+        tree.0.clone(),
+        "graph.json".into(),
+        1024,
+        Arc::new(Catalog(json!({}))),
+    );
+    for contents in [b"{".as_slice(), b"[]".as_slice()] {
+        std::fs::write(tree.0.join("graph.json"), contents).unwrap();
+        assert_eq!(source.view(&request), Err(ViewSourceError::InvalidGraph));
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn report_view_source_refuses_symlinked_graph_files() {

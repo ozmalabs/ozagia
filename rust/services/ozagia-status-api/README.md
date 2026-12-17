@@ -47,12 +47,12 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Eighteen in-process HTTP and source tests cover auth ordering, per-route caller
+Nineteen in-process HTTP and source tests cover auth ordering, per-route caller
 outcomes, source call counts, GET/HEAD, view query validation, typed view
 failures, a shared Python/Rust projection fixture, missing/oversized graphs,
-symlink refusal, method refusal and provider failure. These tests do not
-establish parity for Python's state-root discovery, aperture definition
-loading/parsing or complete console output composition; credential verification,
+malformed/non-object JSON, symlink refusal, method refusal and provider
+failure. These tests do not establish parity for Python's state-root discovery,
+aperture definition loading/parsing or complete console output composition; credential verification,
 cookies, OIDC sessions, resource host probes, policy loading/history, real
 server sockets, CORS/proxy behavior, runtime identity, packaging, or rollback
 also remain open. This route is opt-in and not mounted in the Python console.

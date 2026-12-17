@@ -113,6 +113,9 @@ impl ViewSource for ReportViewSource {
             })?;
         let graph: Value =
             serde_json::from_slice(&bytes).map_err(|_| ViewSourceError::InvalidGraph)?;
+        if !graph.is_object() {
+            return Err(ViewSourceError::InvalidGraph);
+        }
         let catalog = self
             .apertures
             .apertures()
