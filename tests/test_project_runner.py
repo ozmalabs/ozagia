@@ -170,6 +170,67 @@ def test_policy_refuses_identical_worker_and_verifier_bytes(tmp_path):
     policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
     validate_distinct_worker_verifier(policy, root)
 
+
+def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import ozagia.harness.project_runner as module
+
+    root = tmp_path / 'checkout'
+    root.mkdir()
+    worker, verifier = tmp_path / 'worker', tmp_path / 'verifier'
+    worker.write_bytes(b'worker bytes')
+    verifier.write_bytes(b'worker bytes')
+    worker.chmod(0o700)
+    verifier.chmod(0o700)
+    baseline = {'head': 'fixture-head', 'patch': hashlib.sha256(b'').hexdigest()}
+    task_id, milestone_id = 'task-1', 'milestone-1'
+    policy = {
+        'root': str(root), 'revision': 'fixture-revision', 'intent': 'intent-1',
+        'baseline': baseline, 'worker': str(worker),
+        'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest(),
+        'verify': str(verifier), 'verify_sha256': hashlib.sha256(verifier.read_bytes()).hexdigest(),
+        'milestone': milestone_id, 'max_attempts': 1,
+        'tasks': {task_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1}},
+    }
+    policy_path = tmp_path / 'policy.json'
+    policy_path.write_text(json.dumps(policy), encoding='utf-8')
+    policy_path.chmod(0o600)
+
+    class Store:
+        directory = tmp_path / 'state'
+        events = []
+
+        def __init__(self, *_args, **_kwargs):
+            self.directory = type(self).directory
+
+        def inspect(self, _intent):
+            return {'work': [
+                {'work_id': task_id, 'kind': 'task', 'project_ref': 'project-1',
+                 'details': {'milestone_id': milestone_id}},
+                {'work_id': milestone_id, 'kind': 'milestone', 'project_ref': 'project-1',
+                 'depends_on': [task_id]},
+            ], 'attempts': []}
+
+        def append_event(self, *_args, **_kwargs):
+            self.events.append(_args)
+
+    monkeypatch.setattr(module, 'OutcomeStore', Store)
+    monkeypatch.setattr(module, 'candidate', lambda _root: baseline)
+    monkeypatch.chdir(tmp_path)
+    Store.events.clear()
+
+    with pytest.raises(ValueError, match='must be different approved executables'):
+        module.main(['approve', '--root', str(root), '--policy', str(policy_path)])
+    assert Store.events == []
+
+    verifier.write_bytes(b'different verifier bytes')
+    policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
+    policy_path.write_text(json.dumps(policy), encoding='utf-8')
+    policy_path.chmod(0o600)
+    assert module.main(['approve', '--root', str(root), '--policy', str(policy_path)]) == 0
+    assert Store.events and Store.events[-1][1] == 'project.runner.authorization'
+
 @pytest.mark.parametrize(('flags', 'live_env'), [([], '1'), (['--live'], '0')])
 def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env):
     monkeypatch.setenv('OZAGIA_EVAL_LIVE', live_env)
