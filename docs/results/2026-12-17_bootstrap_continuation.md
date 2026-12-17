@@ -1718,6 +1718,25 @@ read-only graph snapshot `383198e46cb008a875b12657bb773ec2fd141e09323bb31304712a
 remains 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous.
 No journal mutation or admission occurred.
 
+## Queue-gated coordinator and route preview share prerequisite identity checks
+
+The Rust coordinator-facing boundaries now consume the same stricter queue
+projection: B2 admission calls `portfolio-queue::project`, and the MR1
+portfolio preview delegates eligibility to that reducer before routing.
+Strengthening the common reducer means neither path can treat a malformed
+completed prerequisite as verified unless its qualified ID agrees with its
+project/plan/local ID fields. The regression mutates a completed prerequisite
+while preserving its success/CI/source labels; both the prerequisite and its
+dependent candidate are withheld. This closes the policy-to-admission bypass
+without adding another coordinator or route engine.
+
+Final checks: queue tests 24 passed; admission 15 passed; portfolio client 13
+passed; disposable B2 harness six passed; queue format check clean. Fresh
+read-only authorized queue snapshot `045d627822c5b9430e30be33cf50675ad050b6093c546b97507835b994d54f02`:
+0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous. No work was
+admitted or dispatched; G2, B2 persistence and SDK host-lease authority are
+unchanged.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
