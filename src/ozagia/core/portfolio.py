@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -69,8 +70,8 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str) -> list[dict[s
     return rows
 
 
-def load(manifest_path: str | Path) -> dict[str, Any]:
-    """Load an explicit local portfolio manifest and derive a deterministic graph."""
+def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None) -> dict[str, Any]:
+    """Load a deterministic graph, restricting project scope before member reads."""
     path = Path(manifest_path).expanduser().resolve()
     try:
         raw = json.loads(_read(path.parent, path, MAX_MANIFEST_BYTES))
@@ -83,7 +84,11 @@ def load(manifest_path: str | Path) -> dict[str, Any]:
 
     members: list[dict[str, Any]] = []
     tasks: list[dict[str, Any]] = []
-    for entry in raw["members"]:
+    selected_members = [entry for entry in raw["members"]
+                        if allowed_projects is None or
+                        (isinstance(entry, dict) and entry.get("id") in allowed_projects)]
+    authorized_ids = {entry.get("id") for entry in selected_members if isinstance(entry, dict)}
+    for entry in selected_members:
         if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"].strip():
             members.append({"id": None, "state": "invalid", "reason": "member requires a non-empty id"})
             continue
@@ -143,41 +148,109 @@ def load(manifest_path: str | Path) -> dict[str, Any]:
         if not isinstance(relation, dict) or relation.get("kind") != "impacts":
             continue
         source, target = relation.get("from"), relation.get("to")
+        source_project = source.split(":", 1)[0] if isinstance(source, str) else None
+        target_project = target.split(":", 1)[0] if isinstance(target, str) else None
+        if allowed_projects is not None and ({source_project, target_project} - authorized_ids):
+            continue
         if source not in task_ids or target not in task_ids:
             edges.append({"kind": "impacts", "from": source, "to": target,
                           "state": "unresolved"})
             continue
         edges.append({"from": source, "to": target, "kind": "impacts", "state": "declared"})
+    evidence = _ci_evidence(raw.get("ci", []), tasks)
     cycles = _cycles(tasks, edges)
     for task in tasks:
+        task["ci"] = evidence.get(task["id"], {"state": "unknown", "reason": "no CI receipt supplied"})
         deps = [edge["to"] for edge in edges if edge.get("kind") == "depends_on" and edge["from"] == task["id"]]
         dep_rows = [row for row in tasks if row["id"] in deps]
         blockers = [row["id"] for row in dep_rows
-                    if not row["status"].casefold().startswith(("done", "complete"))]
+                    if (not row["status"].casefold().startswith(("done", "complete"))
+                        or row.get("ci", {}).get("state") != "passed")]
         blockers.extend(task.get("unknown_dependencies", []))
         task["blockers"] = blockers
         task["readiness"] = ("blocked" if blockers else
+                             "unknown" if task["ci"]["state"] in {"stale", "unknown"} else
                              "verified_done" if task["status"].casefold().startswith(("done", "complete")) else "unblocked_unknown")
     critical = _critical_path(tasks, edges, cycles)
-    manifest_digest = _digest(_read(path.parent, path, MAX_MANIFEST_BYTES))
+    if allowed_projects is None:
+        manifest_digest = _digest(_read(path.parent, path, MAX_MANIFEST_BYTES))
+    else:
+        visible_links = [relation for relation in raw.get("links", [])
+                         if isinstance(relation, dict)
+                         and isinstance(relation.get("from"), str)
+                         and isinstance(relation.get("to"), str)
+                         and relation["from"].split(":", 1)[0] in authorized_ids
+                         and relation["to"].split(":", 1)[0] in authorized_ids]
+        visible_ci = [row for row in raw.get("ci", [])
+                      if isinstance(row, dict) and isinstance(row.get("task"), str)
+                      and row["task"].split(":", 1)[0] in authorized_ids]
+        visible_manifest = {"version": raw["version"], "members": selected_members,
+                            "links": visible_links, "ci": visible_ci}
+        manifest_digest = _digest(json.dumps(visible_manifest, sort_keys=True,
+                                             separators=(",", ":")).encode("utf-8"))
     source_vector = [{"id": member["id"], "declared": member.get("revision"),
                       "observed": member.get("observed", {}).get("head"),
                       "dirty_digest": member.get("observed", {}).get("dirty_digest"),
                       "plans": [plan["digest"] for plan in member["plans"]]}
                      for member in members]
-    snapshot_digest = _digest(json.dumps({"manifest": manifest_digest, "sources": source_vector},
-                                         sort_keys=True, separators=(",", ":")).encode())
+    snapshot_ci = {task_id: {key: value for key, value in row.items() if key != "age_seconds"}
+                   for task_id, row in evidence.items()}
+    snapshot_digest = _digest(json.dumps({"manifest": manifest_digest, "sources": source_vector,
+                                         "ci": snapshot_ci}, sort_keys=True,
+                                        separators=(",", ":")).encode())
     return {"ok": True, "schema": "ozagia.portfolio.v1", "manifest": str(path),
             "manifest_digest": manifest_digest, "source_vector": source_vector,
             "snapshot_digest": snapshot_digest,
             "members": members, "tasks": tasks, "edges": edges, "cycles": cycles,
+            "ci_evidence": evidence,
             "critical_path": critical,
             "counts": {"members": len(members), "plans": sum(len(m["plans"]) for m in members),
                        "tasks": len(tasks), "edges": len(edges),
                        "omissions": sum(len(m["omissions"]) for m in members),
-                       "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges)}}
+                       "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges),
+                       "stale_ci": sum(task["ci"]["state"] == "stale" for task in tasks),
+                       "unknown_ci": sum(task["ci"]["state"] == "unknown" for task in tasks)}}
 
 
+
+def _ci_evidence(records: Any, tasks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Project only revision-matched, in-window CI receipts; absence is unknown."""
+    by_id = {task["id"]: task for task in tasks}
+    result: dict[str, dict[str, Any]] = {}
+    if not isinstance(records, list):
+        return result
+    for row in records:
+        if not isinstance(row, dict) or not isinstance(row.get("task"), str):
+            continue
+        task = by_id.get(row["task"])
+        if task is None:
+            continue
+        revision = row.get("revision")
+        observed_revision = row.get("observed_revision")
+        observed_at = row.get("observed_at")
+        max_age = row.get("max_age_seconds")
+        if (not isinstance(revision, str) or not revision
+                or not isinstance(observed_revision, str) or not observed_revision
+                or not isinstance(observed_at, str) or not isinstance(max_age, int)
+                or isinstance(max_age, bool) or not 0 < max_age <= 31_536_000):
+            result[row["task"]] = {"state": "unknown", "reason": "invalid CI receipt metadata"}
+            continue
+        try:
+            timestamp = datetime.fromisoformat(observed_at.replace("Z", "+00:00"))
+            if timestamp.tzinfo is None:
+                raise ValueError
+        except ValueError:
+            result[row["task"]] = {"state": "unknown", "reason": "invalid CI timestamp"}
+            continue
+        age = (datetime.now(timezone.utc) - timestamp.astimezone(timezone.utc)).total_seconds()
+        state = row.get("state") if row.get("state") in {"passed", "failed"} else "unknown"
+        if age < 0 or revision != observed_revision or age > max_age:
+            state = "stale"
+        result[row["task"]] = {"state": state, "revision": revision,
+                                "observed_revision": observed_revision,
+                                "observed_at": timestamp.astimezone(timezone.utc).isoformat(),
+                                "max_age_seconds": max_age}
+    return result
 
 def _critical_path(tasks: list[dict[str, Any]], edges: list[dict[str, Any]],
                    cycles: list[list[str]]) -> dict[str, Any]:
@@ -229,8 +302,19 @@ def _git_state(root: Path, declared_revision: Any) -> dict[str, Any]:
                                check=True, capture_output=True, text=True, timeout=3).stdout
         diff = subprocess.run(["git", "-C", str(root), "diff", "HEAD", "--binary"],
                               check=True, capture_output=True, timeout=5).stdout
+        untracked = subprocess.run(["git", "-C", str(root), "ls-files", "--others", "--exclude-standard", "-z"],
+                                   check=True, capture_output=True, timeout=5).stdout
+        hasher = hashlib.sha256(dirty.encode("utf-8") + diff)
+        for name in filter(None, untracked.split(b"\0")):
+            try:
+                rel = name.decode("utf-8")
+                data = bounded_read.read_bytes(root, root / rel, 8 * 1024 * 1024)
+            except (OSError, UnicodeError, ValueError):
+                hasher.update(name + b"\0unreadable")
+            else:
+                hasher.update(name + b"\0" + data)
         return {"state": "dirty" if dirty else "clean", "head": head,
-                "dirty_digest": _digest(dirty.encode("utf-8") + diff),
+                "dirty_digest": hasher.hexdigest(),
                 "dirty_entries": len(dirty.splitlines()),
                 "declared_revision_matches": head == declared_revision
                     if isinstance(declared_revision, str) else None}

@@ -41,6 +41,8 @@ def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     assert len(graph["members"]) == 2
     assert graph["members"][1]["state"] == "partial"
     assert graph["counts"]["omissions"] == 1
+    assert graph["members"][0]["omissions"] == []
+    assert graph["members"][1]["omissions"][0]["state"] == "missing_or_unreadable"
 
 
 def test_brief_and_impact_share_stable_snapshot(tmp_path):
@@ -115,3 +117,92 @@ def test_impact_cli_exposes_consumer_and_shared_snapshot(tmp_path, capsys):
     result = json.loads(capsys.readouterr().out)
     assert [task["id"] for task in result["consumers"]] == ["consumer:consumer-dag:C1"]
     assert result["snapshot"] == graph["snapshot_digest"]
+
+
+def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys, monkeypatch):
+    from ozagia.core import access
+    from ozagia.portfolio_cli import run
+
+    visible, hidden = tmp_path / "visible", tmp_path / "hidden"
+    visible.mkdir()
+    hidden.mkdir()
+    _write_plan(visible, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| I0 | — | SDK | visible contract |\n""")
+    hidden.joinpath("plan.md").write_text("SECRET-PATH-CONTENT", encoding="utf-8")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "public", "root": "visible", "plans": [{"id": "p", "path": "plan.md"}]},
+        {"id": "revoked-secret", "root": "hidden", "plans": [{"id": "private", "path": "plan.md"}]},
+    ], "links": [{"kind": "impacts", "from": "public:p:I0", "to": "revoked-secret:private:X"}]}))
+    issuer, subject = "https://issuer.example", "alice"
+    access.grant(tmp_path, issuer, subject, "public", "viewer", actor="test")
+    access.grant(tmp_path, issuer, subject, "sdk", "viewer", actor="test")
+    access.revoke(tmp_path, issuer, subject, "sdk", actor="test")
+    original_read = portfolio._read
+    def scoped_read(root, path, limit):
+        assert "hidden" not in str(path)
+        return original_read(root, path, limit)
+    monkeypatch.setattr(portfolio, "_read", scoped_read)
+    assert run(["graph", "--manifest", str(manifest), "--access-root", str(tmp_path),
+                "--issuer", "https://issuer.example", "--subject", "alice", "--json"]) == 0
+    result = json.loads(capsys.readouterr().out)
+    encoded = json.dumps(result)
+    assert [member["id"] for member in result["members"]] == ["public"]
+    assert "revoked-secret" not in encoded
+    assert "SECRET-PATH-CONTENT" not in encoded
+    assert "hidden" not in encoded
+    assert not any(edge.get("state") == "unresolved" for edge in result["edges"] if edge["kind"] == "impacts")
+    first_snapshot = result["snapshot_digest"]
+    manifest_data = json.loads(manifest.read_text())
+    manifest_data["members"][1]["revision"] = "changed-hidden-revision"
+    manifest.write_text(json.dumps(manifest_data))
+    assert run(["graph", "--manifest", str(manifest), "--access-root", str(tmp_path),
+                "--issuer", "https://issuer.example", "--subject", "alice", "--json"]) == 0
+    second = json.loads(capsys.readouterr().out)
+    assert second["snapshot_digest"] == first_snapshot
+    assert "revoked-secret" not in json.dumps(second)
+
+
+def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
+    _write_plan(tmp_path, """| ID | Status | Needs | Owner | Deliverable |\n|---|---|---|---|---|\n| D0 | Done | — | SDK | completed contract |\n| D1 | Open | D0 | OS | consumer verification |\n""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{"id": "sdk", "root": ".", "revision": "new", "plans": [{"id": "plan", "path": "plan.md"}]}], "ci": [
+        {"task": "sdk:plan:D0", "state": "passed", "revision": "old", "observed_revision": "new", "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
+        {"task": "sdk:plan:D1", "state": "passed", "revision": "new", "observed_revision": "new", "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
+    ]}))
+    graph = portfolio.load(manifest)
+    tasks = {task["local_id"]: task for task in graph["tasks"]}
+    assert tasks["D0"]["ci"]["state"] == "stale"
+    assert tasks["D0"]["readiness"] == "unknown"
+    assert tasks["D1"]["ci"]["state"] == "stale"
+    assert tasks["D1"]["readiness"] == "blocked"
+    assert tasks["D1"]["blockers"] == ["sdk:plan:D0"]
+    manifest_data = json.loads(manifest.read_text())
+    now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
+    manifest_data["ci"] = [
+        {"task": f"sdk:plan:{task_id}", "state": "passed", "revision": "new",
+         "observed_revision": "new", "observed_at": now, "max_age_seconds": 3600}
+        for task_id in ("D0", "D1")]
+    manifest.write_text(json.dumps(manifest_data))
+    fresh = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    assert fresh["D0"]["readiness"] == "verified_done"
+    assert fresh["D1"]["readiness"] == "unblocked_unknown"
+
+
+def test_dirty_digest_changes_when_untracked_content_changes(tmp_path):
+    import subprocess
+
+    from ozagia.core.portfolio import _git_state
+
+    repo = tmp_path / "git"
+    repo.mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
+                    "commit", "--allow-empty", "-qm", "base"], check=True)
+    head = subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    (repo / "scratch.txt").write_text("first")
+    first = _git_state(repo, head)
+    (repo / "scratch.txt").write_text("other")
+    second = _git_state(repo, head)
+    assert first["state"] == second["state"] == "dirty"
+    assert first["dirty_digest"] != second["dirty_digest"]

@@ -135,6 +135,21 @@ cross-project example is SDK T2 → Ozagia O2, labelled as an impact relation,
 not a blocking dependency. The owner and blockers come from the plan tables;
 unknown or prose prerequisites stay unknown. No sibling writes are made.
 
+The optional `--access-root --issuer --subject` CLI triplet resolves the
+existing access registry and applies `Grants.visible()` before any member
+checkout or plan read. Scoped views omit revoked members, their links and their
+entries from snapshot hashing; a grant-revoke regression verifies hidden plan
+paths are never opened and hidden revision changes do not change the visible
+snapshot. Without this triplet, the command is a local single-operator view;
+it is not a multi-user authorization boundary.
+
+CI metadata is optional in the local manifest and revision/freshness-bound.
+Absent, stale, malformed and revision-mismatched evidence remains unknown or
+stale; a task row's `Done` status is not verified without a current passed CI
+receipt. The real plan manifest has no CI receipt source: all 107 imported task
+rows therefore report `unknown_ci=107`. This is evidence absence, not failure
+or readiness.
+
 ## Bootstrap interface handoffs
 
 - **B2 Rust journal (window 7):** handoff event contract to portfolio reader:

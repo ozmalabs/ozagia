@@ -18,6 +18,9 @@ def _parser(prog: str) -> argparse.ArgumentParser:
         elif command == "impact":
             item.add_argument("query")
         item.add_argument("--manifest", required=True, help="explicit local portfolio JSON manifest")
+        item.add_argument("--access-root", help="state root containing the access registry")
+        item.add_argument("--issuer", help="principal issuer; requires --subject and --access-root")
+        item.add_argument("--subject", help="principal subject; requires --issuer and --access-root")
         item.add_argument("--json", action="store_true", help="emit JSON (default output is also JSON)")
     return parser
 
@@ -26,7 +29,19 @@ def run(argv: list[str] | None = None, *, prog: str = "ozagia portfolio") -> int
     args = _parser(prog).parse_args(argv)
     from ozagia.core import portfolio
 
-    graph = portfolio.load(Path(args.manifest))
+    identity = (args.access_root, args.issuer, args.subject)
+    if any(identity) and not all(identity):
+        raise ValueError("--access-root, --issuer and --subject must be supplied together")
+    allowed_projects = None
+    if all(identity):
+        from ozagia.core import access
+
+        grants = access.grants_for(args.access_root, args.issuer, args.subject)
+        if grants.everything:
+            allowed_projects = None
+        else:
+            allowed_projects = set(grants.visible(list(grants.roles)))
+    graph = portfolio.load(Path(args.manifest), allowed_projects=allowed_projects)
     if not graph.get("ok"):
         result: Any = graph
     elif args.command == "graph":
