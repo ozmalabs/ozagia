@@ -665,6 +665,10 @@ Results: route-policy **22 passed** across five suites; formatting and strict Cl
 
 The Rust queue previously treated any non-`failed` CI string as eligible, so unsupported producer values such as `running` could enter the candidate set. It now accepts only `unknown`, `stale`, `passed`, or `failed`; other values are classified `ambiguous` and excluded from all queue partitions. An absent whole CI object also now defaults to `unknown` (not an empty string), preserving queue eligibility for graph rows without an explicit CI receipt while remaining non-authoritative. Synthetic regressions cover unsupported states and standard current-unknown behavior.
 
+A follow-up comparison with Python's freshness projection found that `ci.state=stale` also cannot enter Rust candidates: Python marks stale CI readiness unknown, but the Rust queue had excluded only explicit failure. The queue now projects stale readiness as unknown and removes stale rows from candidates; the MR1 portfolio preview likewise refuses stale CI as not queue-candidate eligible. Regressions verify both boundaries. Verification after the final queue/preview edits: queue **8**, client **3**, admission **14**, and route-policy **26** tests passed; formatting and strict Clippy passed for the queue, admission, and route-policy crates. The preserved B4→MR1 canary passed (**1 passed in 13.43s**).
+
+After queue commit `cf4735f14a` and preview commit `9beb915d82`, the authorized graph refreshed to `3d506221d32096dc15b75a7ce09be43fb45af774fbd74031f7795ffd01268c28`: 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, and 1 unresolved impact. Python/Rust brief consumer IDs and blockers matched; Python/Rust impact consumer IDs matched (7). Rust queue counts: 94 blocked, 39 unknown, zero candidates, zero verified-done, zero ambiguous. This refresh confirms the remaining runtime gate rather than opening work.
+
 Verification after the final queue code/test edit:
 
 ```sh

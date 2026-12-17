@@ -272,7 +272,10 @@ fn preview_defaults_missing_ci_object_to_unknown() {
 fn preview_refuses_stale_ci() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["ci"]["state"] = json!("stale");
-    assert_eq!(preview_json(input).unwrap_err(), "task CI state is stale");
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "task CI state is not queue-candidate eligible"
+    );
 }
 
 #[test]

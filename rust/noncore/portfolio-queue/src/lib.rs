@@ -156,7 +156,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             id: task.id,
             project: task.project,
             status: task.status,
-            readiness: if task.ci.state == "failed" && task.readiness != "blocked" {
+            readiness: if matches!(task.ci.state.as_str(), "stale" | "failed")
+                && task.readiness != "blocked"
+            {
                 "unknown".to_owned()
             } else {
                 task.readiness.clone()
@@ -174,7 +176,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             "blocked" => blocked.push(row),
             "unblocked_unknown"
                 if source_current
-                    && task.ci.state != "failed"
+                    && !matches!(task.ci.state.as_str(), "stale" | "failed")
                     && !is_terminal(&row.status)
                     && row.status != "unknown" =>
             {
@@ -182,7 +184,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             }
             "unknown"
                 if source_current
-                    && task.ci.state != "failed"
+                    && !matches!(task.ci.state.as_str(), "stale" | "failed")
                     && !is_terminal(&row.status)
                     && row.status != "unknown"
                     && row.blockers.is_empty() =>

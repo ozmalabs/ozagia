@@ -394,7 +394,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         return Err("task CI state is unsupported");
     }
     if task.ci.state == "stale" {
-        return Err("task CI state is stale");
+        return Err("task CI state is not queue-candidate eligible");
     }
     if task.ci.state == "failed" {
         return Err("failed CI task cannot produce a routing preview");
