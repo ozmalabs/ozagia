@@ -1299,17 +1299,21 @@ is available. There is no candidate in the live portfolio queue. Do not dispatch
 or infer that adapter booleans authenticate authority.
 
 Added an offline binary-level regression around the local admission CLI using
-its approved synthetic graph and caller envelope. It confirms the positive path
-emits the exact qualified task, preserves `unblocked_unknown` rather than
-promoting readiness, and labels the approval envelope as unverified. The same
-CLI refuses when caller capacity is unknown, with exit 2 and empty stdout; it
-has no journal, lease, or dispatch implementation. This proves proposal
-serialization and refusal only—not authorization or actual admission.
+its approved synthetic graph and caller envelope. It checks the exact graph
+artifact digest, qualified `TaskAddress`, pinned snapshot/source revision,
+`unblocked_unknown` readiness, and round-trips caller event ID, route ID,
+attempt, phase, and evidence references under the explicitly unverified
+approval-envelope field. The prepared `qualified_claim` is only a proposal.
+The CLI refuses both unknown scheduling capacity (`TaskNotScheduled`) and a
+mutated graph whose bytes differ from the approved digest (`GraphChanged`),
+with exit 2 and empty stdout. There is no journal, lease, or dispatch
+implementation. This proves proposal serialization and fail-closed refusal,
+not authorization or actual admission.
 
 Verification after the regression edit:
 
 - `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check` → clean.
-- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 18 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 18 passed (including the binary-level provenance and graph-change refusal canary).
 - `TMPDIR=/tmp cargo clippy --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings` → clean.
 
 The probe is ephemeral, not checked in, and must not be mistaken for a

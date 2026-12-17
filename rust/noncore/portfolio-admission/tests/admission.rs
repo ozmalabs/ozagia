@@ -259,18 +259,51 @@ fn admission_cli_emits_unverified_exact_claim_proposal_without_journal_write() {
     );
     let output: serde_json::Value = serde_json::from_slice(&accepted.stdout).unwrap();
     assert_eq!(output["schema"], "ozagia.portfolio-admission.v1");
+    assert_eq!(
+        output["graph_artifact_digest"],
+        format!("{:x}", sha2::Sha256::digest(GRAPH.as_bytes()))
+    );
     assert_eq!(output["capability"]["qualified_task_id"], "sdk:p:T1");
     assert_eq!(output["capability"]["readiness"], "unblocked_unknown");
-    assert_eq!(output["unverified_approval_envelope"]["approved"], true);
-    assert_eq!(output["unverified_approval_envelope"]["g2_approved"], true);
+    let preserved = &output["unverified_approval_envelope"];
+    assert_eq!(preserved["approved"], true);
+    assert_eq!(preserved["g2_approved"], true);
+    assert_eq!(preserved["event_id"], "event-1");
+    assert_eq!(preserved["role_route_id"], "route-local");
+    assert_eq!(preserved["attempt_id"], "attempt-1");
+    assert_eq!(preserved["phase"], "implementation");
+    assert_eq!(
+        preserved["evidence_refs"],
+        serde_json::json!(["sha256:graph"])
+    );
     assert_eq!(output["event"]["kind"], "qualified_claim");
+    assert_eq!(
+        output["event"]["task"],
+        r#"{"portfolio_id":"ozma","project_id":"sdk","plan_id":"p","task_id":"T1"}"#
+    );
+    assert_eq!(output["event"]["address"]["portfolio_id"], "ozma");
+    assert_eq!(output["event"]["address"]["project_id"], "sdk");
+    assert_eq!(output["event"]["address"]["plan_id"], "p");
+    assert_eq!(output["event"]["address"]["task_id"], "T1");
+    assert_eq!(output["event"]["snapshot_digest"], "g1");
+    assert_eq!(output["event"]["source_revisions"]["sdk"], "rev-1");
+    assert_eq!(output["event"]["revision"], 0);
+    assert_eq!(output["event"]["owner"], "operator-approved-worker");
+    assert_eq!(output["event"]["generation"], 1);
 
-    let mut deferred = input;
+    let mut deferred = input.clone();
     deferred["schedule_inputs"]["capacity"] = serde_json::Value::Null;
     let refused = run(&deferred);
     assert_eq!(refused.status.code(), Some(2));
     assert!(refused.stdout.is_empty());
     assert!(String::from_utf8_lossy(&refused.stderr).contains("TaskNotScheduled"));
+
+    let mut changed_graph = input;
+    changed_graph["graph_json"] = GRAPH.replace("task one", "task changed").into();
+    let refused = run(&changed_graph);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("GraphChanged"));
 }
 
 #[test]
