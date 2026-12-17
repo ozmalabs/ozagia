@@ -2886,6 +2886,23 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 authorized brief and impact parity rerun
+
+Re-exported the currently authorized local portfolio graph and ran both Python
+and Rust brief and impact clients for SDK `interface-intent:T2` over the same
+graph bytes. Full brief and impact JSON objects matched exactly. Snapshot
+`41a6942adcb845172b63beb8ead56a12652fc2c73ae33c8d32ca1e432b11bf5b`, 128 task
+rows. Both projections report the same six impact consumers (SDK T3/T4/IQ and
+Ozagia I5/O2/O4). No client-contract mismatch was found. This is read-only
+cross-client parity, not evidence that stale/dirty consumers are current or
+approved for action.
+
+Verification after current source inspection:
+
+- `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b1-contract-tests .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_rust_python_parity_for_snapshot_brief_impact_and_critical_path tests/test_portfolio.py::test_cross_project_impact_links_and_cli_clients_agree` -> 2 passed.
+- `.venv/bin/ruff check tests/test_portfolio.py` -> clean.
+- `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check` -> clean.
+
 ## B1 fresh SDK cross-project impact retest
 
 Exported a fresh graph from the authorized local portfolio manifest, queried
