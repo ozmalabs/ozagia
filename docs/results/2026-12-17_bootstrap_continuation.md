@@ -1144,6 +1144,26 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B4 offline workflow acceptance audit
+
+Current joined offline coverage was rerun with:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py tests/test_project_runner.py tests/test_split_project_runner.py` → 100 passed.
+- `.venv/bin/ruff check src/ozagia/core/code_review.py src/ozagia/harness/project_runner.py src/ozagia/harness/split_project_runner.py tests/test_harness_native.py tests/test_project_runner.py tests/test_split_project_runner.py` → clean.
+
+The fixtures exercise native transactional edit to a disposable checkpoint and
+injected two-reviewer packet, journal-backed runner completion/reopen without
+replaying work, candidate mutation during verification refusal, and split
+runner isolated parallel checkouts plus restart/resume, stale candidate/delta
+refusal, and restart between evidence and attempt finish. `code_review` keeps
+`truth_assessed=false`; matching injected reviewers are fixture callbacks, not
+independent production review. These tests support the bounded offline
+workflow pieces, not the full exit requirement: no actual two-worker,
+independent-review end-to-end portfolio pilot is authorized; no live model
+calls, operator transfer, G2 authorization, shared production coordinator,
+or external writes were performed. Retain those gates rather than treating
+fixture completion as replacement readiness.
+
 ## B2/B3 external journal contract retest
 
 Command: `TMPDIR=/tmp cargo test --offline --locked --manifest-path
