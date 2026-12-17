@@ -48,9 +48,19 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
         normalized = [re.sub(r"[^a-z]", "", header.casefold()) for header in headers]
         task_column = next((column for column in ("id", "task", "node", "workpackage")
                             if column in normalized), None)
-        if (task_column is None or len(headers) < 4 or len(separator) != len(headers)
-                or not all(re.fullmatch(r":?-{3,}:?", value) for value in separator)):
+        if task_column is None or len(headers) < 4:
             index += 1
+            continue
+        valid_separator = (len(separator) == len(headers)
+                           and all(re.fullmatch(r":?-{3,}:?", value) for value in separator))
+        if not valid_separator:
+            index += 2
+            while index < len(lines) and lines[index].lstrip().startswith("|"):
+                line = lines[index]
+                rejected.append({"project": project, "plan": plan["id"], "source": plan["path"],
+                                 "line": index + 1, "row_digest": _digest(line.encode("utf-8")),
+                                 "reason": "invalid_table_separator"})
+                index += 1
             continue
         index += 2
         while index < len(lines) and lines[index].lstrip().startswith("|"):

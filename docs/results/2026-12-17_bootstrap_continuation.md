@@ -454,6 +454,20 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/C
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
 ```
 
+## B0 reports rows in recognizable tables with invalid separators
+
+The importer now detects a table with a recognized ID-like task header even when its Markdown separator is malformed. Every following pipe row in that table is retained in `rejected_rows` using line number, row digest and reason `invalid_table_separator`; raw contents are not copied. Valid task parsing and non-task tables retain their previous behavior. The fixture verifies that malformed table rows do not silently disappear or leak arbitrary row content into graph JSON.
+
+Verification: portfolio/CLI tests **58 passed**; scoped Ruff passed. On the actual authorized manifest, two complete graph exports were byte-for-byte identical. Current export: 6 members, 7 plans, 105 tasks, 3 rejected rows (all `column_count_mismatch`), snapshot `9a4294343cc6e92e37bd746ad0cbd44717ae07c0de2b27f12b750f9c2da396a6`. Compared with the earlier B0 import note, task count changed from 104 to 105 and snapshot changed; local source checkouts are mutable and this run is the current observation. No member files were modified.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b0-invalid-separator-a.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b0-invalid-separator-b.json
+cmp /tmp/ozagia-b0-invalid-separator-a.json /tmp/ozagia-b0-invalid-separator-b.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

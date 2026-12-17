@@ -53,6 +53,29 @@ def test_recognized_dag_table_preserves_rejected_rows_without_content(tmp_path):
     assert "must not leak" not in encoded
 
 
+def test_recognized_dag_table_with_invalid_separator_reports_rows(tmp_path):
+    content = """# Plan
+| ID | Needs | Owner | Deliverable |
+|---|oops|---|---|
+| A0 | — | PRIVATE-CONTENT | hidden row |
+| A1 | A0 | SDK | another row |
+"""
+    _write_plan(tmp_path, content)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+
+    graph = portfolio.load(manifest)
+    assert graph["tasks"] == []
+    assert graph["counts"]["rejected_rows"] == 2
+    assert [row["line"] for row in graph["rejected_rows"]] == [4, 5]
+    assert {row["reason"] for row in graph["rejected_rows"]} == {"invalid_table_separator"}
+    encoded = json.dumps(graph)
+    assert "PRIVATE-CONTENT" not in encoded
+    assert "hidden row" not in encoded
+
+
 def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_path):
     _write_plan(tmp_path, """# Plan
 | ID | Needs | Owner | Deliverable |
