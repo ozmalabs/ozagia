@@ -237,6 +237,10 @@ def _profile_main(argv: list[str]) -> int:
     from ozagia.profile_cli import main
     return main(argv, prog=f"{PROG} profile")
 
+def _portfolio_main(argv: list[str]) -> int:
+    from ozagia.portfolio_cli import main
+    return main(argv, prog=f"{PROG} portfolio")
+
 
 def _profile_run_main(argv: list[str]) -> int:
     from ozagia.profile_cli import main
@@ -263,6 +267,8 @@ DELEGATES: dict[str, tuple[str, str]] = {
                              "(install|uninstall|status)"),
     "federation": ("_federation_main", "read-only federated graph queries "
                                       "(status|search|node)"),
+    "portfolio": ("_portfolio_main", "read-only explicit portfolio graph and task briefs "
+                                     "(graph|brief|impact)"),
     "profile": ("_profile_main", "ingest profiler/telemetry artifacts and join "
                                  "them to the graph (ingest|compare|formats)"),
 }

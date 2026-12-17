@@ -1,0 +1,313 @@
+"""Read-only portfolio planning graph over explicitly authorized local plans.
+
+This is a projection, not a task writer or substitute for repository graphs. Every
+member and plan path must be named by the local manifest; missing or invalid
+inputs remain visible and never imply readiness.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+from typing import Any
+
+from ozagia.core import bounded_read
+
+MAX_MANIFEST_BYTES = 256 * 1024
+MAX_PLAN_BYTES = 2 * 1024 * 1024
+
+
+def _digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def _read(root: Path, path: Path, limit: int) -> bytes:
+    return bounded_read.read_bytes(root, path, limit)
+
+
+def _table_cells(line: str) -> list[str]:
+    return [cell.strip() for cell in line.strip().strip("|").split("|")]
+
+
+def _parse_plan(project: str, plan: dict[str, Any], content: str) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    lines = content.splitlines()
+    for index, line in enumerate(lines):
+        if not line.lstrip().startswith("|"):
+            continue
+        cells = _table_cells(line)
+        if len(cells) < 4 or cells[0].lower() in {"id", "---"}:
+            continue
+        row_id = cells[0].strip("*` ")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", row_id):
+            continue
+        start = index - 1
+        while start > 0 and lines[start - 1].lstrip().startswith("|"):
+            start -= 1
+        if index - start < 2:
+            continue
+        headers = _table_cells(lines[start])
+        separator = _table_cells(lines[start + 1])
+        if len(headers) != len(cells) or len(separator) != len(cells) or not all(
+                re.fullmatch(r":?-{3,}:?", value) for value in separator):
+            continue
+        fields = dict(zip((re.sub(r"[^a-z]", "", h.casefold()) for h in headers), cells))
+        task_id = next((fields[key] for key in ("id", "task", "node", "workpackage") if key in fields), cells[0]).strip("*` ")
+        needs = next((fields[key] for key in ("needs", "depends", "dependencies", "blockingdependencies", "blockers") if key in fields), "—")
+        owner = next((fields[key] for key in ("owner", "lead", "accountable") if key in fields), "unknown")
+        status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")
+        detail = next((fields[key] for key in ("deliverableandacceptance", "deliverable", "workanddeliverable", "work", "milestone", "task") if key in fields), " | ".join(cells[1:]))
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", task_id):
+            continue
+        deps = [] if needs.strip() in {"—", "-", ""} else [v.strip() for v in re.split(r"[,;]", needs) if v.strip()]
+        rows.append({"id": f"{project}:{plan['id']}:{task_id}", "project": project,
+                     "plan": plan["id"], "local_id": task_id, "status": status,
+                     "needs": deps, "owner": owner, "summary": detail,
+                     "source": plan["path"], "line": index + 1})
+    return rows
+
+
+def load(manifest_path: str | Path) -> dict[str, Any]:
+    """Load an explicit local portfolio manifest and derive a deterministic graph."""
+    path = Path(manifest_path).expanduser().resolve()
+    try:
+        raw = json.loads(_read(path.parent, path, MAX_MANIFEST_BYTES))
+    except (OSError, ValueError, UnicodeError) as exc:
+        return {"ok": False, "error": f"cannot read portfolio manifest: {type(exc).__name__}: {exc}",
+                "members": [], "tasks": [], "edges": []}
+    if not isinstance(raw, dict) or raw.get("version") != 1 or not isinstance(raw.get("members"), list):
+        return {"ok": False, "error": "expected version 1 manifest with members array",
+                "members": [], "tasks": [], "edges": []}
+
+    members: list[dict[str, Any]] = []
+    tasks: list[dict[str, Any]] = []
+    for entry in raw["members"]:
+        if not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"].strip():
+            members.append({"id": None, "state": "invalid", "reason": "member requires a non-empty id"})
+            continue
+        member_id = entry["id"]
+        root_value = entry.get("root")
+        root = Path(root_value).expanduser() if isinstance(root_value, str) else None
+        if root is not None and not root.is_absolute():
+            root = path.parent / root
+        root = root.resolve() if root is not None else None
+        plans = entry.get("plans", [])
+        observed = _git_state(root, entry.get("revision")) if root is not None else {"state": "unavailable"}
+        member = {"id": member_id, "root": str(root) if root else None,
+                  "revision": entry.get("revision"), "observed": observed,
+                  "state": "ready", "plans": [], "omissions": []}
+        if root is None or not isinstance(plans, list):
+            member.update(state="invalid", reason="root and plans array are required")
+            members.append(member)
+            continue
+        for plan in plans:
+            if not isinstance(plan, dict) or not isinstance(plan.get("id"), str) or not isinstance(plan.get("path"), str):
+                member["omissions"].append({"state": "invalid", "reason": "plan requires id and path"})
+                continue
+            plan_path = Path(plan["path"])
+            candidate = (root / plan_path).resolve() if not plan_path.is_absolute() else plan_path.resolve()
+            try:
+                candidate.relative_to(root)
+            except ValueError:
+                member["omissions"].append({"id": plan["id"], "state": "denied", "reason": "plan path escapes declared member root"})
+                continue
+            try:
+                content_bytes = _read(root, candidate, MAX_PLAN_BYTES)
+                content = content_bytes.decode("utf-8")
+            except (OSError, ValueError, UnicodeError) as exc:
+                member["omissions"].append({"id": plan["id"], "path": str(candidate),
+                                            "state": "missing_or_unreadable", "reason": type(exc).__name__})
+                continue
+            plan_item = {"id": plan["id"], "path": str(candidate), "digest": _digest(content_bytes)}
+            member["plans"].append(plan_item)
+            tasks.extend(_parse_plan(member_id, plan, content))
+        if member["omissions"]:
+            member["state"] = "partial"
+        members.append(member)
+
+    by_scope: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for task in tasks:
+        by_scope[(task["project"], task["plan"], task["local_id"])] = task
+    edges: list[dict[str, str]] = []
+    for task in tasks:
+        for dep in task["needs"]:
+            target = by_scope.get((task["project"], task["plan"], dep))
+            if target is None:
+                task.setdefault("unknown_dependencies", []).append(dep)
+            else:
+                edges.append({"from": task["id"], "to": target["id"], "kind": "depends_on"})
+    task_ids = {task["id"] for task in tasks}
+    for relation in raw.get("links", []):
+        if not isinstance(relation, dict) or relation.get("kind") != "impacts":
+            continue
+        source, target = relation.get("from"), relation.get("to")
+        if source not in task_ids or target not in task_ids:
+            edges.append({"kind": "impacts", "from": source, "to": target,
+                          "state": "unresolved"})
+            continue
+        edges.append({"from": source, "to": target, "kind": "impacts", "state": "declared"})
+    cycles = _cycles(tasks, edges)
+    for task in tasks:
+        deps = [edge["to"] for edge in edges if edge.get("kind") == "depends_on" and edge["from"] == task["id"]]
+        dep_rows = [row for row in tasks if row["id"] in deps]
+        blockers = [row["id"] for row in dep_rows
+                    if not row["status"].casefold().startswith(("done", "complete"))]
+        blockers.extend(task.get("unknown_dependencies", []))
+        task["blockers"] = blockers
+        task["readiness"] = ("blocked" if blockers else
+                             "verified_done" if task["status"].casefold().startswith(("done", "complete")) else "unblocked_unknown")
+    critical = _critical_path(tasks, edges, cycles)
+    manifest_digest = _digest(_read(path.parent, path, MAX_MANIFEST_BYTES))
+    source_vector = [{"id": member["id"], "declared": member.get("revision"),
+                      "observed": member.get("observed", {}).get("head"),
+                      "dirty_digest": member.get("observed", {}).get("dirty_digest"),
+                      "plans": [plan["digest"] for plan in member["plans"]]}
+                     for member in members]
+    snapshot_digest = _digest(json.dumps({"manifest": manifest_digest, "sources": source_vector},
+                                         sort_keys=True, separators=(",", ":")).encode())
+    return {"ok": True, "schema": "ozagia.portfolio.v1", "manifest": str(path),
+            "manifest_digest": manifest_digest, "source_vector": source_vector,
+            "snapshot_digest": snapshot_digest,
+            "members": members, "tasks": tasks, "edges": edges, "cycles": cycles,
+            "critical_path": critical,
+            "counts": {"members": len(members), "plans": sum(len(m["plans"]) for m in members),
+                       "tasks": len(tasks), "edges": len(edges),
+                       "omissions": sum(len(m["omissions"]) for m in members),
+                       "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges)}}
+
+
+
+def _critical_path(tasks: list[dict[str, Any]], edges: list[dict[str, Any]],
+                   cycles: list[list[str]]) -> dict[str, Any]:
+    if cycles:
+        return {"state": "unknown", "reason": "dependency cycle prevents ordering"}
+    prerequisites: dict[str, list[str]] = {task["id"]: [] for task in tasks}
+    dependents: dict[str, list[str]] = {task["id"]: [] for task in tasks}
+    indegree = {task["id"]: 0 for task in tasks}
+    for edge in edges:
+        if edge.get("kind") != "depends_on" or edge.get("state") == "unresolved":
+            continue
+        prerequisites[edge["from"]].append(edge["to"])
+        dependents[edge["to"]].append(edge["from"])
+        indegree[edge["from"]] += 1
+    queue = sorted(node for node, count in indegree.items() if count == 0)
+    lengths = {node: 1 for node in queue}
+    previous: dict[str, str] = {}
+    visited = 0
+    while queue:
+        node = queue.pop(0)
+        visited += 1
+        for child in sorted(dependents[node]):
+            candidate = lengths[node] + 1
+            if candidate > lengths.get(child, 0):
+                lengths[child] = candidate
+                previous[child] = node
+            indegree[child] -= 1
+            if indegree[child] == 0:
+                queue.append(child)
+                queue.sort()
+    if visited != len(indegree):
+        return {"state": "unknown", "reason": "dependency ordering incomplete"}
+    endpoint = max(lengths, key=lambda node: (lengths[node], node), default=None)
+    path: list[str] = []
+    while endpoint is not None:
+        path.append(endpoint)
+        endpoint = previous.get(endpoint)
+    path.reverse()
+    unresolved = any(task.get("unknown_dependencies") for task in tasks)
+    return {"state": "partial" if unresolved else "complete", "tasks": path,
+            "length": len(path), "unresolved_dependencies": unresolved}
+
+
+def _git_state(root: Path, declared_revision: Any) -> dict[str, Any]:
+    try:
+        head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"],
+                              check=True, capture_output=True, text=True, timeout=2).stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain", "--untracked-files=normal"],
+                               check=True, capture_output=True, text=True, timeout=3).stdout
+        diff = subprocess.run(["git", "-C", str(root), "diff", "HEAD", "--binary"],
+                              check=True, capture_output=True, timeout=5).stdout
+        return {"state": "dirty" if dirty else "clean", "head": head,
+                "dirty_digest": _digest(dirty.encode("utf-8") + diff),
+                "dirty_entries": len(dirty.splitlines()),
+                "declared_revision_matches": head == declared_revision
+                    if isinstance(declared_revision, str) else None}
+    except (OSError, subprocess.SubprocessError):
+        return {"state": "unavailable"}
+
+
+
+def _cycles(tasks: list[dict[str, Any]], edges: list[dict[str, str]]) -> list[list[str]]:
+    adjacency: dict[str, list[str]] = {task["id"]: [] for task in tasks}
+    for edge in edges:
+        if edge.get("state") == "unresolved":
+            continue
+        if edge["from"] in adjacency and edge["to"] in adjacency:
+            adjacency[edge["from"]].append(edge["to"])
+    state: dict[str, int] = {}
+    stack: list[str] = []
+    found: set[tuple[str, ...]] = set()
+    def visit(node: str) -> None:
+        state[node] = 1
+        stack.append(node)
+        for target in adjacency[node]:
+            if state.get(target, 0) == 0:
+                visit(target)
+            elif state.get(target) == 1:
+                cycle = stack[stack.index(target):]
+                found.add(tuple(sorted(cycle)))
+        stack.pop()
+        state[node] = 2
+    for node in adjacency:
+        if state.get(node, 0) == 0:
+            visit(node)
+    return [list(cycle) for cycle in sorted(found)]
+
+
+def brief(graph: dict[str, Any], task_id: str) -> dict[str, Any]:
+    task = next((item for item in graph.get("tasks", []) if item["id"] == task_id), None)
+    if task is None:
+        return {"ok": False, "error": f"unknown task: {task_id}"}
+    blockers = [dep for dep in task.get("needs", [])
+                if not any(row["project"] == task["project"] and row["plan"] == task["plan"]
+                           and row["local_id"] == dep and row.get("status", "").casefold().startswith(("done", "complete"))
+                           for row in graph["tasks"])]
+    return {"ok": True, "snapshot": graph.get("snapshot_digest"), "task": task,
+            "blockers": blockers, "consumers": sorted(row["id"] for row in graph["tasks"]
+                if task["local_id"] in row.get("needs", []) and row["project"] == task["project"] and row["plan"] == task["plan"]),
+            "unknown_dependencies": task.get("unknown_dependencies", []),
+            "source_links": [{"path": task["source"], "line": task["line"]}]}
+
+
+def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
+    terms = [term.casefold() for term in re.findall(r"[\w.-]+", query) if term]
+    matched = [task for task in graph.get("tasks", [])
+               if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).casefold()
+                      for term in terms)]
+    ids = {task["id"] for task in matched}
+    adjacency: dict[str, list[str]] = {}
+    for edge in graph.get("edges", []):
+        if edge["kind"] == "depends_on":
+            adjacency.setdefault(edge["to"], []).append(edge["from"])
+        else:
+            adjacency.setdefault(edge["from"], []).append(edge["to"])
+    affected: set[str] = set()
+    pending = list(ids)
+    while pending:
+        current = pending.pop()
+        for target in adjacency.get(current, []):
+            if target not in affected and target not in ids:
+                affected.add(target)
+                pending.append(target)
+    for task in matched:
+        affected.update(row["id"] for row in graph.get("tasks", [])
+                        if row["project"] == task["project"] and row["plan"] == task["plan"]
+                        and task["local_id"] in row.get("needs", []))
+    return {"ok": True, "query": query, "matched": matched,
+            "consumers": [task for task in graph.get("tasks", []) if task["id"] in affected],
+            "snapshot": graph.get("snapshot_digest")}
+
+
+__all__ = ["load", "brief", "impact"]

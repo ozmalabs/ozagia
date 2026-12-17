@@ -89,6 +89,73 @@ names, counts or paths. No task relies on another worker's chat history.
 | B5 | B3,B4 | Bootstrap: two native workers and independent verifier complete a producer/consumer change. Serialize conflicting writers, permit disjoint work, reject stale test results and self-approval. Restart coordinator mid-run; second client resumes from graph alone. CLI first; existing terminal/web clients read the same journal. |
 | B6 | B5, operator-approved live pilot | Portfolio owners: observe all lanes, then transfer one bounded SDK task, one consumer, then media, controller, OS and Ozagia self-maintenance. Require one active owner per scope, an explicit release/claim handshake and rollback drill per lane. Verify a complete run without external harness processes. |
 
+## B0/B1 offline checkpoint
+
+`ozagia portfolio` reads only the explicit local manifest and plan files;
+`--manifest .ozagia/portfolio.json` is machine-local and ignored. It performs no
+reference sync, graph indexing, journal append, task claim, or writes in sibling
+checkouts. The current local manifest names six authorized roots and seven plan
+files, pinned to observed checkout revisions. B1 import produced 107 task rows,
+133 explicit in-plan dependencies, one resolved cross-project impact edge,
+two unresolved impact declarations, zero missing plan files, and a partial
+13-step critical path. All six checkouts are dirty; dirty digests, pinned HEADs
+and source-plan hashes are part of the snapshot. The source graph is partial,
+not evidence of portfolio completeness or task acceptance.
+
+The importer currently accepts Markdown DAG tables when IDs and dependency
+columns are structured. It preserves unrecognized dependency tokens as
+`unknown_dependencies`; it does not convert prose prerequisites into edges.
+The media plan's `R-media.impl` is a prose gate, not a ledger row, so its
+cross-project edge remains unresolved. The OS plan D3 is a prose section, not
+a task row. Ozma controller's archived plan is a narrative assessment without
+a recognized task table, and media has no recognized task table; both declared
+plans remain members with zero imported rows rather than inferred work. This
+is a B0 omission, not a pass. Plan authority is per source owner; the manifest
+is a local projection only.
+
+Offline regression command:
+
+```sh
+.venv/bin/python -m pytest -q tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py src/ozagia/cli.py
+```
+
+The real-plan CLI smoke uses `portfolio graph`, `portfolio brief` and
+`portfolio impact`; two clients consume the same `snapshot_digest`. The B1
+cross-project example is SDK T2 → Ozagia O2, labelled as an impact relation,
+not a blocking dependency. The owner and blockers come from the plan tables;
+unknown or prose prerequisites stay unknown. No sibling writes are made.
+
+## Bootstrap interface handoffs
+
+- **B2 Rust journal (window 7):** handoff event contract to portfolio reader:
+  stable `(portfolio, project, plan, local task ID)`, source revision vector,
+  event ID, expected journal revision, role/model route ID, attempt/phase,
+  state transition and evidence references. One journal writer remains
+  authoritative; the portfolio graph reads snapshots only and does not append
+  or claim/admit work. B2 owns durable append/replay, fencing and receipts.
+- **B4 native agent (window 0):** expose a scripted-provider adapter against
+  `harness.native.run`, transactional edit preview/base-hash receipt, test
+  receipt, checkpoint and interruption/recovery. The B1 CLI brief is the
+  bounded input, not hidden chat history. MR0 records route decision, start,
+  finish, cancellation, provider outage and corrected independent verdict;
+  idempotent replay by event ID, no prompt/secret storage, failed attempt cost
+  retained. The native agent remains the effect owner.
+- **B3/B5 coordinator:** deterministic dependency/readiness/admission logic
+  over the B1 snapshot and B2 journal; never require an inference route for
+  queue, handoff, pause, resume, revoke or evidence checks. Preserve existing
+  user routing configuration. Astra-only-for-design is an optional preset,
+  not a global provider rule. Tests cover Astra absent, manual route, global
+  lock, local-only, quota exhaustion and unavailable configured route.
+- **Adaptive routing MR0/MR1:** use
+  `2026-12-17_adaptive_model_routing.md` as the policy authority. MR0 belongs
+  with B4 scripted run/outcome receipts. MR1 is a read-only offline simulator
+  over pinned route/task/availability/economics snapshots; implement alongside
+  B3 only after its snapshot and outcome interfaces are ready. It must not
+  call `models.resolve` for dispatch or make provider calls. Preserve unknowns,
+  hard constraints, route explanations and reproducible tie-breaks; no
+  hardcoded provider rules.
+
 ## First workload and rollout
 
 Start with SDK interface intent I0/I1/T0 → controller I3, OzmaOS I4, media I5
