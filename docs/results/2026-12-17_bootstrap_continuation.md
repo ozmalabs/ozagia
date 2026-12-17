@@ -2886,6 +2886,25 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 fresh SDK cross-project impact retest
+
+Exported a fresh graph from the authorized local portfolio manifest, queried
+SDK `interface-intent:T2` in both Python and Rust clients, and compared the
+complete impact JSON objects. They are byte-semantically equal. Snapshot
+`a749f1f1efc4ac895a94b0cc3f36644487ab92a2ef1fdbbfe76bdadd2d67cf88`: 6 members,
+128 task rows and 149 edges. The query matched T2 and surfaced six declared
+impact consumers across both `ozma-sdk-coherence` and `ozagia`: SDK T3/T4/IQ and
+Ozagia I5/O2/O4. All six consumer source revisions are stale or dirty, and all
+CI evidence is unknown. This demonstrates cross-project impact visibility on
+the current authorized local plans, not a verified SDK dependency, current
+source parity, consumer acceptance, or permission to act.
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-sdk-impact-graph.json
+.venv/bin/python -m ozagia portfolio impact ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-sdk-impact-python.json
+cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-bootstrap-sdk-impact-graph.json > /tmp/ozagia-bootstrap-sdk-impact-rust.json
+```
+
 ## B1 authorized critical-path parity
 
 Compared the Python graph export's critical-path response with Rust
