@@ -665,6 +665,8 @@ Results: route-policy **22 passed** across five suites; formatting and strict Cl
 
 After the evidence-only OS scope correction, the authorized graph refreshed to `a5e63aab567bcb374ad48dc378b572b84ab2e33ba11ab98a6dc3460abf0aebe1`: 6 members, 7 plans, 132 tasks, 154 edges, 3 digest-only rejected rows, no omissions or ambiguous IDs, and 1 unresolved impact. The count increase from 131/153 is the source plan’s newly declared `ozagia:ozagia-ui-001:R5` task and its `R5 → R4` dependency; no code change or inference produced it. The graph preserves 13 OS D0–D13 work packages as unknown. Rust queue partition is 93 blocked, 39 unknown, zero verified-done, zero candidates and zero ambiguous tasks. All 132 CI observations are unknown. The remaining unresolved SDK I2→media R-media.impl relation is a prose gate, intentionally not imported as a task. B3 runtime admission remains gated by the absence of eligible candidates and the lack of an approved production `ClaimJournal` host binding.
 
+After route-readiness commit `76b1a6ed70`, a new authorized export at `d8d34d9ba7de02ae75298775f9d9a32e662a75ffff523f25c47fb783ff1af37b` retained the same counts and queue partition. Rust/Python brief, impact, critical-path, queue, and snapshot parity all passed on that exact export. This supersedes the preceding digest for current-state claims.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
