@@ -1,0 +1,135 @@
+//! Deterministic, read-only candidate queue projection over an authorized B1 snapshot.
+//! Candidates are not claims, admissions, or proof of verification. This crate
+//! does not reserve, dispatch, or persist work.
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+#[derive(Deserialize)]
+struct Portfolio {
+    schema: String,
+    snapshot_digest: String,
+    members: Vec<Member>,
+    tasks: Vec<Task>,
+}
+
+#[derive(Deserialize)]
+struct Member {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct Task {
+    id: String,
+    project: String,
+    status: String,
+    readiness: String,
+    #[serde(default)]
+    blockers: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct Queue {
+    pub schema: &'static str,
+    pub snapshot_digest: String,
+    pub scope: Vec<String>,
+    pub candidates: Vec<QueueTask>,
+    pub blocked: Vec<QueueTask>,
+    pub unknown: Vec<QueueTask>,
+    pub verified_done: Vec<QueueTask>,
+    pub ambiguous: Vec<String>,
+}
+
+#[derive(Serialize)]
+pub struct QueueTask {
+    pub id: String,
+    pub project: String,
+    pub status: String,
+    pub readiness: String,
+    pub blockers: Vec<String>,
+}
+
+fn is_terminal(status: &str) -> bool {
+    let status = status.trim().to_ascii_lowercase();
+    status.starts_with("done") || status.starts_with("complete")
+}
+
+/// Build a stable queue preview from an already-authorized portfolio graph.
+pub fn project(input: &str) -> Result<Queue, &'static str> {
+    let portfolio: Portfolio =
+        serde_json::from_str(input).map_err(|_| "invalid portfolio graph")?;
+    if portfolio.schema != "ozagia.portfolio.v1" || portfolio.snapshot_digest.trim().is_empty() {
+        return Err("invalid portfolio schema or snapshot digest");
+    }
+    if portfolio.members.is_empty() || portfolio.members.iter().any(|m| m.id.trim().is_empty()) {
+        return Err("portfolio scope has no valid members");
+    }
+    let members: BTreeSet<_> = portfolio
+        .members
+        .iter()
+        .map(|member| member.id.as_str())
+        .collect();
+    if members.len() != portfolio.members.len() {
+        return Err("duplicate portfolio member ID");
+    }
+    let mut id_counts = std::collections::BTreeMap::<String, usize>::new();
+    for task in &portfolio.tasks {
+        *id_counts.entry(task.id.clone()).or_default() += 1;
+    }
+    let mut ambiguous = BTreeSet::new();
+    let mut candidates = Vec::new();
+    let mut blocked = Vec::new();
+    let mut unknown = Vec::new();
+    let mut verified_done = Vec::new();
+    for task in portfolio.tasks {
+        if task.id.trim().is_empty() || !members.contains(task.project.as_str()) {
+            return Err("invalid or out-of-scope task");
+        }
+        if id_counts[&task.id] > 1 {
+            ambiguous.insert(task.id);
+            continue;
+        }
+        if task.status.trim().is_empty() {
+            return Err("task status is missing");
+        }
+        let row = QueueTask {
+            id: task.id,
+            project: task.project,
+            status: task.status,
+            readiness: task.readiness.clone(),
+            blockers: task.blockers,
+        };
+        match task.readiness.as_str() {
+            "blocked" => blocked.push(row),
+            "unblocked_unknown" if !is_terminal(&row.status) && row.status != "unknown" => {
+                candidates.push(row)
+            }
+            "unknown"
+                if !is_terminal(&row.status)
+                    && row.status != "unknown"
+                    && row.blockers.is_empty() =>
+            {
+                candidates.push(row)
+            }
+            "verified_done" => verified_done.push(row),
+            "unknown" => unknown.push(row),
+            _ => return Err("unsupported task readiness state"),
+        }
+    }
+    let by_id = |rows: &mut Vec<QueueTask>| rows.sort_by(|a, b| a.id.cmp(&b.id));
+    by_id(&mut candidates);
+    by_id(&mut blocked);
+    by_id(&mut unknown);
+    by_id(&mut verified_done);
+    let mut scope: Vec<_> = members.into_iter().map(str::to_owned).collect();
+    scope.sort();
+    Ok(Queue {
+        schema: "ozagia.portfolio-queue.v1",
+        snapshot_digest: portfolio.snapshot_digest,
+        scope,
+        candidates,
+        blocked,
+        unknown,
+        verified_done,
+        ambiguous: ambiguous.into_iter().collect(),
+    })
+}

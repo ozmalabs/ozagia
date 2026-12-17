@@ -192,9 +192,29 @@ or readiness.
 journal/event and claim-fencing contract; the B1 graph is deliberately
 read-only. No journal snapshot/event schema handoff has landed in this branch,
 so B3 queue admission and durable pause/resume/revoke remain gated. MR1's
-portfolio adapter exists as an offline preview, but outcome replay and real
-route/availability/economics sources are still gated on B4/B3 handoffs. B4
-(window 0) owns native-run receipt integration.
+portfolio adapter and B4 MR0 replay adapter are joined as an offline preview;
+real route/availability/economics sources remain caller-supplied. Window 0 is
+closed; its native-run receipt and replay adapter were carried into this branch,
+and the preserved four-attempt canary passes against the Rust MR1 manifest.
+B4's broader two-worker/restart journey and B2 journal-backed authority remain
+gated.
+
+**Read-only B3 queue preview:** `rust/noncore/portfolio-queue` consumes the
+already-authorized `ozagia.portfolio.v1` JSON graph and binds its result to the
+source `snapshot_digest`. It preserves readiness, blocker and terminal states;
+unknown-CI work may appear only as a candidate with its original `unknown`
+readiness, never as verified. Duplicate qualified task IDs are listed under
+`ambiguous` and excluded from candidate/blocked/unknown/done categories. It
+makes no journal write, claim, quota reservation, effect fence, or dispatch; it
+is a query projection, not the B3 admission coordinator.
+
+Verification: `cd rust/noncore/portfolio-queue && cargo fmt -- --check &&
+cargo test --locked --offline` → 2 tests passed. Running its CLI over the
+current authorized six-member manifest snapshot returned 6 candidates, 79
+blocked, 14 unknown, 0 verified-done, and 4 ambiguous IDs, bound to the graph
+digest. No row was promoted to verified completion. B2's durable journal/fencing
+contract and B3's atomic admission/quota behavior remain unimplemented pending
+handoff.
 Offline existing verification: `.venv/bin/python -m pytest -q
  tests/test_harness_native.py` → 64 passed. This includes scripted provider
 inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,

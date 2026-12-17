@@ -1,0 +1,62 @@
+use ozagia_portfolio_queue::project;
+use serde_json::{json, Value};
+
+fn graph() -> Value {
+    json!({
+        "schema":"ozagia.portfolio.v1", "snapshot_digest":"graph-01",
+        "members":[{"id":"sdk"}, {"id":"ozagia"}],
+        "tasks":[
+            {"id":"sdk:p:T2", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["sdk:p:T1"]},
+            {"id":"ozagia:p:O1", "project":"ozagia", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
+            {"id":"sdk:p:T0", "project":"sdk", "status":"Done", "readiness":"verified_done", "blockers":[]},
+            {"id":"sdk:p:T1", "project":"sdk", "status":"Open", "readiness":"unknown", "blockers":[]},
+            {"id":"sdk:p:T3", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
+            {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
+            {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["unknown"]}
+        ],
+        "edges":[], "cycles":[], "counts":{}
+    })
+}
+
+#[test]
+fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_evidence() {
+    let input = graph().to_string();
+    let queue = project(&input).unwrap();
+    assert_eq!(queue.schema, "ozagia.portfolio-queue.v1");
+    assert_eq!(queue.snapshot_digest, "graph-01");
+    assert_eq!(queue.scope, vec!["ozagia", "sdk"]);
+    assert_eq!(
+        queue
+            .candidates
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["ozagia:p:O1", "sdk:p:T1", "sdk:p:T3"]
+    );
+    assert_eq!(queue.candidates[1].readiness, "unknown");
+    assert_eq!(queue.blocked[0].id, "sdk:p:T2");
+    assert_eq!(queue.blocked[0].blockers, vec!["sdk:p:T1"]);
+    assert!(queue.unknown.is_empty());
+    assert_eq!(queue.verified_done[0].id, "sdk:p:T0");
+    assert_eq!(queue.ambiguous, vec!["sdk:p:DUP"]);
+}
+
+#[test]
+fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
+    let mut input = graph();
+    let first = project(&input.to_string()).unwrap();
+    input["tasks"].as_array_mut().unwrap().reverse();
+    assert_eq!(
+        serde_json::to_value(first).unwrap(),
+        serde_json::to_value(project(&input.to_string()).unwrap()).unwrap()
+    );
+
+    input["tasks"][0]["project"] = json!("hidden");
+    assert!(project(&input.to_string()).is_err());
+    input = graph();
+    input["tasks"][0] = input["tasks"][1].clone();
+    assert_eq!(
+        project(&input.to_string()).unwrap().ambiguous,
+        vec!["ozagia:p:O1", "sdk:p:DUP"]
+    );
+}

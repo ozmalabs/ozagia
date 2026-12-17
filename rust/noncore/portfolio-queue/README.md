@@ -1,0 +1,20 @@
+# Portfolio queue projection
+
+Read-only Rust candidate projection over the authorized JSON output of
+`ozagia portfolio graph`:
+
+```sh
+cargo test --locked --offline
+cargo run --locked --offline -- < authorized-portfolio.json
+```
+
+The report binds to `snapshot_digest`, sorts member/task identifiers for
+stable output, and preserves B1 readiness without upgrades. `candidates` are
+nonterminal tasks with no known blockers; their original readiness may remain
+`unknown` when current CI is absent. `blocked`, `unknown`, and `verified_done`
+remain separate. Duplicate qualified task IDs appear only under `ambiguous`
+and are excluded from every actionable category.
+
+This is a queue view, not B3 admission: it makes no claim, quota reservation,
+fence, journal write, dispatch, or readiness grant. Durable admission and
+reconciliation await the B2 journal and B3 coordinator contracts.
