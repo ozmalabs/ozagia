@@ -2,6 +2,13 @@
   "schema": "ozagia.interface_intent_dom.v1",
   "adapter": "web/src/lib/interface-intent.ts",
   "runtime_owner": "injected original Ozagia runtime; no production adapter",
+  "browser_validation": {
+    "browser": "Firefox 1509",
+    "node": "20.5.1",
+    "mode": "headless",
+    "cases": 2,
+    "owner": "in-memory fake"
+  },
   "application_instance": "app-instance-a",
   "authority_scope": "project-scope-a",
   "initial_revision": 4,

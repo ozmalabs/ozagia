@@ -2,8 +2,9 @@
 
 Candidate implementation on `codex/ozagia-o2-dom-intent`, based on
 `f7e63aa839182d5519f0f7d306aecbca482d8383`. The Svelte component is mounted
-in the web test DOM; it is not imported by an application route or production
-entrypoint, and no generated console assets are changed.
+in jsdom and a dedicated local Firefox page; it is not imported by an
+application route or production entrypoint, and no generated console assets
+are changed.
 
 `InterfaceIntentAdapter` projects owner-authorized pending operations with
 opaque row IDs held in an instance/scope/generation-local map. Patches require
@@ -35,14 +36,21 @@ same binding revision/scope. A late reply cannot restore a revoked DOM view.
 
 ## Evidence and limits
 
-`npm run check` passes with zero warnings. `npm test -- interface-intent.test.ts`
-passes four cases. Machine-readable trace
-`web/fixtures/interface-intent-dom.v1.json` has SHA-256
-`4a1f2882153229e84939c992e6d9dc7341cac3610df18254630561bc2ed9c99b`.
-The web dependencies were reused from the adjacent local
-checkout because the pinned `zimmerframe` tarball was missing from the offline
-npm cache; no network access was used. Full-browser behavior, the real Python
-owner adapter, captured T2/T3 cross-runtime traces, browser permission/focus/
-property/DOM/reconnect invalidation sources, independent review, A4, packaging
-and rollback remain unverified. No production route, authority or effect was
-changed.
+`npm run check` passes with zero warnings; all 309 web tests pass, including
+four interface-intent cases. The isolated Playwright run passes two Firefox
+1509 headless browser cases on Node 20.5.1:
+
+```sh
+web/node_modules/.bin/playwright test --config web/interface-intent.playwright.config.cjs
+```
+
+Machine-readable trace `web/fixtures/interface-intent-dom.v1.json` has
+SHA-256 `61441e6c0d9bce3a8f222e1112522838a098d62435032a6fcb1748a89aae6c71`.
+
+The web dependencies were reused from the adjacent local checkout because the
+pinned `zimmerframe` tarball was missing from the offline npm cache; the
+Firefox binary was already cached. No network access was used. These browser
+tests exercise the dedicated fake-owner page. The real Python owner adapter,
+captured T2/T3 cross-runtime traces, browser permission/focus/property/DOM/
+reconnect invalidation sources, independent review, A4, packaging and rollback
+remain unverified. No production route, authority or effect was changed.
