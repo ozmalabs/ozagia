@@ -2384,6 +2384,71 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 17 passed (2 suites).
 
+## Fresh B1 Python/Rust parity on identical authorized bytes
+
+Loaded the explicitly authorized machine-local `.ozagia/portfolio.json` once
+through `ozagia.core.portfolio.load`, wrote that graph projection as the shared
+input artifact, and ran the Rust brief, impact, queue and critical-path commands
+against those exact bytes. Python `portfolio.brief` and `portfolio.impact` ran
+against the same in-memory graph projection. Result: semantic JSON equality for
+Python/Rust brief and impact; every client reported snapshot
+`07730473ea321bd550b8de50aba74c1b8fd7b2e861e83211b9249f8f6fbfdd63`. Graph
+artifact SHA-256: `fe87dcbe28e0409ad45eaaa1c3aae779f37212962e0b0f3477a4d5b2f2f75e03`.
+Coverage: 6 explicitly authorized members, 7 plans, 128 tasks, 149 edges.
+
+The real SDK task `ozma-sdk-coherence:interface-intent:I2` resolves to owner
+`SDK + controller`, status `blocked`, with blockers `I1` and the unresolved
+`R2 candidate` token. Brief reports 3 direct same-plan consumers and 7 total
+impact consumers. The exact impact query `Portable Rust resolver and verifier`
+matched one task and returned 7 consumers, including cross-project
+`ozmaos:ozmads:D3`. Python and Rust critical path were exactly equal: partial,
+length 13, unresolved dependencies present. Rust queue covered every task:
+68 blocked, 60 unknown, zero candidates, zero verified-done, zero ambiguous.
+
+Reproduce offline with the isolated branch venv and the `ozagia-portfolio`
+binary built by the client crate (the shared JSON artifact is private to
+`$TMPDIR`):
+
+```sh
+TMPDIR=/tmp .venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+from ozagia.core import portfolio
+graph = portfolio.load(Path('.ozagia/portfolio.json'))
+assert graph.get('ok'), graph.get('error')
+Path('/tmp/ozagia-b1-parity-shared.json').write_text(
+    json.dumps(graph, ensure_ascii=False, indent=2, sort_keys=True) + '\\n')
+task = 'ozma-sdk-coherence:interface-intent:I2'
+query = 'Portable Rust resolver and verifier'
+for name, value in [('brief', portfolio.brief(graph, task)),
+                    ('impact', portfolio.impact(graph, query))]:
+    Path(f'/tmp/ozagia-b1-python-{name}-shared.json').write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + '\\n')
+PY
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-b1-parity-shared.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'Portable Rust resolver and verifier' < /tmp/ozagia-b1-parity-shared.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-b1-parity-shared.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-b1-parity-shared.json
+```
+
+A separate assertion script compared the Python/Rust brief and impact JSON
+objects, their source snapshot, critical-path output, and queue partition sum.
+The manifest's observed sibling pins are not thereby made clean or current;
+all CI/readiness and graph completeness limitations remain. Read-only parity is
+not task admission or proof that the inferred cross-project impact is a blocking
+dependency.
+
+Verification after recording this canary:
+
+```sh
+.venv/bin/python -m pytest -q tests/test_portfolio.py tests/test_portfolio_cli.py
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+The offline Python portfolio regressions and Rust client tests passed; the Rust
+queue and critical-path outputs consumed the recorded graph artifact directly.
+No source plan, sibling checkout, graph, or journal was written by this canary.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
