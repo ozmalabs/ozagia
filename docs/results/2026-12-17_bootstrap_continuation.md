@@ -4159,3 +4159,27 @@ artifacts used `/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/t
 with one Cargo job. No graph, checkout, journal, or production state was
 written. This does not change the earlier C0 eligibility refusal or B2/G2/
 host-authority gates.
+
+## B1 queue-to-admission snapshot identity regression
+
+Added an offline Rust admission test that first runs the portfolio queue on the
+fixture graph, selects qualified task `sdk:p:T1`, then passes the exact queue
+snapshot digest and candidate identity through schedule-gated claim preparation.
+The assertion binds the queue candidate, returned capability, claim, graph
+artifact digest and unchanged readiness. This tests the pure B1→B3 proposal
+seam; no journal append, production approval, host lease, or dispatch occurs.
+
+Verification:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Format check clean; admission passed 19 tests, including the new queue-to-
+admission test; portfolio-client passed 19 tests across two suites. While
+writing the test, first assumptions that only T1 would be queue-eligible were
+falsified (both fixture tasks are eligible), so the test now explicitly selects
+T1 by ID; the final run passed. This integration does not bridge the host
+resource authority or qualify actual queue readiness.

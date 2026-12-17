@@ -174,6 +174,37 @@ fn schedule_inputs(snapshot_digest: &str) -> ozagia_portfolio_queue::ScheduleInp
 }
 
 #[test]
+fn queue_and_scheduled_admission_share_one_snapshot_and_candidate_identity() {
+    use ozagia_portfolio_admission::prepare_scheduled_claim;
+
+    let queue = ozagia_portfolio_queue::project(GRAPH).unwrap();
+    assert_eq!(queue.snapshot_digest, "g1");
+    let candidate = queue
+        .candidates
+        .iter()
+        .find(|task| task.id == "sdk:p:T1")
+        .unwrap();
+
+    let prepared = prepare_scheduled_claim(
+        GRAPH,
+        &queue.snapshot_digest,
+        &revisions(),
+        &approval(&candidate.id),
+        schedule_inputs(&queue.snapshot_digest),
+    )
+    .unwrap();
+
+    assert_eq!(prepared.capability.qualified_task_id, candidate.id);
+    assert_eq!(prepared.capability.snapshot_digest, queue.snapshot_digest);
+    assert_eq!(prepared.claim.snapshot_digest, queue.snapshot_digest);
+    assert_eq!(
+        prepared.capability.graph_artifact_digest,
+        format!("{:x}", sha2::Sha256::digest(GRAPH.as_bytes()))
+    );
+    assert_eq!(prepared.capability.readiness, candidate.readiness);
+}
+
+#[test]
 fn scheduled_claim_proposal_is_bound_to_same_graph_and_approved_candidate() {
     use ozagia_portfolio_admission::prepare_scheduled_claim;
 
