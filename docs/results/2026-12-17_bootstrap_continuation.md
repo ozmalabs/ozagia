@@ -1861,6 +1861,33 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## B4 scripted disposable repair and review journey
+
+Added an end-to-end native-agent fixture that exercises the script through
+inspect, baseline developer tests, a transactional edit with the SHA-256 base
+receipt, post-edit workspace verification, passing developer tests, a
+checkpoint commit in the disposable repository, and two injected independent
+reviewers. The baseline failure is visible to the agent before it edits. The
+review packet and reviewer output remain explicitly `truth_assessed=false`; the
+fixture does not claim an accepted production change. All filesystem and Git
+effects are confined to pytest's disposable `tmp_path`, and the provider is a
+scripted loopback HTTP stub.
+
+Verification after the final test edit:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py
+.venv/bin/ruff check tests/test_harness_native.py
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Results: native harness suite 69 passed; Ruff clean; joined B4/MR1 cross-branch
+CLI canary 1 passed in 13.55s. Interrupt-after-effect reconciliation and
+lost-reply refusal remain separate existing tests; this journey itself does not
+simulate restart recovery. B4's required interruption-and-resume durability,
+second worker and coordinator-mediated resume remain unmet.
+
 ## Consolidated offline Rust portfolio and claim gates
 
 After the identity and preview changes, ran the offline Rust gates for MR1,

@@ -298,6 +298,71 @@ def test_scripted_native_change_reaches_disposable_checkpoint_and_review(repo, t
     assert len(_steps(log)) >= 3
 
 
+def test_native_offline_repair_verification_checkpoint_and_independent_review(repo, tmp_path):
+    from ozagia.eval.fulfillment_build import developer_tests
+
+    (repo / 'tests' / 'test_mod.py').write_text(
+        'import unittest\nfrom pkg.mod import add\n\n'
+        'class AddTests(unittest.TestCase):\n'
+        '    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n',
+        encoding='utf-8')
+    base = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+    test_runs = []
+    edit_verifications = []
+
+    def run_tests(remaining):
+        result = developer_tests(repo, remaining)
+        test_runs.append(result['test_run']['exit_code'])
+        return result
+
+    def verify_edit_batch(step, remaining):
+        source = (repo / 'pkg/mod.py').read_text(encoding='utf-8')
+        receipt = {'verified': 'return a + b' in source,
+                   'step': step, 'remaining_s': round(remaining, 3)}
+        edit_verifications.append(receipt)
+        return receipt
+
+    script = [
+        reply(tool_call('read', {'path': 'pkg/mod.py'}, 'inspect')),
+        reply(tool_call('run_tests', {}, 'baseline-tests')),
+        reply(tool_call('edit', {'path': 'pkg/mod.py', 'oldString': 'return a - b',
+                                 'newString': 'return a + b'}, 'transactional-repair')),
+        reply(tool_call('run_tests', {}, 'post-repair-tests')),
+        final('The transactional repair passed the developer suite.'),
+    ]
+    log = tmp_path / 'offline-repair-review'
+    with StubLLM(script) as stub:
+        result = _run(stub, repo, log, allowed_tools={'read', 'edit'},
+                      transactional_edits=True, run_tests=run_tests,
+                      verify_edit_batch=verify_edit_batch)
+        assert 'exit 1' in _tool_msgs(stub.posts()[2]['body'])[1]['content']
+        assert 'exit 0' in _tool_msgs(stub.posts()[4]['body'])[-1]['content']
+
+    assert result['stopped'] == 'done' and result['exit_code'] == 0
+    assert test_runs == [1, 0]
+    assert len(edit_verifications) == 1 and edit_verifications[0]['verified']
+    events = _steps(log)
+    tool_rows = [tool for event in events for tool in event['tools']]
+    edit_row = next(tool for tool in tool_rows if tool['name'] == 'edit')
+    assert edit_row['edit_receipt']['applied'] is True
+    assert len(edit_row['edit_receipt']['base_sha256']) == 64
+    assert events[2]['verification_receipt'] == edit_verifications[0]
+    assert [row['test_run']['exit_code'] for row in tool_rows if 'test_run' in row] == [1, 0]
+
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'offline native repair checkpoint')
+    head = subprocess.check_output(['git', '-C', str(repo), 'rev-parse', 'HEAD'], text=True).strip()
+    packet = code_review.review_range(repo, f'{base}..{head}', max_file_bytes=1024,
+                                      worktree_base='master')
+    assert packet['preflight']['ok'] and packet['truth_assessed'] is False
+    review = code_review.run_injected_reviews(packet, {
+        'offline-verifier-a': lambda _packet: [],
+        'offline-verifier-b': lambda _packet: [],
+    })
+    assert review['model_review']['reviewer_count'] == 2
+    assert review['truth_assessed'] is False
+    assert review['model_review']['truth_assessed'] is False
+
 def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, monkeypatch):
     from ozagia.harness import search_fulfillment
 
