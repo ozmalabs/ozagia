@@ -56,7 +56,15 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
     if len(matching) != 1:
         raise ValueError('task ID is ambiguous in the portfolio snapshot')
     task = matching[0]
-    if not any(isinstance(member, dict) and member.get('id') == task.get('project') for member in members):
+    project, plan, local_id = task.get('project'), task.get('plan'), task.get('local_id')
+    if (not all(isinstance(value, str) and value.strip() and ':' not in value
+                for value in (project, plan, local_id))
+            or task_id != f'{project}:{plan}:{local_id}'):
+        raise ValueError('task qualified identity does not match portfolio fields')
+    member_ids = [member.get('id') for member in members if isinstance(member, dict)]
+    if len(member_ids) != len(members) or len(set(member_ids)) != len(member_ids):
+        raise ValueError('portfolio member scope is invalid or ambiguous')
+    if project not in member_ids:
         raise ValueError('task is outside the portfolio member scope')
     if task.get('readiness') == 'blocked' or task.get('blockers'):
         raise ValueError('blocked task cannot produce a routing preview')

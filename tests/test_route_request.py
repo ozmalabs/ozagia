@@ -11,8 +11,8 @@ def _portfolio():
     return {
         'schema': 'ozagia.portfolio.v1', 'snapshot_digest': 'graph-snapshot',
         'members': [{'id': 'sdk'}],
-        'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown',
-                   'source_revision_state': 'current', 'blockers': []}],
+        'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
+                   'readiness': 'unknown', 'source_revision_state': 'current', 'blockers': []}],
     }
 
 
@@ -96,7 +96,8 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
         build_portfolio_preview(projection, _portfolio() | {'members': [{'id': 'other'}]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='blocked task'):
         build_portfolio_preview(projection, _portfolio() | {'tasks': [
-            {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'blocked', 'blockers': ['dep']}
+            {'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
+             'readiness': 'blocked', 'blockers': ['dep']}
         ]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     duplicate = _portfolio()['tasks'][0]
     duplicate_stale = duplicate | {'source_revision_state': 'stale'}
@@ -105,7 +106,8 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
             projection, _portfolio() | {'tasks': [duplicate, duplicate_stale]}, *args[2:],
             inquiry=_inquiry(), authorized_replay_scope='scope-a')
     for state in ('dirty', 'stale', 'unavailable', 'unpinned', 'partial', None):
-        task = {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown', 'blockers': []}
+        task = {'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
+                'readiness': 'unknown', 'blockers': []}
         if state is not None:
             task['source_revision_state'] = state
         with pytest.raises(ValueError, match='source revision is not current'):
@@ -116,6 +118,33 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
     with pytest.raises(ValueError, match='Boolean approved'):
         build_portfolio_preview(*args[:-1], [{'approved': 1, 'route': {'id': 'loopback'}}],
                                 inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
+
+def test_build_portfolio_preview_rejects_ambiguous_member_scope():
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio() | {'members': [{'id': 'sdk'}, {'id': 'sdk'}]}
+    with pytest.raises(ValueError, match='member scope is invalid or ambiguous'):
+        build_portfolio_preview(
+            projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
+@pytest.mark.parametrize('mutated_task', [
+    {'plan': 'bad:plan'},
+    {'local_id': 'bad:task'},
+    {'project': 'other'},
+])
+def test_build_portfolio_preview_rejects_mismatched_qualified_task_fields(mutated_task):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    graph['tasks'] = [graph['tasks'][0] | mutated_task]
+    with pytest.raises(ValueError, match='qualified identity'):
+        build_portfolio_preview(
+            projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
 
 
 def test_portfolio_request_cli_emits_rust_preview_envelope(tmp_path, capsys):

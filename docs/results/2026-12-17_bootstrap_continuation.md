@@ -1787,6 +1787,34 @@ passed; Ruff clean. Authorized portfolio snapshot
 tasks, reports a partial critical path, and matches Rust exactly. No graph,
 journal, or sibling checkout writes.
 
+## MR1 preview validates qualified snapshot identity
+
+The Python portfolio-preview adapter now validates the selected task's
+`project`, `plan`, and `local_id` components and requires them to reconstruct
+the requested qualified ID exactly before building a Rust preview request. It
+also rejects malformed or duplicate member scopes rather than treating a
+matching member as sufficient when another namespace collision exists. This
+keeps the CLI adapter aligned with Rust MR1's task identity checks and prevents
+an inconsistent, caller-supplied graph envelope from reaching route evaluation.
+
+Offline regressions mutate each task identity component and provide duplicate
+member IDs. The existing happy-path and refusal cases remain in the same focused
+suite.
+
+Verification after the final code edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
+.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --test portfolio_preview
+```
+
+Results: Python route request/evidence tests 12 passed; Ruff clean; Rust
+portfolio-preview integration tests 22 passed; format check clean. This is an
+offline preview contract only; it does not authorize, dispatch or select a live
+provider.
+
 ## Qualified namespace identity validation
 
 B1 previously allowed plan IDs from the explicit manifest to contain `:` or
