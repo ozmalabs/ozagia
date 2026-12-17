@@ -1,10 +1,9 @@
 # Rust implementation DAG evidence
 
-This worktree is based on `a5cdbdc` and does not contain the broader
-implementation DAG from the active migration checkout. This record captures
-the completed node evidence available on this branch; it does not imply
-production authority or close later parity, security, packaging, or rollback
-gates.
+This worktree is based on `2acc60c` and carries isolated Rust report and
+project-task-journal slices. This record captures completed node evidence
+available here; it does not imply production authority or close later parity,
+security, packaging, or rollback gates.
 
 | Node | Status | Evidence | Remaining gate |
 | --- | --- | --- | --- |
@@ -16,7 +15,50 @@ gates.
 | A-edit: edit wire contract | Implemented, opt-in contract; no bridge | `rust/noncore/edit-wire` defines strict v1 request/response shapes and shared fixtures. Rust tests preserve `from_python: false` as the crate's own capability statement. `rust/scripts/validate_edit_wire_fixtures.py` checks Python `LosslessText` error code and message categories and proves Python tokenizer capability by running the shared probe and comparing render, leaves and stats. Stable and Rust 1.70 tests (5 each), Python semantic validator, formatting, dependency tree and diff checks pass; commits `77d62c0` plus follow-up `d8f7a8b`. | No bridge or production route. Serde parser wording remains implementation-specific; host capability wiring, package/security, broad parser diagnostics and rollback gates remain before routing. Python remains authoritative. |
 | A-daemon: frame and deadline contract | Partial contract, no server | `rust/noncore/daemon-wire` defines v1 NDJSON framing, object envelopes, opaque fields, byte caps on encode/decode, blank/error frames, missing/null/mismatched reply IDs, and strict pre-dispatch `tool`/`after` deadline behavior. Shared Python fixtures validate the legacy envelope rules and call its `_expired` predicate with fixed time. Rust stable and 1.70 tests (7 each), Python validators, Ruff, format, dependency tree and diff checks pass. Commits `4ab82c2`, `b35a337`, and `434d348`. | CPython and serde JSON diagnostics can differ. No cancellation protocol: after possible dispatch, timeout/disconnect means unknown outcome and requires reconciliation before retry. No socket lifecycle, dispatch, auth, protocol-version/capability negotiation or runtime route. Deadline predicate only models expiry before dispatch; no authority. |
 | B: `edit-lossless` pure leaf library | Implemented, opt-in library; no production bridge | `rust/noncore/edit-lossless` is a standalone std-only crate checked against `src/ozagia/edit/lossless.py`. Shared line, replacement, snapshot and error TSV fixtures validate exact resulting leaf boundaries, ordered CST/stats (including empty leaves and key collisions), malformed constructors, and range failures in both languages. Stable and Rust 1.70 `cargo test --locked` pass (11 tests); `cargo fmt --check`, dependency tree (empty), Python shared-fixture validator, and `git diff --check` pass. | `from_python` remains Python tokenizer-only. No FFI/runtime bridge or production routing. Bridge must explicitly handle unpaired surrogates and Python arbitrary-size integers. Packaging/clean-install, security review, compatibility window, and rollback gate remain open; Python stays authoritative. |
+| B2/B3: project task journal and qualified adapter | Implemented, opt-in disposable contract; no production writer | `rust/noncore/project-task-journal` plus lockfile and the B3 public contract fixture. Stable and Rust 1.70 each pass 53 tests; Rust 1.70 test code checks pass for Windows GNU/MSVC. Current six-case B2/B1 claim-check passes after updating its synthetic queue rows with required `source_revision_state: current`. GE12 replay retains recipient operation identity and decisive warnings and separates a lost acknowledgement with observed effect from an unobserved effect. | Python `OutcomeStore` remains authoritative; project-wide writer and safe integration are absent. Windows journal I/O is unsupported; power-loss durability, production authorization, consumer-owned cross-checkout qualification, packaging and rollback remain. G2/G3/G4 unchanged. |
 | O2: interaction reducer, Widget IR, event adapter and presenters | Partial, std-only pilot | `ozagia-interaction` owns canonical modes and explanations, redacted snapshots, principal-bound requests, per-mode selection, scoped pending reviews, typed outcomes/effects and deterministic Auto resolution. Twenty-four interaction tests cover reducer and CLI projection. `ozagia-widget-ir` exposes four typed widgets with full selected/effective scope/target/action/rationale/ambiguity, stable accessible labels/order, and omission of internal identity; four tests cover ordered projection, effect-free conversion, shared web/terminal/CLI event traces, ID-free review index mapping, and host-only submit intent. CLI, Ratatui and Leptos SSR render the complete explanation with terminal/HTML escaping and redaction. Ratatui has ten TestBackend/key-binding tests at 34×20/52×24/80×30; Leptos has three SSR tests. Stable and Rust 1.70 workspace/Ratatui tests and stable Leptos tests pass; formatting and dependency checks pass. Commits `2d87c42`, `6fc6e71`, `67a2409`, `3a6ed0b`, `af41f38`, `129b790`, and `7db00b9`, `8c82025` (focus-safe BackTab mode cycle). | Browser/CLI bindings, terminal event-loop/PTY, CLI entrypoint, true cross-renderer trace/effect parity, real PTY/piped-JSON, full compact-status presentation, packaging and rollback remain. SSR Leptos requires Rust 1.89 and is not hydrated. No production dispatch; G2/G4 remain waiting. |
+
+## B2/B3 project task journal (2026-12-17)
+
+The canonical writer found in the current Python source is
+`OutcomeStore` at `<state>/outcomes/journal.jsonl`. No Rust project-wide task
+journal writer exists in the active runtime, and the outcome journal does not
+claim paths across projects or worktrees. The copied
+`rust/noncore/project-task-journal` crate is an independent, opt-in file-backed
+contract; it is not connected to that writer, a portfolio graph, or runtime
+dispatch.
+
+Its public fixture
+`rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json` has
+SHA-256 `16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
+It pins four-part `TaskAddress`, source revision vectors, import preview,
+revision checks, atomic claims, cancellation, fencing, receipts, and restart
+behavior. V1 record hashes remain compatible; V2 authenticates decision time
+so expired overlapping claims replay at acceptance time. Stable and Rust 1.70
+each pass 53 crate tests, including replayed operation identity, warnings,
+uncertain/reopened outcomes, lost-reply deduplication and the distinct
+recipient-effect states. Windows GNU and MSVC test code passes Rust 1.70
+compile checks, while journal filesystem access remains explicitly unsupported.
+
+The six-case external claim-check originally failed against the current queue
+because its synthetic tasks lacked the queue-required
+`source_revision_state: current`. After updating only those synthetic fixture
+rows, the direct offline command passes all six cases against the current B1
+queue and this candidate journal crate. No queue, lock pin, or production
+graph was modified. See
+[`2026-12-17_b2_project_task_journal_handoff.md`](../results/2026-12-17_b2_project_task_journal_handoff.md)
+for writer/gap details, exact commands, B3 contract limits, and the historical
+external retest reconciliation.
+
+GE12 is applied at the route consumer: a lost acknowledgement with an observed
+recipient effect stays distinct from an effect that was not observed; replay
+restores operation identity; decisive exclusion warnings survive projection.
+Do not turn these into a single success score. Recipient outcome, contribution
+and alternative cost remain separate measures, and inquiry cost is reported
+separately when B4 evaluates alternatives. Follow the B4 inquiry rule by
+reusing authorized task evidence and asking only for missing decisive
+information. This preview does not estimate those values. Python remains the
+compatibility writer; G2/G3/G4 and all runtime approval gates remain intact.
 
 ## R9 built-in aperture data checkpoint (2026-12-17)
 
@@ -88,3 +130,98 @@ Python. Fixture SHA-256 is
 `f7c0639af7f6f8be1dc9b8f507e2c17c1498414ac9f69493aaf768afc032cc1a`.
 Runtime routing, CLI parity, malformed-view diagnostics, non-Unix filesystem
 support and rollback remain open.
+
+## R13 opt-in report CLI consumer (2026-12-17)
+
+`rust/crates/ozagia-view-cli` adds an unrouted `ozagia-view` executable over the
+existing report APIs. It supports aperture listing, JSON/HTML selection, root
+and graph paths, scope depth/node, stdout and atomic file output. The CLI
+resolves `OZAGIA_ROOT` and `OZAGIA_STATE_DIR` with the Python config semantics,
+uses bounded no-follow graph reads and repository aperture loading, and has
+no refresh, model, network, or graph-write path. Seven process-level tests cover
+help, invalid format status, built-in listing on a nonexistent root (including
+Python's list-before-depth-validation order), relative state-directory
+selection, and JSON/HTML projection plus file output from explicit graphs,
+including a relative graph path resolved from the caller's working directory,
+absolute and relative `OZAGIA_STATE_DIR`, and `--node`/`--depth` scope on a
+nonempty graph. A Unix regression test also proves `--out` does not follow a
+symlink at the old predictable temporary-file path: it reserves a unique
+sibling with `create_new`, writes through the open handle, then renames it into
+place. Graph paths are lexically normalized so `..` works like Python's
+resolved graph paths without canonicalizing through symlinks; a CLI test proves
+that explicit symlinked graph files remain refused. CLI `--depth` now accepts
+Python-style signed decimal strings with
+surrounding whitespace and digit separators, saturates arbitrarily large
+positive values to the report API's platform bound, and rejects values beyond
+Python's default 4300-digit conversion limit. Unicode 15.0 decimal digits and
+Unicode whitespace are handled. Shared differential cases cover Arabic and
+fullwidth digits, NBSP, 400-digit positive and negative values, separators and
+the over-limit error. Option-token values now match argparse's missing-value
+behavior; negative integers are consumed as values, while negative decimal
+tokens reach the integer conversion and fail there.
+Stable and Rust 1.70 CLI/report verification each pass all 28 tests after
+the Python-compatible JSON diagnostic mapper allocation cleanup. The current
+report API source SHA-256 is
+`c41a6cac19028bbbc22fb90d39168943808d9b9a1831001edd71d818bfe55afd`;
+the report view/diagnostic mapper SHA-256 is
+`5a66495174aebe07e5a3f8184d780a579c71ee0d8891cd211eddd9b182c9989b`. The
+current CLI source SHA-256 is
+`332d68200092d29c406b06d27e63b5ecaccf7a5d2ebb1b8e52b8797acaeabf67`; its
+integration test SHA-256 is
+`f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
+The report graph-reader diagnostic mapper in
+`rust/crates/ozagia-report/src/view.rs` has SHA-256
+`5a66495174aebe07e5a3f8184d780a579c71ee0d8891cd211eddd9b182c9989b`.
+Stable command:
+`TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/ozagia-o7-read-graph/.rust-target CARGO_BUILD_JOBS=2 cargo test --offline --locked --manifest-path rust/Cargo.toml -p ozagia-view-cli -p ozagia-report`;
+Rust 1.70 command:
+`TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/ozagia-o7-read-graph/.rust-target-rust170 CARGO_BUILD_JOBS=2 cargo +1.70 test --offline --locked --manifest-path rust/Cargo.toml -p ozagia-view-cli -p ozagia-report`.
+`cargo fmt --check` and `git diff --check` pass. Stable and Rust 1.70
+`cargo package --offline --locked` verification succeeds with temporary local
+patches for unpublished `ozagia-report` and `ozagia-fs`.
+
+`rust/scripts/validate_view_cli.py` runs Python and Rust with matching isolated
+roots and compares exit status, stdout, stderr, and generated file bytes for
+help and parser errors, unique option abbreviations, `--option=value`,
+ambiguous options, missing option values, negative numeric values, ASCII and
+Unicode depth forms, aperture listing, JSON, HTML, scoped projection, unknown
+aperture, missing/malformed/non-object graphs, repository
+overrides, malformed repository aperture provenance, environment-selected
+root, relative and absolute state directories, `..` path normalization,
+explicit-root precedence, and HTML file output.
+The output probe also verifies replacement of an existing destination symlink
+without modifying its target.
+Twenty-seven malformed JSON inputs now match Python's diagnostic text, line,
+column and character position, including missing values/delimiters, malformed
+literals/numbers, incomplete and invalid Unicode escapes, unquoted keys,
+trailing commas/data and EOF contexts. Additional differential probes exposed
+and closed sorted-key listing, unknown-aperture diagnostics, and full
+source-path attribution for malformed repository apertures. The validator
+passes with both stable and Rust 1.70 binaries. TOML parser wording remains
+implementation-specific while error status and source attribution match.
+The CLI integration test SHA-256 is
+`f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
+Validator SHA-256:
+`1eada6ce9767ee28dc8665f39b686f919bfa0a78ccee11b3b84971835461aa21`.
+
+This is a consumer smoke slice, not full `view_cli.py` parity: decimal blocks
+newer than Unicode 15.0, process-specific Python integer digit-limit overrides,
+more filesystem error conditions, uncommon malformed JSON categories and
+broader argument/data fixtures still need direct differential coverage. It
+remains opt-in and does not change Python routing.
+
+The CLI package gate verifies the generated archive locally. Its path
+dependency on the not-yet-published `ozagia-report` includes an explicit
+`0.1.0` version requirement. Stable `cargo package` packages and verifies
+offline with temporary local patches for `ozagia-report` and `ozagia-fs`;
+the staged package's three unit and eight CLI integration tests also pass
+under Rust 1.70 with the same local patches. Rust 1.70 is the declared
+minimum version. No publish was performed. Registry-only clean-install,
+native platform packaging and rollback evidence remain open.
+GE12 applies at the task-journal consumer decision. Keep lost acknowledgement
+separate from missing recipient effect; restore operation identity on replay;
+retain decisive warnings in projections. Use existing task evidence and ask
+only for missing decisive information. At recipient selection, assess recipient
+outcome, contribution, and alternative cost separately, compare with doing
+nothing, and report inquiry cost separately from the recipient outcome. This
+read-only CLI does not collapse those dimensions into projection weights.
