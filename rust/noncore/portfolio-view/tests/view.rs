@@ -38,6 +38,15 @@ fn brief_preserves_snapshot_blockers_consumers_and_source_link() {
 fn impact_walks_declared_cross_project_edges_and_preserves_order() {
     let result: Value =
         serde_json::from_str(&impact(&graph(), "Svelte DOM bridge").unwrap()).unwrap();
+    let by_id: Value =
+        serde_json::from_str(&impact(&graph(), "ozma-sdk-coherence:interface-intent:T2").unwrap())
+            .unwrap();
+    assert_eq!(
+        by_id["matched"][0]["id"],
+        "ozma-sdk-coherence:interface-intent:T2"
+    );
+    assert_eq!(by_id["consumers"], result["consumers"]);
+    assert_eq!(by_id["snapshot"], result["snapshot"]);
     assert_eq!(result["snapshot"], "snapshot-1");
     assert_eq!(
         result["matched"][0]["id"],

@@ -155,20 +155,29 @@ pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
 }
 
 pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
-    let terms = tokens(query);
-    if terms.is_empty() {
-        return Err("impact query must contain at least one searchable term");
-    }
     let graph = parse(input)?;
-    let matched = graph
+    let exact = graph
         .tasks
         .iter()
-        .filter(|task| {
-            let haystack =
-                format!("{} {} {}", task.summary, task.local_id, task.plan).to_lowercase();
-            terms.iter().all(|term| haystack.contains(term))
-        })
+        .filter(|task| task.id == query)
         .collect::<Vec<_>>();
+    let matched = if exact.is_empty() {
+        let terms = tokens(query);
+        if terms.is_empty() {
+            return Err("impact query must contain at least one searchable term");
+        }
+        graph
+            .tasks
+            .iter()
+            .filter(|task| {
+                let haystack =
+                    format!("{} {} {}", task.summary, task.local_id, task.plan).to_lowercase();
+                terms.iter().all(|term| haystack.contains(term))
+            })
+            .collect::<Vec<_>>()
+    } else {
+        exact
+    };
     let mut counts = BTreeMap::<&str, usize>::new();
     for task in &graph.tasks {
         *counts.entry(task.id.as_str()).or_default() += 1;

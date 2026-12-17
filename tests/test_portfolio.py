@@ -59,6 +59,10 @@ def test_brief_and_impact_share_stable_snapshot(tmp_path):
     assert brief["snapshot"] == impact["snapshot"]
     assert brief["consumers"] == ["sdk:sdk-dag:I3"]
     assert impact["consumers"][0]["local_id"] == "I3"
+    exact_impact = portfolio.impact(graph, "sdk:sdk-dag:I0")
+    assert [task["id"] for task in exact_impact["matched"]] == ["sdk:sdk-dag:I0"]
+    assert exact_impact["consumers"] == impact["consumers"]
+    assert exact_impact["snapshot"] == impact["snapshot"]
     import pytest
     unresolved_graph = dict(graph)
     unresolved_graph["tasks"] = [dict(task, needs=[]) for task in graph["tasks"]]

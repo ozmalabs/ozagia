@@ -271,10 +271,14 @@ blockers and same-plan brief consumers matched; Python/Rust impact matched the
 same six declared consumers. The queue reported 6 candidates, 79 blocked, 14
 unknown, 0 verified-done and 4 ambiguous; all ambiguous IDs were excluded from
 actionable categories. The graph had six members, 107 task rows, 127 edges,
-two unresolved impacts and four ambiguous IDs. No unresolved link was traversed.
-The dedicated duplicate fixture
-preserves both source rows, withholds dependency edges through the collision,
-and reports unknown critical-path order. Portfolio/CLI regressions → 49 passed;
+two unresolved impacts and four ambiguous IDs. No unresolved link was traversed. Exact qualified ID impact lookup now works
+in both Python and Rust: `ozma-sdk-coherence:interface-intent:T2` produced the
+same six declared consumers in both clients on snapshot
+`9dad541a3c72e42325c56bc69be4d6c388c17b4bc59988344b5a06d9115ae28b`. The
+search-text form remains supported; ambiguous exact IDs are refused. The
+separate duplicate-ID fixture preserves both source rows, withholds dependency
+edges through the collision, and reports unknown critical-path order.
+Portfolio/CLI regressions → 50 passed;
 Rust view → 5 passed; Rust queue → 2 passed; scoped Ruff passed.
 
 Focused portfolio/CLI tests → 48 passed; scoped Ruff passed. No B3/B5 write, restart or transfer obligation can be advanced without B2's
