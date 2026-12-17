@@ -53,6 +53,11 @@ pub fn resolve_apertures(
     ordered.sort_by(|left, right| left.0.cmp(&right.0));
 
     for (filename, contents) in ordered {
+        if filename.contains('/') || filename.contains('\\') {
+            return Err(catalog_error(format!(
+                "{filename}: expected a basename, not a path"
+            )));
+        }
         let stem = filename
             .strip_suffix(".toml")
             .filter(|stem| !stem.is_empty())
@@ -175,5 +180,13 @@ mod tests {
             .unwrap_err()
             .to_string();
         assert!(error.starts_with("broken.toml:"));
+    }
+
+    #[test]
+    fn override_names_must_be_basenames() {
+        let error = resolve_apertures(&[("nested/local.toml".into(), "title='x'".into())])
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("expected a basename"));
     }
 }
