@@ -7,8 +7,9 @@ evidence. Callers can explicitly say there is no fixed deadline; omission or
 whitespace fails closed. This builds on the preceding B4 fix requiring the
 `doing_nothing` alternative.
 
-The focused `portfolio_preview` suite passes 26/26 on stable and Rust 1.70,
-offline with `--locked`. Formatting and `git diff --check` pass. Cargo build
+The full `ozagia-route-policy` crate suite passes 34/34 (26 portfolio-preview
+and 8 replay tests) on stable and Rust 1.70, offline with `--locked`.
+Formatting and `git diff --check` pass. Cargo build
 targets are disk-backed under `/applications/data`; `TMPDIR=/tmp`, two jobs.
 
 This is a preview contract only. Recipient outcomes remain unverified unless
