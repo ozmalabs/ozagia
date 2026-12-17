@@ -106,8 +106,14 @@ two unresolved impact declarations, zero missing plan files, and a partial
 and source-plan hashes are part of the snapshot. The source graph is partial,
 not evidence of portfolio completeness or task acceptance.
 
-The importer currently accepts Markdown DAG tables when IDs and dependency
-columns are structured. It preserves unrecognized dependency tokens as
+The importer accepts Markdown DAG tables when IDs and dependency columns are
+structured. Repeated qualified task IDs are preserved as source rows but marked
+`identity_state=ambiguous`; dependencies through ambiguous sources or targets
+are withheld, readiness is `unknown`, and critical-path ordering is unknown
+rather than choosing a row by input order. Brief and impact helpers reject
+ambiguous selected IDs. The current real graph contains four ambiguous
+qualified IDs, reflected in `counts.ambiguous_task_ids` and Rust queue
+`ambiguous`. Unrecognized dependency tokens are preserved as
 `unknown_dependencies`; it does not convert prose prerequisites into edges.
 The media plan's `R-media.impl` is a prose gate, not a ledger row, so its
 cross-project edge remains unresolved. The OS plan D3 is a prose section, not
@@ -247,6 +253,15 @@ and CLI errors. Current authorized CLI smoke (graph, brief and impact over SDK T
 `6e0f39b56e3c42c6e4483d88731e8ca7fd3d26e3a8a77bb8f2346c8e1970aa00`: six
 members, 107 tasks, 135 edges, two unresolved impacts; the declared T2 impact
 includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
+Current identity-integrity smoke: the authorized six-member graph contains 107
+rows, 4 ambiguous qualified IDs, 127 edges and 2 unresolved declared impact
+links; Rust view and queue outputs retain the same snapshot digest. The real SDK
+T2 impact still returns its six consumers, and the queue places all four
+ambiguous IDs outside actionable categories. The dedicated duplicate fixture
+preserves both source rows, withholds dependency edges through the collision,
+and reports unknown critical-path order. Portfolio/CLI regressions → 49 passed;
+Rust view → 5 passed; Rust queue → 2 passed; scoped Ruff passed.
+
 Focused portfolio/CLI tests → 48 passed; scoped Ruff passed. No B3/B5 write, restart or transfer obligation can be advanced without B2's
 journal authority. The preserved B4→MR1 offline canary passed (1 test):
 `OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q -p no:cacheprovider /tmp/opencode/ozagia-bootstrap-b4/tests/test_harness_native.py::test_bootstrap_b4_mr1_cli`.

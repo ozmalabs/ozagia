@@ -132,18 +132,25 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             member["state"] = "partial"
         members.append(member)
 
-    by_scope: dict[tuple[str, str, str], dict[str, Any]] = {}
+    by_scope: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
     for task in tasks:
-        by_scope[(task["project"], task["plan"], task["local_id"])] = task
+        by_scope.setdefault((task["project"], task["plan"], task["local_id"]), []).append(task)
+    id_counts: dict[str, int] = {}
+    for task in tasks:
+        id_counts[task["id"]] = id_counts.get(task["id"], 0) + 1
+    ambiguous_task_ids = sorted(task_id for task_id, count in id_counts.items() if count > 1)
+    for task in tasks:
+        if task["id"] in ambiguous_task_ids:
+            task["identity_state"] = "ambiguous"
     edges: list[dict[str, str]] = []
     for task in tasks:
         for dep in task["needs"]:
-            target = by_scope.get((task["project"], task["plan"], dep))
-            if target is None:
+            targets = by_scope.get((task["project"], task["plan"], dep), [])
+            if len(targets) != 1 or task["id"] in ambiguous_task_ids:
                 task.setdefault("unknown_dependencies", []).append(dep)
             else:
-                edges.append({"from": task["id"], "to": target["id"], "kind": "depends_on"})
-    task_ids = {task["id"] for task in tasks}
+                edges.append({"from": task["id"], "to": targets[0]["id"], "kind": "depends_on"})
+    task_ids = {task["id"] for task in tasks if id_counts[task["id"]] == 1}
     for relation in raw.get("links", []):
         if not isinstance(relation, dict) or relation.get("kind") != "impacts":
             continue
@@ -168,11 +175,13 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                         or row.get("ci", {}).get("state") != "passed")]
         blockers.extend(task.get("unknown_dependencies", []))
         task["blockers"] = blockers
-        task["readiness"] = ("blocked" if blockers else
+        task["readiness"] = ("unknown" if task.get("identity_state") == "ambiguous" else
+                             "blocked" if blockers else
                              "unknown" if task["ci"]["state"] in {"stale", "unknown", "failed"} else
                              "verified_done" if task["status"].casefold().startswith(("done", "complete")) and task["ci"]["state"] == "passed" else
                              "unblocked_unknown")
-    critical = _critical_path(tasks, edges, cycles)
+    critical = (_critical_path(tasks, edges, cycles) if not ambiguous_task_ids else
+                {"state": "unknown", "reason": "duplicate qualified task IDs prevent unambiguous ordering"})
     if allowed_projects is None:
         manifest_digest = _digest(_read(path.parent, path, MAX_MANIFEST_BYTES))
     else:
@@ -210,7 +219,8 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                        "omissions": sum(len(m["omissions"]) for m in members),
                        "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges),
                        "stale_ci": sum(task["ci"]["state"] == "stale" for task in tasks),
-                       "unknown_ci": sum(task["ci"]["state"] == "unknown" for task in tasks)}}
+                       "unknown_ci": sum(task["ci"]["state"] == "unknown" for task in tasks),
+                       "ambiguous_task_ids": len(ambiguous_task_ids)}}
 
 
 
@@ -355,9 +365,12 @@ def _cycles(tasks: list[dict[str, Any]], edges: list[dict[str, str]]) -> list[li
 
 
 def brief(graph: dict[str, Any], task_id: str) -> dict[str, Any]:
-    task = next((item for item in graph.get("tasks", []) if item["id"] == task_id), None)
-    if task is None:
+    matches = [item for item in graph.get("tasks", []) if item["id"] == task_id]
+    if not matches:
         return {"ok": False, "error": f"unknown task: {task_id}"}
+    if len(matches) > 1:
+        return {"ok": False, "error": f"ambiguous task ID: {task_id}"}
+    task = matches[0]
     blockers = task.get("blockers", [])
     return {"ok": True, "snapshot": graph.get("snapshot_digest"), "task": task,
             "blockers": blockers, "consumers": sorted(row["id"] for row in graph["tasks"]
@@ -374,6 +387,12 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
     matched = [task for task in graph.get("tasks", [])
                if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).casefold()
                       for term in terms)]
+    id_counts: dict[str, int] = {}
+    for task in graph.get("tasks", []):
+        id_counts[task["id"]] = id_counts.get(task["id"], 0) + 1
+    ambiguous = {task_id for task_id, count in id_counts.items() if count > 1}
+    if any(task["id"] in ambiguous for task in matched):
+        raise ValueError("impact match has ambiguous task ID")
     ids = {task["id"] for task in matched}
     adjacency: dict[str, list[str]] = {}
     for edge in graph.get("edges", []):
@@ -393,6 +412,8 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
         affected.update(row["id"] for row in graph.get("tasks", [])
                         if row["project"] == task["project"] and row["plan"] == task["plan"]
                         and task["local_id"] in row.get("needs", []))
+    if affected & ambiguous:
+        raise ValueError("impact traversal reaches ambiguous task ID")
     return {"ok": True, "query": query, "matched": matched,
             "consumers": [task for task in graph.get("tasks", []) if task["id"] in affected],
             "snapshot": graph.get("snapshot_digest")}

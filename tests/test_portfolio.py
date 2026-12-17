@@ -94,6 +94,12 @@ def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     assert first["snapshot"] == impact["snapshot"]
     assert first["task"]["owner"] == "SDK"
     assert first["task"]["id"] == "sdk:sdk-dag:I0"
+    manifest_data = json.loads(manifest.read_text())
+    manifest_data["links"].append({"kind": "impacts", "from": "sdk:sdk-dag:I0", "to": "missing:plan:X"})
+    manifest.write_text(json.dumps(manifest_data))
+    unresolved = portfolio.load(manifest)
+    assert unresolved["counts"]["unresolved_links"] == 1
+    assert {edge.get("state") for edge in unresolved["edges"] if edge["kind"] == "impacts"} == {"declared", "unresolved"}
     from ozagia.portfolio_cli import main
     assert main(["impact", "...", "--manifest", str(manifest), "--json"]) == 2
     captured = capsys.readouterr()
@@ -215,6 +221,25 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     failed_brief = portfolio.brief(portfolio.load(manifest), "sdk:plan:D1")
     assert failed_brief["blockers"] == ["sdk:plan:D0"]
     assert failed_brief["blockers"] == failed_brief["task"]["blockers"]
+
+
+def test_duplicate_qualified_task_ids_are_preserved_and_non_actionable(tmp_path):
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| A | — | SDK | first row |\n| B | A | SDK | depends on ambiguous A |\n""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{"id": "sdk", "root": ".", "plans": [
+        {"id": "plan", "path": "plan.md"}, {"id": "plan", "path": "plan.md"}
+    ]}]}))
+    graph = portfolio.load(manifest)
+    duplicate_rows = [task for task in graph["tasks"] if task["id"] == "sdk:plan:A"]
+    assert len(duplicate_rows) == 2
+    assert all(task["identity_state"] == "ambiguous" and task["readiness"] == "unknown" for task in duplicate_rows)
+    assert graph["counts"]["ambiguous_task_ids"] == 2
+    assert graph["critical_path"] == {"state": "unknown", "reason": "duplicate qualified task IDs prevent unambiguous ordering"}
+    assert not any(edge.get("kind") == "depends_on" and edge["to"] == "sdk:plan:A" for edge in graph["edges"])
+    assert portfolio.brief(graph, "sdk:plan:A")["ok"] is False
+    import pytest
+    with pytest.raises(ValueError, match="ambiguous task ID"):
+        portfolio.impact(graph, "first row")
 
 
 def test_dirty_digest_changes_when_untracked_content_changes(tmp_path):
