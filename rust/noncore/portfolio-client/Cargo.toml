@@ -14,5 +14,7 @@ path = "src/main.rs"
 ozagia-portfolio-queue = { path = "../portfolio-queue" }
 ozagia-portfolio-view = { path = "../portfolio-view" }
 serde_json = "=1.0.133"
+sha2 = "=0.10.9"
+
 
 [workspace]

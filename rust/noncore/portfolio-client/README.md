@@ -28,3 +28,11 @@ Check offline with:
 cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
+
+The `journal` command is a read-only envelope/cursor inspector for the canonical Python outcomes JSONL format:
+
+```sh
+cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- journal < .ozagia/outcomes/journal.jsonl
+```
+
+It bounds input at 64 MiB and each record at 32 KiB, requires complete canonical JSONL records, and verifies the v1 envelope schema, contiguous sequence, `record_id`, `record_hash`, and `prev_hash` chain. It emits only cursor, record/intent counts, event counts, and head hash. Torn tails and malformed/corrupt envelopes fail closed; this command never truncates or writes. It does not apply event-specific payload schemas, replay task/work state, or implement B5 resume/acceptance.
