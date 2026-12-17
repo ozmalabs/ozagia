@@ -1193,14 +1193,18 @@ no longer relies only on the admission crate's in-memory `Journal` test double
 for the wire shape and persistence path. The probe ran outside both checkouts
 in an external disposable harness and used synthetic fixture approvals only. It
 passed admission of a qualified claim, append/replay of the exact
-`Event::QualifiedClaim`, identical-event retry deduplication, overlapping-path
-claim refusal for a competing qualified task, cancellation, and refusal to
-commit the cancelled generation. Replay after those operations retained one
-claim plus one cancellation event. The sibling source and journal were not
+`Event::QualifiedClaim`, simulated lost reply followed by identical-event retry
+with journal deduplication and no second record, overlapping-path claim refusal
+for a competing qualified task, cancellation, and refusal to commit the
+cancelled generation. Replay after those operations retained one claim plus one
+cancellation event. The sibling source and journal were not
 modified; the journal was confined to a private disposable test directory and
 removed by the probe.
 
-Reproduction command:
+The external harness run passed with `TMPDIR=/tmp cargo run --offline --locked`
+against its machine-local Cargo manifest; the exact path is deliberately not
+committed. `TMPDIR=/tmp cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml` also passed all 15 admission tests.
 
 The exact command and local harness path are retained only in ignored machine-local state.
 
