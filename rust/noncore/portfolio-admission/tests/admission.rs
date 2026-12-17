@@ -616,20 +616,19 @@ fn queue_projection_refuses_ambiguous_ids_and_out_of_scope_members() {
 
 #[test]
 fn workspace_path_overlap_is_case_insensitive() {
-    for paths in [vec!["src/lib.rs", "SRC/lib.rs"]] {
-        let mut request = approval("sdk:p:T1");
-        request.workspace_paths = paths.iter().map(|path| (*path).into()).collect();
-        let mut journal = Journal::default();
-        assert!(
-            matches!(
-                admit(&mut journal, GRAPH, "g1", &revisions(), &request),
-                Err(Error::InvalidApproval(_))
-            ),
-            "overlapping workspace paths must be refused: {paths:?}"
-        );
-        assert!(journal.qualified_claim.is_none());
-        assert!(journal.wire_event.is_none());
-    }
+    let paths = ["src/lib.rs", "SRC/lib.rs"];
+    let mut request = approval("sdk:p:T1");
+    request.workspace_paths = paths.iter().map(|path| (*path).into()).collect();
+    let mut journal = Journal::default();
+    assert!(
+        matches!(
+            admit(&mut journal, GRAPH, "g1", &revisions(), &request),
+            Err(Error::InvalidApproval(_))
+        ),
+        "overlapping workspace paths must be refused: {paths:?}"
+    );
+    assert!(journal.qualified_claim.is_none());
+    assert!(journal.wire_event.is_none());
 }
 
 #[test]

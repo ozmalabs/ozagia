@@ -1274,6 +1274,30 @@ From this checkout, the portable external retest command is
 The adapter probe's exact command and temporary manifest path remain only in
 ignored machine-local state, not this tracked result.
 
+## B2 admission check and disposable journal retest
+
+Current Rust `portfolio-admission` has 17 passing offline tests. Strict Clippy
+initially exposed a one-element loop in the case-insensitive workspace overlap
+test; simplified the test without changing its assertions or adapter behavior.
+After that edit, `TMPDIR=/tmp cargo fmt --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml -- --check`,
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml`, and strict all-target Clippy
+(`TMPDIR=/tmp cargo clippy --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings`)
+all passed. The sibling disposable retest command,
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path
+../integration/ozagia-claim-check/Cargo.toml`, also passed all six
+offline claim/replay cases: preview requirement, live-claim fencing, conflict
+preservation, expiry replay, cancellation/lost-reply idempotence, and race/restart.
+The harness resides outside this repository and was not modified.
+
+This still does not provide a durable production host join. The sibling journal
+is explicitly disposable; the local adapter exposes only a `ClaimJournal` trait,
+and no accepted shared host lease or authenticated G2/operator approval binding
+is available. There is no candidate in the live portfolio queue. Do not dispatch
+or infer that adapter booleans authenticate authority.
+
 The probe is ephemeral, not checked in, and must not be mistaken for a
 production host binding: the sibling journal explicitly remains disposable,
 its directory setup/security limitations and authorization provenance remain
