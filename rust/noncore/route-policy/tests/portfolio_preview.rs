@@ -129,6 +129,29 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
 }
 
 #[test]
+fn preview_json_preserves_candidate_readiness_refusal() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["readiness"] = json!("verified_done");
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "task readiness is not queue-candidate eligible"
+    );
+}
+
+#[test]
+fn preview_refuses_readiness_outside_queue_candidate_states() {
+    for readiness in ["verified_done", "invented"] {
+        let mut input = fixture();
+        input["portfolio"]["tasks"][0]["readiness"] = json!(readiness);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "task readiness is not queue-candidate eligible",
+            "unsupported readiness {readiness:?} must refuse preview"
+        );
+    }
+}
+
+#[test]
 fn preview_refuses_task_id_that_disagrees_with_qualified_fields() {
     for (field, value) in [
         ("project", "other"),

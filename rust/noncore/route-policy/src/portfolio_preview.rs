@@ -354,8 +354,10 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     if status.starts_with("done") || status.starts_with("complete") {
         return Err("completed task cannot produce a routing preview");
     }
-    if task.readiness == "blocked" || !task.blockers.is_empty() {
-        return Err("blocked task cannot produce a routing preview");
+    if !matches!(task.readiness.as_str(), "unknown" | "unblocked_unknown")
+        || !task.blockers.is_empty()
+    {
+        return Err("task readiness is not queue-candidate eligible");
     }
     if task.source_revision_state.as_deref() != Some("current") {
         return Err("task source revision is not current");
