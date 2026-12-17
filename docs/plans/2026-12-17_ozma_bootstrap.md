@@ -263,10 +263,16 @@ members, 107 tasks, 135 edges, two unresolved impacts; the declared T2 impact
 includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
 Current identity-integrity smoke: the authorized six-member graph contains 107
 rows, 4 ambiguous qualified IDs, 127 edges and 2 unresolved declared impact
-links; Rust view and queue outputs retain the same snapshot digest. The real SDK
-T2 impact still returns its six declared consumers (snapshot
-`d8574970fccf5a4757bb36a72c49ca41f1b668b83934782363d32948a3359f33`), and the queue places all four
-ambiguous IDs outside actionable categories. The dedicated duplicate fixture
+links. A one-snapshot client proof fed the identical authorized graph JSON to Rust
+`portfolio-view` (`brief`, `impact`) and `portfolio-queue`, alongside Python
+`brief` and `impact`. All six outputs agreed on digest
+`4de722885eaa6653408d48204dcea6f69c38e3043ae596460c43d9c388a3a3f1`; task,
+blockers and same-plan brief consumers matched; Python/Rust impact matched the
+same six declared consumers. The queue reported 6 candidates, 79 blocked, 14
+unknown, 0 verified-done and 4 ambiguous; all ambiguous IDs were excluded from
+actionable categories. The graph had six members, 107 task rows, 127 edges,
+two unresolved impacts and four ambiguous IDs. No unresolved link was traversed.
+The dedicated duplicate fixture
 preserves both source rows, withholds dependency edges through the collision,
 and reports unknown critical-path order. Portfolio/CLI regressions → 49 passed;
 Rust view → 5 passed; Rust queue → 2 passed; scoped Ruff passed.
