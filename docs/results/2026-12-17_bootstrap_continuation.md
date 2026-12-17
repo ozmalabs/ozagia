@@ -3870,11 +3870,13 @@ calls or monetary-cost evidence. Focused verification:
 TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py
 .venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py
 ```
-The summary reader refuses missing, invalid, non-object or over-64-KiB worker
-records and filters transcript, detail, and monetary-cost fields. Result after the callback canary: 44 runner tests passed; portfolio-client 19
-tests passed across 2 suites; Ruff clean. The scripted coordinator path now
-proves worklog extraction through independent journal replay; it does not
-measure live provider behavior or monetary cost.
+The summary reader reads at most 65,537 bytes before rejecting a record larger
+than 64 KiB, so concurrent file replacement cannot bypass the cap. It refuses
+missing, invalid UTF-8, non-object and oversized worker records, and filters
+transcript, detail, and monetary-cost fields. After adding the strict read-bound
+and invalid-UTF-8 cases, runner tests passed (44 total) and Ruff was clean. The
+scripted coordinator path proves worklog extraction through independent journal
+replay; it does not measure live provider behavior or monetary cost.
 The native two-worker producer-consumer controller-SIGKILL canary reads the
 same persisted telemetry through Python journal replay and the Rust `work`
 projection, asserting both workers' model and token counts from the Rust view.

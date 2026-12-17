@@ -118,9 +118,11 @@ def worker_telemetry(directory, worker_id, status):
     """Read the bounded summary emitted by Coordinator; never persist prompts or transcripts."""
     try:
         path = Path(directory) / f'{worker_id}.json'
-        if path.stat().st_size > 65_536:
+        with path.open('rb') as stream:
+            raw = stream.read(65_537)
+        if len(raw) > 65_536:
             return None
-        worker = json.loads(path.read_bytes().decode('utf-8'))
+        worker = json.loads(raw.decode('utf-8'))
     except (OSError, UnicodeError, ValueError):
         return None
     if not isinstance(worker, dict):
