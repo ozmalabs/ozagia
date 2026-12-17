@@ -16,13 +16,14 @@ dispatch path. Python `OutcomeStore` remains authoritative.
   and hashes the compact sorted-key JSON payload. It performs no journal write.
 - `FileJournal::append` is the atomic claim boundary in this disposable
   implementation: lock, replay latest state, validate expected revision,
-  preview, path overlap, expiry, cancellation and generation, then append and
-  sync one hash-chained record. A failed claim appends nothing.
-- A claim requires a preview. A live claim cannot be displaced by a higher
-  generation, and its preview paths cannot be changed. Cancellation is bound
-  to the current generation; old-generation completion is cancelled/fenced.
-  After expiry or cancellation, replacement requires a strictly newer
-  generation.
+  preview or qualified paths, overlap, expiry, cancellation and generation,
+  then append and sync one hash-chained record. A failed claim appends nothing.
+- A low-level `Claim` requires a preview. The adapter's `QualifiedClaim`
+  bundles the qualified address, queue snapshot digest, source revision vector, expected revision, paths, lease generation and stable receipt identity in one journal event. The exact event is idempotent across lost replies; conflicting reuse fails closed. A live
+  claim cannot be displaced by a higher generation, and its paths cannot be
+  changed. Cancellation is bound to the current generation; old-generation
+  completion is cancelled/fenced. After expiry or cancellation, replacement
+  requires a strictly newer generation.
 - Restart replay reconstructs preview paths, claim state, cancellations,
   revisions, imports and receipt identities. New v2 records hash the caller's
   decision time so expiry/overlap replay uses the acceptance time. The reader
@@ -32,8 +33,9 @@ dispatch path. Python `OutcomeStore` remains authoritative.
   authorized B1 queue projection to a complete task address, a caller-pinned
   source revision vector, and an expected B2 revision. It refuses stale
   snapshots, out-of-scope/ambiguous/non-candidate rows, blockers and terminal
-  work. Its `preview_event` and `claim_event` methods only construct events;
-  `FileJournal` performs durable validation. This adapter cannot validate
+  work. Its `claim_event` constructs an atomic `QualifiedClaim`; `preview_event` is a
+  separate low-level preview helper. `FileJournal` performs durable validation.
+  This adapter cannot validate
   grants, host leases, or the upstream graph's authorization.
 
 `fixtures/b3-public-contract.v1.json` is the machine-readable consumer
@@ -42,11 +44,11 @@ contract. Its SHA-256 is recorded in the B2 handoff. The separate
 Window 8 import event and canonical preview projection.
 
 Current raw-file SHA-256 for `fixtures/b3-public-contract.v1.json`:
-`a39c840896ebc7660e60d533e40233fa40f69b4c52082d2931fdaf77956c63ec`.
+`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
 
 The qualified B1 queue adapter fixture is
 `fixtures/qualified-candidate.v1.json`; raw SHA-256:
-`3af97837309afe5822349b730624e91913516213ffc22902efccbcaac3ee18d2`.
+`dc8808c608ff148067a044009fd7748d7adecc0184b418c664d07ffae4696eb1`.
 
 ## Known boundaries
 

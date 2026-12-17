@@ -120,7 +120,7 @@ is allowed.
 **B3 public contract fixture:**
 `rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`
 SHA-256 (raw file bytes including final LF):
-`a39c840896ebc7660e60d533e40233fa40f69b4c52082d2931fdaf77956c63ec`.
+`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
 The fixture is loaded by a Rust test and pins `TaskAddress` field order and
 journal key, `SourceRevisionVector`, preview shape and statuses, atomic claim
 invariants, cancellation and fencing outcomes, v1/v2 restart behavior,
@@ -253,19 +253,23 @@ already-authorized `ozagia.portfolio-queue.v1` projection. Given the expected
 snapshot digest, a full `TaskAddress`, caller-pinned `SourceRevisionVector`,
 and expected B2 revision, it binds exactly one candidate row to its
 `project_id`/`task_id`, checks queue scope, and refuses stale snapshots,
-ambiguous IDs, blocked/non-candidate rows and terminal work. It returns pure
-`Preview`/`Claim` event constructors. It performs no append, grants check,
-host-lease check, graph lookup, quota reservation, or dispatch; `FileJournal`
-still validates and persists the claim. The source revision vector is
+ambiguous IDs, blocked/non-candidate rows and terminal work. Its `claim_event` returns one `QualifiedClaim` carrying the address, snapshot
+digest, source revision vector, expected revision, paths, generation, expiry,
+idempotency key and receipt ID. `FileJournal.append` validates and persists
+that one claim event atomically; exact lost-reply retries return the original
+sequence/hash/receipt, and conflicting key reuse fails. `preview_event` remains
+a separate low-level helper. The adapter performs no append itself, grants
+check, host-lease check, graph lookup, quota reservation, or dispatch. The source revision vector is
 caller-provided because the read-only B1 queue format does not own revisions.
 The authorized snapshot and grant/lease context remain caller responsibilities.
 
 Machine-readable adapter fixture:
 `rust/noncore/project-task-journal/fixtures/qualified-candidate.v1.json`;
 raw-file SHA-256 (including final LF):
-`3af97837309afe5822349b730624e91913516213ffc22902efccbcaac3ee18d2`.
-Its Rust test covers one accepted and five rejected qualifications; successful
-qualification creates matching preview/claim event values without appending.
+`dc8808c608ff148067a044009fd7748d7adecc0184b418c664d07ffae4696eb1`.
+Its Rust fixture test covers one accepted and five rejected qualifications,
+atomic path reservation, overlapping claim refusal, exact lost-reply receipt
+recovery and conflicting idempotency reuse.
 At this checkpoint, stable and Rust 1.70 each pass all 45 journal tests; the
 external B2/B3 integration suite passes 6/6, including race/restart, preview,
 scope/generation fencing, cancellation and lost-reply deduplication. Both

@@ -208,6 +208,21 @@ pub enum Event {
         generation: u64,
         expires_at: u64,
     },
+    /// One atomic, snapshot-qualified preview+claim. This is a journal
+    /// contract event, not evidence that the caller had production authority.
+    QualifiedClaim {
+        task: String,
+        address: TaskAddress,
+        snapshot_digest: String,
+        source_revisions: SourceRevisionVector,
+        revision: u64,
+        paths: Vec<String>,
+        owner: String,
+        generation: u64,
+        expires_at: u64,
+        idempotency: String,
+        receipt: String,
+    },
     Cancel {
         task: String,
         generation: u64,
@@ -315,7 +330,9 @@ pub struct AppendReceipt {
 
 fn idempotency_key(event: &Event) -> Option<&str> {
     match event {
-        Event::Commit { idempotency, .. } | Event::Import { idempotency, .. } => Some(idempotency),
+        Event::Commit { idempotency, .. }
+        | Event::Import { idempotency, .. }
+        | Event::QualifiedClaim { idempotency, .. } => Some(idempotency),
         Event::ProcessIntentEvidence { intent, .. } => Some(&intent.call_id),
         Event::RouteOutcomeEvidence { event_id, .. } => Some(event_id),
         _ => None,
@@ -326,6 +343,7 @@ fn domain_receipt(event: &Event) -> Option<String> {
     match event {
         Event::Commit { receipt, .. }
         | Event::Import { receipt, .. }
+        | Event::QualifiedClaim { receipt, .. }
         | Event::ProcessIntentEvidence { receipt, .. }
         | Event::RouteOutcomeEvidence { receipt, .. } => Some(receipt.clone()),
         _ => None,
@@ -894,6 +912,19 @@ impl State {
                 };
             }
         }
+        if let Event::QualifiedClaim { idempotency, .. } = &event {
+            if let Some(previous) = self
+                .events
+                .iter()
+                .find(|prior| idempotency_key(prior) == Some(idempotency.as_str()))
+            {
+                return if previous == &event {
+                    Ok(())
+                } else {
+                    Err(Error::IdempotencyConflict)
+                };
+            }
+        }
         match &event {
             Event::Preview {
                 task,
@@ -970,6 +1001,116 @@ impl State {
                         cancelled: false,
                     },
                 );
+            }
+            Event::QualifiedClaim {
+                task,
+                address,
+                snapshot_digest,
+                source_revisions,
+                revision,
+                paths,
+                owner,
+                generation,
+                expires_at,
+                idempotency,
+                receipt,
+            } => {
+                validate_task_key(task)?;
+                if task != &address.journal_key() {
+                    return Err(Error::InvalidAddress);
+                }
+                if snapshot_digest.is_empty()
+                    || snapshot_digest.trim() != snapshot_digest
+                    || snapshot_digest.chars().any(char::is_control)
+                    || [
+                        &address.portfolio_id,
+                        &address.project_id,
+                        &address.plan_id,
+                        &address.task_id,
+                    ]
+                    .iter()
+                    .any(|part| {
+                        part.trim().is_empty()
+                            || part.trim() != part.as_str()
+                            || part.chars().any(char::is_control)
+                    })
+                    || source_revisions.is_empty()
+                    || source_revisions.iter().any(|(source, version)| {
+                        source.trim().is_empty()
+                            || source.trim() != source
+                            || version.trim().is_empty()
+                            || version.trim() != version
+                            || source.chars().any(char::is_control)
+                            || version.chars().any(char::is_control)
+                    })
+                    || owner.trim().is_empty()
+                    || owner.trim() != owner
+                    || owner.chars().any(char::is_control)
+                    || idempotency.is_empty()
+                    || idempotency.trim() != idempotency
+                    || idempotency.chars().any(char::is_control)
+                    || receipt.is_empty()
+                    || receipt.trim() != receipt
+                    || receipt.chars().any(char::is_control)
+                    || paths.is_empty()
+                {
+                    return Err(Error::InvalidAddress);
+                }
+                for path in paths {
+                    canonical_repo_path(path)?;
+                }
+                if self.revisions.get(task).copied().unwrap_or(0) != *revision {
+                    return Err(Error::StaleRevision);
+                }
+                if let Some(previous_receipt) = self.receipts.get(idempotency) {
+                    return if previous_receipt == receipt
+                        && self.events.iter().any(|prior| prior == &event)
+                    {
+                        Ok(())
+                    } else {
+                        Err(Error::IdempotencyConflict)
+                    };
+                }
+                if self
+                    .claims
+                    .get(task)
+                    .is_some_and(|claim| claim.expires_at > now && !claim.cancelled)
+                {
+                    return Err(Error::Claimed);
+                }
+                if self
+                    .claims
+                    .get(task)
+                    .is_some_and(|claim| *generation <= claim.generation)
+                {
+                    return Err(Error::Fenced);
+                }
+                if *expires_at <= now {
+                    return Err(Error::Expired);
+                }
+                if self.claims.iter().any(|(other, claim)| {
+                    other != task
+                        && claim.expires_at > now
+                        && !claim.cancelled
+                        && self
+                            .paths
+                            .get(other)
+                            .is_some_and(|other_paths| overlaps(paths, other_paths))
+                }) {
+                    return Err(Error::Claimed);
+                }
+                self.paths.insert(task.clone(), paths.clone());
+                self.revisions.entry(task.clone()).or_insert(*revision);
+                self.claims.insert(
+                    task.clone(),
+                    Claim {
+                        owner: owner.clone(),
+                        generation: *generation,
+                        expires_at: *expires_at,
+                        cancelled: false,
+                    },
+                );
+                self.receipts.insert(idempotency.clone(), receipt.clone());
             }
             Event::Cancel { task, generation } => {
                 validate_task_key(task)?;
@@ -1473,7 +1614,23 @@ mod tests {
         assert_eq!(preview.schema, import_preview::SCHEMA);
         assert_eq!(preview.rows.len(), 3);
         assert_eq!(preview.source_revisions, preview.rows[0].source_revisions);
-        assert_eq!(fixture["atomic_claim"]["requires_preview"], true);
+        assert_eq!(
+            fixture["atomic_claim"]["preview_and_claim_same_event"],
+            true
+        );
+        assert_eq!(
+            fixture["atomic_claim"]["prior_preview_record_required"],
+            false
+        );
+        assert!(fixture["atomic_claim"]["event_fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|field| field == "SourceRevisionVector"));
+        assert_eq!(
+            fixture["atomic_claim"]["exact_retry"]["same_idempotency_different_event"],
+            "idempotency_conflict"
+        );
         assert_eq!(
             fixture["atomic_claim"]["higher_generation_displaces_live_claim"],
             false
@@ -1486,7 +1643,7 @@ mod tests {
     }
 
     #[test]
-    fn qualified_adapter_matches_b1_queue_fixture_and_only_projects_events() {
+    fn qualified_adapter_binds_atomic_claim_with_receipt_and_provenance() {
         let fixture: serde_json::Value =
             serde_json::from_str(include_str!("../fixtures/qualified-candidate.v1.json")).unwrap();
         let queue = &fixture["queue"];
@@ -1505,18 +1662,87 @@ mod tests {
                 let qualified = result.unwrap();
                 assert_eq!(qualified.address, address);
                 assert_eq!(qualified.snapshot_digest, queue["snapshot_digest"]);
-                assert_eq!(qualified.expected_revision, 4);
+                assert_eq!(qualified.expected_revision, 0);
                 let preview = qualified.preview_event(vec!["src/lib.rs".into()]);
-                let claim = qualified.claim_event("worker-1", 7, 100);
-                assert!(matches!(preview, Event::Preview { revision: 4, .. }));
+                let claim = qualified.claim_event(
+                    vec!["src/lib.rs".into()],
+                    "worker-1",
+                    7,
+                    100,
+                    "claim-request-1",
+                    "claim-receipt-1",
+                );
+                assert!(matches!(preview, Event::Preview { revision: 0, .. }));
+                let journal = FileJournal::new(journal_path());
+                let first = journal.append(&claim, 5).unwrap();
+                assert_eq!(first.receipt_id.as_deref(), Some("claim-receipt-1"));
+                let retry = journal.append(&claim, 9).unwrap();
+                assert!(retry.duplicate);
+                assert_eq!(retry.seq, first.seq);
+                assert_eq!(retry.record_hash, first.record_hash);
+                let mut conflict = claim.clone();
+                if let Event::QualifiedClaim { receipt, .. } = &mut conflict {
+                    *receipt = "different-receipt".into();
+                }
+                assert_eq!(
+                    journal.append(&conflict, 9),
+                    Err(Error::IdempotencyConflict)
+                );
+                let second_address = TaskAddress {
+                    portfolio_id: "ozma".into(),
+                    project_id: "sdk".into(),
+                    plan_id: "bootstrap".into(),
+                    task_id: "B".into(),
+                };
+                let second = qualified_adapter::qualify_candidate(
+                    queue,
+                    queue["snapshot_digest"].as_str().unwrap(),
+                    second_address,
+                    serde_json::from_value(case["source_revisions"].clone()).unwrap(),
+                    0,
+                )
+                .unwrap();
+                assert_eq!(
+                    journal.append(
+                        &second.claim_event(
+                            vec!["src/lib.rs".into()],
+                            "worker-2",
+                            1,
+                            50,
+                            "claim-request-2",
+                            "claim-receipt-2",
+                        ),
+                        9,
+                    ),
+                    Err(Error::Claimed)
+                );
+                let replayed = journal.replay().unwrap();
+                assert_eq!(replayed.paths[&address.journal_key()], vec!["src/lib.rs"]);
+                assert_eq!(replayed.claims[&address.journal_key()].generation, 7);
+                assert_eq!(replayed.receipts["claim-request-1"], "claim-receipt-1");
                 assert!(matches!(
-                    claim,
-                    Event::Claim {
-                        generation: 7,
-                        revision: 4,
+                    replayed.events.last().unwrap(),
+                    Event::QualifiedClaim {
+                        snapshot_digest,
+                        source_revisions,
                         ..
-                    }
+                    } if snapshot_digest == "sha256:b3-fixture-snapshot-01" && source_revisions.len() == 2
                 ));
+                remove_journal(&journal);
+                let Event::QualifiedClaim {
+                    revision,
+                    generation,
+                    snapshot_digest,
+                    source_revisions,
+                    ..
+                } = claim
+                else {
+                    panic!("qualified candidate did not produce a qualified claim")
+                };
+                assert_eq!(revision, 0);
+                assert_eq!(generation, 7);
+                assert_eq!(snapshot_digest, "sha256:b3-fixture-snapshot-01");
+                assert_eq!(source_revisions.len(), 2);
             } else {
                 let expected = match case["expected"].as_str().unwrap() {
                     "snapshot_mismatch" => qualified_adapter::QualificationError::SnapshotMismatch,

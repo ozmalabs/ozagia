@@ -81,20 +81,37 @@
     }
   },
   "atomic_claim": {
-    "operation": "FileJournal.append(Event::Claim, decision_time)",
+    "operation": "FileJournal.append(Event::QualifiedClaim, decision_time)",
     "serialized_steps": [
       "exclusive_lock",
       "replay_latest",
-      "validate",
-      "append_one_record",
+      "validate_snapshot_address_revision_paths_and_fence",
+      "append_one_event",
       "sync_record",
       "sync_parent"
     ],
-    "requires_preview": true,
     "overlapping_live_paths_rejected": true,
     "higher_generation_displaces_live_claim": false,
     "path_changing_preview_during_live_claim": false,
-    "failed_transition_appends_record": false
+    "failed_transition_appends_record": false,
+    "preview_and_claim_same_event": true,
+    "prior_preview_record_required": false,
+    "event_fields": [
+      "TaskAddress",
+      "snapshot_digest",
+      "SourceRevisionVector",
+      "expected_revision",
+      "paths",
+      "owner",
+      "generation",
+      "expires_at",
+      "idempotency",
+      "receipt"
+    ],
+    "exact_retry": {
+      "same_event": "original_append_receipt",
+      "same_idempotency_different_event": "idempotency_conflict"
+    }
   },
   "cancellation": {
     "event": "Cancel",

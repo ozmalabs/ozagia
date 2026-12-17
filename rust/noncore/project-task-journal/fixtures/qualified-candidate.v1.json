@@ -52,7 +52,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "qualified"
     },
     {
@@ -67,7 +67,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "snapshot_mismatch"
     },
     {
@@ -82,7 +82,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "not_eligible"
     },
     {
@@ -97,7 +97,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "ambiguous"
     },
     {
@@ -112,7 +112,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "out_of_scope"
     },
     {
@@ -127,7 +127,7 @@
         "ozagia-checkout": "a1b2c3",
         "ozma-plan": "e5afafa"
       },
-      "expected_revision": 4,
+      "expected_revision": 0,
       "expected": "not_eligible"
     }
   ]

@@ -33,15 +33,29 @@ impl QualifiedCandidate {
         }
     }
 
-    /// Produce a claim event. The journal remains responsible for the locked
-    /// atomic claim check, lease expiry and generation fencing.
-    pub fn claim_event(&self, owner: impl Into<String>, generation: u64, expires_at: u64) -> Event {
-        Event::Claim {
+    /// Produce one snapshot-qualified preview+claim event. The journal remains
+    /// responsible for locked validation, lease expiry, fencing and append.
+    pub fn claim_event(
+        &self,
+        paths: Vec<String>,
+        owner: impl Into<String>,
+        generation: u64,
+        expires_at: u64,
+        idempotency: impl Into<String>,
+        receipt: impl Into<String>,
+    ) -> Event {
+        Event::QualifiedClaim {
             task: self.address.journal_key(),
+            address: self.address.clone(),
+            snapshot_digest: self.snapshot_digest.clone(),
+            source_revisions: self.source_revisions.clone(),
             revision: self.expected_revision,
+            paths,
             owner: owner.into(),
             generation,
             expires_at,
+            idempotency: idempotency.into(),
+            receipt: receipt.into(),
         }
     }
 }
@@ -63,7 +77,10 @@ pub fn qualify_candidate(
     let Some(snapshot_digest) = queue.get("snapshot_digest").and_then(Value::as_str) else {
         return Err(QualificationError::InvalidQueue);
     };
-    if snapshot_digest.is_empty() {
+    if snapshot_digest.is_empty()
+        || snapshot_digest.trim() != snapshot_digest
+        || snapshot_digest.chars().any(char::is_control)
+    {
         return Err(QualificationError::InvalidQueue);
     }
     if snapshot_digest != expected_snapshot_digest {
@@ -84,7 +101,9 @@ pub fn qualify_candidate(
     if source_revisions.is_empty()
         || source_revisions.iter().any(|(source, revision)| {
             source.trim().is_empty()
+                || source.trim() != source
                 || revision.trim().is_empty()
+                || revision.trim() != revision
                 || source.chars().any(char::is_control)
                 || revision.chars().any(char::is_control)
         })
