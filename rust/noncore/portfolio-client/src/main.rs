@@ -491,6 +491,68 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get(id)
                     .filter(|attempt| attempt.id == attempt_id && attempt.state == "running")
                     .ok_or("finished attempt is not the active projected attempt")?;
+                let required_fields = [
+                    "schema",
+                    "attempt_id",
+                    "work_id",
+                    "revision",
+                    "revision_hash",
+                    "state",
+                    "outcome",
+                    "detail",
+                    "evidence_refs",
+                    "lease_generation",
+                    "request_hash",
+                ];
+                if data.len() != required_fields.len() && data.len() != required_fields.len() + 1
+                    || required_fields
+                        .iter()
+                        .any(|field| !data.contains_key(*field))
+                    || data.keys().any(|field| {
+                        !required_fields.contains(&field.as_str())
+                            && field != "native_dispatch_receipt"
+                    })
+                {
+                    return Err("attempt finish has unknown or missing fields".into());
+                }
+                let make_request_hash =
+                    |lease_generation: Value, require_current_evidence: bool| {
+                        let mut request = serde_json::json!({
+                            "intent_id":intent_id,
+                            "attempt_id":attempt_id,
+                            "outcome":data.get("outcome").ok_or("attempt finish outcome missing")?,
+                            "detail":data.get("detail").ok_or("attempt finish detail missing")?,
+                            "evidence_refs":data.get("evidence_refs").ok_or("attempt finish evidence missing")?,
+                            "lease_generation":lease_generation,
+                        });
+                        if require_current_evidence {
+                            request["require_current_evidence"] = Value::Bool(true);
+                        }
+                        if let Some(receipt) = data.get("native_dispatch_receipt") {
+                            request["native_dispatch_receipt"] = receipt.clone();
+                        }
+                        sha256(&serde_json::json!({
+                            "schema":"ozagia.outcomes.request.v1",
+                            "event":"attempt.finished",
+                            "intent_id":intent_id,
+                            "request":request,
+                        }))
+                    };
+                let request_hash = data.get("request_hash").and_then(Value::as_str);
+                let valid_hash = [false, true].into_iter().any(|require_current| {
+                    [
+                        Value::Null,
+                        serde_json::json!(active_attempt.lease_generation.unwrap_or(1)),
+                    ]
+                    .into_iter()
+                    .any(|lease| {
+                        make_request_hash(lease, require_current)
+                            .is_ok_and(|hash| request_hash == Some(hash.as_str()))
+                    })
+                });
+                if !valid_hash {
+                    return Err("attempt finish request hash is invalid".into());
+                }
                 if data.get("lease_generation").and_then(Value::as_u64)
                     != active_attempt.lease_generation
                 {
@@ -1276,14 +1338,24 @@ mod journal_tests {
             }),
         );
         let h4 = required_string(&fourth, "record_hash").unwrap().to_owned();
+        let finish_request = serde_json::json!({
+            "intent_id":"intent-1", "attempt_id":"attempt-1", "outcome":"succeeded",
+            "detail":null, "evidence_refs":[], "lease_generation":null
+        });
+        let finish_request_hash = sha256(&serde_json::json!({
+            "schema":"ozagia.outcomes.request.v1", "event":"attempt.finished",
+            "intent_id":"intent-1", "request":finish_request
+        }))
+        .unwrap();
         let fifth = lifecycle_record(
             5,
             Some(&h4),
             "attempt.finished",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
-            "revision":1, "revision_hash":revision, "state":"terminal", "outcome":"succeeded",
-            "lease_generation":1
+                "revision":1, "revision_hash":revision, "state":"terminal", "outcome":"succeeded",
+            "detail":null, "evidence_refs":[], "lease_generation":1,
+            "request_hash":finish_request_hash
             }),
         );
         let result = project_work(
@@ -1497,20 +1569,45 @@ mod journal_tests {
             }),
         );
         let h3 = required_string(&started, "record_hash").unwrap().to_owned();
-        let finished = lifecycle_record(
+        let finish_request = serde_json::json!({
+            "intent_id":"intent-1", "attempt_id":"attempt-1", "outcome":"failed",
+            "detail":null, "evidence_refs":[], "lease_generation":null
+        });
+        let finish_request_hash = sha256(&serde_json::json!({
+            "schema":"ozagia.outcomes.request.v1", "event":"attempt.finished",
+            "intent_id":"intent-1", "request":finish_request
+        }))
+        .unwrap();
+        let mut finished = lifecycle_record(
             4,
             Some(&h3),
             "attempt.finished",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
                 "work_id":"work-1", "revision":1, "revision_hash":revision,
-                "state":"terminal", "outcome":"failed", "lease_generation":8
+                "state":"terminal", "outcome":"failed", "detail":null, "evidence_refs":[],
+                "lease_generation":8, "request_hash":finish_request_hash
             }),
         );
+        assert!(project_work(
+            &journal(&[
+                first.clone(),
+                work.clone(),
+                started.clone(),
+                finished.clone()
+            ]),
+            "intent-1",
+        )
+        .unwrap_err()
+        .contains("lease generation does not match active attempt"));
+
+        finished["payload"]["lease_generation"] = serde_json::json!(7);
+        finished["payload"]["detail"] = serde_json::json!("changed after dispatch");
+        resign(&mut finished);
         assert!(
             project_work(&journal(&[first, work, started, finished]), "intent-1")
                 .unwrap_err()
-                .contains("lease generation does not match active attempt")
+                .contains("attempt finish request hash is invalid")
         );
     }
 

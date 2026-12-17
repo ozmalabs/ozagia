@@ -2367,6 +2367,23 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 17 passed (2 suites).
 
+Attempt completion replay now validates the exact required payload fields (with
+only the optional native dispatch receipt extension), then reconstructs the
+canonical `attempt.finished` request hash including its supported optional
+current-evidence and lease-generation inputs. Regression re-signs the envelope
+after changing completion detail and refuses it as a request-hash mismatch;
+separate coverage refuses a mismatched attempt epoch. Matching fixture finish
+still projects successfully.
+
+Verification after the final edits:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; client 17 passed (2 suites).
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
