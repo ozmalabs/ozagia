@@ -3163,16 +3163,17 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
-## B5 scripted native workers with verifier-process coordinator restart
+## B5 scripted native workers with controller SIGKILL recovery
 
 Extended the disposable producer-consumer flow to run both edits through the
 existing native agent loop with scripted OpenAI-compatible responses and
 transactional edit receipts. The independent verifier is the real
 `parked_verifier` subprocess, pinned by SHA-256. The producer verifier is held
-after checking the candidate; the first coordinator closes and a new
-`SplitProjectRunner` resumes from the durable journal and job directory while
-the verifier remains running. Assertions prove no repeat producer edit or
-verifier launch, then release the subprocess and complete the consumer. Both
+after checking the candidate while a separate coordinator process owns the
+run. SIGKILL terminates that controller; a newly constructed coordinator
+resumes from the durable journal and job directory while the verifier remains
+running. Durable call and launch markers prove no repeat producer edit or
+verifier launch, then releasing the subprocess completes the consumer. Both
 verifier receipts pass, the consumer worktree contains the producer's verified
 API, the repository fixture remains unchanged, and Rust's independent
 read-only `work` projection reports producer, consumer and milestone complete
@@ -3186,13 +3187,13 @@ TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/pyth
 .venv/bin/ruff check tests/test_split_project_runner.py tests/test_harness_native.py
 ```
 
-Result: focused restart canary 1 passed; both affected files passed 95 tests in
-43.67s; Ruff clean. Workers use scripted local stub responses, not a live model.
-This single-process test closes and reconstructs the coordinator object; it does
-not kill the OS process or prove cross-process lock ownership, authenticated G2,
-B2 `FileJournal` integration, SDK host lease enforcement, or production claim
-reconciliation. The Rust reader is read-only; no host dispatch or project write
-occurred.
+Result after the final SIGKILL edit: focused canary 1 passed; both affected
+files passed 95 tests in 44.08s; Ruff clean. Workers use scripted local stub
+responses, not a live model. The controller is SIGKILLed while the independent
+verifier child remains live; this fixture does not prove cross-process claim
+lease ownership, authenticated G2, B2 `FileJournal` integration, SDK host lease
+enforcement, or production claim reconciliation. The Rust reader is read-only;
+no host dispatch or project write occurred.
 
 ## B5 native verifier producer-consumer canary
 

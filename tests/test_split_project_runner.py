@@ -413,6 +413,7 @@ esac
     executable.chmod(0o700)
     policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
     scripted_calls = []
+    calls_file = tmp_path / 'native-worker-calls'
 
     def execute(row, _config, _paused, checkout):
         if row['work_id'] == producer:
@@ -428,6 +429,8 @@ esac
                           allowed_tools={'edit'}, transactional_edits=True)
         scripted_calls.append((row['work_id'], result['stopped'], result['exit_code'],
                                result['tool_calls'], result['model']))
+        with calls_file.open('a') as stream:
+            stream.write(f"{row['work_id']}\t{result['model']}\n")
         assert result['stopped'] == 'done' and result['exit_code'] == 0
         assert result['tool_calls'] == 1 and result['error'] is None
 
@@ -435,9 +438,24 @@ esac
         return SplitProjectRunner(
             store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
 
+    def controller():
+        active = make_runner()
+        try:
+            drive(active, lambda: all(
+                row['state'] == 'completed'
+                for row in store.inspect(intent)['work']
+                if row['work_id'] in {producer, consumer, milestone}))
+        finally:
+            active.close()
+
     runner = make_runner()
+    child = multiprocessing.get_context('fork').Process(target=controller)
+    child.start()
     try:
-        drive(runner, lambda: bool(runner.events('parked')))
+        deadline = time.monotonic() + 5
+        while not runner.events('parked'):
+            assert child.is_alive() and time.monotonic() < deadline
+            time.sleep(.01)
         producer_parked = next(row for row in runner.events('parked')
                                if row['work_id'] == producer)
         producer_attempt = producer_parked['attempt_id']
@@ -447,12 +465,20 @@ esac
             time.sleep(.01)
         running = parked_verifier.inspect(runner.job_dir, producer_attempt)
         assert running['status'] == 'running' and running['started_ms'] is not None
-        assert len(scripted_calls) == 1
+        deadline = time.monotonic() + 5
+        while child.is_alive() and not checked.exists():
+            assert time.monotonic() < deadline, 'verifier did not start before controller kill'
+            time.sleep(.01)
+        assert checked.exists() and child.is_alive()
+        assert calls_file.read_text().splitlines() == [f'{producer}\tstub-model']
         assert launches.read_text().splitlines() == [producer]
+        child.kill()
+        child.join(5)
+        assert child.exitcode == -9
         runner.close()
         runner = make_runner()
         assert parked_verifier.inspect(runner.job_dir, producer_attempt) == running
-        assert len(scripted_calls) == 1
+        assert calls_file.read_text().splitlines() == [f'{producer}\tstub-model']
         assert launches.read_text().splitlines() == [producer]
         release.touch()
         drive(runner, lambda: all(
@@ -462,8 +488,9 @@ esac
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
         assert all(work[key]['state'] == 'completed' for key in (producer, consumer, milestone))
-        assert [call[:4] for call in scripted_calls] == [
-            (producer, 'done', 0, 1), (consumer, 'done', 0, 1)]
+        assert calls_file.read_text().splitlines() == [
+            f'{producer}\tstub-model', f'{consumer}\tstub-model']
+        assert all(call[:4] == (consumer, 'done', 0, 1) for call in scripted_calls)
         assert source.read_text() == 'original\n'
         assert consumer_file.read_text() == 'assert False\n'
         assert len(detail['evidence']) == 2
@@ -483,6 +510,9 @@ esac
         assert all(projected[key]['state'] == 'completed' and not projected[key]['stale']
                    for key in (producer, consumer, milestone))
     finally:
+        if child.is_alive():
+            child.kill()
+        child.join(5)
         release.touch()
         runner.close()
 
