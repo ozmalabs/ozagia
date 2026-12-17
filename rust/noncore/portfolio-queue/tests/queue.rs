@@ -2,7 +2,7 @@ use ozagia_portfolio_queue::project;
 use serde_json::{json, Value};
 
 fn graph() -> Value {
-    json!({
+    let mut graph = json!({
         "schema":"ozagia.portfolio.v1", "snapshot_digest":"graph-01",
         "members":[{"id":"sdk"}, {"id":"ozagia"}],
         "tasks":[
@@ -21,7 +21,11 @@ fn graph() -> Value {
             {"id":"sdk:p:PASS", "project":"sdk", "status":"Complete", "readiness":"verified_done", "ci":{"state":"passed"}, "blockers":[]}
         ],
         "edges":[], "cycles":[], "counts":{}
-    })
+    });
+    for task in graph["tasks"].as_array_mut().unwrap() {
+        task["source_revision_state"] = json!("current");
+    }
+    graph
 }
 
 #[test]
@@ -68,6 +72,29 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
             "sdk:p:OPEN-MISMATCH"
         ]
     );
+}
+
+#[test]
+fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
+    let mut input = graph();
+    let tasks = input["tasks"].as_array_mut().unwrap();
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap()
+        .as_object_mut()
+        .unwrap()
+        .remove("source_revision_state");
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T0")
+        .unwrap()["source_revision_state"] = json!("unpinned");
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
+    assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
 }
 
 #[test]

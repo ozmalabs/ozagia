@@ -38,7 +38,19 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < "$TMPDIR/ozagia-current-freshness.json" > "$TMPDIR/ozagia-current-queue.json"
 ```
 
-This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
+The Rust queue now fails closed for snapshots missing `source_revision_state`: absent pins are treated as unpinned, not current. The queue crate fixture sets `current` explicitly for positive cases and covers absent and `unpinned` rows; the unified-client fixture supplies current pins explicitly. Rebuilt offline CLI smoke against the current authorized export remained zero candidates, 20 unknown, 84 blocked and zero verified-done.
+
+Additional verification:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Queue: 4 passed; unified client: 2 passed; both format checks and offline build passed. This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
 
 ## Governance and independent pilots
 

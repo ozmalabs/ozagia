@@ -8,8 +8,8 @@ fn graph() -> String {
         "snapshot_digest":"shared-snapshot",
         "members":[{"id":"sdk"},{"id":"consumer"}],
         "tasks":[
-            {"id":"sdk:plan:S1","project":"sdk","plan":"plan","local_id":"S1","summary":"SDK stable interface","status":"open","readiness":"unblocked_unknown","owner":"SDK","needs":[],"blockers":[],"unknown_dependencies":[],"source":"sdk.md","line":10},
-            {"id":"consumer:plan:C1","project":"consumer","plan":"plan","local_id":"C1","summary":"Migrate SDK consumer","status":"open","readiness":"blocked","owner":"Consumer","needs":["S1"],"blockers":["sdk:plan:S1"],"unknown_dependencies":[],"source":"consumer.md","line":20}
+            {"id":"sdk:plan:S1","project":"sdk","plan":"plan","local_id":"S1","summary":"SDK stable interface","status":"open","readiness":"unblocked_unknown","source_revision_state":"current","owner":"SDK","needs":[],"blockers":[],"unknown_dependencies":[],"source":"sdk.md","line":10},
+{"id":"consumer:plan:C1","project":"consumer","plan":"plan","local_id":"C1","summary":"Migrate SDK consumer","status":"open","readiness":"blocked","source_revision_state":"current","owner":"Consumer","needs":["S1"],"blockers":["sdk:plan:S1"],"unknown_dependencies":[],"source":"consumer.md","line":20}
         ],
         "edges":[{"from":"consumer:plan:C1","to":"sdk:plan:S1","kind":"depends_on","state":"declared"},{"from":"sdk:plan:S1","to":"consumer:plan:C1","kind":"impacts","state":"declared"}]
     }).to_string()

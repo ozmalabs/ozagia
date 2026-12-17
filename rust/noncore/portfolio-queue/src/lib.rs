@@ -113,10 +113,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id);
             continue;
         }
-        let source_current = task
-            .source_revision_state
-            .as_deref()
-            .is_none_or(|state| state == "current");
+        let source_current = task.source_revision_state.as_deref() == Some("current");
         let row = QueueTask {
             id: task.id,
             project: task.project,
