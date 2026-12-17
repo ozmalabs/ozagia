@@ -239,6 +239,16 @@ fn qualified_identity_mismatch_is_not_a_queue_candidate() {
         assert!(queue.candidates.iter().all(|task| task.id != "sdk:p:T2"));
         assert!(queue.ambiguous.contains(&"sdk:p:T2".to_owned()));
     }
+
+    for field in ["plan", "local_id"] {
+        let mut input = graph();
+        input["tasks"][0]["plan"] = json!("p");
+        input["tasks"][0]["local_id"] = json!("T2");
+        input["tasks"][0].as_object_mut().unwrap().remove(field);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(queue.candidates.iter().all(|task| task.id != "sdk:p:T2"));
+        assert!(queue.ambiguous.contains(&"sdk:p:T2".to_owned()));
+    }
 }
 
 #[test]

@@ -105,8 +105,11 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         if task.id.trim().is_empty() || !members.contains(task.project.as_str()) {
             return Err("invalid or out-of-scope task");
         }
-        if let (Some(plan), Some(local_id)) = (&task.plan, &task.local_id) {
-            if task.id != format!("{}:{}:{}", task.project, plan, local_id) {
+        match (&task.plan, &task.local_id) {
+            (Some(plan), Some(local_id))
+                if task.id == format!("{}:{}:{}", task.project, plan, local_id) => {}
+            (None, None) => {}
+            _ => {
                 ambiguous.insert(task.id);
                 continue;
             }

@@ -618,6 +618,29 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Ca
 
 Results: view **11 passed**, client **3 passed**, both format checks and both strict Clippy checks passed. The pre-commit authorized graph had digest `a7ed60edb7de40622e43fdd7e008b821f70c37341905a7830ebaf3308c53f5d0` (131 tasks, 153 edges, 6 members, 7 plans, one unresolved SDK→media impact). After commit `27c2bfa5b1`, refreshed graph digest is `90ea4057669ef9ade4c81d365f124a39c6383d66d42c4de852b3c4d7175b705e`, with unchanged counts and queue partition: 92 blocked, 39 unknown, zero verified-done, candidates, or ambiguous tasks. Rust/Python brief, impact, critical-path, queue, and snapshot identities matched on this exact post-commit graph. Runtime admission remains gated on a real candidate and an approved host binding to the B2 journal; no external journal file or portfolio plan was modified.
 
+## B1 queue treats partial qualified identity metadata as ambiguous
+
+The queue's compatibility schema permits legacy task rows with neither `plan` nor `local_id`; existing queue fixtures exercise that shape. If either field is present, the row must now include both and their combination with `project` must equal the qualified ID. A single missing component or contradictory pair is classified as ambiguous and is never a candidate. The regression covers both one-field-missing permutations, both mismatched-pair permutations, and the suite's legacy rows without either component. Admission, portfolio-view, and CLI consumers were rerun to cover the shared queue contract.
+
+Verification after the final queue source/test edit:
+
+```sh
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: queue **6**, admission **14**, view **11**, client **3** tests passed; all formatting and strict Clippy checks passed. Current queue remains 92 blocked, 39 unknown, and zero candidates; no admission occurred.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
