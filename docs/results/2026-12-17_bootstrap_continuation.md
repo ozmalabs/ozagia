@@ -1861,6 +1861,27 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## B3 goal revision race at worker attempt admission
+
+An offline coordinator regression changes a goal after `Admission.start` has
+checked the pinned revision but before the underlying attempt is appended.
+Canonical outcome admission observes the stale work revision, refuses the
+attempt, and leaves the work `stale` with no worker prompt and no attempt
+record. This verifies a narrow fail-closed coordinator boundary; the outcome
+journal is still not the B2 filesystem claim journal, does not acquire a host
+lease, and does not establish any worker effect. There is no coordinator-to-B2
+adapter wired in the production path.
+
+Verification after the test edit:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_coordinator_instruction.py
+.venv/bin/ruff check tests/test_coordinator_instruction.py
+```
+
+Result: 15 tests passed; Ruff clean. The race was injected in the disposable
+pytest store; no model call or workspace edit occurred.
+
 ## B1 to B2 admission journal join probe
 
 A disposable harness outside both checkouts linked the current portfolio-admission
