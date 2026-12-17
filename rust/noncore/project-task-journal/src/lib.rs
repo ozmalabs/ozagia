@@ -50,6 +50,32 @@ pub struct AdmissionEvidence {
     pub capacity_unit: String,
 }
 
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CoordinatorAction {
+    Pause,
+    Steer,
+    Resume,
+    Revoke,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CoordinatorStatus {
+    Active,
+    Paused,
+    Revoked,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CoordinatorState {
+    pub epoch: u64,
+    pub status: CoordinatorStatus,
+    pub snapshot_digest: String,
+    pub source_revisions: SourceRevisionVector,
+    pub directive: Option<String>,
+}
+
 impl TaskAddress {
     /// Collision-free journal key retaining all four owner namespaces.
     pub fn journal_key(&self) -> String {
@@ -244,6 +270,21 @@ pub enum Event {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         admission: Option<AdmissionEvidence>,
     },
+    /// Durable per-task coordinator control, fenced by task revision and epoch.
+    CoordinatorControl {
+        task: String,
+        address: TaskAddress,
+        snapshot_digest: String,
+        source_revisions: SourceRevisionVector,
+        expected_revision: u64,
+        expected_epoch: u64,
+        epoch: u64,
+        action: CoordinatorAction,
+        directive: Option<String>,
+        approval_ref: String,
+        idempotency: String,
+        receipt: String,
+    },
     Cancel {
         task: String,
         generation: u64,
@@ -298,6 +339,7 @@ pub struct State {
     pub revisions: BTreeMap<String, u64>,
     pub paths: BTreeMap<String, Vec<String>>,
     pub claims: BTreeMap<String, Claim>,
+    pub coordinator: BTreeMap<String, CoordinatorState>,
     pub receipts: BTreeMap<String, String>,
     pub imports: BTreeMap<TaskAddress, Event>,
     pub process_intents: BTreeMap<String, Event>,
@@ -319,6 +361,7 @@ pub struct Claim {
 pub enum Error {
     StaleRevision,
     Claimed,
+    Paused,
     Expired,
     Cancelled,
     Fenced,
@@ -353,7 +396,8 @@ fn idempotency_key(event: &Event) -> Option<&str> {
     match event {
         Event::Commit { idempotency, .. }
         | Event::Import { idempotency, .. }
-        | Event::QualifiedClaim { idempotency, .. } => Some(idempotency),
+        | Event::QualifiedClaim { idempotency, .. }
+        | Event::CoordinatorControl { idempotency, .. } => Some(idempotency),
         Event::ProcessIntentEvidence { intent, .. } => Some(&intent.call_id),
         Event::RouteOutcomeEvidence { event_id, .. } => Some(event_id),
         _ => None,
@@ -365,6 +409,7 @@ fn domain_receipt(event: &Event) -> Option<String> {
         Event::Commit { receipt, .. }
         | Event::Import { receipt, .. }
         | Event::QualifiedClaim { receipt, .. }
+        | Event::CoordinatorControl { receipt, .. }
         | Event::ProcessIntentEvidence { receipt, .. }
         | Event::RouteOutcomeEvidence { receipt, .. } => Some(receipt.clone()),
         _ => None,
@@ -741,6 +786,30 @@ impl FileJournal {
 }
 
 impl State {
+    fn ensure_coordinator_admission(
+        &self,
+        task: &str,
+        admission: Option<&AdmissionEvidence>,
+        snapshot_digest: &str,
+        source_revisions: &SourceRevisionVector,
+    ) -> Result<(), Error> {
+        let Some(control) = self.coordinator.get(task) else {
+            return Ok(());
+        };
+        match control.status {
+            CoordinatorStatus::Paused => return Err(Error::Paused),
+            CoordinatorStatus::Revoked => return Err(Error::Cancelled),
+            CoordinatorStatus::Active => {}
+        }
+        if admission.is_none()
+            || control.snapshot_digest != snapshot_digest
+            || &control.source_revisions != source_revisions
+        {
+            return Err(Error::StaleRevision);
+        }
+        Ok(())
+    }
+
     pub fn preview(
         &mut self,
         task: &str,
@@ -946,6 +1015,19 @@ impl State {
                 };
             }
         }
+        if let Event::CoordinatorControl { idempotency, .. } = &event {
+            if let Some(previous) = self
+                .events
+                .iter()
+                .find(|prior| idempotency_key(prior) == Some(idempotency.as_str()))
+            {
+                return if previous == &event {
+                    Ok(())
+                } else {
+                    Err(Error::IdempotencyConflict)
+                };
+            }
+        }
         match &event {
             Event::Preview {
                 task,
@@ -979,6 +1061,9 @@ impl State {
                 expires_at,
             } => {
                 validate_task_key(task)?;
+                if self.coordinator.contains_key(task) {
+                    return Err(Error::InvalidAddress);
+                }
                 if self.revisions.get(task).copied().unwrap_or(0) != *revision {
                     return Err(Error::StaleRevision);
                 }
@@ -1038,6 +1123,12 @@ impl State {
                 admission,
             } => {
                 validate_task_key(task)?;
+                self.ensure_coordinator_admission(
+                    task,
+                    admission.as_ref(),
+                    snapshot_digest,
+                    source_revisions,
+                )?;
                 if task != &address.journal_key() {
                     return Err(Error::InvalidAddress);
                 }
@@ -1157,6 +1248,123 @@ impl State {
                         cancelled: false,
                     },
                 );
+                self.receipts.insert(idempotency.clone(), receipt.clone());
+            }
+            Event::CoordinatorControl {
+                task,
+                address,
+                snapshot_digest,
+                source_revisions,
+                expected_revision,
+                expected_epoch,
+                epoch,
+                action,
+                directive,
+                approval_ref,
+                idempotency,
+                receipt,
+            } => {
+                validate_task_key(task)?;
+                if task != &address.journal_key()
+                    || snapshot_digest.is_empty()
+                    || snapshot_digest.trim() != snapshot_digest
+                    || snapshot_digest.chars().any(char::is_control)
+                    || source_revisions.is_empty()
+                    || source_revisions.iter().any(|(source, revision)| {
+                        source.trim().is_empty()
+                            || source.trim() != source
+                            || revision.trim().is_empty()
+                            || revision.trim() != revision
+                            || source.chars().any(char::is_control)
+                            || revision.chars().any(char::is_control)
+                    })
+                    || approval_ref.trim().is_empty()
+                    || approval_ref.trim() != approval_ref
+                    || approval_ref.chars().any(char::is_control)
+                    || idempotency.trim().is_empty()
+                    || idempotency.trim() != idempotency
+                    || idempotency.chars().any(char::is_control)
+                    || receipt.trim().is_empty()
+                    || receipt.trim() != receipt
+                    || receipt.chars().any(char::is_control)
+                {
+                    return Err(Error::InvalidAddress);
+                }
+                if self.revisions.get(task).copied().unwrap_or(0) != *expected_revision {
+                    return Err(Error::StaleRevision);
+                }
+                let current = self.coordinator.get(task);
+                let current_epoch = current.map_or(0, |state| state.epoch);
+                if *expected_epoch != current_epoch
+                    || *epoch != expected_epoch.checked_add(1).ok_or(Error::Fenced)?
+                {
+                    return Err(Error::Fenced);
+                }
+                if !matches!(action, CoordinatorAction::Pause | CoordinatorAction::Revoke) {
+                    if let Some(current) = current {
+                        if current.snapshot_digest != *snapshot_digest
+                            || current.source_revisions != *source_revisions
+                        {
+                            return Err(Error::StaleRevision);
+                        }
+                    }
+                }
+                let current_status =
+                    current.map_or(CoordinatorStatus::Active, |state| state.status);
+                match action {
+                    CoordinatorAction::Pause => {
+                        if current_status != CoordinatorStatus::Active || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                    CoordinatorAction::Steer => {
+                        let text = directive.as_deref().ok_or(Error::InvalidAddress)?;
+                        if current_status != CoordinatorStatus::Paused
+                            || text.trim().is_empty()
+                            || text.trim() != text
+                            || text.chars().any(char::is_control)
+                            || text.len() > 4096
+                        {
+                            return Err(Error::InvalidAddress);
+                        }
+                    }
+                    CoordinatorAction::Resume => {
+                        if current_status != CoordinatorStatus::Paused || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                    CoordinatorAction::Revoke => {
+                        if current_status == CoordinatorStatus::Revoked || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                }
+                let next_status = match action {
+                    CoordinatorAction::Pause | CoordinatorAction::Steer => {
+                        CoordinatorStatus::Paused
+                    }
+                    CoordinatorAction::Resume => CoordinatorStatus::Active,
+                    CoordinatorAction::Revoke => CoordinatorStatus::Revoked,
+                };
+                let next_directive = match action {
+                    CoordinatorAction::Steer => directive.clone(),
+                    _ => current.and_then(|state| state.directive.clone()),
+                };
+                self.coordinator.insert(
+                    task.clone(),
+                    CoordinatorState {
+                        epoch: *epoch,
+                        status: next_status,
+                        snapshot_digest: snapshot_digest.clone(),
+                        source_revisions: source_revisions.clone(),
+                        directive: next_directive,
+                    },
+                );
+                if *action == CoordinatorAction::Revoke {
+                    if let Some(claim) = self.claims.get_mut(task) {
+                        claim.cancelled = true;
+                    }
+                }
                 self.receipts.insert(idempotency.clone(), receipt.clone());
             }
             Event::Cancel { task, generation } => {

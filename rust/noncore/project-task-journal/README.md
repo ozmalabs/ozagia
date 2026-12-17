@@ -60,6 +60,22 @@ It includes an `unknown` readiness case to prove the original B1 classification
 is retained rather than upgraded by approval or admission. Raw-file SHA-256:
 `ea159a3b7d0d6218ecf1af38b563bb20d3f41a0d701b7de78c840992635a7486`.
 
+`admission_adapter::prepare_control` prepares per-task `pause`, `steer`,
+`resume`, and `revoke` events from a replayed state. Each event pins the task
+address, B1 snapshot, source revisions, task revision, next coordinator epoch,
+approval reference, idempotency key and receipt. The journal checks the epoch
+again under lock. Pause blocks new claims but leaves the current claim able to
+finish; steering is accepted only while paused and remains in effect after
+resume; revoke cancels the current generation and is terminal. Exact retries
+return the original event and receipt. Safety actions pause and revoke remain
+available when the caller's B1 snapshot has changed; steering and resuming
+require the snapshot pinned by the paused state. Controls and the coordinator
+read model are journal state only; callers still own authorization and effect
+execution.
+
+`fixtures/coordinator-control.v1.json` pins the transition order and fencing
+boundary; its raw-file SHA-256 is recorded in the B3 handoff.
+
 `fixtures/b3-public-contract.v1.json` is the machine-readable consumer
 contract. Its SHA-256 is recorded in the B2 handoff. The separate
 `fixtures/import-event.v1.json` and `fixtures/import-preview.v1.json` pin the

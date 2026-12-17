@@ -321,3 +321,38 @@ capacity, append, or dispatch. Queue and graph projection remain owned by B1.
 Python `OutcomeStore` remains the canonical writer. Durable pause/steer/resume/
 revoke, B3 runtime integration, native platform qualification and G2/G3/G4
 remain open.
+
+## B3 durable coordinator controls
+
+`admission_adapter::prepare_control` prepares durable pause, steer, resume and
+revoke transitions for one complete `TaskAddress`. Each `CoordinatorControl`
+event pins the B1 snapshot digest and source revisions, current task revision,
+expected coordinator epoch, next epoch, approval reference, idempotency key and
+receipt. `FileJournal::append` rechecks the task revision, snapshot, source
+vector, status transition and epoch under its lock; replay reconstructs the
+coordinator status and directive.
+
+Pause blocks subsequent claims while leaving a current claim live. Steer is
+accepted only while paused and its directive remains after resume. Revoke is
+terminal, cancels the current claim generation, and fences its completion.
+Exact retries return the original event and receipt, including after another
+event advances the task revision. The coordinator state is per task address;
+it is not a portfolio-wide pause, auth grant, lease or dispatch mechanism.
+Pause and revoke remain available when the caller's B1 snapshot has changed;
+steer and resume require the snapshot pinned by the paused state.
+
+Fixture:
+`rust/noncore/project-task-journal/fixtures/coordinator-control.v1.json`;
+raw-file SHA-256:
+`3d8f942032eac7ccdef351ebb6eb7d61169dc30158a8dbf898598da4a4aaa245`.
+The fixture-driven transition test plus a lost-reply-after-revision test cover
+pause, claim refusal, steering, resume, revoke, cancellation, terminal state,
+stale epoch rejection and receipt identity. The complete crate suite now has 50
+tests on stable and Rust 1.70; Windows GNU and MSVC test targets compile under
+Rust 1.70. The external six-case claim harness passes against this worktree via
+a disposable manifest copy. No external integration checkout was modified.
+
+This advances only the offline B3 contract. B3 scope beyond one task address,
+consumer authorization, native platform behavior, runtime integration,
+production ownership, packaging and rollback remain open. G2/G3/G4 remain
+unchanged.
