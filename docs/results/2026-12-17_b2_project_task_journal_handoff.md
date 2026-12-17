@@ -248,6 +248,9 @@ The crate test consumes it and covers both lost-acknowledgement plus
 observed-effect and lost-acknowledgement plus missing-effect cases, preserved
 operation IDs, and decisive warnings. `route_evidence.rs` SHA-256 is
 `0bec6a08f2f4ed798772d70c61d245e9c7034860a65bd6ff1fb62d78fd76f7e9`.
+Stable Cargo verifies the 16-file crate archive and Cargo 1.70 verifies the
+15-file archive from a clean disk-backed scratch copy; both include this
+fixture and use no repository build targets.
 
 The Python oracle at `archive/ozagia-intent-replay@efc6f56` remains the reference.
 This is a candidate projection, not full process-intent parity: broad shell AST
