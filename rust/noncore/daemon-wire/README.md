@@ -13,10 +13,11 @@ acceptance and mismatched non-null-ID rejection.
 expiration is strict (`now_ms > deadline_ms`). Booleans, missing fields,
 strings, and other operations are not expired. Shared cases in
 `fixtures/deadlines.json` are checked by Rust and by
-`scripts/validate_daemon_deadline_fixtures.py`, which calls the Python
-server's `_expired` predicate with a fixed clock. Rust compares numeric
-deadlines through `f64`; ordinary epoch-millisecond values are exact, while
-integer precision can be lost for values above 2^53.
+`rust/scripts/validate_daemon_deadline_fixtures.py`, which calls the Python
+server's `_expired` predicate with a fixed clock. Integer deadline comparisons
+are exact across signed and unsigned 64-bit bounds and above 2^53. Fractional
+deadlines preserve Python's floating-point comparison. The JSON envelope also
+retains arbitrary-precision integer values in opaque fields.
 
 This v1 wire contract has no cancellation message, cancellation token, or
 capability-negotiation exchange. A deadline only lets the server reject work

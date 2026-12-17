@@ -6,10 +6,10 @@ pub const PROTOCOL_VERSION: u64 = 1;
 pub const MAX_MESSAGE_BYTES: usize = 16 * 1024 * 1024;
 
 /// Return whether a `tool` or `after` request is expired before dispatch.
-/// `now_ms` is Unix epoch milliseconds. JSON integer deadlines are converted
-/// to `f64` for comparison, so very large values above 2^53 may lose integer
-/// precision; ordinary epoch-millisecond values remain exactly representable.
-/// This mirrors the Python server's strict `now_ms > deadline_ms` predicate.
+/// `now_ms` is Unix epoch milliseconds. Integer deadlines retain exact
+/// comparison even beyond `f64`'s integer precision; fractional deadlines use
+/// Python-compatible `f64` comparison. Expiry stays strict (`now > deadline`)
+/// and applies before dispatch only.
 pub fn request_expired(request: &Value, now_ms: f64) -> bool {
     let Some(object) = request.as_object() else {
         return false;
@@ -20,12 +20,90 @@ pub fn request_expired(request: &Value, now_ms: f64) -> bool {
     ) {
         return false;
     }
-    let Some(deadline) = object.get("deadline_ms").and_then(|value| match value {
-        Value::Number(number) => Some(number),
-        _ => None,
-    }) else {
+    let Some(deadline) = object.get("deadline_ms").and_then(Value::as_number) else {
         return false;
     };
+    deadline_expired(deadline, now_ms)
+}
+
+fn greater_than_i64(now_ms: f64, deadline_ms: i64) -> bool {
+    if now_ms.is_nan() {
+        return false;
+    }
+    const I64_UPPER_EXCLUSIVE: f64 = 9_223_372_036_854_775_808.0;
+    const I64_LOWER_INCLUSIVE: f64 = -9_223_372_036_854_775_808.0;
+    if now_ms >= I64_UPPER_EXCLUSIVE {
+        return true;
+    }
+    if now_ms < I64_LOWER_INCLUSIVE {
+        return false;
+    }
+    let whole = now_ms as i64;
+    whole > deadline_ms || (whole == deadline_ms && now_ms.fract() > 0.0)
+}
+
+fn greater_than_u64(now_ms: f64, deadline_ms: u64) -> bool {
+    if now_ms.is_nan() || now_ms < 0.0 {
+        return false;
+    }
+    const U64_UPPER_EXCLUSIVE: f64 = 18_446_744_073_709_551_616.0;
+    if now_ms >= U64_UPPER_EXCLUSIVE {
+        return true;
+    }
+    let whole = now_ms as u64;
+    whole > deadline_ms || (whole == deadline_ms && now_ms.fract() > 0.0)
+}
+
+fn compare_integer_text(now_ms: f64, deadline: &str) -> bool {
+    if now_ms.is_nan() || now_ms == f64::NEG_INFINITY {
+        return false;
+    }
+    if now_ms == f64::INFINITY {
+        return true;
+    }
+    const U64_UPPER_EXCLUSIVE: f64 = 18_446_744_073_709_551_616.0;
+    const I64_LOWER_INCLUSIVE: f64 = -9_223_372_036_854_775_808.0;
+    if now_ms >= I64_LOWER_INCLUSIVE && now_ms < U64_UPPER_EXCLUSIVE {
+        return deadline.starts_with('-');
+    }
+
+    let now_integer = format!("{now_ms:.0}");
+    let (now_negative, now_digits) = split_integer(&now_integer);
+    let (deadline_negative, deadline_digits) = split_integer(deadline);
+    match now_negative.cmp(&deadline_negative) {
+        std::cmp::Ordering::Less => true,
+        std::cmp::Ordering::Greater => false,
+        std::cmp::Ordering::Equal => {
+            let magnitude_order = now_digits
+                .len()
+                .cmp(&deadline_digits.len())
+                .then_with(|| now_digits.cmp(deadline_digits));
+            if now_negative {
+                magnitude_order == std::cmp::Ordering::Less
+            } else {
+                magnitude_order == std::cmp::Ordering::Greater
+            }
+        }
+    }
+}
+
+fn split_integer(value: &str) -> (bool, &str) {
+    value
+        .strip_prefix('-')
+        .map_or((false, value), |digits| (true, digits))
+}
+
+fn deadline_expired(deadline: &serde_json::Number, now_ms: f64) -> bool {
+    if let Some(integer) = deadline.as_i64() {
+        return greater_than_i64(now_ms, integer);
+    }
+    if let Some(integer) = deadline.as_u64() {
+        return greater_than_u64(now_ms, integer);
+    }
+    let text = deadline.to_string();
+    if !text.contains(['.', 'e', 'E']) {
+        return compare_integer_text(now_ms, &text);
+    }
     deadline
         .as_f64()
         .is_some_and(|deadline_ms| now_ms > deadline_ms)
@@ -144,12 +222,13 @@ mod tests {
 
     #[test]
     fn opaque_envelopes_and_ids() {
-        let request = br#"{"id":17,"op":"future","extra":{"x":[1,true,null]}}"#;
+        let request = br#"{"id":17,"op":"future","extra":{"x":[1,true,null]},"large_integer":18446744073709551617}"#;
         let Frame::Json(value) = decode_frame(request) else {
             panic!("request")
         };
         assert_eq!(value["op"], "future");
         assert_eq!(value["extra"]["x"][2], Value::Null);
+        assert_eq!(value["large_integer"].to_string(), "18446744073709551617");
         let reply = serde_json::json!({"id":17,"ok":true,"new_field":{"x":1}});
         assert!(reply_id_matches(&Value::from(17), &reply));
         assert!(reply_id_matches(
