@@ -2886,6 +2886,30 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 full offline graph regression verification
+
+Inspected B1 regression coverage and ran the complete Python portfolio test
+file plus Rust queue/client suites. Coverage exercises repeatability, dirty and
+stale source pins, stale/duplicate CI, dependency cycles, missing members and
+plans with no recognized tasks, revoked scope filtering before reads, cross-
+client brief/impact/critical-path parity, and non-actionable ambiguous IDs.
+
+Verification after current source inspection:
+
+- `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b1-full-portfolio .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` -> 38 passed.
+- `TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` -> 27 passed across 4 suites.
+- `TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` -> 18 passed across 2 suites.
+- `.venv/bin/ruff check tests/test_portfolio.py` -> clean.
+
+Fresh authorized local graph snapshot
+`bd70defc547eb05a96e0e172f1c923da7c358b94af569244439f97c0acc8da83` contains
+6 explicitly declared members, 7 plans, 128 task rows, 149 edges, 3 rejected
+rows, 65 unresolved dependencies, and 1 unresolved link. All 128 CI states are
+unknown; task source pins are 55 dirty and 73 stale. There are no reported
+member omissions in this manifest, but this does not establish completeness
+beyond the explicitly authorized manifest. No task is eligible for verified
+done based on current CI evidence.
+
 ## B1 authorized brief and impact parity rerun
 
 Re-exported the currently authorized local portfolio graph and ran both Python
