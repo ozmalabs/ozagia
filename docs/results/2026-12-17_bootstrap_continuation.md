@@ -2203,8 +2203,8 @@ Verification after the final edit:
 ```sh
 TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; queue 27 passed; unified client 14 passed.
@@ -2340,8 +2340,8 @@ was revoked.
 Verification after the final Rust edit:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; client 15 passed (2 suites).
@@ -2355,8 +2355,8 @@ host lease.
 Verification after the final edit:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; client 16 passed (2 suites).
@@ -2369,8 +2369,8 @@ attempt. Existing success finish projection supplies and retains generation 1.
 Verification after the final Rust edit:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; client 17 passed (2 suites).
@@ -2386,16 +2386,16 @@ still projects successfully.
 Verification after the final edits:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; client 17 passed (2 suites).
 
 ## Disposable Rust admission-to-B2 journal join
 
-Built and ran a Rust-only scratch integration harness under `/tmp` with path
-dependencies to this branch's `ozagia-portfolio-admission` and the sibling
+Built and ran a Rust-only scratch integration harness with path dependencies to
+this branch's `ozagia-portfolio-admission` and the sibling
 `ozagia-project-task-journal`. Its `ClaimJournal` adapter decodes the admission
 proposal's exact `qualified_claim_event_json` as the sibling's `Event`, checks
 every task/address/snapshot/source-revision/revision/path/owner/generation/
@@ -2404,7 +2404,7 @@ that event to `FileJournal::append`. Cancellation and commit map to their
 canonical journal events. The scratch harness writes only its private temp JSONL
 journal; no source checkout or project graph is modified.
 
-Two offline integration tests passed. They verify one atomic qualified claim
+Three offline integration tests passed. They verify one atomic qualified claim
 replays as one event; restarting the adapter and retrying the identical claim
 succeeds without a duplicate event; cancellation permits a strictly newer
 attempt generation; the cancelled generation cannot commit; the successor can
@@ -2413,7 +2413,16 @@ without appending. The separately run sibling B2 six-case acceptance harness
 covers race/restart, preview requirement, higher-epoch fencing, active conflict
 preservation, expired-overlap replay, cancellation, and lost-reply idempotency.
 
-Invocation: `TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml` → 3 passed. The simultaneous overlapping-claim case was rerun five additional times; each run produced exactly one winner and one replayed event. This scratch harness is a contract canary, not a committed runtime dependency or production binding: the sibling journal explicitly labels its file writer disposable and non-production; operator/G2 authentication, authority to select its journal path, host leases, coordinator ownership, effect dispatch, and hostile-path production guarantees remain out of scope. Do not promote this local path join into a published dependency without an accepted versioned B2 crate/API and deployment-owned path policy.
+The disposable harness was run with local `B2_JOIN_MANIFEST` set to its
+scratch `Cargo.toml`; it passed 3 tests. The simultaneous overlapping-claim
+case was rerun five additional times; each run produced exactly one winner and
+one replayed event. This scratch harness is a contract canary, not a committed
+runtime dependency or production binding: the sibling journal explicitly labels
+its file writer disposable and non-production; operator/G2 authentication,
+authority to select its journal path, host leases, coordinator ownership,
+effect dispatch, and hostile-path production guarantees remain out of scope.
+Do not promote this local path join into a published dependency without an
+accepted versioned B2 crate/API and deployment-owned path policy.
 
 ## Current B2/B3 handoff gate: replay oracle and no-candidate refusal
 
@@ -2438,13 +2447,13 @@ an assertion of eligibility. No journal, lease or dispatch was invoked.
 Verification:
 
 ```sh
-TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path "$B2_CHECK_MANIFEST"
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Limits remain: claims are asserted inputs, not authenticated operator/G2
@@ -2472,8 +2481,8 @@ source dependencies.
 Verification after the final test edit:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
 Result: formatting clean; client 18 passed (2 suites); six focused Python dirty,
@@ -2495,11 +2504,15 @@ established.
 Commands:
 
 ```sh
-TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
-TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
-TMPDIR=/tmp cargo clippy --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
-cd /tmp/opencode/ozagia-bootstrap-b4 && OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo clippy --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+cd "$B4_CHECKOUT" && OZAGIA_MR1_MANIFEST="$BOOTSTRAP_ROOT/rust/noncore/route-policy/Cargo.toml" PYTHONPATH="$BOOTSTRAP_ROOT/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$BOOTSTRAP_PYTHON" -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
+Rerun result: route-policy format and strict Clippy passed, route-policy 30
+tests passed, and client 18 tests passed. Environment-variable based B4
+invocation passed all 3 replay/request/MR1 tests; disposable journal join passed
+3 tests and the external claim harness passed 6 tests.
 
 ## Fresh B4 replay, request-boundary, and MR1 joined canaries
 
@@ -2509,12 +2522,18 @@ lost-edit-reply recovery, route request boundary, and four-attempt MR1 replay
 canaries all passed: 3 tests, 19.02s. These assert the offline replay adapter's
 idempotent recovery, scope/revision/request binding, and accepted/reopened
 review credit behavior on the fixture. They do not bind the B2 journal, invoke a
-live provider, or authorize dispatch.
-
-Exact invocation:
+live provider, or authorize dispatch. Local checkout paths stay in the operator's
+environment; reproduce by setting `B4_CHECKOUT`, `BOOTSTRAP_ROOT`, and
+`BOOTSTRAP_PYTHON` to the preserved fixture and current branch locations:
 
 ```sh
-cd /tmp/opencode/ozagia-bootstrap-b4 && OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+cd "$B4_CHECKOUT"
+OZAGIA_MR1_MANIFEST="$BOOTSTRAP_ROOT/rust/noncore/route-policy/Cargo.toml" \
+PYTHONPATH="$BOOTSTRAP_ROOT/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+"$BOOTSTRAP_PYTHON" -m pytest -q -p no:cacheprovider \
+  tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply \
+  tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary \
+  tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
 ## Fresh B1 Python/Rust parity on identical authorized bytes
@@ -2543,25 +2562,52 @@ binary built by the client crate (the shared JSON artifact is private to
 `$TMPDIR`):
 
 ```sh
-TMPDIR=/tmp .venv/bin/python - <<'PY'
+export TMPDIR="${TMPDIR:-/tmp}"
+TMPDIR="$TMPDIR" .venv/bin/python - <<'PY'
 import json
+import os
 from pathlib import Path
 from ozagia.core import portfolio
+
+tmp = Path(os.environ['TMPDIR'])
 graph = portfolio.load(Path('.ozagia/portfolio.json'))
 assert graph.get('ok'), graph.get('error')
-Path('/tmp/ozagia-b1-parity-shared.json').write_text(
-    json.dumps(graph, ensure_ascii=False, indent=2, sort_keys=True) + '\\n')
+(tmp / 'ozagia-b1-parity-shared.json').write_text(
+    json.dumps(graph, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
 task = 'ozma-sdk-coherence:interface-intent:I2'
 query = 'Portable Rust resolver and verifier'
 for name, value in [('brief', portfolio.brief(graph, task)),
                     ('impact', portfolio.impact(graph, query))]:
-    Path(f'/tmp/ozagia-b1-python-{name}-shared.json').write_text(
-        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + '\\n')
+    (tmp / f'ozagia-b1-python-{name}-shared.json').write_text(
+        json.dumps(value, ensure_ascii=False, indent=2, sort_keys=True) + '\n')
 PY
-rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-b1-parity-shared.json
-rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'Portable Rust resolver and verifier' < /tmp/ozagia-b1-parity-shared.json
-rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-b1-parity-shared.json
-rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-b1-parity-shared.json
+cargo build --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+BIN=rust/noncore/portfolio-client/target/debug/ozagia-portfolio
+"$BIN" brief 'ozma-sdk-coherence:interface-intent:I2' < "$TMPDIR/ozagia-b1-parity-shared.json" > "$TMPDIR/ozagia-b1-rust-brief-shared.json"
+"$BIN" impact 'Portable Rust resolver and verifier' < "$TMPDIR/ozagia-b1-parity-shared.json" > "$TMPDIR/ozagia-b1-rust-impact-shared.json"
+"$BIN" queue < "$TMPDIR/ozagia-b1-parity-shared.json" > "$TMPDIR/ozagia-b1-rust-queue-shared.json"
+"$BIN" critical-path < "$TMPDIR/ozagia-b1-parity-shared.json" > "$TMPDIR/ozagia-b1-rust-critical-shared.json"
+.venv/bin/python - <<'PY'
+import json
+import os
+from pathlib import Path
+
+tmp = Path(os.environ['TMPDIR'])
+load = lambda name: json.loads((tmp / name).read_text())
+graph = load('ozagia-b1-parity-shared.json')
+for kind in ('brief', 'impact'):
+    python = load(f'ozagia-b1-python-{kind}-shared.json')
+    rust = load(f'ozagia-b1-rust-{kind}-shared.json')
+    assert python == rust, kind
+    assert python['snapshot'] == graph['snapshot_digest']
+queue = load('ozagia-b1-rust-queue-shared.json')
+critical = load('ozagia-b1-rust-critical-shared.json')
+assert queue['snapshot_digest'] == graph['snapshot_digest']
+assert critical['snapshot'] == graph['snapshot_digest']
+assert critical['critical_path'] == graph['critical_path']
+assert sum(len(queue[key]) for key in ('candidates', 'blocked', 'unknown', 'verified_done')) + len(queue['ambiguous']) == len(graph['tasks'])
+print('Python/Rust brief and impact identical; queue and critical path match shared snapshot.')
+PY
 ```
 
 A separate assertion script compared the Python/Rust brief and impact JSON
@@ -2581,6 +2627,10 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 The offline Python portfolio regressions and Rust client tests passed; the Rust
 queue and critical-path outputs consumed the recorded graph artifact directly.
 No source plan, sibling checkout, graph, or journal was written by this canary.
+The portable reproduction block was rerun using `TMPDIR` and a fresh shared
+graph artifact; semantic Python/Rust brief and impact equality, critical-path
+equality, and complete queue-partition assertions passed. The same run rebuilt
+the client crate and passed all 18 client tests.
 
 ## B4 scripted verification receipts retain call identity
 
