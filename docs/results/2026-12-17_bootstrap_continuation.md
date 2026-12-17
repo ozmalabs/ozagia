@@ -50,7 +50,11 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Carg
 cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
-Queue: 4 passed; unified client: 2 passed; both format checks and offline build passed. This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
+Queue: 4 passed; unified client: 2 passed; both format checks and offline build passed. A member with any declared-plan omission is now propagated as `source_revision_state=partial` on its parsed tasks, preventing a parseable sibling plan from appearing readiness-eligible when another declared plan is missing or unreadable. The Python regression uses one valid plan and one missing sibling plan and verifies the member remains partial and its parsed task is unknown. Rust queue regression also routes explicit `partial` source state to unknown, never candidates or verified-done.
+
+Partial-source verification: `tests/test_portfolio.py` → 13 passed; scoped Ruff passed; Rust queue → 4 passed; queue `cargo fmt -- --check` passed. Rebuilt authorized local graph still has six members, no partial members in this particular export, 104 tasks (64 dirty source / 40 stale source); Rust queue remains 0 candidates, 20 unknown, 84 blocked, 0 verified-done.
+
+This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
 
 ## Governance and independent pilots
 

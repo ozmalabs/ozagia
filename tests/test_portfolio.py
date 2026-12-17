@@ -47,6 +47,25 @@ def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_pat
     assert graph["tasks"][0]["summary"] == "real task"
 
 
+def test_tasks_from_partial_member_are_not_readiness_eligible(tmp_path):
+    _write_plan(tmp_path, """| ID | Status | Needs | Owner | Deliverable |
+|---|---|---|---|---|
+| A0 | Open | — | SDK | parsed plan |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [
+            {"id": "available", "path": "plan.md"},
+            {"id": "missing", "path": "missing.md"}
+        ]
+    }]}), encoding="utf-8")
+
+    graph = portfolio.load(manifest)
+    assert graph["members"][0]["state"] == "partial"
+    assert [task["id"] for task in graph["tasks"]] == ["repo:available:A0"]
+    assert graph["tasks"][0]["source_revision_state"] == "partial"
+    assert graph["tasks"][0]["readiness"] == "unknown"
+
 def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|

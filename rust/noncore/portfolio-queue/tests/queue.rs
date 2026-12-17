@@ -89,12 +89,18 @@ fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
         .iter_mut()
         .find(|task| task["id"] == "sdk:p:T0")
         .unwrap()["source_revision_state"] = json!("unpinned");
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T3")
+        .unwrap()["source_revision_state"] = json!("partial");
 
     let queue = project(&input.to_string()).unwrap();
     assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
+    assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T3"));
 }
 
 #[test]
@@ -109,12 +115,18 @@ fn dirty_or_stale_source_tasks_are_never_candidates_or_verified() {
         .iter_mut()
         .find(|task| task["id"] == "sdk:p:T0")
         .unwrap()["source_revision_state"] = json!("stale");
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T3")
+        .unwrap()["source_revision_state"] = json!("partial");
 
     let queue = project(&input.to_string()).unwrap();
     assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
+    assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T3"));
 }
 #[test]
 fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {

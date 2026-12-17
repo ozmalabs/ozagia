@@ -183,7 +183,9 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
         member = member_by_id.get(task["project"], {})
         observed = member.get("observed", {})
         declared_revision = member.get("revision")
-        if not isinstance(declared_revision, str):
+        if member.get("state") != "ready":
+            task["source_revision_state"] = "partial"
+        elif not isinstance(declared_revision, str):
             task["source_revision_state"] = "unpinned"
         elif observed.get("state") == "unavailable":
             task["source_revision_state"] = "unavailable"
