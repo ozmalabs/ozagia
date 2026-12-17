@@ -81,6 +81,26 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
 }
 
 #[test]
+fn dependency_edges_must_match_the_declared_task_dependencies() {
+    let mut input = graph();
+    let task = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap();
+    task["plan"] = json!("p");
+    task["local_id"] = json!("O1");
+    task["needs"] = json!(["missing"]);
+    task["readiness"] = json!("unblocked_unknown");
+
+    let queue = project(&input.to_string()).unwrap();
+
+    assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+}
+
+#[test]
 fn unknown_status_is_case_and_whitespace_insensitive() {
     for status in ["UNKNOWN", " unknown ", "\tUnKnOwN\n"] {
         let mut input = graph();
@@ -175,6 +195,9 @@ fn unresolved_dependencies_must_be_visible_blockers() {
         .iter_mut()
         .find(|task| task["id"] == "ozagia:p:O1")
         .unwrap();
+    task["plan"] = json!("p");
+    task["local_id"] = json!("O1");
+    task["needs"] = json!(["missing-task"]);
     task["unknown_dependencies"] = json!(["missing-task"]);
 
     let queue = project(&input.to_string()).unwrap();

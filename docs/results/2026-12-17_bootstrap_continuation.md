@@ -823,6 +823,12 @@ The bounded portfolio manifest decoder also rejects duplicate JSON object keys (
 
 Semantic alias collision handling now covers task identity (`ID`/`Task`/`Node`/`Work Package`), dependency, status, owner, and deliverable/work-detail headers. The regression `test_duplicate_status_aliases_reject_the_table_without_content` confirms conflicting `Status`/`State` declarations are rejected without exposing either row value. After this change the authorized graph digest is `73f2b0bacbe371f65cc0a192854c5067c9e84bb26143890a8239a6d439027901`; coverage remains 6 members, 7 plans, 133 tasks, 3 digest-only malformed rows. Python/Rust brief and impact parity passes (3 and 7 consumers respectively).
 
+## B3 queue dependency consistency
+
+The Rust queue now cross-checks qualified task `needs`, `unknown_dependencies`, and resolved `depends_on` edges. Missing or contradictory dependency representations go to `ambiguous`, never the candidate queue. Regression `dependency_edges_must_match_the_declared_task_dependencies` proves a task with an undeclared/missing dependency edge is excluded; the unresolved-dependency test supplies `needs` and `unknown_dependencies` consistently. The unified CLI fixture now models a cross-project SDK consumer with a declared `impacts` edge rather than a false cross-plan `depends_on` edge.
+
+Verification: queue tests 11 passed; client tests 3 passed; admission tests 14 passed; portfolio Python tests 27 passed; queue/admission strict Clippy and Python Ruff passed. Authorized graph digest `517f96f3dd14e627b15787e88d9c123d96afc818d79bf242c213188e14bdaa57`: 6 members, 7 plans, 133 tasks; queue 76 blocked, 57 unknown, zero candidates/verified-done/ambiguous. Python/Rust I2 brief parity (3 consumers, same blockers) and impact parity (7 consumers) passed. This consistency guard is a read-only safety measure, not runtime admission authority.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:

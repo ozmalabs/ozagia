@@ -10,11 +10,22 @@ struct Portfolio {
     snapshot_digest: String,
     members: Vec<Member>,
     tasks: Vec<Task>,
+    #[serde(default)]
+    edges: Vec<Edge>,
 }
 
 #[derive(Deserialize)]
 struct Member {
     id: String,
+}
+
+#[derive(Deserialize)]
+struct Edge {
+    from: String,
+    to: String,
+    kind: String,
+    #[serde(default)]
+    state: String,
 }
 
 #[derive(Deserialize)]
@@ -51,6 +62,8 @@ struct Task {
     ci: Ci,
     #[serde(default)]
     blockers: Vec<String>,
+    #[serde(default)]
+    needs: Vec<String>,
     #[serde(default)]
     unknown_dependencies: Vec<String>,
 }
@@ -112,6 +125,15 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
     if members.len() != portfolio.members.len() {
         return Err("duplicate portfolio member ID");
     }
+    let mut resolved_dependencies = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
+    for edge in &portfolio.edges {
+        if edge.kind == "depends_on" && edge.state != "unresolved" {
+            resolved_dependencies
+                .entry(edge.from.clone())
+                .or_default()
+                .insert(edge.to.clone());
+        }
+    }
     let mut id_counts = std::collections::BTreeMap::<String, usize>::new();
     for task in &portfolio.tasks {
         *id_counts.entry(task.id.clone()).or_default() += 1;
@@ -148,6 +170,31 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             "unknown" | "stale" | "passed" | "failed"
         ) {
             ambiguous.insert(task.id);
+            continue;
+        }
+        let dependency_edges_match = match (&task.plan, &task.local_id) {
+            (Some(plan), Some(local_id))
+                if task.id == format!("{}:{}:{}", task.project, plan, local_id) =>
+            {
+                let expected: BTreeSet<_> = task
+                    .needs
+                    .iter()
+                    .filter(|dependency| !task.unknown_dependencies.contains(dependency))
+                    .map(|dependency| format!("{}:{}:{}", task.project, plan, dependency))
+                    .collect();
+                let actual = resolved_dependencies
+                    .get(&task.id)
+                    .cloned()
+                    .unwrap_or_default();
+                task.unknown_dependencies
+                    .iter()
+                    .all(|dependency| task.needs.contains(dependency))
+                    && expected == actual
+            }
+            _ => true,
+        };
+        if !dependency_edges_match {
+            ambiguous.insert(task.id.clone());
             continue;
         }
         let unresolved_is_blocked = task.unknown_dependencies.is_empty()

@@ -9,9 +9,9 @@ fn graph() -> String {
         "members":[{"id":"sdk"},{"id":"consumer"}],
         "tasks":[
             {"id":"sdk:plan:S1","project":"sdk","plan":"plan","local_id":"S1","summary":"SDK stable interface","status":"open","readiness":"unblocked_unknown","source_revision_state":"current","owner":"SDK","needs":[],"blockers":[],"unknown_dependencies":[],"source":"sdk.md","line":10},
-{"id":"consumer:plan:C1","project":"consumer","plan":"plan","local_id":"C1","summary":"Migrate SDK consumer","status":"open","readiness":"blocked","source_revision_state":"current","owner":"Consumer","needs":["S1"],"blockers":["sdk:plan:S1"],"unknown_dependencies":[],"source":"consumer.md","line":20}
+{"id":"consumer:plan:C1","project":"consumer","plan":"plan","local_id":"C1","summary":"Migrate SDK consumer","status":"open","readiness":"unblocked_unknown","source_revision_state":"current","owner":"Consumer","needs":[],"blockers":[],"unknown_dependencies":[],"source":"consumer.md","line":20}
         ],
-        "edges":[{"from":"consumer:plan:C1","to":"sdk:plan:S1","kind":"depends_on","state":"declared"},{"from":"sdk:plan:S1","to":"consumer:plan:C1","kind":"impacts","state":"declared"}]
+        "edges":[{"from":"sdk:plan:S1","to":"consumer:plan:C1","kind":"impacts","state":"declared"}]
     }).to_string()
 }
 
@@ -65,10 +65,7 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     );
     let path: Value = serde_json::from_slice(&path.stdout).unwrap();
     assert_eq!(path["snapshot"], "shared-snapshot");
-    assert_eq!(
-        path["critical_path"]["tasks"],
-        json!(["sdk:plan:S1", "consumer:plan:C1"])
-    );
+    assert_eq!(path["critical_path"]["tasks"], json!(["sdk:plan:S1"]));
 
     let queue = invoke(&["queue"], &graph);
     assert!(
@@ -79,8 +76,9 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     let queue: Value = serde_json::from_slice(&queue.stdout).unwrap();
     assert_eq!(queue["snapshot_digest"], "shared-snapshot");
     assert_eq!(queue["scope"], json!(["consumer", "sdk"]));
-    assert_eq!(queue["candidates"][0]["id"], "sdk:plan:S1");
-    assert_eq!(queue["blocked"][0]["id"], "consumer:plan:C1");
+    assert_eq!(queue["candidates"][0]["id"], "consumer:plan:C1");
+    assert_eq!(queue["candidates"][1]["id"], "sdk:plan:S1");
+    assert_eq!(queue["blocked"], json!([]));
 }
 
 #[test]
