@@ -599,7 +599,7 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Car
 cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings
 ```
 
-Results: queue **6 passed**, admission **14 passed**; both format checks and Clippy checks passed. Admission Clippy initially exposed existing MSRV and manual-character-predicate warnings in the touched crate; the two `Option::is_none_or` calls were replaced with Rust-1.70-compatible matches, and the predicate now uses the character-array pattern, preserving behavior.
+Results: queue **6 passed**, admission **14 passed**; both format checks and Clippy checks passed. Admission Clippy initially exposed existing MSRV and manual-character-predicate warnings in the touched crate; the two `Option::is_none_or` calls were replaced with Rust-1.70-compatible matches, and the predicate now uses the character-array pattern, preserving behavior. After commit `5c917d861d`, a fresh authorized graph export had digest `737e6fc9e44628321abc36df13551b73a4dae9579ffca5bef50e00cc61ad6228`: 6 members, 7 plans, 131 tasks, 153 edges, 3 rejected rows, no omissions or ambiguous IDs, and one unresolved SDK→media impact. The Rust CLI queue partition remains 92 blocked, 39 unknown, and no verified-done, candidate, or ambiguous tasks. Both Rust package test suites passed again against this checkpoint. The admission adapter remains an interface over `ClaimJournal`, not a production host binding; the external journal harness is an offline contract test, and no queue candidate is eligible on this graph.
 
 ## Governance and independent pilots
 
