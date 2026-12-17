@@ -1760,6 +1760,31 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Admission path identity follows B2's case-insensitive paths
+
+Admission previously rejected duplicate path spellings only by exact normalized
+string equality. B2's `FileJournal` compares workspace paths case-insensitively
+for overlap, so a request containing `src/lib.rs` and `SRC/lib.rs` passed
+prepare/validation but was later rejected by the authoritative journal. The
+adapter now detects duplicate paths using lowercase normalized slash paths,
+matching B2's conflict identity. A focused admission regression asserts refusal
+before the journal trait is invoked. This does not claim production journal
+authority or treat directory overlap as a conflict; B2's existing overlap rules
+remain authoritative.
+
+Checks after the final edits:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+Results: admission 16 passed; disposable B2 claim/replay harness 6 passed; Rust
+format check clean. Harness cases still prove race-one-winner, restart replay,
+expiry handoff, cancellation fencing, lost-reply dedupe and required preview.
+No production journal writes or work admission occurred.
+
 ## Critical path preserves partial state for dangling dependencies
 
 Python critical-path evaluation previously indexed every declared dependency

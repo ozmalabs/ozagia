@@ -26,7 +26,9 @@ adapter crate itself does not claim durable ownership.
   conflicting reuse fails closed.
 - Workspace paths use B2's portable canonical rules: relative, nonempty slash-
   separated components; no traversal, controls, Windows-forbidden punctuation,
-  trailing dot/space, reserved device stems, or duplicate spellings. This
+  trailing dot/space, reserved device stems, or duplicate paths ignoring case.
+  The adapter validates this before proposing a claim so B2 replay cannot
+  reject an otherwise prepared request on path spelling alone. This
   constrains journal scope; the host still must authorize the checkout root.
 - Queue candidacy alone does not admit work. `unblocked_unknown` remains
   `unblocked_unknown` in the returned capability. Admission records operator

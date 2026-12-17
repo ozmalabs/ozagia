@@ -429,7 +429,7 @@ fn valid_paths(paths: &[String]) -> bool {
                     });
                 !reserved
             })
-            && unique.insert(normalized)
+            && unique.insert(normalized.to_lowercase())
     })
 }
 
