@@ -19,7 +19,9 @@ corpus at
 `rust/crates/ozagia-report/fixtures/aperture-validation/cases.json`.
 The Python validator also checks
 `rust/crates/ozagia-report/fixtures/builtin-apertures.v1.json` against the
-authoritative built-in catalog.
+authoritative built-in catalog. Complete view projections are compared using
+`rust/crates/ozagia-report/fixtures/view/cases.json`, including every built-in
+aperture against both supported graph shapes.
 
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py
