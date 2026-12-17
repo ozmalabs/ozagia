@@ -1718,6 +1718,17 @@ read-only graph snapshot `383198e46cb008a875b12657bb773ec2fd141e09323bb31304712a
 remains 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous.
 No journal mutation or admission occurred.
 
+Exact commands:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-prereq-identity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-prereq-identity.json > /tmp/ozagia-prereq-identity-queue.json
+```
+
 ## Queue-gated coordinator and route preview share prerequisite identity checks
 
 The Rust coordinator-facing boundaries now consume the same stricter queue
@@ -1737,6 +1748,18 @@ read-only authorized queue snapshot `045d627822c5b9430e30be33cf50675ad050b6093c5
 admitted or dispatched; G2, B2 persistence and SDK host-lease authority are
 unchanged.
 
+Exact commands for branch tests and graph projection:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-prerequisite-identity-final.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
+```
+
 ## Shared views reject duplicate dependency edge identity
 
 Both Python portfolio views and the Rust portfolio-view parser now reject a
@@ -1754,6 +1777,19 @@ rustfmt check clean. Same-snapshot authorized SDK T2 brief and impact JSON
 matched exactly on graph snapshot
 `74dddcfbf7443adf98f9c9cc3232ab863183886ed7108073b16bf8be062fd2d7`. No graph,
 journal, or member checkout was written.
+
+Exact commands:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-view-duplicate-edge-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-view-duplicate-edge-parity.json > /tmp/ozagia-view-duplicate-edge-brief.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-view-duplicate-edge-parity.json > /tmp/ozagia-view-duplicate-edge-impact.json
+```
 
 ## Cross-client optional metadata parity
 
