@@ -482,6 +482,27 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-final-acceptance.json > /tmp/ozagia-final-queue-rust.json
 ```
 
+## B3/B5 MR1 inquiry preview with synthetic scoped input
+
+Ran the existing Python request builder and Rust `--portfolio-preview` CLI on a synthetic offline graph/replay/inquiry fixture. The fixture is explicitly not an actual eligible portfolio task: the live graph has no current queue candidates. The Rust report bound to `b3-offline-snapshot` and task `sdk:plan:T0`, with source state `current` and default risk tier `elevated`. Inquiry returned `distinction_required`, recipient outcome `unverified`, contribution `not_established_by_preview`, and model assistance allowed only as a candidate; route selection remained `null`, with no model invocation or dispatch. This exercises the preview seam without implying route suitability, outcome acceptance, or B3 authority.
+
+```sh
+TMPDIR=/tmp .venv/bin/python - <<'PY'
+import json
+from pathlib import Path
+from ozagia.eval.route_evidence import replay
+from ozagia.eval.route_request import build_portfolio_preview
+from tests.test_route_evidence import _events
+scope='b3-offline-fixture'; snapshot='b3-offline-snapshot'
+graph={'schema':'ozagia.portfolio.v1','snapshot_digest':snapshot,'members':[{'id':'sdk'}], 'tasks':[{'id':'sdk:plan:T0','project':'sdk','plan':'plan','local_id':'T0','summary':'fixture task','status':'Open','readiness':'unblocked_unknown','source_revision_state':'current','blockers':[],'unknown_dependencies':[],'ci':{'state':'unknown'}}]}
+inquiry={'evidence_snapshot_digest':snapshot,'consequence':'Validate the fixture routing boundary','affected_parties':['recipient','maintainer'],'recipient':{'id':'recipient','intended_outcome':'Receive a verified fixture outcome','acceptance_evidence':['offline assertions'],'observed_outcome':None},'plausible_cases':[{'id':'case-a','acceptable_actions':['reuse-existing']},{'id':'case-b','acceptable_actions':['clarify']}],'evidence_sufficient':False,'model_assistance_permitted':True,'alternatives':{'reuse':{'cash_units':None,'elapsed_ms':50,'user_interruptions':0,'displaced_work_units':0,'residual_loss_units':20},'clarify':{'cash_units':None,'elapsed_ms':100,'user_interruptions':1,'displaced_work_units':1,'residual_loss_units':5},'model':{'cash_units':None,'elapsed_ms':None,'user_interruptions':0,'displaced_work_units':None,'residual_loss_units':None}}}
+routes=[{'approved':True,'route':{'id':'loopback','catalog_id':'fixture/model','model_revision':'fixture-r1','execution':{'harness':'native','tool_protocol':'fixture'},'eligible':True,'available':True,'local':True}}]
+request=build_portfolio_preview(replay(_events(),scope=scope),graph,'sdk:plan:T0','implementation','fixture-v1',{'objective':'highest_quality','confidence':'P95'},routes,inquiry=inquiry,authorized_replay_scope=scope)
+Path('/tmp/ozagia-mr1-offline-request.json').write_text(json.dumps(request))
+PY
+cargo run --locked --offline --quiet --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview < /tmp/ozagia-mr1-offline-request.json > /tmp/ozagia-mr1-offline-report.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
