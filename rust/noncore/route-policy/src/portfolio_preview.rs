@@ -153,6 +153,8 @@ struct PreviewPolicy {
 struct Inquiry {
     evidence_snapshot_digest: String,
     consequence: String,
+    /// Explicitly state a date/constraint or that there is no fixed deadline.
+    deadline: String,
     affected_parties: Vec<String>,
     recipient: Recipient,
     plausible_cases: Vec<PlausibleCase>,
@@ -191,6 +193,7 @@ struct AlternativeCost {
 struct InquiryAssessment {
     status: &'static str,
     consequence: String,
+    deadline: String,
     affected_parties: Vec<String>,
     common_actions: Vec<String>,
     model_assistance_candidate_allowed: bool,
@@ -245,6 +248,7 @@ fn assess_inquiry(
 ) -> Result<InquiryAssessment, &'static str> {
     if inquiry.evidence_snapshot_digest != snapshot_digest
         || inquiry.consequence.trim().is_empty()
+        || inquiry.deadline.trim().is_empty()
         || inquiry.affected_parties.is_empty()
         || inquiry
             .affected_parties
@@ -291,6 +295,7 @@ fn assess_inquiry(
         })
         || inquiry.alternatives.is_empty()
         || inquiry.alternatives.keys().any(|key| key.trim().is_empty())
+        || !inquiry.alternatives.contains_key("doing_nothing")
         || inquiry
             .plausible_cases
             .iter()
@@ -299,7 +304,7 @@ fn assess_inquiry(
             .len()
             != inquiry.plausible_cases.len()
     {
-        return Err("inquiry omits required parties, consequence, recipient, acceptance evidence, cases, alternatives, or snapshot binding");
+        return Err("inquiry omits required deadline, parties, consequence, recipient, acceptance evidence, cases, doing_nothing alternative, or snapshot binding");
     }
     let mut common = inquiry.plausible_cases[0]
         .acceptable_actions
@@ -339,6 +344,7 @@ fn assess_inquiry(
     Ok(InquiryAssessment {
         status,
         consequence: inquiry.consequence,
+        deadline: inquiry.deadline,
         affected_parties: inquiry.affected_parties,
         common_actions,
         model_assistance_candidate_allowed: status == "distinction_required"

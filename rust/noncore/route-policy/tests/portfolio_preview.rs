@@ -30,6 +30,7 @@ fn fixture() -> Value {
         "inquiry": {
             "evidence_snapshot_digest": digest,
             "consequence": "A shared interface may break downstream consumers",
+            "deadline": "No fixed deadline",
             "affected_parties": ["sdk-consumer", "ozagia-maintainer"],
             "recipient": {
                 "id":"sdk-consumer", "intended_outcome":"Preserve the pinned interface",
@@ -43,6 +44,7 @@ fn fixture() -> Value {
             "alternatives": {
                 "reuse":{"cash_units":0,"elapsed_ms":50,"user_interruptions":0,"displaced_work_units":0,"residual_loss_units":20},
                 "clarify":{"cash_units":0,"elapsed_ms":3600000,"user_interruptions":1,"displaced_work_units":2,"residual_loss_units":5},
+                "doing_nothing":{"cash_units":0,"elapsed_ms":0,"user_interruptions":0,"displaced_work_units":0,"residual_loss_units":null},
                 "model":{"cash_units":null,"elapsed_ms":null,"user_interruptions":0,"displaced_work_units":null,"residual_loss_units":null}
             }
         },
@@ -200,6 +202,36 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
             .unwrap_err()
             .contains("inquiry omits required"));
     }
+}
+
+#[test]
+fn inquiry_requires_doing_nothing_as_an_explicit_alternative() {
+    let mut input = fixture();
+    input["inquiry"]["alternatives"]
+        .as_object_mut()
+        .unwrap()
+        .remove("doing_nothing");
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("doing_nothing alternative"));
+}
+
+#[test]
+fn inquiry_requires_and_projects_an_explicit_deadline_statement() {
+    let mut input = fixture();
+    input["inquiry"].as_object_mut().unwrap().remove("deadline");
+    assert!(preview_json(input).is_err());
+
+    for deadline in ["", " \t\n"] {
+        let mut input = fixture();
+        input["inquiry"]["deadline"] = json!(deadline);
+        assert!(preview_json(input)
+            .unwrap_err()
+            .contains("required deadline"));
+    }
+
+    let output = preview_json(fixture()).unwrap();
+    assert_eq!(output["inquiry"]["deadline"], "No fixed deadline");
 }
 
 #[test]

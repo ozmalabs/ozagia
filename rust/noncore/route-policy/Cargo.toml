@@ -4,10 +4,11 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.70"
 license = "MIT"
+description = "Offline routing policy and inquiry preview contracts for Ozagia"
 publish = false
 
 [dependencies]
-ozagia-portfolio-queue = { path = "../portfolio-queue" }
+ozagia-portfolio-queue = { version = "=0.1.0", path = "../portfolio-queue" }
 serde = { version = "=1.0.219", features = ["derive"] }
 serde_json = "=1.0.133"
 
