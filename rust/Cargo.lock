@@ -163,6 +163,13 @@ name = "ozagia-interaction"
 version = "0.1.0"
 
 [[package]]
+name = "ozagia-report"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "ozagia-security-cbor"
 version = "0.1.0"
 
@@ -249,6 +256,7 @@ version = "1.0.133"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c7fceb2473b9166b2294ef05efcb65a3db80803f0b03ef86a5fc88a2b85ee377"
 dependencies = [
+ "indexmap",
  "itoa",
  "memchr",
  "ryu",

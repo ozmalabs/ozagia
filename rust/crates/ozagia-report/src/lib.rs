@@ -1,0 +1,499 @@
+//! Pure report-domain contracts that do not require graph or filesystem access.
+
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    str::FromStr,
+};
+
+use serde_json::{Map, Number, Value};
+
+pub const SCHEMA_VERSION: u64 = 1;
+const LAYOUTS: &[&str] = &["force", "layered", "timeline", "matrix", "table"];
+const TRUNCATION: &[&str] = &["degree", "id"];
+const DEFAULT_UNRESOLVED: &str = "other";
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApertureError(String);
+
+impl std::fmt::Display for ApertureError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ApertureError {}
+
+fn error(field: &str, message: impl Into<String>) -> ApertureError {
+    ApertureError(format!("{field}: {}", message.into()))
+}
+
+fn check_keys(
+    data: &Map<String, Value>,
+    allowed: &[&str],
+    field: &str,
+) -> Result<(), ApertureError> {
+    let mut unknown = data
+        .keys()
+        .filter(|key| !allowed.contains(&key.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    unknown.sort();
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(error(
+            field,
+            format!("unknown key(s): {}", unknown.join(", ")),
+        ))
+    }
+}
+
+fn object<'a>(value: &'a Value, field: &str) -> Result<&'a Map<String, Value>, ApertureError> {
+    value
+        .as_object()
+        .ok_or_else(|| error(field, "must be a table/object"))
+}
+
+fn string(
+    value: Option<&Value>,
+    field: &str,
+    default: Option<&str>,
+) -> Result<String, ApertureError> {
+    let Some(value) = value else {
+        return default
+            .map(str::to_owned)
+            .ok_or_else(|| error(field, "must be a string"));
+    };
+    let Some(value) = value.as_str() else {
+        return Err(error(field, "must be a string"));
+    };
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(error(field, "must be non-empty"));
+    }
+    Ok(value.to_owned())
+}
+
+fn string_list(value: Option<&Value>, field: &str) -> Result<Value, ApertureError> {
+    let Some(value) = value else {
+        return Ok(Value::Array(Vec::new()));
+    };
+    let Some(values) = value.as_array() else {
+        return Err(error(field, "must be a list of strings"));
+    };
+    let mut output = BTreeSet::new();
+    for (index, value) in values.iter().enumerate() {
+        let Some(value) = value.as_str() else {
+            return Err(error(
+                &format!("{field}[{index}]"),
+                "must be a non-empty string",
+            ));
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(error(
+                &format!("{field}[{index}]"),
+                "must be a non-empty string",
+            ));
+        }
+        output.insert(value.to_owned());
+    }
+    Ok(Value::Array(
+        output.into_iter().map(Value::String).collect(),
+    ))
+}
+
+fn string_map(value: Option<&Value>, field: &str) -> Result<Value, ApertureError> {
+    let empty = Map::new();
+    let values = match value {
+        Some(value) => object(value, field)?,
+        None => &empty,
+    };
+    let mut output = BTreeMap::new();
+    for (key, value) in values {
+        let key = key.trim();
+        if key.is_empty() {
+            return Err(error(field, "keys must be non-empty strings"));
+        }
+        let Some(value) = value.as_str() else {
+            return Err(error(
+                &format!("{field}.{key}"),
+                "must be a non-empty string",
+            ));
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(error(
+                &format!("{field}.{key}"),
+                "must be a non-empty string",
+            ));
+        }
+        output.insert(key.to_owned(), Value::String(value.to_owned()));
+    }
+    Ok(Value::Object(output.into_iter().collect()))
+}
+
+fn integer_parts(value: &str, signed: bool) -> Option<(bool, String)> {
+    let (negative, digits) = match value.strip_prefix('-') {
+        Some(digits) if signed => (true, digits),
+        Some("0") => (false, "0"),
+        Some(_) => return None,
+        None => (false, value),
+    };
+    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    let digits = digits.trim_start_matches('0');
+    let digits = if digits.is_empty() { "0" } else { digits };
+    Some((negative && digits != "0", digits.to_owned()))
+}
+
+fn integer_number(value: &str) -> Number {
+    Number::from_str(value).expect("validated integer token")
+}
+
+fn below_minimum(digits: &str, minimum: u64) -> bool {
+    let minimum = minimum.to_string();
+    digits.len() < minimum.len() || (digits.len() == minimum.len() && digits < minimum.as_str())
+}
+
+fn integer(
+    value: Option<&Value>,
+    field: &str,
+    default: u64,
+    minimum: u64,
+) -> Result<Number, ApertureError> {
+    let Some(value) = value else {
+        return Ok(Number::from(default));
+    };
+    if let Some(number) = value.as_number() {
+        if let Some((false, digits)) = integer_parts(&number.to_string(), false) {
+            if !below_minimum(&digits, minimum) {
+                return Ok(integer_number(&digits));
+            }
+        }
+    }
+    Err(error(field, format!("must be an integer >= {minimum}")))
+}
+
+fn optional_integer(value: Option<&Value>, field: &str) -> Result<Value, ApertureError> {
+    let Some(value) = value else {
+        return Ok(Value::Null);
+    };
+    if value.is_null() {
+        return Ok(Value::Null);
+    }
+    if let Some(number) = value.as_number() {
+        if let Some((false, digits)) = integer_parts(&number.to_string(), false) {
+            return Ok(Value::Number(integer_number(&digits)));
+        }
+    }
+    Err(error(field, "must be an integer >= 0"))
+}
+
+fn python_repr(value: &str) -> String {
+    let quote = if value.contains('\'') && !value.contains('"') {
+        '"'
+    } else {
+        '\''
+    };
+    let mut output = String::new();
+    output.push(quote);
+    for character in value.chars() {
+        match character {
+            '\\' => output.push_str("\\\\"),
+            character if character == quote => {
+                output.push('\\');
+                output.push(character);
+            }
+            '\n' => output.push_str("\\n"),
+            '\r' => output.push_str("\\r"),
+            '\t' => output.push_str("\\t"),
+            character => output.push(character),
+        }
+    }
+    output.push(quote);
+    output
+}
+
+/// Validate and normalize an aperture definition without changing its input.
+///
+/// This matches the pure `core/apertures.py::validate_aperture` contract. File
+/// loading, repository overrides, built-ins and graph projection are separate
+/// capabilities and are not provided here.
+pub fn validate_aperture(data: &Value) -> Result<Value, ApertureError> {
+    let data = object(data, "aperture")?;
+    check_keys(
+        data,
+        &[
+            "schema",
+            "schema_version",
+            "id",
+            "title",
+            "description",
+            "resolves",
+            "grain",
+            "scope",
+            "collapse",
+            "render",
+            "limits",
+        ],
+        "aperture",
+    )?;
+
+    let schema = match data.get("schema").or_else(|| data.get("schema_version")) {
+        None => (false, SCHEMA_VERSION.to_string()),
+        Some(value) => {
+            let number = value
+                .as_number()
+                .ok_or_else(|| error("schema", "must be an integer"))?;
+            integer_parts(&number.to_string(), true)
+                .ok_or_else(|| error("schema", "must be an integer"))?
+        }
+    };
+    if schema != (false, SCHEMA_VERSION.to_string()) {
+        let (negative, version) = schema;
+        let version = if negative {
+            format!("-{version}")
+        } else {
+            version
+        };
+        return Err(error(
+            "schema",
+            format!("unsupported version {version}; expected {SCHEMA_VERSION}"),
+        ));
+    }
+
+    let aperture_id = string(data.get("id"), "id", None)?;
+    let mut id_chars = aperture_id.chars();
+    let first_valid = id_chars
+        .next()
+        .is_some_and(|character| character.is_ascii_alphanumeric() || character == '_');
+    if !first_valid
+        || !id_chars.all(|character| {
+            character.is_ascii_alphanumeric() || character == '_' || character == '-'
+        })
+    {
+        return Err(error("id", "must be a slug (letters, digits, '_' and '-')"));
+    }
+    let title = string(data.get("title"), "title", None)?;
+    let description = match data.get("description") {
+        None => String::new(),
+        Some(value) => value
+            .as_str()
+            .ok_or_else(|| error("description", "must be a string"))?
+            .trim()
+            .to_owned(),
+    };
+
+    let empty = Map::new();
+    let resolves = match data.get("resolves") {
+        Some(value) => object(value, "resolves")?,
+        None => &empty,
+    };
+    check_keys(resolves, &["nodes", "edges", "attrs"], "resolves")?;
+    let normalized_resolves = Value::Object(Map::from_iter([
+        (
+            "nodes".to_owned(),
+            string_list(resolves.get("nodes"), "resolves.nodes")?,
+        ),
+        (
+            "edges".to_owned(),
+            string_list(resolves.get("edges"), "resolves.edges")?,
+        ),
+        (
+            "attrs".to_owned(),
+            string_list(resolves.get("attrs"), "resolves.attrs")?,
+        ),
+    ]));
+    let grain = string(data.get("grain"), "grain", Some("node"))?;
+
+    let scope = match data.get("scope") {
+        Some(value) => object(value, "scope")?,
+        None => &empty,
+    };
+    check_keys(
+        scope,
+        &["root", "depth", "node_types", "edge_types"],
+        "scope",
+    )?;
+    let root = match scope.get("root") {
+        None | Some(Value::Null) => Value::Null,
+        Some(Value::String(value)) => {
+            if value.is_empty() {
+                return Err(error("scope.root", "must be a node id or null"));
+            }
+            Value::String(value.clone())
+        }
+        Some(Value::Number(value)) => match integer_parts(&value.to_string(), true) {
+            Some((negative, digits)) => Value::String(if negative {
+                format!("-{digits}")
+            } else {
+                digits
+            }),
+            None => return Err(error("scope.root", "must be a node id or null")),
+        },
+        _ => return Err(error("scope.root", "must be a node id or null")),
+    };
+    let normalized_scope = Value::Object(Map::from_iter([
+        ("root".to_owned(), root),
+        (
+            "depth".to_owned(),
+            optional_integer(scope.get("depth"), "scope.depth")?,
+        ),
+        (
+            "node_types".to_owned(),
+            string_list(scope.get("node_types"), "scope.node_types")?,
+        ),
+        (
+            "edge_types".to_owned(),
+            string_list(scope.get("edge_types"), "scope.edge_types")?,
+        ),
+    ]));
+
+    let collapse = match data.get("collapse") {
+        Some(value) => object(value, "collapse")?,
+        None => &empty,
+    };
+    check_keys(
+        collapse,
+        &["unresolved", "groups", "by_attr", "labels"],
+        "collapse",
+    )?;
+    let unresolved = string(
+        collapse.get("unresolved"),
+        "collapse.unresolved",
+        Some(DEFAULT_UNRESOLVED),
+    )?;
+    if unresolved != DEFAULT_UNRESOLVED {
+        return Err(error(
+            "collapse.unresolved",
+            format!("must be '{DEFAULT_UNRESOLVED}'; unresolved types are never renamed"),
+        ));
+    }
+    let normalized_collapse = Value::Object(Map::from_iter([
+        ("unresolved".to_owned(), Value::String(unresolved)),
+        (
+            "groups".to_owned(),
+            string_map(collapse.get("groups"), "collapse.groups")?,
+        ),
+        (
+            "by_attr".to_owned(),
+            string_map(collapse.get("by_attr"), "collapse.by_attr")?,
+        ),
+        (
+            "labels".to_owned(),
+            string_map(collapse.get("labels"), "collapse.labels")?,
+        ),
+    ]));
+
+    let render = match data.get("render") {
+        Some(value) => object(value, "render")?,
+        None => &empty,
+    };
+    check_keys(render, &["layout", "seed", "encoding"], "render")?;
+    let layout = string(render.get("layout"), "render.layout", Some("force"))?;
+    if !LAYOUTS.contains(&layout.as_str()) {
+        return Err(error(
+            "render.layout",
+            format!(
+                "{} is not one of {}",
+                python_repr(&layout),
+                LAYOUTS.join(", ")
+            ),
+        ));
+    }
+    let seed = integer(render.get("seed"), "render.seed", 7, 0)?;
+    let encoding = match render.get("encoding") {
+        Some(value) => object(value, "render.encoding")?,
+        None => &empty,
+    };
+    check_keys(encoding, &["color", "size", "label"], "render.encoding")?;
+    let normalized_encoding = Value::Object(Map::from_iter([
+        (
+            "color".to_owned(),
+            Value::String(string(
+                encoding.get("color"),
+                "render.encoding.color",
+                Some("group"),
+            )?),
+        ),
+        (
+            "size".to_owned(),
+            Value::String(string(
+                encoding.get("size"),
+                "render.encoding.size",
+                Some("weight"),
+            )?),
+        ),
+        (
+            "label".to_owned(),
+            Value::String(string(
+                encoding.get("label"),
+                "render.encoding.label",
+                Some("label"),
+            )?),
+        ),
+    ]));
+
+    let limits = match data.get("limits") {
+        Some(value) => object(value, "limits")?,
+        None => &empty,
+    };
+    check_keys(limits, &["max_nodes", "max_edges", "truncate"], "limits")?;
+    let truncate = string(limits.get("truncate"), "limits.truncate", Some("degree"))?;
+    if !TRUNCATION.contains(&truncate.as_str()) {
+        return Err(error(
+            "limits.truncate",
+            format!(
+                "{} is not one of {}",
+                python_repr(&truncate),
+                TRUNCATION.join(", ")
+            ),
+        ));
+    }
+    let normalized_limits = Value::Object(Map::from_iter([
+        (
+            "max_nodes".to_owned(),
+            Value::Number(integer(
+                limits.get("max_nodes"),
+                "limits.max_nodes",
+                500,
+                1,
+            )?),
+        ),
+        (
+            "max_edges".to_owned(),
+            Value::Number(integer(
+                limits.get("max_edges"),
+                "limits.max_edges",
+                1500,
+                1,
+            )?),
+        ),
+        ("truncate".to_owned(), Value::String(truncate)),
+    ]));
+
+    Ok(Value::Object(Map::from_iter([
+        (
+            "schema".to_owned(),
+            Value::Number(Number::from(SCHEMA_VERSION)),
+        ),
+        ("id".to_owned(), Value::String(aperture_id)),
+        ("title".to_owned(), Value::String(title)),
+        ("description".to_owned(), Value::String(description)),
+        ("resolves".to_owned(), normalized_resolves),
+        ("grain".to_owned(), Value::String(grain)),
+        ("scope".to_owned(), normalized_scope),
+        ("collapse".to_owned(), normalized_collapse),
+        (
+            "render".to_owned(),
+            Value::Object(Map::from_iter([
+                ("layout".to_owned(), Value::String(layout)),
+                ("seed".to_owned(), Value::Number(seed)),
+                ("encoding".to_owned(), normalized_encoding),
+            ])),
+        ),
+        ("limits".to_owned(), normalized_limits),
+    ])))
+}

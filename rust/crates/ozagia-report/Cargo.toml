@@ -1,0 +1,10 @@
+[package]
+name = "ozagia-report"
+version = "0.1.0"
+description = "Pure report-domain contracts for Ozagia."
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }

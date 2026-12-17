@@ -1,0 +1,652 @@
+{
+  "cases": [
+    {
+      "name": "minimal defaults",
+      "input": {
+        "id": "basic",
+        "title": "Basic"
+      },
+      "expected": {
+        "schema": 1,
+        "id": "basic",
+        "title": "Basic",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": null,
+          "depth": null,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {}
+        },
+        "render": {
+          "layout": "force",
+          "seed": 7,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 500,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "normalizes nested fields",
+      "input": {
+        "schema_version": 1,
+        "id": "  custom-view  ",
+        "title": "  Custom View ",
+        "description": "  A test view.  ",
+        "resolves": {
+          "nodes": [
+            " B ",
+            "A",
+            "A"
+          ],
+          "edges": [
+            "link"
+          ],
+          "attrs": [
+            "z",
+            "a"
+          ]
+        },
+        "grain": " file ",
+        "scope": {
+          "root": 12,
+          "depth": 0,
+          "node_types": [
+            " File",
+            "Repo",
+            "Repo "
+          ],
+          "edge_types": [
+            "imports"
+          ]
+        },
+        "collapse": {
+          "groups": {
+            "File": " files "
+          },
+          "by_attr": {
+            "kind": " category "
+          },
+          "labels": {
+            "repo": "Repository"
+          }
+        },
+        "render": {
+          "layout": "matrix",
+          "seed": 19,
+          "encoding": {
+            "color": " kind ",
+            "size": "degree",
+            "label": " name "
+          }
+        },
+        "limits": {
+          "max_nodes": 24,
+          "max_edges": 48,
+          "truncate": "id"
+        }
+      },
+      "expected": {
+        "schema": 1,
+        "id": "custom-view",
+        "title": "Custom View",
+        "description": "A test view.",
+        "resolves": {
+          "nodes": [
+            "A",
+            "B"
+          ],
+          "edges": [
+            "link"
+          ],
+          "attrs": [
+            "a",
+            "z"
+          ]
+        },
+        "grain": "file",
+        "scope": {
+          "root": "12",
+          "depth": 0,
+          "node_types": [
+            "File",
+            "Repo"
+          ],
+          "edge_types": [
+            "imports"
+          ]
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {
+            "File": "files"
+          },
+          "by_attr": {
+            "kind": "category"
+          },
+          "labels": {
+            "repo": "Repository"
+          }
+        },
+        "render": {
+          "layout": "matrix",
+          "seed": 19,
+          "encoding": {
+            "color": "kind",
+            "size": "degree",
+            "label": "name"
+          }
+        },
+        "limits": {
+          "max_nodes": 24,
+          "max_edges": 48,
+          "truncate": "id"
+        }
+      }
+    },
+    {
+      "name": "null optional values",
+      "input": {
+        "id": "nulls",
+        "title": "Nulls",
+        "scope": {
+          "root": null,
+          "depth": null
+        }
+      },
+      "expected": {
+        "schema": 1,
+        "id": "nulls",
+        "title": "Nulls",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": null,
+          "depth": null,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {}
+        },
+        "render": {
+          "layout": "force",
+          "seed": 7,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 500,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "negative zero remains Python integer zero",
+      "input": {
+        "id": "negative-zero",
+        "title": "Zero",
+        "scope": {
+          "depth": -0
+        },
+        "render": {
+          "seed": -0
+        }
+      },
+      "expected": {
+        "schema": 1,
+        "id": "negative-zero",
+        "title": "Zero",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": null,
+          "depth": 0,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {}
+        },
+        "render": {
+          "layout": "force",
+          "seed": 0,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 500,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "large integers preserve Python integer semantics",
+      "input": {
+        "id": "large-integer",
+        "title": "Large",
+        "scope": {
+          "root": 1844674407370955161600
+        },
+        "render": {
+          "seed": 1844674407370955161600
+        },
+        "limits": {
+          "max_nodes": 1844674407370955161600
+        }
+      },
+      "expected": {
+        "schema": 1,
+        "id": "large-integer",
+        "title": "Large",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": "1844674407370955161600",
+          "depth": null,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {}
+        },
+        "render": {
+          "layout": "force",
+          "seed": 1844674407370955161600,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 1844674407370955161600,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "empty description allowed",
+      "input": {
+        "id": "empty-description",
+        "title": "Empty",
+        "description": "   "
+      },
+      "expected": {
+        "schema": 1,
+        "id": "empty-description",
+        "title": "Empty",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": null,
+          "depth": null,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {}
+        },
+        "render": {
+          "layout": "force",
+          "seed": 7,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 500,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "trimmed map key collision keeps the later value",
+      "input": {
+        "id": "map-collision",
+        "title": "Map",
+        "collapse": {
+          "labels": {
+            " x ": "first",
+            "x": "last"
+          }
+        }
+      },
+      "expected": {
+        "schema": 1,
+        "id": "map-collision",
+        "title": "Map",
+        "description": "",
+        "resolves": {
+          "nodes": [],
+          "edges": [],
+          "attrs": []
+        },
+        "grain": "node",
+        "scope": {
+          "root": null,
+          "depth": null,
+          "node_types": [],
+          "edge_types": []
+        },
+        "collapse": {
+          "unresolved": "other",
+          "groups": {},
+          "by_attr": {},
+          "labels": {
+            "x": "last"
+          }
+        },
+        "render": {
+          "layout": "force",
+          "seed": 7,
+          "encoding": {
+            "color": "group",
+            "size": "weight",
+            "label": "label"
+          }
+        },
+        "limits": {
+          "max_nodes": 500,
+          "max_edges": 1500,
+          "truncate": "degree"
+        }
+      }
+    },
+    {
+      "name": "unknown top-level keys sorted",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "zeta": 1,
+        "alpha": 2
+      },
+      "error": "aperture: unknown key(s): alpha, zeta"
+    },
+    {
+      "name": "schema boolean rejected",
+      "input": {
+        "schema": true,
+        "id": "bad",
+        "title": "Bad"
+      },
+      "error": "schema: must be an integer"
+    },
+    {
+      "name": "schema version rejected",
+      "input": {
+        "schema": 2,
+        "id": "bad",
+        "title": "Bad"
+      },
+      "error": "schema: unsupported version 2; expected 1"
+    },
+    {
+      "name": "negative schema is an unsupported integer version",
+      "input": {
+        "schema": -1,
+        "id": "bad",
+        "title": "Bad"
+      },
+      "error": "schema: unsupported version -1; expected 1"
+    },
+    {
+      "name": "id slug rejected",
+      "input": {
+        "id": "bad id",
+        "title": "Bad"
+      },
+      "error": "id: must be a slug (letters, digits, '_' and '-')"
+    },
+    {
+      "name": "missing title rejected",
+      "input": {
+        "id": "bad"
+      },
+      "error": "title: must be a string"
+    },
+    {
+      "name": "description type rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "description": false
+      },
+      "error": "description: must be a string"
+    },
+    {
+      "name": "resolves must be object",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "resolves": []
+      },
+      "error": "resolves: must be a table/object"
+    },
+    {
+      "name": "unknown resolve key",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "resolves": {
+          "nodes": [],
+          "unknown": true
+        }
+      },
+      "error": "resolves: unknown key(s): unknown"
+    },
+    {
+      "name": "node list type rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "resolves": {
+          "nodes": "File"
+        }
+      },
+      "error": "resolves.nodes: must be a list of strings"
+    },
+    {
+      "name": "node list item rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "resolves": {
+          "nodes": [
+            "File",
+            2
+          ]
+        }
+      },
+      "error": "resolves.nodes[1]: must be a non-empty string"
+    },
+    {
+      "name": "root boolean rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "scope": {
+          "root": true
+        }
+      },
+      "error": "scope.root: must be a node id or null"
+    },
+    {
+      "name": "depth boolean rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "scope": {
+          "depth": true
+        }
+      },
+      "error": "scope.depth: must be an integer >= 0"
+    },
+    {
+      "name": "collapse unresolved fixed",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "collapse": {
+          "unresolved": "misc"
+        }
+      },
+      "error": "collapse.unresolved: must be 'other'; unresolved types are never renamed"
+    },
+    {
+      "name": "invalid layout",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "render": {
+          "layout": "circle"
+        }
+      },
+      "error": "render.layout: 'circle' is not one of force, layered, timeline, matrix, table"
+    },
+    {
+      "name": "invalid layout repr quotes match Python",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "render": {
+          "layout": "circle's"
+        }
+      },
+      "error": "render.layout: \"circle's\" is not one of force, layered, timeline, matrix, table"
+    },
+    {
+      "name": "invalid layout repr control escapes match Python",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "render": {
+          "layout": "line\nbreak"
+        }
+      },
+      "error": "render.layout: 'line\\nbreak' is not one of force, layered, timeline, matrix, table"
+    },
+    {
+      "name": "negative seed rejected",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "render": {
+          "seed": -1
+        }
+      },
+      "error": "render.seed: must be an integer >= 0"
+    },
+    {
+      "name": "encoding value cannot be empty",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "render": {
+          "encoding": {
+            "color": " "
+          }
+        }
+      },
+      "error": "render.encoding.color: must be non-empty"
+    },
+    {
+      "name": "max nodes positive",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "limits": {
+          "max_nodes": 0
+        }
+      },
+      "error": "limits.max_nodes: must be an integer >= 1"
+    },
+    {
+      "name": "invalid truncation",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "limits": {
+          "truncate": "oldest"
+        }
+      },
+      "error": "limits.truncate: 'oldest' is not one of degree, id"
+    },
+    {
+      "name": "map value required",
+      "input": {
+        "id": "bad",
+        "title": "Bad",
+        "collapse": {
+          "groups": {
+            "File": 3
+          }
+        }
+      },
+      "error": "collapse.groups.File: must be a non-empty string"
+    }
+  ]
+}
