@@ -1890,10 +1890,12 @@ admission crate's documented `QualifiedClaim` JSON shape and mapped it to B2's
 native event; the integration was not added to either repository. This probes
 the crate boundary, not a production host implementation.
 
-Five offline cases passed: one approved, pinned candidate appends one B2
+Six offline cases passed: one approved, pinned candidate appends one B2
 qualified-claim event and replays with its full owner address, source path and
 revision zero; after closing and reopening the journal, retrying the identical
-approval is deduplicated without a second event;
+approval is deduplicated without a second event; a successful commit advances
+the revision once and its identical retry after journal reopen returns the
+same receipt, while conflicting receipt reuse is refused;
 a changed claim and a stale source revision are refused before an extra event
 or journal creation; overlapping claims for different qualified tasks race on
 the same journal path and only one event wins, while disjoint scopes both
@@ -1917,11 +1919,12 @@ for run in $(seq 1 20); do TMPDIR=/tmp cargo test --offline --quiet --manifest-p
 TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
 ```
 
-Results: formatting clean; joined adapter 5 passed, including conflicting
-one-winner and disjoint two-winner scope arbitration, plus retry after journal
-reopen. Both concurrency-only tests passed in 20 repeated test runs. Separate
-B2 claim/replay contract 6 passed, covering race/restart, expiry, cancellation
-fencing, lost-reply deduplication and preview requirements. The harness and its journal files are under `/tmp`; no sibling
+Results: formatting clean; joined adapter 6 passed, including successful
+commit/idempotent retry across journal reopen, conflicting one-winner and
+disjoint two-winner scope arbitration. Both concurrency-only tests passed in 20
+repeated runs. Separate B2 claim/replay contract 6 passed, covering
+race/restart, expiry, cancellation fencing, lost-reply deduplication and
+preview requirements. The harness and its journal files are under `/tmp`; no sibling
 checkout, portfolio graph, plan, or external workspace was written.
 
 ## B3 queue preview permutation invariant
