@@ -119,11 +119,21 @@ fn is_active(status: &str) -> bool {
     })
 }
 
+fn has_status_prefix(status: &str, prefix: &str) -> bool {
+    status == prefix
+        || status.strip_prefix(prefix).is_some_and(|suffix| {
+            suffix.chars().next().is_some_and(|character| {
+                character.is_whitespace() || matches!(character, '·' | ':' | '/' | '(' | '[')
+            })
+        })
+}
+
 fn is_terminal(status: &str) -> bool {
     let status = status.trim().to_ascii_lowercase();
     [
         "done",
         "complete",
+        "completed",
         "cancelled",
         "canceled",
         "failed",
@@ -133,12 +143,34 @@ fn is_terminal(status: &str) -> bool {
         "superseded",
     ]
     .iter()
-    .any(|prefix| status.starts_with(prefix))
+    .any(|prefix| has_status_prefix(&status, prefix))
 }
 
 fn is_verified_completion(status: &str) -> bool {
     let status = status.trim().to_ascii_lowercase();
-    status.starts_with("done") || status.starts_with("complete")
+    has_status_prefix(&status, "done")
+        || has_status_prefix(&status, "complete")
+        || has_status_prefix(&status, "completed")
+}
+
+fn has_malformed_terminal_prefix(status: &str) -> bool {
+    let status = status.trim().to_ascii_lowercase();
+    let prefixes = [
+        "done",
+        "complete",
+        "completed",
+        "cancelled",
+        "canceled",
+        "failed",
+        "rejected",
+        "abandoned",
+        "skipped",
+        "superseded",
+    ];
+    prefixes.iter().any(|prefix| status.starts_with(prefix))
+        && !prefixes
+            .iter()
+            .any(|prefix| has_status_prefix(&status, prefix))
 }
 
 /// Build a stable queue preview from an already-authorized portfolio graph.
@@ -217,6 +249,10 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             return Err("task status is missing");
         }
         let terminal = is_terminal(&normalized_status);
+        if has_malformed_terminal_prefix(&normalized_status) {
+            ambiguous.insert(task.id);
+            continue;
+        }
         if !matches!(
             task.ci.state.as_str(),
             "unknown" | "stale" | "passed" | "failed"
@@ -261,7 +297,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                 !tasks_by_id.get(dependency.as_str()).is_some_and(
                     |(status, ci_state, source_state)| {
                         id_counts.get(*dependency).copied() == Some(1)
-                            && (status.starts_with("done") || status.starts_with("complete"))
+                            && is_verified_completion(status)
                             && ci_state == "passed"
                             && source_state.as_deref() == Some("current")
                     },
@@ -291,8 +327,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                         tasks_by_id.get(dependency.as_str()).is_some_and(
                             |(status, ci_state, source_state)| {
                                 id_counts.get(dependency).copied() == Some(1)
-                                    && (status.starts_with("done")
-                                        || status.starts_with("complete"))
+                                    && is_verified_completion(status)
                                     && ci_state == "passed"
                                     && source_state.as_deref() == Some("current")
                             },

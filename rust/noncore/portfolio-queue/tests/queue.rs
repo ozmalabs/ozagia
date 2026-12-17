@@ -204,8 +204,9 @@ fn dependency_edges_must_match_the_declared_task_dependencies() {
 #[test]
 fn candidates_require_verified_completed_prerequisites() {
     let mut input = graph();
-    let tasks = input["tasks"].as_array_mut().unwrap();
-    let candidate = tasks
+    let candidate = input["tasks"]
+        .as_array_mut()
+        .unwrap()
         .iter_mut()
         .find(|task| task["id"] == "sdk:p:T3")
         .unwrap();
@@ -219,17 +220,24 @@ fn candidates_require_verified_completed_prerequisites() {
     let queue = project(&input.to_string()).unwrap();
     assert!(queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
 
-    input["tasks"]
-        .as_array_mut()
-        .unwrap()
-        .iter_mut()
-        .find(|task| task["id"] == "sdk:p:T0")
-        .unwrap()["status"] = json!("Open");
-    let queue = project(&input.to_string()).unwrap();
-    assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
-    assert!(queue.ambiguous.iter().any(|id| id == "sdk:p:T3"));
+    for status in ["Open", "doneish", "complete_pending"] {
+        input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "sdk:p:T0")
+            .unwrap()["status"] = json!(status);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            !queue.candidates.iter().any(|row| row.id == "sdk:p:T3"),
+            "{status}"
+        );
+        assert!(
+            queue.ambiguous.iter().any(|id| id == "sdk:p:T3"),
+            "{status}"
+        );
+    }
 }
-
 #[test]
 fn unknown_status_is_case_and_whitespace_insensitive() {
     for status in ["UNKNOWN", " unknown ", "\tUnKnOwN\n"] {
@@ -297,6 +305,32 @@ fn non_success_terminal_status_cannot_be_classified_verified_done() {
         .verified_done
         .iter()
         .any(|row| row.id == "ozagia:p:O1"));
+}
+
+#[test]
+fn terminal_status_like_words_are_ambiguous_not_completion_evidence() {
+    for status in ["doneish", "complete_pending", "failed-fast", "skipped-work"] {
+        let mut input = graph();
+        let task = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "ozagia:p:O1")
+            .unwrap();
+        task["status"] = json!(status);
+        task["readiness"] = json!("verified_done");
+        task["ci"]["state"] = json!("passed");
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"),
+            "{status}"
+        );
+        assert!(!queue
+            .verified_done
+            .iter()
+            .any(|row| row.id == "ozagia:p:O1"));
+        assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    }
 }
 
 #[test]
