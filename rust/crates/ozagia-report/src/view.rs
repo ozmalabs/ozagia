@@ -286,7 +286,11 @@ fn graph_data(graph: &Value) -> Result<&Map<String, Value>, ViewError> {
     }
 }
 
-fn graph_kind(graph: &Map<String, Value>) -> Result<&'static str, ViewError> {
+pub fn graph_kind(graph: &Value) -> Result<&'static str, ViewError> {
+    graph_kind_data(graph_data(graph)?)
+}
+
+fn graph_kind_data(graph: &Map<String, Value>) -> Result<&'static str, ViewError> {
     if graph.contains_key("investigation_id")
         || (graph.contains_key("schema_version") && graph.contains_key("events"))
     {
@@ -759,7 +763,7 @@ pub fn build_view(
     let definition = validate_aperture(aperture).map_err(|error| fail(error.to_string()))?;
     let explicit_depth = depth_value(options.depth.as_ref())?;
     let data = graph_data(graph)?;
-    let kind = graph_kind(data)?;
+    let kind = graph_kind_data(data)?;
     let nodes = normalize_nodes(data, &definition)?;
     let all_node_ids = nodes
         .iter()

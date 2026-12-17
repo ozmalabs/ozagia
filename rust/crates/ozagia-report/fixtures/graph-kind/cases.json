@@ -1,0 +1,12 @@
+{
+  "cases": [
+    {"name":"dev-memory version","graph":{"version":2},"expected":"dev-memory"},
+    {"name":"dev-memory nodes","graph":{"nodes":[]},"expected":"dev-memory"},
+    {"name":"research investigation","graph":{"investigation_id":"r-1"},"expected":"research"},
+    {"name":"research schema and events","graph":{"schema_version":6,"events":[]},"expected":"research"},
+    {"name":"nested research bundle","graph":{"bundle":{"investigation_id":"r-2","nodes":[],"edges":[]}},"expected":"research"},
+    {"name":"non-object bundle falls back","graph":{"bundle":null,"version":2},"expected":"dev-memory"},
+    {"name":"malformed scalar","graph":[],"error":"graph must be a JSON object"},
+    {"name":"unrecognized object","graph":{"nodes_count":3},"error":"unrecognised graph: expected a dev-memory snapshot or a research graph bundle with nodes and edges"}
+  ]
+}
