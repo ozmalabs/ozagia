@@ -4204,6 +4204,17 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B2-B3 Ozagia-owned task eligibility gate
+
+Checked the Ozagia member rows in this same B1 snapshot as an alternate local
+pilot candidate. The source revision is clean at the commit level
+(`aed099407b9ae806f6c8a09e3cc22c037712849b` declared and observed), but the
+member has a nonempty dirty digest and every one of its 54 task CI records is
+`unknown`; the snapshot contains no CI receipts. The queue reports no Ozagia
+candidates. Completion-like status prose does not override dirty source or
+missing prerequisite/CI evidence. No local task currently passes the shared
+queue gate, so no claim or route request is authorized by this snapshot.
+
 ## B2-B3 media plan queue refusal from current scoped snapshot
 
 Checked the same B1 snapshot for an independent media task. Its source vector
