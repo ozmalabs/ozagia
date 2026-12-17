@@ -2234,6 +2234,13 @@ Results: formatting clean; queue 27 passed; unified client 14 passed; current
 snapshot CLI smoke deferred 128 and scheduled 0. The client CLI and input
 contract are documented in `rust/noncore/portfolio-client/README.md`.
 
+After rebuilding for the resource remainder fields, reran
+`ozagia-portfolio schedule` against the current authorized graph bytes. Snapshot
+`df37bcd650f683f7dacf1db25368f7f8500a341db88ee9d6955c538f31a6fbd8` returned
+128 deferred rows, zero scheduled, and unchanged explicit zero resource
+remainders. The deferred IDs exactly covered the queue's candidate, blocked,
+unknown and verified-done sets. This remains caller-input dry-run evidence only.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
