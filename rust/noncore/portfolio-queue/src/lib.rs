@@ -135,6 +135,20 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         }
     }
     let mut id_counts = std::collections::BTreeMap::<String, usize>::new();
+    let tasks_by_id: std::collections::BTreeMap<_, _> = portfolio
+        .tasks
+        .iter()
+        .map(|task| {
+            (
+                task.id.clone(),
+                (
+                    task.status.trim().to_ascii_lowercase(),
+                    task.ci.state.clone(),
+                    task.source_revision_state.clone(),
+                ),
+            )
+        })
+        .collect();
     for task in &portfolio.tasks {
         *id_counts.entry(task.id.clone()).or_default() += 1;
     }
@@ -197,6 +211,22 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id.clone());
             continue;
         }
+        let prerequisites_verified =
+            resolved_dependencies
+                .get(&task.id)
+                .map_or(true, |dependencies| {
+                    dependencies.iter().all(|dependency| {
+                        tasks_by_id.get(dependency.as_str()).is_some_and(
+                            |(status, ci_state, source_state)| {
+                                id_counts.get(dependency).copied() == Some(1)
+                                    && (status.starts_with("done")
+                                        || status.starts_with("complete"))
+                                    && ci_state == "passed"
+                                    && source_state.as_deref() == Some("current")
+                            },
+                        )
+                    })
+                });
         let unresolved_is_blocked = task.unknown_dependencies.is_empty()
             || (task.readiness == "blocked"
                 && task
@@ -204,6 +234,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                     .iter()
                     .all(|dependency| task.blockers.contains(dependency)));
         if !unresolved_is_blocked
+            || (!prerequisites_verified && task.readiness != "blocked")
             || (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
             || (task.readiness == "verified_done" && (!terminal || task.ci.state != "passed"))
             || (terminal && task.ci.state == "failed" && task.readiness != "unknown")

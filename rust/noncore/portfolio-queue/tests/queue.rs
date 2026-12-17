@@ -101,6 +101,35 @@ fn dependency_edges_must_match_the_declared_task_dependencies() {
 }
 
 #[test]
+fn candidates_require_verified_completed_prerequisites() {
+    let mut input = graph();
+    let tasks = input["tasks"].as_array_mut().unwrap();
+    let candidate = tasks
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T3")
+        .unwrap();
+    candidate["plan"] = json!("p");
+    candidate["local_id"] = json!("T3");
+    candidate["needs"] = json!(["T0"]);
+    input["edges"] = json!([{
+        "from":"sdk:p:T3", "to":"sdk:p:T0", "kind":"depends_on", "state":"declared"
+    }]);
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+
+    input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T0")
+        .unwrap()["status"] = json!("Open");
+    let queue = project(&input.to_string()).unwrap();
+    assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert!(queue.ambiguous.iter().any(|id| id == "sdk:p:T3"));
+}
+
+#[test]
 fn unknown_status_is_case_and_whitespace_insensitive() {
     for status in ["UNKNOWN", " unknown ", "\tUnKnOwN\n"] {
         let mut input = graph();
