@@ -3771,6 +3771,27 @@ Verification after the test edit:
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --test portfolio_preview
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
 ```
+## B4 worker-level model, tool, latency and failure telemetry
+
+Coordinator worker records now persist the pinned model option, bounded
+elapsed milliseconds, total and failed tool-call counts, and sorted per-tool
+counts. The scripted failure regression proves the partial worklog contains
+these fields even when an edit tool fails and the worker needs review. This
+captures failure cost in elapsed time and tool activity without scraping raw
+provider output.
+
+Important evidence gap: the coordinator's OpenCode event interface does not
+supply token usage or monetary cost, so those remain unobserved rather than
+being inferred from elapsed time. This does not satisfy B4's model-token/cash
+cost measurement; a future adapter must expose provider-reported usage on both
+successful and failed requests before cost comparisons are valid.
+
+Verification after the final edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_agent_terminal.py::test_worker_persists_bounded_model_tool_and_failure_telemetry tests/test_agent_terminal.py::test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures tests/test_agent_terminal.py::test_read_only_worker_keeps_tool_error_when_no_report
+.venv/bin/ruff check src/ozagia/harness/coordinator.py tests/test_agent_terminal.py
+```
 The end-to-end B3 coordinator remains gated by an authorized current-source
 queue candidate, accepted B2 journal claim/fencing API, host lease integration,
 and G2 authorization binding. B4 scripted inspect/edit/test/checkpoint/review

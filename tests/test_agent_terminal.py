@@ -549,6 +549,28 @@ def test_uncapped_worker_pauses_repeated_identical_tool_calls(tmp_path, monkeypa
     assert result.startswith('Paused after five identical tool calls without progress.')
 
 
+def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monkeypatch):
+    coordinator = Coordinator('stub', ['--model', 'fixture/model-r3'], lambda *_: None,
+                             WorkerCancellation(), tmp_path)
+
+    def turn(state, exe, options, prompt, emit, **kwargs):
+        emit('Step', '')
+        emit('Tool', {'name': 'read', 'status': 'completed', 'title': 'module.py'})
+        emit('Tool', {'name': 'edit', 'status': 'error', 'title': '', 'error': 'stale base'})
+        emit('Ozagia', 'Could not complete the edit.')
+        return 0
+
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    _, status, _, worker_id = coordinator.run(
+        Assignment('Update module', 'Edit module.py'), '', 'implementation', None)
+    worker = json.loads((tmp_path / f'{worker_id}.json').read_text())
+    assert status == 'Needs review'
+    assert worker['model'] == 'fixture/model-r3'
+    assert worker['calls'] == 2 and worker['failed_calls'] == 1
+    assert worker['tools_by_name'] == {'edit': 1, 'read': 1}
+    assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
+
+
 def test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures(tmp_path, monkeypatch):
     events = []
     coordinator = Coordinator('stub', [], lambda *event: events.append(event), WorkerCancellation(), tmp_path)

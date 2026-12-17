@@ -482,6 +482,7 @@ class Coordinator:
         worker_id = uuid4().hex
         instruction_digest = None
         state = SimpleNamespace(request=None, session=None)
+        worker_started = monotonic()
         notes, transcript = [], [assignment.task]
         failed = False
         edited = False
@@ -489,7 +490,8 @@ class Coordinator:
         stalled = False
         previous_tool = None
         repeats = 0
-        calls = edits = 0
+        calls = edits = failed_calls = 0
+        tools_by_name = {}
         changes = []
         cancellation = WorkerCancellation()
         steps = 0
@@ -513,8 +515,10 @@ class Coordinator:
             atomic_write(self.directory / f'{worker_id}.json', json.dumps({
                 'id': worker_id, 'session': state.session, 'title': assignment.title,
                 'state': status, 'detail': detail, 'transcript': transcript,
-                'calls': calls, 'edits': edits, 'kind': kind, 'changes': changes,
-                'handovers': handovers,
+                'calls': calls, 'edits': edits, 'failed_calls': failed_calls,
+                'tools_by_name': dict(sorted(tools_by_name.items())),
+                'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
+                'kind': kind, 'changes': changes, 'handovers': handovers,
                 **({'instruction_digest': instruction_digest} if instruction_digest else {}),
             }) + '\n')
             last_saved = monotonic()
@@ -525,7 +529,7 @@ class Coordinator:
                 persist(status, detail)
 
         def collect(event, value):
-            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, rotate
+            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, failed_calls, rotate
             if event == 'Step':
                 steps += 1
                 if (not rotate and not stalled and threshold and state.session and isinstance(value, dict)
@@ -538,6 +542,8 @@ class Coordinator:
             if event == 'Agent error' or (event == 'Tool' and value['status'] == 'error'):
                 failed = True
                 if event == 'Tool':
+                    failed_calls += 1
+                if event == 'Tool':
                     error = ' '.join(display(value.get('error') or 'No error detail supplied').split())[:320]
                     if error not in tool_errors:
                         tool_errors.append(error)
@@ -549,6 +555,8 @@ class Coordinator:
                 changes.append(change)
                 self.emit('edit_report', (worker_id, change))
             if event == 'Tool':
+                name = str(value.get('name') or 'unknown')
+                tools_by_name[name] = tools_by_name.get(name, 0) + 1
                 if kind in {'implementation', 'project-plan'}:
                     # Text before a tool call is narration, not a final report.
                     notes.clear()
