@@ -1611,6 +1611,28 @@ No B2 source or journal was changed. B2 remains the claim authority; G2 and
 explicit operator approvals remain required; queue results are not admission,
 host lease, or dispatch.
 
+## Duplicate dependency edges cannot collapse to one relation
+
+The Rust B3 queue now also quarantines a dependency source when multiple
+establishing `depends_on` edges repeat the same `(from, to)` pair. The
+projection used to collect edge targets into a set, collapsing duplicate edges
+and potentially accepting a contradictory snapshot as if its relation were
+unique. The producer emits one edge per recognized `needs` relation; duplicate
+edges are not extra evidence. Regression
+`repeated_establishing_dependency_edges_are_ambiguous` proves the duplicate
+source is neither a candidate nor an ordinary blocker row.
+
+Checks after the final Rust edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 23 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 15 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed.
+- Disposable B2 claim-check harness → six tests passed.
+- Authorized read-only export snapshot `097a8e360c7e61854db818fe59e05042f8de57ccc63e56ce336fe2e04fabc33e` still yields 0 candidates, 68 blocked, 60 unknown, 0 verified-done, and 0 ambiguous.
+
+No journal append, admission, lease, or dispatch took place.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
