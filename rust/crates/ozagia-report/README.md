@@ -26,7 +26,9 @@ aperture against both supported graph shapes.
 list-view, materialized-state and cursor inputs. Its shared Python oracle
 fixture is `rust/crates/ozagia-report/fixtures/project-workspace/cases.json`;
 it covers linked and standalone intents, current-revision work, dependency
-blockers, attempt evidence, evidence freshness and stale-cursor detection.
+blockers, attempt evidence, evidence freshness and stale-cursor detection. A
+second case verifies the 64-work and 5-attempt display caps, exact omitted and
+attempt counts, and 4,000-character description clipping.
 The function does not read or replay the journal; those remain upstream
 dependencies for the future Rust project source.
 `compact_outcome_list_row` ports the Python list-row compaction after a detail
