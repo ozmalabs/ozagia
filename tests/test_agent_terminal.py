@@ -554,7 +554,7 @@ def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monk
                              WorkerCancellation(), tmp_path)
 
     def turn(state, exe, options, prompt, emit, **kwargs):
-        emit('Step', '')
+        emit('Step', {'tokens': {'input': 120, 'output': 18}})
         emit('Tool', {'name': 'read', 'status': 'completed', 'title': 'module.py'})
         emit('Tool', {'name': 'edit', 'status': 'error', 'title': '', 'error': 'stale base'})
         emit('Ozagia', 'Could not complete the edit.')
@@ -568,6 +568,8 @@ def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monk
     assert worker['model'] == 'fixture/model-r3'
     assert worker['calls'] == 2 and worker['failed_calls'] == 1
     assert worker['model_turns'] == 1
+    assert worker['tokens_in'] == 120 and worker['tokens_out'] == 18
+    assert worker['usage_observations'] == 1
     assert worker['tools_by_name'] == {'edit': 1, 'read': 1}
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
 
@@ -589,6 +591,8 @@ def test_worker_persists_backend_turn_failures(tmp_path, monkeypatch):
     assert worker['model'] == 'fixture/model-r3'
     assert worker['model_turns'] == 1 and worker['failed_turns'] == 1
     assert worker['failed_calls'] == 0 and worker['calls'] == 0
+    assert worker['tokens_in'] is None and worker['tokens_out'] is None
+    assert worker['usage_observations'] == 0
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
 
 

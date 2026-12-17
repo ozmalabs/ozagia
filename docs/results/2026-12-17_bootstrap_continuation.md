@@ -3779,15 +3779,14 @@ per-tool counts. The scripted failure regression proves the partial worklog cont
 these fields even when an edit tool fails and the worker needs review. This
 captures failure cost in elapsed time and tool activity without scraping raw
 provider output. Backend/model turn failures are tracked separately from tool
-failures; tests cover both paths. Failed backend calls that never reach a model
-turn still cannot contribute token or cash usage because the current event
-adapter omits provider metering.
+failures; tests cover both paths.
 
 Important evidence gap: the coordinator's OpenCode event interface does not
-supply token usage or monetary cost, so those remain unobserved rather than
-being inferred from elapsed time. This does not satisfy B4's model-token/cash
-cost measurement; a future adapter must expose provider-reported usage on both
-successful and failed requests before cost comparisons are valid.
+supply monetary cost. Worker receipts preserve prompt and completion token
+counts when a backend `Step` event provides them; missing counts remain null
+with zero usage observations, never inferred from elapsed time. Monetary cost
+is still unobserved, so B4 cost comparisons are not qualified. Backend failures
+before a usage-bearing step cannot provide token counts through this interface.
 
 Verification after the final edits:
 
