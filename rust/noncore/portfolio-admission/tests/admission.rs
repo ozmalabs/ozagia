@@ -631,6 +631,28 @@ fn admission_cli_emits_preview_event_without_journal_side_effects() {
     assert_eq!(result["event"]["kind"], "qualified_claim");
     assert_eq!(result["capability"]["readiness"], "unblocked_unknown");
     assert_eq!(
+        result["unverified_approval_envelope"]["role_route_id"],
+        "route-local"
+    );
+    assert_eq!(
+        result["unverified_approval_envelope"]["event_id"],
+        "event-1"
+    );
+    assert_eq!(
+        result["unverified_approval_envelope"]["attempt_id"],
+        "attempt-1"
+    );
+    assert_eq!(
+        result["unverified_approval_envelope"]["phase"],
+        "implementation"
+    );
+    assert_eq!(
+        result["unverified_approval_envelope"]["evidence_refs"],
+        serde_json::json!(["sha256:graph"])
+    );
+    assert_eq!(result["unverified_approval_envelope"]["approved"], true);
+    assert_eq!(result["unverified_approval_envelope"]["g2_approved"], true);
+    assert_eq!(
         result["event"]["task"],
         r#"{"portfolio_id":"ozma","project_id":"sdk","plan_id":"p","task_id":"T1"}"#
     );

@@ -69,10 +69,14 @@ The input is one JSON object with `graph_json`, `current_snapshot_digest`,
 `current_source_revisions`, and `approval` (the serialized `Approval` struct).
 The command validates the exact graph bytes, snapshot, source revisions, task
 scope/readiness, approval flags and paths; stdout contains the prepared
-`QualifiedClaim` event plus a read-only capability. It performs no journal
-append, claim, lease operation or dispatch. The flags in this input are claims
-from the caller, not cryptographically verified approval. A trusted host must
-authenticate and persist operator/G2 evidence before using the emitted event.
+`QualifiedClaim` event, a read-only capability, and the exact caller-supplied
+approval envelope under `unverified_approval_envelope` (including event, route,
+attempt, phase and evidence references). This field is explicitly unverified;
+round-tripping it preserves provenance for a host without upgrading its
+authority. The command performs no journal append, claim, lease operation or
+dispatch. The flags in this input are claims from the caller, not
+cryptographically verified approval. A trusted host must authenticate and
+persist operator/G2 evidence before using the emitted event.
 Input is bounded at 20 MiB.
 
 ## Offline checks

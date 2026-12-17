@@ -1144,6 +1144,27 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B3 admission preview approval-provenance round trip
+
+The Rust admission CLI now returns the exact caller approval envelope in an
+explicit `unverified_approval_envelope` field alongside its read-only
+capability and prepared B2 event. Previously route/event/attempt identifiers,
+phase, and approval evidence references were validated as part of the input but
+dropped from the preview output, making it impossible for a downstream host to
+preserve the input provenance by consuming that preview alone. The explicit
+field is labeled unverified so caller-provided booleans and evidence references
+cannot be mistaken for authenticated operator/G2 authority. This change does
+not authenticate evidence, append a journal event, acquire leases, or dispatch.
+
+Offline CLI regression asserts round-trip of the route, event, attempt, phase,
+evidence refs, and approval flags; existing tamper and missing-G2 cases still
+require refusal and empty stdout. Verification: `cargo fmt
+--manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check` passed;
+`cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml` passed all 15 tests with no
+warnings; `cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-queue/Cargo.toml` passed all 13 tests.
+
 ## Current B3 read-only queue and admission boundary
 
 A fresh `.ozagia/portfolio.json` export was piped to the Rust queue projection;

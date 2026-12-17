@@ -17,6 +17,8 @@ struct Output {
     schema: &'static str,
     graph_artifact_digest: String,
     capability: ozagia_portfolio_admission::ClaimCapability,
+    /// Caller-supplied assertions and evidence references, not authenticated authority.
+    unverified_approval_envelope: Approval,
     event: serde_json::Value,
 }
 
@@ -45,6 +47,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         schema: "ozagia.portfolio-admission.v1",
         graph_artifact_digest: prepared.capability.graph_artifact_digest.clone(),
         capability: prepared.capability,
+        unverified_approval_envelope: input.approval,
         event,
     };
     serde_json::to_writer_pretty(io::stdout().lock(), &output)?;
