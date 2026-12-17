@@ -74,3 +74,47 @@ file written by the test driver; it does not establish native transcript resume,
 durable admission, two-worker serialization, or restart from the shared graph.
 B5 owns proving those behaviors with the producer/consumer pair and the
 existing shared authority.
+
+## MR0: offline route and outcome replay
+
+The same command now emits `route-events.jsonl` beside `b4-report.json`.
+Replay it without running a provider or opening a graph:
+
+```sh
+events=$(find "$out/cases" -name route-events.jsonl -print)
+PYTHONPATH="$PWD/src" .venv/bin/python -m ozagia.eval.route_evidence \
+  "$events" --scope b4-fixture > "$out/replay.json"
+```
+
+The B4 driver appends versioned decisions, starts, finishes and independent
+verdicts. The route snapshot projects the existing model graph's catalog ID,
+provider, model, family, variant, profile source, context, locality, modalities,
+tools, and listed prices. Deployment ID, model revision and execution profile
+are explicit inputs; a catalog model name alone does not identify a deployment.
+The scripted route has no account, quota, price, graph snapshot or estimator.
+Unknown measurements remain null. The stream links to fixture evidence and
+contains no raw prompts, endpoint URL, or credentials.
+
+| Replay case | Evidence and result |
+| --- | --- |
+| Lost edit reply | A start without a finish is uncertain. The independently reconciled finish records the interruption and observed usage; it is not an ability sample. |
+| Recovered run | The failed developer test remains in the transcript. The final independent outcome is pinned to the final workspace and linked to a hashed review artifact. |
+| Duplicate and correction | Exact duplicates collapse; conflicting IDs fail. Reopening withdraws credit. A later independent rerun supersedes the reopen without rewriting earlier costs. An alternate rejection and a stale verdict are exercised in replay assertions. |
+| Cancellation | SIGINT before the write leaves the workspace and backups unchanged. The attempt and its cost remain visible; no quality observation is credited. |
+| Provider outage | The loopback provider returns three HTTP 503 responses. Replay retains the failed attempt, elapsed time and request count without treating the outage as a quality failure. |
+
+**B3:** consume the decision snapshot and attempt states for offline policy
+simulation. Input scope must already be authorized; `--scope` filters an
+export and is not an access-control boundary. Consume the stream in append
+order; timestamps are provenance. This fixture writer has no concurrent
+writers, durable journal, torn-row repair, or effect admission. Invalid input
+fails replay rather than permitting an uncertain dispatch. Keep discovery and
+`models.resolve` independent of replay.
+
+**B5:** use the latest accepted/rejected observation per task revision,
+attempt, phase and route, alongside the separate attempt measurements. A
+reopen removes the credited observation while preserving the attempt. The
+canary scores whole-task acceptance; no skill dimension is inferred. The
+single scripted route provides neither cross-route rankings nor a
+counterfactual outcome for an unselected route. Use the shared authority to
+authenticate review events and resolve their evidence links in B5.

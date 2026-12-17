@@ -12,6 +12,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 from pathlib import Path
@@ -236,8 +237,10 @@ def test_bootstrap_b4_lost_edit_reply(tmp_path, layout, monkeypatch):
     from ozagia.edit.code_edit import CodeEditError
     from ozagia.edit.span_edit import apply_span_edit
     from ozagia.edit.txn import sha256_bytes
+    from ozagia.core.model_graph import ModelNode
     from ozagia.eval.fulfillment_build import developer_tests
     from ozagia.eval.reference_build import sandbox_check
+    from ozagia.eval.route_evidence import SCHEMA, replay, route_profile
     from ozagia.harness.context_handover import workspace_pin
 
     root = tmp_path / 'repo'
@@ -280,6 +283,41 @@ def test_bootstrap_b4_lost_edit_reply(tmp_path, layout, monkeypatch):
                   'workspace_before': base_pin, 'edit': first_edit, 'preview': preview}
     checkpoint_file = tmp_path / 'checkpoint.json'
     checkpoint_file.write_text(json.dumps(checkpoint, indent=2))
+    route_file = tmp_path / 'route-events.jsonl'
+    route = route_profile(ModelNode(
+        id='fixture/stub-model', provider='fixture', model='stub-model', family='scripted', variant='default',
+        type='chat', size_class='unknown', params_total_b=None, params_active_b=None, context=None,
+        input_cost=None, output_cost=None, modalities_in=('text',), modalities_out=('text',),
+        capabilities=('tools',), tool_formats=('openai',), local=True, status='fixture', source='script',
+        confidence='fixture', notes='', catalog_source='', profile_source='b4-canary',
+    ), deployment='b4-loopback', model_revision='b4-script-v1', harness='ozagia.native/plain',
+        tool_protocol='openai', context_strategy='fresh-brief')
+
+    def emit(attempt, kind, data, *, suffix=None):
+        event = {'schema': SCHEMA, 'id': f'{attempt}:{suffix or kind}', 'scope': 'b4-fixture',
+                 'task_revision': base_pin, 'attempt': attempt, 'phase': 'implementation',
+                 'route_id': route['id'], 'kind': kind, 'data': data,
+                 'recorded_at': datetime.now(timezone.utc).isoformat()}
+        with route_file.open('a', encoding='utf-8') as log:
+            log.write(json.dumps(event, allow_nan=False) + '\n')
+        return event
+
+    def start_attempt(attempt, workspace):
+        emit(attempt, 'decision', {'route': route, 'graph_snapshot': None, 'policy': 'scripted-single-route-v1',
+                                  'estimator': None, 'exclusions': [], 'predictions': None, 'probability': None})
+        emit(attempt, 'start', {'workspace': workspace})
+
+    def finish_attempt(attempt, status, workspace, *, failure=None, intervention=None, **measurements):
+        emit(attempt, 'finish', {'status': status, 'workspace': workspace, 'failure': failure,
+                               'intervention': intervention, 'evidence': [f'{attempt}/transcript.jsonl'],
+                               'measurements': {
+                                   'wall_s': None, 'provider_requests': None, 'tool_calls': None,
+                                   'tokens_in': None, 'tokens_out': None, 'cost_usd': None,
+                                   'model_ms': None, 'tool_ms': None,
+                               } | measurements})
+
+    def project():
+        return replay(map(json.loads, route_file.read_text().splitlines()), scope='b4-fixture')
 
     # Fault injection wraps the real transaction in a separate process. SIGINT lands
     # after atomic replace and before the edit tool can return or log its result.
@@ -291,7 +329,8 @@ from ozagia.harness import native
 write_source = span_edit.write_source
 
 def interrupt_after_commit(*args, **kwargs):
-    write_source(*args, **kwargs)
+    if sys.argv[4] == 'after':
+        write_source(*args, **kwargs)
     signal.raise_signal(signal.SIGINT)
 
 span_edit.write_source = interrupt_after_commit
@@ -304,8 +343,9 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
     initial_script = [reply(tool_call('read', {'path': target.name}, 'inspect')),
                       reply(tool_call('edit', first_edit, 'candidate-edit'), content=plan)]
     with StubLLM(initial_script) as stub:
+        start_attempt('interrupted', base_pin)
         start = time.monotonic()
-        interrupted = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(initial_log)],
+        interrupted = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(initial_log), 'after'],
                                      capture_output=True, text=True, timeout=15)
         interrupted_seconds = time.monotonic() - start
         posts = stub.posts()
@@ -315,6 +355,7 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
     assert 'return a - b' in _tool_msgs(posts[-1]['body'])[0]['content']
     assert [tool['id'] for entry in _steps(initial_log) for tool in entry['tools']] == ['inspect']
     assert not (initial_log / 'summary.json').exists()
+    assert project()['attempts'][0]['status'] == 'uncertain'
 
     recovery_start = time.monotonic()
     saved = json.loads(checkpoint_file.read_text())
@@ -332,6 +373,9 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
         apply_span_edit(root, target.name, pending['oldString'], pending['newString'],
                         base_sha256=saved['preview']['base_sha256'], write=True)
     assert list(backups.iterdir()) == [first_backup] and target.read_bytes() == candidate
+    finish_attempt('interrupted', 'interrupted', recovery_pin, failure='lost_edit_reply',
+                   intervention='reconciled_committed_no_replay', wall_s=interrupted_seconds,
+                   provider_requests=len(posts), tool_calls=2, tokens_in=20, tokens_out=4)
     reconciliation_seconds = time.monotonic() - recovery_start
     before_review = sandbox_check(root, verifier, 10)
     assert before_review['returncode'] == 1 and 'AssertionError' in before_review['stderr']
@@ -353,6 +397,7 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
         return result
 
     with StubLLM(resumed_script) as stub:
+        start_attempt('resumed', recovery_pin)
         resume_start = time.monotonic()
         result = native.run(root, 'Recover the calculator task. The candidate edit already committed. '
                             'Inspect and test the current state; do not replay the candidate edit.',
@@ -365,7 +410,9 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
     assert 'exit 0' in _tool_msgs(resumed_posts[-1]['body'])[-1]['content']
     assert 'Independent review pending.' in result['final_text']
     assert {tool['function']['name'] for tool in resumed_posts[0]['body']['tools']} == {'read', 'edit', 'run_tests'}
-    receipts = [tool for entry in _steps(resumed_log) for tool in entry['tools'] if 'edit_receipt' in tool]
+    resumed_steps = _steps(resumed_log)
+    resumed_tools = [tool for entry in resumed_steps for tool in entry['tools']]
+    receipts = [tool for tool in resumed_tools if 'edit_receipt' in tool]
     assert [tool['id'] for tool in receipts] == ['repair']
     assert receipts[0]['edit_receipt']['base_sha256'] == sha256_bytes(candidate)
     assert sorted(path.read_bytes() for path in backups.iterdir()) == sorted([original, candidate])
@@ -375,12 +422,76 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
         (recovery_pin, 1, False), (final_pin, 0, False)]
     assert subprocess.check_output(['git', 'status', '--porcelain'], cwd=root, text=True) == ' M calculator.py\n'
 
+    finish_attempt('resumed', 'completed', final_pin, intervention='fresh_recovery_brief',
+                   provider_requests=len(resumed_posts), model_ms=sum(step['ms'] for step in resumed_steps),
+                   tool_ms=sum(tool['ms'] for tool in resumed_tools), **{key: result[key] for key in
+                   ('wall_s', 'tool_calls', 'tokens_in', 'tokens_out', 'cost_usd')})
+    assert project()['observations'] == []
     after_review = sandbox_check(root, verifier, 10)
     assert after_review['returncode'] == 0 and not after_review['timed_out']
     assert final_pin == workspace_pin(root)
     assert verifier_sha256 == sha256_bytes(verifier.read_bytes())
+    rubric = 'calculator-cli-v1'
+    def review_artifact(name, result):
+        path = tmp_path / name
+        path.write_text(json.dumps({'verifier_sha256': verifier_sha256, 'workspace': final_pin, **result}, indent=2))
+        return f'{name}#sha256:{sha256_bytes(path.read_bytes())}'
+
+    accepted = {'result': 'accepted', 'workspace': final_pin, 'evidence': review_artifact('review-1.json', after_review),
+                'rubric': rubric, 'dimensions': {}, 'supersedes': None}
+    first_verdict = emit('resumed', 'verdict', accepted, suffix='review-1')
+    with route_file.open('a', encoding='utf-8') as log:
+        log.write(json.dumps(first_verdict) + '\n')
+    assert len(project()['observations']) == 1
+    reopened = emit('resumed', 'verdict', accepted | {'result': 'reopened', 'supersedes': first_verdict['id']},
+                    suffix='reopen')
+    assert project()['observations'] == []
+    # A later independent rerun resolves the scripted reopen on the same pin.
+    corrected_review = sandbox_check(root, verifier, 10)
+    assert corrected_review['returncode'] == 0 and workspace_pin(root) == final_pin
+    corrected = emit('resumed', 'verdict', accepted | {'supersedes': reopened['id'],
+                     'evidence': review_artifact('review-2.json', corrected_review)}, suffix='review-2')
+
+    cancelled_log = tmp_path / 'cancelled'
+    start_attempt('cancelled', final_pin)
+    with StubLLM(initial_script) as stub:
+        start = time.monotonic()
+        cancelled = subprocess.run([sys.executable, '-c', child, str(root), stub.url, str(cancelled_log), 'before'],
+                                   capture_output=True, text=True, timeout=15)
+        cancel_seconds = time.monotonic() - start
+        assert cancelled.returncode == -signal.SIGINT and len(stub.posts()) == 2
+    finish_attempt('cancelled', 'cancelled', final_pin, intervention='scripted_sigint_before_commit',
+                   wall_s=cancel_seconds, provider_requests=2, tool_calls=2, tokens_in=20, tokens_out=4)
+
+    start_attempt('outage', final_pin)
+    with StubLLM([status(503)] * 3) as stub:
+        outage = native.run(root, 'Read the calculator source.', mode='plain', base_url=stub.url,
+                            model=route['model'], log_dir=tmp_path / 'outage', allowed_tools={'read'}, timeout_s=10)
+        outage_requests = len(stub.posts())
+    assert outage_requests == 3 and outage['stopped'] == 'error' and 'HTTP 503' in outage['error']
+    finish_attempt('outage', 'provider_outage', final_pin, failure='http_503', wall_s=outage['wall_s'],
+                   provider_requests=outage_requests, tool_calls=outage['tool_calls'])
+    assert workspace_pin(root) == final_pin and len(list(backups.iterdir())) == 2
+    projection = project()
+    assert projection['events'] == len(route_file.read_text().splitlines()) - 1
+    assert [row['status'] for row in projection['attempts']] == ['interrupted', 'completed', 'cancelled', 'provider_outage']
+    assert [row['event_id'] for row in projection['observations']] == [corrected['id']]
+    events = list(map(json.loads, route_file.read_text().splitlines()))
+    assert replay(events, scope='unrelated')['attempts'] == []
+    assert replay(events, scope='b4-fixture') == projection
+    with pytest.raises(ValueError, match='conflicting route event id'):
+        replay([*events, corrected | {'recorded_at': 'different'}], scope='b4-fixture')
+    rejected = corrected | {'id': 'resumed:alternative-correction', 'data': corrected['data'] |
+                            {'result': 'rejected', 'supersedes': corrected['id']}}
+    alternative = replay([*events, rejected], scope='b4-fixture')
+    assert [row['result'] for row in alternative['observations']] == ['rejected']
+    assert alternative['attempts'][0]['finish'] == projection['attempts'][0]['finish']
+    with pytest.raises(ValueError, match='invalid independent verdict'):
+        stale = rejected | {'data': rejected['data'] | {'workspace': base_pin}}
+        replay([*events, stale], scope='b4-fixture')
     (tmp_path / 'b4-report.json').write_text(json.dumps({
         'checkpoint': checkpoint_file.name,
+        'route_evidence': route_file.name,
         'interrupted': {'status': 'lost_edit_reply', 'returncode': interrupted.returncode,
                         'wall_seconds': round(interrupted_seconds, 3), 'provider_requests': len(posts),
                         'fixture_usage': [row['usage'] for row in initial_script],
