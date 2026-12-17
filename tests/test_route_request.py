@@ -98,6 +98,12 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
         build_portfolio_preview(projection, _portfolio() | {'tasks': [
             {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'blocked', 'blockers': ['dep']}
         ]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
+    duplicate = _portfolio()['tasks'][0]
+    duplicate_stale = duplicate | {'source_revision_state': 'stale'}
+    with pytest.raises(ValueError, match='ambiguous'):
+        build_portfolio_preview(
+            projection, _portfolio() | {'tasks': [duplicate, duplicate_stale]}, *args[2:],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
     for state in ('dirty', 'stale', 'unavailable', 'unpinned', 'partial', None):
         task = {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown', 'blockers': []}
         if state is not None:

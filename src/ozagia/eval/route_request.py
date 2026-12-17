@@ -50,9 +50,12 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
     if (not isinstance(authorized_replay_scope, str) or not authorized_replay_scope.strip()
             or not isinstance(replay, dict) or replay.get('scope') != authorized_replay_scope):
         raise ValueError('replay scope does not match caller-authorized scope')
-    task = next((row for row in tasks if isinstance(row, dict) and row.get('id') == task_id), None)
-    if task is None:
+    matching = [row for row in tasks if isinstance(row, dict) and row.get('id') == task_id]
+    if not matching:
         raise ValueError('task is not present in the portfolio snapshot')
+    if len(matching) != 1:
+        raise ValueError('task ID is ambiguous in the portfolio snapshot')
+    task = matching[0]
     if not any(isinstance(member, dict) and member.get('id') == task.get('project') for member in members):
         raise ValueError('task is outside the portfolio member scope')
     if task.get('readiness') == 'blocked' or task.get('blockers'):
