@@ -4204,6 +4204,29 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B5 second-client observation during an in-flight producer/consumer chain
+
+Extended `test_producer_consumer_candidate_is_projected_to_second_cli_client`
+to invoke the Python outcomes CLI and Rust read-only `work` projection
+immediately after producer completion, before the consumer is run. Both
+independent processes read the same journal cursor; Rust reports the producer
+completed and the dependent consumer still queued or running. The existing
+end-of-chain checks still assert final cursor and completion. This verifies
+mid-run observation from durable state; it does **not** test a second client's
+ability to issue control, claim work, or resume the coordinator.
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b5-second-client .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_producer_consumer_candidate_is_projected_to_second_cli_client
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b5-second-client-suite .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Results: targeted case 1 passed; split-runner module 30 passed; Ruff clean.
+Fixture mutations and scripted verification remain confined to disposable temp
+repositories. Native model-provider responses, when exercised elsewhere in the
+module, are stubbed; this test uses scripted workers and read-only clients only.
+No host lease, external authority, live dispatch or authorized checkout write.
+
 Current B5 concurrency and refusal canaries were also rerun:
 
 ```sh

@@ -257,6 +257,25 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
             assert jobs.receipts[job_id]['status'] == 'running'
             jobs.finish(job_id)
             runner.tick()
+            if work_id == producer:
+                # A separate CLI process and Rust reader observe the durable
+                # producer completion while the consumer is still in flight.
+                journal_bytes = store.journal.read_bytes()
+                cli = subprocess.run(
+                    [sys.executable, '-m', 'ozagia.outcomes_cli', 'show', intent,
+                     '--root', str(store.root), '--state-dir', str(store.directory), '--json'],
+                    cwd=store.root, capture_output=True, text=True, check=True)
+                cli_view = json.loads(cli.stdout)
+                rust = subprocess.run(
+                    ['cargo', 'run', '--quiet', '--offline', '--locked', '--manifest-path',
+                     'rust/noncore/portfolio-client/Cargo.toml', '--', 'work', intent],
+                    input=journal_bytes, capture_output=True, check=True)
+                rust_view = json.loads(rust.stdout)
+                rust_work = {row['work_id']: row for row in rust_view['work']}
+                assert cli_view['cursor'] == rust_view['cursor'] == store.materialize().cursor
+                assert rust_view['authority'] == 'read_only_projection'
+                assert rust_work[producer]['state'] == 'completed'
+                assert rust_work[consumer]['state'] in {'queued', 'running'}
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
         assert work[producer]['state'] == 'completed'
