@@ -183,10 +183,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     if outcome.get("status").and_then(Value::as_str) != Some("satisfied")
                         || outcome.get("revision_hash").and_then(Value::as_str)
                             != Some(current_revision.as_str())
-                        || outcome
-                            .get("evidence_refs")
-                            .and_then(Value::as_array)
-                            .is_none_or(Vec::is_empty)
+                        || !valid_evidence_refs(outcome.get("evidence_refs"))
                         || outcome.get("decision_ref").and_then(Value::as_str) != Some(decision_ref)
                     {
                         return Err("satisfied transition outcome lacks current evidence or decision binding".into());
@@ -651,6 +648,27 @@ fn valid_hash(value: &str) -> bool {
         && value
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn valid_evidence_refs(value: Option<&Value>) -> bool {
+    let Some(Value::Array(values)) = value else {
+        return false;
+    };
+    if values.is_empty() || values.len() > 64 {
+        return false;
+    }
+    let mut unique = std::collections::BTreeSet::new();
+    for value in values {
+        let Some(reference) = value.as_str() else {
+            return false;
+        };
+        let normalized = reference.split_whitespace().collect::<Vec<_>>().join(" ");
+        if normalized.is_empty() || normalized.chars().count() > 512 {
+            return false;
+        }
+        unique.insert(normalized);
+    }
+    !unique.is_empty()
 }
 
 fn canonical(value: &Value) -> Result<String, String> {

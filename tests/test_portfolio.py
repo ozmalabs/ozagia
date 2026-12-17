@@ -597,7 +597,7 @@ def test_rust_satisfied_projection_requires_real_current_evidence_and_approval(t
 
     original = [json.loads(line) for line in store.journal.read_text().splitlines()]
 
-    def rechain(*, empty_evidence=False, reject_decision=False):
+    def rechain(*, empty_evidence=False, blank_evidence=False, long_evidence=False, reject_decision=False):
         previous = None
         id_map = {}
         rebuilt = []
@@ -609,6 +609,10 @@ def test_rust_satisfied_projection_requires_real_current_evidence_and_approval(t
                 payload["decision_ref"] = id_map[payload["decision_ref"]]
                 if empty_evidence:
                     payload["evidence_refs"] = []
+                elif blank_evidence:
+                    payload["evidence_refs"] = ["   "]
+                elif long_evidence:
+                    payload["evidence_refs"] = ["e" * 513]
             elif raw["event"] == "intent.transitioned" and payload["to_state"] == "satisfied":
                 payload["decision_ref"] = id_map[payload["decision_ref"]]
                 payload["outcome_ref"] = id_map[payload["outcome_ref"]]
@@ -625,6 +629,8 @@ def test_rust_satisfied_projection_requires_real_current_evidence_and_approval(t
 
     for invalid_journal in (
         rechain(empty_evidence=True),
+        rechain(blank_evidence=True),
+        rechain(long_evidence=True),
         rechain(reject_decision=True),
     ):
         refused = subprocess.run(command, input=invalid_journal, capture_output=True)
