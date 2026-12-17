@@ -768,6 +768,14 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
 
 Result: **1 passed in 13.36s**. No live provider, agent transfer, external source write, or production journal operation. The earlier invocation from the bootstrap root selected a test path absent there and ran no tests; the successful command above runs the preserved test at its actual checkout.
 
+Fresh continuation rerun from the preserved B4 checkout:
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4 && OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Result: **1 passed in 14.24s**. Confirms the preserved replay adapter and Rust MR1 evaluator still compose after the current bootstrap work; fixture-only, with no live model dispatch or durable claim operation.
+
 ### Current post-queue-guard B0/B1 acceptance
 
 After queue commit `cf4735f14a`, a fresh read-only export from `.ozagia/portfolio.json` produced digest `fc41430c6f4a563a904e4b19521edc93cb9bcb5195546ba36a4f4a54ec61573c`: 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, and 1 unresolved link. On the exact graph bytes, Rust/Python I2 brief consumers and blockers matched, and the seven impact consumer IDs matched. Rust queue partition: 94 blocked, 39 unknown, zero verified-done, zero candidates, zero ambiguous. The count increase is from the refreshed authorized source plans, not a queue inference. This digest supersedes older current-state exports.
