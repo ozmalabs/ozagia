@@ -9,7 +9,8 @@ import time
 import pytest
 
 from ozagia.harness import parked_verifier
-from ozagia.harness.project_runner import candidate, git
+from ozagia.core.outcomes import OutcomeStore
+from ozagia.harness.project_runner import ACTOR, candidate, git
 from ozagia.harness.split_project_runner import SplitProjectRunner, now_ms
 from test_project_runner import fixture
 
@@ -437,6 +438,12 @@ esac
             stream.write(f"{row['work_id']}\t{result['model']}\n")
         assert result['stopped'] == 'done' and result['exit_code'] == 0
         assert result['tool_calls'] == 1 and result['error'] is None
+        return {'worker_id': f"native-{row['work_id']}", 'status': 'done',
+                'model': result['model'], 'model_turns': result['steps'],
+                'tokens_in': result['tokens_in'], 'tokens_out': result['tokens_out'],
+                'input_usage_observations': 2, 'output_usage_observations': 2,
+                'calls': result['tool_calls'], 'failed_calls': 0, 'failed_turns': 0,
+                'tools_by_name': result['tools_by_name'], 'elapsed_ms': 7}
 
     def make_runner():
         return SplitProjectRunner(
@@ -501,6 +508,20 @@ esac
         assert len(detail['evidence']) == 2
         receipts = [json.loads(row['detail']) for row in detail['evidence']]
         assert {receipt['status'] for receipt in receipts} == {'passed'}
+        telemetry = {receipt['worker_telemetry']['worker_id']: receipt['worker_telemetry']
+                     for receipt in receipts}
+        assert len(telemetry) == 2
+        assert {item['model'] for item in telemetry.values()} == {'stub-model'}
+        assert {item['model_turns'] for item in telemetry.values()} == {2}
+        assert {item['tokens_in'] for item in telemetry.values()} == {20}
+        assert {item['tokens_out'] for item in telemetry.values()} == {4}
+        assert {item['calls'] for item in telemetry.values()} == {1}
+        assert {item['failed_calls'] for item in telemetry.values()} == {0}
+        assert all(item['tools_by_name'] == {'edit': 1} for item in telemetry.values())
+        replay_store = OutcomeStore(store.root, state_dir=store.directory, actor=ACTOR)
+        replay_receipts = [json.loads(row['detail']) for row in replay_store.inspect(intent)['evidence']]
+        assert {row['worker_telemetry']['worker_id'] for row in replay_receipts} == set(telemetry)
+        assert {row['worker_telemetry']['tokens_in'] for row in replay_receipts} == {20}
         assert {call[4] for call in scripted_calls} == {'stub-model'}
         assert all('independently verified' in (parked_verifier.inspect(
             runner.job_dir, receipt['job_id']) or {}).get('output', '') for receipt in receipts)

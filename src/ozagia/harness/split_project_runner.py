@@ -22,6 +22,28 @@ def now_ms():
     return time.time_ns() // 1_000_000
 
 
+def worker_telemetry(value):
+    """Keep only bounded scalar effort fields from the native worker receipt."""
+    if not isinstance(value, dict):
+        return None
+    telemetry = {}
+    for field in ('worker_id', 'model', 'status'):
+        item = value.get(field)
+        if isinstance(item, str) and 0 < len(item) <= 256:
+            telemetry[field] = item
+    for field in ('model_turns', 'tokens_in', 'tokens_out', 'input_usage_observations',
+                  'output_usage_observations', 'calls', 'failed_calls', 'failed_turns', 'elapsed_ms'):
+        item = value.get(field)
+        if isinstance(item, int) and not isinstance(item, bool) and 0 <= item <= 10**12:
+            telemetry[field] = item
+    tools = value.get('tools_by_name')
+    if isinstance(tools, dict) and len(tools) <= 32 and all(
+            isinstance(name, str) and 0 < len(name) <= 80
+            and isinstance(count, int) and not isinstance(count, bool) and 0 <= count <= 10**9
+            for name, count in tools.items()):
+        telemetry['tools_by_name'] = dict(sorted(tools.items()))
+    return telemetry or None
+
 def checkout_bytes(checkout):
     """Pin the raw files a verifier can read, not just Git's filtered diff."""
     if git(checkout, 'ls-files', '--others', '-z'):
@@ -174,7 +196,7 @@ class SplitProjectRunner(ProjectRunner):
         baseline_tree = self.tree(checkout)
         started = now_ms()
         clock = time.monotonic()
-        self.execute(row, config, self.paused, checkout)
+        worker = worker_telemetry(self.execute(row, config, self.paused, checkout))
         elapsed = round((time.monotonic() - clock) * 1000)
         finished = now_ms()
         after = candidate(checkout)
@@ -211,7 +233,8 @@ class SplitProjectRunner(ProjectRunner):
         return {'attempt_id': attempt_id, 'work_id': row['work_id'], 'candidate': after,
                 'delta': digest(patch), 'raw_pin': raw_pin, 'paths': changed, 'policy': self.policy['policy_id'],
                 'verifier': self.policy['verify_sha256'], 'inference_started_ms': started,
-                'inference_finished_ms': finished, 'inference_ms': elapsed, 'parked_ms': now_ms()}
+                'inference_finished_ms': finished, 'inference_ms': elapsed, 'parked_ms': now_ms(),
+                **({'worker_telemetry': worker} if worker is not None else {})}
 
     @staticmethod
     def tree(checkout):
@@ -272,6 +295,8 @@ class SplitProjectRunner(ProjectRunner):
                        'task_elapsed_ms': max(0, finished - first_start) if finished else None,
                        'job_id': attempt['attempt_id'], 'status': receipt['status'],
                        'policy': parked['policy'], 'verifier': parked['verifier']}
+            if 'worker_telemetry' in parked:
+                details['worker_telemetry'] = parked['worker_telemetry']
             if 'repair_exit_code' in self.policy:
                 details['exit_code'] = receipt.get('exit_code')
             output = receipt.get('output', '')
