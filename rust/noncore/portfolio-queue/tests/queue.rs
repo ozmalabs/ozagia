@@ -169,6 +169,19 @@ fn blocker_rows_must_match_resolved_and_unknown_dependencies() {
 }
 
 #[test]
+fn blocked_readiness_requires_at_least_one_dependency_blocker() {
+    let mut input = graph();
+    input["tasks"][1]["plan"] = json!("p");
+    input["tasks"][1]["local_id"] = json!("O1");
+    input["tasks"][1]["readiness"] = json!("blocked");
+    input["tasks"][1]["blockers"] = json!([]);
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+    assert!(!queue.blocked.iter().any(|row| row.id == "ozagia:p:O1"));
+}
+
+#[test]
 fn dependency_edges_must_match_the_declared_task_dependencies() {
     let mut input = graph();
     let task = input["tasks"]

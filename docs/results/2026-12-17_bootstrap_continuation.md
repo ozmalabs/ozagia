@@ -1487,6 +1487,12 @@ Verification after implementation and regression edits:
 
 This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
 
+The queue guard was extended to reject a qualified plan row marked `blocked`
+when no resolved prerequisite is unverified and no unresolved dependency
+exists. This prevents a readiness claim from inventing a blocker category even
+when its blocker array is empty. Regression: `blocked_readiness_requires_at_least_one_dependency_blocker`.
+Verification: `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` clean; `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 15 passed. A fresh authorized CLI graph export piped to the queue CLI remained snapshot `40c00f992836e252e709242bb066e8c36871b6dd734d2ca5c0d71616005a979d`: 0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. Outputs stayed in `/tmp`; no authority or source state changed.
+
 The Rust read-only work projection now refuses to report an intent as
 `satisfied` unless the transition references prior outcome and decision records
 for that same intent. The outcome must be satisfied, pinned to the current

@@ -235,7 +235,8 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             .collect::<BTreeSet<_>>();
         if task.plan.is_some()
             && (declared_blockers != expected_blockers
-                || declared_blockers.len() != task.blockers.len())
+                || declared_blockers.len() != task.blockers.len()
+                || (task.readiness == "blocked" && expected_blockers.is_empty()))
         {
             ambiguous.insert(task.id.clone());
             continue;
