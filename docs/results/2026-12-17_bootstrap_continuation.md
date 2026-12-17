@@ -88,6 +88,27 @@ Rust admission now parses `source_vector` from the exact artifact-digest-pinned 
 
 Verification: admission format check passed; portfolio-admission 11 passed, portfolio-queue 4 passed, portfolio-client 3 passed; Python portfolio plus route-request 19 passed; scoped Ruff passed. This binds the proposal to the exact graph and source commits but does not replace the B2 host journal implementation or production authority. Clean source pins do not attest content beyond the captured graph snapshot; source dirty state remains independently non-actionable through queue readiness.
 
+## Explicit failed CI cannot enter Rust admission candidates
+
+Rust portfolio-queue now excludes an explicitly `failed` CI task from both supported candidate readiness states (`unknown` and `unblocked_unknown`). It normalizes non-blocked failed-CI rows to `unknown` in the serialized projection, retaining them for visibility without presenting them as claimable. This also closes inconsistent snapshots that pair failed CI with `unblocked_unknown`; Rust admission consumes the queue candidate set and returns `TaskNotCandidate` before journal event construction. Unknown or stale CI retain the separate preview behavior; this change does not assert CI verification.
+
+Regression coverage: an open task with explicit failed CI and contradictory `unblocked_unknown` is projected to unknown and absent from candidates; admission refusal asserts no journal event. Verification after final edits: queue tests 4 passed; admission 12 passed; client tests 3 passed; portfolio/route Python tests 19 passed; scoped Ruff passed. Current authorized graph→Rust queue smoke: 104 tasks, 0 failed CI receipts, 0 candidates, 20 unknown, 84 blocked, 0 verified-done. Thus the live snapshot demonstrates no regression in current counts, while the synthetic failed-CI fixture exercises the new branch. No graph/member/manifest or journal writes.
+
+Exact commands:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_route_request.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py tests/test_route_request.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-failed-ci-gate-smoke.json
+cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-failed-ci-gate-smoke.json > /tmp/ozagia-failed-ci-gate-queue.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

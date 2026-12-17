@@ -17,6 +17,7 @@ fn graph() -> Value {
             {"id":"sdk:p:DONE-MISMATCH", "project":"sdk", "status":"Done", "readiness":"unblocked_unknown", "blockers":[]},
             {"id":"sdk:p:OPEN-MISMATCH", "project":"sdk", "status":"Open", "readiness":"verified_done", "blockers":[]},
             {"id":"sdk:p:FAILED", "project":"sdk", "status":"Done", "readiness":"unknown", "ci":{"state":"failed"}, "blockers":[]},
+            {"id":"sdk:p:CI-FAILED-OPEN", "project":"sdk", "status":"unblocked_unknown", "readiness":"unblocked_unknown", "ci":{"state":"failed"}, "blockers":[]},
             {"id":"sdk:p:FAILED-MISMATCH", "project":"sdk", "status":"Done", "readiness":"verified_done", "ci":{"state":"failed"}, "blockers":[]},
             {"id":"sdk:p:PASS", "project":"sdk", "status":"Complete", "readiness":"verified_done", "ci":{"state":"passed"}, "blockers":[]}
         ],
@@ -45,6 +46,10 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
     );
     assert_eq!(queue.candidates[1].readiness, "unknown");
     assert_eq!(queue.candidates[1].source_revision_state, "current");
+    assert!(!queue
+        .candidates
+        .iter()
+        .any(|row| row.id == "sdk:p:CI-FAILED-OPEN"));
     assert_eq!(queue.blocked[0].id, "sdk:p:T2");
     assert_eq!(queue.blocked[0].blockers, vec!["sdk:p:T1"]);
     assert_eq!(
@@ -53,7 +58,7 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
             .iter()
             .map(|row| row.id.as_str())
             .collect::<Vec<_>>(),
-        vec!["sdk:p:FAILED"]
+        vec!["sdk:p:CI-FAILED-OPEN", "sdk:p:FAILED"]
     );
     assert_eq!(
         queue

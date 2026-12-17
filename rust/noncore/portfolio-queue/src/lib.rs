@@ -119,7 +119,11 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             id: task.id,
             project: task.project,
             status: task.status,
-            readiness: task.readiness.clone(),
+            readiness: if task.ci.state == "failed" && task.readiness != "blocked" {
+                "unknown".to_owned()
+            } else {
+                task.readiness.clone()
+            },
             source_revision_state: task
                 .source_revision_state
                 .unwrap_or_else(|| "unpinned".to_owned()),
@@ -129,15 +133,19 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             unknown.push(row);
             continue;
         }
-        match task.readiness.as_str() {
+        match row.readiness.as_str() {
             "blocked" => blocked.push(row),
             "unblocked_unknown"
-                if source_current && !is_terminal(&row.status) && row.status != "unknown" =>
+                if source_current
+                    && task.ci.state != "failed"
+                    && !is_terminal(&row.status)
+                    && row.status != "unknown" =>
             {
                 candidates.push(row)
             }
             "unknown"
                 if source_current
+                    && task.ci.state != "failed"
                     && !is_terminal(&row.status)
                     && row.status != "unknown"
                     && row.blockers.is_empty() =>
