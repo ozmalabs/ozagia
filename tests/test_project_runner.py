@@ -100,6 +100,24 @@ def test_failed_verification_blocks_dependency_and_preserves_candidate(tmp_path)
     assert runner.prior_verification(first) == ''
 
 
+def test_verifier_mutation_is_not_accepted_as_verified_candidate(tmp_path):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+
+    def verify(_row, _config):
+        source.write_text('verifier mutation\n')
+        return 0, 'verifier reported success after changing the candidate'
+
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: source.write_text('worker candidate\n'), verify)
+    assert runner.tick() == 'advanced'
+    attempt, = store.inspect(intent)['attempts']
+    assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
+    assert 'Candidate changed during independent verification.' in attempt['detail']
+    assert source.read_text() == 'verifier mutation\n'
+    assert not attempt['evidence_refs']
+    assert runner.tick() == 'blocked: workspace differs from last verified candidate'
+
+
 def test_no_change_reports_no_change_and_never_launches_verification(tmp_path):
     store, intent, policy, first, _, _, _ = fixture(tmp_path)
     runner = ProjectRunner(store, intent, policy, lambda *_: None,
