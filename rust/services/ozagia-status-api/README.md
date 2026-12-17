@@ -25,6 +25,9 @@ The host must inject trusted interfaces:
   explicit project root, state root, graph-relative path, byte limit and
   injected aperture catalog. The host still supplies project/state roots and
   trusted authentication; it may construct the catalog source separately.
+  `ReportViewSource::for_project_root` derives the state root with the shared
+  `ozagia-config::state_dir` rule from a caller-supplied override snapshot; it
+  does not inspect process environment.
 - `OptionalReadSources` lets the host mount the aperture and resource routes
   together while preserving one shared authentication boundary.
 

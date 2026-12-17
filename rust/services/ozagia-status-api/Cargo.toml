@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 axum = "=0.8.9"
 form_urlencoded = "=1.2.3"
+ozagia-config = { version = "=0.1.0", path = "../../crates/ozagia-config" }
 ozagia-fs = { version = "=0.1.0", path = "../../crates/ozagia-fs" }
 ozagia-report = { version = "=0.1.0", path = "../../crates/ozagia-report" }
 serde = { version = "=1.0.230", features = ["derive"] }

@@ -815,6 +815,48 @@ fn report_view_source_composes_bounded_graph_read_and_pure_projection() {
 }
 
 #[test]
+fn report_view_source_uses_shared_default_relative_and_absolute_state_roots() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../crates/ozagia-report/fixtures/view/cases.json"
+    ))
+    .unwrap();
+    let case = &fixture["cases"][0];
+    let tree = PrivateTree::new();
+    let project = tree.0.join("project");
+    let external_state = tree.0.join("external-state");
+    std::fs::create_dir_all(&project).unwrap();
+    std::fs::create_dir_all(&external_state).unwrap();
+    let catalog = Arc::new(Catalog(json!({
+        case["aperture"]["id"].as_str().unwrap(): case["aperture"].clone()
+    })));
+
+    let cases = [
+        (None, project.join(".ozagia")),
+        (Some("state".into()), project.join("state")),
+        (Some(external_state.clone()), external_state),
+    ];
+    for (override_path, state_root) in cases {
+        std::fs::create_dir_all(&state_root).unwrap();
+        std::fs::write(state_root.join("graph.json"), case["graph"].to_string()).unwrap();
+        let source = ReportViewSource::for_project_root(
+            project.clone(),
+            override_path,
+            "graph.json".into(),
+            1024 * 1024,
+            catalog.clone(),
+        );
+        let view = source
+            .view(&ViewRequest {
+                aperture: case["aperture"]["id"].as_str().unwrap().into(),
+                depth: None,
+                node: None,
+            })
+            .unwrap();
+        assert_eq!(view["nodes"], case["expected"]["nodes"]);
+    }
+}
+
+#[test]
 fn report_view_source_refuses_missing_and_over_limit_graphs() {
     let tree = PrivateTree::new();
     let catalog = Arc::new(Catalog(json!({})));

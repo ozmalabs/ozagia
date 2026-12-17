@@ -163,6 +163,26 @@ impl ReportViewSource {
             apertures,
         }
     }
+
+    /// Build a view source using the shared Rust state-directory rule and an
+    /// explicitly supplied environment snapshot value. This performs no
+    /// process-environment lookup; the host decides which override applies.
+    pub fn for_project_root(
+        project_root: PathBuf,
+        state_dir_override: Option<PathBuf>,
+        graph_relative_path: PathBuf,
+        max_graph_bytes: i64,
+        apertures: Arc<dyn ApertureSource>,
+    ) -> Self {
+        let state_root = ozagia_config::state_dir(&project_root, state_dir_override.as_deref());
+        Self::new(
+            project_root,
+            state_root,
+            graph_relative_path,
+            max_graph_bytes,
+            apertures,
+        )
+    }
 }
 
 impl ViewSource for ReportViewSource {
