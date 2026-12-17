@@ -215,8 +215,10 @@
         "edges": [
           {
             "attrs": {
+              "acknowledgement": "lost",
+              "decisive_warning": "Effect absence does not follow from lost acknowledgement.",
               "operation_id": "op-9",
-              "warning": "recipient outcome unknown"
+              "recipient_effect": "missing"
             },
             "id": "link",
             "raw_type": "supports",
@@ -304,8 +306,10 @@
           "edges": [
             {
               "attrs": {
+                "acknowledgement": "lost",
+                "decisive_warning": "Effect absence does not follow from lost acknowledgement.",
                 "operation_id": "op-9",
-                "warning": "recipient outcome unknown"
+                "recipient_effect": "missing"
               },
               "id": "link",
               "src": "claim-1",
@@ -382,8 +386,10 @@
         "edges": [
           {
             "attrs": {
+              "acknowledgement": "lost",
+              "decisive_warning": "Effect absence does not follow from lost acknowledgement.",
               "operation_id": "op-9",
-              "warning": "recipient outcome unknown"
+              "recipient_effect": "missing"
             },
             "id": "link",
             "raw_type": "supports",
@@ -470,8 +476,10 @@
         "edges": [
           {
             "attrs": {
+              "acknowledgement": "lost",
+              "decisive_warning": "Effect absence does not follow from lost acknowledgement.",
               "operation_id": "op-9",
-              "warning": "recipient outcome unknown"
+              "recipient_effect": "missing"
             },
             "id": "link",
             "src": "claim-1",
