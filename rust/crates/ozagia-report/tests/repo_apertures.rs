@@ -1,6 +1,6 @@
 use ozagia_report::{
-    repo_apertures_from_sources, MAX_APERTURE_SOURCE_BYTES, MAX_APERTURE_SOURCE_FILES,
-    MAX_APERTURE_TOTAL_SOURCE_BYTES,
+    repo_apertures, repo_apertures_from_sources, MAX_APERTURE_SOURCE_BYTES,
+    MAX_APERTURE_SOURCE_FILES, MAX_APERTURE_TOTAL_SOURCE_BYTES,
 };
 use serde_json::Value;
 
@@ -131,4 +131,50 @@ fn repository_source_inputs_are_bounded() {
         .unwrap_err()
         .to_string()
         .contains("total limit"));
+}
+
+#[test]
+fn repository_aperture_loader_reads_explicit_root_safely() {
+    use std::fs;
+
+    let root = std::env::temp_dir().join(format!("ozagia-report-apertures-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    assert!(repo_apertures(&root).unwrap().is_empty());
+
+    let directory = root.join("ozagia/apertures");
+    fs::create_dir_all(&directory).unwrap();
+    fs::write(
+        directory.join("architecture.toml"),
+        b"id = \"architecture\"\ntitle = \"Local architecture\"\n[limits]\nmax_nodes = 7\n",
+    )
+    .unwrap();
+    fs::write(directory.join("ignored.txt"), b"invalid toml = [").unwrap();
+    let loaded = repo_apertures(&root).unwrap();
+    assert_eq!(loaded["architecture"]["title"], "Local architecture");
+    assert_eq!(loaded["architecture"]["limits"]["max_nodes"], 7);
+    assert_eq!(loaded["architecture"]["limits"]["max_edges"], 1200);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let linked_file_root = root.with_extension("linked-file");
+        let _ = fs::remove_dir_all(&linked_file_root);
+        let linked_file_dir = linked_file_root.join("ozagia/apertures");
+        fs::create_dir_all(&linked_file_dir).unwrap();
+        symlink(
+            directory.join("architecture.toml"),
+            linked_file_dir.join("architecture.toml"),
+        )
+        .unwrap();
+        assert!(repo_apertures(&linked_file_root).is_err());
+        let _ = fs::remove_dir_all(linked_file_root);
+
+        let linked_root = root.with_extension("linked");
+        let _ = fs::remove_dir_all(&linked_root);
+        fs::create_dir_all(linked_root.join("ozagia")).unwrap();
+        symlink(&directory, linked_root.join("ozagia/apertures")).unwrap();
+        assert!(repo_apertures(&linked_root).is_err());
+        let _ = fs::remove_dir_all(linked_root);
+    }
+    let _ = fs::remove_dir_all(root);
 }

@@ -120,6 +120,55 @@ where
     Ok(output)
 }
 
+/// Discover and load repository apertures below `root` using bounded,
+/// no-follow filesystem operations. A missing aperture directory yields an
+/// empty map. The Unix backend rejects symlinked path components; other
+/// platforms currently fail closed through `ozagia-fs`.
+pub fn repo_apertures(root: impl AsRef<Path>) -> Result<BTreeMap<String, Value>, ApertureError> {
+    use std::ffi::OsStr;
+
+    let root = root.as_ref();
+    let directory = root.join("ozagia/apertures");
+    let names = match ozagia_fs::read_dir_names(root, &directory, 4096) {
+        Ok(names) => names,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(BTreeMap::new());
+        }
+        Err(error) => {
+            return Err(ApertureError(format!("{}: {error}", directory.display())));
+        }
+    };
+
+    let mut sources = Vec::new();
+    let mut total_bytes = 0usize;
+    for name in names {
+        if Path::new(&name).extension() != Some(OsStr::new("toml")) {
+            continue;
+        }
+        if sources.len() >= MAX_APERTURE_SOURCE_FILES {
+            return Err(error(
+                "apertures",
+                format!("exceeds {MAX_APERTURE_SOURCE_FILES} source files"),
+            ));
+        }
+        let file_name = name
+            .to_str()
+            .ok_or_else(|| error("apertures", "source filename is not valid UTF-8"))?;
+        let path = directory.join(&name);
+        let bytes = ozagia_fs::read_bytes(root, &path, MAX_APERTURE_SOURCE_BYTES as i64)
+            .map_err(|error| ApertureError(format!("{}: {error}", path.display())))?;
+        total_bytes = total_bytes.saturating_add(bytes.len());
+        if total_bytes > MAX_APERTURE_TOTAL_SOURCE_BYTES {
+            return Err(error(
+                "apertures",
+                format!("exceeds the {MAX_APERTURE_TOTAL_SOURCE_BYTES}-byte total limit"),
+            ));
+        }
+        sources.push((file_name.to_owned(), bytes));
+    }
+    repo_apertures_from_sources(sources)
+}
+
 fn merge_json(base: &Value, override_value: &Value) -> Value {
     match (base.as_object(), override_value.as_object()) {
         (Some(base), Some(override_object)) => {

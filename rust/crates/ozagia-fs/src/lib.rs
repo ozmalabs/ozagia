@@ -54,8 +54,59 @@ fn relative_parts(root: &Path, path: &Path) -> io::Result<(PathBuf, Vec<std::ffi
 mod unix_impl {
     use super::*;
     use rustix::fd::AsFd;
-    use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
+    use rustix::fs::{fstat, openat, Dir, FileType, Mode, OFlags, CWD};
     use std::os::fd::OwnedFd;
+
+    fn open_directory_fd(root: &Path, path: &Path) -> io::Result<OwnedFd> {
+        let (root, parts) = relative_parts(root, path)?;
+        let mut fd = openat(
+            CWD,
+            "/",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        for component in root
+            .components()
+            .filter_map(|c| match c {
+                Component::Normal(s) => Some(s),
+                _ => None,
+            })
+            .chain(parts.iter().map(std::ffi::OsString::as_os_str))
+        {
+            fd = openat(
+                &fd,
+                component,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?;
+        }
+        Ok(fd)
+    }
+
+    pub fn read_dir_names(
+        root: &Path,
+        path: &Path,
+        max_entries: usize,
+    ) -> io::Result<Vec<std::ffi::OsString>> {
+        use std::os::unix::ffi::OsStringExt;
+
+        let fd = open_directory_fd(root, path)?;
+        let mut dir = Dir::read_from(fd)?;
+        let mut names = Vec::new();
+        while let Some(entry) = dir.read() {
+            let entry = entry?;
+            let name = entry.file_name().to_bytes();
+            if name == b"." || name == b".." {
+                continue;
+            }
+            if names.len() >= max_entries {
+                return Err(stable_error("directory entry limit exceeded"));
+            }
+            names.push(std::ffi::OsString::from_vec(name.to_vec()));
+        }
+        names.sort();
+        Ok(names)
+    }
 
     fn open_regular_fd(root: &Path, path: &Path) -> io::Result<OwnedFd> {
         let (root, parts) = relative_parts(root, path)?;
@@ -106,6 +157,26 @@ mod unix_impl {
 
 #[cfg(unix)]
 pub use unix_impl::open_regular;
+
+/// List the immediate child names of a root-relative directory without
+/// following symlinks. The caller must bound the result with `max_entries`.
+/// Non-Unix platforms fail closed until a native no-follow implementation is
+/// available.
+pub fn read_dir_names(
+    root: &Path,
+    path: &Path,
+    max_entries: usize,
+) -> io::Result<Vec<std::ffi::OsString>> {
+    #[cfg(unix)]
+    {
+        unix_impl::read_dir_names(root, path, max_entries)
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (root, path, max_entries);
+        Err(stable_error("safe directory read unavailable"))
+    }
+}
 
 #[cfg(not(unix))]
 pub fn open_regular(_root: &Path, _path: &Path) -> io::Result<std::fs::File> {
@@ -248,6 +319,41 @@ mod tests {
             );
         }
         fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn directory_listing_is_bounded_root_relative_and_no_follow() {
+        use std::os::unix::fs::symlink;
+
+        let root = temp();
+        let directory = root.join("ozagia/apertures");
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("b.toml"), b"title = \"B\"").unwrap();
+        fs::write(directory.join("a.toml"), b"title = \"A\"").unwrap();
+        symlink(&directory, root.join("linked")).unwrap();
+
+        assert_eq!(
+            read_dir_names(&root, &directory, 2)
+                .unwrap()
+                .iter()
+                .map(|name| name.to_str().unwrap())
+                .collect::<Vec<_>>(),
+            vec!["a.toml", "b.toml"]
+        );
+        assert_eq!(
+            read_dir_names(&root, &directory, 1)
+                .unwrap_err()
+                .to_string(),
+            "directory entry limit exceeded"
+        );
+        assert!(read_dir_names(&root, &root.join("linked"), 10).is_err());
+        assert_eq!(
+            read_dir_names(&root, &root.with_extension("outside"), 10)
+                .unwrap_err()
+                .to_string(),
+            "path outside repository"
+        );
     }
 
     #[cfg(unix)]

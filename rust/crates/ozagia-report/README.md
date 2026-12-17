@@ -9,9 +9,12 @@ the input.
 embedded data. Its shared fixture is checked against the Python source oracle
 by `rust/scripts/validate_builtin_apertures.py`; it performs no filesystem or
 research-package import at runtime. `repo_apertures_from_sources` parses and
-merges caller-supplied TOML source bytes, but leaves root selection and secure
-directory enumeration to its caller. It caps inputs at 128 files, 1 MiB per
-file and 4 MiB total.
+merges caller-supplied TOML source bytes. `repo_apertures(root)` selects the
+fixed `<root>/ozagia/apertures` directory and uses `ozagia-fs` for bounded,
+no-follow listing and reads. The Unix backend fails closed on symlinked path
+components; non-Unix directory access remains unavailable. The loader caps
+listing at 4096 entries, TOML inputs at 128 files, 1 MiB per file and 4 MiB
+total.
 
 `read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
 root-relative path through `ozagia-fs::read_bytes`. It decodes UTF-8 JSON,
@@ -24,10 +27,10 @@ size limits, negative limits and symlinks. Parser and OS diagnostic text can
 differ. The helper does no default-path discovery and is not wired to a runtime
 caller.
 
-The crate does not discover repository aperture files or produce graph views
-from a filesystem source. Root selection, secure directory enumeration,
-runtime dispatch and platform packaging remain separate gates. Python remains
-the runtime authority.
+The report crate does not infer a root or default graph path, and it does not
+wire repository apertures or graph views into a runtime. Non-Unix filesystem
+support, runtime dispatch and platform packaging remain separate gates.
+Python remains the runtime authority.
 
 Normal dependencies are `serde_json`, `toml` and the local `ozagia-fs` crate.
 The Rust tests and Python source validators consume shared corpora, including

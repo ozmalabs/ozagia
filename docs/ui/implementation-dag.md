@@ -55,3 +55,22 @@ bytes; `ozagia-fs` currently has secure file reads but no directory listing
 contract. Python still owns repository discovery and runtime selection. Native
 non-Unix filesystem behavior, wider diagnostic parity, runtime wiring,
 packaging and rollback remain gates.
+
+## R11 secure aperture directory discovery (2026-12-17)
+
+`ozagia-fs::read_dir_names(root, path, max_entries)` opens each directory
+component relative to a pinned descriptor with `O_DIRECTORY|O_NOFOLLOW`,
+reads names through rustix `Dir`, excludes dot entries, sorts names and fails
+when the entry cap is exceeded. The Unix test covers ordering, root escape,
+entry bounds and symlink refusal. Non-Unix continues to fail closed.
+`ozagia-report::repo_apertures(root)` now discovers only the fixed
+`ozagia/apertures` child of an explicit root, enumerates at most 4096 entries,
+then uses bounded no-follow reads and the R10 parser (128 TOML files, 1 MiB per
+file, 4 MiB aggregate). Missing directories return an empty map; symlink and
+other access errors remain errors. Tests cover missing directories, overrides,
+ignored files, symlinked directories and symlinked TOML files. The combined
+`ozagia-fs` and `ozagia-report` suites pass on stable and Rust 1.70; source
+validators, formatting and diff checks pass. Stable package verification and
+Rust 1.70 tests from the unpacked report package pass with the local unpublished
+`ozagia-fs` patch. Runtime integration, non-Unix parity, full parser error
+parity, default graph-path selection and rollback remain open.
