@@ -643,6 +643,10 @@ Results: queue **6**, admission **14**, view **11**, client **3** tests passed; 
 
 A later read-only export after the evidence checkpoint has digest `016d3da6ce9464e8bfa0821b40da5233bf9470f22e6e0e686128f8f595d07cda` with the same 131 tasks, 153 edges, and one unresolved link. All 131 CI states are unknown; the queue remains 92 blocked, 39 unknown, and zero candidates. The one unresolved SDK I2→media `R-media.impl` reference is intentionally not synthesized from prose: media’s authorized plan says implementation is gated on a formal B1 handoff, K-media sign-off, and consumed contract readiness. Therefore no task is presently eligible for runtime admission, independent of the remaining ClaimJournal host-binding gate.
 
+## OS work-package import scope rechecked
+
+A follow-up source inspection corrected an initial misreading: OzmaOS D0–D13 are already under `## Work packages` in the authorized `ozmads-implementation-plan.md`, and the existing scoped heading parser imports them. A transient extra `## Milestones` parser branch and synthetic test were removed because they added no actual portfolio coverage. The authorized export remained at 131 tasks with all 13 OS work-package headings, status/owner/readiness `unknown`, no inferred dependencies, and one intentionally unresolved SDK→media `R-media.impl` link. The parser correction was rechecked with 64 portfolio/CLI tests and Ruff clean; no unauthorized OS source was changed.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
