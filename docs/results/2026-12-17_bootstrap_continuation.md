@@ -616,7 +616,7 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-view/Carg
 cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml --all-targets -- -D warnings
 ```
 
-Results: view **11 passed**, client **3 passed**, both format checks and both strict Clippy checks passed. Current authorized graph snapshot remains `a7ed60edb7de40622e43fdd7e008b821f70c37341905a7830ebaf3308c53f5d0` (131 tasks, 153 edges, 6 members, 7 plans, one unresolved SDK→media impact). Queue remains 92 blocked, 39 unknown, zero candidates. Runtime admission is still gated on a real candidate and an approved host binding to the B2 journal; no external journal file or portfolio plan was modified.
+Results: view **11 passed**, client **3 passed**, both format checks and both strict Clippy checks passed. The pre-commit authorized graph had digest `a7ed60edb7de40622e43fdd7e008b821f70c37341905a7830ebaf3308c53f5d0` (131 tasks, 153 edges, 6 members, 7 plans, one unresolved SDK→media impact). After commit `27c2bfa5b1`, refreshed graph digest is `90ea4057669ef9ade4c81d365f124a39c6383d66d42c4de852b3c4d7175b705e`, with unchanged counts and queue partition: 92 blocked, 39 unknown, zero verified-done, candidates, or ambiguous tasks. Rust/Python brief, impact, critical-path, queue, and snapshot identities matched on this exact post-commit graph. Runtime admission remains gated on a real candidate and an approved host binding to the B2 journal; no external journal file or portfolio plan was modified.
 
 ## Governance and independent pilots
 
