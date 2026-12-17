@@ -360,7 +360,15 @@ tests/test_harness_native.py tests/test_eval_agent.py` → 188 passed, with
 `.venv/bin/ruff check src/ozagia/harness/native.py tests/test_harness_native.py`
 passing. This provides local interruption evidence only. It does not prove recovery after process
 restart, persistent journal reconciliation, B2 production authority, worker
-transfer, or B5 completion.
+transfer, or B5 completion. `NativeDriver` now maps this stopped state to an
+explicit driver error advising reconciliation before retry, so eval callers
+cannot mistake interruption for successful completion. A separate offline
+driver-boundary test supplies an interrupted child summary at `spawn_group`;
+the real `NativeDriver` maps it to non-success and retains the uncertainty
+record. No provider or child process is launched by that test. Final
+`.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py
+tests/test_eval_agent.py` → 189 passed; Ruff passed for both implementations and
+test files.
 B1 caller regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
 tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live

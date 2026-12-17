@@ -1557,6 +1557,8 @@ class NativeDriver:
             summary = {}
         elif summary.get("stopped") == "error":
             error = str(summary.get("error") or "native loop error")
+        elif summary.get("stopped") == "interrupted":
+            error = "native tool execution was interrupted; reconcile workspace effects before retrying"
         return _empty_result(
             exit_code=res["returncode"], wall_s=res["seconds"],
             timed_out=res["timed_out"] or summary.get("stopped") == "timeout",

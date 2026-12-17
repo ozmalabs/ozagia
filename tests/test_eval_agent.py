@@ -1640,6 +1640,39 @@ def test_native_driver_runs_both_arms_end_to_end(fixture, native_env, monkeypatc
     assert len(_worktrees(fixture["repo"])) == 1
 
 
+def test_native_driver_maps_interrupted_summary_to_driver_error(tmp_path, monkeypatch):
+    log_dir = tmp_path / "run"
+    summary = {
+        "stopped": "interrupted", "exit_code": 1, "error": None,
+        "final_text": "", "tokens_in": 10, "tokens_out": 2,
+        "cost_usd": None, "tool_calls": 1, "tools_by_name": {"write": 1},
+        "steps": 1, "mode": "plain", "model": "stub-model",
+    }
+
+    def fake_spawn(argv, **_kwargs):
+        native_log = Path(argv[argv.index("--log-dir") + 1])
+        native_log.mkdir(parents=True)
+        (native_log / "summary.json").write_text(json.dumps(summary), encoding="utf-8")
+        (native_log / "transcript.jsonl").write_text(
+            json.dumps({"tools": [{"effect_uncertain": True}]}) + "\n", encoding="utf-8")
+        return {"stdout": json.dumps(summary), "stderr": "", "seconds": 0.1,
+                "returncode": 1, "timed_out": False}
+
+    monkeypatch.setattr(ae, "spawn_group", fake_spawn)
+    monkeypatch.setenv(LIVE_ENV, "1")
+    monkeypatch.setenv(ae.NATIVE_BASE_URL_ENV, "http://127.0.0.1:18020/v1")
+    monkeypatch.setenv(ae.NATIVE_MODEL_ENV, "stub-model")
+    driver = make_driver("native", live=True)
+    result = driver.run(tmp_path, "task", "baseline", 5, log_dir)
+
+    assert result["exit_code"] == 1
+    assert result["stopped"] == "interrupted"
+    assert result["driver_error"] == (
+        "native tool execution was interrupted; reconcile workspace effects before retrying")
+    saved = json.loads((log_dir / "native" / "transcript.jsonl").read_text().splitlines()[0])
+    assert saved["tools"][0]["effect_uncertain"] is True
+
+
 def test_native_driver_records_a_loop_error(fixture, native_env, monkeypatch):
     monkeypatch.setattr(ae, "start_daemon", None)
     with StubLLM([{"_status": 400, "_body": "bad model"}]) as stub:
