@@ -30,6 +30,7 @@ fn fixture() -> Value {
         "inquiry": {
             "evidence_snapshot_digest": digest,
             "consequence": "A shared interface may break downstream consumers",
+            "deadline": "No fixed deadline",
             "affected_parties": ["sdk-consumer", "ozagia-maintainer"],
             "recipient": {
                 "id":"sdk-consumer", "intended_outcome":"Preserve the pinned interface",
@@ -190,6 +191,24 @@ fn inquiry_requires_doing_nothing_as_an_explicit_alternative() {
     assert!(preview_json(input)
         .unwrap_err()
         .contains("doing_nothing alternative"));
+}
+
+#[test]
+fn inquiry_requires_and_projects_an_explicit_deadline_statement() {
+    let mut input = fixture();
+    input["inquiry"].as_object_mut().unwrap().remove("deadline");
+    assert!(preview_json(input).is_err());
+
+    for deadline in ["", " \t\n"] {
+        let mut input = fixture();
+        input["inquiry"]["deadline"] = json!(deadline);
+        assert!(preview_json(input)
+            .unwrap_err()
+            .contains("required deadline"));
+    }
+
+    let output = preview_json(fixture()).unwrap();
+    assert_eq!(output["inquiry"]["deadline"], "No fixed deadline");
 }
 
 #[test]

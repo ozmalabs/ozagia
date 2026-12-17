@@ -21,6 +21,7 @@
   "inquiry": {
     "evidence_snapshot_digest": "scoped-snapshot-01",
     "consequence": "A shared interface may break a downstream consumer",
+    "deadline": "No fixed deadline",
     "affected_parties": ["sdk-consumer", "sdk-maintainer"],
     "recipient": {
       "id": "sdk-consumer", "intended_outcome": "Preserve the pinned interface",
