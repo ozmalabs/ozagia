@@ -2392,6 +2392,35 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 17 passed (2 suites).
 
+## B1 offline edge acceptance matrix and Rust cycle canary
+
+Reviewed the current offline coverage against B1's explicit edge list. Python
+portfolio tests exercise dirty checkouts and stale declared revisions, stale CI
+that cannot satisfy completion, revoked-member filtering before plan reads,
+dependency cycles, and missing members/plans without inferred membership.
+Evidence includes `tests/test_portfolio.py::test_dirty_or_stale_source_revision_cannot_prove_task_readiness`,
+`test_stale_ci_cannot_make_completed_task_verified`,
+`test_scoped_cli_filters_members_and_links_before_plan_reads`, and
+`test_graph_detects_cycles_and_does_not_infer_missing_members`.
+
+Added a Rust unified-client regression for the gap in CLI-level cycle coverage:
+a two-node dependency cycle returns `critical_path.state=unknown`, the
+incomplete-ordering reason, and no task ordering. It protects against presenting
+an arbitrary order as a critical path. This is a synthetic reducer edge case;
+the real portfolio CLI parity canary above remains partial due unresolved
+source dependencies.
+
+Verification after the final test edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; client 18 passed (2 suites); six focused Python dirty,
+stale-CI, revoked-scope, cycle, dangling-edge and missing-member regressions
+passed.
+
 ## Fresh B1 Python/Rust parity on identical authorized bytes
 
 Loaded the explicitly authorized machine-local `.ozagia/portfolio.json` once

@@ -102,6 +102,28 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
 }
 
 #[test]
+fn unified_cli_critical_path_refuses_dependency_cycles() {
+    let mut input: Value = serde_json::from_str(&graph()).unwrap();
+    input["edges"] = json!([
+        {"from":"sdk:plan:S1","to":"consumer:plan:C1","kind":"depends_on","state":"resolved"},
+        {"from":"consumer:plan:C1","to":"sdk:plan:S1","kind":"depends_on","state":"resolved"}
+    ]);
+    let output = invoke(&["critical-path"], &input.to_string());
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["critical_path"]["state"], "unknown");
+    assert_eq!(
+        result["critical_path"]["reason"],
+        "dependency ordering incomplete"
+    );
+    assert!(result["critical_path"].get("tasks").is_none());
+}
+
+#[test]
 fn unified_cli_schedule_preview_is_snapshot_bound_and_requires_known_limits() {
     let graph = graph();
     let request = json!({
