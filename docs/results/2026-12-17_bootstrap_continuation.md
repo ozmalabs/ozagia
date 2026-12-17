@@ -193,6 +193,17 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/pro
 
 All six harness tests fail before exercising journal transitions because `tests/claims.rs::approved` finds no queue candidate and returns `None`; fixtures' synthetic graph rows omit `source_revision_state`, which this branch's queue deliberately treats as `unpinned` and non-candidate. The harness currently depends on portfolio-queue and has no admission-crate binding. The journal's direct `FileJournal::append(Event::QualifiedClaim, decision_time)` API and adapter event shape exist in the separate hardening checkout, but that crate is explicitly disposable and absent from this branch's workspace. No external harness or sibling source was changed; no local path dependency or duplicate writer was added. This is a cross-branch fixture compatibility blocker, not a passing B2 integration result and not production authority.
 
+## Preserved B4 offline canary rerun
+
+Correcting the earlier checkout-local observation that `tests/test_harness_native.py` did not contain the joined canary: the preserved `/tmp/opencode/ozagia-bootstrap-b4` worktree does contain it at commit `c342d4241af1834c869ed858c22678ca9deb50c0` and has its own venv. Ran its B4 lost-edit-reply replay test, route-request boundary test, and joined MR1 CLI canary against this branch's `rust/noncore/route-policy/Cargo.toml`; all 3 passed in 17.10s. The fixture uses a loopback scripted provider, disposable Git repo, local isolated route-policy build, and no external model calls or sibling writes. This verifies the preserved integration canary on its recorded candidate source; it does not mean the test source is merged into this checkout or establish production authority.
+
+Exact command:
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
