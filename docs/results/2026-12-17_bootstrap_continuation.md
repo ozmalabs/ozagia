@@ -1760,6 +1760,23 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Re-run joined B4 MR1 CLI canary
+
+The preserved B4 native harness checkout and its private virtualenv were
+available. Re-ran the documented cross-branch canary against this branch's Rust
+MR1 route-policy manifest; no edits to the B4 checkout or live providers were
+made.
+
+Exact command, from the preserved B4 checkout:
+
+```sh
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Result: 1 passed in 13.57s. This confirms the offline CLI handoff against current
+MR1 Rust sources, not live model qualification, provider availability, or
+production dispatch.
+
 ## Admission path identity follows B2's case-insensitive paths
 
 Admission previously rejected duplicate path spellings only by exact normalized
