@@ -2316,6 +2316,28 @@ No attempt was made to relax source revision validation or to infer approvals.
 This confirms only the offline refusal path over the authorized local graph;
 it does not establish claim-journal writes, coordinator admission, host leases,
 worker dispatch, or production capacity.
+## Rust work interruption replay checks request and attempt provenance
+
+The Rust read-only `work INTENT_ID` journal projection now validates generic
+`work.interrupted` records against the canonical exact payload field set and
+request fingerprint, work revision, expected-revision pin, and matching active
+attempt ID/state/lease generation/outcome. A current-revision operator-stop
+fixture closes both work and its matching active attempt; the active attempt
+is removed from the resumable projection. A competing attempt ID, tampered
+reason with a re-signed record envelope, or an unknown payload field is
+rejected. Revocation interruption is explicitly refused pending a scoped
+project-revocation evidence join; generic projection does not infer that scope
+was revoked.
+
+Verification after the final Rust edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; client 15 passed (2 suites).
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust

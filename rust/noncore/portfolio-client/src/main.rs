@@ -12,6 +12,7 @@ struct AttemptRow {
     state: String,
     revision: u64,
     revision_hash: String,
+    lease_generation: Option<u64>,
     last_seq: u64,
 }
 
@@ -376,6 +377,11 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                         state: "queued".into(),
                         revision: row.revision,
                         revision_hash: row.revision_hash.clone(),
+                        lease_generation: Some(
+                            data.get("lease_generation")
+                                .and_then(Value::as_u64)
+                                .unwrap_or(1),
+                        ),
                         last_seq: seq,
                     },
                 );
@@ -418,6 +424,11 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                                 state: "running".into(),
                                 revision: row.revision,
                                 revision_hash: row.revision_hash.clone(),
+                                lease_generation: Some(
+                                    data.get("lease_generation")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or(1),
+                                ),
                                 last_seq: seq,
                             },
                         );
@@ -432,6 +443,11 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                                 state: "running".into(),
                                 revision: row.revision,
                                 revision_hash: row.revision_hash.clone(),
+                                lease_generation: Some(
+                                    data.get("lease_generation")
+                                        .and_then(Value::as_u64)
+                                        .unwrap_or(1),
+                                ),
                                 last_seq: seq,
                             },
                         );
@@ -513,6 +529,29 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("to_state")
                     .and_then(Value::as_str)
                     .ok_or("interruption target missing")?;
+                let required_fields = [
+                    "schema",
+                    "work_id",
+                    "from_state",
+                    "to_state",
+                    "cause",
+                    "reason",
+                    "revision_hash",
+                    "expected_revision_hash",
+                    "revocation_ref",
+                    "attempt_id",
+                    "attempt_from_state",
+                    "attempt_lease_generation",
+                    "attempt_outcome",
+                    "request_hash",
+                ];
+                if data.len() != required_fields.len()
+                    || required_fields
+                        .iter()
+                        .any(|field| !data.contains_key(*field))
+                {
+                    return Err("work interruption has unknown or missing fields".into());
+                }
                 let cause = data
                     .get("cause")
                     .and_then(Value::as_str)
@@ -522,22 +561,67 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                         "cancelled"
                     }
                     "timeout" if matches!(from, "running" | "waiting") => "failed",
-                    "revocation" if matches!(from, "queued" | "running" | "waiting") => "stale",
+                    "revocation" => {
+                        return Err("revocation interruption lacks projected scope evidence".into())
+                    }
                     _ => return Err("interruption cause and source state are unsupported".into()),
                 };
                 if row.state != from
                     || target != expected
                     || data.get("revision_hash").and_then(Value::as_str)
                         != Some(row.revision_hash.as_str())
+                    || data.get("expected_revision_hash").is_some_and(|value| {
+                        !value.is_null() && value.as_str() != Some(row.revision_hash.as_str())
+                    })
                 {
                     return Err(
                         "interruption does not match current work state and revision".into(),
                     );
                 }
+                let expected_revision = data
+                    .get("expected_revision_hash")
+                    .ok_or("interruption expected revision field missing")?;
+                let revocation_ref = data
+                    .get("revocation_ref")
+                    .ok_or("interruption revocation reference field missing")?;
+                let request = serde_json::json!({
+                    "intent_id":intent_id,
+                    "work_id":id,
+                    "cause":cause,
+                    "reason":data.get("reason").ok_or("interruption reason missing")?,
+                    "expected_revision_hash":expected_revision,
+                    "revocation_ref":revocation_ref,
+                });
+                let expected_request_hash = sha256(&serde_json::json!({
+                    "schema":"ozagia.outcomes.request.v1",
+                    "event":"work.interrupted",
+                    "intent_id":intent_id,
+                    "request":request,
+                }))?;
+                if data.get("request_hash").and_then(Value::as_str)
+                    != Some(expected_request_hash.as_str())
+                {
+                    return Err("work interruption request hash is invalid".into());
+                }
                 let attempt_id = data.get("attempt_id").and_then(Value::as_str);
                 match (attempts.get(id), attempt_id) {
-                    (None, None) => {}
-                    (Some(attempt), Some(value)) if attempt.id == value => {
+                    (None, None)
+                        if data.get("attempt_from_state") == Some(&Value::Null)
+                            && data.get("attempt_lease_generation") == Some(&Value::Null)
+                            && data.get("attempt_outcome") == Some(&Value::Null) => {}
+                    (Some(attempt), Some(value))
+                        if attempt.id == value
+                            && data.get("attempt_from_state").and_then(Value::as_str)
+                                == Some(attempt.state.as_str())
+                            && data.get("attempt_lease_generation").and_then(Value::as_u64)
+                                == Some(attempt.lease_generation.unwrap_or(1))
+                            && data.get("attempt_outcome").and_then(Value::as_str)
+                                == Some(if cause == "timeout" {
+                                    "failed"
+                                } else {
+                                    "cancelled"
+                                }) =>
+                    {
                         attempts.remove(id);
                     }
                     _ => return Err("interruption does not match active attempt".into()),
@@ -1219,6 +1303,104 @@ mod journal_tests {
             project_work(&journal(&[first, second, invalid_timeout]), "intent-1")
                 .unwrap_err()
                 .contains("cause and source state")
+        );
+    }
+
+    #[test]
+    fn interruption_replay_closes_only_the_matching_active_attempt() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let h1 = required_string(&first, "record_hash").unwrap().to_owned();
+        let work = lifecycle_record(
+            2,
+            Some(&h1),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h2 = required_string(&work, "record_hash").unwrap().to_owned();
+        let started = lifecycle_record(
+            3,
+            Some(&h2),
+            "attempt.started",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
+                "work_id":"work-1", "revision":1, "revision_hash":revision,
+                "lease_generation":1
+            }),
+        );
+        let h3 = required_string(&started, "record_hash").unwrap().to_owned();
+        let interruption = |attempt_id: &str| {
+            let request = serde_json::json!({
+                "intent_id":"intent-1", "work_id":"work-1", "cause":"operator_stop",
+                "reason":"operator stop", "expected_revision_hash":null, "revocation_ref":null
+            });
+            let request_hash = sha256(&serde_json::json!({
+                "schema":"ozagia.outcomes.request.v1", "event":"work.interrupted",
+                "intent_id":"intent-1", "request":request
+            }))
+            .unwrap();
+            lifecycle_record(
+                4,
+                Some(&h3),
+                "work.interrupted",
+                serde_json::json!({
+                    "schema":"ozagia.outcomes.work_interruption.v1", "work_id":"work-1",
+                    "from_state":"running", "to_state":"cancelled", "cause":"operator_stop",
+                    "reason":"operator stop", "revision_hash":revision,
+                    "expected_revision_hash":null, "revocation_ref":null,
+                    "attempt_id":attempt_id, "attempt_from_state":"running",
+                    "attempt_lease_generation":1, "attempt_outcome":"cancelled",
+                    "request_hash":request_hash
+                }),
+            )
+        };
+        let projected = project_work(
+            &journal(&[
+                first.clone(),
+                work.clone(),
+                started.clone(),
+                interruption("attempt-1"),
+            ]),
+            "intent-1",
+        )
+        .unwrap();
+        assert_eq!(projected["work"][0]["state"], "cancelled");
+        assert_eq!(projected["attempts"], serde_json::json!([]));
+        assert_eq!(projected["cursor"], 4);
+
+        assert!(project_work(
+            &journal(&[
+                first.clone(),
+                work.clone(),
+                started.clone(),
+                interruption("competing-attempt")
+            ]),
+            "intent-1",
+        )
+        .unwrap_err()
+        .contains("does not match active attempt"));
+
+        let mut tampered = interruption("attempt-1");
+        tampered["payload"]["reason"] = Value::String("different reason".into());
+        resign(&mut tampered);
+        assert!(project_work(
+            &journal(&[first.clone(), work.clone(), started.clone(), tampered]),
+            "intent-1",
+        )
+        .unwrap_err()
+        .contains("request hash is invalid"));
+
+        let mut extended = interruption("attempt-1");
+        extended["payload"]["unrecognized"] = Value::Bool(true);
+        resign(&mut extended);
+        assert!(
+            project_work(&journal(&[first, work, started, extended]), "intent-1",)
+                .unwrap_err()
+                .contains("unknown or missing fields")
         );
     }
 
