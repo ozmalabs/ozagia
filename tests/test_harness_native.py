@@ -291,7 +291,7 @@ def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, m
 
 def test_native_agent_repairs_after_failed_developer_tests(repo, tmp_path):
     results = iter([
-        {'output': 'Developer unittest suite: exit 1\\nFAILED (failures=1)',
+        {'output': 'Developer unittest suite: exit 1\nFAILED (failures=1)',
          'test_run': {'runner': 'fixture', 'suite': 'developer_unittest', 'exit_code': 1,
                       'timed_out': False}},
         {'output': 'Developer unittest suite: exit 0\\nRan 2 tests',
