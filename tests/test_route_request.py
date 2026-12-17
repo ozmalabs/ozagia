@@ -126,6 +126,9 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
     ('Done', 'terminal task'),
     ('completed (verified)', 'terminal task'),
     ('Doneish', 'queue-candidate eligible'),
+    ('active · owner', 'active task'),
+    ('in_progress', 'active task'),
+    ('Running tests', 'active task'),
 ])
 def test_build_portfolio_preview_refuses_unknown_terminal_and_malformed_status(status, error):
     projection = replay(_events(), scope='scope-a')

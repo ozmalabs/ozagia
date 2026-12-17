@@ -2853,8 +2853,10 @@ unsupported CI states were not classified like the Rust queue. It now requires
 a nonempty nonterminal status, accepts only `unknown`/`unblocked_unknown`
 readiness with no blockers, requires a current source revision, and permits only
 Rust-supported CI states (`unknown`, `passed`, `stale`, `failed`) while refusing
-stale and failed CI. Malformed terminal prefixes fail closed. Added focused
-regressions for unknown/terminal/malformed statuses, readiness, and CI parity.
+stale and failed CI. Malformed terminal prefixes and active task statuses fail
+closed, matching the queue's treatment of active work as non-candidate. Added
+focused regressions for unknown, terminal, malformed and active statuses,
+readiness, and CI parity.
 
 Checks after the final source and test edits:
 
@@ -2864,7 +2866,7 @@ Checks after the final source and test edits:
 TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
 ```
 
-Results: 26 Python tests passed, Ruff clean, and 31 Rust tests passed across
+Results: 29 Python tests passed, Ruff clean, and 31 Rust tests passed across
 five suites. The real-portfolio preview remains intentionally gated: all six
 member checkouts are dirty, task source pins are stale, and no current-source
 tasks exist. Do not change the machine-local revision pins or infer readiness

@@ -75,6 +75,13 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
     normalized_status = status.strip().casefold()
     terminal = ('done', 'complete', 'completed', 'cancelled', 'canceled', 'failed',
                 'rejected', 'abandoned', 'skipped', 'superseded')
+    active_status = normalized_status.split('·', 1)[0].replace('-', ' ').replace('_', ' ')
+    active_status = ' '.join(active_status.split())
+    if any(active_status == value or
+           (active_status.startswith(value) and len(active_status) > len(value)
+            and not active_status[len(value)].isalnum())
+           for value in ('active', 'claimed', 'in progress', 'running', 'started', 'implemented')):
+        raise ValueError('active task cannot produce a routing preview')
     terminal_match = next((value for value in sorted(terminal, key=len, reverse=True)
                            if normalized_status.startswith(value)), None)
     if terminal_match is not None:
