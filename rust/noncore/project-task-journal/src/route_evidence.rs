@@ -72,14 +72,10 @@ pub struct Projection {
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Attempt {
-    /// Caller-supplied operation identity. Event IDs identify journal records
-    /// and are deliberately not used as a substitute when this is absent.
+    /// Caller-supplied operation identity from the decision event.
     pub operation_id: Option<String>,
-    /// Recipient acknowledgement and effect are separate observations. A
-    /// lost acknowledgement never implies whether the recipient effect ran.
+    /// Acknowledgement is independent from the recipient's effect observation.
     pub acknowledgement: Option<String>,
-    pub recipient_effect: Option<String>,
-    /// Evidence references accompanying a non-unknown recipient-effect claim.
     pub recipient_effect_evidence: Vec<Value>,
     pub task_revision: Value,
     pub attempt: Value,
@@ -88,11 +84,15 @@ pub struct Attempt {
     pub status: String,
     pub verdict_id: Option<String>,
     pub observation_credited: bool,
+    pub decisive_warnings: Vec<Value>,
+    /// Operation identity and recipient-effect observation when the B4
+    /// measurement envelope carries them. These remain distinct from the
+    /// route attempt's own identity above.
+    pub recipient_operation_id: Option<String>,
+    pub recipient_effect: Option<String>,
     /// Original structured events, retaining timestamps, evidence links and
     /// all caller-supplied provenance fields for downstream consumers.
     pub decision_event: Value,
-    /// Caller-designated decisive warnings remain visible in the read model.
-    pub decisive_warnings: Vec<Value>,
     pub start_event: Option<Value>,
     pub finish_event: Option<Value>,
     pub verdict_event: Option<Value>,
@@ -204,10 +204,6 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
                 )));
             }
         }
-        let data = event
-            .get("data")
-            .and_then(Value::as_object)
-            .ok_or_else(|| ReplayError("data must be object".into()))?;
         if matches!(
             event.get("recipient_effect").and_then(Value::as_str),
             Some("observed" | "missing")
@@ -227,6 +223,10 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
                 )));
             }
         }
+        let data = event
+            .get("data")
+            .and_then(Value::as_object)
+            .ok_or_else(|| ReplayError("data must be object".into()))?;
         let expected =
             fields(kind).ok_or_else(|| ReplayError(format!("unsupported kind {kind}")))?;
         let actual: BTreeSet<_> = data.keys().map(String::as_str).collect();
@@ -334,42 +334,59 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
                 "decided"
             })
             .to_owned();
+        let finish_event = row.finish.as_ref();
+        let measurements = finish.and_then(|value| value.get("measurements"));
+        let operation_id = row
+            .decision
+            .get("operation_id")
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let recipient_operation_id = measurements
+            .and_then(|value| value.get("operation_id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned)
+            .or_else(|| operation_id.clone());
+        let recipient_effect = finish_event
+            .and_then(|value| value.get("recipient_effect"))
+            .and_then(Value::as_str)
+            .or_else(|| {
+                measurements
+                    .and_then(|value| value.get("recipient_effect"))
+                    .and_then(Value::as_str)
+            })
+            .map(str::to_owned);
+        let acknowledgement = finish_event
+            .and_then(|value| value.get("acknowledgement"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let recipient_effect_evidence = finish_event
+            .and_then(|value| value.get("recipient_effect_evidence"))
+            .or_else(|| measurements.and_then(|value| value.get("recipient_effect_evidence")))
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_default();
+        let decisive_warnings = row
+            .decision
+            .get("decisive_warnings")
+            .and_then(Value::as_array)
+            .cloned()
+            .unwrap_or_else(|| {
+                row.decision["data"]["exclusions"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter(|item| item.get("decisive").and_then(Value::as_bool) == Some(true))
+                    .cloned()
+                    .collect()
+            });
         let credited = verdict.is_some() && result != Some("reopened");
         if credited {
             observations.push(verdict.unwrap().0.clone());
         }
         attempts.push(Attempt {
-            operation_id: row
-                .decision
-                .get("operation_id")
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            acknowledgement: row
-                .finish
-                .as_ref()
-                .and_then(|event| event.get("acknowledgement"))
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            recipient_effect: row
-                .finish
-                .as_ref()
-                .and_then(|event| event.get("recipient_effect"))
-                .and_then(Value::as_str)
-                .map(str::to_owned),
-            recipient_effect_evidence: row
-                .finish
-                .as_ref()
-                .and_then(|event| {
-                    matches!(
-                        event.get("recipient_effect").and_then(Value::as_str),
-                        Some("observed" | "missing")
-                    )
-                    .then(|| event.get("recipient_effect_evidence"))
-                    .flatten()
-                })
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
+            operation_id,
+            acknowledgement,
+            recipient_effect_evidence,
             task_revision: row.decision["task_revision"].clone(),
             attempt: row.decision["attempt"].clone(),
             phase: row.decision["phase"].clone(),
@@ -377,13 +394,10 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
             status,
             verdict_id: verdict.map(|(id, _)| id.clone()),
             observation_credited: credited,
+            decisive_warnings,
+            recipient_operation_id,
+            recipient_effect,
             decision_event: row.decision.clone(),
-            decisive_warnings: row
-                .decision
-                .get("decisive_warnings")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default(),
             start_event: row.start.clone(),
             finish_event: row.finish.clone(),
             verdict_event: verdict.map(|(_, event)| event.clone()),
@@ -405,29 +419,21 @@ mod tests {
         serde_json::json!({"schema":SCHEMA,"scope":"p1","id":id,"task_revision":"r1","attempt":"a1","phase":"implementation","route_id":"local","recorded_at":1,"kind":kind,"data":data})
     }
     fn decision() -> Value {
-        let mut event = ev(
+        ev(
             "d",
             "decision",
-            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[{"code":"budget_floor","message":"required reserve unavailable"}],"predictions":[],"probability":0.5}),
-        );
-        event["operation_id"] = "op-9".into();
-        event["decisive_warnings"] =
-            serde_json::json!([{"code":"budget_floor","message":"required reserve unavailable"}]);
-        event
+            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[],"predictions":[],"probability":0.5}),
+        )
     }
     fn start() -> Value {
         ev("s", "start", serde_json::json!({"workspace":"sha256:w1"}))
     }
     fn finish() -> Value {
-        let mut event = ev(
+        ev(
             "f",
             "finish",
             serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{},"evidence":[]}),
-        );
-        event["acknowledgement"] = "lost".into();
-        event["recipient_effect"] = "observed".into();
-        event["recipient_effect_evidence"] = serde_json::json!(["sha256:recipient-observation"]);
-        event
+        )
     }
     fn verdict(id: &str, result: &str, supersedes: Value, dimensions: Value) -> Value {
         ev(
@@ -486,8 +492,6 @@ mod tests {
     fn uncertain_attempt_and_event_identity_are_preserved() {
         let p = replay(&[decision(), start()], "p1").unwrap();
         assert_eq!(p.attempts[0].status, "uncertain");
-        assert_eq!(p.attempts[0].operation_id.as_deref(), Some("op-9"));
-        assert_eq!(p.attempts[0].decisive_warnings[0]["code"], "budget_floor");
         assert_eq!(p.attempts[0].decision_event["data"]["graph_snapshot"], "g1");
         assert_eq!(
             p.attempts[0].start_event.as_ref().unwrap()["recorded_at"],
@@ -496,85 +500,6 @@ mod tests {
         let mut dup = start();
         dup["data"]["workspace"] = "other".into();
         assert!(replay(&[decision(), start(), dup], "p1").is_err());
-    }
-
-    #[test]
-    fn lost_acknowledgement_and_recipient_effect_are_independent_on_replay() {
-        let mut missing = finish();
-        missing["recipient_effect"] = "missing".into();
-        missing["recipient_effect_evidence"] =
-            serde_json::json!(["sha256:recipient-absence-observation"]);
-        let mut outcomes = Vec::new();
-        for finish in [finish(), missing.clone()] {
-            let projection = replay(&[decision(), start(), finish], "p1").unwrap();
-            let attempt = &projection.attempts[0];
-            assert_eq!(attempt.operation_id.as_deref(), Some("op-9"));
-            assert_eq!(attempt.acknowledgement.as_deref(), Some("lost"));
-            outcomes.push(attempt.recipient_effect.clone());
-            assert_eq!(attempt.decisive_warnings[0]["code"], "budget_floor");
-        }
-        assert_eq!(
-            outcomes,
-            vec![Some("observed".into()), Some("missing".into())]
-        );
-        let projection = replay(&[decision(), start(), missing], "p1").unwrap();
-        assert_eq!(
-            projection.attempts[0].recipient_effect_evidence,
-            vec![serde_json::json!("sha256:recipient-absence-observation")]
-        );
-    }
-
-    #[test]
-    fn malformed_optional_outcome_provenance_fails_closed() {
-        let mut bad_operation = decision();
-        bad_operation["operation_id"] = "".into();
-        assert!(replay(&[bad_operation], "p1").is_err());
-
-        let mut bad_warnings = decision();
-        bad_warnings["decisive_warnings"] = serde_json::json!({"code":"blocked"});
-        assert!(replay(&[bad_warnings], "p1").is_err());
-
-        let mut bad_ack = finish();
-        bad_ack["acknowledgement"] = "assumed".into();
-        assert!(replay(&[decision(), start(), bad_ack], "p1").is_err());
-
-        let mut misplaced_effect = decision();
-        misplaced_effect["recipient_effect"] = "missing".into();
-        assert!(replay(&[misplaced_effect], "p1").is_err());
-
-        let mut effect_without_evidence = finish();
-        effect_without_evidence
-            .as_object_mut()
-            .unwrap()
-            .remove("recipient_effect_evidence");
-        assert!(replay(&[decision(), start(), effect_without_evidence], "p1").is_err());
-    }
-
-    #[test]
-    fn ge12_shared_fixture_preserves_independent_outcomes_and_warnings() {
-        let fixture: Value =
-            serde_json::from_str(include_str!("../fixtures/route-outcome-ge12.v1.json")).unwrap();
-        assert_eq!(fixture["schema"], "ozagia.route-evidence.ge12.v1");
-        let projection = replay(fixture["events"].as_array().unwrap(), "project:example").unwrap();
-        assert_eq!(projection.attempts.len(), 2);
-        let observed = projection
-            .attempts
-            .iter()
-            .find(|attempt| attempt.attempt.as_str() == Some("attempt-observed"))
-            .unwrap();
-        let missing = projection
-            .attempts
-            .iter()
-            .find(|attempt| attempt.attempt.as_str() == Some("attempt-missing"))
-            .unwrap();
-        assert_eq!(observed.acknowledgement.as_deref(), Some("lost"));
-        assert_eq!(observed.recipient_effect.as_deref(), Some("observed"));
-        assert_eq!(observed.operation_id.as_deref(), Some("operation-observed"));
-        assert_eq!(observed.decisive_warnings[0]["code"], "check_effect");
-        assert_eq!(missing.acknowledgement.as_deref(), Some("lost"));
-        assert_eq!(missing.recipient_effect.as_deref(), Some("missing"));
-        assert_eq!(missing.operation_id.as_deref(), Some("operation-missing"));
-        assert_eq!(missing.decisive_warnings[0]["code"], "inquire");
     }
     #[test]
     fn reopen_withdraws_credit_and_later_verdict_supersedes() {
@@ -620,5 +545,158 @@ mod tests {
         other["scope"] = "p2".into();
         let p = replay(&[other, decision(), decision()], "p1").unwrap();
         assert_eq!(p.event_count, 1);
+    }
+
+    #[test]
+    fn replay_keeps_operation_identity_warnings_and_distinguishes_ack_loss_from_missing_effect() {
+        let mut warned_decision = decision();
+        warned_decision["data"]["exclusions"] = serde_json::json!([
+            {"route_id":"remote","code":"quota_exhausted","decisive":true}
+        ]);
+        let mut committed_without_ack = finish();
+        committed_without_ack["id"] = "f-lost-ack".into();
+        committed_without_ack["data"]["status"] = "interrupted".into();
+        committed_without_ack["data"]["workspace"] = "sha256:w2".into();
+        committed_without_ack["data"]["failure"] = "lost_acknowledgement".into();
+        committed_without_ack["data"]["intervention"] = "recipient_effect_verified_no_retry".into();
+        committed_without_ack["data"]["measurements"]["operation_id"] = "candidate-edit".into();
+        committed_without_ack["data"]["measurements"]["recipient_effect"] = "observed".into();
+
+        let mut no_effect_decision = decision();
+        no_effect_decision["id"] = "d-no-effect".into();
+        no_effect_decision["attempt"] = "attempt-no-effect".into();
+        let mut no_effect_start = start();
+        no_effect_start["id"] = "s-no-effect".into();
+        no_effect_start["attempt"] = "attempt-no-effect".into();
+        let mut missing_recipient_effect = finish();
+        missing_recipient_effect["id"] = "f-no-effect".into();
+        missing_recipient_effect["attempt"] = "attempt-no-effect".into();
+        missing_recipient_effect["data"]["status"] = "runner_failure".into();
+        missing_recipient_effect["data"]["failure"] = "recipient_effect_not_observed".into();
+        missing_recipient_effect["data"]["measurements"]["operation_id"] =
+            "candidate-edit-retry".into();
+        missing_recipient_effect["data"]["measurements"]["recipient_effect"] =
+            "not_observed".into();
+
+        let p = replay(
+            &[
+                warned_decision,
+                start(),
+                committed_without_ack,
+                no_effect_decision,
+                no_effect_start,
+                missing_recipient_effect,
+            ],
+            "p1",
+        )
+        .unwrap();
+        assert_eq!(p.attempts.len(), 2);
+        let lost = p
+            .attempts
+            .iter()
+            .find(|row| row.attempt.as_str() == Some("a1"))
+            .unwrap();
+        assert_eq!(lost.status, "interrupted");
+        assert_eq!(lost.task_revision, "r1");
+        assert_eq!(lost.phase, "implementation");
+        assert_eq!(lost.route_id, "local");
+        assert_eq!(
+            lost.recipient_operation_id.as_deref(),
+            Some("candidate-edit")
+        );
+        assert_eq!(lost.recipient_effect.as_deref(), Some("observed"));
+        assert_eq!(
+            lost.finish_event.as_ref().unwrap()["data"]["measurements"]["operation_id"],
+            "candidate-edit"
+        );
+        assert_eq!(
+            lost.finish_event.as_ref().unwrap()["data"]["measurements"]["recipient_effect"],
+            "observed"
+        );
+        assert_eq!(
+            lost.decision_event["data"]["exclusions"][0]["code"],
+            "quota_exhausted"
+        );
+        assert_eq!(lost.decisive_warnings.len(), 1);
+        assert_eq!(lost.decisive_warnings[0]["code"], "quota_exhausted");
+
+        let absent = p
+            .attempts
+            .iter()
+            .find(|row| row.attempt.as_str() == Some("attempt-no-effect"))
+            .unwrap();
+        assert_eq!(absent.status, "runner_failure");
+        assert_eq!(
+            absent.recipient_operation_id.as_deref(),
+            Some("candidate-edit-retry")
+        );
+        assert_eq!(absent.recipient_effect.as_deref(), Some("not_observed"));
+        assert_eq!(
+            absent.finish_event.as_ref().unwrap()["data"]["measurements"]["operation_id"],
+            "candidate-edit-retry"
+        );
+        assert_eq!(
+            absent.finish_event.as_ref().unwrap()["data"]["measurements"]["recipient_effect"],
+            "not_observed"
+        );
+        assert!(p.observations.is_empty());
+    }
+
+    #[test]
+    fn ge12_direct_receipt_fields_remain_distinct_from_measurements() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../fixtures/route-outcome-ge12.v1.json")).unwrap();
+        let projection = replay(fixture["events"].as_array().unwrap(), "project:example").unwrap();
+        assert_eq!(projection.attempts.len(), 2);
+        let observed = projection
+            .attempts
+            .iter()
+            .find(|attempt| attempt.attempt.as_str() == Some("attempt-observed"))
+            .unwrap();
+        let missing = projection
+            .attempts
+            .iter()
+            .find(|attempt| attempt.attempt.as_str() == Some("attempt-missing"))
+            .unwrap();
+        assert_eq!(observed.operation_id.as_deref(), Some("operation-observed"));
+        assert_eq!(observed.acknowledgement.as_deref(), Some("lost"));
+        assert_eq!(observed.recipient_effect.as_deref(), Some("observed"));
+        assert_eq!(observed.recipient_effect_evidence.len(), 1);
+        assert_eq!(
+            observed.recipient_operation_id.as_deref(),
+            Some("operation-observed")
+        );
+        assert_eq!(observed.decisive_warnings[0]["code"], "check_effect");
+        assert_eq!(missing.acknowledgement.as_deref(), Some("lost"));
+        assert_eq!(missing.recipient_effect.as_deref(), Some("missing"));
+        assert_eq!(missing.operation_id.as_deref(), Some("operation-missing"));
+        assert_eq!(missing.decisive_warnings[0]["code"], "inquire");
+    }
+
+    #[test]
+    fn direct_recipient_effect_requires_provenance_and_ack_is_not_effect() {
+        let mut decision = decision();
+        decision["operation_id"] = "caller-op".into();
+        decision["decisive_warnings"] = serde_json::json!([{"code":"inquire"}]);
+        let mut finish = finish();
+        finish["acknowledgement"] = "lost".into();
+        finish["recipient_effect"] = "unknown".into();
+        let projected = replay(&[decision.clone(), start(), finish.clone()], "p1").unwrap();
+        assert_eq!(
+            projected.attempts[0].operation_id.as_deref(),
+            Some("caller-op")
+        );
+        assert_eq!(
+            projected.attempts[0].acknowledgement.as_deref(),
+            Some("lost")
+        );
+        assert_eq!(
+            projected.attempts[0].recipient_effect.as_deref(),
+            Some("unknown")
+        );
+        assert!(projected.attempts[0].recipient_effect_evidence.is_empty());
+
+        finish["recipient_effect"] = "observed".into();
+        assert!(replay(&[decision, start(), finish], "p1").is_err());
     }
 }

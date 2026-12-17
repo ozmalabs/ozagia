@@ -5,9 +5,10 @@
 //! and migration filesystem facts. Python remains the production authority.
 use ozagia_config::{
     map_project_config, parse_legacy_flat, parse_legacy_migration, parse_legacy_models_slice,
-    parse_relays, parse_runtime, source_signature, validate_registry_value_at, validate_then_merge,
-    ConfigCache, ConfigCacheKey, LegacyFlatConfig, LegacyMigration, LegacyModelsSlice, MergeResult,
-    MigrationFsFacts, Relay, RuntimeConfig, SourceKind, SourceSignature,
+    parse_relays, parse_runtime, source_signature, validate_registry_value,
+    validate_registry_value_at, validate_then_merge, ConfigCache, ConfigCacheKey, LegacyFlatConfig,
+    LegacyMigration, LegacyModelsSlice, MergeResult, MigrationFsFacts, Relay, RuntimeConfig,
+    SourceKind, SourceSignature,
 };
 use ozagia_config::{read_scoped_config_sources_with_metadata, ConfigSources};
 use ozagia_security_config::{self as security, Policy};
@@ -137,6 +138,21 @@ fn parse_source(source: &SourceBytes) -> Result<toml::Value, LoadError> {
     let text = std::str::from_utf8(&source.bytes)
         .map_err(|_| LoadError(format!("{}: invalid UTF-8", source.path.display())))?;
     toml::from_str(text).map_err(|_| LoadError(format!("{}: invalid TOML", source.path.display())))
+}
+
+fn validate_source_sizes(inputs: &LoaderInputs) -> Result<(), LoadError> {
+    for source in [inputs.legacy.as_ref(), inputs.registry.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        if source.bytes.len() > MAX_CONFIG_BYTES {
+            return Err(LoadError(format!(
+                "{}: configuration exceeds the 2 MiB limit",
+                source.path.display()
+            )));
+        }
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -375,6 +391,7 @@ fn resolve_policy(
 /// Parse, validate each file independently, then merge and resolve policy.
 /// All selected inputs and environmental facts are explicit; no path is opened.
 pub fn load(inputs: &LoaderInputs) -> Result<LoadedConfig, LoadError> {
+    validate_source_sizes(inputs)?;
     let legacy_sig = inputs
         .legacy
         .as_ref()
@@ -431,12 +448,14 @@ pub fn load(inputs: &LoaderInputs) -> Result<LoadedConfig, LoadError> {
                     ]
                     .contains(&name.as_str())
                     {
-                        validate_registry_value_at(
-                            &format!("security.{name}"),
-                            value,
-                            &s.path.display().to_string(),
-                        )
-                        .map_err(|e| LoadError(e.to_string()))?;
+                        validate_registry_value(&format!("security.{name}"), value).map_err(
+                            |error| {
+                                LoadError(format!(
+                                    "{}: [security] {name}: {error}",
+                                    s.path.display()
+                                ))
+                            },
+                        )?;
                     }
                 }
             }
@@ -648,7 +667,7 @@ pub fn load_cached(
     {
         return load(inputs).map(std::sync::Arc::new);
     }
-    let key = cache_key(inputs);
+    let key = cache_key(inputs)?;
     if let Some(hit) = cache.get(&key) {
         return Ok(hit);
     }
@@ -657,7 +676,8 @@ pub fn load_cached(
 }
 
 /// Compute cache identity from explicit source paths, mtimes, and raw bytes.
-pub fn cache_key(inputs: &LoaderInputs) -> ConfigCacheKey {
+pub fn cache_key(inputs: &LoaderInputs) -> Result<ConfigCacheKey, LoadError> {
+    validate_source_sizes(inputs)?;
     let signature = |source: Option<&SourceBytes>| match source {
         Some(s) => source_signature(
             Some(s.path.clone()),
@@ -666,11 +686,11 @@ pub fn cache_key(inputs: &LoaderInputs) -> ConfigCacheKey {
         ),
         None => source_signature(None, None, None),
     };
-    ConfigCacheKey::new(
+    Ok(ConfigCacheKey::new(
         inputs.root.clone(),
         signature(inputs.legacy.as_ref()),
         signature(inputs.registry.as_ref()),
-    )
+    ))
 }
 
 #[cfg(test)]
@@ -719,10 +739,11 @@ mod tests {
             });
             if let Some(expected_error) = c["expected_error"].as_str() {
                 let error = result.unwrap_err().0;
+                let rust_error = c["rust_error"].as_str().unwrap_or(expected_error);
                 assert!(
-                    error.contains(expected_error),
+                    error.contains(rust_error),
                     "{}",
-                    format!("{}: {error}", c["id"])
+                    format!("{}: expected {rust_error:?}, got {error:?}", c["id"])
                 );
                 continue;
             }
@@ -885,6 +906,27 @@ mod tests {
             .unwrap_err()
             .0
             .contains("2 MiB limit"));
+    }
+
+    #[test]
+    fn every_loader_entry_checks_size_before_signature_or_cache_lookup() {
+        let inputs = LoaderInputs {
+            root: "/repo".into(),
+            registry: Some(SourceBytes {
+                path: "/repo/ozagia/config.toml".into(),
+                bytes: vec![b' '; MAX_CONFIG_BYTES + 1],
+                mtime_ns: 0,
+                readable: true,
+            }),
+            ..Default::default()
+        };
+        for result in [
+            load(&inputs).map(|_| ()),
+            cache_key(&inputs).map(|_| ()),
+            load_cached(&inputs, &mut ConfigCache::default()).map(|_| ()),
+        ] {
+            assert!(result.unwrap_err().0.contains("2 MiB limit"));
+        }
     }
 
     #[test]

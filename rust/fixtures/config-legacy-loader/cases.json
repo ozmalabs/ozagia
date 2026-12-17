@@ -66,7 +66,77 @@
   },
   {
     "id": "invalid-utf8-legacy-source-is-rejected-with-source",
-    "legacy_bytes": [91, 105, 110, 100, 101, 120, 93, 10, 255],
+    "legacy_bytes": [
+      91,
+      105,
+      110,
+      100,
+      101,
+      120,
+      93,
+      10,
+      255
+    ],
     "expected_error_kind": "utf8"
+  },
+  {
+    "id": "invalid-versioned-toml-is-rejected",
+    "registry": "[security\nenabled = true\n",
+    "expected_error": "Expected",
+    "rust_error": "invalid TOML"
+  },
+  {
+    "id": "versioned-security-section-must-be-a-table",
+    "registry": "security = \"bad\"\n",
+    "expected_error": "[security] must be a table",
+    "rust_error": "[security] must be a table"
+  },
+  {
+    "id": "versioned-security-boolean-is-strict",
+    "registry": "[security]\nallow_network = 1\n",
+    "expected_error": "must be true or false",
+    "rust_error": "must be true or false"
+  },
+  {
+    "id": "versioned-runtime-command-requires-argv-list",
+    "registry": "[runtime.services.api]\ncommand = \"python\"\n",
+    "expected_error": "command must be a non-empty argv list",
+    "rust_error": "command must be a non-empty argv list"
+  },
+  {
+    "id": "malformed-legacy-toml-is-rejected",
+    "legacy": "[index\nsource_dirs = ['src']\n",
+    "expected_error": "Expected",
+    "rust_error": "invalid TOML"
+  },
+  {
+    "id": "versioned-security-limit-has-lower-and-upper-bounds",
+    "registry": "[security]\nmax_findings = -1\n",
+    "expected_error": "must be between 1 and 10000",
+    "rust_error": "must be between 1 and 10000"
+  },
+  {
+    "id": "versioned-security-fail-on-requires-string-list",
+    "registry": "[security]\nfail_on = [1]\n",
+    "expected_error": "fail_on: must be a string",
+    "rust_error": "fail_on: must be a string"
+  },
+  {
+    "id": "versioned-security-tools-requires-list",
+    "registry": "[security]\ntools = \"all\"\n",
+    "expected_error": "tools: must be a list",
+    "rust_error": "tools: must be a list"
+  },
+  {
+    "id": "legacy-runtime-command-requires-argv-list",
+    "legacy": "[runtime.services.api]\ncommand = \"python\"\n",
+    "expected_error": "command must be a non-empty argv list",
+    "rust_error": "command must be a non-empty argv list"
+  },
+  {
+    "id": "versioned-tunnel-requires-relay-and-target",
+    "registry": "[runtime.tunnels.api]\nlocal_port = 80\n",
+    "expected_error": "relay and target are required",
+    "rust_error": "relay and target are required"
   }
 ]

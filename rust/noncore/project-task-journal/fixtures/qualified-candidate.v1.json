@@ -8,35 +8,46 @@
     ],
     "candidates": [
       {
-        "id": "A",
+        "id": "sdk:bootstrap:A",
         "project": "sdk",
         "status": "open",
         "readiness": "unblocked_unknown",
+        "source_revision_state": "current",
         "blockers": []
       },
       {
-        "id": "B",
+        "id": "sdk:bootstrap:B",
         "project": "sdk",
-        "status": "in_progress",
+        "status": "open",
         "readiness": "unknown",
+        "source_revision_state": "current",
+        "blockers": []
+      },
+      {
+        "id": "sdk:other-plan:A",
+        "project": "sdk",
+        "status": "open",
+        "readiness": "unblocked_unknown",
+        "source_revision_state": "current",
         "blockers": []
       }
     ],
     "blocked": [
       {
-        "id": "C",
+        "id": "sdk:bootstrap:C",
         "project": "sdk",
         "status": "open",
         "readiness": "blocked",
+        "source_revision_state": "current",
         "blockers": [
-          "B"
+          "sdk:bootstrap:B"
         ]
       }
     ],
     "unknown": [],
     "verified_done": [],
     "ambiguous": [
-      "D"
+      "sdk:bootstrap:D"
     ]
   },
   "cases": [
@@ -69,6 +80,36 @@
       },
       "expected_revision": 0,
       "expected": "snapshot_mismatch"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "other-plan",
+        "task_id": "A"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "qualified"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "wrong-plan",
+        "task_id": "A"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "not_eligible"
     },
     {
       "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",

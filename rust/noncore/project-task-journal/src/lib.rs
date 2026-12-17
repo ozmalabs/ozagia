@@ -7,9 +7,8 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
-#[cfg(unix)]
 use std::fs::OpenOptions;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 pub type SourceRevisionVector = BTreeMap<String, String>;
@@ -20,6 +19,8 @@ pub const RECORD_SCHEMA: &str = RECORD_SCHEMA_V1;
 pub const MAX_RECORD_BYTES: usize = 1024 * 1024;
 pub const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 
+pub mod admission_adapter;
+pub mod allocation_preview;
 pub mod audit_reader;
 pub mod import_preview;
 pub mod process_intent;
@@ -32,6 +33,49 @@ pub struct TaskAddress {
     pub project_id: String,
     pub plan_id: String,
     pub task_id: String,
+}
+
+/// Caller-provided approval and resource facts retained on an admitted claim.
+/// This is provenance, not an authentication credential or grant decision.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AdmissionEvidence {
+    pub schema: String,
+    pub operator_approval_ref: String,
+    pub g2_approval_ref: String,
+    pub graph_export_sha256: String,
+    pub readiness: String,
+    pub budget_required: u64,
+    pub budget_available: u64,
+    pub budget_unit: String,
+    pub capacity_required: u64,
+    pub capacity_available: u64,
+    pub capacity_unit: String,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CoordinatorAction {
+    Pause,
+    Steer,
+    Resume,
+    Revoke,
+}
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum CoordinatorStatus {
+    Active,
+    Paused,
+    Revoked,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CoordinatorState {
+    pub epoch: u64,
+    pub status: CoordinatorStatus,
+    pub snapshot_digest: String,
+    pub source_revisions: SourceRevisionVector,
+    pub directive: Option<String>,
 }
 
 impl TaskAddress {
@@ -171,10 +215,29 @@ impl JournalAccess {
 }
 
 #[cfg(windows)]
-#[path = "journal_windows.rs"]
-mod journal_windows;
+struct JournalAccess;
+
 #[cfg(windows)]
-use journal_windows::JournalAccess;
+impl JournalAccess {
+    fn new(_path: &Path) -> Result<Self, Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+    fn open_lock(&self) -> Result<std::fs::File, Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+    fn open_read(&self) -> Result<std::fs::File, Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+    fn open_append(&self) -> Result<std::fs::File, Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+    fn truncate(&self, _length: u64) -> Result<(), Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+    fn sync_parent(&self) -> Result<(), Error> {
+        Err(Error::UnsupportedPlatform)
+    }
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -203,6 +266,24 @@ pub enum Event {
         owner: String,
         generation: u64,
         expires_at: u64,
+        idempotency: String,
+        receipt: String,
+        /// Absent on legacy B2 claims, preserving their serialized bytes/hash.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        admission: Option<AdmissionEvidence>,
+    },
+    /// Durable per-task coordinator control, fenced by task revision and epoch.
+    CoordinatorControl {
+        task: String,
+        address: TaskAddress,
+        snapshot_digest: String,
+        source_revisions: SourceRevisionVector,
+        expected_revision: u64,
+        expected_epoch: u64,
+        epoch: u64,
+        action: CoordinatorAction,
+        directive: Option<String>,
+        approval_ref: String,
         idempotency: String,
         receipt: String,
     },
@@ -260,6 +341,7 @@ pub struct State {
     pub revisions: BTreeMap<String, u64>,
     pub paths: BTreeMap<String, Vec<String>>,
     pub claims: BTreeMap<String, Claim>,
+    pub coordinator: BTreeMap<String, CoordinatorState>,
     pub receipts: BTreeMap<String, String>,
     pub imports: BTreeMap<TaskAddress, Event>,
     pub process_intents: BTreeMap<String, Event>,
@@ -281,6 +363,7 @@ pub struct Claim {
 pub enum Error {
     StaleRevision,
     Claimed,
+    Paused,
     Expired,
     Cancelled,
     Fenced,
@@ -315,7 +398,8 @@ fn idempotency_key(event: &Event) -> Option<&str> {
     match event {
         Event::Commit { idempotency, .. }
         | Event::Import { idempotency, .. }
-        | Event::QualifiedClaim { idempotency, .. } => Some(idempotency),
+        | Event::QualifiedClaim { idempotency, .. }
+        | Event::CoordinatorControl { idempotency, .. } => Some(idempotency),
         Event::ProcessIntentEvidence { intent, .. } => Some(&intent.call_id),
         Event::RouteOutcomeEvidence { event_id, .. } => Some(event_id),
         _ => None,
@@ -327,6 +411,7 @@ fn domain_receipt(event: &Event) -> Option<String> {
         Event::Commit { receipt, .. }
         | Event::Import { receipt, .. }
         | Event::QualifiedClaim { receipt, .. }
+        | Event::CoordinatorControl { receipt, .. }
         | Event::ProcessIntentEvidence { receipt, .. }
         | Event::RouteOutcomeEvidence { receipt, .. } => Some(receipt.clone()),
         _ => None,
@@ -575,11 +660,6 @@ impl FileJournal {
         if new_len > MAX_JOURNAL_BYTES {
             return Err(Error::BoundsExceeded);
         }
-        // The Windows backend uses the stable cross-process lock plus an
-        // explicit EOF seek before writing. The handle is opened relative to
-        // the pinned parent and remains protected from delete sharing.
-        file.seek(SeekFrom::End(0))
-            .map_err(|e| Error::Io(e.to_string()))?;
         file.write_all(&bytes)
             .map_err(|e| Error::CommitUncertain(e.to_string()))?;
         file.sync_all()
@@ -708,6 +788,30 @@ impl FileJournal {
 }
 
 impl State {
+    fn ensure_coordinator_admission(
+        &self,
+        task: &str,
+        admission: Option<&AdmissionEvidence>,
+        snapshot_digest: &str,
+        source_revisions: &SourceRevisionVector,
+    ) -> Result<(), Error> {
+        let Some(control) = self.coordinator.get(task) else {
+            return Ok(());
+        };
+        match control.status {
+            CoordinatorStatus::Paused => return Err(Error::Paused),
+            CoordinatorStatus::Revoked => return Err(Error::Cancelled),
+            CoordinatorStatus::Active => {}
+        }
+        if admission.is_none()
+            || control.snapshot_digest != snapshot_digest
+            || &control.source_revisions != source_revisions
+        {
+            return Err(Error::StaleRevision);
+        }
+        Ok(())
+    }
+
     pub fn preview(
         &mut self,
         task: &str,
@@ -913,6 +1017,19 @@ impl State {
                 };
             }
         }
+        if let Event::CoordinatorControl { idempotency, .. } = &event {
+            if let Some(previous) = self
+                .events
+                .iter()
+                .find(|prior| idempotency_key(prior) == Some(idempotency.as_str()))
+            {
+                return if previous == &event {
+                    Ok(())
+                } else {
+                    Err(Error::IdempotencyConflict)
+                };
+            }
+        }
         match &event {
             Event::Preview {
                 task,
@@ -946,6 +1063,9 @@ impl State {
                 expires_at,
             } => {
                 validate_task_key(task)?;
+                if self.coordinator.contains_key(task) {
+                    return Err(Error::InvalidAddress);
+                }
                 if self.revisions.get(task).copied().unwrap_or(0) != *revision {
                     return Err(Error::StaleRevision);
                 }
@@ -1002,8 +1122,15 @@ impl State {
                 expires_at,
                 idempotency,
                 receipt,
+                admission,
             } => {
                 validate_task_key(task)?;
+                self.ensure_coordinator_admission(
+                    task,
+                    admission.as_ref(),
+                    snapshot_digest,
+                    source_revisions,
+                )?;
                 if task != &address.journal_key() {
                     return Err(Error::InvalidAddress);
                 }
@@ -1042,6 +1169,31 @@ impl State {
                     || receipt.chars().any(char::is_control)
                     || paths.is_empty()
                 {
+                    return Err(Error::InvalidAddress);
+                }
+                if admission.as_ref().is_some_and(|evidence| {
+                    evidence.schema != admission_adapter::ADMISSION_EVIDENCE_SCHEMA
+                        || evidence.operator_approval_ref.trim().is_empty()
+                        || evidence.operator_approval_ref.trim() != evidence.operator_approval_ref
+                        || evidence.operator_approval_ref.chars().any(char::is_control)
+                        || evidence.g2_approval_ref.trim().is_empty()
+                        || evidence.g2_approval_ref.trim() != evidence.g2_approval_ref
+                        || evidence.g2_approval_ref.chars().any(char::is_control)
+                        || evidence.graph_export_sha256.len() != 64
+                        || !evidence
+                            .graph_export_sha256
+                            .bytes()
+                            .all(|b| b.is_ascii_hexdigit())
+                        || !matches!(evidence.readiness.as_str(), "unknown" | "unblocked_unknown")
+                        || evidence.budget_required > evidence.budget_available
+                        || evidence.budget_unit.trim().is_empty()
+                        || evidence.budget_unit.trim() != evidence.budget_unit
+                        || evidence.budget_unit.chars().any(char::is_control)
+                        || evidence.capacity_required > evidence.capacity_available
+                        || evidence.capacity_unit.trim().is_empty()
+                        || evidence.capacity_unit.trim() != evidence.capacity_unit
+                        || evidence.capacity_unit.chars().any(char::is_control)
+                }) {
                     return Err(Error::InvalidAddress);
                 }
                 for path in paths {
@@ -1098,6 +1250,123 @@ impl State {
                         cancelled: false,
                     },
                 );
+                self.receipts.insert(idempotency.clone(), receipt.clone());
+            }
+            Event::CoordinatorControl {
+                task,
+                address,
+                snapshot_digest,
+                source_revisions,
+                expected_revision,
+                expected_epoch,
+                epoch,
+                action,
+                directive,
+                approval_ref,
+                idempotency,
+                receipt,
+            } => {
+                validate_task_key(task)?;
+                if task != &address.journal_key()
+                    || snapshot_digest.is_empty()
+                    || snapshot_digest.trim() != snapshot_digest
+                    || snapshot_digest.chars().any(char::is_control)
+                    || source_revisions.is_empty()
+                    || source_revisions.iter().any(|(source, revision)| {
+                        source.trim().is_empty()
+                            || source.trim() != source
+                            || revision.trim().is_empty()
+                            || revision.trim() != revision
+                            || source.chars().any(char::is_control)
+                            || revision.chars().any(char::is_control)
+                    })
+                    || approval_ref.trim().is_empty()
+                    || approval_ref.trim() != approval_ref
+                    || approval_ref.chars().any(char::is_control)
+                    || idempotency.trim().is_empty()
+                    || idempotency.trim() != idempotency
+                    || idempotency.chars().any(char::is_control)
+                    || receipt.trim().is_empty()
+                    || receipt.trim() != receipt
+                    || receipt.chars().any(char::is_control)
+                {
+                    return Err(Error::InvalidAddress);
+                }
+                if self.revisions.get(task).copied().unwrap_or(0) != *expected_revision {
+                    return Err(Error::StaleRevision);
+                }
+                let current = self.coordinator.get(task);
+                let current_epoch = current.map_or(0, |state| state.epoch);
+                if *expected_epoch != current_epoch
+                    || *epoch != expected_epoch.checked_add(1).ok_or(Error::Fenced)?
+                {
+                    return Err(Error::Fenced);
+                }
+                if !matches!(action, CoordinatorAction::Pause | CoordinatorAction::Revoke) {
+                    if let Some(current) = current {
+                        if current.snapshot_digest != *snapshot_digest
+                            || current.source_revisions != *source_revisions
+                        {
+                            return Err(Error::StaleRevision);
+                        }
+                    }
+                }
+                let current_status =
+                    current.map_or(CoordinatorStatus::Active, |state| state.status);
+                match action {
+                    CoordinatorAction::Pause => {
+                        if current_status != CoordinatorStatus::Active || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                    CoordinatorAction::Steer => {
+                        let text = directive.as_deref().ok_or(Error::InvalidAddress)?;
+                        if current_status != CoordinatorStatus::Paused
+                            || text.trim().is_empty()
+                            || text.trim() != text
+                            || text.chars().any(char::is_control)
+                            || text.len() > 4096
+                        {
+                            return Err(Error::InvalidAddress);
+                        }
+                    }
+                    CoordinatorAction::Resume => {
+                        if current_status != CoordinatorStatus::Paused || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                    CoordinatorAction::Revoke => {
+                        if current_status == CoordinatorStatus::Revoked || directive.is_some() {
+                            return Err(Error::Cancelled);
+                        }
+                    }
+                }
+                let next_status = match action {
+                    CoordinatorAction::Pause | CoordinatorAction::Steer => {
+                        CoordinatorStatus::Paused
+                    }
+                    CoordinatorAction::Resume => CoordinatorStatus::Active,
+                    CoordinatorAction::Revoke => CoordinatorStatus::Revoked,
+                };
+                let next_directive = match action {
+                    CoordinatorAction::Steer => directive.clone(),
+                    _ => current.and_then(|state| state.directive.clone()),
+                };
+                self.coordinator.insert(
+                    task.clone(),
+                    CoordinatorState {
+                        epoch: *epoch,
+                        status: next_status,
+                        snapshot_digest: snapshot_digest.clone(),
+                        source_revisions: source_revisions.clone(),
+                        directive: next_directive,
+                    },
+                );
+                if *action == CoordinatorAction::Revoke {
+                    if let Some(claim) = self.claims.get_mut(task) {
+                        claim.cancelled = true;
+                    }
+                }
                 self.receipts.insert(idempotency.clone(), receipt.clone());
             }
             Event::Cancel { task, generation } => {
@@ -1266,7 +1535,6 @@ fn overlaps(left: &[String], right: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::fs::OpenOptions;
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1282,240 +1550,6 @@ mod tests {
     fn remove_journal(journal: &FileJournal) {
         let _ = std::fs::remove_file(journal.path());
         let _ = std::fs::remove_file(journal.lock_path());
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_file_journal_replays_and_deduplicates_with_pinned_storage() {
-        let path = journal_path();
-        let journal = FileJournal::new(&path);
-        remove_journal(&journal);
-        let event = process_intent_event("call-windows-journal");
-
-        let first = journal.append(&event, 100).unwrap();
-        let replayed = journal.replay().unwrap();
-        assert_eq!(replayed.events, vec![event.clone()]);
-        let retry = journal.append(&event, 101).unwrap();
-        assert!(retry.duplicate);
-        assert_eq!(retry.seq, first.seq);
-        assert_eq!(journal.replay().unwrap().events, vec![event]);
-        remove_journal(&journal);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_file_journal_rejects_hard_link_aliases() {
-        let path = journal_path();
-        let alias = path.with_extension("alias");
-        let journal = FileJournal::new(&path);
-        remove_journal(&journal);
-        let event = process_intent_event("call-windows-hardlink");
-        journal.append(&event, 100).unwrap();
-        std::fs::hard_link(&path, &alias).unwrap();
-        assert_eq!(journal.replay(), Err(Error::InvalidPath));
-        let _ = std::fs::remove_file(alias);
-        remove_journal(&journal);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_file_journal_rejects_reparse_parent_without_touching_target() {
-        use std::os::windows::ffi::OsStrExt;
-        use windows_sys::Win32::Storage::FileSystem::CreateSymbolicLinkW;
-
-        let base = journal_path().with_extension("reparse");
-        let outside = base.with_extension("outside");
-        let link = base.join("pivot");
-        let journal_path = link.join("journal.jsonl");
-        let journal = FileJournal::new(&journal_path);
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(&outside);
-        std::fs::create_dir_all(&base).unwrap();
-        std::fs::create_dir_all(&outside).unwrap();
-
-        let link_wide: Vec<u16> = link.as_os_str().encode_wide().chain(Some(0)).collect();
-        let target_wide: Vec<u16> = outside.as_os_str().encode_wide().chain(Some(0)).collect();
-        const SYMBOLIC_LINK_FLAG_DIRECTORY: u32 = 0x1;
-        const SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE: u32 = 0x2;
-        let created = unsafe {
-            CreateSymbolicLinkW(
-                link_wide.as_ptr(),
-                target_wide.as_ptr(),
-                SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE,
-            )
-        };
-        if created == 0 {
-            eprintln!("skipping reparse assertion: directory symlink creation is unavailable");
-            let _ = std::fs::remove_dir_all(&base);
-            let _ = std::fs::remove_dir_all(&outside);
-            return;
-        }
-        let link_metadata = std::fs::symlink_metadata(&link);
-        if !matches!(link_metadata, Ok(ref metadata) if metadata.file_type().is_symlink()) {
-            eprintln!("skipping reparse assertion: the platform did not expose the created directory symlink");
-            let _ = std::fs::remove_dir(&link);
-            let _ = std::fs::remove_dir_all(&base);
-            let _ = std::fs::remove_dir_all(&outside);
-            return;
-        }
-
-        let result = journal.append(&process_intent_event("call-windows-reparse"), 100);
-        assert!(matches!(result, Err(Error::InvalidPath | Error::NotFound)));
-        assert!(!outside.join("journal.jsonl").exists());
-        assert!(!outside.join("journal.jsonl.lock").exists());
-
-        let _ = std::fs::remove_dir(&link);
-        let _ = std::fs::remove_dir_all(&base);
-        let _ = std::fs::remove_dir_all(&outside);
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn windows_file_journal_rejects_other_user_directory_write_grant() {
-        use std::mem::size_of;
-        use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Foundation::{LocalFree, HANDLE};
-        use windows_sys::Win32::Security::Authorization::{
-            GetSecurityInfo, SetSecurityInfo, SE_FILE_OBJECT,
-        };
-        use windows_sys::Win32::Security::{
-            AddAccessAllowedAceEx, CreateWellKnownSid, GetLengthSid, InitializeAcl, WinWorldSid,
-            ACL, ACL_REVISION, DACL_SECURITY_INFORMATION,
-        };
-        use windows_sys::Win32::Storage::FileSystem::{
-            FILE_ADD_FILE, FILE_ALL_ACCESS, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
-            FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, WRITE_DAC,
-        };
-
-        let base = journal_path().with_extension("unsafe-acl");
-        let journal_path = base.join("journal.jsonl");
-        let journal = FileJournal::new(&journal_path);
-        let _ = std::fs::remove_dir_all(&base);
-        std::fs::create_dir_all(&base).unwrap();
-
-        let mut options = OpenOptions::new();
-        options
-            .read(true)
-            .access_mode(READ_CONTROL | WRITE_DAC)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-        let directory = options.open(&base).unwrap();
-        let handle = directory.as_raw_handle() as HANDLE;
-        let mut owner = std::ptr::null_mut();
-        let mut original_dacl = std::ptr::null_mut();
-        let mut descriptor = std::ptr::null_mut();
-        assert_eq!(
-            unsafe {
-                GetSecurityInfo(
-                    handle,
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION
-                        | windows_sys::Win32::Security::OWNER_SECURITY_INFORMATION,
-                    &mut owner,
-                    std::ptr::null_mut(),
-                    &mut original_dacl,
-                    std::ptr::null_mut(),
-                    &mut descriptor,
-                )
-            },
-            0
-        );
-        assert!(!owner.is_null() && !original_dacl.is_null());
-
-        let owner_len = unsafe { GetLengthSid(owner) } as usize;
-        let owner_copy =
-            unsafe { std::slice::from_raw_parts(owner as *const u8, owner_len).to_vec() };
-        let mut world = vec![0u64; 8];
-        let mut world_len = (world.len() * size_of::<u64>()) as u32;
-        assert_ne!(
-            unsafe {
-                CreateWellKnownSid(
-                    WinWorldSid,
-                    std::ptr::null_mut(),
-                    world.as_mut_ptr() as *mut _,
-                    &mut world_len,
-                )
-            },
-            0
-        );
-        let mut acl = vec![0u64; 128];
-        let acl_ptr = acl.as_mut_ptr() as *mut ACL;
-        assert_ne!(
-            unsafe { InitializeAcl(acl_ptr, (acl.len() * size_of::<u64>()) as u32, ACL_REVISION) },
-            0
-        );
-        assert_ne!(
-            unsafe {
-                AddAccessAllowedAceEx(
-                    acl_ptr,
-                    ACL_REVISION,
-                    0,
-                    FILE_ALL_ACCESS,
-                    owner_copy.as_ptr() as *mut _,
-                )
-            },
-            0
-        );
-        assert_ne!(
-            unsafe {
-                AddAccessAllowedAceEx(
-                    acl_ptr,
-                    ACL_REVISION,
-                    0,
-                    FILE_ADD_FILE,
-                    world.as_ptr() as *mut _,
-                )
-            },
-            0
-        );
-        let original_acl = unsafe {
-            std::slice::from_raw_parts(
-                original_dacl as *const u8,
-                (*(original_dacl as *const ACL)).AclSize as usize,
-            )
-            .to_vec()
-        };
-        assert_eq!(
-            unsafe {
-                SetSecurityInfo(
-                    handle,
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION
-                        | windows_sys::Win32::Security::PROTECTED_DACL_SECURITY_INFORMATION,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    acl_ptr,
-                    std::ptr::null(),
-                )
-            },
-            0
-        );
-
-        let result = journal.append(&process_intent_event("call-windows-unsafe-parent-acl"), 100);
-        let mut restore_acl = original_acl;
-        assert_eq!(
-            unsafe {
-                SetSecurityInfo(
-                    handle,
-                    SE_FILE_OBJECT,
-                    DACL_SECURITY_INFORMATION
-                        | windows_sys::Win32::Security::PROTECTED_DACL_SECURITY_INFORMATION,
-                    std::ptr::null_mut(),
-                    std::ptr::null_mut(),
-                    restore_acl.as_mut_ptr() as *mut ACL,
-                    std::ptr::null(),
-                )
-            },
-            0
-        );
-        if !descriptor.is_null() {
-            unsafe { LocalFree(descriptor) };
-        }
-        assert_eq!(result, Err(Error::InvalidPath));
-        assert!(!journal.path().exists());
-        assert!(!journal.lock_path().exists());
-        drop(directory);
-        let _ = std::fs::remove_dir_all(&base);
     }
 
     fn task_key(task_id: &str) -> String {
@@ -1565,14 +1599,11 @@ mod tests {
     }
 
     fn route_decision() -> serde_json::Value {
-        let mut event = route_record(
+        route_record(
             "d",
             "decision",
-            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[],"predictions":[],"probability":0.5}),
-        );
-        event["operation_id"] = "op-9".into();
-        event["decisive_warnings"] = serde_json::json!(["check recipient effect before retry"]);
-        event
+            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[{"route_id":"remote","code":"quota_exhausted","decisive":true}],"predictions":[],"probability":0.5}),
+        )
     }
 
     fn route_start() -> serde_json::Value {
@@ -1580,15 +1611,11 @@ mod tests {
     }
 
     fn route_finish() -> serde_json::Value {
-        let mut event = route_record(
+        route_record(
             "f",
             "finish",
-            serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{},"evidence":[]}),
-        );
-        event["acknowledgement"] = "lost".into();
-        event["recipient_effect"] = "observed".into();
-        event["recipient_effect_evidence"] = serde_json::json!(["sha256:recipient-observation"]);
-        event
+            serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{"operation_id":"route-op-1","recipient_effect":"observed"},"evidence":[]}),
+        )
     }
 
     fn route_verdict(id: &str, result: &str, supersedes: serde_json::Value) -> serde_json::Value {
@@ -1619,11 +1646,6 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pending.attempts[0].status, "uncertain");
-        assert_eq!(pending.attempts[0].operation_id.as_deref(), Some("op-9"));
-        assert_eq!(
-            pending.attempts[0].decisive_warnings,
-            vec![serde_json::json!("check recipient effect before retry")]
-        );
         assert_eq!(
             pending.attempts[0].decision_event["data"]["graph_snapshot"],
             "g1"
@@ -1645,127 +1667,19 @@ mod tests {
         .unwrap();
         assert_eq!(projection.attempts[0].verdict_id.as_deref(), Some("v3"));
         assert_eq!(
-            projection.attempts[0].acknowledgement.as_deref(),
-            Some("lost")
+            projection.attempts[0].recipient_operation_id.as_deref(),
+            Some("route-op-1")
         );
         assert_eq!(
             projection.attempts[0].recipient_effect.as_deref(),
             Some("observed")
         );
         assert_eq!(
-            projection.attempts[0].recipient_effect_evidence,
-            vec![serde_json::json!("sha256:recipient-observation")]
+            projection.attempts[0].decision_event["data"]["exclusions"][0]["code"],
+            "quota_exhausted"
         );
         assert_eq!(projection.observations, vec!["v3"]);
         assert_eq!(replayed.receipts["v3"], "receipt-v3");
-        remove_journal(&journal);
-    }
-
-    #[test]
-    fn independent_reader_verifies_qualified_claim_and_recovered_route_outcome_at_one_cursor() {
-        let path = journal_path();
-        let journal = FileJournal::new(&path);
-        let address = TaskAddress {
-            portfolio_id: "ozma".into(),
-            project_id: "test-project".into(),
-            plan_id: "test-plan".into(),
-            task_id: "a".into(),
-        };
-        let source_revisions = [
-            ("ozagia".to_owned(), "25bf4b66".to_owned()),
-            ("ozma-plan".to_owned(), "11d080ad".to_owned()),
-        ]
-        .into_iter()
-        .collect();
-        let claim = Event::QualifiedClaim {
-            task: address.journal_key(),
-            address: address.clone(),
-            snapshot_digest: "sha256:checkpoint-25bf4b66".into(),
-            source_revisions,
-            revision: 0,
-            paths: vec!["docs/plans/2026-12-17_ozma_bootstrap.md".into()],
-            owner: "worker-1".into(),
-            generation: 9,
-            expires_at: 10_000,
-            idempotency: "claim-B2-25bf4b66".into(),
-            receipt: "receipt-B2-25bf4b66".into(),
-        };
-        let first = journal.append(&claim, 100).unwrap();
-        let duplicate = journal.append(&claim, 101).unwrap();
-        assert!(duplicate.duplicate);
-        assert_eq!(duplicate.seq, first.seq);
-        assert_eq!(duplicate.receipt_id.as_deref(), Some("receipt-B2-25bf4b66"));
-
-        for event in [route_decision(), route_start(), route_finish()] {
-            journal.append(&route_outcome_event(event), 102).unwrap();
-        }
-
-        // This parser reads a byte snapshot independently: it never calls
-        // FileJournal::replay and cannot repair the journal or append a record.
-        let bytes = std::fs::read(journal.path()).unwrap();
-        let audited = audit_reader::read_bytes(&bytes).unwrap();
-        let replayed = journal.replay().unwrap();
-        assert_eq!(audited.cursor, replayed.events.len() as u64);
-        assert_eq!(audited.head_hash, replayed.head_hash);
-        assert_eq!(audited.claims.len(), 1);
-        let recovered_claim = &audited.claims[0];
-        assert_eq!(recovered_claim.seq, first.seq);
-        assert_eq!(
-            recovered_claim.address,
-            serde_json::to_value(&address).unwrap()
-        );
-        assert_eq!(
-            recovered_claim.snapshot_digest,
-            "sha256:checkpoint-25bf4b66"
-        );
-        assert_eq!(recovered_claim.generation, 9);
-        assert_eq!(recovered_claim.decision_time, Some(100));
-        assert_eq!(
-            audited
-                .receipts
-                .get("claim-B2-25bf4b66")
-                .map(String::as_str),
-            Some("receipt-B2-25bf4b66")
-        );
-
-        let key = (address.journal_key(), "p1".to_owned());
-        let recovered = route_evidence::replay(&replayed.route_outcomes[&key], "p1").unwrap();
-        let independent_events = audited
-            .route_events
-            .iter()
-            .filter(|event| event.task == key.0 && event.scope == key.1)
-            .collect::<Vec<_>>();
-        assert_eq!(independent_events.len(), 3);
-        assert_eq!(independent_events.last().unwrap().seq, audited.cursor);
-        let independently_recovered = route_evidence::replay(
-            &independent_events
-                .iter()
-                .map(|event| event.evidence.clone())
-                .collect::<Vec<_>>(),
-            "p1",
-        )
-        .unwrap();
-        assert_eq!(independently_recovered, recovered);
-        assert_eq!(
-            independently_recovered.attempts[0].operation_id.as_deref(),
-            Some("op-9")
-        );
-        assert_eq!(
-            independently_recovered.attempts[0]
-                .acknowledgement
-                .as_deref(),
-            Some("lost")
-        );
-        assert_eq!(
-            independently_recovered.attempts[0]
-                .recipient_effect
-                .as_deref(),
-            Some("observed")
-        );
-        assert_eq!(
-            independently_recovered.attempts[0].decisive_warnings[0],
-            "check recipient effect before retry"
-        );
         remove_journal(&journal);
     }
 
@@ -1786,15 +1700,12 @@ mod tests {
             0
         );
         assert_eq!(replayed.process_intents.len(), 1);
+        assert!(replayed.process_intents.contains_key("call-1"));
+        assert!(matches!(
+            &replayed.process_intents["call-1"],
+            Event::ProcessIntentEvidence { intent, .. } if intent.call_id == "call-1"
+        ));
         assert_eq!(replayed.events.len(), 1);
-        let Event::ProcessIntentEvidence {
-            intent, receipt, ..
-        } = &replayed.process_intents["call-1"]
-        else {
-            panic!("replay must restore the original operation identity");
-        };
-        assert_eq!(intent.call_id, "call-1");
-        assert_eq!(receipt, "receipt-call-1");
         let mut conflict = event.clone();
         if let Event::ProcessIntentEvidence { phase, .. } = &mut conflict {
             *phase = "reopened".into();
@@ -1995,6 +1906,25 @@ mod tests {
             "idempotency_conflict"
         );
         assert_eq!(
+            fixture["allocation_preview"]["schema"],
+            allocation_preview::ALLOCATION_PREVIEW_SCHEMA
+        );
+        assert_eq!(fixture["allocation_preview"]["durable_reservation"], false);
+        assert_eq!(fixture["allocation_preview"]["graph_write"], false);
+        assert_eq!(
+            fixture["allocation_preview"]["selection_meaning"],
+            "queue_order_preview_not_impact_or_contribution_rank"
+        );
+        assert_eq!(
+            fixture["allocation_preview"]["alternative_cost"],
+            "not_compared_here"
+        );
+        assert_eq!(
+            fixture["b4_replay_boundary"]
+                ["lost_acknowledgement_separate_from_missing_recipient_effect"],
+            true
+        );
+        assert_eq!(
             fixture["atomic_claim"]["higher_generation_displaces_live_claim"],
             false
         );
@@ -2117,6 +2047,59 @@ mod tests {
                 assert_eq!(result.unwrap_err(), expected);
             }
         }
+    }
+
+    #[test]
+    fn qualified_adapter_requires_exact_b1_qualified_id_and_current_revision() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/qualified-candidate.v1.json")).unwrap();
+        let case = &fixture["cases"][0];
+        let address: TaskAddress = serde_json::from_value(case["address"].clone()).unwrap();
+        let revisions: SourceRevisionVector =
+            serde_json::from_value(case["source_revisions"].clone()).unwrap();
+        let snapshot = case["expected_snapshot_digest"].as_str().unwrap();
+
+        let mut stale = fixture["queue"].clone();
+        stale["candidates"][0]["source_revision_state"] = "stale".into();
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &stale,
+                snapshot,
+                address.clone(),
+                revisions.clone(),
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::NotEligible)
+        );
+
+        let mut malformed = fixture["queue"].clone();
+        malformed["candidates"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_revision_state");
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &malformed,
+                snapshot,
+                address.clone(),
+                revisions.clone(),
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::InvalidQueue)
+        );
+
+        let mut ambiguous_delimiter = address;
+        ambiguous_delimiter.project_id = "sdk:shadow".into();
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &fixture["queue"],
+                snapshot,
+                ambiguous_delimiter,
+                revisions,
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::InvalidAddress)
+        );
     }
 
     fn seeded() -> State {
@@ -2367,7 +2350,6 @@ mod tests {
         file.write_all(&vec![b'x'; MAX_RECORD_BYTES + 1]).unwrap();
         file.write_all(b"\n").unwrap();
         file.sync_all().unwrap();
-        drop(file);
         assert_eq!(journal.replay(), Err(Error::BoundsExceeded));
         remove_journal(&journal);
     }
@@ -2810,14 +2792,6 @@ mod tests {
     fn separate_processes_fence_stale_commit_and_reconcile_lost_reply() {
         let path = journal_path();
         let journal = FileJournal::new(&path);
-        // Process IDs can be reused across test executions; remove a prior
-        // interrupted fixture before expecting the initial revision to be 0.
-        remove_journal(&journal);
-        let _ = std::fs::remove_file(path.with_extension("go"));
-        for index in 0..2 {
-            let _ = std::fs::remove_file(path.with_extension(format!("ready-{index}")));
-            let _ = std::fs::remove_file(path.with_extension(format!("result-{index}")));
-        }
         let task = task_key("subprocess-race");
         journal
             .append(

@@ -1139,3 +1139,42 @@ tests SHA-256: `e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc
 These checks establish the disposable journal/queue contract only. They do not
 close host lease or G2/G3/G4 authority, runtime, packaging, security, or rollback
 gates, and do not change Python `OutcomeStore` authority.
+
+## B3 separate-history reconciliation (December 18)
+
+codex/ozagia-b3-admission at 6b88370cc339932172b76fc15fa2dad124459332 is
+integrated as a separate 16-commit history from its common base with this
+branch. The merge retains its canonical B1 task-ID/current-source revision
+qualification, admission preflight, atomic admission evidence, coordinator
+pause/steer/resume/revoke controls with epoch fencing, and allocation preview.
+It also retains the O7 independent journal byte reader and supports both the
+B3 nested recipient measurement envelope and the explicit GE12 operation,
+acknowledgement, effect, evidence, and decisive-warning fields during replay.
+
+The integrated standalone journal crate passes 58/58 tests. This includes
+B3 admission/coordinator/allocation tests, the six B2 external-claim cases'
+underlying journal invariants, the independent audit reader, and GE12 replay
+for both nested and explicit evidence forms. The external six-case claim-check
+passes 6/6 against this exact journal source and the read-only queue dependency
+from ozagia-bootstrap@a2514c2ecd2c713c9d2937cbd44e040aecf5bf3a.
+Config-loader oracle fixtures pass 16/16 after unioning the O7 and B3 fixture
+sets; daemon wire fixtures pass 8 plus 3 reply-ID cases.
+
+Standalone journal command:
+
+    CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target-integration \
+    CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo test --offline --locked \
+      --manifest-path /applications/data/projects/ozmadev/ozagia-rust-integration-20261218/rust/noncore/project-task-journal/Cargo.toml
+
+The disposable external harness is
+/applications/data/projects/ozmadev/integration/ozagia-claim-check-rust-integration;
+its manifest points at this branch's journal and bootstrap's queue crate.
+Harness test source SHA-256:
+e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc.
+B3 contract, qualified-candidate, and admission-preflight fixture hashes are
+16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef,
+c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b, and
+a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3.
+No graph write, production authority, or dispatch was added. The B3 adapter is
+still an offline preflight contract; G2/G3/G4, runtime, packaging, security,
+and rollback gates remain open.
