@@ -1,0 +1,46 @@
+# Bootstrap continuation: B1 parity and read-only pilot gates
+
+2026-12-17 · `ozagia-bootstrap-01` · audit after MR1 inquiry checkpoint.
+
+## B0/B1 current evidence
+
+The explicit local manifest `.ozagia/portfolio.json` remains the read-only B1 input. The Python importer captures declared member plans and source revision/dirty digests; missing plan rows, unknown prerequisites, stale/missing CI and ambiguous task identities remain non-actionable. A current export was written only to `/tmp/ozagia-bootstrap-parity.json` and consumed byte-for-byte by Python and the existing unified Rust client.
+
+Exact command:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-parity.json
+```
+
+A local assertion script selected the first declared cross-project `impacts` edge and compared Python `portfolio.brief`/`portfolio.impact` to `rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief|impact`, with that same exported JSON on stdin. Both carried snapshot `c0346b4eea009418b3ee611c94693403122afd6b5a7f4c203578dd805ee30c6e`; SDK task `ozma-sdk-coherence:interface-intent:T2` brief owner was `Ozagia + SDK` with blockers I1/T0; impact found the same six consumers in both clients (SDK T3/T4/IQ, Ozagia I5/O2/O4). No owner, blocker, matched task, consumer or snapshot mismatch.
+
+The Rust portfolio client enforces a 16 MiB input bound. B1 real-plan omissions are documented in `docs/plans/2026-12-17_ozma_bootstrap.md`; this smoke does not upgrade incomplete source plans, unknown CI, or unresolved/ambiguous rows into verified work.
+
+## Governance and independent pilots
+
+B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
+
+```sh
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+Results: queue 2 passed; admission 9 passed; B2 contract harness 6 passed, including race/restart, active-claim conflict, expiry replay, cancellation fencing and lost-reply idempotency. These do not establish B3 coordinator production authority or B5 two-worker restart/resume.
+
+B4 remains offline-only: the preserved cross-branch MR1 canary source is not present in this checkout's `tests/test_harness_native.py`; no substitute test was invented and no preserved branch was modified. The local Rust MR1 policy and request integration are tested independently. No live driver, model call, transfer, sibling write, production graph write, or release action occurred.
+
+## Current focused verification
+
+After the latest implementation checkpoint:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_route_request.py tests/test_route_evidence.py tests/test_capabilities.py tests/test_self_graph.py
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/core/capabilities.py src/ozagia/eval/route_request.py tests/test_portfolio.py tests/test_route_request.py
+```
+
+Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 passed; scoped Ruff passed. The preceding full repository run remains 9,956 passed, 90 skipped, 31 failed, 16 errors, with environment and checkout-sensitive blockers detailed in `2026-12-17_mr1_inquiry_preview.md`. No claim of whole-suite green or complete end-to-end goal exit.
