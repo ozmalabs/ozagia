@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ozagia-contracts", "crates/ozagia-config", "crates/ozagia-fs", "crates/ozagia-security-policy", "crates/ozagia-security-cbor", "crates/ozagia-security-config", "crates/ozagia-config-loader", "crates/ozagia-interaction", "crates/ozagia-widget-ir"]
+members = ["crates/ozagia-contracts", "crates/ozagia-config", "crates/ozagia-fs", "crates/ozagia-security-policy", "crates/ozagia-security-cbor", "crates/ozagia-security-config", "crates/ozagia-config-loader", "crates/ozagia-interaction", "crates/ozagia-widget-ir", "crates/ozagia-cli-binding"]
 
 [workspace.package]
 edition = "2021"
