@@ -18,6 +18,8 @@ use axum::{
 use ozagia_report::ViewOptions;
 use serde_json::{json, Value};
 
+pub mod project_access;
+
 pub const DEFAULT_TOP: usize = 10;
 pub const MAX_TOP: usize = 50;
 const MAX_QUERY_BYTES: usize = 4096;

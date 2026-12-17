@@ -9,6 +9,13 @@ The host must inject trusted interfaces:
 
 - `Authenticator` validates credentials and returns a typed authentication
   outcome. Raw headers are never treated as identity by the route crate.
+- `project_access::ProjectAccess` is the next O3 authorization contract for
+  `/api/projects`: the trusted host resolves identity and project grants as a
+  single decision, then supplies either explicit visible roles or an explicit
+  all-registered grant. System administration authority alone grants no
+  project visibility. The contract preserves the Python rule that an
+  ungranted and an unknown project receive the same denial. It is not yet
+  connected to a route, authenticator, or project source.
 - `StatusSource` produces the actual status payload. No production source is
   implemented here; tests use an in-memory fake.
 - `ApertureSource` produces the available aperture catalog.
@@ -65,7 +72,9 @@ failures, a shared Python/Rust projection fixture, missing/oversized graphs,
 malformed/non-object JSON, symlink refusal, method refusal and provider
 failure. Source tests also cover missing-directory built-in defaults, sorted
 TOML override composition, state-root overrides and complete route projection
-against the Python oracle. These tests do not establish parity for Python's
+against the Python oracle. Four project-access contract tests separately cover
+role filtering, system/project grant separation, concealed ungranted IDs and
+explicit all-project visibility. These tests do not establish parity for Python's
 process-level state override selection or complete console output composition;
 credential verification, cookies, OIDC sessions, resource host probes, policy
 loading/history, real server sockets, CORS/proxy behavior, runtime identity,
