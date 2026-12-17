@@ -4204,6 +4204,28 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## Current MR1 replay-projection boundary audit
+
+Reviewed `normalize_replay` and `evaluate_parts` in the Rust route-policy
+crate. MR0 observations are rejected unless event IDs and qualified attempt
+keys are unique, a matching completed attempt exists, and any attempt verdict
+matches the observation exactly. Attempts with duplicate composite keys,
+verdicts without decisions, repeated verdict IDs, non-completed verdicts, or
+route-ID/decision mismatches refuse evaluation. Scoring additionally requires
+matching phase, route ID, catalog ID, model revision, execution profile and
+rubric; first reviewed evidence per task revision is counted once, and a
+reopened verdict gets no credit. No source defect was found, so no redundant
+regression was added.
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+```
+
+Result: 32 passed across 5 suites. This validates the offline simulator's
+current replay projection contract only; it does not qualify raw journal
+access, upstream MR0 evidence authorization, statistical independence, or
+production dispatch.
+
 ## B5 second-client observation during an in-flight producer/consumer chain
 
 Extended `test_producer_consumer_candidate_is_projected_to_second_cli_client`
