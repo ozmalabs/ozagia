@@ -641,6 +641,8 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Ca
 
 Results: queue **6**, admission **14**, view **11**, client **3** tests passed; all formatting and strict Clippy checks passed. After commit `f29681348d`, a refreshed authorized graph at digest `29d6e95e2d49db0f22230bee81bef172294b0b04deeb530f160c05f8f927049a` retained 6 members, 7 plans, 131 tasks, 153 edges, one unresolved impact, and no ambiguous task IDs. Rust queue output on that exact export remains 92 blocked, 39 unknown, zero verified-done, zero candidates, and zero ambiguous. Queue tests passed again after commit. No admission occurred.
 
+A later read-only export after the evidence checkpoint has digest `016d3da6ce9464e8bfa0821b40da5233bf9470f22e6e0e686128f8f595d07cda` with the same 131 tasks, 153 edges, and one unresolved link. All 131 CI states are unknown; the queue remains 92 blocked, 39 unknown, and zero candidates. The one unresolved SDK I2→media `R-media.impl` reference is intentionally not synthesized from prose: media’s authorized plan says implementation is gated on a formal B1 handoff, K-media sign-off, and consumed contract readiness. Therefore no task is presently eligible for runtime admission, independent of the remaining ClaimJournal host-binding gate.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
