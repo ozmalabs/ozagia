@@ -120,7 +120,7 @@ is allowed.
 **B3 public contract fixture:**
 `rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`
 SHA-256 (raw file bytes including final LF):
-`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
 The fixture is loaded by a Rust test and pins `TaskAddress` field order and
 journal key, `SourceRevisionVector`, preview shape and statuses, atomic claim
 invariants, cancellation and fencing outcomes, v1/v2 restart behavior,
@@ -383,7 +383,7 @@ update.
 Consumer contract fixture:
 `rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`;
 raw SHA-256 (including final LF):
-`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
 The frozen Rust crate and lockfile are in local history beginning at
 `7886453ce8843dd7513a1e11b9b3e20d36f71154`; latest tested source before this
 handoff-only update is `ffc0162aaef24cc27688616430833f3f23f42b28`.
