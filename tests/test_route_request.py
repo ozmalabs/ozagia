@@ -192,6 +192,18 @@ def test_build_portfolio_preview_refuses_malformed_task_metadata(field, value, e
             inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
+@pytest.mark.parametrize('parties', [
+    [], ['other-party'], ['sdk-consumer', 'sdk-consumer'], [None, 'sdk-consumer'],
+])
+def test_build_portfolio_preview_requires_recipient_in_affected_parties(parties):
+    projection = replay(_events(), scope='scope-a')
+    inquiry = _inquiry() | {'affected_parties': parties}
+    with pytest.raises(ValueError, match='recipient must be one of the affected parties'):
+        build_portfolio_preview(
+            projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=inquiry, authorized_replay_scope='scope-a')
+
+
 def test_build_portfolio_preview_rejects_ambiguous_member_scope():
     projection = replay(_events(), scope='scope-a')
     graph = _portfolio() | {'members': [{'id': 'sdk'}, {'id': 'sdk'}]}

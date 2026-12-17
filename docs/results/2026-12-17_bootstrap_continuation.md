@@ -2886,6 +2886,27 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## MR1 inquiry recipient-party binding
+
+Inquiry validation now requires the declared recipient ID to occur exactly once
+in the nonempty affected-party list. This closes a mismatch where Rust reported
+both parties but accepted a recipient outside that set, and Python's envelope
+builder accepted duplicate affected parties that the Rust evaluator later
+refused. The Python builder rejects missing, unlisted, duplicated, blank, and
+malformed party entries before producing the Rust preview envelope; Rust
+independently rejects an unlisted recipient. The recipient outcome and model
+contribution remain unverified by this preview.
+
+The initial regression run found that a recipient-membership-only check still
+accepted duplicate and malformed party lists; validation was tightened to
+require a unique, all-nonempty string list before producing an envelope.
+Checks after the final edits:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` -> 41 passed.
+- `.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py` -> clean.
+- `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check` -> clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml` -> 32 passed across five suites.
+
 ## B3 admission CLI exact proposal binding canary
 The same CLI test now asserts `unverified_approval_envelope` equals the complete
 input approval object, proving route/attempt/phase/evidence and every other

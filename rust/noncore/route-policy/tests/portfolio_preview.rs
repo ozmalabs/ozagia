@@ -140,6 +140,15 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
 }
 
 #[test]
+fn inquiry_recipient_must_be_an_affected_party() {
+    let mut input = fixture();
+    input["inquiry"]["recipient"]["id"] = json!("unlisted-recipient");
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("inquiry omits required"));
+}
+
+#[test]
 fn inquiry_rejects_duplicate_or_whitespace_aliased_party_and_case_ids() {
     let mut input = fixture();
     input["inquiry"]["affected_parties"] = json!(["sdk-consumer", "sdk-consumer"]);

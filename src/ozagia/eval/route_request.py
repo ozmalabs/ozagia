@@ -116,6 +116,17 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('policy must be an object and routes must be an array')
     if not isinstance(inquiry, dict):
         raise ValueError('inquiry must be an object')
+    recipient = inquiry.get('recipient')
+    parties = inquiry.get('affected_parties')
+    normalized_parties = ([party.strip() for party in parties]
+                          if isinstance(parties, list)
+                          and all(isinstance(party, str) and party.strip() for party in parties)
+                          else [])
+    if (not isinstance(recipient, dict) or not isinstance(recipient.get('id'), str)
+            or not recipient['id'].strip() or not normalized_parties
+            or len(set(normalized_parties)) != len(normalized_parties)
+            or recipient['id'].strip() not in normalized_parties):
+        raise ValueError('inquiry recipient must be one of the affected parties')
     if any(not isinstance(candidate, dict) or set(candidate) != {'approved', 'route'}
            or type(candidate['approved']) is not bool or not isinstance(candidate['route'], dict)
            for candidate in routes):

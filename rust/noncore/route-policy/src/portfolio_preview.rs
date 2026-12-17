@@ -258,6 +258,10 @@ fn assess_inquiry(
             .len()
             != inquiry.affected_parties.len()
         || inquiry.recipient.id.trim().is_empty()
+        || !inquiry
+            .affected_parties
+            .iter()
+            .any(|party| party.trim() == inquiry.recipient.id.trim())
         || inquiry.recipient.intended_outcome.trim().is_empty()
         || inquiry.recipient.acceptance_evidence.is_empty()
         || inquiry
