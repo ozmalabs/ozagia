@@ -2887,6 +2887,13 @@ manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
 ## B3 admission CLI exact proposal binding canary
+The same CLI test now asserts `unverified_approval_envelope` equals the complete
+input approval object, proving route/attempt/phase/evidence and every other
+caller-supplied field survive round-trip unchanged and remain explicitly
+unverified. Verification after this added assertion: `TMPDIR=/tmp cargo fmt
+--manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check` -> clean;
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml` -> 18 passed across four suites.
 
 The admission CLI regression now compares the complete emitted qualified-claim
 event and read-only capability against independently constructed expected JSON,

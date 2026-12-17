@@ -792,6 +792,7 @@ fn admission_cli_emits_preview_event_without_journal_side_effects() {
     );
     let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
     assert_eq!(result["schema"], "ozagia.portfolio-admission.v1");
+    assert_eq!(result["unverified_approval_envelope"], request["approval"]);
     assert_eq!(result["event"]["kind"], "qualified_claim");
     assert_eq!(result["capability"]["readiness"], "unblocked_unknown");
     assert_eq!(
