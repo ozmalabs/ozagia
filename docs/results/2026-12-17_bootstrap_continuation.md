@@ -2685,6 +2685,63 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-current-graph.json > /tmp/ozagia-current-rust-queue.json
 ```
 
+## B5 offline orchestration capability canary
+
+The current runner APIs already provide a bounded offline seam for B5: native
+journal work dependencies drive eligibility; overlapping paths require a
+one-way dependency; split workers use isolated checkouts; verifier jobs are
+separate from inference; journal pause/resume controls gate further progress;
+and persisted attempts/evidence let a replacement controller resume without
+relaunching an accepted verifier. The native agent harness separately exercises
+a disposable repair, checkpoint, and two injected independent reviews.
+
+Focused canary command:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider \
+  tests/test_split_project_runner.py::test_dependency_order_serializes_overlapping_split_writers \
+  tests/test_split_project_runner.py::test_parallel_disjoint_workers_use_isolated_checkouts \
+  'tests/test_split_project_runner.py::test_split_dispatch_and_restart_preserve_native_gates[passed]' \
+  tests/test_project_runner.py::test_policy_refuses_identical_worker_and_verifier_bytes \
+  tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_project_runner.py tests/test_harness_native.py
+```
+
+Result: 5 focused tests passed; Ruff clean. Tests establish disjoint isolated
+execution, serialized overlapping dependency, controller restart with a
+persisted verifier claim, distinct worker/verifier executable enforcement, and
+an offline native edit/checkpoint plus independent injected-review lifecycle.
+No live model, actual project workspace, or production authority was used.
+This is component-level acceptance evidence only, not the B5 end-to-end
+producer/consumer pilot: it does not show two native workers completing a real
+producer/consumer change, a stale verifier result being rejected after candidate
+change as part of one run, or a second CLI client resuming solely from the graph.
+
+
+## B5 canary rerun with stale-result refusal
+
+Expanded the focused B5 regression selection to include refusal of ignored-file
+candidate drift and mutation by the verifier. Exact rerun:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider \\
+  tests/test_split_project_runner.py::test_dependency_order_serializes_overlapping_split_writers \\
+  tests/test_split_project_runner.py::test_parallel_disjoint_workers_use_isolated_checkouts \\
+  'tests/test_split_project_runner.py::test_split_dispatch_and_restart_preserve_native_gates[passed]' \\
+  'tests/test_split_project_runner.py::test_split_fails_closed_after_dispatch_loss_or_candidate_drift[ignored-bytes]' \\
+  tests/test_project_runner.py::test_verifier_mutation_is_not_accepted_as_verified_candidate \\
+  tests/test_project_runner.py::test_policy_refuses_identical_worker_verifier_bytes \\
+  tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_project_runner.py tests/test_harness_native.py
+```
+
+Result: 7 passed; Ruff clean. The runner rejects ignored-file candidate drift
+and verifier mutation, while separate cases cover dependency ordering, isolated
+disjoint workers, verifier-claim restart recovery, distinct worker/verifier
+executables, and native checkpoint plus injected independent review. Still
+component-level evidence, not B5's real producer/consumer end-to-end pilot or
+second-client resume demonstration.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
