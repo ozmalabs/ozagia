@@ -1861,6 +1861,34 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## B1 to B2 admission journal join probe
+
+A disposable harness outside both checkouts linked the current portfolio-admission
+crate to the sibling B2 `FileJournal`. Its host adapter deserialized the
+admission crate's documented `QualifiedClaim` JSON shape and mapped it to B2's
+native event; the integration was not added to either repository. This probes
+the crate boundary, not a production host implementation.
+
+Three offline cases passed: one approved, pinned candidate appends one B2
+qualified-claim event and replays with its full owner address, source path and
+revision zero; retrying the identical approval is deduplicated after replay;
+a changed claim and a stale source revision are refused before an extra event
+or journal creation; cancellation is replayed and a commit after cancellation
+is refused. The journal's own locked append path remains authoritative. This
+does not prove host lease binding, actual worker effect, production writer
+hardening, or restart-resume of coordinator execution.
+
+Verification from the disposable directory:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
+```
+
+Result: formatting clean; 3 joined admission/journal tests passed. The harness
+and its journal files are under `/tmp`; no sibling checkout, portfolio graph,
+plan, or external workspace was written.
+
 ## B3 queue preview permutation invariant
 
 The Rust queue test now permutes member, task, and dependency-edge order in one
