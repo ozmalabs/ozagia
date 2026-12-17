@@ -107,6 +107,29 @@ Text with | bars is not a table and does not change the task.
                and task["needs"] == [] for task in first["tasks"])
     assert first["counts"]["rejected_rows"] == 0
 
+def test_media_delivery_phases_import_only_inside_delivery_section(tmp_path):
+    _write_plan(tmp_path, """# Media plan
+
+## 8. Delivery phases
+### Phase 0 — Format, quality, and transform inventory
+### Phase 1 — Executable transform graph
+
+## 9. SDK contract alignment
+### Phase 2 — Not imported outside delivery section
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "media", "root": ".", "plans": [{"id": "fulfilment", "path": "plan.md"}]
+    }]}))
+
+    graph = portfolio.load(manifest)
+    assert [(row["id"], row["declaration"], row["status"], row["owner"])
+            for row in graph["tasks"]] == [
+        ("media:fulfilment:Phase0", "delivery_phase_heading", "unknown", "unknown"),
+        ("media:fulfilment:Phase1", "delivery_phase_heading", "unknown", "unknown"),
+    ]
+    assert graph == portfolio.load(manifest)
+
 def test_compact_delivery_table_imports_declared_dependencies_without_owner_inference(tmp_path):
     _write_plan(tmp_path, """# Bootstrap
 

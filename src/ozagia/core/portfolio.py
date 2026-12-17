@@ -38,26 +38,39 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
     rejected: list[dict[str, Any]] = []
     lines = content.splitlines()
     index = 0
-    in_work_packages = False
+    heading_section: str | None = None
     while index < len(lines):
         line = lines[index]
         heading = re.fullmatch(r"#{2,3}\s+(.+?)\s*#*\s*", line.strip())
         if heading:
             title = heading.group(1).strip()
+            local_id = summary = declaration = None
             if len(line) - len(line.lstrip()) <= 3 and line.lstrip().startswith("## "):
-                in_work_packages = title.casefold() == "agent work packages"
-            elif (in_work_packages and line.lstrip().startswith("### ")
-                  and " — " in title):
-                local_id, summary = title.split(" — ", 1)
-                local_id = local_id.strip().strip("*` ")
-                summary = summary.strip()
-                if (re.fullmatch(r"[A-Za-z][A-Za-z0-9._/-]{0,127}", local_id)
-                        and summary):
-                    rows.append({"id": f"{project}:{plan['id']}:{local_id}",
-                                 "project": project, "plan": plan["id"], "local_id": local_id,
-                                 "status": "unknown", "needs": [], "owner": "unknown",
-                                 "summary": summary, "source": plan["path"], "line": index + 1,
-                                 "declaration": "work_package_heading"})
+                heading_section = ("work_packages" if title.casefold() == "agent work packages"
+                                   else "delivery_phases" if title.casefold() == "8. delivery phases"
+                                   else None)
+            elif heading_section == "work_packages" and line.lstrip().startswith("### "):
+                match = re.fullmatch(r"([A-Za-z][A-Za-z0-9._/-]{0,127})\s+—\s+(.+)", title)
+                if match:
+                    local_id, summary = match.groups()
+                    declaration = "work_package_heading"
+                else:
+                    local_id = summary = declaration = None
+            elif heading_section == "delivery_phases" and line.lstrip().startswith("### "):
+                match = re.fullmatch(r"Phase\s+(\d+)\s+—\s+(.+)", title, re.IGNORECASE)
+                if match:
+                    local_id, summary = f"Phase{match.group(1)}", match.group(2)
+                    declaration = "delivery_phase_heading"
+                else:
+                    local_id = summary = declaration = None
+            else:
+                local_id = summary = declaration = None
+            if local_id is not None and summary.strip():
+                rows.append({"id": f"{project}:{plan['id']}:{local_id}",
+                             "project": project, "plan": plan["id"], "local_id": local_id,
+                             "status": "unknown", "needs": [], "owner": "unknown",
+                             "summary": summary.strip(), "source": plan["path"], "line": index + 1,
+                             "declaration": declaration})
         if index + 1 >= len(lines) or not line.lstrip().startswith("|"):
             index += 1
             continue
