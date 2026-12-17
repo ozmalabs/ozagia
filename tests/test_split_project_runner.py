@@ -298,6 +298,77 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
     assert journal_view['events'] == expected_events
 
 
+def test_native_verifier_process_checks_producer_before_consumer(tmp_path):
+    store, intent, policy, producer, consumer, milestone, source = fixture(tmp_path)
+    consumer_file = store.root / 'consumer.py'
+    consumer_file.write_text('assert False\n')
+    git(store.root, 'add', 'consumer.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add disposable consumer verifier fixture')
+    policy['baseline'] = candidate(store.root)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 5},
+        consumer: {'paths': ['consumer.py'], 'edit_seconds': 2, 'verify_seconds': 5},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+
+    executable = tmp_path / 'verify-projection'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+case "$1" in
+  "{producer}")
+    grep -Fxq 'def ozma_api():' source.py
+    grep -Fxq '    return "ready"' source.py
+    echo 'producer contract passed'
+    ;;
+  "{consumer}")
+    grep -Fxq 'def ozma_api():' source.py
+    grep -Fxq '    return "ready"' source.py
+    grep -Fxq 'assert ozma_api() == "ready"' consumer.py
+    echo 'consumer integration passed'
+    ;;
+  *) exit 64 ;;
+esac
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    jobs = parked_verifier
+    observed_consumer_source = []
+
+    def execute(row, _config, _paused, checkout):
+        if row['work_id'] == producer:
+            (checkout / 'source.py').write_text('def ozma_api():\n    return "ready"\n')
+        else:
+            observed_consumer_source.append((checkout / 'source.py').read_text())
+            (checkout / 'consumer.py').write_text('assert ozma_api() == "ready"\n')
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [str(executable), key], jobs)
+    try:
+        drive(runner, lambda: all(
+            row['state'] == 'completed'
+            for row in store.inspect(intent)['work']
+            if row['work_id'] in {producer, consumer, milestone}))
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        assert all(work[key]['state'] == 'completed' for key in (producer, consumer, milestone))
+        assert observed_consumer_source == ['def ozma_api():\n    return "ready"\n']
+        assert source.read_text() == 'original\n'
+        assert consumer_file.read_text() == 'assert False\n'
+        attempts = {row['attempt_id']: row for row in detail['attempts']}
+        assert {row['work_id'] for row in attempts.values()} == {producer, consumer, milestone}
+        receipts = [json.loads(row['detail']) for row in detail['evidence']]
+        assert {receipt['status'] for receipt in receipts} == {'passed'}
+        assert {receipt['job_id'] for receipt in receipts} == {
+            row['attempt_id'] for row in attempts.values() if row['work_id'] in {producer, consumer}}
+        assert any('producer contract passed' in (jobs.inspect(runner.job_dir, receipt['job_id']) or {}).get('output', '')
+                   for receipt in receipts)
+        assert any('consumer integration passed' in (jobs.inspect(runner.job_dir, receipt['job_id']) or {}).get('output', '')
+                   for receipt in receipts)
+    finally:
+        runner.close()
+
+
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
     policy.update(inference_slots=2, verifier_slots=1)

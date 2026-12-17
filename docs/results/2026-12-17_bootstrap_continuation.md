@@ -3113,6 +3113,24 @@ Disposable fixture only. No live provider, project checkout, real journal
 admission, or production write was exercised; B4 integration remains bounded by
 scripted tool/provider fixtures.
 
+## B5 native verifier producer-consumer canary
+
+Added an offline split-runner integration test using the real `parked_verifier`
+process and a SHA-256-pinned shell verifier. Scripted producer and consumer
+workers run only in isolated Git worktrees; the consumer checkout is asserted
+to contain the producer's independently verified API bytes. Both process
+receipts are passed and bound to their attempt IDs; the dependent milestone
+completes. The authorized repository fixture remains unchanged. Exact check:
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_verifier_process_checks_producer_before_consumer
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: 1 passed; Ruff clean. This is a disposable local verifier-process
+integration canary, not a live agent, external model, project checkout write,
+release approval or production dispatch.
+
 ## B3 authorized graph queue partition and unknown-limits canary
 
 Projected a fresh authorized local portfolio export through the Rust queue and
