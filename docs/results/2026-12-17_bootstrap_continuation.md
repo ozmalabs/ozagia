@@ -639,7 +639,7 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-view/Carg
 cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml --all-targets -- -D warnings
 ```
 
-Results: queue **6**, admission **14**, view **11**, client **3** tests passed; all formatting and strict Clippy checks passed. Current queue remains 92 blocked, 39 unknown, and zero candidates; no admission occurred.
+Results: queue **6**, admission **14**, view **11**, client **3** tests passed; all formatting and strict Clippy checks passed. After commit `f29681348d`, a refreshed authorized graph at digest `29d6e95e2d49db0f22230bee81bef172294b0b04deeb530f160c05f8f927049a` retained 6 members, 7 plans, 131 tasks, 153 edges, one unresolved impact, and no ambiguous task IDs. Rust queue output on that exact export remains 92 blocked, 39 unknown, zero verified-done, zero candidates, and zero ambiguous. Queue tests passed again after commit. No admission occurred.
 
 ## Governance and independent pilots
 
