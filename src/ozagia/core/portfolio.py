@@ -20,6 +20,15 @@ MAX_MANIFEST_BYTES = 256 * 1024
 MAX_PLAN_BYTES = 2 * 1024 * 1024
 
 
+def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON object key: {key}")
+        result[key] = value
+    return result
+
+
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -158,7 +167,8 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
     """Load a deterministic graph, restricting project scope before member reads."""
     path = Path(manifest_path).expanduser().resolve()
     try:
-        raw = json.loads(_read(path.parent, path, MAX_MANIFEST_BYTES))
+        raw = json.loads(_read(path.parent, path, MAX_MANIFEST_BYTES),
+                         object_pairs_hook=_unique_json_object)
     except (OSError, ValueError, UnicodeError) as exc:
         return {"ok": False, "error": f"cannot read portfolio manifest: {type(exc).__name__}: {exc}",
                 "members": [], "tasks": [], "edges": []}

@@ -819,6 +819,8 @@ The Markdown plan importer previously selected the first dependency column when 
 
 On the six explicitly authorized local members / seven plans, the corrected importer produced 133 tasks and 156 edges. The graph digest was `4a3555b4bb76bcc84d9f01840c1334dd75d187dd5f00b0bb16982f18eb9c88e3`; Python and Rust I2 briefs agreed on 3 consumers and blockers, and impact agreed on 7 consumers. Queue remained 76 blocked, 57 unknown, and zero candidates, verified-done, or ambiguous. Three existing malformed rows remain digest-only `column_count_mismatch` omissions; the header fix did not make them tasks. The new regression and all 25 `tests/test_portfolio.py` tests passed, and Ruff passed for the importer and test file.
 
+The bounded portfolio manifest decoder also rejects duplicate JSON object keys (rather than inheriting last-key-wins parsing, which could silently replace reviewed membership or roots). `test_duplicate_manifest_keys_fail_closed_before_member_reads` confirms a duplicated top-level `members` key returns an error before any declared plan path is read. On the authorized six-member/seven-plan manifest after this change, the graph digest was `641f93742e07e2c22253df6fadc5cd4aba054232069f131bef0c55fefdf9a865`, with 133 tasks. Python/Rust I2 brief parity held at 3 consumers and matching blockers; impact parity held at 7 consumers.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:

@@ -8,6 +8,26 @@ def _write_plan(root: Path, rows: str) -> None:
     (root / "plan.md").write_text(rows, encoding="utf-8")
 
 
+def test_duplicate_manifest_keys_fail_closed_before_member_reads(tmp_path, monkeypatch):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(
+        '{"version":1,"members":[],"members":[{"id":"private",'
+        '"root":"must-not-read","plans":[]}]}', encoding="utf-8")
+
+    original_read = portfolio._read
+
+    def guarded_read(root, path, limit):
+        assert Path(path) == manifest.resolve(), "duplicate-key manifest must fail before member reads"
+        return original_read(root, path, limit)
+
+    monkeypatch.setattr(portfolio, "_read", guarded_read)
+    graph = portfolio.load(manifest)
+
+    assert graph["ok"] is False
+    assert "duplicate JSON object key: members" in graph["error"]
+    assert graph["members"] == []
+    assert graph["tasks"] == []
+
 def test_graph_preserves_ids_unknown_dependencies_and_repeatability(tmp_path):
     _write_plan(tmp_path, """# Plan
 | ID | Needs | Owner | Deliverable |
