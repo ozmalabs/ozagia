@@ -176,7 +176,14 @@ pub fn prepare_claim(
         .into_iter()
         .map(|source| {
             if source.id.trim().is_empty()
-                || source.declared.as_deref().is_none_or(str::is_empty)
+                || source
+                    .declared
+                    .as_deref()
+                    .is_none_or(|revision| revision.trim().is_empty())
+                || source
+                    .observed
+                    .as_deref()
+                    .is_none_or(|revision| revision.trim().is_empty())
                 || source.declared != source.observed
             {
                 return Err(Error::SourceRevisionsChanged);

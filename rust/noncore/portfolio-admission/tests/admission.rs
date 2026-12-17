@@ -342,11 +342,19 @@ fn failed_ci_task_is_not_admitted() {
 
 #[test]
 fn graph_source_vector_must_match_current_revision_map() {
-    for mutation in ["declared", "observed", "missing"] {
+    for mutation in [
+        "declared",
+        "observed",
+        "missing",
+        "blank-declared",
+        "blank-observed",
+    ] {
         let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
         match mutation {
             "declared" => graph["source_vector"][0]["declared"] = serde_json::json!("other-rev"),
             "observed" => graph["source_vector"][0]["observed"] = serde_json::json!("other-rev"),
+            "blank-declared" => graph["source_vector"][0]["declared"] = serde_json::json!("  "),
+            "blank-observed" => graph["source_vector"][0]["observed"] = serde_json::json!("\t"),
             "missing" => {
                 graph.as_object_mut().unwrap().remove("source_vector");
             }

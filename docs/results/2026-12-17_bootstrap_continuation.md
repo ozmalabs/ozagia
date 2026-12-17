@@ -131,6 +131,20 @@ cargo build --locked --offline --manifest-path rust/noncore/portfolio-client/Car
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-source-scope-smoke.json > /tmp/ozagia-source-scope-queue.json
 ```
 
+## Blank source revision pins refuse admission
+
+Admission now rejects whitespace-only declared and observed revision strings rather than treating non-empty raw strings as valid pins. Regressions mutate the exact pinned graph to blank declared (`"  "`) and observed (`"\\t"`) values and verify `SourceRevisionsChanged` with no journal claim/event. Existing source-vector mismatch, missing-vector, exact-scope, failed-CI, and clean positive admission cases remain in the same crate tests.
+
+Verification after final edits: portfolio-admission 13 passed; portfolio-queue 4 passed; portfolio-client 3 passed; admission rustfmt check passed.
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
