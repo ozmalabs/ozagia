@@ -564,6 +564,15 @@ esac
         projected = {row['work_id']: row for row in projection['work']}
         assert all(projected[key]['state'] == 'completed' and not projected[key]['stale']
                    for key in (producer, consumer, milestone))
+        rust_receipts = [json.loads(row['detail']) for row in projection['evidence']]
+        rust_telemetry = {
+            receipt['worker_telemetry']['worker_id']: receipt['worker_telemetry']
+            for receipt in rust_receipts
+        }
+        assert len(rust_telemetry) == 2
+        assert {item['tokens_in'] for item in rust_telemetry.values()} == {20}
+        assert {item['tokens_out'] for item in rust_telemetry.values()} == {4}
+        assert {item['model'] for item in rust_telemetry.values()} == {'stub-model'}
         cli_work = cli_projection['current_work']
         assert cli_work['state'] == 'completed'
         assert cli_work['work_id'] in {producer, consumer, milestone}

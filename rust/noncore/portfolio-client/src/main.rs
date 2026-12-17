@@ -71,6 +71,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     let mut prior_records = std::collections::BTreeMap::<String, Value>::new();
     let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
     let mut attempts = std::collections::BTreeMap::<String, AttemptRow>::new();
+    let mut evidence = Vec::<Value>::new();
     for line in text.split_terminator('\n') {
         let record: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
         if record.get("intent_id").and_then(Value::as_str) != Some(intent_id) {
@@ -474,6 +475,29 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .last_seq = seq;
                 row.last_seq = seq;
             }
+            "evidence.recorded" => {
+                if data.get("schema").and_then(Value::as_str)
+                    != Some("ozagia.outcomes.evidence_reference.v1")
+                {
+                    return Err("evidence record schema is unsupported".into());
+                }
+                let revision_hash = data
+                    .get("revision_hash")
+                    .and_then(Value::as_str)
+                    .ok_or("evidence revision hash missing")?;
+                if !valid_hash(revision_hash) {
+                    return Err("evidence revision hash is malformed".into());
+                }
+                evidence.push(serde_json::json!({
+                    "record_id": required_string(&record, "record_id")?,
+                    "seq": seq,
+                    "source": data.get("source").cloned().unwrap_or(Value::Null),
+                    "refs": data.get("refs").cloned().unwrap_or(Value::Null),
+                    "detail": data.get("detail").cloned().unwrap_or(Value::Null),
+                    "revision_hash": revision_hash,
+                    "stale": revision_hash != current_revision
+                }));
+            }
             "attempt.finished" => {
                 if data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.attempt.v1")
                 {
@@ -747,6 +771,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
         .collect();
     Ok(
         serde_json::json!({"intent_id":intent_id,"intent_state":intent_state,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],            "work": rows,
+            "evidence": evidence,
             "attempts": attempts.iter().map(|(work_id, attempt)| serde_json::json!({
                 "attempt_id": attempt.id,
                 "work_id": work_id,

@@ -3834,4 +3834,23 @@ runner tick changes no journal effects or adds a verifier-dispatch event, leaves
 the consumer queued without an attempt, and records no acceptance evidence.
 The already-running verifier is only observed; its passing receipt does not
 override the revocation gate.
+
+Rust work projection now includes canonical `evidence.recorded` entries as raw
+read-only rows, preserving record ID, sequence, source, refs, detail, revision
+pin and a stale-revision flag. This is not evidence qualification or acceptance.
+The native two-worker producer-consumer controller-SIGKILL canary reads the
+same persisted telemetry through Python journal replay and the Rust `work`
+projection, asserting both workers' model and token counts from the Rust view.
+
+Verification after the final changes:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/ruff check src/ozagia/harness/split_project_runner.py tests/test_split_project_runner.py
+```
+Results: restart canary 1 passed; split-runner module 30 passed; Rust format
+check clean; portfolio-client 18 tests passed across 2 suites; Ruff clean.
 portfolio run or production restart/claim coordinator.
