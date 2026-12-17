@@ -92,7 +92,7 @@ pub struct QueueTask {
 
 /// Caller-supplied scheduling inputs. These are assertions, not authority or
 /// independently verified capacity, cost, or budget evidence.
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScheduleInputs {
     pub schema: String,

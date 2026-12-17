@@ -684,6 +684,7 @@ fn admission_cli_emits_preview_event_without_journal_side_effects() {
         "current_snapshot_digest": "g1",
         "current_source_revisions": {"sdk":"rev-1"},
         "approval": approval("sdk:p:T1"),
+        "schedule_inputs": schedule_inputs("g1"),
     });
     let run = |input: &serde_json::Value| {
         let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-portfolio-admission"))
@@ -745,6 +746,18 @@ fn admission_cli_emits_preview_event_without_journal_side_effects() {
 
     request["graph_json"] = serde_json::json!(GRAPH);
     request["approval"]["g2_approved"] = serde_json::json!(false);
+    let output = run(&request);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+
+    request["approval"]["g2_approved"] = serde_json::json!(true);
+    request["schedule_inputs"]["capacity"] = serde_json::json!(0);
+    let output = run(&request);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+
+    request["schedule_inputs"]["capacity"] = serde_json::json!(1);
+    request["schedule_inputs"]["snapshot_digest"] = serde_json::json!("stale");
     let output = run(&request);
     assert!(!output.status.success());
     assert!(output.stdout.is_empty());

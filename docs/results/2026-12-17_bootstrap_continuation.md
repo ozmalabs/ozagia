@@ -2273,6 +2273,33 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Results: formatting clean; admission 17 passed; queue 27 passed; client 14 passed.
 
+## Admission CLI requires schedule selection
+
+The `ozagia-portfolio-admission` proposal CLI now requires `schedule_inputs`
+and calls `prepare_scheduled_claim`. CLI tests prove an explicitly costed,
+capacity-eligible approved candidate emits the expected `qualified_claim`
+proposal; zero capacity and schedule snapshot mismatch both fail with empty
+stdout. Existing exact graph digest, source-vector, scope and explicit-approval
+checks remain enforced.
+
+`ScheduleInputs` now implements `Serialize` as well as `Deserialize`, allowing
+clients and test harnesses to construct the exact versioned input envelope
+without duplicating a parallel struct. No scheduler input is authenticated or
+reserved by this CLI. This does not bind the external B2 FileJournal or create
+an active claim.
+
+Verification after the final edits:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Results: formatting clean; admission 17 passed; queue 27 passed; client 14 passed.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust

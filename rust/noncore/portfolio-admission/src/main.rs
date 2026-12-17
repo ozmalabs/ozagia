@@ -1,4 +1,4 @@
-use ozagia_portfolio_admission::{prepare_claim, Approval, SourceRevisions};
+use ozagia_portfolio_admission::{prepare_scheduled_claim, Approval, SourceRevisions};
 use serde::{Deserialize, Serialize};
 use std::io::{self, Read, Write};
 
@@ -10,6 +10,7 @@ struct Input {
     current_snapshot_digest: String,
     current_source_revisions: SourceRevisions,
     approval: Approval,
+    schedule_inputs: ozagia_portfolio_queue::ScheduleInputs,
 }
 
 #[derive(Serialize)]
@@ -31,11 +32,12 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("admission input exceeds 20 MiB".into());
     }
     let input: Input = serde_json::from_slice(&bytes)?;
-    let prepared = prepare_claim(
+    let prepared = prepare_scheduled_claim(
         &input.graph_json,
         &input.current_snapshot_digest,
         &input.current_source_revisions,
         &input.approval,
+        input.schedule_inputs,
     )
     .map_err(|error| format!("admission refused: {error:?}"))?;
     let event_json = prepared

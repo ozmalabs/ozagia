@@ -83,7 +83,10 @@ cargo run --offline --locked --manifest-path rust/noncore/portfolio-admission/Ca
 ```
 
 The input is one JSON object with `graph_json`, `current_snapshot_digest`,
-`current_source_revisions`, and `approval` (the serialized `Approval` struct).
+`current_source_revisions`, `approval` (the serialized `Approval` struct), and
+`schedule_inputs` (the same explicit `ScheduleInputs` contract used by the
+portfolio queue preview). The approved task must be selected by that preview
+before the CLI emits its claim proposal; unknown limits or cost defer it.
 The command validates the exact graph bytes, snapshot, source revisions, task
 scope/readiness, approval flags and paths; stdout contains the prepared
 `QualifiedClaim` event, a read-only capability, and the exact caller-supplied
