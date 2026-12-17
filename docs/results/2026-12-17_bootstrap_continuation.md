@@ -2392,6 +2392,42 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 17 passed (2 suites).
 
+## Current B2/B3 handoff gate: replay oracle and no-candidate refusal
+
+The external disposable claim-check harness still passes all six acceptance
+cases against the current sibling journal: required preview, competing race and
+restart, live-claim epoch fencing, active-conflict preservation across re-preview,
+expired-overlap replay, cancellation fencing and lost-reply idempotency. The
+bootstrap adapter remains a read-only claim-proposal boundary over B1 bytes; its
+`ClaimJournal` trait is not bound here to the external journal, and this run did
+not append claims or operate SDK host leases.
+
+All three bootstrap Rust crates passed the offline acceptance commands:
+queue 27, admission 17, client 18; formatting clean for each. A fresh local
+manifest projection at snapshot
+`659dab13b06e2f79bf88929dfba1df08e134c9d3337234a03b5f474504e3363b` contained
+128 tasks and zero candidates. The admission CLI received exact graph bytes,
+current graph snapshot/revision inputs, explicit placeholder assertions and
+finite schedule bounds; it refused with exit 2 / `TaskNotScheduled` and empty
+stdout. The task chosen for the attempted proposal was the first graph row, not
+an assertion of eligibility. No journal, lease or dispatch was invoked.
+
+Verification:
+
+```sh
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Limits remain: claims are asserted inputs, not authenticated operator/G2
+approvals; B2 host binding, durable coordinator ownership and G2/G3 gates are
+not demonstrated by this proposal-only path.
+
 ## B1 offline edge acceptance matrix and Rust cycle canary
 
 Reviewed the current offline coverage against B1's explicit edge list. Python
