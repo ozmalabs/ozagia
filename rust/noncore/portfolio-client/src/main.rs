@@ -168,7 +168,10 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 {
                     return Err("work addition lacks a prior supported intent".into());
                 }
-                if !matches!(intent_state.as_str(), "accepted" | "running") {
+                if !matches!(
+                    intent_state.as_str(),
+                    "accepted" | "running" | "waiting_decision"
+                ) {
                     return Err("work addition follows an inactive intent".into());
                 }
                 let id = data
@@ -1226,6 +1229,38 @@ mod journal_tests {
                 .unwrap_err()
                 .contains("intent revision follows a terminal transition")
         );
+    }
+
+    #[test]
+    fn decision_wait_keeps_work_creation_eligible() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let first_hash = required_string(&first, "record_hash").unwrap().to_owned();
+        let waiting = lifecycle_record(
+            2,
+            Some(&first_hash),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"waiting_decision", "reason":"awaiting approval",
+                "outcome_ref":null, "decision_ref":null, "request_hash":"fixture"
+            }),
+        );
+        let waiting_hash = required_string(&waiting, "record_hash").unwrap().to_owned();
+        let work = lifecycle_record(
+            3,
+            Some(&waiting_hash),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+
+        let projected = project_work(&journal(&[first, waiting, work]), "intent-1").unwrap();
+        assert_eq!(projected["intent_state"], "waiting_decision");
+        assert_eq!(projected["work"][0]["state"], "queued");
     }
 
     #[test]
