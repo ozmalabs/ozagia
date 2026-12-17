@@ -231,6 +231,26 @@ fn inquiry_rejects_duplicate_or_whitespace_aliased_party_and_case_ids() {
 }
 
 #[test]
+fn inquiry_rejects_whitespace_aliased_or_duplicate_acceptable_actions() {
+    let mut input = fixture();
+    input["inquiry"]["plausible_cases"][1]["acceptable_actions"] =
+        json!([" reuse-pinned-contract", "clarify-owner"]);
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("inquiry omits required"));
+
+    let mut input = fixture();
+    input["inquiry"]["plausible_cases"][0]["acceptable_actions"] = json!([
+        "reuse-pinned-contract",
+        "reuse-pinned-contract",
+        "model-review"
+    ]);
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("inquiry omits required"));
+}
+
+#[test]
 fn preview_json_preserves_candidate_readiness_refusal() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["readiness"] = json!("verified_done");

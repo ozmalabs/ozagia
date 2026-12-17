@@ -281,7 +281,13 @@ fn assess_inquiry(
                 || case
                     .acceptable_actions
                     .iter()
-                    .any(|action| action.trim().is_empty())
+                    .any(|action| action.trim().is_empty() || action.trim() != action)
+                || case
+                    .acceptable_actions
+                    .iter()
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    != case.acceptable_actions.len()
         })
         || inquiry.alternatives.is_empty()
         || inquiry.alternatives.keys().any(|key| key.trim().is_empty())

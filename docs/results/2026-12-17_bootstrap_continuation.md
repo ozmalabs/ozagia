@@ -4204,6 +4204,23 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B3 inquiry acceptable-action input validation
+
+The Rust portfolio route preview now refuses inquiry cases containing
+whitespace-padded or duplicate `acceptable_actions` identifiers. These values
+are used to determine whether one action is acceptable across every plausible
+case; rejecting aliases avoids treating duplicate/malformed identifiers as
+separate evidence or normalized consent. Added regression cases for both forms.
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+```
+
+Format check clean; route-policy suite 33 passed across 5 suites. This is
+strict offline preview-input validation only; it confers no route authorization,
+provider dispatch, or host capability.
+
 ## Current MR1 replay-projection boundary audit
 
 Reviewed `normalize_replay` and `evaluate_parts` in the Rust route-policy
