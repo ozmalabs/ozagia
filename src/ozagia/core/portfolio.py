@@ -396,9 +396,9 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
     ids = {task["id"] for task in matched}
     adjacency: dict[str, list[str]] = {}
     for edge in graph.get("edges", []):
-        if edge["kind"] == "depends_on":
+        if edge["kind"] == "depends_on" and edge.get("state") != "unresolved":
             adjacency.setdefault(edge["to"], []).append(edge["from"])
-        else:
+        elif edge["kind"] == "impacts" and edge.get("state") == "declared":
             adjacency.setdefault(edge["from"], []).append(edge["to"])
     affected: set[str] = set()
     pending = list(ids)

@@ -60,6 +60,12 @@ def test_brief_and_impact_share_stable_snapshot(tmp_path):
     assert brief["consumers"] == ["sdk:sdk-dag:I3"]
     assert impact["consumers"][0]["local_id"] == "I3"
     import pytest
+    unresolved_graph = dict(graph)
+    unresolved_graph["tasks"] = [dict(task, needs=[]) for task in graph["tasks"]]
+    unresolved_graph["edges"] = [
+        {"from": "sdk:sdk-dag:I0", "to": "sdk:sdk-dag:I3", "kind": "impacts", "state": "unresolved"}
+    ]
+    assert portfolio.impact(unresolved_graph, "SDK interface contract")["consumers"] == []
     with pytest.raises(ValueError, match="at least one searchable term"):
         portfolio.impact(graph, "   ... --- ")
 

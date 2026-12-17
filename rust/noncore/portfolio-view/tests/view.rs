@@ -11,7 +11,7 @@ fn graph() -> String {
             {"id":"ozagia:ozagia-ui-001:O2","project":"ozagia","plan":"ozagia-ui-001","local_id":"O2","summary":"Shared Rust reducer and Ozma Widget IR","status":"open","readiness":"blocked","owner":"Ozagia","needs":[],"blockers":[],"unknown_dependencies":[],"source":"docs/ui/implementation-dag.md","line":20},
             {"id":"ozagia:ozagia-ui-001:I5","project":"ozagia","plan":"ozagia-ui-001","local_id":"I5","summary":"Consumer binding","status":"open","readiness":"blocked","owner":"Ozagia","needs":[],"blockers":[],"unknown_dependencies":[],"source":"docs/ui/implementation-dag.md","line":30}
         ],
-        "edges":[{"from":"ozma-sdk-coherence:interface-intent:T2","to":"ozagia:ozagia-ui-001:O2","kind":"impacts","state":"declared"},{"from":"ozma-sdk-coherence:interface-intent:T2","to":"ozagia:ozagia-ui-001:I5","kind":"impacts","state":"declared"}]
+        "edges":[{"from":"ozma-sdk-coherence:interface-intent:T2","to":"ozagia:ozagia-ui-001:O2","kind":"impacts","state":"declared"},{"from":"ozma-sdk-coherence:interface-intent:T2","to":"ozagia:ozagia-ui-001:I5","kind":"impacts","state":"declared"},{"from":"ozma-sdk-coherence:interface-intent:T2","to":"missing:plan:X","kind":"impacts","state":"unresolved"}]
     }).to_string()
 }
 
@@ -45,6 +45,7 @@ fn impact_walks_declared_cross_project_edges_and_preserves_order() {
     );
     assert_eq!(result["consumers"][0]["id"], "ozagia:ozagia-ui-001:O2");
     assert_eq!(result["consumers"][1]["id"], "ozagia:ozagia-ui-001:I5");
+    assert_eq!(result["consumers"].as_array().unwrap().len(), 2);
 }
 
 #[test]

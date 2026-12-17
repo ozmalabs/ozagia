@@ -42,6 +42,8 @@ struct Edge {
     from: String,
     to: String,
     kind: String,
+    #[serde(default)]
+    state: String,
 }
 
 #[derive(Serialize)]
@@ -180,9 +182,9 @@ pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
         .collect::<BTreeSet<_>>();
     let mut adjacency: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
     for edge in &graph.edges {
-        if edge.kind == "depends_on" {
+        if edge.kind == "depends_on" && edge.state != "unresolved" {
             adjacency.entry(&edge.to).or_default().push(&edge.from);
-        } else {
+        } else if edge.kind == "impacts" && edge.state == "declared" {
             adjacency.entry(&edge.from).or_default().push(&edge.to);
         }
     }

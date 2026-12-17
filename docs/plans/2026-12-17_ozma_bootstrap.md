@@ -113,7 +113,9 @@ are withheld, readiness is `unknown`, and critical-path ordering is unknown
 rather than choosing a row by input order. Brief and impact helpers reject
 ambiguous selected IDs. The current real graph contains four ambiguous
 qualified IDs, reflected in `counts.ambiguous_task_ids` and Rust queue
-`ambiguous`. Unrecognized dependency tokens are preserved as
+`ambiguous`. Impact reachability follows only resolved dependencies and
+`state=declared` impact links; unresolved declarations remain counted but never
+create consumers. Unrecognized dependency tokens are preserved as
 `unknown_dependencies`; it does not convert prose prerequisites into edges.
 The media plan's `R-media.impl` is a prose gate, not a ledger row, so its
 cross-project edge remains unresolved. The OS plan D3 is a prose section, not
@@ -256,7 +258,8 @@ includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
 Current identity-integrity smoke: the authorized six-member graph contains 107
 rows, 4 ambiguous qualified IDs, 127 edges and 2 unresolved declared impact
 links; Rust view and queue outputs retain the same snapshot digest. The real SDK
-T2 impact still returns its six consumers, and the queue places all four
+T2 impact still returns its six declared consumers (snapshot
+`d8574970fccf5a4757bb36a72c49ca41f1b668b83934782363d32948a3359f33`), and the queue places all four
 ambiguous IDs outside actionable categories. The dedicated duplicate fixture
 preserves both source rows, withholds dependency edges through the collision,
 and reports unknown critical-path order. Portfolio/CLI regressions → 49 passed;
