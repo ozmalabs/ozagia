@@ -328,6 +328,24 @@ PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
 tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
+## Current SDK impact parity and B4 offline recovery
+
+On a fresh authorized graph export, the qualified SDK impact query `ozma-sdk-coherence:interface-intent:T2` matched the task in both Python and Rust. Both projections returned the same six consumer IDs, including Ozagia's `I5`, `O2`, and `O4`; the Rust report retained the same snapshot digest. The snapshot contained 6 members, 104 tasks, 138 edges, no omissions, and two unresolved declared impact links. All 104 CI observations were unknown, so the graph does not establish task readiness.
+
+The preserved B4 checkout's three focused offline checks passed together (3 tests, 17.16s): lost edit-reply reconciliation, route request/replay scope boundary, and the Rust MR1 CLI canary. This exercises an isolated disposable repo and scripted provider only; it does not exercise live model routing or authorize dispatch.
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-audit.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'ozma-sdk-coherence:interface-intent:T2' < /tmp/ozagia-current-audit.json > /tmp/ozagia-current-sdk-impact.json
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml \
+PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+/applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q \
+tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply \
+tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary \
+tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
