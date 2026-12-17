@@ -499,10 +499,10 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("refs")
                     .and_then(Value::as_array)
                     .ok_or("evidence refs missing")?;
-                let detail = data
-                    .get("detail")
-                    .and_then(Value::as_str)
-                    .ok_or("evidence detail missing")?;
+                let detail = data.get("detail").ok_or("evidence detail missing")?;
+                if !detail.is_null() && !detail.is_string() {
+                    return Err("evidence detail is malformed".into());
+                }
                 evidence.push(serde_json::json!({
                     "record_id": required_string(&record, "record_id")?,
                     "seq": seq,
@@ -1274,6 +1274,53 @@ mod journal_tests {
         value["payload"] = payload;
         resign(&mut value);
         value
+    }
+
+    #[test]
+    fn projects_current_evidence_and_rejects_malformed_payloads() {
+        let intent = lifecycle_record(
+            1,
+            None,
+            "intent.submitted",
+            revision_payload("intent-1", 1, None, "work"),
+        );
+        let revision = intent["payload"]["revision_hash"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let evidence_payload = serde_json::json!({
+            "schema":"ozagia.outcomes.evidence_reference.v1",
+            "source":"native-worker",
+            "revision_hash":revision,
+            "refs":["attempt-1"],
+            "detail":"{\"worker_telemetry\":{\"tokens_in\":20}}"
+        });
+        let evidence = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            evidence_payload.clone(),
+        );
+        let projected = project_work(&journal(&[intent.clone(), evidence]), "intent-1").unwrap();
+        assert_eq!(projected["evidence"].as_array().unwrap().len(), 1);
+        assert_eq!(projected["evidence"][0]["seq"], 2);
+        assert_eq!(
+            projected["evidence"][0]["detail"],
+            evidence_payload["detail"]
+        );
+        assert_eq!(projected["evidence"][0]["stale"], false);
+
+        let mut malformed = evidence_payload;
+        malformed["detail"] = Value::Bool(true);
+        let malformed = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            malformed,
+        );
+        assert!(project_work(&journal(&[intent, malformed]), "intent-1")
+            .unwrap_err()
+            .contains("evidence detail is malformed"));
     }
 
     #[test]
