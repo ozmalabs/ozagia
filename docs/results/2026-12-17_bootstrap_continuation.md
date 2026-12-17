@@ -1005,6 +1005,46 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+## Fresh one-snapshot B0/B1 real-plan parity and B3 re-audit
+
+The current local authorized manifest exports snapshot
+`3eebdfdbe48a34dcee7c2fbc70409697acf5c13e4cf9fc323ea2989aea0225eb`:
+6 declared members, 7 plans, 128 task rows, 149 edges, 3 digest-only rejected
+rows, no recognized omissions, no ambiguous IDs, 1 unresolved impact link, and
+128 unknown CI results. All 128 source rows are stale or dirty-pinned (55 dirty,
+73 stale in the queue). Python and the Rust unified client consumed one exact
+JSON export. On the first declared SDK impact edge (I2 → OzmaOS D3), their
+brief and impact objects were exactly equal. The impact result retained the
+same-plan SDK consumers and the explicitly declared D3 consumer; critical-path
+and queue outputs carried the identical snapshot digest. The queue returned 0
+candidates, 76 blocked, 52 unknown, 0 verified-done, and 0 ambiguous. Unknown
+CI and stale source pins are not accepted as successful completion or work
+eligibility.
+
+This refresh differs from earlier checkpoint counts and snapshots; those are
+historical observations, not current state. The manifest still covers all six
+authorized configured roots and all seven plan paths, but coverage is only of
+recognized structured task tables. It does not resolve the missing media
+implementation gate from prose, prove current controller/media readiness, or
+supply CI receipts. Do not backfill tasks or edges from unapproved inference.
+
+B2/B3/B4/B5 remain bounded by existing owners/contracts: the current journal
+fixture is disposable and external; admission is an untrusted caller-proposal
+adapter with no durable host binding; no eligible task exists in the live
+queue; the graph has no authenticated operator/G2 receipt; and the B4 native
+harness/replay is offline-only, without the required end-to-end two-worker,
+independent-review, stale-verification, restart/resume acceptance. These are
+authority and evidence gates, not opportunities to force claims through the
+read-only projection. Continue fixture tests or read-only parity only until the
+relevant handoff and approvals arrive.
+
+Focused checks after recording this current-state audit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed.
+- `.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
+- The exact-byte parity canary immediately preceding these checks passed on snapshot `3eebdfdbe48a34dcee7c2fbc70409697acf5c13e4cf9fc323ea2989aea0225eb`. A subsequent read-only manifest export observed `d3591090573a4b93f32df2aaab0fd86d183982c3bd4db994369defdf9a6f41a0`, with the same reported counts and a 13-task partial critical path. Snapshot digests vary as tracked source/dirty state changes; never combine cross-command output into one snapshot.
+
 ## Current B3 read-only queue and admission boundary
 
 A fresh `.ozagia/portfolio.json` export was piped to the Rust queue projection;
