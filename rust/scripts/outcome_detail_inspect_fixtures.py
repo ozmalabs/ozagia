@@ -119,6 +119,53 @@ def materialized_cases() -> list[dict]:
             "page": page,
             "expected": _build_view(page),
         })
+
+    with tempfile.TemporaryDirectory(prefix="ozagia-detail-revised-") as temp:
+        root = Path(temp)
+        store = OutcomeStore(root, state_dir=root / ".ozagia")
+        intent = store.submit_intent(
+            "Investigate the current behavior", criteria=["evidence gathered"],
+            context_refs=["workspace:fixture"], project_ref="project:fixture",
+            interpretation="read-only investigation", principal="fixture",
+            conversation_ref="conversation:fixture", intent_id="revised-inspect",
+            idempotency_key="revised-submit", now_ms=3000,
+        )["intent_id"]
+        store.add_work(
+            intent, "Queued on old revision", work_id="stale-queued-work",
+            idempotency_key="revised-stale-work", now_ms=3100,
+        )
+        running_work = store.add_work(
+            intent, "Still running on old revision", work_id="old-running-work",
+            idempotency_key="revised-running-work", now_ms=3200,
+        )
+        store.start_attempt(
+            intent, running_work["work_id"], attempt_id="old-running-attempt",
+            idempotency_key="revised-old-attempt", now_ms=3300,
+        )
+        store.record_outcome(
+            intent, status="partial", summary="initial evidence was incomplete",
+            idempotency_key="revised-prior-outcome", now_ms=3350,
+        )
+        store.revise_intent(
+            intent, "Investigate the failure mode", criteria=["failure explained"],
+            reason="new evidence changed the question", expected_revision=1,
+            idempotency_key="revised-steering", now_ms=3400,
+        )
+        current_work = store.add_work(
+            intent, "Current revision investigation", work_id="current-work",
+            idempotency_key="revised-current-work", now_ms=3500,
+        )
+        store.start_attempt(
+            intent, current_work["work_id"], attempt_id="current-attempt",
+            idempotency_key="revised-current-attempt", now_ms=3600,
+        )
+        page = store.inspect(intent)
+        page["journal"]["path"] = "<temporary-journal>"
+        cases.append({
+            "name": "materialized_revised_inspect",
+            "page": page,
+            "expected": _build_view(page),
+        })
     return cases
 
 
