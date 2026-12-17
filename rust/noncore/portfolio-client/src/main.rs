@@ -10,6 +10,9 @@ const MAX_PAYLOAD_BYTES: usize = 16 * 1024;
 struct AttemptRow {
     id: String,
     state: String,
+    revision: u64,
+    revision_hash: String,
+    last_seq: u64,
 }
 
 #[derive(Clone)]
@@ -200,6 +203,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     AttemptRow {
                         id: attempt_id,
                         state: "queued".into(),
+                        revision: row.revision,
+                        revision_hash: row.revision_hash.clone(),
+                        last_seq: seq,
                     },
                 );
             }
@@ -235,6 +241,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                             AttemptRow {
                                 id: attempt_id.clone(),
                                 state: "running".into(),
+                                revision: row.revision,
+                                revision_hash: row.revision_hash.clone(),
+                                last_seq: seq,
                             },
                         );
                     }
@@ -246,6 +255,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                             AttemptRow {
                                 id: attempt_id.clone(),
                                 state: "running".into(),
+                                revision: row.revision,
+                                revision_hash: row.revision_hash.clone(),
+                                last_seq: seq,
                             },
                         );
                     }
@@ -258,6 +270,10 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if row.state == "queued" {
                     row.state = "running".to_owned();
                 }
+                attempts
+                    .get_mut(id)
+                    .expect("attempt was matched above")
+                    .last_seq = seq;
                 row.last_seq = seq;
             }
             "attempt.finished" => {
@@ -394,7 +410,15 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        serde_json::json!({"intent_id":intent_id,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],"work":rows,"authority":"read_only_projection"}),
+        serde_json::json!({"intent_id":intent_id,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],            "work": rows,
+            "attempts": attempts.iter().map(|(work_id, attempt)| serde_json::json!({
+                "attempt_id": attempt.id,
+                "work_id": work_id,
+                "state": attempt.state,
+                "revision": attempt.revision,
+                "revision_hash": attempt.revision_hash,
+                "last_seq": attempt.last_seq
+            })).collect::<Vec<_>>(),"authority":"read_only_projection"}),
     )
 }
 
@@ -900,6 +924,13 @@ mod journal_tests {
             }),
         );
         let h3 = required_string(&third, "record_hash").unwrap().to_owned();
+        let queued_projection = project_work(
+            &journal(&[first.clone(), second.clone(), third.clone()]),
+            "intent-1",
+        )
+        .unwrap();
+        assert_eq!(queued_projection["attempts"][0]["state"], "queued");
+        assert_eq!(queued_projection["attempts"][0]["revision"], 1);
         let fourth = lifecycle_record(
             4,
             Some(&h3),
