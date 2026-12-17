@@ -675,6 +675,22 @@ cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.
 
 Results: route-policy **23 passed** across five suites; formatting and strict Clippy passed. The pre-commit authorized graph at digest `fa603e1c202a482172a1424d0c68bb4896d6dbaa7f553da7e469486729b1bc96` had 132 tasks, all CI unknown, and Rust queue partition 93 blocked, 39 unknown, zero candidates. This live graph has no failed-CI task to exercise the new branch; the regression is synthetic and does not grant routing, admission, or dispatch authority. After commit `ae14f22b61`, a fresh graph at `d4c2c25022075f670cf352482717aa8ae90361010c92db0a3f29176f6b603020` retained 132 tasks/154 edges and one unresolved impact. Python/Rust SDK I2 brief and impact consumer IDs matched on the same bytes: 3 brief consumers, 7 impact consumers; queue remained 93 blocked, 39 unknown, and 0 candidates. This digest supersedes the prior export for current-state claims.
 
+## Preserved B4-to-MR1 canary rerun
+
+The preserved native-agent B4 fixture was run against this branch's Rust route-policy manifest. It exercises the recorded MR0 replay projection through the B4 request adapter and MR1 CLI, including matched-review credit, reopened-review withdrawal, correction, scope and execution-profile isolation, unavailable current routes, and refusal of wrong-scope inputs. The fixture uses scripted providers and a disposable calculator repository; it is offline canary evidence only, not live model qualification or B3 journal admission.
+
+Exact successful invocation (run from the preserved B4 checkout):
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml \
+PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src \
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+/applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Result: **1 passed in 13.36s**. No live provider, agent transfer, external source write, or production journal operation. The earlier invocation from the bootstrap root selected a test path absent there and ran no tests; the successful command above runs the preserved test at its actual checkout.
+
 ## Latest authorized graph and B3 gate
 
 After the evidence-only OS scope correction, the authorized graph refreshed to `a5e63aab567bcb374ad48dc378b572b84ab2e33ba11ab98a6dc3460abf0aebe1`: 6 members, 7 plans, 132 tasks, 154 edges, 3 digest-only rejected rows, no omissions or ambiguous IDs, and 1 unresolved impact. The count increase from 131/153 is the source plan’s newly declared `ozagia:ozagia-ui-001:R5` task and its `R5 → R4` dependency; no code change or inference produced it. The graph preserves 13 OS D0–D13 work packages as unknown. Rust queue partition is 93 blocked, 39 unknown, zero verified-done, zero candidates and zero ambiguous tasks. All 132 CI observations are unknown. The remaining unresolved SDK I2→media R-media.impl relation is a prose gate, intentionally not imported as a task. B3 runtime admission remains gated by the absence of eligible candidates and the lack of an approved production `ClaimJournal` host binding.
