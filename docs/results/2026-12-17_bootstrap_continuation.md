@@ -284,6 +284,28 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-brief-ambiguity.json > /tmp/ozagia-brief-ambiguity-rust.json
 ```
 
+## Integrated graph and routing regression sweep
+
+The post-change offline regression sweep passed: Python graph/CLI plus route request/evidence tests 63 passed; scoped Ruff passed. Rust `portfolio-queue` passed 4 tests, `portfolio-view` 10, `portfolio-client` 3, `portfolio-admission` 13, and `route-policy` 19 (11 preview, 8 replay); `cargo fmt -- --check` passed for all five crates.
+
+Read-only authorized graph/CLI smoke used one exported JSON snapshot and exercised Rust brief, impact, critical path, and queue. Snapshot `dacdf34b9647920d5c4dbbc5a96996b7c0d56256bead46beb19b068a5f5cf83c`: 6 members, 104 tasks. The SDK T2 brief matches Python (sole consumer `ozma-sdk-coherence:interface-intent:T3`); `impact SDK` matched and consumer qualified IDs both match Python (37 each); critical path is 13 tasks and `partial`, not falsely complete. The current graph has 0 queue candidates and 84 blocked tasks, so this source cannot supply a current eligible task for a live-graph MR1 routing preview. No route was dispatched.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py tests/test_route_request.py tests/test_route_evidence.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py src/ozagia/eval/route_request.py src/ozagia/eval/route_evidence.py tests/test_portfolio.py tests/test_route_request.py tests/test_route_evidence.py
+for crate in portfolio-queue portfolio-view portfolio-client portfolio-admission route-policy; do cargo test --locked --offline --manifest-path "rust/noncore/$crate/Cargo.toml"; done
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-integrated-graph.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-bootstrap-integrated-graph.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact SDK < /tmp/ozagia-bootstrap-integrated-graph.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-bootstrap-integrated-graph.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-integrated-graph.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
