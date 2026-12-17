@@ -244,6 +244,12 @@ the staged package's three unit and eight CLI integration tests also pass
 under Rust 1.70 with the same local patches. Rust 1.70 is the declared
 minimum version. No publish was performed. Registry-only clean-install,
 native platform packaging and rollback evidence remain open.
+After the graph-reader UTF-8 and directory diagnostics changes, stable
+`cargo package --offline --locked` again verifies both report and CLI
+archives. Their extracted packages pass Rust 1.70 tests (17 report tests, 11
+CLI tests) using the verification lockfile and local unpublished-crate
+patches. This checks the archived code against locked dependencies; a fresh
+Rust 1.70 resolver and registry-only install remain unverified.
 GE12 applies at the task-journal consumer decision. Keep lost acknowledgement
 separate from missing recipient effect; restore operation identity on replay;
 retain decisive warnings in projections. Use existing task evidence and ask
