@@ -468,6 +468,20 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 cmp /tmp/ozagia-b0-invalid-separator-a.json /tmp/ozagia-b0-invalid-separator-b.json
 ```
 
+## Current B1 acceptance after importer updates
+
+A fresh authorized export at snapshot `f1e43f1f58a3e1b4b920544555e263d9c10b80edffd3be8fa26125117413b0ef` has 6 members, 7 plans, 105 tasks, 141 edges, 3 digest-only rejected rows, 0 file omissions, 2 unresolved impact links, and unknown CI for all 105 tasks. The 13-task critical path is `partial` because unresolved dependencies remain. Local source checkouts can change between exports, so this is the current observed count rather than an immutable portfolio total.
+
+Rust brief, impact, critical path and queue all accepted this exact Python export and emitted the same snapshot identity. Python/Rust SDK T2 brief contract fields match (owner `Ozagia + SDK`, status `unknown`, readiness `blocked`, source state `stale`, blockers I1/T0, consumer T3); impact matches T2 and agrees on six cross-project consumers (T3, T4, IQ, Ozagia I5, O2, O4); critical path task list and state agree exactly. Rust queue covers all 105 tasks as 85 blocked and 20 unknown, with 0 candidates and 0 ambiguous. An initial assertion used the prior export's expected 84/21 queue counts and failed; inspecting current output showed 85/20, and the corrected assertion against Python readiness classes passed. No task was admitted or dispatched.
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-final-acceptance.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-final-acceptance.json > /tmp/ozagia-final-brief-rust.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-final-acceptance.json > /tmp/ozagia-final-impact-rust.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-final-acceptance.json > /tmp/ozagia-final-critical-rust.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-final-acceptance.json > /tmp/ozagia-final-queue-rust.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
