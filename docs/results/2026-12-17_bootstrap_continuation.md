@@ -1787,6 +1787,39 @@ passed; Ruff clean. Authorized portfolio snapshot
 tasks, reports a partial critical path, and matches Rust exactly. No graph,
 journal, or sibling checkout writes.
 
+## Qualified namespace identity validation
+
+B1 previously allowed plan IDs from the explicit manifest to contain `:` or
+repeat within one member. A colon broke the Rust client’s required
+`project:plan:local_id` decomposition; repeated plan IDs could alias distinct
+source files under one qualified plan ID. The Python importer now only emits
+rows for namespace components matching the Rust delimiter-safe bound, reports
+unsafe IDs as plan omissions, and quarantines every plan sharing a duplicate ID
+before reading either file. Valid tables inside a member with an omitted plan
+remain visible but `source_revision_state=partial`, so they cannot become queue
+candidates. Unsafe member IDs are quarantined before checkout inspection.
+
+Regression coverage includes colon, whitespace and overlong plan IDs, duplicate
+plan IDs with a read guard proving neither plan is opened, plus existing
+qualified task duplication. For each unsafe-plan fixture, the valid sibling plan
+survives, the member is partial, and the Rust client accepts the exact graph.
+
+Verification after the final code edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-namespace-safe-graph.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-namespace-safe-graph.json > /tmp/ozagia-namespace-safe-rust.json
+```
+
+Results: portfolio plus CLI 78 passed; Ruff clean. The current authorized graph
+has 6 members, 7 plans, 128 tasks, 149 edges, 3 digest-only rejected rows, no
+omissions or ambiguous IDs, 1 unresolved impact link, 128 unknown CI states,
+and a `partial` critical path. Rust and Python critical-path output agreed for
+snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
+No manifest, plan, journal or sibling checkout was written.
+
 ## Re-run joined B4 MR1 CLI canary
 
 The preserved B4 native harness checkout and its private virtualenv were

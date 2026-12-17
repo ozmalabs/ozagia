@@ -18,6 +18,11 @@ from ozagia.core import bounded_read
 
 MAX_MANIFEST_BYTES = 256 * 1024
 MAX_PLAN_BYTES = 2 * 1024 * 1024
+_NAMESPACE_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}\Z")
+
+
+def _valid_namespace_id(value: Any) -> bool:
+    return isinstance(value, str) and _NAMESPACE_ID.fullmatch(value) is not None
 
 
 def _unique_json_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -201,6 +206,12 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             members.append({"id": None, "state": "invalid", "reason": "member requires a non-empty id"})
             continue
         member_id = entry["id"]
+        if not _valid_namespace_id(member_id):
+            members.append({"id": member_id, "root": None, "revision": entry.get("revision"),
+                            "observed": {"state": "unavailable"}, "state": "invalid",
+                            "plans": [], "omissions": [],
+                            "reason": "member id is not a safe qualified namespace component"})
+            continue
         if member_id in duplicate_member_ids:
             members.append({"id": member_id, "root": None, "revision": entry.get("revision"),
                             "observed": {"state": "ambiguous"}, "state": "invalid",
@@ -220,9 +231,21 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             member.update(state="invalid", reason="root and plans array are required")
             members.append(member)
             continue
+        plan_id_counts: dict[str, int] = {}
+        for plan in plans:
+            if isinstance(plan, dict) and isinstance(plan.get("id"), str):
+                plan_id_counts[plan["id"]] = plan_id_counts.get(plan["id"], 0) + 1
         for plan in plans:
             if not isinstance(plan, dict) or not isinstance(plan.get("id"), str) or not isinstance(plan.get("path"), str):
                 member["omissions"].append({"state": "invalid", "reason": "plan requires id and path"})
+                continue
+            if not _valid_namespace_id(plan["id"]):
+                member["omissions"].append({"id": plan["id"], "state": "invalid",
+                                            "reason": "plan id is not a safe qualified namespace component"})
+                continue
+            if plan_id_counts[plan["id"]] > 1:
+                member["omissions"].append({"id": plan["id"], "state": "invalid",
+                                            "reason": "duplicate plan id"})
                 continue
             plan_path = Path(plan["path"])
             candidate = (root / plan_path).resolve() if not plan_path.is_absolute() else plan_path.resolve()

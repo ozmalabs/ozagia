@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from ozagia.core import portfolio
 
 
@@ -1016,6 +1018,63 @@ def test_dirty_or_stale_source_revision_cannot_prove_task_readiness(tmp_path):
     stale = portfolio.load(manifest)
     assert {task["source_revision_state"] for task in stale["tasks"]} == {"stale"}
     assert all(task["readiness"] == "unknown" for task in stale["tasks"])
+@pytest.mark.parametrize("bad_id", ["bad:plan", "has space", "x" * 129])
+def test_unsafe_plan_ids_are_reported_without_emitting_unqualified_tasks(tmp_path, bad_id):
+    import subprocess
+
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| T0 | — | SDK | valid task |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "sdk", "root": ".", "plans": [
+            {"id": bad_id, "path": "plan.md"},
+            {"id": "safe-plan", "path": "plan.md"},
+        ]
+    }]}))
+
+    graph = portfolio.load(manifest)
+
+    assert [task["id"] for task in graph["tasks"]] == ["sdk:safe-plan:T0"]
+    assert graph["members"][0]["state"] == "partial"
+    assert graph["members"][0]["omissions"] == [{
+        "id": bad_id, "state": "invalid",
+        "reason": "plan id is not a safe qualified namespace component",
+    }]
+    rust = subprocess.run(
+        ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+         "rust/noncore/portfolio-client/Cargo.toml", "--", "critical-path"],
+        input=json.dumps(graph, ensure_ascii=False, sort_keys=True).encode(),
+        capture_output=True, check=True,
+    )
+    assert json.loads(rust.stdout)["critical_path"]["state"] == "complete"
+
+
+def test_duplicate_plan_ids_are_quarantined_before_plan_reads(tmp_path, monkeypatch):
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "sdk", "root": ".", "plans": [
+            {"id": "same", "path": "first.md"},
+            {"id": "same", "path": "second.md"},
+        ]
+    }]}))
+    original_read = portfolio._read
+
+    def guarded_read(root, path, limit):
+        if path == manifest.resolve():
+            return original_read(root, path, limit)
+        raise AssertionError("duplicate plan identities must be rejected before plan reads")
+
+    monkeypatch.setattr(portfolio, "_read", guarded_read)
+    graph = portfolio.load(manifest)
+
+    assert graph["tasks"] == []
+    assert graph["members"][0]["state"] == "partial"
+    assert [row["reason"] for row in graph["members"][0]["omissions"]] == [
+        "duplicate plan id", "duplicate plan id",
+    ]
+
 
 def test_duplicate_member_ids_are_quarantined_before_checkout_reads(tmp_path, monkeypatch):
     from ozagia.core import portfolio as module
@@ -1046,16 +1105,16 @@ def test_duplicate_member_ids_are_quarantined_before_checkout_reads(tmp_path, mo
 
 
 def test_duplicate_qualified_task_ids_are_preserved_and_non_actionable(tmp_path):
-    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| A | — | SDK | first row |\n| B | A | SDK | depends on ambiguous A |\n""")
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| A | — | SDK | first row |\n| A | — | SDK | duplicate source row |\n| B | A | SDK | depends on ambiguous A |\n""")
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"version": 1, "members": [{"id": "sdk", "root": ".", "plans": [
-        {"id": "plan", "path": "plan.md"}, {"id": "plan", "path": "plan.md"}
+        {"id": "plan", "path": "plan.md"}
     ]}]}))
     graph = portfolio.load(manifest)
     duplicate_rows = [task for task in graph["tasks"] if task["id"] == "sdk:plan:A"]
     assert len(duplicate_rows) == 2
     assert all(task["identity_state"] == "ambiguous" and task["readiness"] == "unknown" for task in duplicate_rows)
-    assert graph["counts"]["ambiguous_task_ids"] == 2
+    assert graph["counts"]["ambiguous_task_ids"] == 1
     assert graph["critical_path"] == {"state": "unknown", "reason": "duplicate qualified task IDs prevent unambiguous ordering"}
     assert not any(edge.get("kind") == "depends_on" and edge["to"] == "sdk:plan:A" for edge in graph["edges"])
     assert portfolio.brief(graph, "sdk:plan:A")["ok"] is False
