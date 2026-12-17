@@ -3903,9 +3903,19 @@ raw projection; it does not establish validation or approval.
 
 The Rust evidence projection now applies canonical evidence bounds without
 upgrading evidence trust: source text is canonicalized and limited to 300
-characters, refs are unique canonical strings with the 32-item/512-character
-bounds, and nullable detail is limited to 2,000 characters. Reducer tests reject
-whitespace-noncanonical sources, duplicate refs, and oversized detail.
+Unicode characters, refs are unique canonical strings with the 32-item/512-
+character bounds, and nullable detail is limited to 2,000 Unicode characters.
+Reducer tests reject whitespace-noncanonical sources, duplicate refs, and
+oversized ASCII and multibyte detail.
+
+Verification after the Unicode-bound regression:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+```
+Result: format check clean; 19 Rust tests passed; native evidence canary passed.
 
 Verification after these final Rust edits:
 

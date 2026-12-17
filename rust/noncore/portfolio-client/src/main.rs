@@ -880,7 +880,9 @@ fn valid_record_id(value: &str) -> bool {
 
 fn canonical_text(value: &str, limit: usize, empty_allowed: bool) -> bool {
     let normalized = value.split_whitespace().collect::<Vec<_>>().join(" ");
-    value.len() <= limit && (empty_allowed || !normalized.is_empty()) && normalized == value
+    value.chars().count() <= limit
+        && (empty_allowed || !normalized.is_empty())
+        && normalized == value
 }
 
 fn valid_hash(value: &str) -> bool {
@@ -1391,6 +1393,11 @@ mod journal_tests {
             (
                 "detail",
                 Value::String("x".repeat(2001)),
+                "detail is malformed",
+            ),
+            (
+                "detail",
+                Value::String("🙂".repeat(2001)),
                 "detail is malformed",
             ),
         ] {
