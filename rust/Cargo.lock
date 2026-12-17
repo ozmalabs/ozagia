@@ -189,6 +189,14 @@ name = "ozagia-security-policy"
 version = "0.1.0"
 
 [[package]]
+name = "ozagia-view-cli"
+version = "0.1.0"
+dependencies = [
+ "ozagia-report",
+ "serde_json",
+]
+
+[[package]]
 name = "ozagia-widget-ir"
 version = "0.1.0"
 dependencies = [

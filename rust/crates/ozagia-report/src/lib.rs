@@ -153,8 +153,7 @@ pub fn repo_apertures(root: impl AsRef<Path>) -> Result<BTreeMap<String, Value>,
                 format!("exceeds {MAX_APERTURE_SOURCE_FILES} source files"),
             ));
         }
-        let file_name = name
-            .to_str()
+        name.to_str()
             .ok_or_else(|| error("apertures", "source filename is not valid UTF-8"))?;
         let path = directory.join(&name);
         let bytes = ozagia_fs::read_bytes(root, &path, MAX_APERTURE_SOURCE_BYTES as i64)
@@ -166,7 +165,7 @@ pub fn repo_apertures(root: impl AsRef<Path>) -> Result<BTreeMap<String, Value>,
                 format!("exceeds the {MAX_APERTURE_TOTAL_SOURCE_BYTES}-byte total limit"),
             ));
         }
-        sources.push((file_name.to_owned(), bytes));
+        sources.push((path.to_string_lossy().into_owned(), bytes));
     }
     repo_apertures_from_sources(sources)
 }

@@ -178,3 +178,24 @@ fn repository_aperture_loader_reads_explicit_root_safely() {
     }
     let _ = fs::remove_dir_all(root);
 }
+
+#[test]
+fn discovered_aperture_parse_error_keeps_full_source_path() {
+    use std::fs;
+
+    let root = std::env::temp_dir().join(format!(
+        "ozagia-report-aperture-error-{}",
+        std::process::id()
+    ));
+    let _ = fs::remove_dir_all(&root);
+    let directory = root.join("ozagia/apertures");
+    fs::create_dir_all(&directory).unwrap();
+    let source = directory.join("broken.toml");
+    fs::write(&source, "title = [\n").unwrap();
+    let error = repo_apertures(&root).unwrap_err().to_string();
+    assert!(
+        error.starts_with(&format!("{}: TOML parse error", source.display())),
+        "{error}"
+    );
+    let _ = fs::remove_dir_all(root);
+}

@@ -164,14 +164,14 @@ the Python-compatible JSON diagnostic mapper allocation cleanup. The current
 report API source SHA-256 is
 `c41a6cac19028bbbc22fb90d39168943808d9b9a1831001edd71d818bfe55afd`;
 the report view/diagnostic mapper SHA-256 is
-`5a66495174aebe07e5a3f8184d780a579c71ee0d8891cd211eddd9b182c9989b`. The
+`c55cd765af19452eca3d06840f1dc0c4762b8158bc7e7b06147379ce97ef0976`. The
 current CLI source SHA-256 is
 `332d68200092d29c406b06d27e63b5ecaccf7a5d2ebb1b8e52b8797acaeabf67`; its
 integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 The report graph-reader diagnostic mapper in
 `rust/crates/ozagia-report/src/view.rs` has SHA-256
-`5a66495174aebe07e5a3f8184d780a579c71ee0d8891cd211eddd9b182c9989b`.
+`c55cd765af19452eca3d06840f1dc0c4762b8158bc7e7b06147379ce97ef0976`.
 Stable command:
 `TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/ozagia-o7-read-graph/.rust-target CARGO_BUILD_JOBS=2 cargo test --offline --locked --manifest-path rust/Cargo.toml -p ozagia-view-cli -p ozagia-report`;
 Rust 1.70 command:
@@ -194,21 +194,26 @@ without modifying its target.
 Twenty-seven malformed JSON inputs now match Python's diagnostic text, line,
 column and character position, including missing values/delimiters, malformed
 literals/numbers, incomplete and invalid Unicode escapes, unquoted keys,
-trailing commas/data and EOF contexts. Additional differential probes exposed
-and closed sorted-key listing, unknown-aperture diagnostics, and full
-source-path attribution for malformed repository apertures. The validator
-passes with both stable and Rust 1.70 binaries. TOML parser wording remains
-implementation-specific while error status and source attribution match.
+trailing commas/data and EOF contexts. Python's `NaN`, `Infinity` and
+`-Infinity` scalar extensions now also match the non-object graph category.
+The shared read-graph fixture SHA-256 is
+`baa85a2ea3d514c715764f451de4efac0afd907ef584aa7692ce66f487da22da`.
+Additional differential probes exposed and closed sorted-key listing,
+unknown-aperture diagnostics, and full source-path attribution for malformed
+repository apertures. The validator passes with both stable and Rust 1.70
+binaries. TOML parser wording remains implementation-specific while error
+status and source attribution match.
 The CLI integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 Validator SHA-256:
-`1eada6ce9767ee28dc8665f39b686f919bfa0a78ccee11b3b84971835461aa21`.
+`57c72fa723239b8cfa6ef53a4dc4ac03e318ac5d91a9c441416adb9651d62c1b`.
 
 This is a consumer smoke slice, not full `view_cli.py` parity: decimal blocks
 newer than Unicode 15.0, process-specific Python integer digit-limit overrides,
-more filesystem error conditions, uncommon malformed JSON categories and
-broader argument/data fixtures still need direct differential coverage. It
-remains opt-in and does not change Python routing.
+more filesystem error conditions, uncommon malformed JSON categories,
+nested Python non-finite constants and broader argument/data fixtures still
+need direct differential coverage. It remains opt-in and does not change
+Python routing.
 
 The CLI package gate verifies the generated archive locally. Its path
 dependency on the not-yet-published `ozagia-report` includes an explicit

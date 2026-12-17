@@ -21,6 +21,21 @@
       "error_kind": "not_object"
     },
     {
+      "name": "Python non-finite NaN scalar",
+      "content": "NaN",
+      "error_kind": "not_object"
+    },
+    {
+      "name": "Python non-finite positive infinity scalar",
+      "content": "Infinity",
+      "error_kind": "not_object"
+    },
+    {
+      "name": "Python non-finite negative infinity scalar",
+      "content": "-Infinity",
+      "error_kind": "not_object"
+    },
+    {
       "name": "invalid UTF-8",
       "bytes": [123, 255, 125],
       "error_kind": "read"
