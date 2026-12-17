@@ -2886,6 +2886,25 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B2 external offline claim-journal contract retest
+
+Re-ran the disposable external Linux contract harness against the current
+sibling `project-task-journal` and this branch's Rust portfolio queue:
+
+```sh
+cd /applications/data/projects/ozmadev/integration/ozagia-claim-check
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-claim-check-target \
+  cargo test --offline --locked --manifest-path Cargo.toml
+```
+
+Result: all 6 contract tests passed, covering race/restart, expired overlapping
+claim replay, live-claim epoch fencing, preview conflict preservation,
+preview-before-claim, and cancellation/stale sender/lost-reply idempotency.
+Build artifacts were directed to `/tmp`; the disposable journal fixtures use
+private temporary directories and remove them on teardown. This validates the
+external B2 journal contract only, not integration into the portfolio-admission
+adapter, SDK host lease, G2 grant, or production authority.
+
 ## B5 controller SIGKILL recovery canary
 
 Ran the disposable native split-runner recovery fixture that kills the
