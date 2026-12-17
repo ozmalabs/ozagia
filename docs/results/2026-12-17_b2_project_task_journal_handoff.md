@@ -60,11 +60,34 @@ generation cannot take over an unexpired active claim; a path-changing preview
 is refused while that task has a live claim; and new v2 records hash the
 caller-pinned decision time so expired overlapping claims replay against the
 time at which each event was accepted. The existing v1 schema/hash remains
-readable with its historical replay behavior. The journal suite passes 44/44;
+readable with its historical replay behavior. The journal suite passed 53/53
+on the current B3 checkpoint;
 the stable external claim-check suite passes 6/6, including all four reproductions,
 race/restart, and cancel/lost-reply. Cargo 1.70 cannot parse that external
 crate’s version-4 lockfile, so its cross-version probe stops before compilation;
-the journal crate itself passes all 44 tests on Rust 1.70.
+the earlier journal baseline passed all 44 tests on Rust 1.70.
+
+**GE12 replay/projection checkpoint (December 17).** Route evidence replay
+restores task revision, attempt, phase, route ID and recipient operation ID,
+and retains decisive warning/exclusion codes. It distinguishes a lost
+acknowledgement when a recipient effect is verified from an effect that has
+not been observed. Neither an acknowledgement nor a replayed route decision
+alone proves an effect. The B3 public contract fixture pins these fields and
+distinctions. The six-case external claim-check passes, including preview
+requirements, live-claim fencing, conflict preservation, restart/race,
+expired-overlap replay, cancellation and lost-reply idempotency.
+
+Allocation projection does not estimate recipient outcomes, contribution or
+alternative cost; it preserves readiness and decisive warnings without
+claiming fulfilment. Those measures remain explicitly not observed/not
+estimated/not compared in the B3 fixture and are deferred to B6's observed
+evaluation. Before adaptive routing evaluates alternatives or selects
+automatically, honor the inquiry rule: compare against doing nothing and report
+inquiry cost and actual recipient outcomes separately. No outcome inference,
+paid exploration, graph write, dispatch or authority transfer is introduced.
+The checkpoint command used `TMPDIR=/tmp`, a disk-backed
+`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`,
+and `CARGO_BUILD_JOBS=2`.
 
 The disposable `FileJournal` takes an OS-level exclusive lock while it replays,
 validates expected revision and claim/path conflicts, and appends/fsyncs one
