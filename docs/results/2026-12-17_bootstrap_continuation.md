@@ -1681,6 +1681,21 @@ is a disposable contract. The durable handoff is the existing
 `ClaimJournal` interface plus the tested wire-event shape; production binding
 still awaits the owner-approved journal artifact and host lease contract.
 
+## Python and Rust views refuse unsupported dependency evidence
+
+The Rust shared view parser already rejected dependency edge states outside
+omitted/empty, `declared`, `resolved`, and `unresolved` before brief, impact,
+or critical-path traversal. Python `impact` previously treated any non-`unresolved`
+state as a resolved dependency, creating a fail-open difference between the
+shared clients. The Python view now refuses unsupported `depends_on` states;
+`brief` inherits the same rule through impact traversal. Regression
+`test_python_views_refuse_unsupported_dependency_edge_state` covers both entry
+points.
+
+Checks after the final edits: `tests/test_portfolio.py tests/test_cli.py` → 71
+passed; scoped Ruff clean; Rust portfolio-view tests 12 passed; Rust client
+suite 13 passed; view rustfmt check clean. No graph or journal writes.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional

@@ -543,6 +543,12 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
         matched = [task for task in tasks
                    if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).casefold()
                           for term in terms)]
+    if any(
+        edge.get("kind") == "depends_on"
+        and edge.get("state", "") not in {"", "declared", "resolved", "unresolved"}
+        for edge in graph.get("edges", [])
+    ):
+        raise ValueError("unsupported dependency edge state")
     id_counts: dict[str, int] = {}
     for task in graph.get("tasks", []):
         id_counts[task["id"]] = id_counts.get(task["id"], 0) + 1

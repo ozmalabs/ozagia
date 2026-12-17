@@ -469,6 +469,27 @@ def test_brief_and_impact_share_stable_snapshot(tmp_path):
         portfolio.impact(graph, "   ... --- ")
 
 
+def test_python_views_refuse_unsupported_dependency_edge_state(tmp_path):
+    import pytest
+
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| T0 | — | SDK | root contract |
+| T1 | T0 | SDK | downstream use |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "sdk", "root": ".", "plans": [{"id": "api", "path": "plan.md"}]}
+    ]}))
+    graph = portfolio.load(manifest)
+    graph["edges"][0]["state"] = "unverified"
+
+    with pytest.raises(ValueError, match="unsupported dependency edge state"):
+        portfolio.impact(graph, "sdk:api:T0")
+    with pytest.raises(ValueError, match="unsupported dependency edge state"):
+        portfolio.brief(graph, "sdk:api:T0")
+
+
 def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path):
     import subprocess
 
