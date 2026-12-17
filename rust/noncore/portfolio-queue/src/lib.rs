@@ -190,7 +190,11 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         }
         match (&task.plan, &task.local_id) {
             (Some(plan), Some(local_id))
-                if task.id == format!("{}:{}:{}", task.project, plan, local_id) => {}
+                if !plan.trim().is_empty()
+                    && !local_id.trim().is_empty()
+                    && !plan.contains(':')
+                    && !local_id.contains(':')
+                    && task.id == format!("{}:{}:{}", task.project, plan, local_id) => {}
             (None, None) => {}
             _ => {
                 ambiguous.insert(task.id);
@@ -214,7 +218,11 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         }
         let dependency_edges_match = match (&task.plan, &task.local_id) {
             (Some(plan), Some(local_id))
-                if task.id == format!("{}:{}:{}", task.project, plan, local_id) =>
+                if !plan.trim().is_empty()
+                    && !local_id.trim().is_empty()
+                    && !plan.contains(':')
+                    && !local_id.contains(':')
+                    && task.id == format!("{}:{}:{}", task.project, plan, local_id) =>
             {
                 let expected: BTreeSet<_> = task
                     .needs

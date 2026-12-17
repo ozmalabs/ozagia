@@ -573,6 +573,39 @@ fn qualified_identity_mismatch_is_not_a_queue_candidate() {
 }
 
 #[test]
+fn qualified_identity_components_cannot_be_empty_or_contain_delimiters() {
+    for (component, value) in [
+        ("plan", ""),
+        ("plan", " "),
+        ("plan", "p:shadow"),
+        ("local_id", ""),
+        ("local_id", " "),
+        ("local_id", "T:shadow"),
+    ] {
+        let mut input = graph();
+        let task = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "ozagia:p:O1")
+            .unwrap();
+        task["plan"] = json!("p");
+        task["local_id"] = json!("O1");
+        task[component] = json!(value);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"),
+            "{component}={value:?}"
+        );
+        assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+        assert!(!queue
+            .verified_done
+            .iter()
+            .any(|row| row.id == "ozagia:p:O1"));
+    }
+}
+
+#[test]
 fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
     let mut input = graph();
     let first = project(&input.to_string()).unwrap();
