@@ -60,6 +60,10 @@ The Rust unified CLI already carried arbitrary task fields via its flattened DTO
 
 Focused verification: `tests/test_portfolio.py tests/test_route_request.py` → 18 passed; scoped Ruff passed. Current authorized graph: 104 tasks, 64 dirty-source and 40 stale-pin; no CI receipts, so 104 CI unknown; readiness 84 blocked, 20 unknown. No manifest, checkout, or CI record was edited. B2/B4/B3/B5 gates remain open.
 
+## Current actual-plan Python/Rust SDK parity
+
+One current export from `.ozagia/portfolio.json` was written to `$TMPDIR/ozagia-parity-final.json` and the exact same JSON bytes fed to `portfolio.brief`, `portfolio.impact`, and the Rust unified client's `brief` and `impact` commands. For `ozma-sdk-coherence:interface-intent:T2`, both report snapshot `c070c7c7410c2f4d85e1cb346ce0a69db7380823df00eaf0ca4d1de2fcc1e079`, owner `Ozagia + SDK`, blockers I1/T0, readiness `blocked`, and source pin state `stale`. Both `impact T2` match T2/T3 and return the same six consumers: SDK T3/T4/IQ and Ozagia I5/O2/O4. The first attempt used separate Python CLI imports and produced a different digest than the captured Rust input because sources changed between reads; it was discarded as parity evidence. Parity passes only when both clients consume the same pinned export.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
