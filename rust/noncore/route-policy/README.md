@@ -95,9 +95,7 @@ The crate also exposes `preview_json(Value)` and the one-shot CLI flag
 `--portfolio-preview`. It accepts a bounded `ozagia.portfolio.v1` graph
 projection (the caller must obtain it through the authorized portfolio CLI), one
 qualified task, a pinned snapshot digest, and route candidates with an explicit
-caller approval attestation. It refuses a preview when the requested qualified
-task ID appears more than once; the queue/view projections surface such IDs as
-ambiguous rather than selecting one by row order. That attestation is not an authorization grant; the
+caller approval attestation. It refuses a preview when the requested qualified task ID appears more than once; the queue/view projections surface such IDs as ambiguous rather than selecting one by row order. A task must also carry `source_revision_state: "current"`; missing, dirty, stale, unavailable, unpinned, and partial source rows refuse preview rather than entering the routing candidate set. Source freshness is distinct from CI status: current-source tasks with unknown CI can remain preview candidates, but the preview does not certify them. That attestation is not an authorization grant; the
 caller must validate locality, compatibility, disclosure, quota and cost before
 setting it. It binds replay scope to that digest, rejects blocked, completed, ambiguous,
 and out-of-scope tasks. Status must be known and nonterminal; `Open` with

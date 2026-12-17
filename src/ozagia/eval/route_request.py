@@ -57,6 +57,8 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('task is outside the portfolio member scope')
     if task.get('readiness') == 'blocked' or task.get('blockers'):
         raise ValueError('blocked task cannot produce a routing preview')
+    if task.get('source_revision_state') != 'current':
+        raise ValueError('task source revision is not current')
     if not isinstance(phase, str) or not phase.strip() or not isinstance(rubric, str) or not rubric.strip():
         raise ValueError('phase and rubric must be nonempty strings')
     if not isinstance(policy, dict) or not isinstance(routes, list):

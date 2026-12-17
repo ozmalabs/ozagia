@@ -11,7 +11,8 @@ def _portfolio():
     return {
         'schema': 'ozagia.portfolio.v1', 'snapshot_digest': 'graph-snapshot',
         'members': [{'id': 'sdk'}],
-        'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown', 'blockers': []}],
+        'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown',
+                   'source_revision_state': 'current', 'blockers': []}],
     }
 
 
@@ -97,6 +98,13 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
         build_portfolio_preview(projection, _portfolio() | {'tasks': [
             {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'blocked', 'blockers': ['dep']}
         ]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
+    for state in ('dirty', 'stale', 'unavailable', 'unpinned', 'partial', None):
+        task = {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown', 'blockers': []}
+        if state is not None:
+            task['source_revision_state'] = state
+        with pytest.raises(ValueError, match='source revision is not current'):
+            build_portfolio_preview(projection, _portfolio() | {'tasks': [task]}, *args[2:],
+                                    inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='caller-authorized scope'):
         build_portfolio_preview(replay(_events(), scope='foreign'), *args[1:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='Boolean approved'):

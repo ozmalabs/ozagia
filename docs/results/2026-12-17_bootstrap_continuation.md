@@ -220,6 +220,24 @@ cd /tmp/opencode/ozagia-bootstrap-b4
 OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
+## Python/Rust MR1 source provenance parity
+
+The Python `build_portfolio_preview` request builder now also requires `source_revision_state=current`, so it refuses before emitting the Rust preview envelope when a task has missing, dirty, stale, unavailable, unpinned or partial provenance. The Rust preview enforces the same rule and includes the current state in its report. Positive Python and Rust fixtures now state `current` explicitly. Python regressions exercise each non-current state and absence; Rust regressions exercise the same states. This keeps source freshness separate from CI: CI-unknown tasks may be previewed only when their source pin is current, and neither preview implies verification or dispatch permission.
+
+Verification after final edits: Python route-request/evidence tests 8 passed; scoped Ruff passed; Rust route-policy tests 19 passed across five suites; Rust fmt check passed; preserved B4 replay/boundary/MR1 canary tests 3 passed using the isolated B4 worktree and this crate's manifest. Current authorized `.ozagia/portfolio.json` export reports 104 tasks: 64 dirty, 40 stale, zero current/nonblocked tasks. No real task can currently enter this preview path; no source tree, graph, or journal was changed by the smoke.
+
+Exact commands:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
+.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-mr1-source-gate.json
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
