@@ -1197,9 +1197,11 @@ passed admission of a qualified claim, append/replay of the exact
 with journal deduplication and no second record, overlapping-path claim refusal
 for a competing qualified task, cancellation, and refusal to commit the
 cancelled generation. Replay after those operations retained one claim plus one
-cancellation event. The sibling source and journal were not
-modified; the journal was confined to a private disposable test directory and
-removed by the probe.
+cancellation event. A separate two-thread overlapping-path admission race also
+produced exactly one accepted claim and one active-claim refusal, with one
+replayed journal event. The sibling source and journal were not modified; the
+journals were confined to a private disposable test directory and removed by
+the probe.
 
 The external harness run passed with `TMPDIR=/tmp cargo run --offline --locked`
 against its machine-local Cargo manifest; the exact path is deliberately not
