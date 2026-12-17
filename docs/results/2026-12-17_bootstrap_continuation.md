@@ -3163,6 +3163,23 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## Fresh authorized B1 graph and SDK projection refresh
+
+Exported the explicitly authorized `.ozagia/portfolio.json` graph and ran the
+Rust queue, Python brief/impact, and Rust brief/impact reducers on the same
+graph bytes. Snapshot `0036dd129925d58bda82b1625c1a9624d00bd93a6e4987fc54a4ac189b2ccda8`:
+6 members, 7 plans, 127 tasks, 146 edges, 5 rejected rows, 1 unresolved link,
+zero omissions and zero ambiguous IDs. Rust queue: 67 blocked, 60 unknown, zero
+candidates, verified-done, or ambiguous. Source pins: 54 dirty, 73 stale, zero
+current; all 127 CI states unknown. SDK T2 is owned by `Ozagia + SDK`,
+`unknown`/`blocked`, stale, with blockers I1 and T0. Python/Rust brief fields,
+impact consumer IDs, and snapshot identities matched on the exact export; the
+impact query `T2` matched one task and returned five consumers. All output was
+written under `/tmp`; no graph, checkout, or journal was written. This snapshot
+offers no B3 runtime candidate.
+
+Commands: `.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json`; Python `portfolio brief`/`impact` and Rust `portfolio-queue`/`portfolio-client brief`/`impact` were run against the exported JSON, with outputs under `/tmp`.
+
 ## B5 approval identity boundary audit
 
 The runner already has an offline policy gate requiring owner-approved worker
