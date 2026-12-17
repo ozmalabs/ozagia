@@ -369,6 +369,53 @@ esac
         runner.close()
 
 
+def test_native_verifier_failure_keeps_dependent_consumer_gated(tmp_path):
+    store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 5},
+        consumer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 5},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+
+    executable = tmp_path / 'verify-rejection'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+if [ "$1" = "{producer}" ]; then
+  echo 'producer contract rejected'
+  exit 1
+fi
+exit 64
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    attempted = []
+
+    def execute(row, _config, _paused, checkout):
+        attempted.append(row['work_id'])
+        (checkout / 'source.py').write_text(row['title'] + '\\n')
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
+    try:
+        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        assert attempted == [producer]
+        assert work[producer]['state'] == 'failed'
+        assert work[consumer]['state'] == 'queued'
+        assert consumer not in {row['work_id'] for row in detail['attempts']}
+        assert len(detail['attempts']) == 1
+        receipt, = detail['evidence']
+        verdict = json.loads(receipt['detail'])
+        process_receipt = parked_verifier.inspect(runner.job_dir, verdict['job_id'])
+        assert verdict['status'] == 'failed'
+        assert process_receipt['status'] == 'failed' and process_receipt['exit_code'] == 1
+        assert 'producer contract rejected' in process_receipt['output']
+        assert source.read_text() == 'original\n'
+    finally:
+        runner.close()
+
+
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
     policy.update(inference_slots=2, verifier_slots=1)

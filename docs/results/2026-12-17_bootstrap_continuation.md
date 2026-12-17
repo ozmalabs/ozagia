@@ -3142,10 +3142,22 @@ TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_p
 .venv/bin/ruff check tests/test_split_project_runner.py
 ```
 
-Result: targeted canary 1 passed; Ruff clean. The complete split-runner test
-file then passed 23 tests in 11.82s. This is a disposable local
-verifier-process integration canary, not a live agent, external model, project
-checkout write, release approval or production dispatch.
+The paired rejection canary runs the same process path with an explicit failed
+producer receipt. It verifies that the dependent stays queued with no attempt,
+the receipt's exit and output remain evidence-bound, and the authorized fixture
+checkout is unchanged. Exact checks:
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_verifier_process_checks_producer_before_consumer
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_verifier_failure_keeps_dependent_consumer_gated
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: each targeted canary passed; complete split-runner file passed 24
+tests in 11.37s; Ruff clean. These are disposable local verifier-process
+integration canaries, not live agent or external model runs, project checkout
+writes, release approvals or production dispatch.
 
 ## B3 authorized graph queue partition and unknown-limits canary
 
