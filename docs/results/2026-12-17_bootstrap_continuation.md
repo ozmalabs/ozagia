@@ -2956,6 +2956,21 @@ length, and partial/unresolved status. Snapshot
 13 tasks and partial because unresolved dependencies remain. This parity result
 does not imply a complete portfolio ordering.
 
+## B2 current-source adapter and journal retest
+
+Re-ran the disposable admission-to-`FileJournal` join harness against the
+current sibling journal source, alongside the six external journal contract
+cases and this branch's admission crate suite. Results: join harness 5 passed
+across 2 suites; external contract 6 passed; admission crate 18 passed across
+4 suites. Covered qualified event translation, append/retry after a simulated
+lost reply, replay after reopen, cancellation fencing, stale snapshot and
+active overlap refusal, plus separate journal race/restart and preview rules.
+
+These remain separate offline contract tests: the join binds the disposable
+admission API to the sibling disposable writer only in `/tmp`. Caller approval
+booleans are synthetic and unauthenticated; no SDK host lease, trusted G2 grant,
+production journal, dispatch or project checkout write was exercised.
+
 ## B2 disposable admission-to-journal join proof
 
 Built a throwaway Rust harness under `/tmp/ozagia-admission-journal-join` that
