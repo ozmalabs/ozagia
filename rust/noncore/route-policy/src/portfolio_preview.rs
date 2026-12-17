@@ -27,20 +27,31 @@ pub struct PortfolioPreview {
     replay: Replay,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 struct PortfolioSnapshot {
     schema: String,
     snapshot_digest: String,
     members: Vec<Member>,
     tasks: Vec<Task>,
+    #[serde(default)]
+    edges: Vec<Edge>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
+struct Edge {
+    from: String,
+    to: String,
+    kind: String,
+    #[serde(default)]
+    state: String,
+}
+
+#[derive(Deserialize, serde::Serialize)]
 struct Member {
     id: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 struct Task {
     id: String,
     project: String,
@@ -53,12 +64,16 @@ struct Task {
     #[serde(default)]
     blockers: Vec<String>,
     #[serde(default)]
+    needs: Vec<String>,
+    #[serde(default)]
+    unknown_dependencies: Vec<String>,
+    #[serde(default)]
     ci: Ci,
     #[serde(default)]
     risk: Option<RiskTier>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, serde::Serialize)]
 struct Ci {
     #[serde(default = "unknown_ci_state")]
     state: String,
@@ -414,6 +429,17 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     }
     if task.ci.state == "failed" {
         return Err("failed CI task cannot produce a routing preview");
+    }
+    let queue_input = serde_json::to_string(&input.portfolio)
+        .map_err(|_| "cannot serialize portfolio queue input")?;
+    let queue = ozagia_portfolio_queue::project(&queue_input)
+        .map_err(|_| "portfolio queue refused the snapshot")?;
+    if !queue
+        .candidates
+        .iter()
+        .any(|candidate| candidate.id == input.task_id)
+    {
+        return Err("task is not queue-candidate eligible");
     }
     let inquiry = assess_inquiry(input.inquiry, &input.portfolio.snapshot_digest)?;
     let tier = task.risk.unwrap_or(input.risk_tier);

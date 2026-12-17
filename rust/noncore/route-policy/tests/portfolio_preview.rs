@@ -160,6 +160,29 @@ fn preview_refuses_readiness_outside_queue_candidate_states() {
 }
 
 #[test]
+fn preview_refuses_task_whose_resolved_prerequisite_is_not_verified() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["local_id"] = json!("T2");
+    input["portfolio"]["tasks"][0]["id"] = json!("sdk:plan:T2");
+    input["portfolio"]["tasks"][0]["needs"] = json!(["T1"]);
+    let mut prerequisite = input["portfolio"]["tasks"][0].clone();
+    prerequisite["id"] = json!("sdk:plan:T1");
+    prerequisite["local_id"] = json!("T1");
+    prerequisite["needs"] = json!([]);
+    prerequisite["status"] = json!("Open");
+    prerequisite["readiness"] = json!("unblocked_unknown");
+    input["portfolio"]["tasks"] = json!([prerequisite, input["portfolio"]["tasks"][0].clone()]);
+    input["portfolio"]["edges"] = json!([{
+        "from": "sdk:plan:T2", "to": "sdk:plan:T1", "kind": "depends_on", "state": "resolved"
+    }]);
+    input["task_id"] = json!("sdk:plan:T2");
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "task is not queue-candidate eligible"
+    );
+}
+
+#[test]
 fn preview_refuses_task_id_that_disagrees_with_qualified_fields() {
     for (field, value) in [
         ("project", "other"),
