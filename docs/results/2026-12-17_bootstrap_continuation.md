@@ -4253,6 +4253,49 @@ CI states are unknown. Therefore current portfolio export has no eligible
 unclaimed work; these counts are snapshot facts, not evidence of completeness
 or acceptance.
 
+## Fresh B0-B1 cross-project CLI and Rust client demonstration
+
+Ran the shared portfolio `graph`, `brief` and `impact` CLI commands using the
+explicit local `.ozagia/portfolio.json` plan manifest, then piped the exact
+JSON graph bytes into Rust `portfolio-queue` and `portfolio-client impact`.
+The shared export had 6 members, 7 plans, 127 task rows, 146 edges, 5 rejected
+rows, and one unresolved impact link; no omissions or ambiguous task IDs. The
+queue projection returned 0 candidates, 67 blocked and 60 unknown.
+
+The bounded brief for `ozma-sdk-coherence:interface-intent:I2` points to
+`docs/interface-intent-plan.md:34`, preserves its `SDK + controller` owner,
+unknown status, blocked readiness, same-plan consumers `I3/I4/I5`, and source
+snapshot `db4fa073620167b2a713cf943997ee10a4ace9c889e4571e045c26ac1c8ba4f8`.
+Its impact query reaches the declared downstream tasks in SDK plus
+`ozmaos:ozmads:D3`, spanning two projects. Rust and Python impact JSON are
+byte-semantically equal after key sorting on the same graph bytes. Downstream
+readiness remains blocked/unknown; this demonstrates declared impact, not
+that SDK work is accepted or that an impact edge is a dependency.
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b01-e2e .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b01-graph.json
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b01-e2e .venv/bin/python -m ozagia portfolio brief ozma-sdk-coherence:interface-intent:I2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b01-I2-brief.json
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b01-e2e .venv/bin/python -m ozagia portfolio impact ozma-sdk-coherence:interface-intent:I2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b01-I2-impact.json
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml < /tmp/ozagia-bootstrap-b01-graph.json > /tmp/ozagia-bootstrap-b01-queue.json
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- impact ozma-sdk-coherence:interface-intent:I2 < /tmp/ozagia-bootstrap-b01-graph.json > /tmp/ozagia-bootstrap-b01-I2-impact-rust.json
+```
+
+No additional B0-B1 code gap emerged in this audit. Existing offline regression
+coverage remains the guard for access-before-read, stable shared snapshots,
+unknown/stale source and CI semantics, malformed links, and Python/Rust view
+parity. Manifest roots are explicit local planning inputs; this is not a claim
+of whole-portfolio completeness or authority to write in member repositories.
+The focused current-source checks passed: portfolio + CLI Python tests 82;
+portfolio/Rust-client/queue Ruff checks clean; Rust portfolio-client tests 19;
+Rust portfolio-queue tests 27.
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b01-regress .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py tests/test_cli.py
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+```
+
 ## 18 December real-task eligibility trace: SDK C0
 
 Selected `ozma-sdk-coherence:sdk-coherence-01:C0` from the explicitly listed
