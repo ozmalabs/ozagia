@@ -487,9 +487,16 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("attempt_id")
                     .and_then(Value::as_str)
                     .ok_or("finished attempt ID missing")?;
-                if !matches!(attempts.get(id), Some(attempt) if attempt.id == attempt_id && attempt.state == "running")
+                let active_attempt = attempts
+                    .get(id)
+                    .filter(|attempt| attempt.id == attempt_id && attempt.state == "running")
+                    .ok_or("finished attempt is not the active projected attempt")?;
+                if data.get("lease_generation").and_then(Value::as_u64)
+                    != active_attempt.lease_generation
                 {
-                    return Err("finished attempt is not the active projected attempt".into());
+                    return Err(
+                        "finished attempt lease generation does not match active attempt".into(),
+                    );
                 }
                 attempts.remove(id);
                 let row = work
@@ -1275,7 +1282,8 @@ mod journal_tests {
             "attempt.finished",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
-            "revision":1, "revision_hash":revision, "state":"terminal", "outcome":"succeeded"
+            "revision":1, "revision_hash":revision, "state":"terminal", "outcome":"succeeded",
+            "lease_generation":1
             }),
         );
         let result = project_work(
@@ -1459,6 +1467,50 @@ mod journal_tests {
             project_work(&journal(&[first, work, queued, started]), "intent-1",)
                 .unwrap_err()
                 .contains("attempt start does not match queued attempt")
+        );
+    }
+
+    #[test]
+    fn attempt_finish_must_match_running_lease_generation() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let h1 = required_string(&first, "record_hash").unwrap().to_owned();
+        let work = lifecycle_record(
+            2,
+            Some(&h1),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h2 = required_string(&work, "record_hash").unwrap().to_owned();
+        let started = lifecycle_record(
+            3,
+            Some(&h2),
+            "attempt.started",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
+                "work_id":"work-1", "revision":1, "revision_hash":revision,
+                "lease_generation":7
+            }),
+        );
+        let h3 = required_string(&started, "record_hash").unwrap().to_owned();
+        let finished = lifecycle_record(
+            4,
+            Some(&h3),
+            "attempt.finished",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
+                "work_id":"work-1", "revision":1, "revision_hash":revision,
+                "state":"terminal", "outcome":"failed", "lease_generation":8
+            }),
+        );
+        assert!(
+            project_work(&journal(&[first, work, started, finished]), "intent-1")
+                .unwrap_err()
+                .contains("lease generation does not match active attempt")
         );
     }
 

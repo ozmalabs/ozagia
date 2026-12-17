@@ -2353,6 +2353,20 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 16 passed (2 suites).
 
+A matching completion check now requires `attempt.finished.lease_generation`
+to equal the active running attempt generation. Regression: a correctly
+hash-chained finish at generation 8 cannot close an active generation-7
+attempt. Existing success finish projection supplies and retains generation 1.
+
+Verification after the final Rust edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; client 17 passed (2 suites).
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
