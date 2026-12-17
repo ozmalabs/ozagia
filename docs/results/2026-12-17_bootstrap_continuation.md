@@ -54,7 +54,9 @@ Queue: 4 passed; unified client: 2 passed; both format checks and offline build 
 
 Partial-source verification: `tests/test_portfolio.py` → 13 passed; scoped Ruff passed; Rust queue → 4 passed; queue `cargo fmt -- --check` passed. Rebuilt authorized local graph still has six members, no partial members in this particular export, 104 tasks (64 dirty source / 40 stale source); Rust queue remains 0 candidates, 20 unknown, 84 blocked, 0 verified-done.
 
-This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
+CI evidence is now also bound to the task member's currently observed Git HEAD, not only internally consistent receipt fields. A fresh receipt whose `revision` matches its own `observed_revision` but differs from the live member HEAD is projected as stale; it cannot certify a task. Regression covers that case while preserving the independent stale timestamp, failed CI, duplicate receipt, and positive current-revision cases.
+
+Focused verification: `tests/test_portfolio.py tests/test_route_request.py` → 18 passed; scoped Ruff passed. Current authorized graph: 104 tasks, 64 dirty-source and 40 stale-pin; no CI receipts, so 104 CI unknown; readiness 84 blocked, 20 unknown. No manifest, checkout, or CI record was edited. B2/B4/B3/B5 gates remain open.
 
 ## Governance and independent pilots
 

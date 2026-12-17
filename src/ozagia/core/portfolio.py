@@ -177,8 +177,10 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                           "state": "unresolved"})
             continue
         edges.append({"from": source, "to": target, "kind": "impacts", "state": "declared"})
-    evidence = _ci_evidence(raw.get("ci", []), tasks)
     member_by_id = {member["id"]: member for member in members if isinstance(member.get("id"), str)}
+    source_heads = {member_id: member.get("observed", {}).get("head")
+                    for member_id, member in member_by_id.items()}
+    evidence = _ci_evidence(raw.get("ci", []), tasks, source_heads)
     for task in tasks:
         member = member_by_id.get(task["project"], {})
         observed = member.get("observed", {})
@@ -255,7 +257,8 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
 
 
 
-def _ci_evidence(records: Any, tasks: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+def _ci_evidence(records: Any, tasks: list[dict[str, Any]],
+                 source_heads: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Project only revision-matched, in-window CI receipts; absence is unknown."""
     by_id = {task["id"]: task for task in tasks}
     result: dict[str, dict[str, Any]] = {}
@@ -289,7 +292,9 @@ def _ci_evidence(records: Any, tasks: list[dict[str, Any]]) -> dict[str, dict[st
             continue
         age = (datetime.now(timezone.utc) - timestamp.astimezone(timezone.utc)).total_seconds()
         state = row.get("state") if row.get("state") in {"passed", "failed"} else "unknown"
-        if age < 0 or revision != observed_revision or age > max_age:
+        current_head = source_heads.get(task["project"])
+        if (age < 0 or revision != observed_revision or age > max_age
+                or not isinstance(current_head, str) or observed_revision != current_head):
             state = "stale"
         result[row["task"]] = {"state": state, "revision": revision,
                                 "observed_revision": observed_revision,

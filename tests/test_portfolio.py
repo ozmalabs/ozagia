@@ -262,6 +262,17 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     fresh = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
     assert fresh["D0"]["readiness"] == "verified_done"
     assert fresh["D1"]["readiness"] == "unblocked_unknown"
+
+    older_revision_receipt = dict(manifest_data["ci"][0], revision="old", observed_revision="old")
+    older_revision_receipt["observed_at"] = now
+    manifest_data["ci"] = [older_revision_receipt, manifest_data["ci"][1]]
+    manifest.write_text(json.dumps(manifest_data))
+    stale_checkout = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    assert stale_checkout["D0"]["ci"]["state"] == "stale"
+    assert stale_checkout["D0"]["readiness"] == "unknown"
+
+    manifest_data["ci"][0]["revision"] = revision
+    manifest_data["ci"][0]["observed_revision"] = revision
     manifest_data["ci"][0]["state"] = "failed"
     manifest.write_text(json.dumps(manifest_data))
     failed = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
