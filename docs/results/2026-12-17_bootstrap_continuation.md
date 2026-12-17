@@ -1760,6 +1760,34 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Impact search Unicode lowercase parity
+
+Python's impact search used Unicode `casefold()`, while Rust uses Unicode
+`to_lowercase()`. For example, casefold maps `ß` to `ss` but lowercase does not;
+queries such as `STRASSE` therefore matched a task containing `Straße` only in
+Python. Python now uses lowercase for both query terms and task text, matching
+the Rust client exactly. The regression checks both the nonmatching `STRASSE`
+case and matching `STRAẞE` case against the Rust CLI on the same generated
+snapshot. This preserves the existing lowercase substring semantics rather
+than introducing transliteration or broader matching.
+
+Checks after the final edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_impact_search_uses_unicode_lowercase_consistently_with_rust
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-unicode-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'SDK interface contract' < /tmp/ozagia-unicode-parity.json > /tmp/ozagia-unicode-impact.json
+```
+
+Results: targeted Unicode parity 1 passed; Python portfolio+CLI 72 passed; Ruff
+clean; Rust portfolio-view 13 passed; Rust portfolio-client 13 passed. The
+current authorized SDK graph loaded and its Rust impact query completed without
+writes to the graph, journal, or sibling checkouts.
+
 ## Shared views reject duplicate dependency edge identity
 
 Both Python portfolio views and the Rust portfolio-view parser now reject a

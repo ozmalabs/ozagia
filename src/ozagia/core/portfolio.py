@@ -536,12 +536,12 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
     if exact:
         matched = exact
     else:
-        terms = [term.casefold() for term in re.findall(r"[\w.-]+", query)
+        terms = [term.lower() for term in re.findall(r"[\w.-]+", query)
                  if any(char.isalnum() or char == "_" for char in term)]
         if not terms:
             raise ValueError("impact query must contain at least one searchable term")
         matched = [task for task in tasks
-                   if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).casefold()
+                   if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).lower()
                           for term in terms)]
     dependency_edges: set[tuple[str, str]] = set()
     for edge in graph.get("edges", []):
