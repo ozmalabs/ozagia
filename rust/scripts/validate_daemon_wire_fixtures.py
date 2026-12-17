@@ -32,6 +32,8 @@ def main() -> None:
                 assert value["id"] == case["id"], name
             if "op" in case:
                 assert value["op"] == case["op"], name
+            if "large_integer" in case:
+                assert value["large_integer"] == case["large_integer"], name
         elif kind == "error":
             try:
                 value = json.loads(raw)

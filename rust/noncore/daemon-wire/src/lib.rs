@@ -323,7 +323,16 @@ mod tests {
                     } else {
                         decode_frame(&frame)
                     };
-                    assert!(matches!(decoded, Frame::Json(_)), "{name}: {decoded:?}");
+                    let Frame::Json(decoded) = decoded else {
+                        panic!("{name}: {decoded:?}")
+                    };
+                    if let Some(integer) = case.get("large_integer") {
+                        assert_eq!(
+                            decoded["large_integer"].to_string(),
+                            integer.to_string(),
+                            "{name}"
+                        );
+                    }
                 }
                 "blank" => assert_eq!(decode_frame(&frame), Frame::Blank, "{name}"),
                 "error" => assert!(
