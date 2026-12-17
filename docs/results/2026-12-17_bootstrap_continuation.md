@@ -1168,6 +1168,26 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B1 actual CLI JSON parity on authorized SDK T2
+
+Exported the local authorized manifest with the executable Python CLI, then
+ran Python `portfolio brief` and the Rust portfolio client against that exact
+exported JSON. Their complete JSON outputs compared byte-for-byte equal on
+snapshot `38f8c33d78792e836222433fef8440c1f40bf1e89693f86c734cd3188ee31485`.
+The observed direct consumer was SDK T3; the six declared/transitive impact
+consumers were Ozagia I5/O2/O4 and SDK IQ/T3/T4. Reproduction commands were:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-portfolio-graph.json
+.venv/bin/python -m ozagia portfolio brief ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-portfolio-brief-python.json
+cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-portfolio-graph.json > /tmp/ozagia-portfolio-brief-rust.json
+cmp /tmp/ozagia-portfolio-brief-python.json /tmp/ozagia-portfolio-brief-rust.json
+```
+
+Temporary graph and result files were written under `/tmp` only; the command
+performed no graph mutation, claim, journal append, or sibling write. Snapshot
+digest is specific to this export.
+
 ## Fresh authorized SDK T2 shared brief canary
 
 Python and Rust `brief` returned exactly equal JSON from one newly exported
