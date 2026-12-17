@@ -2048,6 +2048,59 @@ mod tests {
         }
     }
 
+    #[test]
+    fn qualified_adapter_requires_exact_b1_qualified_id_and_current_revision() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/qualified-candidate.v1.json")).unwrap();
+        let case = &fixture["cases"][0];
+        let address: TaskAddress = serde_json::from_value(case["address"].clone()).unwrap();
+        let revisions: SourceRevisionVector =
+            serde_json::from_value(case["source_revisions"].clone()).unwrap();
+        let snapshot = case["expected_snapshot_digest"].as_str().unwrap();
+
+        let mut stale = fixture["queue"].clone();
+        stale["candidates"][0]["source_revision_state"] = "stale".into();
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &stale,
+                snapshot,
+                address.clone(),
+                revisions.clone(),
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::NotEligible)
+        );
+
+        let mut malformed = fixture["queue"].clone();
+        malformed["candidates"][0]
+            .as_object_mut()
+            .unwrap()
+            .remove("source_revision_state");
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &malformed,
+                snapshot,
+                address.clone(),
+                revisions.clone(),
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::InvalidQueue)
+        );
+
+        let mut ambiguous_delimiter = address;
+        ambiguous_delimiter.project_id = "sdk:shadow".into();
+        assert_eq!(
+            qualified_adapter::qualify_candidate(
+                &fixture["queue"],
+                snapshot,
+                ambiguous_delimiter,
+                revisions,
+                0,
+            ),
+            Err(qualified_adapter::QualificationError::InvalidAddress)
+        );
+    }
+
     fn seeded() -> State {
         let mut s = State::default();
         s.preview(&task_key("a"), 0, vec!["src/shared".into()])

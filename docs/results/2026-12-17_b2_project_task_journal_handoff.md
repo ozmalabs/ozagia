@@ -297,7 +297,7 @@ The authorized snapshot and grant/lease context remain caller responsibilities.
 Machine-readable adapter fixture:
 `rust/noncore/project-task-journal/fixtures/qualified-candidate.v1.json`;
 raw-file SHA-256 (including final LF):
-`dc8808c608ff148067a044009fd7748d7adecc0184b418c664d07ffae4696eb1`.
+`c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b`.
 Its Rust fixture test covers one accepted and five rejected qualifications,
 atomic path reservation, overlapping claim refusal, exact lost-reply receipt
 recovery and conflicting idempotency reuse.
@@ -339,7 +339,7 @@ approval does not rewrite B1 readiness.
 Fixture:
 `rust/noncore/project-task-journal/fixtures/admission-preflight.v1.json`;
 raw-file SHA-256 (including final LF):
-`ea159a3b7d0d6218ecf1af38b563bb20d3f41a0d701b7de78c840992635a7486`.
+`a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3`.
 Stable and Rust 1.70 each pass all 48 journal tests. This includes event
 serialization compatibility for B2 claims without admission evidence and
 append/restart/exact-retry reconstruction for a claim carrying approval
@@ -479,3 +479,41 @@ harness passes all 6 cases. The B1 queue source used for the contract is
 `a9e2af56589a66dba2277a83ffe1de2ee54b1bb8`. No `/dev/shm` use, graph write,
 bootstrap checkout modification, or production authority was added. G2/G3/G4
 and the existing platform, parity, packaging and rollback gates remain open.
+
+## B3 producer-consumer identity correction (December 18)
+
+The B3 qualification fixture had used local IDs such as `A`, while the actual
+B1 `ozagia.portfolio-queue.v1` producer emits candidate IDs as
+`project:plan:local_id` and preserves `source_revision_state`. Comparing only
+the local ID could not bind a real B1 candidate, and could not distinguish the
+same local ID in two plans. `qualified_adapter::qualify_candidate` now forms
+and compares the full canonical B1 ID, rejects delimiter ambiguity in the
+project/plan/local-ID components, and requires current source revision state.
+The admission evidence test also locates rows by canonical identity. Fixtures
+now use B1-shaped candidate IDs and current revision state, including the same
+local ID in two plans; wrong-plan and stale/missing revision cases fail closed.
+
+The disposable cross-check calls `ozagia_portfolio_queue::project` from the
+current bootstrap checkout and feeds its serialized output directly to the
+B3 adapter. It passes 1/1: both same-named tasks from separate plans qualify
+to their exact addresses, while a nonexistent plan is rejected. B1 was at
+`ozagia-bootstrap@3da06ae8a7623aaebbeca5a19460364644d6d1ca` during the fresh
+build; `rust/noncore/portfolio-queue/src/lib.rs` SHA-256 was
+`b179cca0b98bbd920deec45da5d5cda14a196cc8d1efda2b88dc8032e14625e6`.
+The bootstrap checkout's existing dirty files were not modified. The B3
+journal crate passes 54/54 tests on stable and Rust 1.70; formatting passes.
+The updated qualified-candidate and admission fixture SHA-256 values are
+`c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b` and
+`a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3`.
+The crate manifest now includes its package description and repository URL;
+offline stable and Rust 1.70 package verification pass with 21 and 19 archived
+files, respectively, without the previous metadata warning. `Cargo.lock` was
+unchanged (SHA-256
+`421e802c3fcad4fac9c1022fad9f3b50aa1357359696b43f51353c146c3283f7`).
+
+This closes a queue-shape contract defect only. B1 remains the queue/graph
+owner; this adapter still cannot authenticate authorization, verify the
+caller-provided revision vector, append, or dispatch. No B1 files, graph state,
+production authority, or branch pins changed. Python `OutcomeStore` remains
+the canonical writer; G2/G3/G4 and packaging/platform/rollback gates remain
+open.

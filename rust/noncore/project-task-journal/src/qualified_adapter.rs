@@ -100,6 +100,20 @@ pub fn qualify_candidate(
     }) {
         return Err(QualificationError::InvalidAddress);
     }
+    // B1 queue rows retain the canonical `project:plan:local_id` task ID, not
+    // the source graph's separate `plan` and `local_id` fields. Match the
+    // entire qualified identity; comparing only local IDs can claim the same
+    // task name from the wrong plan.
+    if [&address.project_id, &address.plan_id, &address.task_id]
+        .iter()
+        .any(|part| part.contains(':'))
+    {
+        return Err(QualificationError::InvalidAddress);
+    }
+    let queue_task_id = format!(
+        "{}:{}:{}",
+        address.project_id, address.plan_id, address.task_id
+    );
     if source_revisions.is_empty()
         || source_revisions.iter().any(|(source, revision)| {
             source.trim().is_empty()
@@ -128,7 +142,7 @@ pub fn qualify_candidate(
         .ok_or(QualificationError::InvalidQueue)?;
     if ambiguous
         .iter()
-        .any(|id| id.as_str() == Some(&address.task_id))
+        .any(|id| id.as_str() == Some(&queue_task_id))
     {
         return Err(QualificationError::AmbiguousTask);
     }
@@ -139,7 +153,7 @@ pub fn qualify_candidate(
     let matching: Vec<_> = candidates
         .iter()
         .filter(|row| {
-            row.get("id").and_then(Value::as_str) == Some(&address.task_id)
+            row.get("id").and_then(Value::as_str) == Some(&queue_task_id)
                 && row.get("project").and_then(Value::as_str) == Some(&address.project_id)
         })
         .collect();
@@ -159,13 +173,18 @@ pub fn qualify_candidate(
         .get("readiness")
         .and_then(Value::as_str)
         .ok_or(QualificationError::InvalidQueue)?;
+    let source_revision_state = row
+        .get("source_revision_state")
+        .and_then(Value::as_str)
+        .ok_or(QualificationError::InvalidQueue)?;
     let blockers = row
         .get("blockers")
         .and_then(Value::as_array)
         .ok_or(QualificationError::InvalidQueue)?;
     let terminal = status.trim().to_ascii_lowercase().starts_with("done")
         || status.trim().to_ascii_lowercase().starts_with("complete");
-    if terminal
+    if source_revision_state != "current"
+        || terminal
         || status == "unknown"
         || !matches!(readiness, "unblocked_unknown" | "unknown")
         || !blockers.is_empty()

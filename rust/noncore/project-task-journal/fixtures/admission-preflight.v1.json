@@ -7,17 +7,19 @@
     "scope": ["sdk"],
     "candidates": [
       {
-        "id": "A",
+        "id": "sdk:bootstrap:A",
         "project": "sdk",
         "status": "open",
         "readiness": "unblocked_unknown",
+        "source_revision_state": "current",
         "blockers": []
       },
       {
-        "id": "B",
+        "id": "sdk:bootstrap:B",
         "project": "sdk",
-        "status": "in_progress",
+        "status": "open",
         "readiness": "unknown",
+        "source_revision_state": "current",
         "blockers": []
       }
     ],

@@ -1,8 +1,10 @@
 [package]
 name = "ozagia-project-task-journal"
 version = "0.1.0"
+description = "Disposable project-task journal and replay contract for Ozagia."
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/ozmalabs/ozagia"
 rust-version = "1.70"
 
 [dependencies]

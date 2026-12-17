@@ -31,12 +31,14 @@ dispatch path. Python `OutcomeStore` remains authoritative.
   the exact idempotent event and return its original append receipt.
 - `qualified_adapter::qualify_candidate` binds a candidate from an already-
   authorized B1 queue projection to a complete task address, a caller-pinned
-  source revision vector, and an expected B2 revision. It refuses stale
-  snapshots, out-of-scope/ambiguous/non-candidate rows, blockers and terminal
-  work. Its `claim_event` constructs an atomic `QualifiedClaim`; `preview_event` is a
-  separate low-level preview helper. `FileJournal` performs durable validation.
-  This adapter cannot validate
-  grants, host leases, or the upstream graph's authorization.
+  source revision vector, and an expected B2 revision. B1 queue row IDs use the
+  canonical `project:plan:local_id` form; the adapter compares all three parts
+  and requires `source_revision_state: current`, so equal local IDs in separate
+  plans remain distinct. It refuses stale snapshots, out-of-scope/ambiguous/
+  non-candidate rows, blockers and terminal work. Its `claim_event` constructs
+  an atomic `QualifiedClaim`; `preview_event` is a separate low-level preview
+  helper. `FileJournal` performs durable validation. This adapter cannot
+  validate grants, host leases, or the upstream graph's authorization.
 
 ## B3 offline admission preflight
 
@@ -58,7 +60,7 @@ leases, reserve capacity, or dispatch. B1 remains the graph/queue owner.
 `fixtures/admission-preflight.v1.json` pins the accepted and fail-closed cases.
 It includes an `unknown` readiness case to prove the original B1 classification
 is retained rather than upgraded by approval or admission. Raw-file SHA-256:
-`ea159a3b7d0d6218ecf1af38b563bb20d3f41a0d701b7de78c840992635a7486`.
+`a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3`.
 
 `admission_adapter::prepare_control` prepares per-task `pause`, `steer`,
 `resume`, and `revoke` events from a replayed state. Each event pins the task
@@ -107,7 +109,7 @@ Raw-file SHA-256 for `fixtures/allocation-preview.v1.json`:
 
 The qualified B1 queue adapter fixture is
 `fixtures/qualified-candidate.v1.json`; raw SHA-256:
-`dc8808c608ff148067a044009fd7748d7adecc0184b418c664d07ffae4696eb1`.
+`c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b`.
 
 ## Known boundaries
 
