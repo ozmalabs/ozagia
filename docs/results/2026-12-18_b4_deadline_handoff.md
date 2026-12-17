@@ -12,6 +12,15 @@ and 8 replay tests) on stable and Rust 1.70, offline with `--locked`.
 Formatting and `git diff --check` pass. Cargo build
 targets are disk-backed under `/applications/data`; `TMPDIR=/tmp`, two jobs.
 
+Packaging had previously failed because the path-only queue dependency lacked
+a version requirement. `Cargo.toml` now pins local `ozagia-portfolio-queue`
+to `=0.1.0` and supplies a package description. `cargo package --offline
+--locked` verifies the unpacked archive on stable and Rust 1.70 when passed an
+explicit local `[patch.crates-io]` override to the unpublished queue crate.
+Without that local patch Cargo cannot resolve `ozagia-portfolio-queue` from
+the offline registry; no crate was published. Cargo still warns that
+documentation, homepage and repository metadata are absent.
+
 This is a preview contract only. Recipient outcomes remain unverified unless
 reported; contribution remains unestablished by the preview; alternative cost
 components remain separate caller-provided values. No route is selected, no
@@ -23,3 +32,4 @@ SHA-256:
 - `src/portfolio_preview.rs`: `4cc377ee80e07a1aa3fa8f46ebd0c742e3cbebc75f7c9a900e05cab93c01014e`
 - `tests/portfolio_preview.rs`: `59b352efeddb55779df20f433dd2efeb9b3d3a0da5f43e11a929875935c931b7`
 - `portfolio-preview.example.json`: `fa1cd938961c489da77136ad809fcc7a04a7ad56ec86c690d7a712c5c166d387`
+- `Cargo.toml`: `eb3efb28cd6faa0b69b811fe80f0dc2177e4429dc1ad2b96f3c03f6c0ca269c7`
