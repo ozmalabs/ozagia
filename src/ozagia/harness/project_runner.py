@@ -444,14 +444,27 @@ def main(argv=None):
                 task += repair_contract.brief(contract)
             if note := runner.approval_note(row['work_id']):
                 task += '\nOperator retry clarification: ' + note
-            coordinator.run(Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
-                            'implementation', None, bounded=True,
-                            edit_paths=tuple(config['paths']), cwd=checkout)
+            _, status, _, worker_id = coordinator.run(
+                Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
+                'implementation', None, bounded=True,
+                edit_paths=tuple(config['paths']), cwd=checkout)
+            try:
+                worker = json.loads((store.directory / 'coordinator-workers' / f'{worker_id}.json')
+                                    .read_text(encoding='utf-8'))
+            except (OSError, ValueError):
+                worker = None
+            fields = ('model', 'model_turns', 'tokens_in', 'tokens_out',
+                      'input_usage_observations', 'output_usage_observations',
+                      'calls', 'failed_calls', 'failed_turns', 'tools_by_name', 'elapsed_ms')
+            telemetry = ({'worker_id': worker_id, 'status': status,
+                          **{field: worker.get(field) for field in fields}}
+                         if worker is not None else None)
         finally:
             done.set()
             timer.cancel()
         if cancellation.requested:
             raise ValueError('Worker stopped before verification; edits require reconciliation.')
+        return telemetry
 
     def verify(row, config):
         command = [executable(policy, 'verify', root), row['work_id']]

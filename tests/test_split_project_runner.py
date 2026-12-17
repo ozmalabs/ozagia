@@ -15,6 +15,28 @@ from ozagia.harness.split_project_runner import SplitProjectRunner, now_ms
 from test_project_runner import fixture
 
 
+
+def test_worker_telemetry_bounds_and_filters_fields():
+    from ozagia.harness.split_project_runner import worker_telemetry
+
+    telemetry = worker_telemetry({
+        'worker_id': 'worker-1', 'model': 'fixture/model', 'status': 'Needs review',
+        'model_turns': 2, 'tokens_in': 100, 'tokens_out': None,
+        'input_usage_observations': 1, 'output_usage_observations': 0,
+        'calls': 3, 'failed_calls': 1, 'failed_turns': 1, 'elapsed_ms': 900,
+        'tools_by_name': {'edit': 1, 'read': 2}, 'transcript': ['must not persist'],
+        'raw_prompt': 'must not persist', 'cost_usd': 5.0,
+    })
+    assert telemetry == {
+        'worker_id': 'worker-1', 'model': 'fixture/model', 'status': 'Needs review',
+        'model_turns': 2, 'tokens_in': 100, 'input_usage_observations': 1,
+        'output_usage_observations': 0, 'calls': 3, 'failed_calls': 1,
+        'failed_turns': 1, 'elapsed_ms': 900, 'tools_by_name': {'edit': 1, 'read': 2},
+    }
+    assert worker_telemetry({'model': 'x' * 257}) is None
+    assert worker_telemetry({'tokens_in': -1, 'tokens_out': True, 'calls': 1.5}) is None
+    assert worker_telemetry({'tools_by_name': {'x' * 81: 1}}) is None
+
 class Jobs:
     def __init__(self):
         self.receipts = {}

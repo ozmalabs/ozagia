@@ -3805,28 +3805,29 @@ agent module also passed: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-native
 → 69 passed in 30.43s. B5 here is a synthetic producer-consumer run with
 independent Python and Rust journal readers, not the full two-native-worker
 
-The offline native producer-consumer restart canary now asserts model and token
-usage from each scripted native-agent summary: both worker calls use
-`stub-model`, each sends two model requests, one edit tool call, and totals 20
-prompt and 4 completion tokens. The native runner returns a bounded allowlisted
-worker receipt to the split runner, which persists it in the independent
-verification evidence detail. The canary confirms both receipts remain
-available from the canonical journal bytes after controller SIGKILL/restart;
-this binds worker usage observations to the verified task attempt, not merely a
-transient worklog.
+The offline split-runner restart canary injects a bounded scripted worker
+receipt for producer and consumer attempts. It verifies the split runner
+allowlists those fields into independent-verification evidence and that the
+fields survive journal replay after controller SIGKILL/restart. This proves the
+persistence/replay contract for an injected receipt; the production callback's
+coordinator-worklog extraction is not directly exercised by this canary. Token
+counts in this test come from its scripted harness response; monetary cost is
+not exposed.
 
 Focused verification:
 
 ```sh
 TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
 TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_worker_telemetry_bounds_and_filters_fields
 .venv/bin/ruff check src/ozagia/harness/split_project_runner.py src/ozagia/harness/project_runner.py tests/test_split_project_runner.py
 ```
 
-Result: 1 passed; Ruff clean. Those provider-reported fixture counts validate
-the harness summary path, not the coordinator OpenCode event path or persistent
-journal attribution. Coordinator token observations are covered separately at
-the `Step` receipt boundary, and neither representation supplies monetary cost.
+Results: native restart test passed; full split-runner file 30 passed;
+telemetry-boundary test passed; Ruff clean. The test receipt is synthetic and
+does not validate token accounting in the coordinator run or extraction from a
+real coordinator worklog. Coordinator `Step`-event token observations have a
+separate unit test; monetary cost remains unobserved.
 The native producer/verifier revocation canary pins the journal cursor
 immediately after replacing the approved policy, then confirms the refused
 runner tick changes no journal effects or adds a verifier-dispatch event, leaves
