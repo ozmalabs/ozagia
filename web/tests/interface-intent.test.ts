@@ -57,6 +57,33 @@ function setup(owner: OperationOwner = new FakeOwner()) {
 }
 
 describe('interface intent DOM adapter', () => {
+  it('revokes atomically when a patch would collide opaque row IDs', () => {
+    const owner = new FakeOwner();
+    let serial = 0;
+    const adapter = new InterfaceIntentAdapter('app-instance-a', owner, () => {
+      serial += 1;
+      return serial === 1 ? 'opaque-first' : 'opaque-first';
+    });
+    adapter.attach(snapshot());
+    const before = adapter.view;
+    expect(adapter.applyPatch({
+      applicationInstance: 'app-instance-a',
+      authorityScope: 'project-scope-a',
+      bindingGeneration: before.bindingGeneration,
+      baseRevision: before.revision,
+      revision: before.revision + 1,
+      operations: [operation, { key: 'new-private-key', label: 'New review', effect: 'New effect.' }],
+    })).toBe(false);
+    expect(adapter.view.active).toBe(false);
+    expect(adapter.view.operations).toEqual([]);
+    expect(owner.calls).toHaveLength(0);
+    expect(adapter.select({
+      bindingGeneration: before.bindingGeneration,
+      revision: before.revision,
+      operationId: before.operations[0].id,
+    })).toBe(false);
+  });
+
   it('keeps opaque row identity over reorder and invalidates events on revision gaps and revocation', () => {
     const { adapter, owner } = setup();
     const initial = adapter.view;

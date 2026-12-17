@@ -1,11 +1,10 @@
 # O2 interface-intent DOM pilot
 
-Candidate implementation copied from `codex/ozagia-o2-dom-intent` commit
-`d131481aa51e826c0fd10ecf808eb32b0fcbdba4` into the O3 aperture worktree. The
-Svelte component is mounted in jsdom and a dedicated local Firefox page; it is
-not imported by an application route or production entrypoint, and no
-generated console assets are changed. This is interface-intent pilot evidence,
-not a Rust/host integration or qualification claim.
+Candidate implementation on `codex/ozagia-o2-dom-intent`, based on
+`f7e63aa839182d5519f0f7d306aecbca482d8383`. The Svelte component is mounted
+in jsdom and a dedicated local Firefox page; it is not imported by an
+application route or production entrypoint, and no generated console assets
+are changed.
 
 `InterfaceIntentAdapter` projects owner-authorized pending operations with
 opaque row IDs held in an instance/scope/generation-local map. Patches require
@@ -37,11 +36,9 @@ same binding revision/scope. A late reply cannot restore a revoked DOM view.
 
 ## Evidence and limits
 
-The source commit reports `npm run check` with zero warnings, all 309 web tests
-passing (including four interface-intent cases), and four dedicated Firefox
-1509 headless browser cases on Node 20.5.1. The implementation files in this
-worktree are byte-identical to that source commit. This worktree has no
-`web/node_modules`, so those checks have not been rerun here:
+`npm run check` passes with zero warnings; all 309 web tests pass, including
+four interface-intent cases. The isolated Playwright run passes four Firefox
+1509 headless browser cases on Node 20.5.1:
 
 ```sh
 web/node_modules/.bin/playwright test --config web/interface-intent.playwright.config.cjs
@@ -57,3 +54,21 @@ tests exercise the dedicated fake-owner page. The real Python owner adapter,
 real host event source wiring, captured T2/T3 cross-runtime traces, independent
 review, A4, packaging and rollback remain unverified. No production route,
 authority or effect was changed.
+
+## Atomic binding follow-up (December 18)
+
+The adapter now constructs attach/patch ID maps before replacing the active
+projection. A duplicate generated ID during a patch revokes and hides the
+projection; it cannot leave a partially rewritten key-to-ID map. Regression
+coverage confirms the stale event is rejected and the owner receives no call.
+`svelte-check` reports zero errors/warnings, the focused Vitest suite passes
+5/5, and the four local Firefox Playwright cases pass. Dependencies were reused
+from the main checkout with a local symlink; no network was used.
+
+Source SHA-256: `web/src/lib/interface-intent.ts`
+`d8f2c83e6ff137e9139af06de039b4215d27b6543aa1a07cb243bc1ccfc4e818`;
+`web/tests/interface-intent.test.ts`
+`32f5a50b31f7028d1c82a7d803668c863b8656f49de61e66d0d4ebdb55acce3f`.
+This remains a fake-owner DOM pilot. The real Python owner adapter, host event
+source capture, cross-runtime T2/T3 traces, independent review, A4, packaging
+and rollback remain open.
