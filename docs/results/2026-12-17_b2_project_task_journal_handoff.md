@@ -206,6 +206,49 @@ two build jobs; no `/dev/shm` build storage was used.
 
 `Event::RouteOutcomeEvidence` now persists original structured route events under the qualified task and scope, retaining task revision, attempt, phase, event ID and receipt identity. Each append validates the accumulated stream through `route_evidence::replay`; restart reconstructs the projection. Tests prove decision+start remains uncertain after reopen, exact lost-reply retry returns the prior receipt, and accepted → reopened → superseding accepted preserves the final event while crediting only its ID. The journal is still a disposable contract; no production writer or graph is connected.
 
+### GE12 recipient-outcome reconciliation
+
+At a material routing decision, frame the recipient, requested operation,
+acceptance evidence, and alternatives (continue/reconcile, deterministic effect
+inspection, recipient inquiry, or reroute). Assess recipient outcome,
+contribution, and alternative cost separately; do not combine incomparable
+costs into a scalar. A lost acknowledgement and a missing recipient effect are
+separate outcomes. B2 now accepts optional caller-supplied `operation_id` and
+`decisive_warnings` on decision events, plus distinct `acknowledgement`,
+`recipient_effect`, and `recipient_effect_evidence` observations on finish
+events. A non-unknown recipient effect must carry non-empty references in the
+dedicated finish-event field. Replay
+restores the explicit operation ID and warning values; it leaves identity
+absent when older events do not carry an operation ID, instead of misusing the
+event ID. Tests replay a lost acknowledgement alongside both `observed` and
+`missing` effect states and prove neither is inferred from the other. These
+references are caller-supplied provenance, not independently authenticated
+recipient receipts; the journal append receipt also remains separate from
+recipient-effect observation. Process-intent replay retains the original
+`call_id` and receipt. This is a contract improvement and consumer handoff, not
+new dispatch authority. Apply the B4 inquiry rule from
+`ozagia-bootstrap/docs/plans/2026-12-17_adaptive_model_routing.md` when the
+missing recipient evidence could change the choice; preserve original evidence
+and reassess dependent decisions.
+
+**December 18 refresh:** the journal crate passes 48/48 tests on stable and
+Rust 1.70. The external Linux claim-check passes 6/6 against bootstrap
+`242dc14c59f2d1f09a2b77d7ea9ae335e6384a72` and journal branch
+`2177379f9244e6678fde21b39c5dbdbe3c220601`; its disposable
+`tests/claims.rs` SHA-256 is
+`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`. The test
+fixture pins `source_revision_state: current` for candidate queue rows. These
+remain offline contract tests with synthetic approval and private temp state;
+no graph write or production authority.
+
+The GE12 machine-readable replay fixture is
+`rust/noncore/project-task-journal/fixtures/route-outcome-ge12.v1.json`,
+SHA-256 `5cd412a116b91b2a0c18ae40b2bcaaf4b4b838230d242a371d3543ea10c19491`.
+The crate test consumes it and covers both lost-acknowledgement plus
+observed-effect and lost-acknowledgement plus missing-effect cases, preserved
+operation IDs, and decisive warnings. `route_evidence.rs` SHA-256 is
+`0bec6a08f2f4ed798772d70c61d245e9c7034860a65bd6ff1fb62d78fd76f7e9`.
+
 The Python oracle at `archive/ozagia-intent-replay@efc6f56` remains the reference.
 This is a candidate projection, not full process-intent parity: broad shell AST
 coverage beyond the 16-case call-kind matrix, complete pipeline/effect

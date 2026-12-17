@@ -1342,11 +1342,14 @@ mod tests {
     }
 
     fn route_decision() -> serde_json::Value {
-        route_record(
+        let mut event = route_record(
             "d",
             "decision",
             serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[],"predictions":[],"probability":0.5}),
-        )
+        );
+        event["operation_id"] = "op-9".into();
+        event["decisive_warnings"] = serde_json::json!(["check recipient effect before retry"]);
+        event
     }
 
     fn route_start() -> serde_json::Value {
@@ -1354,11 +1357,15 @@ mod tests {
     }
 
     fn route_finish() -> serde_json::Value {
-        route_record(
+        let mut event = route_record(
             "f",
             "finish",
             serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{},"evidence":[]}),
-        )
+        );
+        event["acknowledgement"] = "lost".into();
+        event["recipient_effect"] = "observed".into();
+        event["recipient_effect_evidence"] = serde_json::json!(["sha256:recipient-observation"]);
+        event
     }
 
     fn route_verdict(id: &str, result: &str, supersedes: serde_json::Value) -> serde_json::Value {
@@ -1389,6 +1396,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(pending.attempts[0].status, "uncertain");
+        assert_eq!(pending.attempts[0].operation_id.as_deref(), Some("op-9"));
+        assert_eq!(
+            pending.attempts[0].decisive_warnings,
+            vec![serde_json::json!("check recipient effect before retry")]
+        );
         assert_eq!(
             pending.attempts[0].decision_event["data"]["graph_snapshot"],
             "g1"
@@ -1409,6 +1421,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(projection.attempts[0].verdict_id.as_deref(), Some("v3"));
+        assert_eq!(
+            projection.attempts[0].acknowledgement.as_deref(),
+            Some("lost")
+        );
+        assert_eq!(
+            projection.attempts[0].recipient_effect.as_deref(),
+            Some("observed")
+        );
+        assert_eq!(
+            projection.attempts[0].recipient_effect_evidence,
+            vec![serde_json::json!("sha256:recipient-observation")]
+        );
         assert_eq!(projection.observations, vec!["v3"]);
         assert_eq!(replayed.receipts["v3"], "receipt-v3");
         remove_journal(&journal);
@@ -1432,6 +1456,14 @@ mod tests {
         );
         assert_eq!(replayed.process_intents.len(), 1);
         assert_eq!(replayed.events.len(), 1);
+        let Event::ProcessIntentEvidence {
+            intent, receipt, ..
+        } = &replayed.process_intents["call-1"]
+        else {
+            panic!("replay must restore the original operation identity");
+        };
+        assert_eq!(intent.call_id, "call-1");
+        assert_eq!(receipt, "receipt-call-1");
         let mut conflict = event.clone();
         if let Event::ProcessIntentEvidence { phase, .. } = &mut conflict {
             *phase = "reopened".into();
