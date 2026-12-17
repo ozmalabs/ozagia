@@ -85,6 +85,16 @@ fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
         output["inquiry"]["model_assistance_candidate_allowed"],
         false
     );
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert!(output["route_report"]["assessments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|assessment| assessment["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason == "ineligible")));
     assert_eq!(output["inquiry"]["recipient"]["status"], "unverified");
     assert_eq!(
         output["inquiry"]["contribution"]["status"],
@@ -94,6 +104,16 @@ fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
         output["inquiry"]["alternative_costs"]["model"]["cash_units"],
         Value::Null
     );
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert!(output["route_report"]["assessments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|assessment| assessment["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason == "ineligible")));
 
     input["inquiry"]["plausible_cases"][1]["acceptable_actions"] = json!(["clarify-owner"]);
     let output = preview_json(input.clone()).unwrap();
@@ -104,6 +124,26 @@ fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
     );
     assert_eq!(output["route_report"]["selected"], Value::Null);
 
+    input["inquiry"]["evidence_sufficient"] = json!(true);
+    let output = preview_json(input.clone()).unwrap();
+    assert_eq!(output["inquiry"]["status"], "evidence_sufficient");
+    assert_eq!(output["inquiry"]["common_actions"], json!([]));
+    assert_eq!(
+        output["inquiry"]["model_assistance_candidate_allowed"],
+        false
+    );
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert!(output["route_report"]["assessments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|assessment| assessment["reasons"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|reason| reason == "ineligible")));
+
+    input["inquiry"]["evidence_sufficient"] = json!(false);
     input["inquiry"]["model_assistance_permitted"] = json!(false);
     let output = preview_json(input).unwrap();
     assert_eq!(

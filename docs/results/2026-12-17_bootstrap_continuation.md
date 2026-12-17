@@ -2886,6 +2886,22 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## MR1 inquiry evidence sufficiency suppresses model routes
+
+Expanded the Rust inquiry regression to verify that both a common acceptable
+action and `evidence_sufficient=true` make every supplied route ineligible and
+leave selection null. The distinction-required path keeps the model-assistance
+permission check, while recipient outcome and contribution remain explicitly
+unverified. This is preview gating, not provider availability or dispatch.
+
+Checks after the final test edit:
+
+- `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check` -> clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml` -> 32 passed across five suites.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` -> 41 passed.
+- `.venv/bin/ruff check tests/test_route_request.py` -> clean.
+- Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
+
 ## B0 authorized graph repeat-import determinism
 
 Two consecutive executions of
