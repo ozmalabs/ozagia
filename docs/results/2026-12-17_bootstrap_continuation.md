@@ -2886,6 +2886,22 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B5 stale verifier receipt fence
+
+Added a split-runner regression for a verifier process that is launched against
+a sealed candidate, after which that candidate's checkout bytes change before
+the verifier reports success. Reconciliation rejects the stale pass, records no
+verification evidence, fails the attempt, and keeps dependent work ineligible;
+the verifier is not relaunched. This covers the boundary between dispatch and
+receipt consumption, complementary to the existing lost-claim and ignored-file
+drift cases.
+
+Verification after the final test edit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_split_refuses_passed_verifier_receipt_after_candidate_changes tests/test_split_project_runner.py::test_split_resumes_between_evidence_and_attempt_finish` -> 2 passed.
+- `.venv/bin/ruff check tests/test_split_project_runner.py` -> clean.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py` -> 22 passed.
+
 ## B1 importer safety regressions and current authorized queue canary
 
 The focused offline importer suite passed six cases for unpinned dependency

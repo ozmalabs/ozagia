@@ -560,6 +560,33 @@ def test_split_fails_closed_after_dispatch_loss_or_candidate_drift(tmp_path, los
         resumed.close()
 
 
+def test_split_refuses_passed_verifier_receipt_after_candidate_changes(tmp_path):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=1, verifier_slots=1)
+    jobs = Jobs()
+
+    def execute(row, _config, _paused, checkout):
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: bool(jobs.launches))
+        job_id = jobs.launches[0][0]
+        checkout = runner.checkout(job_id)
+        assert jobs.receipts[job_id]['status'] == 'running'
+        (checkout / source.name).write_text('modified after verifier launch\n')
+        jobs.finish(job_id, 'passed')
+        assert runner.tick().startswith('blocked:')
+        detail = store.inspect(intent)
+        attempt, = detail['attempts']
+        assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
+        assert not detail['evidence']
+        assert dependent not in {row['work_id'] for row in store.ready_work(intent)['items']}
+        assert len(jobs.launches) == 1
+    finally:
+        runner.close()
+
+
 def test_split_resumes_between_evidence_and_attempt_finish(tmp_path, monkeypatch):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
     policy.update(inference_slots=1, verifier_slots=1)
