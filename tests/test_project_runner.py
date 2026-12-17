@@ -168,6 +168,43 @@ def test_retry_keys_are_generation_scoped_and_do_not_unpause(tmp_path):
 
 
 
+def test_overlapping_task_paths_require_dependency_order():
+    from ozagia.harness.project_runner import validate_conflicting_task_paths
+
+    tasks = {
+        'writer-a': {'paths': ['src/lib.rs']},
+        'writer-b': {'paths': ['src/lib.rs/module']},
+    }
+    work = [
+        {'work_id': 'writer-a', 'depends_on': []},
+        {'work_id': 'writer-b', 'depends_on': []},
+    ]
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        validate_conflicting_task_paths(tasks, work)
+
+    work[1]['depends_on'] = ['writer-a']
+    validate_conflicting_task_paths(tasks, work)
+
+    work[0]['depends_on'] = ['writer-b']
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        validate_conflicting_task_paths(tasks, work)
+
+
+def test_overlapping_task_paths_accept_transitive_dependency_order():
+    from ozagia.harness.project_runner import validate_conflicting_task_paths
+
+    tasks = {
+        'writer-a': {'paths': ['src/lib.rs']},
+        'writer-b': {'paths': ['src/lib.rs/module']},
+    }
+    work = [
+        {'work_id': 'writer-a', 'depends_on': []},
+        {'work_id': 'bridge', 'depends_on': ['writer-a']},
+        {'work_id': 'writer-b', 'depends_on': ['bridge']},
+    ]
+    validate_conflicting_task_paths(tasks, work)
+
+
 def test_policy_refuses_identical_worker_and_verifier_bytes(tmp_path):
     from ozagia.harness.project_runner import validate_distinct_worker_verifier
     import hashlib
@@ -208,14 +245,18 @@ def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_p
     worker.chmod(0o700)
     verifier.chmod(0o700)
     baseline = {'head': 'fixture-head', 'patch': hashlib.sha256(b'').hexdigest()}
-    task_id, milestone_id = 'task-1', 'milestone-1'
+    task_id, sibling_id, milestone_id = 'task-1', 'task-2', 'milestone-1'
+    sibling_dependencies = [task_id]
     policy = {
         'root': str(root), 'revision': 'fixture-revision', 'intent': 'intent-1',
         'baseline': baseline, 'worker': str(worker),
         'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest(),
         'verify': str(verifier), 'verify_sha256': hashlib.sha256(verifier.read_bytes()).hexdigest(),
         'milestone': milestone_id, 'max_attempts': 1,
-        'tasks': {task_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1}},
+        'tasks': {
+            task_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1},
+            sibling_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1},
+        },
     }
     policy_path = tmp_path / 'policy.json'
     policy_path.write_text(json.dumps(policy), encoding='utf-8')
@@ -231,9 +272,11 @@ def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_p
         def inspect(self, _intent):
             return {'work': [
                 {'work_id': task_id, 'kind': 'task', 'project_ref': 'project-1',
-                 'details': {'milestone_id': milestone_id}},
+                 'details': {'milestone_id': milestone_id}, 'depends_on': []},
+                {'work_id': sibling_id, 'kind': 'task', 'project_ref': 'project-1',
+                 'details': {'milestone_id': milestone_id}, 'depends_on': sibling_dependencies},
                 {'work_id': milestone_id, 'kind': 'milestone', 'project_ref': 'project-1',
-                 'depends_on': [task_id]},
+                 'depends_on': [task_id, sibling_id]},
             ], 'attempts': []}
 
         def append_event(self, *_args, **_kwargs):
@@ -252,6 +295,12 @@ def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_p
     policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
     policy_path.write_text(json.dumps(policy), encoding='utf-8')
     policy_path.chmod(0o600)
+    sibling_dependencies.clear()
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        module.main(['approve', '--root', str(root), '--policy', str(policy_path)])
+    assert Store.events == []
+
+    sibling_dependencies.append(task_id)
     assert module.main(['approve', '--root', str(root), '--policy', str(policy_path)]) == 0
     assert Store.events and Store.events[-1][1] == 'project.runner.authorization'
 

@@ -1005,6 +1005,27 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+## B5 conflicting task scope policy validation
+
+Unattended runner approval now validates task path scopes against the
+journal-backed work dependency DAG before it writes the policy authorization
+event. Equal paths and ancestor/descendant scopes overlap; unordered overlap
+refuses approval. One-way direct or transitive dependency order permits the
+scope, while a cycle containing both tasks does not count as safe ordering.
+The validator also refuses policy task IDs absent from the inspected journal
+work set. This is deterministic policy safety for the existing project-local
+runner; it is not a global cross-project lock or lease.
+
+Regression coverage includes unordered identical and nested path overlap,
+direct and transitive ordering, cycle refusal, and the command entrypoint's
+no-authorization-on-overlap behavior followed by successful authorization
+when the journal DAG is ordered.
+
+Verification after the final source/test edits:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py` → 32 passed.
+- `.venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py` → clean.
+
 ## B5 parallel disjoint worker isolation regression
 
 Added an offline `SplitProjectRunner` regression with two ready, dependency-

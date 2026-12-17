@@ -57,6 +57,39 @@ def paths(value):
     return frozenset(value)
 
 
+def validate_conflicting_task_paths(tasks, work):
+    """Require overlapping task scopes to be ordered by the durable work DAG."""
+    by_id = {row['work_id']: row for row in work}
+    if not set(tasks) <= by_id.keys():
+        raise ValueError('Task policy references work missing from the approved journal.')
+
+    def ancestors(work_id):
+        seen = set()
+        pending = list(by_id[work_id].get('depends_on', []))
+        while pending:
+            dependency = pending.pop()
+            if dependency in seen:
+                continue
+            seen.add(dependency)
+            if dependency in by_id:
+                pending.extend(by_id[dependency].get('depends_on', []))
+        return seen
+
+    dependencies = {work_id: ancestors(work_id) for work_id in tasks}
+    ordered_paths = {work_id: paths(config['paths']) for work_id, config in tasks.items()}
+    ids = sorted(tasks)
+    for index, left in enumerate(ids):
+        for right in ids[index + 1:]:
+            overlap = any(
+                a == b or a.startswith(b + '/') or b.startswith(a + '/')
+                for a in ordered_paths[left] for b in ordered_paths[right]
+            )
+            ordered = (left in dependencies[right]) != (right in dependencies[left])
+            if overlap and not ordered:
+                raise ValueError(
+                    f'Overlapping task paths require one-way dependency ordering: {left} and {right}.')
+
+
 def changed_paths(root, allowed, before):
     after = file_changes(root)
     changed = {f for f in before.keys() | after.keys() if before.get(f) != after.get(f)}
@@ -453,6 +486,7 @@ def main(argv=None):
             if candidate(root) != policy['baseline']:
                 raise ValueError('Current checkout does not match the proposed baseline.')
             detail = store.inspect(runner.intent)
+            validate_conflicting_task_paths(policy['tasks'], detail['work'])
             work = {row['work_id']: row for row in detail['work']}
             milestone = work[policy['milestone']]
             if (milestone['kind'] != 'milestone' or set(milestone['depends_on']) != set(runner.tasks)
