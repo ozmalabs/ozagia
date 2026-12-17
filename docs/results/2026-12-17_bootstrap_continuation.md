@@ -3163,6 +3163,28 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## B5 native verifier authority-revocation fence
+
+Extended the native producer verifier race to replace the current approval after
+the pinned process exits successfully but before its receipt is reconciled.
+`tick()` refuses on the now-unapproved policy before recording verification
+evidence or starting the consumer; producer work stays unresolved for operator
+reconciliation and the authorized checkout is unchanged. A paired parameterized
+case still proves candidate drift after a successful process receipt is recorded
+as a failed producer with no dependent attempt. This distinguishes revoked
+authority from a failed test: the runner does not infer failure or complete the
+attempt when authorization disappears.
+
+Verification after the final test edit:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_harness_native.py tests/test_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_harness_native.py tests/test_project_runner.py
+```
+
+Result: 111 passed in 49.88s; Ruff clean. Local scripted provider and verifier;
+no dispatch to an external model or project occurred.
+
 ## Fresh authorized B1 graph and SDK projection refresh
 
 Exported the explicitly authorized `.ozagia/portfolio.json` graph and ran the

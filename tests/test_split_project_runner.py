@@ -707,7 +707,8 @@ echo 'verified original candidate'
         runner.close()
 
 
-def test_native_passed_verifier_receipt_is_rejected_after_candidate_drift(tmp_path, monkeypatch):
+@pytest.mark.parametrize('revoke', [False, True])
+def test_native_passed_verifier_receipt_requires_current_candidate_and_authority(tmp_path, monkeypatch, revoke):
     from test_harness_native import StubLLM, _run, final, reply, tool_call
 
     monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'native-state'))
@@ -773,16 +774,23 @@ fi
             time.sleep(.01)
         receipt = parked_verifier.inspect(runner.job_dir, attempt)
         assert receipt['status'] == 'passed' and receipt['exit_code'] == 0
-        (runner.checkout(attempt) / 'source.py').write_text('Drifted after verifier pass\n')
-        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+        if revoke:
+            store.append_event(intent, 'project.runner.authorization', {'policy': 'replacement-policy'})
+            with pytest.raises(ValueError, match='not been approved'):
+                runner.tick()
+        else:
+            (runner.checkout(attempt) / 'source.py').write_text('Drifted after verifier pass\n')
+            drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
         assert calls == [producer]
         assert launches.read_text().splitlines() == [producer]
-        assert work[producer]['state'] == 'failed' and work[consumer]['state'] == 'queued'
+        assert work[producer]['state'] in ({'waiting', 'running'} if revoke else {'failed'})
+        assert work[consumer]['state'] == 'queued'
         assert consumer not in {row['work_id'] for row in detail['attempts']}
         assert not detail['evidence']
-        assert 'candidate, delta or policy has drifted' in detail['attempts'][0]['detail']
+        if not revoke:
+            assert 'candidate, delta or policy has drifted' in detail['attempts'][0]['detail']
         assert source.read_text() == 'original\n' and consumer_file.read_text() == 'assert False\n'
     finally:
         release.touch()
