@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -91,7 +92,8 @@ def release(tmp_path):
 
 
 def _install(r, *args: str, check: bool = True) -> subprocess.CompletedProcess:
-    env = {"HOME": str(r["home"]), "SHELL": "/bin/bash", "PATH": "/usr/bin:/bin",
+    env = {"HOME": str(r["home"]), "TMPDIR": os.environ.get("TMPDIR", "/tmp"),
+           "SHELL": "/bin/bash", "PATH": "/usr/bin:/bin",
            "OZAGIA_OPENCODE_URL": r["oc_url"]}
     p = subprocess.run(["bash", str(INSTALL), "--base-url", f"file://{r['rel']}", *args],
                        env=env, capture_output=True, text=True, timeout=120)
@@ -252,6 +254,35 @@ def test_wheel_version_from_name():
     assert bb.wheel_version(Path("ozagia-0.1.0rc1-py3-none-any.whl")) == "0.1.0rc1"
     with pytest.raises(SystemExit):
         bb.wheel_version(Path("other-1.0-py3-none-any.whl"))
+
+
+def test_edit_rust_wheel_metadata_and_version_match(tmp_path, monkeypatch):
+    bb = _load("build_bundle")
+
+    def make_wheel(path: Path, name: str, version: str) -> Path:
+        dist_info = f"{name.replace('-', '_')}-{version}.dist-info"
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(
+                f"{dist_info}/METADATA",
+                f"Metadata-Version: 2.1\nName: {name}\nVersion: {version}\n\n",
+            )
+        return path
+
+    extension = make_wheel(tmp_path / "extension.whl", "ozagia-edit-python", "1.2.3")
+    assert bb.edit_rust_wheel_version(extension) == "1.2.3"
+    wrong_distribution = make_wheel(tmp_path / "wrong.whl", "some-other-extension", "1.2.3")
+    with pytest.raises(SystemExit, match="not an ozagia-edit-python wheel"):
+        bb.edit_rust_wheel_version(wrong_distribution)
+
+    monkeypatch.setattr(bb, "fetch", lambda *_args: pytest.fail("version mismatch fetched runtime"))
+    with pytest.raises(SystemExit, match="does not match ozagia wheel version"):
+        bb.build(
+            Path("ozagia-1.2.4-py3-none-any.whl"),
+            bb.host_target(),
+            tmp_path,
+            tmp_path,
+            edit_rust_wheel=extension,
+        )
 
 
 def test_agent_research_flag_adds_the_mcp_server(tmp_path):

@@ -2,7 +2,8 @@
 """Build a self-contained ozagia bundle for one platform.
 
     python scripts/release/build_bundle.py --wheel dist/ozagia-X-py3-none-any.whl \
-        [--target linux-x64] [--out dist] [--cache ~/.cache/ozagia-release]
+        [--edit-rust-wheel dist/ozagia_edit_python-*.whl] [--target linux-x64] \
+        [--out dist] [--cache ~/.cache/ozagia-release]
 
 The bundle `ozagia-<target>.tar.gz` holds one directory, `ozagia-<target>/`:
 
@@ -33,6 +34,9 @@ import tarfile
 import tempfile
 import time
 import urllib.request
+import zipfile
+from email.parser import BytesParser
+from email.policy import default
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
@@ -85,11 +89,39 @@ def wheel_version(wheel: Path) -> str:
     return parts[1]
 
 
+def edit_rust_wheel_version(wheel: Path) -> str:
+    """Return the version of the standalone optional PyO3 extension wheel."""
+    try:
+        with zipfile.ZipFile(wheel) as archive:
+            metadata_files = [
+                name for name in archive.namelist()
+                if name.endswith(".dist-info/METADATA")
+            ]
+            if len(metadata_files) != 1:
+                raise SystemExit(f"expected one METADATA file in {wheel.name}")
+            metadata = BytesParser(policy=default).parsebytes(
+                archive.read(metadata_files[0])
+            )
+    except (OSError, zipfile.BadZipFile) as exc:
+        raise SystemExit(f"invalid extension wheel {wheel}: {exc}") from exc
+    name = (metadata.get("Name") or "").lower().replace("_", "-")
+    version = metadata.get("Version")
+    if name != "ozagia-edit-python" or not version:
+        raise SystemExit(f"not an ozagia-edit-python wheel: {wheel.name}")
+    return version
+
+
 def _safe_extract(tf: tarfile.TarFile, dest: Path) -> None:
     tf.extractall(dest, filter="tar")
 
 
-def build(wheel: Path, target: str, out: Path, cache: Path) -> Path:
+def build(
+    wheel: Path,
+    target: str,
+    out: Path,
+    cache: Path,
+    edit_rust_wheel: Path | None = None,
+) -> Path:
     pins = json.loads(PINS.read_text(encoding="utf-8"))
     if target not in pins["targets"]:
         raise SystemExit(f"unknown target {target}; known: {pins['targets']}")
@@ -97,6 +129,14 @@ def build(wheel: Path, target: str, out: Path, cache: Path) -> Path:
         raise SystemExit(f"build {target} on {target}: native wheels come from this "
                          f"machine ({host_target()})")
     version = wheel_version(wheel)
+    edit_rust_version = None
+    if edit_rust_wheel is not None:
+        edit_rust_version = edit_rust_wheel_version(edit_rust_wheel)
+        if edit_rust_version != version:
+            raise SystemExit(
+                f"Rust extension version {edit_rust_version} does not match "
+                f"ozagia wheel version {version}"
+            )
     rt = pins["runtime"]
     asset = rt["assets"][target]
     archive = fetch(rt["url"].format(name=asset["name"]), cache / asset["name"],
@@ -116,9 +156,18 @@ def build(wheel: Path, target: str, out: Path, cache: Path) -> Path:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("PYTHON", "PIP_", "VIRTUAL_ENV"))}
         env["PIP_DISABLE_PIP_VERSION_CHECK"] = "1"
-        subprocess.run([str(python), "-I", "-m", "pip", "install", "--no-input",
-                        "--no-warn-script-location", "--only-binary", ":all:", spec],
-                       check=True, env=env)
+        requirements = [spec]
+        if edit_rust_wheel is not None:
+            requirements.append(str(edit_rust_wheel.resolve()))
+        subprocess.run(
+            [
+                str(python), "-I", "-m", "pip", "install", "--no-input",
+                "--no-cache-dir", "--no-warn-script-location", "--only-binary", ":all:",
+                *requirements,
+            ],
+            check=True,
+            env=env,
+        )
         # Console scripts carry this build's absolute path; the installer's
         # launcher runs `python -I -m ozagia` instead.
         for script in (stage / "python" / "bin").glob("ozagia*"):
@@ -128,6 +177,25 @@ def build(wheel: Path, target: str, out: Path, cache: Path) -> Path:
                              check=True, capture_output=True, text=True, env=env).stdout.strip()
         if got != version:
             raise SystemExit(f"installed ozagia {got}, expected {version}")
+        edit_rust_manifest = None
+        if edit_rust_wheel is not None:
+            subprocess.run(
+                [
+                    str(python), "-I", "-c",
+                    "import importlib.metadata as m, ozagia_edit_v1, sys; "
+                    "assert m.version('ozagia-edit-python') == sys.argv[1]; "
+                    "assert ozagia_edit_v1.api_version() == 1",
+                    version,
+                ],
+                check=True,
+                env=env,
+            )
+            edit_rust_manifest = {
+                "distribution": "ozagia-edit-python",
+                "version": edit_rust_version,
+                "api_version": 1,
+                "wheel_sha256": sha256_file(edit_rust_wheel),
+            }
         manifest = {
             "name": "ozagia",
             "version": version,
@@ -140,6 +208,8 @@ def build(wheel: Path, target: str, out: Path, cache: Path) -> Path:
                          "url": pins["opencode"]["url"],
                          "assets": pins["opencode"]["assets"][target]},
         }
+        if edit_rust_manifest is not None:
+            manifest["edit_rust"] = edit_rust_manifest
         (stage / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n",
                                              encoding="utf-8")
         shutil.copy(REPO / "LICENSE", stage / "LICENSE")
@@ -172,12 +242,15 @@ pinned sha256.
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--wheel", required=True, type=Path)
+    ap.add_argument("--edit-rust-wheel", type=Path,
+                    help="optional platform-specific ozagia-edit-python wheel")
     ap.add_argument("--target", default=None, help="default: this machine")
     ap.add_argument("--out", default=Path("dist"), type=Path)
     ap.add_argument("--cache", default=Path.home() / ".cache" / "ozagia-release",
                     type=Path)
     args = ap.parse_args(argv)
-    build(args.wheel, args.target or host_target(), args.out, args.cache)
+    build(args.wheel, args.target or host_target(), args.out, args.cache,
+          edit_rust_wheel=args.edit_rust_wheel)
     return 0
 
 

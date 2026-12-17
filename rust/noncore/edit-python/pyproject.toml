@@ -1,0 +1,14 @@
+[build-system]
+requires = ["maturin>=1.8,<2"]
+build-backend = "maturin"
+
+[project]
+name = "ozagia-edit-python"
+version = "0.1.5.dev0"
+requires-python = ">=3.12"
+description = "Optional versioned PyO3 bridge for Ozagia edit-lossless"
+license = { text = "MIT" }
+
+[tool.maturin]
+bindings = "pyo3"
+features = ["extension-module"]

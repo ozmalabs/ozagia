@@ -92,10 +92,31 @@ jobs:
         with:
           name: dist
           path: dist
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v1
+      - name: Build optional Rust edit wheel
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          python -m pip install 'maturin==1.16.0'
+          args=()
+          case "$TARGET" in
+            linux-*) args+=(--manylinux 2014) ;;
+          esac
+          if [ "$TARGET" = linux-x64 ]; then
+            python -m pip install 'ziglang==0.17.1'
+            zig_path=$(python -c 'import ziglang; from pathlib import Path; print(Path(ziglang.__file__).with_name("zig"))')
+            ln -s "$zig_path" "$RUNNER_TEMP/zig"
+            export PATH="$RUNNER_TEMP:$PATH"
+            args+=(--zig)
+          fi
+          maturin build --release --locked "${args[@]}" \
+            --manifest-path rust/noncore/edit-python/Cargo.toml --out dist
       - name: Build bundle
         run: |
           python scripts/release/build_bundle.py --target ${{ matrix.target }} \
             --wheel dist/ozagia-${{ needs.dist.outputs.version }}-py3-none-any.whl \
+            --edit-rust-wheel dist/ozagia_edit_python-*.whl \
             --out bundles
       - name: Smoke test (install, self check with the TUI, index, uninstall)
         run: scripts/release/smoke.sh bundles/ozagia-${{ matrix.target }}.tar.gz

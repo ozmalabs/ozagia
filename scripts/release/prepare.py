@@ -26,6 +26,9 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 PYPROJECT = REPO / "pyproject.toml"
 CHANGELOG = REPO / "CHANGELOG.md"
+EDIT_PYPROJECT = REPO / "rust/noncore/edit-python/pyproject.toml"
+EDIT_CARGO = REPO / "rust/noncore/edit-python/Cargo.toml"
+EDIT_LOCK = REPO / "rust/noncore/edit-python/Cargo.lock"
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:(a|b|rc)(\d+))?$")
 _PRE = {"a": 0, "b": 1, "rc": 2}
 
@@ -101,6 +104,22 @@ def main(argv: list[str] | None = None) -> int:
         new_cl = f"{title}\n\n{entry}{rest}"
     new_py = re.sub(r'^version = "[^"]+"', f'version = "{version}"',
                     PYPROJECT.read_text(encoding="utf-8"), count=1, flags=re.M)
+    edit_py = re.sub(r'^version = "[^"]+"', f'version = "{version}"',
+                     EDIT_PYPROJECT.read_text(encoding="utf-8"),
+                     count=1, flags=re.M)
+    cargo_version = re.sub(r"(rc|b|a)(\d+)$", r"-\1.\2", version)
+    edit_cargo = re.sub(r'^version = "[^"]+"',
+                        f'version = "{cargo_version}"',
+                        EDIT_CARGO.read_text(encoding="utf-8"),
+                        count=1, flags=re.M)
+    lock_pattern = re.compile(
+        r'(\[\[package\]\]\nname = "ozagia-edit-python"\nversion = ")[^"]+(")'
+    )
+    edit_lock, lock_matches = lock_pattern.subn(
+        rf'\g<1>{cargo_version}\2', EDIT_LOCK.read_text(encoding="utf-8")
+    )
+    if lock_matches != 1:
+        raise SystemExit("expected one ozagia-edit-python package in Cargo.lock")
     print(f"version {cur} -> {version}, tag {tag}, branch {branch}")
     if "## Unreleased" in text:
         print("changelog: the '## Unreleased' section becomes "
@@ -110,8 +129,14 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         return 0
     PYPROJECT.write_text(new_py, encoding="utf-8")
+    EDIT_PYPROJECT.write_text(edit_py, encoding="utf-8")
+    EDIT_CARGO.write_text(edit_cargo, encoding="utf-8")
+    EDIT_LOCK.write_text(edit_lock, encoding="utf-8")
     CHANGELOG.write_text(new_cl, encoding="utf-8")
-    git("add", "pyproject.toml", "CHANGELOG.md")
+    git("add", "pyproject.toml", "CHANGELOG.md",
+        "rust/noncore/edit-python/pyproject.toml",
+        "rust/noncore/edit-python/Cargo.toml",
+        "rust/noncore/edit-python/Cargo.lock")
     git("commit", "-m", f"Release {tag}")
     git("tag", "-a", tag, "-m", f"ozagia {version}")
     print(f"committed and tagged {tag}")
