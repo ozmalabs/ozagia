@@ -48,22 +48,36 @@ pub trait ApertureSource: Send + Sync + 'static {
     fn apertures(&self) -> Result<Value, ApertureSourceError>;
 }
 
+pub trait ResourceSource: Send + Sync + 'static {
+    fn resources(&self) -> Result<Value, ResourceSourceError>;
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct StatusSourceError;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ApertureSourceError;
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct ResourceSourceError;
+
+#[derive(Default)]
+pub struct OptionalReadSources {
+    pub apertures: Option<Arc<dyn ApertureSource>>,
+    pub resources: Option<Arc<dyn ResourceSource>>,
+}
+
 #[derive(Clone)]
 struct ApiState {
     authenticator: Arc<dyn Authenticator>,
     source: Arc<dyn StatusSource>,
     aperture_source: Option<Arc<dyn ApertureSource>>,
+    resource_source: Option<Arc<dyn ResourceSource>>,
 }
 
 /// Build a single-route router over explicitly supplied trusted boundaries.
 pub fn router(authenticator: Arc<dyn Authenticator>, source: Arc<dyn StatusSource>) -> Router {
-    build_router(authenticator, source, None)
+    build_router(authenticator, source, None, None)
 }
 
 /// Build the read-only status and aperture routes over injected sources.
@@ -74,18 +88,57 @@ pub fn router_with_apertures(
     source: Arc<dyn StatusSource>,
     aperture_source: Arc<dyn ApertureSource>,
 ) -> Router {
-    build_router(authenticator, source, Some(aperture_source))
+    router_with_read_sources(
+        authenticator,
+        source,
+        OptionalReadSources {
+            apertures: Some(aperture_source),
+            resources: None,
+        },
+    )
+}
+
+/// Build the read-only status and resource routes over injected sources.
+pub fn router_with_resources(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    resource_source: Arc<dyn ResourceSource>,
+) -> Router {
+    router_with_read_sources(
+        authenticator,
+        source,
+        OptionalReadSources {
+            apertures: None,
+            resources: Some(resource_source),
+        },
+    )
+}
+
+/// Build the read-only routes for every supplied source.
+pub fn router_with_read_sources(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    additional: OptionalReadSources,
+) -> Router {
+    build_router(
+        authenticator,
+        source,
+        additional.apertures,
+        additional.resources,
+    )
 }
 
 fn build_router(
     authenticator: Arc<dyn Authenticator>,
     source: Arc<dyn StatusSource>,
     aperture_source: Option<Arc<dyn ApertureSource>>,
+    resource_source: Option<Arc<dyn ResourceSource>>,
 ) -> Router {
     let state = ApiState {
         authenticator,
         source,
         aperture_source,
+        resource_source,
     };
     let mut router = Router::new().route(
         "/api/status",
@@ -98,6 +151,14 @@ fn build_router(
             "/api/apertures",
             get(get_apertures)
                 .head(head_apertures)
+                .fallback(method_not_allowed),
+        );
+    }
+    if state.resource_source.is_some() {
+        router = router.route(
+            "/api/resources",
+            get(get_resources)
+                .head(head_resources)
                 .fallback(method_not_allowed),
         );
     }
@@ -218,6 +279,47 @@ fn apertures_unavailable(head: bool) -> Response {
         StatusCode::SERVICE_UNAVAILABLE,
         "apertures_unavailable",
         "apertures are unavailable",
+        head,
+    )
+}
+
+async fn get_resources(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    match validate_empty_query(&query) {
+        Ok(()) => match state.resource_source.as_ref() {
+            Some(source) => match source.resources() {
+                Ok(resources) => json_response(StatusCode::OK, resources, false),
+                Err(_) => resources_unavailable(false),
+            },
+            None => resources_unavailable(false),
+        },
+        Err(error) => error_response(error.status, error.code, &error.message, false),
+    }
+}
+
+async fn head_resources(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    match validate_empty_query(&query) {
+        Ok(()) => match state.resource_source.as_ref() {
+            Some(source) => match source.resources() {
+                Ok(resources) => json_response(StatusCode::OK, resources, true),
+                Err(_) => resources_unavailable(true),
+            },
+            None => resources_unavailable(true),
+        },
+        Err(error) => error_response(error.status, error.code, &error.message, true),
+    }
+}
+
+fn resources_unavailable(head: bool) -> Response {
+    error_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "resources_unavailable",
+        "resources are unavailable",
         head,
     )
 }

@@ -9,8 +9,9 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use ozagia_status_api::{
-    router, router_with_apertures, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
-    StatusSource, StatusSourceError,
+    router, router_with_apertures, router_with_read_sources, router_with_resources, ApertureSource,
+    ApertureSourceError, AuthOutcome, Authenticator, OptionalReadSources, ResourceSource,
+    ResourceSourceError, StatusSource, StatusSourceError,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -75,12 +76,33 @@ impl ApertureSource for FakeApertures {
     }
 }
 
+#[derive(Default)]
+struct FakeResources {
+    calls: AtomicUsize,
+    fail: AtomicBool,
+}
+
+impl ResourceSource for FakeResources {
+    fn resources(&self) -> Result<Value, ResourceSourceError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.fail.load(Ordering::SeqCst) {
+            Err(ResourceSourceError)
+        } else {
+            Ok(json!({"schema": 1, "host": {"memory_total_mb": 8192}, "disks": []}))
+        }
+    }
+}
+
 fn app(source: Arc<FakeStatus>) -> axum::Router {
     router(Arc::new(FakeAuth), source)
 }
 
 fn app_with_apertures(source: Arc<FakeApertures>) -> axum::Router {
     router_with_apertures(Arc::new(FakeAuth), Arc::new(FakeStatus::default()), source)
+}
+
+fn app_with_resources(source: Arc<FakeResources>) -> axum::Router {
+    router_with_resources(Arc::new(FakeAuth), Arc::new(FakeStatus::default()), source)
 }
 
 async fn request(
@@ -436,4 +458,120 @@ async fn apertures_source_failure_is_unavailable_and_does_not_claim_a_catalog() 
         "apertures_unavailable"
     );
     assert_eq!(source.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn resources_route_is_authenticated_read_only_and_has_an_empty_query_contract() {
+    let source = Arc::new(FakeResources::default());
+    let app = app_with_resources(source.clone());
+
+    let denied = request(app.clone(), Method::GET, "/api/resources", None).await;
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+
+    let denied_role = request(
+        app.clone(),
+        Method::GET,
+        "/api/resources",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(denied_role.status(), StatusCode::FORBIDDEN);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+
+    let response = request(
+        app.clone(),
+        Method::GET,
+        "/api/resources?token=fixture-token",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(payload["host"]["memory_total_mb"], 8192);
+
+    let expected_length = request(
+        app.clone(),
+        Method::GET,
+        "/api/resources",
+        Some("system-token"),
+    )
+    .await;
+    let expected_length = body(expected_length).await.len().to_string();
+    let head = request(
+        app.clone(),
+        Method::HEAD,
+        "/api/resources",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(head.headers()[header::CONTENT_LENGTH], expected_length);
+    assert!(body(head).await.is_empty());
+
+    for method in [Method::POST, Method::OPTIONS] {
+        let response = request(app.clone(), method, "/api/resources", Some("system-token")).await;
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers()[header::ALLOW], "GET, HEAD");
+    }
+
+    let response = request(
+        app.clone(),
+        Method::GET,
+        "/api/resources?top=3",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "unsupported_parameter"
+    );
+    assert_eq!(source.calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn resource_source_failure_is_unavailable_and_does_not_claim_a_snapshot() {
+    let source = Arc::new(FakeResources::default());
+    source.fail.store(true, Ordering::SeqCst);
+    let response = request(
+        app_with_resources(source.clone()),
+        Method::GET,
+        "/api/resources",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "resources_unavailable"
+    );
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn one_router_can_mount_both_additional_read_only_sources() {
+    let apertures = Arc::new(FakeApertures::default());
+    let resources = Arc::new(FakeResources::default());
+    let app = router_with_read_sources(
+        Arc::new(FakeAuth),
+        Arc::new(FakeStatus::default()),
+        OptionalReadSources {
+            apertures: Some(apertures.clone()),
+            resources: Some(resources.clone()),
+        },
+    );
+
+    let aperture_response = request(
+        app.clone(),
+        Method::GET,
+        "/api/apertures",
+        Some("system-token"),
+    )
+    .await;
+    let resource_response = request(app, Method::GET, "/api/resources", Some("system-token")).await;
+    assert_eq!(aperture_response.status(), StatusCode::OK);
+    assert_eq!(resource_response.status(), StatusCode::OK);
+    assert_eq!(apertures.calls.load(Ordering::SeqCst), 1);
+    assert_eq!(resources.calls.load(Ordering::SeqCst), 1);
 }
