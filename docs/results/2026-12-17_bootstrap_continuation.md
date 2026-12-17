@@ -3851,6 +3851,7 @@ CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path 
 CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 .venv/bin/ruff check src/ozagia/harness/split_project_runner.py tests/test_split_project_runner.py
 ```
-Results: restart canary 1 passed; split-runner module 30 passed; Rust format
-check clean; portfolio-client 18 tests passed across 2 suites; Ruff clean.
+Results after the final Rust evidence-field validation edits: restart canary 1
+passed; split-runner module 30 passed; Rust format check clean; portfolio-client
+18 tests passed across 2 suites; Ruff clean.
 portfolio run or production restart/claim coordinator.

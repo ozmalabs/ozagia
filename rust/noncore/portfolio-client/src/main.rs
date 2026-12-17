@@ -476,6 +476,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 row.last_seq = seq;
             }
             "evidence.recorded" => {
+                if !intent_seen {
+                    return Err("evidence record precedes intent submission".into());
+                }
                 if data.get("schema").and_then(Value::as_str)
                     != Some("ozagia.outcomes.evidence_reference.v1")
                 {
@@ -488,12 +491,24 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if !valid_hash(revision_hash) {
                     return Err("evidence revision hash is malformed".into());
                 }
+                let source = data
+                    .get("source")
+                    .and_then(Value::as_str)
+                    .ok_or("evidence source missing")?;
+                let refs = data
+                    .get("refs")
+                    .and_then(Value::as_array)
+                    .ok_or("evidence refs missing")?;
+                let detail = data
+                    .get("detail")
+                    .and_then(Value::as_str)
+                    .ok_or("evidence detail missing")?;
                 evidence.push(serde_json::json!({
                     "record_id": required_string(&record, "record_id")?,
                     "seq": seq,
-                    "source": data.get("source").cloned().unwrap_or(Value::Null),
-                    "refs": data.get("refs").cloned().unwrap_or(Value::Null),
-                    "detail": data.get("detail").cloned().unwrap_or(Value::Null),
+                    "source": source,
+                    "refs": refs,
+                    "detail": detail,
                     "revision_hash": revision_hash,
                     "stale": revision_hash != current_revision
                 }));
