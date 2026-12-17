@@ -1168,6 +1168,23 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B1 scoped CLI briefs and impact honor revoked member visibility
+
+The existing scoped graph regression already proved revoked project roots are
+not opened, hidden member IDs/paths are omitted, their impact edges are filtered
+before traversal, and hidden revision changes do not perturb the visible
+snapshot. Extended the same access-revocation fixture through the `brief` and
+`impact` CLI commands: the visible task brief reports no revoked consumer, the
+impact query reports no hidden rows, and neither JSON response contains the
+revoked project ID. This asserts the user-facing projections preserve the
+existing pre-traversal scope boundary; it does not change grant authority or
+expand the identity model.
+
+Verification:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_scoped_cli_filters_members_and_links_before_plan_reads` → 1 passed.
+- `.venv/bin/ruff check tests/test_portfolio.py` → clean.
+
 ## B1 shared brief includes transitive portfolio impact
 
 The shared Python and Rust task briefs now retain the existing same-plan

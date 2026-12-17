@@ -724,6 +724,17 @@ def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys
     assert "hidden" not in encoded
     assert not any(edge.get("state") == "unresolved" for edge in result["edges"] if edge["kind"] == "impacts")
     first_snapshot = result["snapshot_digest"]
+    assert run(["brief", "public:p:I0", "--manifest", str(manifest), "--access-root", str(tmp_path),
+                "--issuer", issuer, "--subject", subject, "--json"]) == 0
+    scoped_brief = json.loads(capsys.readouterr().out)
+    assert scoped_brief["ok"] is True
+    assert scoped_brief["impact_consumers"] == []
+    assert "revoked-secret" not in json.dumps(scoped_brief)
+    assert run(["impact", "visible contract", "--manifest", str(manifest), "--access-root", str(tmp_path),
+                "--issuer", issuer, "--subject", subject, "--json"]) == 0
+    scoped_impact = json.loads(capsys.readouterr().out)
+    assert scoped_impact["consumers"] == []
+    assert "revoked-secret" not in json.dumps(scoped_impact)
     manifest_data = json.loads(manifest.read_text())
     manifest_data["members"][1]["revision"] = "changed-hidden-revision"
     manifest.write_text(json.dumps(manifest_data))
