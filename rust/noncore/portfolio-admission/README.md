@@ -32,8 +32,10 @@ adapter crate itself does not claim durable ownership.
   `unblocked_unknown` in the returned capability. Admission records operator
   intent; it does not assert CI/readiness or authorize model execution.
 - Only candidates with a nonempty, non-`unknown` task status and no blockers can
-  be presented for approval. Blocked, absent, ambiguous, and out-of-scope tasks
-  are refused by the B1 queue or this adapter.
+  be presented for approval. The address's project, plan, and source-local task
+  ID must also exactly match the unique graph task identity. Blocked, absent,
+  ambiguous, mismatched, and out-of-scope tasks are refused by the B1 queue or
+  this adapter.
 - The host operation maps to one B2 `QualifiedClaim` event. The adapter exposes
   its exact tagged JSON shape through `ApprovedClaim::qualified_claim_event_json`
   and its typed interface through `ClaimJournal::ensure_qualified_claim`.

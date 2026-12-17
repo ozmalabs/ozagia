@@ -34,7 +34,7 @@ pub struct TaskAddress {
     pub portfolio_id: String,
     pub project_id: String,
     pub plan_id: String,
-    /// The complete qualified B1 ID, not the source-local table label.
+    /// Source-local task ID; project and plan complete the B1 identity.
     pub task_id: String,
 }
 
@@ -263,6 +263,9 @@ pub fn prepare_claim(
             graph_task.project, graph_task.plan, graph_task.local_id
         )
         || graph_task.project != task.project
+        || graph_task.project != approval.address.project_id
+        || graph_task.plan != approval.address.plan_id
+        || graph_task.local_id != approval.address.task_id
     {
         return Err(Error::TaskNotCandidate);
     }

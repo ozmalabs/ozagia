@@ -182,6 +182,32 @@ fn explicit_approval_binds_qualified_task_and_preserves_unknown_readiness() {
 }
 
 #[test]
+fn admission_refuses_task_address_components_that_do_not_match_graph_row() {
+    for (field, value) in [("plan", "other-plan"), ("local_id", "other-task")] {
+        let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
+        let task = graph["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "sdk:p:T1")
+            .unwrap();
+        task[field] = serde_json::json!(value);
+        let graph = graph.to_string();
+        let mut request = approval("sdk:p:T1");
+        request.graph_artifact_digest = format!("{:x}", sha2::Sha256::digest(graph.as_bytes()));
+        let mut journal = Journal::default();
+
+        assert_eq!(
+            admit(&mut journal, &graph, "g1", &revisions(), &request),
+            Err(Error::TaskNotCandidate),
+            "admission accepted mismatched graph {field}"
+        );
+        assert!(journal.qualified_claim.is_none());
+        assert!(journal.wire_event.is_none());
+    }
+}
+
+#[test]
 fn admission_refuses_non_current_source_pin_states_before_journal_write() {
     for state in [
         Some("dirty"),
