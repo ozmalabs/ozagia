@@ -225,8 +225,11 @@ impact over SDK T2) shares snapshot
 `6e0f39b56e3c42c6e4483d88731e8ca7fd3d26e3a8a77bb8f2346c8e1970aa00`: six
 members, 107 tasks, 135 edges, two unresolved impacts; the declared T2 impact
 includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
-Focused portfolio/CLI tests → 48 passed; scoped Ruff passed. No B3/B5 write,
-restart or transfer obligation can be advanced without B2's journal authority.
+Focused portfolio/CLI tests → 48 passed; scoped Ruff passed. No B3/B5 write, restart or transfer obligation can be advanced without B2's
+journal authority. The preserved B4→MR1 offline canary passed (1 test):
+`OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q -p no:cacheprovider /tmp/opencode/ozagia-bootstrap-b4/tests/test_harness_native.py::test_bootstrap_b4_mr1_cli`.
+This confirms replay/request scope and Rust evaluator binding only; route inputs
+are fixture-supplied, with no live qualification, dispatch, or B2 authority.
 Offline existing verification: `.venv/bin/python -m pytest -q
  tests/test_harness_native.py` → 64 passed. This includes scripted provider
 inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,
