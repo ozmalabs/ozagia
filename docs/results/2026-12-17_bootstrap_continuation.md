@@ -2886,6 +2886,37 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 importer safety regressions and current authorized queue canary
+
+The focused offline importer suite passed six cases for unpinned dependency
+blocking, partial member readiness, cycles and explicitly missing members,
+revoked-scope filtering before hidden-plan reads, stale CI, and dirty/stale
+source revisions:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider \
+  tests/test_portfolio.py::test_dependency_from_unpinned_source_remains_blocking \
+  tests/test_portfolio.py::test_tasks_from_partial_member_are_not_readiness_eligible \
+  tests/test_portfolio.py::test_graph_detects_cycles_and_does_not_infer_missing_members \
+  tests/test_portfolio.py::test_scoped_cli_filters_members_and_links_before_plan_reads \
+  tests/test_portfolio.py::test_stale_ci_cannot_make_completed_task_verified \
+  tests/test_portfolio.py::test_dirty_or_stale_source_revision_cannot_prove_task_readiness
+```
+
+Re-exported the authorized local graph to `/tmp` and ran the Rust portfolio
+client `queue` and `critical-path` projections over those exact bytes. Current
+snapshot `6312c12e8edb188b450affb9e6be6845ebc9668f8d91c3e28489fa8ffd727cc8`:
+6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 0 omissions, 1
+unresolved impact link, and no dependency cycles. Queue reports 68 blocked, 60
+unknown, 0 candidates, 0 verified-done, 0 ambiguous; critical path is partial.
+No admission was attempted because there is no candidate. The check did not
+modify the manifest, plans, checkouts or task journal. Follow-up verification:
+`.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` ->
+38 passed; `.venv/bin/ruff check src/ozagia/core/portfolio.py
+src/ozagia/portfolio_cli.py tests/test_portfolio.py` -> clean;
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-client/Cargo.toml` -> 18 passed across two suites.
+
 ## B4 offline scripted repair, checkpoint, review and interruption canary
 
 Four focused native-agent tests passed with disposable state under
