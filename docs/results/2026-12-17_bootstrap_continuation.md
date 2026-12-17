@@ -4253,6 +4253,45 @@ CI states are unknown. Therefore current portfolio export has no eligible
 unclaimed work; these counts are snapshot facts, not evidence of completeness
 or acceptance.
 
+## 18 December real-task eligibility trace: SDK C0
+
+Selected `ozma-sdk-coherence:sdk-coherence-01:C0` from the explicitly listed
+SDK delivery plan. The manifest pins SDK source `025969f299d83e4dd892fed785a282759ce569f6`;
+the observed checkout is `ee31db66b46d0a6d83caec1d0863abea0c9d4799` and has one
+dirty entry, `docs/sdk-delivery-dag.md` (dirty digest
+`e5aac048e1134f8b21ca4fb4348764b9c0d4d35f3dea74d6f45186f81a4b02e9`). The
+imported C0 row is `candidate`, explicitly owned by `SDK + controller`, has no
+declared prerequisites, and names `docs/sdk-delivery-dag.md:57`; it is not
+queue-ready because its `source_revision_state` is `stale` and its CI receipt
+is `unknown` (`no CI receipt supplied`).
+
+The C0 acceptance text requires immutable frozen SHA/pin/FS0 and 82/4 history
+evidence, pin-only commits and schema/proto/generated deltas, with runtime
+consumers unchanged; it also explicitly leaves old/new reader runs at
+`86be6a6`/`5a99252` and four-schema migration required. The existing baseline
+`docs/fs0-data-compatibility.md` records portable-app reader evidence and
+identifies missing schemas and unresolved migration semantics; it does not
+supply the task's outstanding complete four-schema migration proof. No
+candidate-specific CI receipt was in the authorized snapshot. Therefore the
+smallest blockers are owner confirmation of the intended C0 plan revision
+(the pinned commit versus the current dirty checkout), a reviewed/clean source
+snapshot, and linked evidence for the remaining historical-reader/schema
+migration acceptance plus CI status. The named SDK + controller owners must
+resolve these; I did not move the external pin, infer CI success, or claim C0
+accepted.
+
+Commands and evidence:
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-real-task-trace .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-real-task-trace-graph.json
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml < /tmp/ozagia-bootstrap-real-task-trace-graph.json > /tmp/ozagia-bootstrap-real-task-trace-queue.json
+```
+
+Snapshot `cea3fc0feec1609ee609b2d35304805395999bbffc29b424a858a5feb6a7634e`:
+0 candidates, 67 blocked, 60 unknown; this is a scoped local snapshot, not
+portfolio completeness. C0's dependency list is empty; related declared edges
+show C4, C5 and R1 depend on C0. All 127 rows have unknown CI in this snapshot.
+
 The Python graph's `critical_path` and Rust portfolio-client `critical-path`
 projection were also compared on these exact exported bytes. Their projections
 are identical: a 13-task path, `state=partial`, and
