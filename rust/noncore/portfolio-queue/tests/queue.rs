@@ -248,6 +248,58 @@ fn unknown_status_is_case_and_whitespace_insensitive() {
 }
 
 #[test]
+fn non_success_terminal_status_cannot_be_classified_verified_done() {
+    for status in [
+        "Cancelled",
+        "Failed",
+        "Rejected",
+        "Abandoned",
+        "Skipped",
+        "Superseded",
+    ] {
+        let mut input = graph();
+        let task = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "ozagia:p:O1")
+            .unwrap();
+        task["status"] = json!(status);
+        task["readiness"] = json!("verified_done");
+        task["ci"]["state"] = json!("passed");
+
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"),
+            "{status}"
+        );
+        assert!(
+            !queue
+                .verified_done
+                .iter()
+                .any(|row| row.id == "ozagia:p:O1"),
+            "{status}"
+        );
+    }
+
+    let mut input = graph();
+    let task = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap();
+    task["status"] = json!("Completed after review");
+    task["readiness"] = json!("verified_done");
+    task["ci"]["state"] = json!("passed");
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue
+        .verified_done
+        .iter()
+        .any(|row| row.id == "ozagia:p:O1"));
+}
+
+#[test]
 fn terminal_statuses_are_never_candidates() {
     for status in [
         "Done by reviewer",

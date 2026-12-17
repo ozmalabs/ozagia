@@ -128,6 +128,11 @@ fn is_terminal(status: &str) -> bool {
     .any(|prefix| status.starts_with(prefix))
 }
 
+fn is_verified_completion(status: &str) -> bool {
+    let status = status.trim().to_ascii_lowercase();
+    status.starts_with("done") || status.starts_with("complete")
+}
+
 /// Build a stable queue preview from an already-authorized portfolio graph.
 pub fn project(input: &str) -> Result<Queue, &'static str> {
     let portfolio: Portfolio =
@@ -287,7 +292,8 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         if !unresolved_is_blocked
             || (!prerequisites_verified && task.readiness != "blocked")
             || (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
-            || (task.readiness == "verified_done" && (!terminal || task.ci.state != "passed"))
+            || (task.readiness == "verified_done"
+                && (!is_verified_completion(&normalized_status) || task.ci.state != "passed"))
             || (terminal && task.ci.state == "failed" && task.readiness != "unknown")
         {
             ambiguous.insert(task.id);
