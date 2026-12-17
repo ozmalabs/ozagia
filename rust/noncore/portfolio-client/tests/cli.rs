@@ -15,6 +15,23 @@ fn graph() -> String {
     }).to_string()
 }
 
+fn invoke_json(args: &[&str], input: &Value) -> std::process::Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-portfolio"))
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(input.to_string().as_bytes())
+        .unwrap();
+    child.wait_with_output().unwrap()
+}
+
 fn invoke(args: &[&str], graph: &str) -> std::process::Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-portfolio"))
         .args(args)
@@ -82,6 +99,55 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     assert_eq!(queue["candidates"][0]["id"], "consumer:plan:C1");
     assert_eq!(queue["candidates"][1]["id"], "sdk:plan:S1");
     assert_eq!(queue["blocked"], json!([]));
+}
+
+#[test]
+fn unified_cli_schedule_preview_is_snapshot_bound_and_requires_known_limits() {
+    let graph = graph();
+    let request = json!({
+        "graph_json": graph,
+        "inputs": {
+            "schema":"ozagia.portfolio-schedule-input.v1",
+            "snapshot_digest":"shared-snapshot",
+            "capacity":2,
+            "budget_remaining":3,
+            "budget_unit":"worker-steps",
+            "task_costs":{"consumer:plan:C1":2,"sdk:plan:S1":4}
+        }
+    });
+    let output = invoke_json(&["schedule"], &request);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let preview: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(preview["snapshot_digest"], "shared-snapshot");
+    assert_eq!(preview["scheduled"].as_array().unwrap().len(), 1);
+    assert_eq!(preview["scheduled"][0]["id"], "consumer:plan:C1");
+    assert_eq!(preview["deferred"][0]["reason"], "budget_exceeded");
+
+    let mut unknown = request.clone();
+    unknown["inputs"]["capacity"] = Value::Null;
+    let output = invoke_json(&["schedule"], &unknown);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let preview: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(preview["scheduled"], json!([]));
+    assert!(preview["deferred"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| { row["reason"] == "unknown_capacity" }));
+
+    let mut stale = request;
+    stale["inputs"]["snapshot_digest"] = json!("old-snapshot");
+    let output = invoke_json(&["schedule"], &stale);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
 }
 
 #[test]

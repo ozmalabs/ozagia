@@ -2,7 +2,7 @@
 //! Candidates are not claims, admissions, or proof of verification. This crate
 //! does not reserve, dispatch, or persist work.
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
 struct Portfolio {
@@ -88,6 +88,140 @@ pub struct QueueTask {
     pub readiness: String,
     pub source_revision_state: String,
     pub blockers: Vec<String>,
+}
+
+/// Caller-supplied scheduling inputs. These are assertions, not authority or
+/// independently verified capacity, cost, or budget evidence.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ScheduleInputs {
+    pub schema: String,
+    pub snapshot_digest: String,
+    pub capacity: Option<u32>,
+    pub budget_remaining: Option<u64>,
+    pub budget_unit: String,
+    pub task_costs: BTreeMap<String, u64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct SchedulePreview {
+    pub schema: &'static str,
+    pub snapshot_digest: String,
+    pub budget_unit: String,
+    pub initial_capacity: Option<u32>,
+    pub initial_budget: Option<u64>,
+    pub scheduled: Vec<ScheduledTask>,
+    pub deferred: Vec<DeferredTask>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct ScheduledTask {
+    pub id: String,
+    pub cost: u64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct DeferredTask {
+    pub id: String,
+    pub reason: &'static str,
+}
+
+/// Deterministic, conservative greedy schedule preview over the queue's
+/// already-qualified candidates. Missing capacity, budget, or task cost never
+/// defaults to unlimited; deferred rows carry the missing-evidence reason.
+/// This is a read-only projection and does not reserve capacity or budget.
+pub fn schedule_preview(
+    queue: &Queue,
+    inputs: ScheduleInputs,
+) -> Result<SchedulePreview, &'static str> {
+    if inputs.schema != "ozagia.portfolio-schedule-input.v1"
+        || inputs.snapshot_digest != queue.snapshot_digest
+        || inputs.budget_unit.trim().is_empty()
+        || inputs.budget_unit.chars().any(char::is_control)
+    {
+        return Err("invalid or mismatched schedule inputs");
+    }
+    let candidates: BTreeSet<_> = queue
+        .candidates
+        .iter()
+        .map(|task| task.id.as_str())
+        .collect();
+    if inputs
+        .task_costs
+        .keys()
+        .any(|task| !candidates.contains(task.as_str()))
+    {
+        return Err("schedule cost references a non-candidate task");
+    }
+
+    let mut capacity = inputs.capacity;
+    let mut budget = inputs.budget_remaining;
+    let mut scheduled = Vec::new();
+    let mut deferred = Vec::new();
+    deferred.extend(queue.blocked.iter().map(|task| DeferredTask {
+        id: task.id.clone(),
+        reason: "blocked_by_dependencies",
+    }));
+    deferred.extend(queue.unknown.iter().map(|task| DeferredTask {
+        id: task.id.clone(),
+        reason: "unknown_readiness",
+    }));
+    deferred.extend(queue.ambiguous.iter().cloned().map(|id| DeferredTask {
+        id,
+        reason: "ambiguous_identity_or_evidence",
+    }));
+    for task in &queue.candidates {
+        let Some(cost) = inputs.task_costs.get(&task.id).copied() else {
+            deferred.push(DeferredTask {
+                id: task.id.clone(),
+                reason: "unknown_cost",
+            });
+            continue;
+        };
+        if capacity == Some(0) {
+            deferred.push(DeferredTask {
+                id: task.id.clone(),
+                reason: "capacity_exhausted",
+            });
+            continue;
+        }
+        let (Some(available_slots), Some(available_budget)) = (capacity, budget) else {
+            deferred.push(DeferredTask {
+                id: task.id.clone(),
+                reason: if capacity.is_none() {
+                    "unknown_capacity"
+                } else {
+                    "unknown_budget"
+                },
+            });
+            continue;
+        };
+        if cost > available_budget {
+            deferred.push(DeferredTask {
+                id: task.id.clone(),
+                reason: "budget_exceeded",
+            });
+            continue;
+        }
+        capacity = Some(available_slots - 1);
+        budget = Some(available_budget - cost);
+        scheduled.push(ScheduledTask {
+            id: task.id.clone(),
+            cost,
+        });
+    }
+    scheduled.sort_by(|left: &ScheduledTask, right| left.id.cmp(&right.id));
+    deferred.sort_by(|left: &DeferredTask, right| left.id.cmp(&right.id));
+
+    Ok(SchedulePreview {
+        schema: "ozagia.portfolio-schedule-preview.v1",
+        snapshot_digest: queue.snapshot_digest.clone(),
+        budget_unit: inputs.budget_unit,
+        initial_capacity: inputs.capacity,
+        initial_budget: inputs.budget_remaining,
+        scheduled,
+        deferred,
+    })
 }
 
 fn is_active(status: &str) -> bool {

@@ -11,6 +11,7 @@ cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- critical-path < graph.json
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- queue < graph.json
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- work 'intent:qualified-id' < .ozagia/outcomes/journal.jsonl
+cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- schedule < schedule-request.json
 ```
 
 The Python `ozagia portfolio graph --manifest … --json` exporter remains the
@@ -30,6 +31,17 @@ impact relations are excluded. Duplicate qualified IDs and known cycles return
 `state=partial`, never an asserted complete path. Input
 is limited to 16 MiB. Errors go to stderr and return status 2 without JSON
 stdout. Queue rows are projections, not execution authorization.
+
+`schedule` accepts a JSON request with exactly `graph_json` and `inputs`. The
+embedded graph is the authorized B1 JSON snapshot; `inputs` carries the same
+`snapshot_digest`, optional caller-supplied capacity and remaining budget, a
+budget unit, and optional per-candidate costs. It schedules candidates in
+qualified-ID order, subtracting one capacity slot and the supplied cost for each
+selected row. Missing capacity, budget, or task costs defer rows explicitly;
+blocked, unknown-readiness, and ambiguous rows are never scheduled. It rejects
+snapshot mismatch and cost entries for non-candidates. All budget/capacity
+values are unverified caller inputs: this is a deterministic read-only proposal,
+not an admission, reservation, claim, verified capacity reading, or dispatch.
 
 Check offline with:
 

@@ -2181,6 +2181,39 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coher
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-view-duplicate-edge-parity.json > /tmp/ozagia-view-duplicate-edge-impact.json
 ```
 
+## B3 deterministic capacity and budget schedule preview
+
+The Rust queue now exposes a separate `schedule_preview` projection and the
+unified portfolio CLI accepts `schedule` JSON containing an already authorized
+B1 graph plus explicit caller inputs. It binds the preview to the queue's exact
+`snapshot_digest`, rejects cost rows for non-candidates, and emits stable
+qualified-ID order. It requires explicit capacity, budget, budget unit and per-
+task cost before selecting a task; missing values defer work with an explicit
+reason. Blocked, unknown and ambiguous tasks are included only in the deferred
+view, never selected. The scheduler does not acquire or reserve capacity,
+validate caller budget observations, claim tasks, or dispatch workers.
+
+Offline tests cover ordering, capacity/budget depletion, unknown capacity,
+unknown budget/cost, blocked dependencies, snapshot mismatch, and cost scope.
+The CLI integration test also verifies budget deferral and refuses stale
+snapshot input without JSON stdout. Against the current authorized graph, a
+request with zero capacity/budget selected no task and deferred all 128 rows;
+that is a deliberate fail-closed dry-run, not proof that live capacity is zero.
+
+Verification after the final edits:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio schedule < /tmp/ozagia-current-schedule-request.json
+```
+
+Results: formatting clean; queue 27 passed; unified client 14 passed; current
+snapshot CLI smoke deferred 128 and scheduled 0. The client CLI and input
+contract are documented in `rust/noncore/portfolio-client/README.md`.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust

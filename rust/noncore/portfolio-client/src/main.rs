@@ -1747,7 +1747,7 @@ mod journal_tests {
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 fn usage() -> &'static str {
-    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|critical-path|queue> < graph.json> | journal < outcomes/journal.jsonl> | work INTENT_ID < outcomes/journal.jsonl>"
+    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|critical-path|queue> < graph.json> | schedule < request.json> | journal < outcomes/journal.jsonl> | work INTENT_ID < outcomes/journal.jsonl>"
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -1758,7 +1758,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err(usage().into());
     }
     match (command.as_str(), argument.as_deref()) {
-        ("journal", None) => {}
+        ("journal", None) | ("schedule", None) => {}
         ("work", Some(value)) if !value.trim().is_empty() => {}
         ("brief" | "impact", Some(value)) if !value.trim().is_empty() => {}
         ("critical-path", None) | ("queue", None) => {}
@@ -1796,7 +1796,28 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         .take(MAX_INPUT_BYTES + 1)
         .read_to_end(&mut bytes)?;
     if bytes.len() as u64 > MAX_INPUT_BYTES {
-        return Err("portfolio snapshot exceeds 16 MiB".into());
+        return Err("portfolio snapshot or schedule request exceeds 16 MiB".into());
+    }
+    if command == "schedule" {
+        let mut request: Value = serde_json::from_slice(&bytes)?;
+        let object = request
+            .as_object_mut()
+            .ok_or("schedule request must be an object")?;
+        if object.len() != 2 || !object.contains_key("graph_json") || !object.contains_key("inputs")
+        {
+            return Err("schedule request requires exactly graph_json and inputs".into());
+        }
+        let graph = object
+            .remove("graph_json")
+            .and_then(|value| value.as_str().map(str::to_owned))
+            .ok_or("graph_json must be a JSON string")?;
+        let inputs: ozagia_portfolio_queue::ScheduleInputs =
+            serde_json::from_value(object.remove("inputs").ok_or("schedule inputs missing")?)?;
+        let queue = ozagia_portfolio_queue::project(&graph)?;
+        let preview = ozagia_portfolio_queue::schedule_preview(&queue, inputs)?;
+        serde_json::to_writer_pretty(io::stdout().lock(), &preview)?;
+        println!();
+        return Ok(());
     }
     let graph = std::str::from_utf8(&bytes)?;
     let output = match (command.as_str(), argument) {

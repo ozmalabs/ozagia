@@ -1,6 +1,20 @@
 use ozagia_portfolio_queue::project;
 use serde_json::{json, Value};
 
+fn schedule_inputs(snapshot_digest: &str) -> ozagia_portfolio_queue::ScheduleInputs {
+    ozagia_portfolio_queue::ScheduleInputs {
+        schema: "ozagia.portfolio-schedule-input.v1".into(),
+        snapshot_digest: snapshot_digest.into(),
+        capacity: Some(2),
+        budget_remaining: Some(6),
+        budget_unit: "worker-steps".into(),
+        task_costs: std::collections::BTreeMap::from([
+            ("sdk:p:T3".into(), 4),
+            ("ozagia:p:O1".into(), 2),
+        ]),
+    }
+}
+
 fn graph() -> Value {
     let mut graph = json!({
         "schema":"ozagia.portfolio.v1", "snapshot_digest":"graph-01",
@@ -27,6 +41,84 @@ fn graph() -> Value {
         task["source_revision_state"] = json!("current");
     }
     graph
+}
+
+#[test]
+fn schedule_preview_uses_only_pinned_candidates_and_explicit_limits() {
+    use ozagia_portfolio_queue::{project, schedule_preview};
+
+    let queue = project(&graph().to_string()).unwrap();
+    let preview = schedule_preview(&queue, schedule_inputs("graph-01")).unwrap();
+    assert_eq!(preview.snapshot_digest, "graph-01");
+    assert_eq!(
+        preview
+            .scheduled
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        ["ozagia:p:O1", "sdk:p:T3"]
+    );
+    assert_eq!(preview.initial_capacity, Some(2));
+    assert_eq!(preview.initial_budget, Some(6));
+    assert!(preview
+        .deferred
+        .iter()
+        .any(|row| row.id == "sdk:p:T2" && row.reason == "blocked_by_dependencies"));
+    assert!(!preview.scheduled.iter().any(|row| row.id == "sdk:p:T2"));
+
+    let mut unknown_capacity = schedule_inputs("graph-01");
+    unknown_capacity.capacity = None;
+    let preview = schedule_preview(&queue, unknown_capacity).unwrap();
+    assert!(preview.scheduled.is_empty());
+    assert!(
+        preview
+            .deferred
+            .iter()
+            .filter(|row| row.reason == "unknown_capacity")
+            .count()
+            >= 2
+    );
+
+    let mut missing_cost = schedule_inputs("graph-01");
+    missing_cost.task_costs.remove("sdk:p:T3");
+    let preview = schedule_preview(&queue, missing_cost).unwrap();
+    assert!(preview.scheduled.iter().all(|row| row.id != "sdk:p:T3"));
+    assert!(preview
+        .deferred
+        .iter()
+        .any(|row| row.id == "sdk:p:T3" && row.reason == "unknown_cost"));
+
+    let mut unknown_budget = schedule_inputs("graph-01");
+    unknown_budget.budget_remaining = None;
+    let preview = schedule_preview(&queue, unknown_budget).unwrap();
+    assert!(preview.scheduled.is_empty());
+    assert!(
+        preview
+            .deferred
+            .iter()
+            .filter(|row| row.reason == "unknown_budget")
+            .count()
+            >= 2
+    );
+}
+
+#[test]
+fn schedule_preview_refuses_stale_snapshot_or_costs_for_non_candidates() {
+    use ozagia_portfolio_queue::{project, schedule_preview};
+
+    let queue = project(&graph().to_string()).unwrap();
+    let mut inputs = schedule_inputs("another-snapshot");
+    assert_eq!(
+        schedule_preview(&queue, inputs).unwrap_err(),
+        "invalid or mismatched schedule inputs"
+    );
+
+    inputs = schedule_inputs("graph-01");
+    inputs.task_costs.insert("sdk:p:T2".into(), 1);
+    assert_eq!(
+        schedule_preview(&queue, inputs).unwrap_err(),
+        "schedule cost references a non-candidate task"
+    );
 }
 
 #[test]
