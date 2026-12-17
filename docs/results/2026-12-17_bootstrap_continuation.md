@@ -4183,3 +4183,23 @@ writing the test, first assumptions that only T1 would be queue-eligible were
 falsified (both fixture tasks are eligible), so the test now explicitly selects
 T1 by ID; the final run passed. This integration does not bridge the host
 resource authority or qualify actual queue readiness.
+
+## Fresh scripted B4 journey and B5 restart recovery
+
+Reran the exact B5 native producer/consumer recovery canary together with the
+entire native agent harness module on the current checkout:
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-autonomous-native .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain tests/test_harness_native.py
+```
+
+Result: 70 passed in 32.58s. The B5 canary exercises scripted native edits on
+isolated worktrees, a real SHA-256-pinned process verifier, controller SIGKILL
+and restart, and Python plus Rust read-only projections over the resulting
+journal cursor. The native module reruns the scripted inspect/edit/test/repair,
+checkpoint/review and tool-interruption cases. All model responses are stubbed;
+no live provider, production queue, host lease, external dispatch or authorized
+project write was involved. This confirms the local component seam only; the
+bootstrap exit still requires an authorized current-source task, B2/G2 and
+host-lease integration, independently authorized acceptance and a clean-start
+portfolio run with incumbents absent.
