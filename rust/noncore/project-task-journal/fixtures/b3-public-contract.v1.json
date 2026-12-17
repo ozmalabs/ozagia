@@ -1,0 +1,137 @@
+{
+  "schema": "ozagia.project-task-journal.b3-public-contract.v1",
+  "status": "offline_contract_no_production_authority",
+  "task_address": {
+    "type": "TaskAddress",
+    "fields": [
+      "portfolio_id",
+      "project_id",
+      "plan_id",
+      "task_id"
+    ],
+    "journal_key_encoding": "compact_json_in_field_declaration_order",
+    "example": {
+      "portfolio_id": "ozma",
+      "project_id": "ozagia",
+      "plan_id": "bootstrap",
+      "task_id": "T-7"
+    },
+    "journal_key": "{\"portfolio_id\":\"ozma\",\"project_id\":\"ozagia\",\"plan_id\":\"bootstrap\",\"task_id\":\"T-7\"}"
+  },
+  "source_revision_vector": {
+    "type": "BTreeMap<String,String>",
+    "meaning": "source_identity_to_pinned_revision",
+    "example": {
+      "ozagia-checkout": "a1b2c3",
+      "ozma-plan": "e5afafa"
+    },
+    "complete_vector_retained_by_import_and_preview": true
+  },
+  "import_preview": {
+    "schema": "ozagia.project-task-import-preview.v1",
+    "pure_read_only": true,
+    "preserves_row_order": true,
+    "statuses": [
+      "ready",
+      "unresolved",
+      "rejected"
+    ],
+    "source_ids_unique": true,
+    "unresolved_and_rejected_rows_preserved": true,
+    "example": {
+      "schema": "ozagia.project-task-import-preview.v1",
+      "source_revisions": {
+        "plan": "rev-1"
+      },
+      "rows": [
+        {
+          "source_id": "task:1",
+          "status": "ready",
+          "task": {
+            "portfolio_id": "ozma",
+            "project_id": "ozagia",
+            "plan_id": "bootstrap",
+            "task_id": "1"
+          },
+          "source_revisions": {
+            "plan": "rev-1"
+          },
+          "detail": null
+        },
+        {
+          "source_id": "task:2",
+          "status": "unresolved",
+          "task": null,
+          "source_revisions": {
+            "plan": "rev-1"
+          },
+          "detail": "dependency token is prose"
+        },
+        {
+          "source_id": "task:3",
+          "status": "rejected",
+          "task": null,
+          "source_revisions": {
+            "plan": "rev-1"
+          },
+          "detail": "invalid namespace"
+        }
+      ],
+      "digest": "sha256:5e8a3f7ff67cc92aed57efa980a27f0f61ca1fb96fed90ff1897f54224e799bb"
+    }
+  },
+  "atomic_claim": {
+    "operation": "FileJournal.append(Event::Claim, decision_time)",
+    "serialized_steps": [
+      "exclusive_lock",
+      "replay_latest",
+      "validate",
+      "append_one_record",
+      "sync_record",
+      "sync_parent"
+    ],
+    "requires_preview": true,
+    "overlapping_live_paths_rejected": true,
+    "higher_generation_displaces_live_claim": false,
+    "path_changing_preview_during_live_claim": false,
+    "failed_transition_appends_record": false
+  },
+  "cancellation": {
+    "event": "Cancel",
+    "requires_current_generation": true,
+    "marks_claim_cancelled": true,
+    "old_generation_commit_result": "cancelled"
+  },
+  "fencing": {
+    "generation_strictly_increases_after_expiry_or_cancellation": true,
+    "stale_or_equal_generation_result": "fenced",
+    "active_claim_replacement_result": "claimed"
+  },
+  "restart_and_receipts": {
+    "reconstructs": [
+      "preview_paths",
+      "claims",
+      "cancellation",
+      "revision",
+      "imports",
+      "receipt_identity"
+    ],
+    "new_record_schema": "ozagia.project-task-journal.record.v2",
+    "decision_time_in_hash_chain": true,
+    "legacy_schema_readable": "ozagia.project-task-journal.record.v1",
+    "exact_lost_reply_retry_returns_original_append_receipt": true,
+    "expired_overlap_is_replayed_at_recorded_decision_time": true
+  },
+  "consumer_boundary": {
+    "python_outcome_store_remains_authoritative": true,
+    "portfolio_graph_write": false,
+    "production_authority": false,
+    "runtime_dispatch": false,
+    "cross_checkout_join": "consumer_owned_and_independently_tested",
+    "approval_gates": [
+      "G2",
+      "G3",
+      "G4"
+    ]
+  }
+}

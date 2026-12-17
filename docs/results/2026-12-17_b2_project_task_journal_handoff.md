@@ -1,0 +1,247 @@
+# B2 project task journal contract handoff
+
+**Consumer:** Ozma bootstrap Window 8 (bootstrap MVP and shared graph)
+**Plan pin:** `ozagia-bootstrap` commit `e5afafa5872656b0e22153818a513297027e5e99`, `docs/plans/2026-12-17_ozma_bootstrap.md`
+**Status:** isolated Rust file-backed replay contract; no production writer, graph writes, or runtime dispatch.
+
+## Writer and authority
+
+The current canonical writer is Python `OutcomeStore` in
+`src/ozagia/core/outcomes/store.py`, which appends to the checkout-local
+`<state>/outcomes/journal.jsonl`. `_execute` takes the journal lock, recovers a
+torn tail, replays state, checks a request's idempotency key and request hash,
+validates the transition, and appends/fsyncs one or more records. Attempt
+claiming is serialized per intent/work item. Replaced workers must use the
+current lease generation when finishing. This remains the compatibility
+authority; the pilot adds no second writer.
+
+No project-wide task-journal writer was found in the inspected Rust workspace.
+`project_registry.py` is project metadata storage and `project_workspace.py` is
+read-only. The outcome journal does not claim paths across repositories or
+worktrees. Thus concurrent task claims for overlapping paths across
+worktrees, import receipts, and a project-level expected-revision transaction
+remain missing. Mesh leases are advisory and cannot close this gap.
+
+The bootstrap plan refers to D5/D6/C1, but those labels have no definitions in
+the pinned source document or the inspected Ozagia DAG. This handoff maps them
+to B2's explicit requirements only: identify writer/gap, state transaction
+and threat boundary, and specify the import/claim/replay contract. Confirm
+label mapping with the DAG owner when that DAG is available; do not imply the
+labels are already satisfied.
+
+## Contract slice
+
+`rust/noncore/project-task-journal` is an opt-in disposable JSONL replay
+contract. New journal envelopes use `ozagia.project-task-journal.record.v2`
+and integrity-hash schema, sequence, previous digest, event, and decision time.
+The reader preserves v1 hash validation and replay semantics; the public v1
+canonical hash fixture is unchanged. The shared `fixtures/import-event.v1.json` pins the Window 8
+consumer payload. It models preview against an expected task revision, path overlap
+exclusion, expiring claims, cancellation, monotonic fencing generations,
+commit idempotency and a single receipt. A duplicate retry with the same key
+and receipt returns the prior receipt; reuse with a different receipt
+conflicts. File replay reconstructs revision, claim and receipt state after
+reopen; it truncates an incomplete final record and rejects malformed complete
+records. Import events key on the complete
+`(portfolio, project, plan, local task ID)` address and carry a source
+revision vector, event ID, role/route ID, attempt, phase, transition, and
+evidence references. The qualified task address forms the revision key, so
+same-named tasks in different projects do not collide. Imports produce one
+receipt; duplicate delivery replays the receipt without advancing the
+revision, while changed source facts conflict. The model never opens the real
+graph or task journal and must not be wired to a runtime or treated as a
+production writer.
+
+B2/B3 direct claim-check (December 17): the offline integration command
+`cargo test --offline --locked --manifest-path
+/applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`
+initially reproduced four failures. Claims now require a preview; a higher
+generation cannot take over an unexpired active claim; a path-changing preview
+is refused while that task has a live claim; and new v2 records hash the
+caller-pinned decision time so expired overlapping claims replay against the
+time at which each event was accepted. The existing v1 schema/hash remains
+readable with its historical replay behavior. The journal suite passes 44/44;
+the stable external claim-check suite passes 6/6, including all four reproductions,
+race/restart, and cancel/lost-reply. Cargo 1.70 cannot parse that external
+crate’s version-4 lockfile, so its cross-version probe stops before compilation;
+the journal crate itself passes all 44 tests on Rust 1.70.
+
+The disposable `FileJournal` takes an OS-level exclusive lock while it replays,
+validates expected revision and claim/path conflicts, and appends/fsyncs one
+SHA-256 chained record. A duplicate commit event with the same idempotency key
+returns without a second record. Recovery repairs only a torn final record;
+malformed complete records and hash mismatches fail closed. Threaded
+contention tests prove one winner for expected-revision appends and overlapping
+worktree path claims. A subprocess contention test proves the OS lock fences a
+stale commit across processes. A timeout after append remains
+an unknown reply resolved by receipt/event ID replay.
+
+Claim paths must already be canonical repository-relative `/`-separated paths;
+the model rejects absolute paths, traversal components, drive/ADS syntax,
+Windows reserved device names and forbidden filename characters, trailing
+dots/spaces, and repeated separators. Overlap checks fold case conservatively.
+The current `ozagia-fs` public API is safe root-relative reading only; it does
+not yet provide safe journal writes.
+
+This is still not the canonical project writer. On Unix, every parent path
+component is traversed with `openat` and `O_NOFOLLOW`; each opened directory
+handle stays pinned through lock, replay, append and truncation. Shared-writable
+non-sticky directories fail closed. Journal and lock opens use
+`O_NOFOLLOW|O_CLOEXEC`; new files use mode `0600`; existing files must be
+regular, owned by the effective user, single-link and owner-only. Threat tests
+reject symlinked parent/journal/lock paths, shared-writable parents, hard links
+and permissive journal modes, and verify that replacing an opened parent path
+does not redirect writes. Unix append syncs the record and then the pinned
+parent directory. Failures after append begins return `CommitUncertain` for
+receipt reconciliation. An injected post-file-sync parent-sync failure test
+replays the committed event and proves an idempotent retry returns the same
+receipt without a second append. Windows journal access now fails closed with `UnsupportedPlatform` before
+filesystem access. Native Windows handle-relative path traversal, reparse-point
+protection, locking and durable append semantics are not implemented or tested.
+These checks do not qualify real power loss or filesystem-specific durability;
+same-user processes remain outside this disposable proof. Each record is bounded at 1 MiB and replay input at 64 MiB; oversize append/replay and sparse oversized journals are tested. A subprocess test
+races two writers at one expected revision and simulates a child exiting after
+append but before its reply; the parent replay returns the original receipt.
+Rust 1.70 Windows GNU and MSVC test code passes `cargo check --tests`; journal access is explicitly unsupported on Windows until a secure handle-relative backend is implemented and qualified. MSVC test linking is not available here because `link.exe` is absent.
+Import preview must retain stable source IDs, source revision vector, and explicit
+unresolved/rejected rows. Graph/code facts stay in each checkout's graph; the
+project journal stores intent, decisions, claims, transitions and evidence
+references. The portfolio graph is a rebuildable read projection.
+
+The disposable file test uses append+sync, reopen, threads and subprocesses,
+but does not simulate a power loss or qualify directory-entry durability under
+power loss. Unix path hardening does not qualify Windows path behavior. Those
+requirements must be completed
+before B2 can close. Python remains the compatibility authority; no dual write
+is allowed.
+
+## Disposable evidence
+
+**B3 public contract fixture:**
+`rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`
+SHA-256 (raw file bytes including final LF):
+`a39c840896ebc7660e60d533e40233fa40f69b4c52082d2931fdaf77956c63ec`.
+The fixture is loaded by a Rust test and pins `TaskAddress` field order and
+journal key, `SourceRevisionVector`, preview shape and statuses, atomic claim
+invariants, cancellation and fencing outcomes, v1/v2 restart behavior,
+receipt identity, and the non-production/G2-G3-G4 boundary. See the crate
+README for the consumer-facing contract summary.
+
+Builds use the disk-backed `/applications/data` ZFS target directory above
+with Cargo limited to two jobs. Test temporary files use `/tmp` on ext4; the
+repository worktree path is intentionally rejected by the journal path policy
+because its ancestors are shared-writable. No build uses `/dev/shm`.
+
+Commands:
+
+```sh
+export CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target
+export CARGO_BUILD_JOBS=2
+export TMPDIR=/tmp
+cargo test --offline --manifest-path rust/noncore/project-task-journal/Cargo.toml
+cargo +1.70 test --offline --manifest-path rust/noncore/project-task-journal/Cargo.toml
+python3 rust/scripts/validate_journal_record_fixture.py
+python3 rust/scripts/validate_import_preview_fixture.py
+python3 rust/scripts/validate_process_intent_fixtures.py
+cargo +1.70 check --offline --manifest-path rust/noncore/project-task-journal/Cargo.toml --tests --target x86_64-pc-windows-gnu
+cargo +1.70 check --offline --manifest-path rust/noncore/project-task-journal/Cargo.toml --tests --target x86_64-pc-windows-msvc
+cargo fmt --manifest-path rust/noncore/project-task-journal/Cargo.toml -- --check
+git diff --check
+```
+
+Stable and Rust 1.70 each pass all forty-four tests. They cover the consumer
+fixture and versioned record schema, stale preview
+revision, overlapping-path competing claims, claim expiry, lost-reply retry
+and conflicting idempotency reuse, cancellation, stale generation fencing,
+file-backed state reconstruction, torn-tail truncation, oversized event/journal rejection, malformed complete
+record rejection, duplicate import with idempotent receipt replay, hash-chain
+tamper detection, path alias rejection, case-folded overlap, threaded and subprocess contention, and lost-reply
+reconciliation after a writer process exits. Rust 1.70 Windows GNU/MSVC test code passes `cargo check --tests`; MSVC test linking requires `link.exe`, which is unavailable on this host. This is process-restart replay over disposable
+state, not a power-loss or native-Windows runtime test. G2/G3/G4 and parity,
+platform, packaging and rollback gates remain unchanged.
+
+## Window 0 B2/I4 acceptance carry-forward
+
+Acceptance source: bootstrap `27c813594759fc72b90bffd0462effdf8ad5a60b`,
+`docs/plans/2026-12-17_rust_intent_handoff.md`; offline oracles
+`archive/ozagia-intent-replay@efc6f56` and `feat/ozma-bootstrap-b4@c342d42`.
+
+`src/route_evidence.rs` is an additional offline replay projection, separate
+from task-journal imports. It preserves decision/start/finish/verdict structure
+and stable event IDs, collapses exact duplicate IDs, rejects conflicting reuse
+and stale/unlinked verdicts, and preserves started-without-finish as
+`uncertain`. A `reopened` verdict withdraws observation credit while retaining
+the attempt and verdict ID; a later verdict must supersede that exact ID. The
+import contract retains qualified task, attempt, phase, original event ID,
+route ID, source revision vector, evidence references and returned receipt
+identity. Tests cover these replay properties.
+
+### Process-intent candidate and remaining acceptance
+
+`process_intent::project_call` now projects captured `Read`, `run_tests`, and
+a strict direct-pytest command subset into typed intended-result, input,
+pipeline, interpreter, output, side-effect, call-ID, and workspace-digest facts.
+Unobserved values remain explicit `Unknown`; test output and possible test side
+effects remain unknown until structured receipts and workspace reconciliation.
+Unsupported, compound, inline-code, and shell-control syntax stays unknown. The
+projection has no permission or dispatch field and ignores descriptions/prose.
+Six tests cover direct pytest, document-read provenance, saved-report shell
+text, compound/inline/unsupported commands, unverified runner facts, invalid
+call IDs, and the 16-case shared fixture. `Event::ProcessIntentEvidence` now
+persists that structured projection with task, expected revision, attempt,
+phase, call ID, workspace digest facts, and an explicit receipt ID. Call ID is
+the idempotency key: exact retries return the original append sequence, hash,
+and receipt; conflicting reuse fails closed. Evidence is revision-bound, does
+not advance task revision, and has no permission or dispatch effect. Replay
+reconstructs the call-index and receipt, and tests cover restart, lost reply,
+conflicting retry, stale revision and malformed provenance. The fixture
+validator compares the
+Python `call_kind` function extracted from pinned commit
+`efc6f561a2cc5be9d01bd79195ce481283151bea` against the same expected kinds
+asserted by Rust. Stable and Rust 1.70 each pass all forty-four crate tests;
+Rust 1.70 Windows GNU test compilation passes. The MSVC target reaches linking
+but cannot complete on this host because `link.exe` is unavailable. Cargo used
+`/applications/data/projects/ozmadev/.ozagia-cargo-target`, `TMPDIR=/tmp`, and
+two build jobs; no `/dev/shm` build storage was used.
+
+`Event::RouteOutcomeEvidence` now persists original structured route events under the qualified task and scope, retaining task revision, attempt, phase, event ID and receipt identity. Each append validates the accumulated stream through `route_evidence::replay`; restart reconstructs the projection. Tests prove decision+start remains uncertain after reopen, exact lost-reply retry returns the prior receipt, and accepted → reopened → superseding accepted preserves the final event while crediting only its ID. The journal is still a disposable contract; no production writer or graph is connected.
+
+The Python oracle at `archive/ozagia-intent-replay@efc6f56` remains the reference.
+This is a candidate projection, not full process-intent parity: broad shell AST
+coverage beyond the 16-case call-kind matrix, complete pipeline/effect
+modeling and consumer integration remain open. Prose must never
+authorize a shell operation. This gap does not invalidate the separate Rust
+journal replay or structured-receipt evidence below.
+
+`bind_native_test_exit` now binds only one unique structured `run_tests` call
+whose input is empty, runner is `sandbox_python`, suite and integer exit match,
+timeout is false, and workspace digest matches. Duplicate IDs, mismatched
+suite/exit/workspace, timeouts, and records without a structured receipt are
+rejected. This proves execution evidence only; it does not establish
+independent acceptance. Identical prose or saved reports must not stand in for
+structured receipts.
+
+**B3 offline graph smoke note:** policy simulation consumes an authorized
+decision snapshot and replayed attempt states only. Scope filtering is not
+access control; append order is authoritative and timestamps are provenance;
+invalid input fails closed; graph discovery and `models.resolve` stay
+independent. The fixture has no concurrent writers, durable journal, torn-row
+repair, or effect admission. No graph write or graph smoke was performed.
+
+The B2 import-preview slice now has a pure `import_preview::build_preview`
+projection. It preserves row order, stable source IDs, qualified task address,
+source revision vectors, and ready/unresolved/rejected status with required
+detail for non-ready rows. Duplicate source IDs fail closed instead of
+silently merging; the preview digest uses compact sorted-key JSON and changes
+when source revisions change. Empty/control-bearing provenance and malformed task
+addresses are rejected. Building the preview performs no journal write. This is an import contract fixture,
+not the portfolio graph importer or a readiness decision.
+
+Stable and Rust 1.70 pass all forty-four tests. New bounds tests reject oversized writes and records and stop replay at 64 MiB. Unix threat tests cover
+symlinked ancestors/parents and files, parent rename/path replacement after open,
+shared-writable directories, hard links and permissive journal files. The shared import-preview fixture digest matches Python canonical JSON SHA-256
+(`rust/scripts/validate_import_preview_fixture.py`); the record envelope serialization and hash also match a shared Python canonical-JSON fixture (`rust/scripts/validate_journal_record_fixture.py`). Three import-preview tests, six process-intent tests, five route-reducer tests, and a journal replay test cover
+duplicate identity, conflicting IDs, uncertain attempts, reopen withdrawal,
+supersession, stale workspace linkage, scope filtering, and structured native
+receipt binding. `cargo fmt --check` and `git diff --check` pass. Platform and
+production gates listed above remain open.
