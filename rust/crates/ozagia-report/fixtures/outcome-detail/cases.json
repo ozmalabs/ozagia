@@ -9136,6 +9136,1170 @@
           "reason": "none"
         }
       }
+    },
+    {
+      "name": "competing_revisions_gate_precedence_and_evidence_collisions",
+      "page": {
+        "intent": {
+          "intent_id": "cross-edge",
+          "state": "waiting_decision",
+          "revision": 3,
+          "revision_hash": "r3",
+          "last_seq": 40
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "r1",
+            "criteria": [
+              "old"
+            ]
+          },
+          {
+            "revision": 2,
+            "revision_hash": "r2",
+            "criteria": [
+              "middle"
+            ]
+          },
+          {
+            "revision": 3,
+            "revision_hash": "r3",
+            "criteria": [
+              "alpha",
+              "beta"
+            ]
+          }
+        ],
+        "work": [
+          {
+            "work_id": "w-old",
+            "title": "Old running",
+            "state": "running",
+            "revision_hash": "r1",
+            "created_at": 50,
+            "last_seq": 9
+          },
+          {
+            "work_id": "w-blocked",
+            "title": "Blocked current",
+            "state": "queued",
+            "revision_hash": "r3",
+            "created_at": 1,
+            "last_seq": 30,
+            "depends_on": [
+              "unfinished"
+            ]
+          },
+          {
+            "work_id": "w-current",
+            "title": "Current running",
+            "state": "running",
+            "revision_hash": "r3",
+            "created_at": 2,
+            "last_seq": 31,
+            "depends_on": [
+              "done"
+            ]
+          },
+          {
+            "work_id": "done",
+            "state": "completed",
+            "revision_hash": "r3",
+            "created_at": 1,
+            "last_seq": 20
+          }
+        ],
+        "attempts": [
+          {
+            "attempt_id": "old-attempt",
+            "work_id": "w-old",
+            "state": "running",
+            "revision_hash": "r1",
+            "created_at": 60,
+            "last_seq": 10
+          },
+          {
+            "attempt_id": "current-terminal",
+            "work_id": "w-current",
+            "state": "terminal",
+            "outcome": "uncertain",
+            "revision_hash": "r3",
+            "created_at": 32,
+            "last_seq": 33,
+            "evidence_refs": [
+              "shared-ref",
+              "absent-ref"
+            ]
+          },
+          {
+            "attempt_id": "current-running",
+            "work_id": "w-current",
+            "state": "running",
+            "outcome": null,
+            "revision_hash": "r3",
+            "created_at": 31,
+            "last_seq": 32,
+            "evidence_refs": [
+              "shared-ref",
+              "attempt-only"
+            ]
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-b",
+            "seq": 20,
+            "gate_id": "gate-b",
+            "target": "B",
+            "required": true,
+            "revision_hash": "r3",
+            "evidence_refs": [
+              "gate-ref"
+            ]
+          },
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-a",
+            "seq": 21,
+            "gate_id": "gate-a",
+            "target": "A",
+            "required": true,
+            "revision_hash": "r3"
+          },
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-old",
+            "seq": 22,
+            "gate_id": "gate-old",
+            "target": "old",
+            "required": true,
+            "revision_hash": "r2"
+          },
+          {
+            "schema": "vendor.gate.v8",
+            "record_id": "gate-opaque",
+            "seq": 23
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-b1",
+            "seq": 24,
+            "gate_id": "gate-b",
+            "decision": "approved",
+            "revision_hash": "r3"
+          },
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-b2",
+            "seq": 25,
+            "gate_id": "gate-b",
+            "decision": "rejected",
+            "revision_hash": "r2",
+            "reason": "latest decision wins"
+          }
+        ],
+        "evidence": [
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "shared-ref",
+            "seq": 26,
+            "source": "ci-current",
+            "freshness": "current",
+            "revision_hash": "r3",
+            "reference": "ci://new"
+          },
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "shared-ref",
+            "seq": 27,
+            "source": "review-old",
+            "freshness": "stale",
+            "revision_hash": "r2",
+            "reference": "review://old"
+          },
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "old-ref",
+            "seq": 28,
+            "source": "ci-old",
+            "freshness": "current",
+            "revision_hash": "r2"
+          },
+          {
+            "schema": "vendor.evidence.v8",
+            "record_id": "opaque-evidence"
+          }
+        ],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "effect-1",
+            "seq": 29,
+            "effect_key": "publish",
+            "state": "uncertain",
+            "operation_id": "op-8",
+            "recipient_effect": "unknown"
+          }
+        ],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-old",
+            "seq": 30,
+            "status": "satisfied",
+            "revision_hash": "r2",
+            "criteria_satisfied": [
+              "middle"
+            ]
+          },
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-current",
+            "seq": 34,
+            "status": "partial",
+            "revision_hash": "r3",
+            "criteria_satisfied": [
+              "alpha",
+              "legacy"
+            ],
+            "evidence_refs": [
+              "shared-ref",
+              "absent-ref",
+              "absent-ref"
+            ]
+          }
+        ],
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "out-current",
+          "seq": 34,
+          "status": "partial",
+          "revision_hash": "r3",
+          "criteria_satisfied": [
+            "alpha",
+            "legacy"
+          ],
+          "evidence_refs": [
+            "shared-ref",
+            "absent-ref",
+            "absent-ref"
+          ]
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "out-current",
+          "seq": 34,
+          "status": "partial",
+          "revision_hash": "r3"
+        },
+        "project_links": [
+          {
+            "schema": "ozagia.outcomes.project_link.v1",
+            "record_id": "link-z",
+            "seq": 35,
+            "project_id": "z",
+            "link_id": "z1",
+            "state": "active",
+            "primary": false
+          },
+          {
+            "schema": "ozagia.outcomes.project_link.v1",
+            "record_id": "link-a",
+            "seq": 34,
+            "project_id": "a",
+            "link_id": "a1",
+            "state": "active",
+            "primary": true
+          }
+        ],
+        "events": [
+          {
+            "seq": 39,
+            "record_id": "evt-39",
+            "event": "outcome.recorded",
+            "timestamp": 39,
+            "actor": "fixture",
+            "intent_id": "cross-edge",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "status": "partial",
+              "summary": "current"
+            }
+          },
+          {
+            "seq": 40,
+            "record_id": "evt-40",
+            "event": "intent.transitioned",
+            "timestamp": 40,
+            "actor": "fixture",
+            "intent_id": "cross-edge",
+            "correlation_id": null,
+            "causation_id": "evt-39",
+            "payload": {
+              "schema": "ozagia.outcomes.intent_transition.v1",
+              "from_state": "running",
+              "to_state": "waiting_decision"
+            }
+          }
+        ],
+        "event_count": 43,
+        "events_truncated": true,
+        "cursor": 43,
+        "journal": {
+          "path": "<fixture>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 43
+        },
+        "operations": [
+          {
+            "id": "intent.cancel",
+            "enabled": false,
+            "reason": "host policy"
+          },
+          {
+            "id": "new.operation",
+            "enabled": true
+          }
+        ],
+        "opaque_collection": [
+          {
+            "schema": "vendor.row.v4",
+            "reference": "opaque"
+          }
+        ]
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "cross-edge",
+        "status": "waiting_decision",
+        "intent": {
+          "intent_id": "cross-edge",
+          "state": "waiting_decision",
+          "revision": 3,
+          "revision_hash": "r3",
+          "last_seq": 40
+        },
+        "revision": {
+          "revision": 3,
+          "revision_hash": "r3",
+          "criteria": [
+            "alpha",
+            "beta"
+          ]
+        },
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "out-current",
+          "seq": 34,
+          "status": "partial",
+          "revision_hash": "r3",
+          "criteria_satisfied": [
+            "alpha",
+            "legacy"
+          ],
+          "evidence_refs": [
+            "shared-ref",
+            "absent-ref",
+            "absent-ref"
+          ],
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome out-current",
+          "summary": "partial",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-current",
+            "seq": 34,
+            "status": "partial",
+            "revision_hash": "r3",
+            "criteria_satisfied": [
+              "alpha",
+              "legacy"
+            ],
+            "evidence_refs": [
+              "shared-ref",
+              "absent-ref",
+              "absent-ref"
+            ]
+          }
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "out-current",
+          "seq": 34,
+          "status": "partial",
+          "revision_hash": "r3",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome out-current",
+          "summary": "partial",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-current",
+            "seq": 34,
+            "status": "partial",
+            "revision_hash": "r3"
+          }
+        },
+        "criteria": [
+          {
+            "criterion": "alpha",
+            "status": "satisfied",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "beta",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "legacy",
+            "status": "satisfied",
+            "in_current_revision": false
+          }
+        ],
+        "criteria_summary": {
+          "total": 3,
+          "satisfied": 2,
+          "pending": 1
+        },
+        "evidence": {
+          "verified": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "shared-ref",
+              "seq": 26,
+              "source": "ci-current",
+              "freshness": "current",
+              "revision_hash": "r3",
+              "reference": "ci://new",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence shared-ref",
+              "status": "verified",
+              "summary": "ci-current",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "shared-ref",
+                "seq": 26,
+                "source": "ci-current",
+                "freshness": "current",
+                "revision_hash": "r3",
+                "reference": "ci://new"
+              },
+              "verified": true,
+              "reason": null
+            }
+          ],
+          "pending": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "shared-ref",
+              "seq": 27,
+              "source": "review-old",
+              "freshness": "stale",
+              "revision_hash": "r2",
+              "reference": "review://old",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence shared-ref",
+              "status": "pending",
+              "summary": "review-old",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "shared-ref",
+                "seq": 27,
+                "source": "review-old",
+                "freshness": "stale",
+                "revision_hash": "r2",
+                "reference": "review://old"
+              },
+              "verified": false,
+              "reason": "bound to a superseded intent revision"
+            },
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "old-ref",
+              "seq": 28,
+              "source": "ci-old",
+              "freshness": "current",
+              "revision_hash": "r2",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence old-ref",
+              "status": "pending",
+              "summary": "ci-old",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "old-ref",
+                "seq": 28,
+                "source": "ci-old",
+                "freshness": "current",
+                "revision_hash": "r2"
+              },
+              "verified": false,
+              "reason": "bound to a superseded intent revision"
+            },
+            {
+              "display_type": "evidence",
+              "type": "evidence_reference",
+              "record_id": null,
+              "reference": "absent-ref",
+              "source": "absent-ref",
+              "status": "pending",
+              "freshness": "unknown",
+              "verified": false,
+              "reason": "referenced by current work but no evidence record is stored"
+            },
+            {
+              "display_type": "evidence",
+              "type": "evidence_reference",
+              "record_id": null,
+              "reference": "attempt-only",
+              "source": "attempt-only",
+              "status": "pending",
+              "freshness": "unknown",
+              "verified": false,
+              "reason": "referenced by current work but no evidence record is stored"
+            }
+          ]
+        },
+        "current_work": {
+          "work_id": "w-current",
+          "title": "Current running",
+          "state": "running",
+          "revision_hash": "r3",
+          "created_at": 2,
+          "last_seq": 31,
+          "depends_on": [
+            "done"
+          ],
+          "display_type": "work",
+          "type": "work",
+          "label": "Current running",
+          "status": "running",
+          "revision_current": true,
+          "dependencies_ready": true,
+          "blocked_by": []
+        },
+        "current_attempt": {
+          "attempt_id": "current-running",
+          "work_id": "w-current",
+          "state": "running",
+          "outcome": null,
+          "revision_hash": "r3",
+          "created_at": 31,
+          "last_seq": 32,
+          "evidence_refs": [
+            "shared-ref",
+            "attempt-only"
+          ],
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt current-running",
+          "status": "running",
+          "revision_current": true
+        },
+        "active_attempts": [
+          {
+            "attempt_id": "current-running",
+            "work_id": "w-current",
+            "state": "running",
+            "outcome": null,
+            "revision_hash": "r3",
+            "created_at": 31,
+            "last_seq": 32,
+            "evidence_refs": [
+              "shared-ref",
+              "attempt-only"
+            ],
+            "display_type": "attempt",
+            "type": "attempt",
+            "label": "Attempt current-running",
+            "status": "running",
+            "revision_current": true
+          }
+        ],
+        "work_summary": {
+          "by_state": {
+            "queued": 1,
+            "running": 1,
+            "completed": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 1
+        },
+        "pending_decision": {
+          "schema": "ozagia.outcomes.gate.v1",
+          "record_id": "gate-a",
+          "seq": 21,
+          "gate_id": "gate-a",
+          "target": "A",
+          "required": true,
+          "revision_hash": "r3",
+          "display_type": "gate",
+          "type": "ozagia.outcomes.gate.v1",
+          "label": "Gate gate-a for A",
+          "status": "pending",
+          "summary": "requires a decision",
+          "data": {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-a",
+            "seq": 21,
+            "gate_id": "gate-a",
+            "target": "A",
+            "required": true,
+            "revision_hash": "r3"
+          },
+          "decision": null,
+          "revision_current": true,
+          "requires_decision": true
+        },
+        "blocker": {
+          "kind": "decision",
+          "summary": "Decision required for gate gate-a",
+          "gate_id": "gate-a",
+          "gate_ref": "gate-a",
+          "next_operation": "decision.record"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "attempt.finish",
+            "label": "Finish attempt",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "decision.record",
+            "label": "Record decision",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "other",
+            "id": "new.operation",
+            "label": "Unrecognised operation new.operation",
+            "enabled": false,
+            "requires_gate": false,
+            "reason": "Unknown operation 'new.operation'; it is not inferred",
+            "data": {
+              "id": "new.operation",
+              "enabled": true
+            }
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-b",
+            "seq": 20,
+            "gate_id": "gate-b",
+            "target": "B",
+            "required": true,
+            "revision_hash": "r3",
+            "evidence_refs": [
+              "gate-ref"
+            ],
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate gate-b for B",
+            "status": "rejected",
+            "summary": "decision: rejected",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "gate-b",
+              "seq": 20,
+              "gate_id": "gate-b",
+              "target": "B",
+              "required": true,
+              "revision_hash": "r3",
+              "evidence_refs": [
+                "gate-ref"
+              ]
+            },
+            "decision": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "decision-b2",
+              "seq": 25,
+              "gate_id": "gate-b",
+              "decision": "rejected",
+              "revision_hash": "r2",
+              "reason": "latest decision wins",
+              "display_type": "decision",
+              "type": "ozagia.outcomes.decision.v1",
+              "label": "Decision gate-b",
+              "status": "rejected",
+              "summary": "gate gate-b: rejected",
+              "data": {
+                "schema": "ozagia.outcomes.decision.v1",
+                "record_id": "decision-b2",
+                "seq": 25,
+                "gate_id": "gate-b",
+                "decision": "rejected",
+                "revision_hash": "r2",
+                "reason": "latest decision wins"
+              }
+            },
+            "revision_current": true,
+            "requires_decision": false
+          },
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-a",
+            "seq": 21,
+            "gate_id": "gate-a",
+            "target": "A",
+            "required": true,
+            "revision_hash": "r3",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate gate-a for A",
+            "status": "pending",
+            "summary": "requires a decision",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "gate-a",
+              "seq": 21,
+              "gate_id": "gate-a",
+              "target": "A",
+              "required": true,
+              "revision_hash": "r3"
+            },
+            "decision": null,
+            "revision_current": true,
+            "requires_decision": true
+          },
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-old",
+            "seq": 22,
+            "gate_id": "gate-old",
+            "target": "old",
+            "required": true,
+            "revision_hash": "r2",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate gate-old for old",
+            "status": "pending",
+            "summary": "requires a decision",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "gate-old",
+              "seq": 22,
+              "gate_id": "gate-old",
+              "target": "old",
+              "required": true,
+              "revision_hash": "r2"
+            },
+            "decision": null,
+            "revision_current": false,
+            "requires_decision": true
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v8",
+            "label": "Unrecognised gate gate-opaque",
+            "status": "recorded",
+            "summary": "Unrecognised gate schema 'vendor.gate.v8'; preserved for display",
+            "record_id": "gate-opaque",
+            "seq": 23,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v8",
+              "record_id": "gate-opaque",
+              "seq": 23
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-b1",
+            "seq": 24,
+            "gate_id": "gate-b",
+            "decision": "approved",
+            "revision_hash": "r3",
+            "display_type": "decision",
+            "type": "ozagia.outcomes.decision.v1",
+            "label": "Decision gate-b",
+            "status": "approved",
+            "summary": "gate gate-b: approved",
+            "data": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "decision-b1",
+              "seq": 24,
+              "gate_id": "gate-b",
+              "decision": "approved",
+              "revision_hash": "r3"
+            }
+          },
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-b2",
+            "seq": 25,
+            "gate_id": "gate-b",
+            "decision": "rejected",
+            "revision_hash": "r2",
+            "reason": "latest decision wins",
+            "display_type": "decision",
+            "type": "ozagia.outcomes.decision.v1",
+            "label": "Decision gate-b",
+            "status": "rejected",
+            "summary": "gate gate-b: rejected",
+            "data": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "decision-b2",
+              "seq": 25,
+              "gate_id": "gate-b",
+              "decision": "rejected",
+              "revision_hash": "r2",
+              "reason": "latest decision wins"
+            }
+          }
+        ],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "effect-1",
+            "seq": 29,
+            "effect_key": "publish",
+            "state": "uncertain",
+            "operation_id": "op-8",
+            "recipient_effect": "unknown",
+            "display_type": "effect",
+            "type": "ozagia.outcomes.effect_receipt.v1",
+            "label": "Effect effect-1",
+            "status": "uncertain",
+            "summary": "publish: uncertain",
+            "data": {
+              "schema": "ozagia.outcomes.effect_receipt.v1",
+              "record_id": "effect-1",
+              "seq": 29,
+              "effect_key": "publish",
+              "state": "uncertain",
+              "operation_id": "op-8",
+              "recipient_effect": "unknown"
+            }
+          }
+        ],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-old",
+            "seq": 30,
+            "status": "satisfied",
+            "revision_hash": "r2",
+            "criteria_satisfied": [
+              "middle"
+            ],
+            "display_type": "outcome",
+            "type": "ozagia.outcomes.outcome.v1",
+            "label": "Outcome out-old",
+            "summary": "satisfied",
+            "data": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "record_id": "out-old",
+              "seq": 30,
+              "status": "satisfied",
+              "revision_hash": "r2",
+              "criteria_satisfied": [
+                "middle"
+              ]
+            }
+          },
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "out-current",
+            "seq": 34,
+            "status": "partial",
+            "revision_hash": "r3",
+            "criteria_satisfied": [
+              "alpha",
+              "legacy"
+            ],
+            "evidence_refs": [
+              "shared-ref",
+              "absent-ref",
+              "absent-ref"
+            ],
+            "display_type": "outcome",
+            "type": "ozagia.outcomes.outcome.v1",
+            "label": "Outcome out-current",
+            "summary": "partial",
+            "data": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "record_id": "out-current",
+              "seq": 34,
+              "status": "partial",
+              "revision_hash": "r3",
+              "criteria_satisfied": [
+                "alpha",
+                "legacy"
+              ],
+              "evidence_refs": [
+                "shared-ref",
+                "absent-ref",
+                "absent-ref"
+              ]
+            }
+          }
+        ],
+        "project_links": [
+          {
+            "project_id": "a",
+            "link_id": "a1",
+            "primary": true,
+            "provenance": null,
+            "record_id": "link-a",
+            "seq": 34
+          },
+          {
+            "project_id": "z",
+            "link_id": "z1",
+            "primary": false,
+            "provenance": null,
+            "record_id": "link-z",
+            "seq": 35
+          }
+        ],
+        "records": [
+          {
+            "display_type": "outcome",
+            "type": "outcome.recorded",
+            "label": "Outcome recorded",
+            "status": "partial",
+            "summary": "outcome partial: current",
+            "record_id": "evt-39",
+            "seq": 39,
+            "timestamp": 39,
+            "actor": "fixture",
+            "intent_id": "cross-edge",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 39,
+              "record_id": "evt-39",
+              "event": "outcome.recorded",
+              "timestamp": 39,
+              "actor": "fixture",
+              "intent_id": "cross-edge",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.outcome.v1",
+                "status": "partial",
+                "summary": "current"
+              }
+            }
+          },
+          {
+            "display_type": "intent",
+            "type": "intent.transitioned",
+            "label": "Intent state changed",
+            "status": "waiting_decision",
+            "summary": "running -> waiting_decision",
+            "record_id": "evt-40",
+            "seq": 40,
+            "timestamp": 40,
+            "actor": "fixture",
+            "intent_id": "cross-edge",
+            "correlation_id": null,
+            "causation_id": "evt-39",
+            "record": {
+              "seq": 40,
+              "record_id": "evt-40",
+              "event": "intent.transitioned",
+              "timestamp": 40,
+              "actor": "fixture",
+              "intent_id": "cross-edge",
+              "correlation_id": null,
+              "causation_id": "evt-39",
+              "payload": {
+                "schema": "ozagia.outcomes.intent_transition.v1",
+                "from_state": "running",
+                "to_state": "waiting_decision"
+              }
+            }
+          }
+        ],
+        "other": [
+          {
+            "display_type": "other",
+            "type": "vendor.evidence.v8",
+            "label": "Unrecognised evidence opaque-evidence",
+            "status": "recorded",
+            "summary": "Unrecognised evidence schema 'vendor.evidence.v8'; preserved for display",
+            "record_id": "opaque-evidence",
+            "seq": null,
+            "source": null,
+            "data": {
+              "schema": "vendor.evidence.v8",
+              "record_id": "opaque-evidence"
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v8",
+            "label": "Unrecognised gate gate-opaque",
+            "status": "recorded",
+            "summary": "Unrecognised gate schema 'vendor.gate.v8'; preserved for display",
+            "record_id": "gate-opaque",
+            "seq": 23,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v8",
+              "record_id": "gate-opaque",
+              "seq": 23
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.row.v4",
+            "label": "Unrecognised record",
+            "status": "recorded",
+            "summary": "Unrecognised record type 'vendor.row.v4'; preserved for display",
+            "record_id": null,
+            "seq": null,
+            "source": "opaque_collection",
+            "data": {
+              "schema": "vendor.row.v4",
+              "reference": "opaque"
+            }
+          }
+        ],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "shared-ref",
+              "reference": "ci://new",
+              "seq": 26,
+              "source": "ci-current",
+              "status": "verified"
+            },
+            {
+              "record_id": "shared-ref",
+              "reference": "review://old",
+              "seq": 27,
+              "source": "review-old",
+              "status": "pending"
+            },
+            {
+              "record_id": "old-ref",
+              "reference": null,
+              "seq": 28,
+              "source": "ci-old",
+              "status": "pending"
+            },
+            {
+              "record_id": null,
+              "reference": "absent-ref",
+              "seq": null,
+              "source": "absent-ref",
+              "status": "pending"
+            },
+            {
+              "record_id": null,
+              "reference": "attempt-only",
+              "seq": null,
+              "source": "attempt-only",
+              "status": "pending"
+            }
+          ],
+          "events": [
+            {
+              "seq": 39,
+              "record_id": "evt-39",
+              "event": "outcome.recorded",
+              "timestamp": 39
+            },
+            {
+              "seq": 40,
+              "record_id": "evt-40",
+              "event": "intent.transitioned",
+              "timestamp": 40
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 40,
+          "record_id": "evt-40",
+          "event": "intent.transitioned",
+          "timestamp": 40
+        },
+        "last_updated_seq": 40,
+        "cursor": 43,
+        "journal": {
+          "path": "<fixture>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 43
+        },
+        "omitted": {
+          "events": 41,
+          "events_truncated": true,
+          "reason": "bounded"
+        }
+      }
     }
   ]
 }
