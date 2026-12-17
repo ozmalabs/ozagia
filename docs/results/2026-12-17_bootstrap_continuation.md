@@ -4204,6 +4204,37 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## 18 Dec local integration checkpoint
+
+Committed the remaining tracked bootstrap change (`2c880361bb`, portable MR1
+smoke output path). No bootstrap-only branch merge was needed; the required
+portfolio queue/view/admission/client and route-policy code and tests are
+already in the `feat/ozma-bootstrap` history. Rust migration branches and
+`main` were not integrated.
+
+Final single-job Rust verification, using the isolated data-volume target and
+offline dependencies:
+
+```sh
+export TMPDIR=/tmp
+export CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target
+export CARGO_BUILD_JOBS=1
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+```
+
+All passed: queue 27, view 15, admission 19, client 19, route-policy 33;
+format check clean. No production journal/graph write or dispatch occurred.
+Build artifacts under the crate `target/` directories remain untracked and
+uncommitted; they were not deleted. Remaining operational blocker: the current
+portfolio snapshot has no eligible queue candidate because SDK/media sources
+are stale and Ozagia task evidence is dirty/unknown. No push, tag, pin change,
+cutover, force operation, or worktree removal was performed.
+
 ## B2-B3 Ozagia-owned task eligibility gate
 
 Checked the Ozagia member rows in this same B1 snapshot as an alternate local
