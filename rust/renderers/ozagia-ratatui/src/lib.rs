@@ -14,12 +14,14 @@ use ratatui::{
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
+    let footer_lines = status_lines(snapshot);
+    let footer_height = footer_height(&footer_lines, frame.size().width);
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
             Constraint::Length(7),
             Constraint::Min(5),
-            Constraint::Length(4),
+            Constraint::Length(footer_height),
         ])
         .split(frame.size());
 
@@ -67,13 +69,11 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
                 snapshot.selected_mode.label()
             )
         });
-    let status = status_lines(snapshot);
-    let mut detail = vec![
+    let detail = vec![
         Line::from(explanation),
         Line::from(format!("Draft: {}", escape_controls(&snapshot.draft))),
         Line::from(""),
     ];
-    detail.extend(status);
     frame.render_widget(
         Paragraph::new(detail)
             .block(Block::default().title("Interaction").borders(Borders::ALL))
@@ -82,48 +82,66 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
     );
 
     frame.render_widget(
-        Paragraph::new("Snapshot view · read only")
+        Paragraph::new(footer_lines)
+            .wrap(Wrap { trim: false })
             .style(Style::default().add_modifier(Modifier::DIM))
-            .block(Block::default().borders(Borders::ALL)),
+            .block(
+                Block::default()
+                    .title("Status counts · read only")
+                    .borders(Borders::ALL),
+            ),
         rows[2],
     );
 }
 
 fn status_lines(snapshot: &InteractionSnapshot) -> Vec<Line<'static>> {
-    let mut lines = vec![Line::from("Pending requests:")];
-    if snapshot.pending.is_empty() {
-        lines.push(Line::from("  none"));
-    } else {
-        lines.extend(
-            snapshot.pending.iter().map(|request| {
-                Line::from(format!("  pending ({})", request.resolution.mode.key()))
-            }),
-        );
-    }
-    lines.push(Line::from("Reviews:"));
-    if snapshot.reviews.is_empty() {
-        lines.push(Line::from("  none"));
-    } else {
-        lines.extend(snapshot.reviews.iter().map(|review| {
-            Line::from(format!(
-                "  {} ({})",
-                review_status(&review.status),
-                review.resolution.mode.key()
-            ))
-        }));
-    }
-    lines.push(Line::from("Outcomes:"));
-    if snapshot.outcomes.is_empty() {
-        lines.push(Line::from("  none"));
-    } else {
-        lines.extend(
-            snapshot
-                .outcomes
-                .values()
-                .map(|outcome| Line::from(format!("  {}", outcome_label(outcome)))),
-        );
-    }
-    lines
+    let (ready, revalidation, checking, stale_reviews) =
+        snapshot
+            .reviews
+            .iter()
+            .fold((0, 0, 0, 0), |mut counts, review| {
+                match review.status {
+                    ReviewStatus::Ready => counts.0 += 1,
+                    ReviewStatus::NeedsRevalidation => counts.1 += 1,
+                    ReviewStatus::Checking { .. } => counts.2 += 1,
+                    ReviewStatus::Stale { .. } => counts.3 += 1,
+                }
+                counts
+            });
+    let (review_required, completed, failed, cancelled, stale_outcomes) = snapshot
+        .outcomes
+        .values()
+        .fold((0, 0, 0, 0, 0), |mut counts, outcome| {
+            match outcome {
+                Outcome::ReviewRequired { .. } => counts.0 += 1,
+                Outcome::Completed { .. } => counts.1 += 1,
+                Outcome::Failed { .. } => counts.2 += 1,
+                Outcome::Cancelled => counts.3 += 1,
+                Outcome::Stale { .. } => counts.4 += 1,
+            }
+            counts
+        });
+    vec![
+        Line::from(format!("Pending requests: {}", snapshot.pending.len())),
+        Line::from(format!(
+            "Reviews ready:{ready} reval:{revalidation} check:{checking} stale:{stale_reviews}"
+        )),
+        Line::from(format!(
+            "Outcomes review:{review_required} done:{completed} fail:{failed} cancel:{cancelled} stale:{stale_outcomes}"
+        )),
+    ]
+}
+
+fn footer_height(lines: &[Line<'static>], width: u16) -> u16 {
+    let text_width = width.saturating_sub(4).max(1) as usize;
+    let wrapped_lines = lines
+        .iter()
+        .map(|line| {
+            let text_len: usize = line.spans.iter().map(|span| span.content.len()).sum();
+            (text_len + text_width - 1) / text_width
+        })
+        .sum::<usize>();
+    (wrapped_lines + 2).min(u16::MAX as usize) as u16
 }
 
 fn scope_label(scope: ozagia_interaction::ScopeKind) -> &'static str {
@@ -132,25 +150,6 @@ fn scope_label(scope: ozagia_interaction::ScopeKind) -> &'static str {
         ozagia_interaction::ScopeKind::Project => "project",
         ozagia_interaction::ScopeKind::Task => "task",
         ozagia_interaction::ScopeKind::Unresolved => "unresolved",
-    }
-}
-
-fn review_status(status: &ReviewStatus) -> &'static str {
-    match status {
-        ReviewStatus::Ready => "ready",
-        ReviewStatus::NeedsRevalidation => "needs revalidation",
-        ReviewStatus::Checking { .. } => "checking",
-        ReviewStatus::Stale { .. } => "stale",
-    }
-}
-
-fn outcome_label(outcome: &Outcome) -> &'static str {
-    match outcome {
-        Outcome::ReviewRequired { .. } => "review required",
-        Outcome::Completed { .. } => "completed",
-        Outcome::Failed { .. } => "failed",
-        Outcome::Cancelled => "cancelled",
-        Outcome::Stale { .. } => "stale",
     }
 }
 
@@ -234,8 +233,8 @@ mod tests {
         let rendered = text(&value);
         assert!(rendered.contains("project (Project management) [selected]"));
         assert!(!rendered.contains("FORGED_LABEL"));
-        assert!(rendered.contains("needs revalidation (project)"));
-        assert!(rendered.contains("failed"));
+        assert!(rendered.contains("reval:1"));
+        assert!(rendered.contains("fail:1"));
     }
 
     #[test]
@@ -270,5 +269,14 @@ mod tests {
             assert!(rendered.contains("Interaction"));
             assert!(!rendered.chars().any(char::is_control));
         }
+    }
+
+    #[test]
+    fn narrow_footer_keeps_aggregate_status_visible() {
+        let rendered = text_at(&snapshot(), 34, 20);
+        assert!(rendered.contains("Pending requests: 1"));
+        assert!(rendered.contains("reval:1"));
+        assert!(rendered.contains("fail:1"), "{rendered:?}");
+        assert!(!rendered.contains("SECRET_"));
     }
 }
