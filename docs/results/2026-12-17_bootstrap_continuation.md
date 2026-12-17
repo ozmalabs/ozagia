@@ -2457,6 +2457,27 @@ Result: formatting clean; client 18 passed (2 suites); six focused Python dirty,
 stale-CI, revoked-scope, cycle, dangling-edge and missing-member regressions
 passed.
 
+## Fresh MR1 route-policy verification and B4 replay canary
+
+Current route-policy verification passed: 30 tests across five suites, format
+check clean, and strict Clippy clean with warnings denied. The preserved B4
+four-attempt replay canary also passed against this route-policy manifest
+(1 test, 13.52s). The preview remains deterministic and offline: inquiry can
+exclude unnecessary model assistance, bind route inputs to caller snapshots,
+and retain unverified recipient outcomes without selecting or dispatching a
+model. Synthetic evidence only; no calibration, provider availability
+measurement, capacity reservation, durable claim, or production authority is
+established.
+
+Commands:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+TMPDIR=/tmp cargo clippy --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+cd /tmp/opencode/ozagia-bootstrap-b4 && OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Fresh B4 replay, request-boundary, and MR1 joined canaries
 
 Ran the preserved branch-join fixtures from the B4 checkout with
