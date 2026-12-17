@@ -3059,6 +3059,21 @@ Checks after the final test edit:
 - `.venv/bin/ruff check tests/test_route_request.py` -> clean.
 - Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
 
+## B4 native repair and independent-review lifecycle rerun
+
+Re-ran the disposable native-agent lifecycle: inspect, failing baseline test,
+transactional edit with base-hash receipt, passing post-repair test, checkpoint,
+and two injected independent review functions. Persisted test evidence remained
+bound to each named tool call and the exact runner/suite/exit/timeout values.
+Both reviewers reported no findings; their injected result is not truth
+assessment or a live model review.
+
+Verification: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b4-lifecycle .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review` -> 1 passed; `.venv/bin/ruff check tests/test_harness_native.py` -> clean.
+
+Disposable fixture only. No live provider, project checkout, real journal
+admission, or production write was exercised; B4 integration remains bounded by
+scripted tool/provider fixtures.
+
 ## B3 claim is not host lease: boundary regression
 
 Confirmed the Rust admission adapter preserves `unblocked_unknown` as operator-
