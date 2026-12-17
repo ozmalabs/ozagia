@@ -179,8 +179,11 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     {
         return Err("task is outside the authorized portfolio scope");
     }
-    if task.status.trim().is_empty() || task.readiness.trim().is_empty() {
-        return Err("task readiness is unknown");
+    if task.status.trim().is_empty()
+        || task.status.trim().eq_ignore_ascii_case("unknown")
+        || task.readiness.trim().is_empty()
+    {
+        return Err("task status or readiness is unknown");
     }
     let status = task.status.trim().to_ascii_lowercase();
     if status.starts_with("done") || status.starts_with("complete") {

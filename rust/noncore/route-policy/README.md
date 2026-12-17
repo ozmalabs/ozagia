@@ -91,7 +91,10 @@ task ID appears more than once; the queue/view projections surface such IDs as
 ambiguous rather than selecting one by row order. That attestation is not an authorization grant; the
 caller must validate locality, compatibility, disclosure, quota and cost before
 setting it. It binds replay scope to that digest, rejects blocked, completed, ambiguous,
-and out-of-scope tasks, preserves unapproved candidates as excluded assessments, and delegates
+and out-of-scope tasks. Status must be known and nonterminal; `Open` with
+unknown CI remains a preview candidate, but a task whose status is literally
+`unknown` is refused. Unapproved candidates remain excluded assessments, and
+selection delegates
 all routing decisions to `evaluate`; it has no provider discovery, grant,
 registry write, or dispatch API. Missing risk metadata defaults to elevated;
 per-task risk sets the floor (`routine` 0.80, `elevated` 0.90, `critical`

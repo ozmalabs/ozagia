@@ -60,6 +60,16 @@ fn preview_refuses_duplicate_qualified_task_ids() {
 }
 
 #[test]
+fn preview_refuses_unknown_task_status() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["status"] = json!("unknown");
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "task status or readiness is unknown"
+    );
+}
+
+#[test]
 fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["status"] = json!("Done");
