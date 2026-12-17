@@ -11,6 +11,14 @@ but several integrations are implemented and not yet verified against a live
 host. `pyproject.toml` remains `0.1.5.dev0`; the Nov 30 commits are
 development/pilot work and do not constitute a release.
 
+## December 17 execution priority: Ozagia runs Ozma
+
+Use the [bootstrap DAG](plans/2026-12-17_ozma_bootstrap.md) for near-term
+engineering order. Deliver one shared project graph and a restartable native
+coding workflow across repositories before broadening subsystem coverage.
+The milestones below remain release gates, not a requirement to finish the
+entire Rust migration before using Ozagia to coordinate that migration.
+
 ## December 12 integration priorities
 
 The [project review](plans/2026-12-08_project_plan.md#december-12-delivery-review)
