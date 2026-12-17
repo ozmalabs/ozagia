@@ -2178,6 +2178,33 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coher
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-view-duplicate-edge-parity.json > /tmp/ozagia-view-duplicate-edge-impact.json
 ```
 
+## Fresh authorized SDK graph parity canary
+
+Re-exported the current local manifest and ran both Python CLI and unified Rust
+CLI `brief`, `impact`, `critical-path`, and `queue` over the same graph bytes.
+Python helper results and Python CLI JSON for the SDK T2 brief and impact exactly
+matched Rust outputs. Critical-path payloads matched after unwrapping the Rust
+client's `{critical_path: ...}` envelope. This run observes snapshot
+`df37bcd650f683f7dacf1db25368f7f8500a341db88ee9d6955c538f31a6fbd8`: 6 members,
+7 plans, 128 task rows, 149 edges. SDK T2 remains blocked and stale, with I1/T0
+blockers. Its six declared impact consumers are SDK T3/T4/IQ and Ozagia I5/O2/O4.
+Queue preview: 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0
+ambiguous. All CI evidence remains unknown. This is a read-only local projection;
+it does not establish portfolio completeness, task acceptance, current authority,
+or readiness to claim or dispatch.
+
+Exact read-only command sequence (JSON artifacts saved under `/tmp`):
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-graph.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio brief ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-python-brief.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio impact ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-python-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-current-graph.json > /tmp/ozagia-current-rust-brief.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-current-graph.json > /tmp/ozagia-current-rust-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-current-graph.json > /tmp/ozagia-current-rust-critical.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-current-graph.json > /tmp/ozagia-current-rust-queue.json
+```
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
