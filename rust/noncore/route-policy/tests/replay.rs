@@ -181,6 +181,43 @@ fn locked_routes_never_bypass_constraints_or_fall_back() {
 }
 
 #[test]
+fn availability_price_deadline_and_locality_changes_are_explained_per_snapshot() {
+    let mut r = example();
+    r["routes"][1]["scenarios"] = r["routes"][0]["scenarios"].clone();
+    r["routes"][1]["cost"] = json!(20);
+    r["routes"][1]["cost_ceiling"] = json!(25);
+    assert_eq!(report(&r)["selected"], "draft");
+
+    // A current price update, not historical replay, changes Auto's choice.
+    r["routes"][0]["cost"] = json!(40);
+    r["routes"][0]["cost_ceiling"] = json!(45);
+    assert_eq!(report(&r)["selected"], "reviewed");
+    assert_eq!(report(&r)["assessments"][0]["cost"], 40);
+
+    // Quota/health depletion must arrive as a fresh availability fact. MR1
+    // explains the excluded route but cannot reserve or settle that race.
+    r["routes"][1]["available"] = json!(false);
+    r["policy"]["deadline_ms"] = json!(2000);
+    r["policy"]["local_only"] = json!(true);
+    let excluded = report(&r);
+    assert_eq!(excluded["selected"], "draft");
+    assert!(excluded["assessments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| {
+            row["id"] == "reviewed"
+                && row["reasons"]
+                    == json!(["unavailable", "local_only", "deadline_unknown_or_exceeded"])
+        }));
+
+    r["routes"][0]["available"] = json!(false);
+    let no_fit = report(&r);
+    assert!(no_fit["selected"].is_null());
+    assert_eq!(no_fit["assessments"][0]["reasons"], json!(["unavailable"]));
+}
+
+#[test]
 fn choice_is_stable_and_learns_from_verified_outcomes() {
     let mut r = example();
     r["routes"][1]["prior"] = json!(0.8);

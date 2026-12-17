@@ -33,6 +33,9 @@ intended use, not a global repository average. Input is bounded to 16 MiB.
 * **B3:** prefilter disclosure; even rejected candidates appear in the report.
   `eligible` attests upstream compatibility, authorization and independence;
   `available` reflects current health and quota. `local` covers all helpers.
+  Price, availability and quota are caller-provided snapshot facts; a new
+  preview can compare changed snapshots, but it cannot observe or reserve a
+  concurrent quota race. Recheck and reserve atomically at dispatch elsewhere.
   Supply candidate `cost`, `cost_ceiling`, `delivery_ms` including verification,
   queue, retries and user quota effects. `max_cost` gates the ceiling, not the
   estimate. Recheck and reserve at dispatch elsewhere. No simulator output is
