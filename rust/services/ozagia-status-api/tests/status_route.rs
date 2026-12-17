@@ -9,9 +9,10 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use ozagia_status_api::{
-    router, router_with_apertures, router_with_read_sources, router_with_resources, ApertureSource,
-    ApertureSourceError, AuthOutcome, Authenticator, OptionalReadSources, ResourceSource,
-    ResourceSourceError, StatusSource, StatusSourceError,
+    router, router_with_apertures, router_with_read_sources, router_with_resources,
+    router_with_view, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
+    OptionalReadSources, ResourceSource, ResourceSourceError, StatusSource, StatusSourceError,
+    ViewRequest, ViewSource, ViewSourceError,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -27,6 +28,7 @@ impl Authenticator for FakeAuth {
             Some("system-token") => AuthOutcome::SystemToken,
             Some("system-oidc") => AuthOutcome::SystemOidc,
             Some("user-oidc") => AuthOutcome::NonSystemOidc,
+            Some("public-read-only") => AuthOutcome::PublicReadOnly,
             Some("signed-out-oidc") => AuthOutcome::OidcSignInRequired,
             _ if uri
                 .query()
@@ -82,6 +84,30 @@ struct FakeResources {
     fail: AtomicBool,
 }
 
+#[derive(Default)]
+struct FakeView {
+    calls: AtomicUsize,
+    requests: Mutex<Vec<ViewRequest>>,
+    fail: Mutex<Option<ViewSourceError>>,
+}
+
+impl ViewSource for FakeView {
+    fn view(&self, request: &ViewRequest) -> Result<Value, ViewSourceError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.requests.lock().unwrap().push(request.clone());
+        if let Some(error) = *self.fail.lock().unwrap() {
+            Err(error)
+        } else {
+            Ok(json!({
+                "schema": 1,
+                "aperture": request.aperture,
+                "depth": request.depth,
+                "node": request.node
+            }))
+        }
+    }
+}
+
 impl ResourceSource for FakeResources {
     fn resources(&self) -> Result<Value, ResourceSourceError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
@@ -103,6 +129,10 @@ fn app_with_apertures(source: Arc<FakeApertures>) -> axum::Router {
 
 fn app_with_resources(source: Arc<FakeResources>) -> axum::Router {
     router_with_resources(Arc::new(FakeAuth), Arc::new(FakeStatus::default()), source)
+}
+
+fn app_with_view(source: Arc<FakeView>) -> axum::Router {
+    router_with_view(Arc::new(FakeAuth), Arc::new(FakeStatus::default()), source)
 }
 
 async fn request(
@@ -559,6 +589,7 @@ async fn one_router_can_mount_both_additional_read_only_sources() {
         OptionalReadSources {
             apertures: Some(apertures.clone()),
             resources: Some(resources.clone()),
+            view: None,
         },
     );
 
@@ -574,4 +605,118 @@ async fn one_router_can_mount_both_additional_read_only_sources() {
     assert_eq!(resource_response.status(), StatusCode::OK);
     assert_eq!(apertures.calls.load(Ordering::SeqCst), 1);
     assert_eq!(resources.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn view_route_preserves_query_contract_and_allows_signed_in_readers() {
+    let source = Arc::new(FakeView::default());
+    let app = app_with_view(source.clone());
+    let response = request(
+        app.clone(),
+        Method::GET,
+        "/api/view?aperture=system_map&depth=0&node=core%2Fmemory",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(payload["aperture"], "system_map");
+    assert_eq!(payload["depth"], 0);
+    assert_eq!(payload["node"], "core/memory");
+    assert_eq!(
+        source.requests.lock().unwrap()[0],
+        ViewRequest {
+            aperture: "system_map".into(),
+            depth: Some(0),
+            node: Some("core/memory".into()),
+        }
+    );
+
+    let public = request(
+        app.clone(),
+        Method::GET,
+        "/api/view?token=fixture-token",
+        Some("public-read-only"),
+    )
+    .await;
+    assert_eq!(public.status(), StatusCode::OK);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 2);
+
+    let head = request(app, Method::HEAD, "/api/view", Some("system-token")).await;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(head.headers()[header::CONTENT_LENGTH], "63");
+    assert!(body(head).await.is_empty());
+    assert_eq!(source.calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn view_route_refuses_bad_queries_and_denied_callers_before_source_access() {
+    let source = Arc::new(FakeView::default());
+    let app = app_with_view(source.clone());
+    for query in [
+        "?unknown=x",
+        "?aperture=../private",
+        "?depth=-1",
+        "?depth=33",
+        "?depth=999999999999999999999999999999999999",
+    ] {
+        let response = request(
+            app.clone(),
+            Method::GET,
+            &format!("/api/view{query}"),
+            Some("user-oidc"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+    }
+    for identity in [None, Some("signed-out-oidc")] {
+        let response = request(app.clone(), Method::GET, "/api/view", identity).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let denied_public_status =
+        request(app, Method::GET, "/api/status", Some("public-read-only")).await;
+    assert_eq!(denied_public_status.status(), StatusCode::FORBIDDEN);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn view_source_errors_keep_missing_and_invalid_outcomes_distinct() {
+    let source = Arc::new(FakeView::default());
+    let app = app_with_view(source.clone());
+    for (error, status, code) in [
+        (
+            ViewSourceError::MissingGraph,
+            StatusCode::NOT_FOUND,
+            "missing_graph",
+        ),
+        (
+            ViewSourceError::InvalidGraph,
+            StatusCode::BAD_REQUEST,
+            "invalid_graph",
+        ),
+        (
+            ViewSourceError::UnknownAperture,
+            StatusCode::BAD_REQUEST,
+            "unknown_aperture",
+        ),
+        (
+            ViewSourceError::InvalidView,
+            StatusCode::BAD_REQUEST,
+            "invalid_view",
+        ),
+        (
+            ViewSourceError::Unavailable,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "view_unavailable",
+        ),
+    ] {
+        *source.fail.lock().unwrap() = Some(error);
+        let response = request(app.clone(), Method::GET, "/api/view", Some("user-oidc")).await;
+        assert_eq!(response.status(), status);
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+            code
+        );
+    }
+    assert_eq!(source.calls.load(Ordering::SeqCst), 5);
 }

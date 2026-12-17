@@ -3,7 +3,7 @@
 This standalone Axum crate exercises read-only transport boundaries. It does
 not run inside Ozagia, the root Rust workspace, or the Python console. It is
 not a production auth adapter or a port of `core/status.py`,
-`core/apertures.py` or `core/resources.py`.
+`core/apertures.py`, `core/resources.py` or `core/view.py`.
 
 The host must inject trusted interfaces:
 
@@ -15,18 +15,24 @@ The host must inject trusted interfaces:
   filesystem source is implemented here; tests use an in-memory fake.
 - `ResourceSource` produces the host resource snapshot. Host probes, policy
   loading and resource history are not implemented here; tests use a fake.
+- `ViewSource` composes the bounded graph reader, aperture loader and pure
+  report projection for one validated `ViewRequest`. No such runtime source is
+  implemented here; tests use a fake.
 - `OptionalReadSources` lets the host mount the aperture and resource routes
   together while preserving one shared authentication boundary.
 
-All mounted routes require a system token or system OIDC principal before
-calling their source. Anonymous requests receive 401, non-system OIDC receives
-403, and wrong methods receive 405 with `Allow: GET, HEAD`. `/api/status` retains the
-`top` query contract (default 10, range 0–50); `/api/apertures` and
-`/api/resources` accept no parameters except the host-consumed `token`. All
-routes reject repeated and unknown parameters, enforce the Python console
-query size/count bounds, and make HEAD bodyless while retaining representation
-length. Response security headers and error envelopes match the current
-console source.
+`/api/status`, `/api/apertures` and `/api/resources` still require a system
+token or system OIDC principal. The opt-in `/api/view` route admits a signed-in
+non-system OIDC principal or a host-authenticated `PublicReadOnly` result, as
+the Python view endpoint does. Anonymous and signed-out requests receive 401;
+wrong methods receive 405 with `Allow: GET, HEAD`. The view query accepts
+`aperture` (default `architecture`), `depth` (0–32) and `node`, plus the
+host-consumed `token`; repeated, unknown and malformed parameters fail before
+the source is called. `/api/status` retains the `top` contract and the other
+existing routes retain their empty-query contract. The routes enforce the
+Python console query size/count bounds and make HEAD bodyless while retaining
+representation length. Response security headers and error envelopes match
+the current console source categories.
 
 At these decision boundaries, source success or failure is an observation,
 not by itself a verified recipient outcome. The status, aperture catalog or
@@ -38,15 +44,16 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Twelve in-process HTTP tests cover auth ordering, provider call counts,
-GET/HEAD, query boundaries, method refusal and provider failure for the three
-read-only routes. These tests do not establish parity for the Python status,
-aperture or resource composition, credential verification, cookies, OIDC
-sessions, aperture definition parsing or discovery, resource host probes,
-policy loading or history, real server sockets, CORS/proxy behavior, runtime
-identity, packaging, or rollback. The target is declared Rust 1.89 to match the
-available Axum 0.8 service scaffold; no Rust 1.70 compatibility is claimed for
-this optional service crate.
+Fifteen in-process HTTP tests cover auth ordering, per-route caller outcomes,
+source call counts, GET/HEAD, view query validation, typed view failures,
+method refusal and provider failure. These tests do not establish parity for
+the Python status/aperture/resource composition or the graph/view source,
+credential verification, cookies, OIDC sessions, aperture definition parsing
+or discovery, resource host probes, policy loading or history, real server
+sockets, CORS/proxy behavior, runtime identity, packaging, or rollback. This
+route is opt-in and not mounted in the Python console. The target is declared
+Rust 1.89 to match the available Axum 0.8 service scaffold; no Rust 1.70
+compatibility is claimed for this optional service crate.
 
 ```sh
 TMPDIR=/tmp \

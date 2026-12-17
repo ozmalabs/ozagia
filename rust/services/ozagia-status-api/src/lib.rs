@@ -30,6 +30,8 @@ const CONSOLE_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'sel
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub enum AuthOutcome {
     Anonymous,
+    /// The host explicitly enabled public read-only access for this request.
+    PublicReadOnly,
     OidcSignInRequired,
     SystemToken,
     SystemOidc,
@@ -52,6 +54,19 @@ pub trait ResourceSource: Send + Sync + 'static {
     fn resources(&self) -> Result<Value, ResourceSourceError>;
 }
 
+/// Parameters for one read-only graph view. The host source owns graph and
+/// aperture loading and must apply its bounded filesystem policy.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewRequest {
+    pub aperture: String,
+    pub depth: Option<usize>,
+    pub node: Option<String>,
+}
+
+pub trait ViewSource: Send + Sync + 'static {
+    fn view(&self, request: &ViewRequest) -> Result<Value, ViewSourceError>;
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct StatusSourceError;
 
@@ -61,10 +76,20 @@ pub struct ApertureSourceError;
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ResourceSourceError;
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub enum ViewSourceError {
+    MissingGraph,
+    InvalidGraph,
+    UnknownAperture,
+    InvalidView,
+    Unavailable,
+}
+
 #[derive(Default)]
 pub struct OptionalReadSources {
     pub apertures: Option<Arc<dyn ApertureSource>>,
     pub resources: Option<Arc<dyn ResourceSource>>,
+    pub view: Option<Arc<dyn ViewSource>>,
 }
 
 #[derive(Clone)]
@@ -73,11 +98,12 @@ struct ApiState {
     source: Arc<dyn StatusSource>,
     aperture_source: Option<Arc<dyn ApertureSource>>,
     resource_source: Option<Arc<dyn ResourceSource>>,
+    view_source: Option<Arc<dyn ViewSource>>,
 }
 
 /// Build a single-route router over explicitly supplied trusted boundaries.
 pub fn router(authenticator: Arc<dyn Authenticator>, source: Arc<dyn StatusSource>) -> Router {
-    build_router(authenticator, source, None, None)
+    build_router(authenticator, source, None, None, None)
 }
 
 /// Build the read-only status and aperture routes over injected sources.
@@ -94,6 +120,7 @@ pub fn router_with_apertures(
         OptionalReadSources {
             apertures: Some(aperture_source),
             resources: None,
+            view: None,
         },
     )
 }
@@ -110,6 +137,7 @@ pub fn router_with_resources(
         OptionalReadSources {
             apertures: None,
             resources: Some(resource_source),
+            view: None,
         },
     )
 }
@@ -125,6 +153,24 @@ pub fn router_with_read_sources(
         source,
         additional.apertures,
         additional.resources,
+        additional.view,
+    )
+}
+
+/// Build the existing read routes plus a scoped graph-view route.
+pub fn router_with_view(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    view_source: Arc<dyn ViewSource>,
+) -> Router {
+    router_with_read_sources(
+        authenticator,
+        source,
+        OptionalReadSources {
+            apertures: None,
+            resources: None,
+            view: Some(view_source),
+        },
     )
 }
 
@@ -133,12 +179,14 @@ fn build_router(
     source: Arc<dyn StatusSource>,
     aperture_source: Option<Arc<dyn ApertureSource>>,
     resource_source: Option<Arc<dyn ResourceSource>>,
+    view_source: Option<Arc<dyn ViewSource>>,
 ) -> Router {
     let state = ApiState {
         authenticator,
         source,
         aperture_source,
         resource_source,
+        view_source,
     };
     let mut router = Router::new().route(
         "/api/status",
@@ -160,6 +208,12 @@ fn build_router(
             get(get_resources)
                 .head(head_resources)
                 .fallback(method_not_allowed),
+        );
+    }
+    if state.view_source.is_some() {
+        router = router.route(
+            "/api/view",
+            get(get_view).head(head_view).fallback(method_not_allowed),
         );
     }
     router
@@ -196,13 +250,80 @@ async fn authenticate(
             "sign in to use this console",
             head,
         ),
-        AuthOutcome::NonSystemOidc => error_response(
+        AuthOutcome::NonSystemOidc
+            if state.view_source.is_some() && request.uri().path() == "/api/view" =>
+        {
+            next.run(request).await
+        }
+        AuthOutcome::PublicReadOnly
+            if state.view_source.is_some() && request.uri().path() == "/api/view" =>
+        {
+            next.run(request).await
+        }
+        AuthOutcome::NonSystemOidc | AuthOutcome::PublicReadOnly => error_response(
             StatusCode::FORBIDDEN,
             "forbidden",
             "system access required",
             head,
         ),
         AuthOutcome::SystemToken | AuthOutcome::SystemOidc => next.run(request).await,
+    }
+}
+
+async fn get_view(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    view_response(state, query, false)
+}
+
+async fn head_view(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    view_response(state, query, true)
+}
+
+fn view_response(state: ApiState, query: RawQuery, head: bool) -> Response {
+    let request = match parse_view_request(&query) {
+        Ok(request) => request,
+        Err(error) => return error_response(error.status, error.code, &error.message, head),
+    };
+    let Some(source) = state.view_source else {
+        return error_response(StatusCode::NOT_FOUND, "not_found", "not found", head);
+    };
+    match source.view(&request) {
+        Ok(view) => json_response(StatusCode::OK, view, head),
+        Err(ViewSourceError::MissingGraph) => error_response(
+            StatusCode::NOT_FOUND,
+            "missing_graph",
+            "graph snapshot not found",
+            head,
+        ),
+        Err(ViewSourceError::InvalidGraph) => error_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_graph",
+            "graph snapshot is invalid",
+            head,
+        ),
+        Err(ViewSourceError::UnknownAperture) => error_response(
+            StatusCode::BAD_REQUEST,
+            "unknown_aperture",
+            "aperture is unknown",
+            head,
+        ),
+        Err(ViewSourceError::InvalidView) => error_response(
+            StatusCode::BAD_REQUEST,
+            "invalid_view",
+            "view request is invalid",
+            head,
+        ),
+        Err(ViewSourceError::Unavailable) => error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "view_unavailable",
+            "view is unavailable",
+            head,
+        ),
     }
 }
 
@@ -450,6 +571,73 @@ fn validate_empty_query(query: &RawQuery) -> Result<(), QueryError> {
             format!("unsupported query parameter(s): {}", unknown.join(", ")),
         ))
     }
+}
+
+fn parse_view_request(query: &RawQuery) -> Result<ViewRequest, QueryError> {
+    let unknown = query
+        .0
+        .keys()
+        .filter(|key| !["aperture", "depth", "node", "token"].contains(&key.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unknown.is_empty() {
+        return Err(query_error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_parameter",
+            format!("unsupported query parameter(s): {}", unknown.join(", ")),
+        ));
+    }
+    let aperture = query
+        .0
+        .get("aperture")
+        .filter(|value| !value.is_empty())
+        .map(String::as_str)
+        .unwrap_or("architecture");
+    let aperture_bytes = aperture.as_bytes();
+    let aperture_valid = !aperture_bytes.is_empty()
+        && aperture_bytes.len() <= 64
+        && (aperture_bytes[0].is_ascii_alphanumeric() || aperture_bytes[0] == b'_')
+        && aperture_bytes[1..]
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(*byte, b'_' | b'-'));
+    if !aperture_valid {
+        return Err(query_error(
+            StatusCode::BAD_REQUEST,
+            "invalid_parameter",
+            "aperture has an invalid value".to_owned(),
+        ));
+    }
+    let depth = match query.0.get("depth").filter(|value| !value.is_empty()) {
+        None => None,
+        Some(value) if !value.is_ascii() || !value.bytes().all(|byte| byte.is_ascii_digit()) => {
+            return Err(query_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_parameter",
+                "depth must be an integer >= 0".to_owned(),
+            ));
+        }
+        Some(value) => {
+            let depth = value.parse::<usize>().unwrap_or(usize::MAX);
+            if depth > 32 {
+                return Err(query_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_parameter",
+                    "depth must be <= 32".to_owned(),
+                ));
+            }
+            Some(depth)
+        }
+    };
+    let node = query
+        .0
+        .get("node")
+        .filter(|value| !value.is_empty())
+        .cloned();
+    Ok(ViewRequest {
+        aperture: aperture.to_owned(),
+        depth,
+        node,
+    })
 }
 
 fn query_error(status: StatusCode, code: &'static str, message: String) -> QueryError {
