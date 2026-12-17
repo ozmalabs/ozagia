@@ -16,7 +16,7 @@ cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.to
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
 .venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_route_request.py tests/test_route_evidence.py
-.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-portfolio-smoke.json
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > "$TMPDIR/portfolio-smoke.json"
 ```
 
 Results: Rust route-policy tests 18 passed across five suites; focused route-request/evidence tests 8 passed; Ruff passed; portfolio/request/evidence tests 19 passed. The authorized local graph smoke emitted schema `ozagia.portfolio.v1`, six members, seven plans, 104 tasks, zero ambiguous task IDs, and a partial 13-task critical path with unresolved dependencies. Snapshot digest: `f7d4d77abcc62559e80ef78b4213b8dadc93469a81e82ffaa5d4e1ccc4a95cbf`. The graph command reads the manifest/checkouts and writes only its redirected output under `/tmp`; no graph or task journal was modified.
