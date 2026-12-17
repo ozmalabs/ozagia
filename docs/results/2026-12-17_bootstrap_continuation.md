@@ -1385,10 +1385,7 @@ calling its public `append`/`replay` methods. In a fresh private temporary
 journal it passed: claim append/restart replay, exact duplicate claim retry
 without an extra record, commit lost-reply retry with one revision advance,
 and cancellation followed by commit refusal and replayed cancellation state.
-Local invocation was `TMPDIR=/tmp/ozagia-bootstrap-private cargo run --offline
---locked --manifest-path "$OZAGIA_JOIN_PROBE/Cargo.toml"`; the disposable probe
-source and its local path binding are not tracked, and its directory variable
-is machine-local. After this join, the local admission crate still passed all
+Reproduction uses `set -a; . .ozagia/bootstrap-join-probe.env; set +a; TMPDIR="$TMPDIR" cargo run --offline --locked --manifest-path "$OZAGIA_JOIN_PROBE"`. The ignored `.ozagia` file contains only the probe locator and private temp directory; probe source remains in `/tmp`, not in either repository. After this join, the local admission crate still passed all
 15 tests and the external six-case B2 harness still passed all six; formatting
 was clean. The join validates wire and reducer compatibility only. It does not
 promote the sibling journal to a supported dependency, implement authenticated
