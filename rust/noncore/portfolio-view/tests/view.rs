@@ -99,6 +99,27 @@ fn ambiguous_task_ids_are_never_selected_by_brief_or_impact() {
 }
 
 #[test]
+fn brief_refuses_ambiguous_consumer_identities() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    let mut consumer = value["tasks"][2].clone();
+    consumer["project"] = Value::String("ozma-sdk-coherence".to_owned());
+    consumer["plan"] = Value::String("interface-intent".to_owned());
+    consumer["local_id"] = Value::String("T3".to_owned());
+    consumer["needs"] = serde_json::json!(["T2"]);
+    consumer["id"] = Value::String("ozma-sdk-coherence:interface-intent:T3".to_owned());
+    value["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(consumer.clone());
+    value["tasks"].as_array_mut().unwrap().push(consumer);
+
+    assert_eq!(
+        brief(&value.to_string(), "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
+        "brief consumers contain ambiguous task ID"
+    );
+}
+
+#[test]
 fn critical_path_matches_longest_dependency_path_and_ignores_impact_edges() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     value["tasks"].as_array_mut().unwrap().extend([

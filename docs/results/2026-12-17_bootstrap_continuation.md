@@ -269,6 +269,21 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-dangling-dep-parity.json > /tmp/ozagia-dangling-dep-rust.json
 ```
 
+## Rust briefs refuse ambiguous consumer identities
+
+A Rust `brief` previously rejected a duplicate selected task ID but could still serialize duplicate consumer rows when the selected task was unique. It now refuses that brief if its same-project/same-plan consumer list contains duplicate IDs. A regression supplies one uniquely selected SDK task and a duplicated dependent ID; it asserts `brief consumers contain ambiguous task ID`. This makes brief behavior consistent with impact traversal and avoids exposing order-dependent duplicate identity as a valid consumer list. Python's existing helper remains a simple projection and is not promoted to an authority; the Rust safety behavior is directly covered.
+
+Verification after final code edits: portfolio-view tests 10 passed; portfolio-client CLI tests 3 passed; Rust fmt check passed. Read-only authorized graph smoke for SDK T2 on snapshot `772926a80f159ccbcbc0f3ea939cd7dfb5c8a856259a19c6c199ab0a51815447` returned matching Python/Rust brief task, blockers and sole consumer `ozma-sdk-coherence:interface-intent:T3`.
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-brief-ambiguity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-brief-ambiguity.json > /tmp/ozagia-brief-ambiguity-rust.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

@@ -162,6 +162,9 @@ pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
         .map(|row| row.id.as_str())
         .collect::<Vec<_>>();
     consumers.sort_unstable();
+    if consumers.windows(2).any(|pair| pair[0] == pair[1]) {
+        return Err("brief consumers contain ambiguous task ID");
+    }
     let result = Brief {
         ok: true,
         snapshot: &graph.snapshot_digest,
