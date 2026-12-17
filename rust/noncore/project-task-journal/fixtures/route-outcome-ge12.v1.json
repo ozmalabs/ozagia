@@ -1,0 +1,122 @@
+{
+  "schema": "ozagia.route-evidence.ge12.v1",
+  "scope": "project:example",
+  "events": [
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "decision-observed",
+      "task_revision": "rev-7",
+      "attempt": "attempt-observed",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500000,
+      "kind": "decision",
+      "operation_id": "operation-observed",
+      "decisive_warnings": [
+        {"code": "check_effect", "message": "inspect recipient effect before retry"}
+      ],
+      "data": {
+        "route": {"id": "recipient-a"},
+        "graph_snapshot": "graph-12",
+        "policy": "policy-3",
+        "estimator": "estimator-2",
+        "exclusions": [],
+        "predictions": [],
+        "probability": 0.5
+      }
+    },
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "start-observed",
+      "task_revision": "rev-7",
+      "attempt": "attempt-observed",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500001,
+      "kind": "start",
+      "data": {"workspace": "sha256:workspace-a"}
+    },
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "finish-observed",
+      "task_revision": "rev-7",
+      "attempt": "attempt-observed",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500002,
+      "kind": "finish",
+      "acknowledgement": "lost",
+      "recipient_effect": "observed",
+      "recipient_effect_evidence": ["sha256:effect-observation-a"],
+      "data": {
+        "status": "completed",
+        "workspace": "sha256:workspace-a",
+        "failure": null,
+        "intervention": null,
+        "measurements": {},
+        "evidence": []
+      }
+    },
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "decision-missing",
+      "task_revision": "rev-7",
+      "attempt": "attempt-missing",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500010,
+      "kind": "decision",
+      "operation_id": "operation-missing",
+      "decisive_warnings": [
+        {"code": "inquire", "message": "recipient inquiry may change the route choice"}
+      ],
+      "data": {
+        "route": {"id": "recipient-a"},
+        "graph_snapshot": "graph-12",
+        "policy": "policy-3",
+        "estimator": "estimator-2",
+        "exclusions": [],
+        "predictions": [],
+        "probability": 0.5
+      }
+    },
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "start-missing",
+      "task_revision": "rev-7",
+      "attempt": "attempt-missing",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500011,
+      "kind": "start",
+      "data": {"workspace": "sha256:workspace-b"}
+    },
+    {
+      "schema": "ozagia.route-evidence.v1",
+      "scope": "project:example",
+      "id": "finish-missing",
+      "task_revision": "rev-7",
+      "attempt": "attempt-missing",
+      "phase": "implementation",
+      "route_id": "recipient-a",
+      "recorded_at": 1734500012,
+      "kind": "finish",
+      "acknowledgement": "lost",
+      "recipient_effect": "missing",
+      "recipient_effect_evidence": ["sha256:effect-observation-b"],
+      "data": {
+        "status": "runner_failure",
+        "workspace": "sha256:workspace-b",
+        "failure": "recipient-side effect not found",
+        "intervention": null,
+        "measurements": {},
+        "evidence": []
+      }
+    }
+  ]
+}
