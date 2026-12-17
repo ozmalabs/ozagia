@@ -126,6 +126,14 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
     assert!(preview_json(input)
         .unwrap_err()
         .contains("inquiry omits required"));
+
+    for outcome in ["", " \t\n"] {
+        let mut input = fixture();
+        input["inquiry"]["recipient"]["observed_outcome"] = json!(outcome);
+        assert!(preview_json(input)
+            .unwrap_err()
+            .contains("inquiry omits required"));
+    }
 }
 
 #[test]

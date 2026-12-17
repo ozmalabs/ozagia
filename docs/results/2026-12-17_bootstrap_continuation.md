@@ -661,6 +661,20 @@ cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.
 
 Results: route-policy **22 passed** across five suites; formatting and strict Clippy passed.
 
+## MR1 inquiry rejects blank recipient outcome reports
+
+The portfolio inquiry preview previously treated every non-null `recipient.observed_outcome` as a report, including empty or whitespace-only strings, and labeled it `reported_not_independently_verified`. That could make a missing outcome look reported. Inquiry validation now refuses blank reported outcomes; `null` remains the valid unreported state. Regression cases cover empty and whitespace-only strings through `preview_json`. This is evidence-shape validation, not a model decision or route authorization.
+
+Verification after the final route-policy source/test edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: route-policy **23 passed** across five suites; formatting and strict Clippy passed. The preserved B4 `test_bootstrap_b4_mr1_cli` canary was rerun against the updated manifest and passed: **1 passed in 13.29s**.
+
 ## MR1 route preview refuses explicit failed CI
 
 The Rust portfolio queue excludes tasks with explicit `ci.state=failed` from its candidate set, even when the graph row claims `unblocked_unknown`. Route preview previously did not deserialize CI and could route that contradictory open task. The task DTO now preserves CI state with an absent-state default of `unknown`; preview refuses explicit `failed` CI while continuing to distinguish unknown CI. A regression uses an open, current-source task with no blockers, `unblocked_unknown` readiness and failed CI, and verifies refusal through `preview_json` before route evaluation.

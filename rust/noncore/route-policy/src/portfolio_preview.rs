@@ -210,6 +210,11 @@ fn assess_inquiry(
             .acceptance_evidence
             .iter()
             .any(|value| value.trim().is_empty())
+        || inquiry
+            .recipient
+            .observed_outcome
+            .as_ref()
+            .is_some_and(|value| value.trim().is_empty())
         || inquiry.plausible_cases.is_empty()
         || inquiry.plausible_cases.iter().any(|case| {
             case.id.trim().is_empty()
