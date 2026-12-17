@@ -192,12 +192,22 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         return Err("duplicate portfolio member ID");
     }
     let mut resolved_dependencies = std::collections::BTreeMap::<String, BTreeSet<String>>::new();
+    let mut invalid_dependency_sources = BTreeSet::new();
     for edge in &portfolio.edges {
-        if edge.kind == "depends_on" && edge.state != "unresolved" {
-            resolved_dependencies
-                .entry(edge.from.clone())
-                .or_default()
-                .insert(edge.to.clone());
+        if edge.kind != "depends_on" {
+            continue;
+        }
+        match edge.state.as_str() {
+            "" | "declared" | "resolved" => {
+                resolved_dependencies
+                    .entry(edge.from.clone())
+                    .or_default()
+                    .insert(edge.to.clone());
+            }
+            "unresolved" => {}
+            _ => {
+                invalid_dependency_sources.insert(edge.from.as_str());
+            }
         }
     }
     let mut id_counts = std::collections::BTreeMap::<String, usize>::new();
@@ -242,6 +252,10 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             }
         }
         if id_counts[&task.id] > 1 {
+            ambiguous.insert(task.id);
+            continue;
+        }
+        if invalid_dependency_sources.contains(task.id.as_str()) {
             ambiguous.insert(task.id);
             continue;
         }
