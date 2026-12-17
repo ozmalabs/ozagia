@@ -81,6 +81,23 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
 }
 
 #[test]
+fn unknown_status_is_case_and_whitespace_insensitive() {
+    for status in ["UNKNOWN", " unknown ", "\tUnKnOwN\n"] {
+        let mut input = graph();
+        let task = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "ozagia:p:O1")
+            .unwrap();
+        task["status"] = json!(status);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+        assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
+    }
+}
+
+#[test]
 fn terminal_statuses_are_never_candidates() {
     for status in [
         "Done by reviewer",

@@ -122,6 +122,7 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
     let mut unknown = Vec::new();
     let mut verified_done = Vec::new();
     for task in portfolio.tasks {
+        let normalized_status = task.status.trim().to_ascii_lowercase();
         if task.id.trim().is_empty() || !members.contains(task.project.as_str()) {
             return Err("invalid or out-of-scope task");
         }
@@ -138,10 +139,10 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id);
             continue;
         }
-        if task.status.trim().is_empty() {
+        if normalized_status.is_empty() {
             return Err("task status is missing");
         }
-        let terminal = is_terminal(&task.status);
+        let terminal = is_terminal(&normalized_status);
         if !matches!(
             task.ci.state.as_str(),
             "unknown" | "stale" | "passed" | "failed"
@@ -168,8 +169,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             id: task.id,
             project: task.project,
             status: task.status,
-            readiness: if matches!(task.ci.state.as_str(), "stale" | "failed")
-                && task.readiness != "blocked"
+            readiness: if normalized_status == "unknown"
+                || (matches!(task.ci.state.as_str(), "stale" | "failed")
+                    && task.readiness != "blocked")
             {
                 "unknown".to_owned()
             } else {
@@ -189,16 +191,16 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             "unblocked_unknown"
                 if source_current
                     && !matches!(task.ci.state.as_str(), "stale" | "failed")
-                    && !is_terminal(&row.status)
-                    && row.status != "unknown" =>
+                    && !terminal
+                    && normalized_status != "unknown" =>
             {
                 candidates.push(row)
             }
             "unknown"
                 if source_current
                     && !matches!(task.ci.state.as_str(), "stale" | "failed")
-                    && !is_terminal(&row.status)
-                    && row.status != "unknown"
+                    && !terminal
+                    && normalized_status != "unknown"
                     && row.blockers.is_empty() =>
             {
                 candidates.push(row)

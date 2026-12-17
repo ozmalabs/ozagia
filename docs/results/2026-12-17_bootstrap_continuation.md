@@ -669,6 +669,26 @@ A follow-up comparison with Python's freshness projection found that `ci.state=s
 
 After queue commit `cf4735f14a` and preview commit `9beb915d82`, the authorized graph refreshed to `3d506221d32096dc15b75a7ce09be43fb45af774fbd74031f7795ffd01268c28`: 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, and 1 unresolved impact. Python/Rust brief consumer IDs and blockers matched; Python/Rust impact consumer IDs matched (7). Rust queue counts: 94 blocked, 39 unknown, zero candidates, zero verified-done, zero ambiguous. This refresh confirms the remaining runtime gate rather than opening work.
 
+### Queue normalizes unknown task status
+
+A queue regression showed that `status: " UNKNOWN "` with source `readiness: "unblocked_unknown"` entered `candidates`, while admission and route preview already normalize task status before rejecting unknown. The Rust queue now trims and ASCII-case-folds status once for missing/unknown/terminal checks, preserves the original source spelling in the output row, and projects normalized unknown status as `readiness: "unknown"` in the unknown partition. Regression cases cover uppercase, padded, and tab/newline-padded forms. This prevents malformed status spelling from bypassing the candidate gate without rewriting source facts.
+
+Verification after the final queue edits:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: queue **10**, client **3**, admission **14**, and route-policy **27** tests passed; formatting and strict Clippy passed. Preserved B4→MR1 canary passed (**1 passed in 13.40s**).
+
 ### Queue and MR1 terminal-status parity
 
 The source-owned task plans currently use `Done…`/`Complete…` as terminal success, but the queue and preview must also refuse lifecycle statuses that cannot be actioned even if readiness contradicts them. Both Rust consumers now treat `Done`, `Complete`, `Cancelled`, `Canceled`, `Failed`, `Rejected`, `Abandoned`, `Skipped`, and `Superseded` prefixes case-insensitively as terminal. Queue and preview regressions cover those states and preserve normal open candidate eligibility. This is a conservative candidate filter; it does not reinterpret plan statuses as verified outcomes.
