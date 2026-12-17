@@ -283,6 +283,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
         if task["id"] in ambiguous_task_ids:
             task["identity_state"] = "ambiguous"
     edges: list[dict[str, str]] = []
+    rejected_links: list[dict[str, Any]] = []
     for task in tasks:
         for dep in task["needs"]:
             targets = by_scope.get((task["project"], task["plan"], dep), [])
@@ -291,10 +292,24 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             else:
                 edges.append({"from": task["id"], "to": targets[0]["id"], "kind": "depends_on"})
     task_ids = {task["id"] for task in tasks if id_counts[task["id"]] == 1}
-    for relation in raw.get("links", []):
+    for index, relation in enumerate(raw.get("links", [])):
         if not isinstance(relation, dict) or relation.get("kind") != "impacts":
             continue
         source, target = relation.get("from"), relation.get("to")
+        if allowed_projects is not None:
+            if not isinstance(source, str) or source.split(":", 1)[0] not in authorized_ids:
+                continue
+            if not isinstance(target, str) or target.split(":", 1)[0] not in authorized_ids:
+                continue
+        if not isinstance(source, str) or not isinstance(target, str):
+            rejected_links.append({
+                "index": index,
+                "row_digest": _digest(json.dumps(
+                    relation, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=True).encode("ascii")),
+                "reason": "impact_endpoints_must_be_strings",
+            })
+            continue
         source_project = source.split(":", 1)[0] if isinstance(source, str) else None
         target_project = target.split(":", 1)[0] if isinstance(target, str) else None
         if allowed_projects is not None and ({source_project, target_project} - authorized_ids):
@@ -373,7 +388,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             "manifest_digest": manifest_digest, "source_vector": source_vector,
             "snapshot_digest": snapshot_digest,
             "members": members, "tasks": tasks, "edges": edges, "cycles": cycles,
-            "rejected_rows": rejected_rows,
+            "rejected_rows": rejected_rows, "rejected_links": rejected_links,
             "ci_evidence": evidence,
             "critical_path": critical,
             "counts": {"members": len(members),                        "plans": sum(len(m["plans"]) for m in members),
@@ -382,6 +397,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                            for member in members for plan in member.get("plans", [])),
                        "tasks": len(tasks), "edges": len(edges),
                        "rejected_rows": len(rejected_rows),
+                       "rejected_links": len(rejected_links),
                        "omissions": sum(len(m["omissions"]) for m in members),
                        "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges),
                        "stale_ci": sum(task["ci"]["state"] == "stale" for task in tasks),

@@ -912,6 +912,40 @@ def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys
     assert "revoked-secret" not in json.dumps(second)
 
 
+def test_malformed_impact_link_endpoints_are_rejected_without_leaking_payload(tmp_path):
+    root = tmp_path / "sdk"
+    root.mkdir()
+    _write_plan(root, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| I0 | — | SDK | public contract |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "version": 1,
+        "members": [{"id": "sdk", "root": "sdk", "plans": [
+            {"id": "api", "path": "plan.md"},
+        ]}],
+        "links": [
+            {"kind": "impacts", "from": "sdk:api:I0", "to": ["PRIVATE-ENDPOINT"]},
+            {"kind": "impacts", "from": "sdk:api:I0", "to": "missing:api:I1"},
+        ],
+    }), encoding="utf-8")
+
+    graph = portfolio.load(manifest)
+
+    assert graph["counts"]["rejected_links"] == 1
+    assert graph["counts"]["unresolved_links"] == 1
+    assert len(graph["rejected_links"]) == 1
+    assert graph["rejected_links"][0]["index"] == 0
+    assert graph["rejected_links"][0]["reason"] == "impact_endpoints_must_be_strings"
+    assert len(graph["rejected_links"][0]["row_digest"]) == 64
+    assert "PRIVATE-ENDPOINT" not in json.dumps(graph)
+    assert graph["edges"] == [{
+        "kind": "impacts", "from": "sdk:api:I0", "to": "missing:api:I1",
+        "state": "unresolved",
+    }]
+
+
 def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     import subprocess
 
