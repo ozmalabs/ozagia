@@ -4053,3 +4053,55 @@ TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/pyth
 Result: format check clean; 19 Rust tests passed across two suites; SIGKILL/
 restart telemetry canary passed.
 portfolio run or production restart/claim coordinator.
+
+## 18 December source-to-queue trace and B2 join
+
+The authorized manifest `.ozagia/portfolio.json` was exported as graph snapshot
+`36997e986e1f0db1dd461f8b9be2a473e2c9f09e2abac6c9a8c2b22cbcaec052`; the Rust
+queue output carried the same snapshot digest. It reports zero candidates, 67
+blocked, 60 unknown, zero verified-done, and zero ambiguous tasks. I traced
+exactly one existing unclaimed SDK task, `ozma-sdk-coherence:sdk-coherence-01:C0`:
+
+- The owning plan is `docs/sdk-delivery-dag.md`, row C0, owner `SDK + controller`,
+  state `candidate`, with no declared prerequisites.
+- Manifest source pin: `025969f299d83e4dd892fed785a282759ce569f6`.
+  Observed checkout HEAD: `c7f4985d649197d482f3de560225effba69e7394`; the
+  checkout has a local modification to `docs/sdk-delivery-dag.md`, so the pin is
+  stale. Its changed A3 row is not used as evidence for C0.
+- No CI receipt is supplied for this task. The owning C0 acceptance requires
+  exact frozen SHA/pin/history and migration evidence; local source text alone
+  cannot satisfy it.
+- Queue classification: `unknown`, source revision `stale`, no candidates.
+  No task was made eligible. Smallest missing facts: an authorized clean
+  source revision/pin for the task and a task-bound CI receipt from the named
+  SDK/controller owners. Do not substitute this local checkout or infer a
+  passing CI result.
+
+The existing disposable `/tmp/ozagia-admission-journal-join` adapter was rerun
+against the B2 `FileJournal` and this branch's portfolio-admission and queue
+crates. It binds the typed approved claim fields to one `QualifiedClaim` event,
+then exercises concurrent overlapping claims (one winner), replay after
+restart, exact lost-reply retry, cancellation/fencing, stale-snapshot refusal,
+and overlap refusal without a second append. The adapter is external and
+unchanged. SDK's RL1 handoff confirms the host capacity/lease authority is
+OzmaOS's `DurableResourceGraphLeaseModel`; task claim epoch and host lease epoch
+are distinct. Its current owner reports no renewal API and no B3 integration.
+Consequently this offline join stops before host lease acquisition, and does
+not establish host authority, G2, or dispatch eligibility.
+
+Focused offline verification, single build job; artifacts under
+`/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target`:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+```
+
+Results: the disposable integration passed 3 binary tests and 2 integration
+tests; admission passed 18 tests; queue passed 27 tests. The first attempt set
+`TMPDIR` to the `/applications/data` build directory and failed with
+`InvalidPath`; the journal's secure temp-path rules require `/tmp`. Rerunning
+with `TMPDIR=/tmp` passed. The integration emitted nine unused-code warnings
+from its binary test harness; these do not affect the passing assertions. No
+source graph, journal, workspace, or external checkout was written.
