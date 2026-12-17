@@ -2241,6 +2241,38 @@ After rebuilding for the resource remainder fields, reran
 remainders. The deferred IDs exactly covered the queue's candidate, blocked,
 unknown and verified-done sets. This remains caller-input dry-run evidence only.
 
+## B3 schedule-gated claim proposal API
+
+The Rust admission crate now exposes `prepare_scheduled_claim`, composing its
+existing exact-byte-pinned B1 admission validation with the queue's deterministic
+schedule projection. The API accepts one graph snapshot, explicit schedule
+inputs and one approval envelope; it only returns a `PreparedClaim` when that
+qualified task appears in the preview's scheduled set. It reuses queue
+snapshot-binding and candidate-cost checks, then revalidates the graph digest,
+current source revision vector, qualified task address, scope and both approval
+assertions before constructing the existing B2 event proposal. It does not
+change readiness (`unblocked_unknown` remains unknown) or submit the event.
+
+Offline admission regression verifies a selected qualified task returns the
+proposal, an unselected peer is refused, unknown capacity cannot select, and a
+stale schedule snapshot is refused. These are synthetic contract fixtures;
+the authorized current portfolio graph has zero candidates, and the preview
+remains caller-input arithmetic. The generic `ClaimJournal` is still not bound
+to the external disposable `FileJournal` in this API. Operator/G2 proof
+validation, persistent approval provenance, claim append, shared host lease,
+coordinator reconciliation and dispatch remain separate gates.
+
+Verification after the final code edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Results: formatting clean; admission 17 passed; queue 27 passed; client 14 passed.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust

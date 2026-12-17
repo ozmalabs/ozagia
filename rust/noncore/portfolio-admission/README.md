@@ -58,6 +58,21 @@ claim-check harness exercises its B2 append/replay behavior separately. A
 production host must supply the `ClaimJournal` implementation only after that
 journal contract is accepted; this crate cannot manufacture that authority.
 
+## Schedule-to-claim proposal boundary
+
+`prepare_scheduled_claim` is an optional read-only API composition: it runs the
+B1 queue and deterministic schedule preview over the same graph bytes, requires
+the explicitly approved qualified task to appear in `scheduled`, then applies
+the normal exact-graph, snapshot, source-revision and approval checks before
+constructing the B2 `QualifiedClaim` proposal. Invalid or mismatched schedule
+inputs and tasks not selected by the preview are refused. An unknown capacity,
+budget, or task cost cannot select work.
+
+This composition is not an admission operation. Schedule values are caller
+assertions; the returned claim still requires a trusted host to authenticate
+operator/G2 evidence and submit it to B2's locked journal. No capacity is
+reserved, no journal is written, and no SDK host lease or dispatch is performed.
+
 ## Read-only CLI
 
 Build and run the proposal command against an authorized B1 graph export and an

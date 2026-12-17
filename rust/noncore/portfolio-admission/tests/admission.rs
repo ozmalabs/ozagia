@@ -160,6 +160,69 @@ fn revisions() -> SourceRevisions {
     BTreeMap::from([("sdk".into(), "rev-1".into())])
 }
 
+fn schedule_inputs(snapshot_digest: &str) -> ozagia_portfolio_queue::ScheduleInputs {
+    ozagia_portfolio_queue::ScheduleInputs {
+        schema: "ozagia.portfolio-schedule-input.v1".into(),
+        snapshot_digest: snapshot_digest.into(),
+        capacity: Some(1),
+        budget_remaining: Some(1),
+        budget_unit: "worker-steps".into(),
+        task_costs: BTreeMap::from([("sdk:p:T1".into(), 1)]),
+    }
+}
+
+#[test]
+fn scheduled_claim_proposal_is_bound_to_same_graph_and_approved_candidate() {
+    use ozagia_portfolio_admission::prepare_scheduled_claim;
+
+    let prepared = prepare_scheduled_claim(
+        GRAPH,
+        "g1",
+        &revisions(),
+        &approval("sdk:p:T1"),
+        schedule_inputs("g1"),
+    )
+    .unwrap();
+    assert_eq!(prepared.capability.qualified_task_id, "sdk:p:T1");
+    assert_eq!(prepared.capability.readiness, "unblocked_unknown");
+    assert_eq!(prepared.claim.snapshot_digest, "g1");
+
+    assert_eq!(
+        prepare_scheduled_claim(
+            GRAPH,
+            "g1",
+            &revisions(),
+            &approval("sdk:p:T2"),
+            schedule_inputs("g1"),
+        ),
+        Err(Error::TaskNotScheduled)
+    );
+
+    let mut unknown_capacity = schedule_inputs("g1");
+    unknown_capacity.capacity = None;
+    assert!(matches!(
+        prepare_scheduled_claim(
+            GRAPH,
+            "g1",
+            &revisions(),
+            &approval("sdk:p:T1"),
+            unknown_capacity,
+        ),
+        Err(Error::TaskNotScheduled)
+    ));
+
+    assert!(matches!(
+        prepare_scheduled_claim(
+            GRAPH,
+            "g1",
+            &revisions(),
+            &approval("sdk:p:T1"),
+            schedule_inputs("stale-snapshot"),
+        ),
+        Err(Error::InvalidScheduleInput(_))
+    ));
+}
+
 #[test]
 fn explicit_approval_binds_qualified_task_and_preserves_unknown_readiness() {
     let mut journal = Journal::default();

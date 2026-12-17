@@ -94,6 +94,8 @@ pub enum Error {
     GraphChanged,
     SourceRevisionsChanged,
     TaskNotCandidate,
+    TaskNotScheduled,
+    InvalidScheduleInput(&'static str),
     InvalidAddress,
     Journal(String),
     StaleRevision,
@@ -309,6 +311,35 @@ pub fn prepare_claim(
         expires_at: approval.expires_at,
     };
     Ok(PreparedClaim { capability, claim })
+}
+
+/// Prepare a journal claim proposal only for an explicitly approved task that
+/// the same graph snapshot's deterministic schedule preview selected. The
+/// scheduler inputs remain caller assertions; this function does not acquire
+/// capacity, authenticate approval, write a journal, or dispatch work.
+pub fn prepare_scheduled_claim(
+    graph_json: &str,
+    current_snapshot_digest: &str,
+    current_source_revisions: &SourceRevisions,
+    approval: &Approval,
+    schedule_inputs: ozagia_portfolio_queue::ScheduleInputs,
+) -> Result<PreparedClaim, Error> {
+    let queue = ozagia_portfolio_queue::project(graph_json).map_err(|_| Error::InvalidQueue)?;
+    let preview = ozagia_portfolio_queue::schedule_preview(&queue, schedule_inputs)
+        .map_err(Error::InvalidScheduleInput)?;
+    if !preview
+        .scheduled
+        .iter()
+        .any(|task| task.id == approval.task_id)
+    {
+        return Err(Error::TaskNotScheduled);
+    }
+    prepare_claim(
+        graph_json,
+        current_snapshot_digest,
+        current_source_revisions,
+        approval,
+    )
 }
 
 /// Validate, construct and pass one claim to a B2-backed host. This is still
