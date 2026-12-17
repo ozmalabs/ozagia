@@ -18,6 +18,40 @@ from prediction and dispatch. Existing manual resolution stays available.
 | [ParetoBandit](https://arxiv.org/abs/2604.00136), [ORACLE](https://arxiv.org/abs/2607.22465) | Investigate budget pacing, drift and verifier feedback after offline calibration. Never assume exploration is free. |
 | [LiteLLM](https://docs.litellm.ai/docs/routing), [OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection) | Track rate limits, health, queues, latency and throughput per deployment. A different endpoint serving the same model can have a different user cost. |
 
+## Route the inquiry before choosing a model
+
+Draft acceptance rule, upstream of MR1. The current model scorer handles the
+model branch only. Apply Graphic Equalisation (Paper 12, *How to Be Well-Formed*)
+at a task boundary or material change, not on every token or event.
+
+1. State the consequence, affected parties, deadline and acceptance evidence.
+   Respect explicit means such as independent review, an exact model pin or
+   learning a procedure. Separate a policy constraint from an assumed solution.
+2. Check authorized evidence for scope, revision, dependencies and freshness.
+   If every still-plausible case admits the same proposed response, it is
+   sufficient for feasibility. Pairwise overlap is insufficient. Stop if more
+   information cannot justify its cost and no other obligation remains. A
+   previous verdict cannot substitute for a required new run.
+3. Otherwise identify the distinction that would change the choice. Compare
+   reuse, deterministic checks, provider observation, a reversible trial,
+   clarification, and model assistance. Account for latency, user interruption,
+   displaced work and downstream error. Prefer a common acceptable response
+   when cheaper than resolving uncertainty. Keep incomparable costs separate.
+4. If the question omits a party, history, action or acceptance condition, revise
+   the brief with its owner and reassess dependent decisions. Preserve original
+   evidence and invalidate affected consent. If unresolved, say what is missing;
+   abstention does not itself satisfy a deadline. A model cannot waive policy.
+5. Only model work enters the floors below. Preserve all authorization, lease,
+   provider and live-driver checks on each applicable path. Astra remains for
+   design in the Ozma pilot. Choosing a tool is not permission to run it.
+
+For example, consult the pinned compiler result for a known failure; check the
+host authority for current headroom; ask the owner whether playback may pause;
+use architecture review to discover missing alternatives. Never ask a model to
+invent a host reading. Reuse the task journal for the decision, evidence used,
+unresolved distinction and reversal condition. Do not fabricate a model attempt
+or count avoided calls as successful model outcomes.
+
 ## Four independent records, joined at decision time
 
 1. **Ability** by model revision and execution profile (quantization, reasoning
@@ -275,6 +309,16 @@ the verified checkpoint, not hidden conversation state. Route reproducibly for
 a pinned snapshot; version tie-breaks and hysteresis.
 
 ## Delivery and proof
+
+Additional offline cases for the existing stages: MR0 distinguishes reuse,
+deterministic checks, clarification, revised brief and actual model attempts.
+MR1 replays fresh vs stale evidence, a mandatory independent rerun, three
+pairwise-overlapping action sets with no common action, and a newly discovered
+recipient. Verify zero provider calls in preview and no claim of fulfilment for
+unresolved cases. MR2 compares against the existing matcher and doing nothing
+where admissible; count wrong reuse, missed deadlines, inquiry cost and actual
+recipient outcomes separately. MR3 rolls back to explicit selection under the
+same hard constraints. These are open gates, not current scorer capabilities.
 
 | Stage | Work | Exit |
 |---|---|---|

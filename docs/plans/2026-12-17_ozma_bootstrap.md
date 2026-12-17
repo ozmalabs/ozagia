@@ -35,6 +35,20 @@ worktree evidence (including I0o/I0u) is not proof of integration on main.
 
 ## Model routing for the Ozma pilot
 
+Workers apply [inquiry before model selection](2026-12-17_adaptive_model_routing.md#route-the-inquiry-before-choosing-a-model)
+to the next consequential decision. Use the existing task and handoff record:
+who needs what, what evidence is sufficient, what would change the choice,
+and what remains unverified. Reuse valid results; ask only for missing decisive
+information. Reopen the brief when a commitment changes. A shorter trace or
+fewer model calls alone does not establish improvement.
+
+For B2/B3 distinguish claim, admission and actual execution. For B4/B5 verify
+the result at the intended recipient; replay lost acknowledgement and missing
+effect separately. On restart recover the same operation before considering a
+retry. Keep prevention visible through pre-admission demand, refusals and work
+displaced. Report adequacy, contribution and relative cost independently at
+B6. These checks refine the existing gates, not a second scheduling authority.
+
 Use the [adaptive routing design](2026-12-17_adaptive_model_routing.md).
 Keep scheduling, ownership, admission and evidence checks deterministic.
 “Astra only for design” is a selectable Ozma policy, not a universal limit.
