@@ -38,8 +38,27 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
     rejected: list[dict[str, Any]] = []
     lines = content.splitlines()
     index = 0
-    while index + 1 < len(lines):
-        if not lines[index].lstrip().startswith("|"):
+    in_work_packages = False
+    while index < len(lines):
+        line = lines[index]
+        heading = re.fullmatch(r"#{2,3}\s+(.+?)\s*#*\s*", line.strip())
+        if heading:
+            title = heading.group(1).strip()
+            if len(line) - len(line.lstrip()) <= 3 and line.lstrip().startswith("## "):
+                in_work_packages = title.casefold() == "agent work packages"
+            elif (in_work_packages and line.lstrip().startswith("### ")
+                  and " — " in title):
+                local_id, summary = title.split(" — ", 1)
+                local_id = local_id.strip().strip("*` ")
+                summary = summary.strip()
+                if (re.fullmatch(r"[A-Za-z][A-Za-z0-9._/-]{0,127}", local_id)
+                        and summary):
+                    rows.append({"id": f"{project}:{plan['id']}:{local_id}",
+                                 "project": project, "plan": plan["id"], "local_id": local_id,
+                                 "status": "unknown", "needs": [], "owner": "unknown",
+                                 "summary": summary, "source": plan["path"], "line": index + 1,
+                                 "declaration": "work_package_heading"})
+        if index + 1 >= len(lines) or not line.lstrip().startswith("|"):
             index += 1
             continue
         headers = _table_cells(lines[index])
@@ -48,7 +67,10 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
         normalized = [re.sub(r"[^a-z]", "", header.casefold()) for header in headers]
         task_column = next((column for column in ("id", "task", "node", "workpackage")
                             if column in normalized), None)
-        if task_column is None or len(headers) < 4:
+        compact_delivery_table = (len(normalized) == 3 and "id" in normalized
+                                  and "needs" in normalized
+                                  and "ownerandproofrequired" in normalized)
+        if task_column is None or (len(headers) < 4 and not compact_delivery_table):
             index += 1
             continue
         valid_separator = (len(separator) == len(headers)
@@ -82,7 +104,8 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
                                   if key in fields), "unknown")
                     status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")
                     detail = next((fields[key] for key in ("deliverableandacceptance", "deliverable",
-                                                           "workanddeliverable", "work", "milestone", "task")
+                                                           "workanddeliverable", "work", "milestone", "task",
+                                                           "ownerandproofrequired")
                                    if key in fields), " | ".join(cells[1:]))
                     deps = [] if needs.strip() in {"—", "-", ""} else [
                         value.strip() for value in re.split(r"[,;]", needs) if value.strip()]

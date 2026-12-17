@@ -503,6 +503,25 @@ PY
 cargo run --locked --offline --quiet --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview < /tmp/ozagia-mr1-offline-request.json > /tmp/ozagia-mr1-offline-report.json
 ```
 
+## B0 imports declared bootstrap milestones and controller packages conservatively
+
+The authorized bootstrap delivery plan expresses B0–B6 as a three-column table (`ID`, `Needs`, `Owner and proof required`), while the controller integration plan declares C0–C7 as headings inside `Agent work packages`. The prior importer required four-column tables and recognized neither package-heading structure, leaving these formally identified plans with no task rows. The importer now accepts that exact three-column header and the explicit heading section. It preserves declared IDs, summaries, source locations and B0→B1 prerequisites. Controller headings are imported with no guessed relationships. For both forms, owner and status remain `unknown`; no evidence is inferred from prose. Other two-column registers and headings outside the named package section remain excluded.
+
+The offline regression tests exact shape, section scoping, deterministic repeat load, explicit bootstrap dependency, and unknown owner/status behavior. On the authorized local manifest, two read-only graph exports were byte-for-byte identical at snapshot `b19799146c7098dd97f2dfa09089c37363a5f5a98b52256f641f3da47b60a198`: 6 members, 7 plans, 121 tasks, 149 edges, 3 digest-only rejected rows, 0 omissions, 2 unresolved impact links, 0 ambiguous IDs. The imported rows add seven bootstrap milestones and nine controller packages. Existing recognized lanes remain: Ozagia 52, SDK coherence 40, OzmaOS 13. The graph still has no tasks for media, and no CI source, so all 121 CI observations remain unknown. All newly parsed bootstrap/controller tasks remain blocked or unknown because their source checkout pins are stale and/or their status is unknown; no Rust queue candidate was created.
+
+Rust view (10), queue (5), and client (3) tests passed; the Rust CLI accepted the enlarged graph. Python/Rust shared fields matched for SDK T2 brief and consumers, SDK T2 impact and its six consumers, and critical-path output. Queue covered all 121 tasks as 91 blocked and 30 unknown, with 0 candidates and 0 ambiguous. An initial parity assertion failed because Python impact returns consumer IDs and Rust returns task objects; the corrected comparison normalized Rust objects to IDs and passed. No task was admitted or dispatched.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-formal-plans-a.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-formal-plans-b.json
+cmp /tmp/ozagia-formal-plans-a.json /tmp/ozagia-formal-plans-b.json
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

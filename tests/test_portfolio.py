@@ -76,6 +76,67 @@ def test_recognized_dag_table_with_invalid_separator_reports_rows(tmp_path):
     assert "hidden row" not in encoded
 
 
+def test_agent_work_package_headings_import_only_in_declared_section(tmp_path):
+    _write_plan(tmp_path, """# Controller plan
+
+## Release milestones
+### C0 — Not a task here
+
+## Agent work packages
+### C0 — Baseline and fixture selection
+Text with | bars is not a table and does not change the task.
+
+### C1 — Identity, plan and feedback contracts
+
+## Handoff and merge rules
+### C9 — Not imported outside the section
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "controller", "root": ".", "plans": [{"id": "core", "path": "plan.md"}]
+    }]}))
+
+    first = portfolio.load(manifest)
+    assert first == portfolio.load(manifest)
+    assert [(task["id"], task["summary"], task["declaration"])
+            for task in first["tasks"]] == [
+        ("controller:core:C0", "Baseline and fixture selection", "work_package_heading"),
+        ("controller:core:C1", "Identity, plan and feedback contracts", "work_package_heading"),
+    ]
+    assert all(task["status"] == "unknown" and task["owner"] == "unknown"
+               and task["needs"] == [] for task in first["tasks"])
+    assert first["counts"]["rejected_rows"] == 0
+
+def test_compact_delivery_table_imports_declared_dependencies_without_owner_inference(tmp_path):
+    _write_plan(tmp_path, """# Bootstrap
+
+| ID | Needs | Owner and proof required |
+|---|---|---|
+| B0 | — | Bootstrap: inventory commands and writers. |
+| B1 | B0 | Bootstrap: read-only graph and shared brief. |
+
+## Unrelated register
+| ID | Owner |
+|---|---|
+| R0 | Build |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "bootstrap", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+
+    first = portfolio.load(manifest)
+    assert first == portfolio.load(manifest)
+    assert [(row["id"], row["needs"], row["owner"], row["status"], row["summary"])
+            for row in first["tasks"]] == [
+        ("bootstrap:plan:B0", [], "unknown", "unknown",
+         "Bootstrap: inventory commands and writers."),
+        ("bootstrap:plan:B1", ["B0"], "unknown", "unknown",
+         "Bootstrap: read-only graph and shared brief."),
+    ]
+    assert first["edges"] == [{"from": "bootstrap:plan:B1", "to": "bootstrap:plan:B0",
+                               "kind": "depends_on"}]
+
 def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_path):
     _write_plan(tmp_path, """# Plan
 | ID | Needs | Owner | Deliverable |
