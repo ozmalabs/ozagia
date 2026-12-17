@@ -501,12 +501,29 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("source")
                     .and_then(Value::as_str)
                     .ok_or("evidence source missing")?;
+                if !canonical_text(source, 300, false) {
+                    return Err("evidence source is malformed".into());
+                }
                 let refs = data
                     .get("refs")
                     .and_then(Value::as_array)
                     .ok_or("evidence refs missing")?;
+                if refs.len() > 32 {
+                    return Err("evidence refs exceed canonical bound".into());
+                }
+                let mut unique_refs = std::collections::BTreeSet::new();
+                for reference in refs {
+                    let value = reference.as_str().ok_or("evidence ref is malformed")?;
+                    if !canonical_text(value, 512, false) || !unique_refs.insert(value) {
+                        return Err("evidence ref is empty, non-canonical, or duplicated".into());
+                    }
+                }
                 let detail = data.get("detail").ok_or("evidence detail missing")?;
-                if !detail.is_null() && !detail.is_string() {
+                if detail
+                    .as_str()
+                    .is_some_and(|value| !canonical_text(value, 2000, true))
+                    || (!detail.is_null() && !detail.is_string())
+                {
                     return Err("evidence detail is malformed".into());
                 }
                 evidence.push(serde_json::json!({
@@ -859,6 +876,11 @@ fn valid_record_id(value: &str) -> bool {
         && digest
             .bytes()
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn canonical_text(value: &str, limit: usize, empty_allowed: bool) -> bool {
+    let normalized = value.split_whitespace().collect::<Vec<_>>().join(" ");
+    value.len() <= limit && (empty_allowed || !normalized.is_empty()) && normalized == value
 }
 
 fn valid_hash(value: &str) -> bool {
@@ -1354,6 +1376,42 @@ mod journal_tests {
                 .unwrap_err()
                 .contains("not a known intent revision")
         );
+
+        for (field, value, message) in [
+            (
+                "source",
+                Value::String("  source  ".into()),
+                "source is malformed",
+            ),
+            (
+                "refs",
+                serde_json::json!(["duplicate", "duplicate"]),
+                "duplicated",
+            ),
+            (
+                "detail",
+                Value::String("x".repeat(2001)),
+                "detail is malformed",
+            ),
+        ] {
+            let mut invalid = serde_json::json!({
+                "schema":"ozagia.outcomes.evidence_reference.v1",
+                "source":"native-worker",
+                "revision_hash":revision,
+                "refs":["attempt-1"],
+                "detail":"valid"
+            });
+            invalid[field] = value;
+            let bad = lifecycle_record(
+                2,
+                Some(intent["record_hash"].as_str().unwrap()),
+                "evidence.recorded",
+                invalid,
+            );
+            assert!(project_work(&journal(&[intent.clone(), bad]), "intent-1")
+                .unwrap_err()
+                .contains(message));
+        }
 
         let mut malformed = serde_json::json!({
             "schema":"ozagia.outcomes.evidence_reference.v1",
