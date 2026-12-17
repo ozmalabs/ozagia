@@ -15,6 +15,7 @@ struct AttemptRow {
 #[derive(Clone)]
 struct WorkRow {
     id: String,
+    revision: u64,
     title: String,
     kind: String,
     state: String,
@@ -30,6 +31,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
     let mut intent_seen = false;
     let mut current_revision = String::new();
+    let mut current_revision_number = 0_u64;
     let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
     let mut attempts = std::collections::BTreeMap::<String, AttemptRow>::new();
     for line in text.split_terminator('\n') {
@@ -51,9 +53,11 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                         != Some("ozagia.outcomes.intent_revision.v1")
                     || data.get("intent_id").and_then(Value::as_str) != Some(intent_id)
                     || data.get("revision").and_then(Value::as_u64) != Some(1)
+                    || data.get("parent") != Some(&Value::Null)
                 {
                     return Err("intent submission payload is unsupported or conflicting".into());
                 }
+                current_revision_number = 1;
                 current_revision = data
                     .get("revision_hash")
                     .and_then(Value::as_str)
@@ -69,9 +73,15 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("parent")
                     .and_then(Value::as_str)
                     .ok_or("revision parent missing")?;
-                if prior != current_revision {
-                    return Err("intent revision parent does not match current projection".into());
+                if prior != current_revision
+                    || data.get("revision").and_then(Value::as_u64)
+                        != Some(current_revision_number + 1)
+                {
+                    return Err(
+                        "intent revision number or parent does not match current projection".into(),
+                    );
                 }
+                current_revision_number += 1;
                 current_revision = data
                     .get("revision_hash")
                     .and_then(Value::as_str)
@@ -104,7 +114,8 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .and_then(Value::as_str)
                     .ok_or("work revision hash missing")?
                     .to_owned();
-                if revision_hash != current_revision
+                if data.get("revision").and_then(Value::as_u64) != Some(current_revision_number)
+                    || revision_hash != current_revision
                     || data.get("state").and_then(Value::as_str) != Some("queued")
                     || work.contains_key(&id)
                 {
@@ -114,6 +125,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     id.clone(),
                     WorkRow {
                         id,
+                        revision: current_revision_number,
                         title,
                         kind,
                         state: "queued".into(),
@@ -177,6 +189,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .ok_or("queued attempt references unknown work")?;
                 if data.get("revision_hash").and_then(Value::as_str)
                     != Some(row.revision_hash.as_str())
+                    || data.get("revision").and_then(Value::as_u64) != Some(row.revision)
                     || !matches!(row.state.as_str(), "queued" | "running" | "waiting")
                     || attempts.contains_key(id)
                 {
@@ -207,6 +220,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 let row = work.get_mut(id).ok_or("attempt references unknown work")?;
                 if data.get("revision_hash").and_then(Value::as_str)
                     != Some(row.revision_hash.as_str())
+                    || data.get("revision").and_then(Value::as_u64) != Some(row.revision)
                     || !matches!(row.state.as_str(), "queued" | "running" | "waiting")
                 {
                     return Err("attempt start does not match claimable pinned work".into());
@@ -267,8 +281,12 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 let row = work
                     .get_mut(id)
                     .ok_or("finished attempt references unknown work")?;
-                if data.get("revision_hash").and_then(Value::as_str)
-                    != Some(row.revision_hash.as_str())
+                if data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.attempt.v1")
+                    || data.get("state").and_then(Value::as_str) != Some("terminal")
+                    || data.get("revision_hash").and_then(Value::as_str)
+                        != Some(row.revision_hash.as_str())
+                    || data.get("revision").and_then(Value::as_u64) != Some(row.revision)
+                    || data.get("work_id").and_then(Value::as_str) != Some(row.id.as_str())
                     || !matches!(row.state.as_str(), "running" | "waiting" | "queued")
                 {
                     return Err("attempt finish does not match active pinned work".into());
@@ -309,10 +327,12 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .and_then(Value::as_str)
                     .ok_or("interruption cause missing")?;
                 let expected = match cause {
-                    "operator_stop" => "cancelled",
-                    "timeout" => "failed",
-                    "revocation" => "stale",
-                    _ => return Err("interruption cause is unsupported".into()),
+                    "operator_stop" if matches!(from, "queued" | "running" | "waiting") => {
+                        "cancelled"
+                    }
+                    "timeout" if matches!(from, "running" | "waiting") => "failed",
+                    "revocation" if matches!(from, "queued" | "running" | "waiting") => "stale",
+                    _ => return Err("interruption cause and source state are unsupported".into()),
                 };
                 if row.state != from
                     || target != expected
@@ -367,6 +387,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
             serde_json::json!({
                 "work_id": row.id, "title": row.title, "kind": row.kind,
                 "state": row.state, "last_seq": row.last_seq,
+                "revision": row.revision,
                 "revision_hash": row.revision_hash,
                 "stale": row.state == "stale" || row.revision_hash != current_revision
             })
@@ -803,7 +824,7 @@ mod journal_tests {
         });
         let work_payload = serde_json::json!({
             "schema":"ozagia.outcomes.work.v1", "work_id":"work-1",
-            "title":"Task", "kind":"task", "revision_hash":revision, "state":"queued"
+            "title":"Task", "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
         });
         let first = lifecycle_record(1, None, "intent.submitted", intent_payload);
         let first_hash = required_string(&first, "record_hash").unwrap().to_owned();
@@ -865,7 +886,7 @@ mod journal_tests {
             "work.added",
             serde_json::json!({
                 "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
-                "kind":"task", "revision_hash":revision, "state":"queued"
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
             }),
         );
         let h2 = required_string(&second, "record_hash").unwrap().to_owned();
@@ -875,7 +896,7 @@ mod journal_tests {
             "attempt.queued",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
-                "revision_hash":revision, "state":"queued"
+            "revision":1, "revision_hash":revision, "state":"queued"
             }),
         );
         let h3 = required_string(&third, "record_hash").unwrap().to_owned();
@@ -885,7 +906,7 @@ mod journal_tests {
             "attempt.started",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
-                "revision_hash":revision, "previous_state":"queued"
+            "revision":1, "revision_hash":revision, "previous_state":"queued"
             }),
         );
         let h4 = required_string(&fourth, "record_hash").unwrap().to_owned();
@@ -895,13 +916,49 @@ mod journal_tests {
             "attempt.finished",
             serde_json::json!({
                 "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
-                "revision_hash":revision, "outcome":"succeeded"
+            "revision":1, "revision_hash":revision, "state":"terminal", "outcome":"succeeded"
             }),
         );
-        let result =
-            project_work(&journal(&[first, second, third, fourth, fifth]), "intent-1").unwrap();
+        let result = project_work(
+            &journal(&[first.clone(), second.clone(), third, fourth, fifth]),
+            "intent-1",
+        )
+        .unwrap();
         assert_eq!(result["work"][0]["state"], "completed");
         assert_eq!(result["cursor"], 5);
+
+        let bad_revision = lifecycle_record(
+            2,
+            Some(&h1),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-2", "title":"Bad revision",
+                "kind":"task", "revision":2, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        assert!(
+            project_work(&journal(&[first.clone(), bad_revision]), "intent-1")
+                .unwrap_err()
+                .contains("unique queued work item")
+        );
+
+        let invalid_timeout = lifecycle_record(
+            3,
+            Some(&h2),
+            "work.interrupted",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work_interruption.v1", "work_id":"work-1",
+                "from_state":"queued", "to_state":"failed", "cause":"timeout",
+                "reason":"timeout", "revision_hash":revision, "expected_revision_hash":revision,
+                "revocation_ref":null, "attempt_id":null, "attempt_from_state":null,
+                "attempt_lease_generation":null, "attempt_outcome":null, "request_hash":"x"
+            }),
+        );
+        assert!(
+            project_work(&journal(&[first, second, invalid_timeout]), "intent-1")
+                .unwrap_err()
+                .contains("cause and source state")
+        );
     }
 
     #[test]
