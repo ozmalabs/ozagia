@@ -467,6 +467,31 @@ rule is hardcoded, and no live model call is part of this checkpoint.
 
 ## First workload and rollout
 
+### 18 December priority: one real eligible task
+
+Checkpoint `11d080ad` recorded 127 rows, 67 blocked and 60 unknown. No
+candidate was eligible. These are snapshot counts, not completion counts.
+Prioritize the following over further isolated parser or diagnostic changes:
+
+1. Choose an existing, unclaimed, dependency-ready task in the authorized
+   manifest. Prefer a bounded SDK or Ozagia verification task. Trace its exact
+   source pin, owning plan, prerequisite evidence and CI provenance. Identify
+   the smallest missing evidence and its owner. Use an isolated clean checkout
+   where appropriate. Never edit readiness, substitute a local pass for required
+   CI or drop a dependency to manufacture a candidate.
+2. Re-export and run the Rust queue on those same bytes. Record the task ID,
+   digest, eligibility or specific remaining refusal. Recheck an unrelated edit
+   and a changed prerequisite. Keep impact links distinct from dependencies.
+3. Join admission to the actual B2 journal API in an offline integration check.
+   Verify one owner across contention, restart, revocation and a lost reply.
+   Match OzmaOS lease identity and fencing requirements with the host owner.
+   The independently implemented Rust reader should verify the recovered
+   outcome against the same journal cursor without becoming another writer.
+4. Only after accepted authority, host lease, G2 and explicit live approval,
+   demonstrate producer, independent verification, newly eligible dependent and
+   restart without a second effect. Until then, report the first unmet boundary
+   and owner. Fixture success cannot qualify live dispatch or retire incumbents.
+
 Start with SDK interface intent I0/I1/T0 → controller I3, OzmaOS I4, media I5
 and Ozagia T2/T3. Model these as impact links; import actual blocking edges
 from the owning plans. Trace one changed predicate to each affected consumer,
