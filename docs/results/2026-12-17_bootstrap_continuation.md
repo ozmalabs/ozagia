@@ -1013,7 +1013,10 @@ event. Equal paths and ancestor/descendant scopes overlap; unordered overlap
 refuses approval. One-way direct or transitive dependency order permits the
 scope, while a cycle containing both tasks does not count as safe ordering.
 The validator also refuses policy task IDs absent from the inspected journal
-work set. This is deterministic policy safety for the existing project-local
+work set. `approve` invokes it against the inspected journal work before
+appending the authorization event, and the split scheduler only consumes this
+approved task configuration; no second scheduler-side interpretation of paths
+was added. This is deterministic policy safety for the existing project-local
 runner; it is not a global cross-project lock or lease.
 
 Regression coverage includes unordered identical and nested path overlap,
