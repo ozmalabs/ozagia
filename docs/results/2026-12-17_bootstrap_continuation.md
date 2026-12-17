@@ -4204,6 +4204,31 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## Fresh joined B2 journal and portfolio-admission contract rerun
+
+Re-ran the disposable external adapter at `/tmp/ozagia-admission-journal-join`
+against the B2 journal crate in the isolated hardening worktree and this
+branch's portfolio-admission/queue crates, with one Cargo job and target files
+under `/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target`.
+The join passed 5 tests: three binary unit cases and two integration cases.
+They verify qualified task/address and snapshot/source binding into one
+`QualifiedClaim`, a single winner under overlapping concurrent claims, active
+overlap refusal, exact retry after restart, cancellation fencing an old
+sender, and refusal for stale snapshot. Portfolio-admission passed 19 tests;
+portfolio-queue passed 27 tests.
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+```
+
+The harness is an external disposable fixture and was not modified. It binds
+synthetic approval assertions to the journal event; these tests do not
+authenticate operator/G2 approval, perform workspace-root authorization,
+acquire the SDK host lease, validate a backend fencing receipt, or authorize
+dispatch. No production graph/journal or external checkout was written.
+
 ## Rust MR1 preview refuses stale current-portfolio task C0
 
 Built an offline preview fixture from the current authorized B1 graph export
