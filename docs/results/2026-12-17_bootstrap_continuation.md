@@ -2338,6 +2338,21 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Result: formatting clean; client 15 passed (2 suites).
 
+A follow-on replay regression binds `attempt.started` to the queued
+`lease_generation`. A correctly hash-chained start that changes generation from
+7 to 8 is rejected instead of silently replacing the queued epoch. This is a
+replay-consistency check; the projection still cannot authenticate or renew a
+host lease.
+
+Verification after the final edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; client 16 passed (2 suites).
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
