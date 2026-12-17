@@ -2,12 +2,15 @@
 //! The Unix implementation uses descriptor-relative `openat` via rustix.
 
 use std::io;
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
+#[cfg(unix)]
+use std::path::{Component, PathBuf};
 
 fn stable_error(message: &'static str) -> io::Error {
     io::Error::new(io::ErrorKind::Other, message)
 }
 
+#[cfg(unix)]
 fn absolute_lexical(path: &Path) -> io::Result<PathBuf> {
     let absolute = if path.is_absolute() {
         path.to_path_buf()
@@ -28,6 +31,7 @@ fn absolute_lexical(path: &Path) -> io::Result<PathBuf> {
     Ok(out)
 }
 
+#[cfg(unix)]
 fn relative_parts(root: &Path, path: &Path) -> io::Result<(PathBuf, Vec<std::ffi::OsString>)> {
     let root = absolute_lexical(root)?;
     // pathlib.Path.absolute() does not resolve symlinks; retain lexical `..` in `path`.
