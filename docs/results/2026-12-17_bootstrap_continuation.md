@@ -1292,6 +1292,22 @@ offline claim/replay cases: preview requirement, live-claim fencing, conflict
 preservation, expiry replay, cancellation/lost-reply idempotence, and race/restart.
 The harness resides outside this repository and was not modified.
 
+Retest on the continued checkpoint used the isolated target directory:
+`TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --offline --locked --manifest-path ../integration/ozagia-claim-check/Cargo.toml`
+passed all six tests. The saved disposable typed join probe also passed against
+the actual sibling `FileJournal`: it admitted the current-pinned synthetic
+candidate, replayed one qualified claim, deduplicated identical admission and
+commit retries, fenced commit after cancellation, refused overlapping paths,
+accepted disjoint paths, refused an expired commit, and replayed generation
+renewal. Exact command:
+`TMPDIR=/tmp/ozagia-bootstrap-private CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo run --offline --locked --manifest-path /tmp/ozagia-bootstrap-join/Cargo.toml`.
+`TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check`
+and `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml`
+also passed (18 local adapter tests). The temporary harness/journals and sibling
+writer remain outside the tracked checkout. This validates typed wire mapping
+and replay only; the external B2 crate still documents its writer as disposable,
+so it is not a production authority or a B3 dispatch path.
+
 This still does not provide a durable production host join. The sibling journal
 is explicitly disposable; the local adapter exposes only a `ClaimJournal` trait,
 and no accepted shared host lease or authenticated G2/operator approval binding
