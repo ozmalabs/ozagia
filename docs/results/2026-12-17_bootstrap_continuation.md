@@ -1029,6 +1029,27 @@ Verification after the final source/test edits:
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py` → 32 passed.
 - `.venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py` → clean.
 
+## B5 dependency-ordered overlapping split writers
+
+A new offline `SplitProjectRunner` fixture gives the existing dependent task
+the same `source.py` path as its predecessor and two inference slots. While
+the first writer's verifier is running, the dependent writer has not started.
+After the verifier passes, the dependent checkout is seeded with the first
+writer's verified bytes before its own edit runs. The observed bytes are
+asserted inside the dependent callback; its own resulting edit is separately
+asserted. This proves same-path writers are scheduled serially only through
+completed prerequisite verification, then composed from the verified
+candidate—not merely ordered at policy approval.
+
+Verification after the test edit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_dependency_order_serializes_overlapping_split_writers` → 1 passed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_project_runner.py` → 33 passed.
+- `.venv/bin/ruff check src/ozagia/harness/project_runner.py src/ozagia/harness/split_project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py` → clean.
+
+This is still a project-local fixture and controller, not the portfolio-wide
+B3 journal binding or production SDK worker lease.
+
 ## B5 parallel disjoint worker isolation regression
 
 Added an offline `SplitProjectRunner` regression with two ready, dependency-

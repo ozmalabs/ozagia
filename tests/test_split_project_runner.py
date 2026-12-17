@@ -183,6 +183,41 @@ def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status
     finally:
         resumed.close()
 
+def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
+    store, intent, policy, first, dependent, _, source = fixture(tmp_path)
+    policy.update(inference_slots=2, verifier_slots=1)
+    jobs = Jobs()
+    paths = {}
+    observed = {}
+
+    def execute(row, _config, _paused, checkout):
+        paths[row['work_id']] = checkout
+        observed[row['work_id']] = (checkout / source.name).read_text()
+        if row['work_id'] == dependent:
+            work = {item['work_id']: item for item in store.inspect(intent)['work']}
+            assert work[first]['state'] == 'completed'
+            assert (checkout / source.name).read_text() == 'Update first\n'
+        (checkout / source.name).write_text(row['title'] + '\n')
+
+    runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: first in paths and bool(jobs.launches))
+        first_attempt = jobs.launches[0][0]
+        assert dependent not in paths
+        assert (paths[first] / source.name).read_text() == 'Update first\n'
+
+        jobs.finish(first_attempt)
+        drive(runner, lambda: dependent in paths)
+        assert observed[dependent] == 'Update first\n'
+        assert (paths[dependent] / source.name).read_text() == 'Update second\n'
+        attempts = store.inspect(intent)['attempts']
+        first_row = next(row for row in attempts if row['attempt_id'] == first_attempt)
+        dependent_rows = [row for row in attempts if row['work_id'] == dependent]
+        assert first_row['outcome'] == 'succeeded'
+        assert len(dependent_rows) == 1
+    finally:
+        runner.close()
+
 
 def test_parallel_disjoint_workers_use_isolated_checkouts(tmp_path):
     store, intent, policy, first, _, _, source = fixture(tmp_path)
