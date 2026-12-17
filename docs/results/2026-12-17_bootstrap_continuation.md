@@ -1237,8 +1237,10 @@ the probe.
 
 The disposable adapter probe passed on rerun. The local admission crate passed
 all 15 tests, and the external six-case B2 contract harness passed all six.
-Exact commands and machine-local harness paths remain in ignored local state,
-not this tracked result.
+From this checkout, the portable external retest command is
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path ../integration/ozagia-claim-check/Cargo.toml`.
+The adapter probe's exact command and temporary manifest path remain only in
+ignored machine-local state, not this tracked result.
 
 The probe is ephemeral, not checked in, and must not be mistaken for a
 production host binding: the sibling journal explicitly remains disposable,
