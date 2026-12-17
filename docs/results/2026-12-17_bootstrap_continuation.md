@@ -2522,6 +2522,29 @@ The offline Python portfolio regressions and Rust client tests passed; the Rust
 queue and critical-path outputs consumed the recorded graph artifact directly.
 No source plan, sibling checkout, graph, or journal was written by this canary.
 
+## B4 scripted verification receipts retain call identity
+
+The disposable native-agent repair workflow ran the failing baseline suite,
+transactionally applied the repair, ran the passing suite, checkpointed the
+change, and obtained two independent injected reviews. Strengthened the
+regression to bind each structured developer-test receipt to its original tool
+call ID and exact runner/suite/exit/timeout tuple: `baseline-tests` →
+`sandbox_python / developer_unittest / 1 / not timed out`, and `post-repair-tests`
+→ `sandbox_python / developer_unittest / 0 / not timed out`. This closes an
+assertion gap: exit codes were already checked, but previously the test did not
+prove that persisted evidence remained linked to the model's distinct calls or
+to the declared suite/runner.
+
+Verification after the final test edit:
+
+```sh
+.venv/bin/python -m pytest -q tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review
+.venv/bin/ruff check tests/test_harness_native.py
+```
+
+Result: 1 test passed; Ruff clean. Disposable local stub only; no live model
+provider or external checkout.
+
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust

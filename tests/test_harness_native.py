@@ -347,7 +347,17 @@ def test_native_offline_repair_verification_checkpoint_and_independent_review(re
     assert edit_row['edit_receipt']['applied'] is True
     assert len(edit_row['edit_receipt']['base_sha256']) == 64
     assert events[2]['verification_receipt'] == edit_verifications[0]
-    assert [row['test_run']['exit_code'] for row in tool_rows if 'test_run' in row] == [1, 0]
+    test_rows = [row for row in tool_rows if 'test_run' in row]
+    assert [(row['id'], row['test_run']) for row in test_rows] == [
+        ('baseline-tests', {
+            'runner': 'sandbox_python', 'suite': 'developer_unittest',
+            'exit_code': 1, 'timed_out': False,
+        }),
+        ('post-repair-tests', {
+            'runner': 'sandbox_python', 'suite': 'developer_unittest',
+            'exit_code': 0, 'timed_out': False,
+        }),
+    ]
 
     _git(repo, 'add', '-A')
     _git(repo, 'commit', '-q', '-m', 'offline native repair checkpoint')
