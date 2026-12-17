@@ -3042,6 +3042,19 @@ Checks after the final test edit:
 - `.venv/bin/ruff check tests/test_route_request.py` -> clean.
 - Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
 
+## B3 pause, resume and admission fencing canary
+
+Re-ran four offline coordinator cases: unapproved policy and out-of-scope edits
+cannot progress; an abandoned attempt is reconciled once and pause prevents
+further work until resume; retry generations do not implicitly unpause; and the
+split runner continues independent work with a full verifier queue but records
+no evidence or dependent progress while paused. The tests use disposable
+workspaces and synthetic runners; they do not establish a real coordinator
+service, durable host lease integration, live actor revocation, or production
+write authority.
+
+Verification: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b3-controls .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py::test_unapproved_policy_and_out_of_scope_edit_cannot_progress tests/test_project_runner.py::test_runner_reconciles_abandoned_lease_without_replaying_and_obeys_pause tests/test_project_runner.py::test_retry_keys_are_generation_scoped_and_do_not_unpause tests/test_split_project_runner.py::test_split_keeps_dispatching_with_full_verifier_queue_and_honors_pause` -> 4 passed; `.venv/bin/ruff check tests/test_project_runner.py tests/test_split_project_runner.py` -> clean.
+
 ## B1 revoked-scope graph omission canary
 
 Ran the focused CLI access regression with a disposable access registry. The
