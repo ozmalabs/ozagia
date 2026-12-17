@@ -1,0 +1,34 @@
+{
+  "cases": [
+    {
+      "name": "dev-memory object",
+      "content": "{\"version\":2,\"nodes\":[],\"edges\":[]}",
+      "expected": {"version": 2, "nodes": [], "edges": []}
+    },
+    {
+      "name": "research object",
+      "content": "{\"schema_version\":6,\"investigation_id\":\"research-r1\",\"events\":[],\"nodes\":[],\"edges\":[]}",
+      "expected": {"schema_version": 6, "investigation_id": "research-r1", "events": [], "nodes": [], "edges": []}
+    },
+    {
+      "name": "malformed JSON",
+      "content": "{\"version\":",
+      "error_kind": "invalid_json"
+    },
+    {
+      "name": "non-object JSON",
+      "content": "[]",
+      "error_kind": "not_object"
+    },
+    {
+      "name": "invalid UTF-8",
+      "bytes": [123, 255, 125],
+      "error_kind": "read"
+    },
+    {
+      "name": "missing path",
+      "missing": true,
+      "error_kind": "not_found"
+    }
+  ]
+}

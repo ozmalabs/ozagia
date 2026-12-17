@@ -3,6 +3,8 @@
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
+    fmt, fs, io,
+    path::Path,
 };
 
 use serde_json::{Map, Number, Value};
@@ -119,6 +121,37 @@ const PALETTE: &[&str] = &[
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ViewError(String);
 
+/// Failure category when reading one explicitly selected graph file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GraphReadError {
+    NotFound { path: String },
+    Read { path: String, message: String },
+    InvalidJson { path: String, message: String },
+    NotObject { path: String },
+}
+
+impl fmt::Display for GraphReadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { path } => write!(
+                formatter,
+                "no graph at {path}; build the index first or pass --graph"
+            ),
+            Self::Read { path, message } => {
+                write!(formatter, "cannot read graph at {path}: {message}")
+            }
+            Self::InvalidJson { path, message } => {
+                write!(formatter, "graph at {path} is not valid JSON: {message}")
+            }
+            Self::NotObject { path } => {
+                write!(formatter, "graph at {path} must be a JSON object")
+            }
+        }
+    }
+}
+
+impl std::error::Error for GraphReadError {}
+
 impl std::fmt::Display for ViewError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str(&self.0)
@@ -129,6 +162,38 @@ impl std::error::Error for ViewError {}
 
 fn fail(message: impl Into<String>) -> ViewError {
     ViewError(message.into())
+}
+
+/// Read and decode a graph from the explicit path supplied by the caller.
+/// This helper does no default-path discovery or graph store access.
+pub fn read_graph(path: impl AsRef<Path>) -> Result<Value, GraphReadError> {
+    let path = path.as_ref();
+    let display = path.display().to_string();
+    let bytes = fs::read(path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            GraphReadError::NotFound {
+                path: display.clone(),
+            }
+        } else {
+            GraphReadError::Read {
+                path: display.clone(),
+                message: error.to_string(),
+            }
+        }
+    })?;
+    let text = String::from_utf8(bytes).map_err(|error| GraphReadError::Read {
+        path: display.clone(),
+        message: error.to_string(),
+    })?;
+    let graph: Value =
+        serde_json::from_str(&text).map_err(|error| GraphReadError::InvalidJson {
+            path: display.clone(),
+            message: error.to_string(),
+        })?;
+    if !graph.is_object() {
+        return Err(GraphReadError::NotObject { path: display });
+    }
+    Ok(graph)
 }
 
 /// Optional caller inputs to the pure projection. `root` is metadata only;

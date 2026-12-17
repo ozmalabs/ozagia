@@ -1,4 +1,4 @@
-//! Pure report-domain contracts that do not require graph or filesystem access.
+//! Report-domain contracts with explicit graph inputs and an opt-in file reader.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -9,7 +9,10 @@ use serde_json::{Map, Number, Value};
 
 mod view;
 
-pub use view::{build_view, graph_kind, node_dates, render_json, ViewError, ViewOptions};
+pub use view::{
+    build_view, graph_kind, node_dates, read_graph, render_json, GraphReadError, ViewError,
+    ViewOptions,
+};
 
 pub const SCHEMA_VERSION: u64 = 1;
 const LAYOUTS: &[&str] = &["force", "layered", "timeline", "matrix", "table"];
