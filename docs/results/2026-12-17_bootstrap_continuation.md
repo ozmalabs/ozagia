@@ -1144,6 +1144,27 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## MR1 offline route and portfolio preview smoke
+
+The existing Rust policy surfaces already cover the requested preview
+integration; no duplicate policy engine or preview API was added. Verified
+offline with `cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml
+-- --check`, `cargo test --offline --locked --manifest-path
+rust/noncore/route-policy/Cargo.toml` (29 passed), `.venv/bin/python -m pytest
+-q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py`
+(8 passed), and Ruff over the route request/evidence implementation and tests
+(clean). Both one-shot Rust commands were also run against tracked fixtures.
+
+The standalone synthetic request selected `reviewed` over `draft` only on its
+caller-supplied error-stage harm values; its replay had zero accepted attempts,
+so it carries no empirical qualification. The portfolio preview returned
+`selected: null`, risk tier `elevated`, effective minimum acceptance `0.90`,
+`common_action` and `model_assistance_candidate_allowed: false`; it retained
+`unblocked_unknown` readiness and marked recipient outcome unverified and
+contribution not established. This demonstrates deterministic inquiry-first
+abstention without inference or dispatch. No live models, route changes,
+provider observation, or capacity assertion.
+
 ## B4 offline workflow acceptance audit
 
 Current joined offline coverage was rerun with:
