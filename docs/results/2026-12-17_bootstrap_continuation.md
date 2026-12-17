@@ -2886,6 +2886,21 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 current authorized Python/Rust brief and SDK impact parity
+
+Re-exported `.ozagia/portfolio.json` through the read-only graph CLI and passed
+the exact graph bytes to both Rust CLI projections. Snapshot
+`4c1125ff4c6564e4a7c069649262b4b28e597e359cb8b26ea6f0d8a1fb7385ab` contains
+6 members, 7 plans, 128 tasks, 149 edges, 4 rejected rows, 1 unresolved link,
+0 ambiguous IDs, 0 omissions, and 128 unknown CI states. Python and Rust brief
+objects and impact objects are exactly equal for
+`ozma-sdk-coherence:interface-intent:T2`. The brief reports owner `Ozagia +
+SDK`, blockers I1 and T0, blocked readiness, and stale source revision. The
+impact response declares 6 consumers, including Ozagia I5, O2, and O4. These
+are plan-declared relationships only; stale task source, unknown CI, and
+unresolved link preclude interpreting them as current implementation or
+readiness. No member or plan outside the explicit local manifest was read.
+
 ## B1 full offline graph regression verification
 
 Inspected B1 regression coverage and ran the complete Python portfolio test
