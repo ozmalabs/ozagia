@@ -409,7 +409,7 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
-B3 durable admission remains correctly gated: the separate B2 acceptance harness currently fails before journal operations because its fixture omits current source-pin provenance. No coordinator writer or substitute journal was introduced.
+B3 durable admission remains correctly gated. The disposable external B2 claim-check harness was rerun with `TMPDIR=/tmp`; all six tests fail before journal operations because its reduced `GRAPH` fixture omits `schema`, `snapshot_digest`, `source_vector`, current `source_revision_state`, and the plan/task shape required by the Rust queue. Its `approved()` helper returns `None`, then test setup unwraps it. The adapter correctly refuses to weaken the current-source pin requirement to accommodate that fixture. The local admission suite already checks serialization of every emitted `QualifiedClaim` field against a copy of B2's current tagged event contract; no duplicate test or edit to the external harness was made. The harness needs a fresh digest-pinned B1 fixture before it can exercise the journal contract. No coordinator writer or substitute journal was introduced.
 
 ## Python and Rust briefs refuse duplicate consumers consistently
 
