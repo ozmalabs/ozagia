@@ -29,6 +29,11 @@ it covers linked and standalone intents, current-revision work, dependency
 blockers, attempt evidence, evidence freshness and stale-cursor detection.
 The function does not read or replay the journal; those remain upstream
 dependencies for the future Rust project source.
+`compact_outcome_list_row` ports the Python list-row compaction after a detail
+projection has been built. Its shared fixture covers current versus historical
+outcomes, compact work and gate fields, evidence deduplication, operation
+availability, event fallback and omission of unrecognized detail fields. The
+full detail builder and list scan/replay remain separate work.
 
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py
