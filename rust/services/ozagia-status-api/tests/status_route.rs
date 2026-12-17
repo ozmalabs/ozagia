@@ -8,11 +8,14 @@ use axum::{
     http::{header, HeaderMap, Method, Request, StatusCode, Uri},
 };
 use http_body_util::BodyExt;
+use ozagia_status_api::project_access::ProjectRole;
 use ozagia_status_api::{
-    router, router_with_apertures, router_with_filesystem_view, router_with_read_sources,
-    router_with_resources, router_with_view, ApertureSource, ApertureSourceError, AuthOutcome,
-    Authenticator, FilesystemApertureSource, OptionalReadSources, ReportViewSource, ResourceSource,
-    ResourceSourceError, StatusSource, StatusSourceError, ViewRequest, ViewSource, ViewSourceError,
+    router, router_with_apertures, router_with_filesystem_view, router_with_projects,
+    router_with_read_sources, router_with_resources, router_with_view, ApertureSource,
+    ApertureSourceError, AuthContext, AuthOutcome, Authenticator, FilesystemApertureSource,
+    OptionalReadSources, ProjectQuery, ProjectSource, ProjectSourceError, ReportViewSource,
+    ResourceSource, ResourceSourceError, StatusSource, StatusSourceError, ViewRequest, ViewSource,
+    ViewSourceError,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -82,6 +85,42 @@ impl ApertureSource for FakeApertures {
 struct FakeResources {
     calls: AtomicUsize,
     fail: AtomicBool,
+}
+
+#[derive(Default)]
+struct FakeProjects {
+    calls: AtomicUsize,
+    queries: Mutex<Vec<ProjectQuery>>,
+    fail: AtomicBool,
+}
+
+impl ProjectSource for FakeProjects {
+    fn projects(&self, query: &ProjectQuery) -> Result<Value, ProjectSourceError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.queries.lock().unwrap().push(query.clone());
+        if self.fail.load(Ordering::SeqCst) {
+            Err(ProjectSourceError)
+        } else {
+            Ok(json!({"schema": "ozagia.projects.v1", "project_id": query.project_id}))
+        }
+    }
+}
+
+struct ProjectAuth {
+    access: Option<ozagia_status_api::project_access::ProjectAccess>,
+}
+
+impl Authenticator for ProjectAuth {
+    fn authenticate(&self, headers: &HeaderMap, uri: &Uri) -> AuthOutcome {
+        FakeAuth.authenticate(headers, uri)
+    }
+
+    fn authenticate_context(&self, headers: &HeaderMap, uri: &Uri) -> AuthContext {
+        AuthContext {
+            outcome: self.authenticate(headers, uri),
+            project_access: self.access.clone(),
+        }
+    }
 }
 
 #[derive(Default)]
@@ -696,6 +735,7 @@ async fn one_router_can_mount_both_additional_read_only_sources() {
             apertures: Some(apertures.clone()),
             resources: Some(resources.clone()),
             view: None,
+            projects: None,
         },
     );
 
@@ -711,6 +751,113 @@ async fn one_router_can_mount_both_additional_read_only_sources() {
     assert_eq!(resource_response.status(), StatusCode::OK);
     assert_eq!(apertures.calls.load(Ordering::SeqCst), 1);
     assert_eq!(resources.calls.load(Ordering::SeqCst), 1);
+}
+
+fn project_app(
+    access: Option<ozagia_status_api::project_access::ProjectAccess>,
+    source: Arc<FakeProjects>,
+) -> axum::Router {
+    router_with_projects(
+        Arc::new(ProjectAuth { access }),
+        Arc::new(FakeStatus::default()),
+        source,
+    )
+}
+
+#[tokio::test]
+async fn project_route_passes_only_host_authorized_scope_to_source() {
+    let source = Arc::new(FakeProjects::default());
+    let access = ozagia_status_api::project_access::ProjectAccess::from_roles(
+        std::collections::BTreeMap::from([
+            ("project-a".to_owned(), ProjectRole::Viewer),
+            ("project-b".to_owned(), ProjectRole::Owner),
+        ]),
+    );
+    let app = project_app(Some(access), source.clone());
+
+    let response = request(
+        app,
+        Method::GET,
+        "/api/projects?project_id=project-a&limit=25",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let query = source.queries.lock().unwrap()[0].clone();
+    assert_eq!(query.project_id.as_deref(), Some("project-a"));
+    assert_eq!(
+        query.visible_project_ids,
+        Some(vec!["project-a".into(), "project-b".into()])
+    );
+    assert_eq!(query.limit, 25);
+}
+
+#[tokio::test]
+async fn project_route_conceals_unknown_ids_and_denies_before_source_call() {
+    let source = Arc::new(FakeProjects::default());
+    let access = ozagia_status_api::project_access::ProjectAccess::from_roles(
+        std::collections::BTreeMap::from([("allowed".to_owned(), ProjectRole::Viewer)]),
+    );
+    let app = project_app(Some(access), source.clone());
+
+    let hidden = request(
+        app.clone(),
+        Method::GET,
+        "/api/projects?project_id=registered-hidden",
+        Some("user-oidc"),
+    )
+    .await;
+    let unknown = request(
+        app,
+        Method::GET,
+        "/api/projects?project_id=not-registered",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(hidden.status(), StatusCode::FORBIDDEN);
+    assert_eq!(unknown.status(), StatusCode::FORBIDDEN);
+    assert_eq!(body(hidden).await, body(unknown).await);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn legacy_authenticator_without_combined_project_grants_fails_closed() {
+    let source = Arc::new(FakeProjects::default());
+    let app = router_with_projects(
+        Arc::new(FakeAuth),
+        Arc::new(FakeStatus::default()),
+        source.clone(),
+    );
+    let response = request(app, Method::GET, "/api/projects", Some("system-token")).await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn system_outcome_without_project_grants_and_invalid_queries_fail_closed() {
+    let source = Arc::new(FakeProjects::default());
+    let app = project_app(Some(Default::default()), source.clone());
+    let system = request(
+        app.clone(),
+        Method::GET,
+        "/api/projects",
+        Some("system-oidc"),
+    )
+    .await;
+    let invalid = request(
+        app,
+        Method::GET,
+        "/api/projects?limit=0",
+        Some("system-oidc"),
+    )
+    .await;
+    assert_eq!(system.status(), StatusCode::OK);
+    assert_eq!(
+        source.queries.lock().unwrap()[0].visible_project_ids,
+        Some(vec![])
+    );
+    assert_eq!(invalid.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]

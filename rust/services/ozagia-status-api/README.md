@@ -8,14 +8,20 @@ not a production auth adapter or a complete port of `core/status.py`,
 The host must inject trusted interfaces:
 
 - `Authenticator` validates credentials and returns a typed authentication
-  outcome. Raw headers are never treated as identity by the route crate.
+  outcome. Raw headers are never treated as identity by the route crate. For
+  project reads, the host overrides `authenticate_context` to return that
+  outcome and project grants from the same verified identity decision.
 - `project_access::ProjectAccess` is the next O3 authorization contract for
-  `/api/projects`: the trusted host resolves identity and project grants as a
-  single decision, then supplies either explicit visible roles or an explicit
-  all-registered grant. System administration authority alone grants no
-  project visibility. The contract preserves the Python rule that an
-  ungranted and an unknown project receive the same denial. It is not yet
-  connected to a route, authenticator, or project source.
+  `/api/projects`: the trusted host supplies either explicit visible roles or
+  an explicit all-registered grant. System administration authority alone
+  grants no project visibility. The route passes the allowed ID set to the
+  injected source and refuses unauthorized exact-project requests before any
+  source call. Ungranted and unknown IDs receive the same 403. Legacy
+  authenticators without the combined context fail closed.
+- `ProjectSource` produces the project workspace payload after applying the
+  route's visibility filter and exact project/limit query. This source is not
+  implemented here; Python remains the reference for `local_writes` and the
+  full workspace payload.
 - `StatusSource` produces the actual status payload. No production source is
   implemented here; tests use an in-memory fake.
 - `ApertureSource` produces the available aperture catalog.
@@ -46,7 +52,9 @@ The host must inject trusted interfaces:
 `/api/status`, `/api/apertures` and `/api/resources` still require a system
 token or system OIDC principal. The opt-in `/api/view` route admits a signed-in
 non-system OIDC principal or a host-authenticated `PublicReadOnly` result, as
-the Python view endpoint does. Anonymous and signed-out requests receive 401;
+the Python view endpoint does. The opt-in `/api/projects` route requires an
+`AuthContext` with explicit project visibility; system status alone does not
+grant access to project records. Anonymous and signed-out requests receive 401;
 wrong methods receive 405 with `Allow: GET, HEAD`. The view query accepts
 `aperture` (default `architecture`), `depth` (0–32) and `node`, plus the
 host-consumed `token`; repeated, unknown and malformed parameters fail before
@@ -66,15 +74,16 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Twenty-two in-process HTTP and source tests cover auth ordering, per-route caller
+Twenty-six in-process HTTP and source tests cover auth ordering, per-route caller
 outcomes, source call counts, GET/HEAD, view query validation, typed view
 failures, a shared Python/Rust projection fixture, missing/oversized graphs,
 malformed/non-object JSON, symlink refusal, method refusal and provider
 failure. Source tests also cover missing-directory built-in defaults, sorted
 TOML override composition, state-root overrides and complete route projection
-against the Python oracle. Four project-access contract tests separately cover
-role filtering, system/project grant separation, concealed ungranted IDs and
-explicit all-project visibility. These tests do not establish parity for Python's
+against the Python oracle. Four unit tests and four route tests cover project
+role filtering, system/project grant separation, concealed ungranted IDs,
+explicit all-project visibility, source scoping and fail-closed auth. These
+tests do not establish parity for Python's
 process-level state override selection or complete console output composition;
 credential verification, cookies, OIDC sessions, resource host probes, policy
 loading/history, real server sockets, CORS/proxy behavior, runtime identity,

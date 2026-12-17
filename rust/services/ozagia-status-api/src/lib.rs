@@ -30,7 +30,7 @@ const CONSOLE_CSP: &str = "default-src 'none'; script-src 'self'; style-src 'sel
 
 /// Authentication result emitted by the host after validating headers,
 /// cookies, and any supported query credential.
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum AuthOutcome {
     Anonymous,
     /// The host explicitly enabled public read-only access for this request.
@@ -41,8 +41,31 @@ pub enum AuthOutcome {
     NonSystemOidc,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AuthContext {
+    pub outcome: AuthOutcome,
+    /// Produced by the same trusted host decision as `outcome`.
+    pub project_access: Option<project_access::ProjectAccess>,
+}
+
+impl From<AuthOutcome> for AuthContext {
+    fn from(outcome: AuthOutcome) -> Self {
+        Self {
+            outcome,
+            project_access: None,
+        }
+    }
+}
+
 pub trait Authenticator: Send + Sync + 'static {
     fn authenticate(&self, headers: &HeaderMap, uri: &Uri) -> AuthOutcome;
+
+    /// Hosts may provide project grants together with the verified identity.
+    /// The default deliberately provides no project grants, so the optional
+    /// project route fails closed for legacy authenticators.
+    fn authenticate_context(&self, headers: &HeaderMap, uri: &Uri) -> AuthContext {
+        self.authenticate(headers, uri).into()
+    }
 }
 
 pub trait StatusSource: Send + Sync + 'static {
@@ -122,6 +145,20 @@ fn resolved_apertures(overrides: &[(String, String)]) -> Result<Value, ApertureS
 
 pub trait ResourceSource: Send + Sync + 'static {
     fn resources(&self) -> Result<Value, ResourceSourceError>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ProjectQuery {
+    pub project_id: Option<String>,
+    /// None means all registered projects under an explicit all-project grant.
+    pub visible_project_ids: Option<Vec<String>>,
+    pub limit: usize,
+}
+
+pub trait ProjectSource: Send + Sync + 'static {
+    /// Host projection must apply the supplied visibility filter before it
+    /// returns project data.
+    fn projects(&self, query: &ProjectQuery) -> Result<Value, ProjectSourceError>;
 }
 
 /// Parameters for one read-only graph view. The host source owns graph and
@@ -233,6 +270,9 @@ pub struct ApertureSourceError;
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct ResourceSourceError;
 
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct ProjectSourceError;
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum ViewSourceError {
     MissingGraph,
@@ -247,6 +287,7 @@ pub struct OptionalReadSources {
     pub apertures: Option<Arc<dyn ApertureSource>>,
     pub resources: Option<Arc<dyn ResourceSource>>,
     pub view: Option<Arc<dyn ViewSource>>,
+    pub projects: Option<Arc<dyn ProjectSource>>,
 }
 
 #[derive(Clone)]
@@ -256,11 +297,12 @@ struct ApiState {
     aperture_source: Option<Arc<dyn ApertureSource>>,
     resource_source: Option<Arc<dyn ResourceSource>>,
     view_source: Option<Arc<dyn ViewSource>>,
+    project_source: Option<Arc<dyn ProjectSource>>,
 }
 
 /// Build a single-route router over explicitly supplied trusted boundaries.
 pub fn router(authenticator: Arc<dyn Authenticator>, source: Arc<dyn StatusSource>) -> Router {
-    build_router(authenticator, source, None, None, None)
+    build_router(authenticator, source, None, None, None, None)
 }
 
 /// Build the read-only status and aperture routes over injected sources.
@@ -278,6 +320,7 @@ pub fn router_with_apertures(
             apertures: Some(aperture_source),
             resources: None,
             view: None,
+            projects: None,
         },
     )
 }
@@ -295,6 +338,25 @@ pub fn router_with_resources(
             apertures: None,
             resources: Some(resource_source),
             view: None,
+            projects: None,
+        },
+    )
+}
+
+/// Build the existing read routes plus the project workspace route. The host
+/// authenticator must override `authenticate_context` to provide grants from
+/// the same verified principal decision; legacy authenticators fail closed.
+pub fn router_with_projects(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    project_source: Arc<dyn ProjectSource>,
+) -> Router {
+    router_with_read_sources(
+        authenticator,
+        source,
+        OptionalReadSources {
+            projects: Some(project_source),
+            ..OptionalReadSources::default()
         },
     )
 }
@@ -311,6 +373,7 @@ pub fn router_with_read_sources(
         additional.apertures,
         additional.resources,
         additional.view,
+        additional.projects,
     )
 }
 
@@ -327,6 +390,7 @@ pub fn router_with_view(
             apertures: None,
             resources: None,
             view: Some(view_source),
+            projects: None,
         },
     )
 }
@@ -360,6 +424,7 @@ pub fn router_with_filesystem_view(
             apertures: Some(aperture_source),
             resources: None,
             view: Some(view_source),
+            projects: None,
         },
     )
 }
@@ -370,6 +435,7 @@ fn build_router(
     aperture_source: Option<Arc<dyn ApertureSource>>,
     resource_source: Option<Arc<dyn ResourceSource>>,
     view_source: Option<Arc<dyn ViewSource>>,
+    project_source: Option<Arc<dyn ProjectSource>>,
 ) -> Router {
     let state = ApiState {
         authenticator,
@@ -377,6 +443,7 @@ fn build_router(
         aperture_source,
         resource_source,
         view_source,
+        project_source,
     };
     let mut router = Router::new().route(
         "/api/status",
@@ -406,6 +473,14 @@ fn build_router(
             get(get_view).head(head_view).fallback(method_not_allowed),
         );
     }
+    if state.project_source.is_some() {
+        router = router.route(
+            "/api/projects",
+            get(get_projects)
+                .head(head_projects)
+                .fallback(method_not_allowed),
+        );
+    }
     router
         .layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .with_state(state)
@@ -425,9 +500,11 @@ async fn authenticate(
     };
     let authentication = state
         .authenticator
-        .authenticate(request.headers(), request.uri());
+        .authenticate_context(request.headers(), request.uri());
+    let outcome = authentication.outcome;
+    request.extensions_mut().insert(authentication);
     request.extensions_mut().insert(query);
-    match authentication {
+    match outcome {
         AuthOutcome::Anonymous => error_response(
             StatusCode::UNAUTHORIZED,
             "unauthorized",
@@ -447,6 +524,17 @@ async fn authenticate(
         }
         AuthOutcome::PublicReadOnly
             if state.view_source.is_some() && request.uri().path() == "/api/view" =>
+        {
+            next.run(request).await
+        }
+        AuthOutcome::NonSystemOidc | AuthOutcome::PublicReadOnly
+            if state.project_source.is_some()
+                && request.uri().path() == "/api/projects"
+                && request
+                    .extensions()
+                    .get::<AuthContext>()
+                    .and_then(|context| context.project_access.as_ref())
+                    .is_some() =>
         {
             next.run(request).await
         }
@@ -624,6 +712,133 @@ async fn head_resources(
         },
         Err(error) => error_response(error.status, error.code, &error.message, true),
     }
+}
+
+const MAX_PROJECT_LIMIT: usize = 100;
+
+async fn get_projects(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+    Extension(auth): Extension<AuthContext>,
+) -> Response {
+    projects_response(state, query, auth, false)
+}
+
+async fn head_projects(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+    Extension(auth): Extension<AuthContext>,
+) -> Response {
+    projects_response(state, query, auth, true)
+}
+
+fn projects_response(state: ApiState, query: RawQuery, auth: AuthContext, head: bool) -> Response {
+    let request = match parse_project_query(&query) {
+        Ok(request) => request,
+        Err(error) => return error_response(error.status, error.code, &error.message, head),
+    };
+    let Some(access) = auth.project_access else {
+        return error_response(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "project access required",
+            head,
+        );
+    };
+    if let Some(project_id) = request.project_id.as_deref() {
+        if access.authorize(project_id).is_err() {
+            return error_response(
+                StatusCode::FORBIDDEN,
+                "forbidden",
+                "project access required",
+                head,
+            );
+        }
+    }
+    let visible_project_ids =
+        (!access.all_registered).then(|| access.roles.keys().cloned().collect::<Vec<_>>());
+    let query = ProjectQuery {
+        project_id: request.project_id,
+        visible_project_ids,
+        limit: request.limit,
+    };
+    match state
+        .project_source
+        .expect("project route has an injected source")
+        .projects(&query)
+    {
+        Ok(payload) => json_response(StatusCode::OK, payload, head),
+        Err(_) => error_response(
+            StatusCode::SERVICE_UNAVAILABLE,
+            "projects_unavailable",
+            "projects are unavailable",
+            head,
+        ),
+    }
+}
+
+struct ParsedProjectQuery {
+    project_id: Option<String>,
+    limit: usize,
+}
+
+fn parse_project_query(query: &RawQuery) -> Result<ParsedProjectQuery, QueryError> {
+    let unknown = query
+        .0
+        .keys()
+        .filter(|key| !["project_id", "limit", "token"].contains(&key.as_str()))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !unknown.is_empty() {
+        return Err(query_error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_parameter",
+            format!("unsupported query parameter(s): {}", unknown.join(", ")),
+        ));
+    }
+    let project_id = query
+        .0
+        .get("project_id")
+        .filter(|value| !value.is_empty())
+        .cloned();
+    if let Some(value) = project_id.as_deref() {
+        let bytes = value.as_bytes();
+        if bytes.len() > 128
+            || bytes.is_empty()
+            || !bytes[0].is_ascii_alphanumeric()
+            || !bytes
+                .iter()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"_.:-".contains(byte))
+        {
+            return Err(query_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_parameter",
+                "project_id has an invalid value".to_owned(),
+            ));
+        }
+    }
+    let limit = match query.0.get("limit").filter(|value| !value.is_empty()) {
+        None => MAX_PROJECT_LIMIT,
+        Some(value) if value.is_ascii() && value.bytes().all(|byte| byte.is_ascii_digit()) => {
+            let parsed = value.parse::<usize>().unwrap_or(usize::MAX);
+            if !(1..=MAX_PROJECT_LIMIT).contains(&parsed) {
+                return Err(query_error(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_parameter",
+                    format!("limit must be between 1 and {MAX_PROJECT_LIMIT}"),
+                ));
+            }
+            parsed
+        }
+        Some(_) => {
+            return Err(query_error(
+                StatusCode::BAD_REQUEST,
+                "invalid_parameter",
+                "limit must be an integer".to_owned(),
+            ));
+        }
+    };
+    Ok(ParsedProjectQuery { project_id, limit })
 }
 
 fn resources_unavailable(head: bool) -> Response {
