@@ -329,6 +329,9 @@ def test_worker_telemetry_reads_only_summary_fields(tmp_path):
     }
     assert worker_telemetry(directory, 'missing-worker', 'done') is None
 
+    (directory / 'large-worker.json').write_bytes(b' ' * 65_537)
+    assert worker_telemetry(directory, 'large-worker', 'done') is None
+
 @pytest.mark.parametrize(('flags', 'live_env'), [([], '1'), (['--live'], '0')])
 def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env):
     monkeypatch.setenv('OZAGIA_EVAL_LIVE', live_env)

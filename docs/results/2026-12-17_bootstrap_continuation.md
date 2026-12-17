@@ -3864,9 +3864,12 @@ and worker status from the coordinator worklog. Focused verification:
 TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py
 .venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py
 ```
-Result: 44 tests passed; Ruff clean. This exercises the summary-field reader
-and split evidence contract separately, not a scripted invocation of the
-production callback; the end-to-end callback/worklog join remains unproven.
+The summary reader refuses missing, invalid, non-object or over-64-KiB worker
+records and filters transcript, detail, and monetary-cost fields. Result after
+the size-bound test: 44 runner tests passed; Ruff clean. This exercises the
+summary-field reader and split evidence contract separately, not a scripted
+invocation of the production callback; the end-to-end callback/worklog join
+remains unproven.
 The native two-worker producer-consumer controller-SIGKILL canary reads the
 same persisted telemetry through Python journal replay and the Rust `work`
 projection, asserting both workers' model and token counts from the Rust view.

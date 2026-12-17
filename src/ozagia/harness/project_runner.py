@@ -117,8 +117,11 @@ _WORKER_TELEMETRY_FIELDS = (
 def worker_telemetry(directory, worker_id, status):
     """Read the bounded summary emitted by Coordinator; never persist prompts or transcripts."""
     try:
-        worker = json.loads((Path(directory) / f'{worker_id}.json').read_text(encoding='utf-8'))
-    except (OSError, ValueError):
+        path = Path(directory) / f'{worker_id}.json'
+        if path.stat().st_size > 65_536:
+            return None
+        worker = json.loads(path.read_bytes().decode('utf-8'))
+    except (OSError, UnicodeError, ValueError):
         return None
     if not isinstance(worker, dict):
         return None
