@@ -409,6 +409,16 @@ def test_brief_refuses_ambiguous_consumer_identities(tmp_path):
     with pytest.raises(ValueError, match="brief consumers contain ambiguous task ID"):
         portfolio.brief(graph, "repo:plan:A0")
 
+    impact_graph = dict(graph)
+    impact_graph["tasks"] = [dict(task, needs=[]) for task in graph["tasks"]]
+    impact_graph["edges"] = [
+        {"from": "repo:plan:A0", "to": "repo:plan:B0", "kind": "impacts", "state": "declared"}
+    ]
+    impact_graph["tasks"].append(dict(impact_graph["tasks"][1]))
+    impact_graph["tasks"].append(dict(impact_graph["tasks"][1]))
+    with pytest.raises(ValueError, match="impact traversal reaches ambiguous task ID"):
+        portfolio.brief(impact_graph, "repo:plan:A0")
+
 
 def test_impact_relation_cycle_does_not_make_dependency_cycle(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |

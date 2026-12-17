@@ -121,6 +121,25 @@ fn brief_refuses_ambiguous_consumer_identities() {
         brief(&value.to_string(), "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
         "brief consumers contain ambiguous task ID"
     );
+
+    let mut impact_duplicate: Value = serde_json::from_str(&graph()).unwrap();
+    impact_duplicate["tasks"][1]["id"] = Value::String("ozagia:ozagia-ui-001:O2".to_owned());
+    impact_duplicate["tasks"][1]["project"] = Value::String("ozagia".to_owned());
+    impact_duplicate["tasks"][1]["plan"] = Value::String("ozagia-ui-001".to_owned());
+    impact_duplicate["tasks"][1]["local_id"] = Value::String("O2".to_owned());
+    let duplicate_impact_consumer = impact_duplicate["tasks"][1].clone();
+    impact_duplicate["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate_impact_consumer);
+    assert_eq!(
+        brief(
+            &impact_duplicate.to_string(),
+            "ozma-sdk-coherence:interface-intent:T2"
+        )
+        .unwrap_err(),
+        "impact traversal reaches ambiguous task ID"
+    );
 }
 
 #[test]
