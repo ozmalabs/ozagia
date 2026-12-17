@@ -16,7 +16,7 @@ fn fixture() -> Value {
             "tasks": [{
                 "id": "sdk:plan:T1", "project": "sdk", "plan": "plan", "local_id": "T1",
                 "needs": [], "owner": "SDK", "status": "Open", "readiness": "unblocked_unknown",
-                "blockers": [], "ci": {"state": "unknown"}, "risk": "routine"
+                "source_revision_state": "current", "blockers": [], "ci": {"state": "unknown"}, "risk": "routine"
             }],
             "edges": [], "cycles": [], "ci_evidence": {}, "counts": {}
         },
@@ -57,6 +57,7 @@ fn preview_binds_scoped_snapshot_and_uses_risk_floor_without_dispatch() {
     assert_eq!(output["snapshot_digest"], "scoped-snapshot-01");
     assert_eq!(output["risk_tier"], "routine");
     assert_eq!(output["effective_min_acceptance"], 0.80);
+    assert_eq!(output["source_revision_state"], "current");
     assert_eq!(output["route_report"]["selected"], Value::Null);
     assert_eq!(
         output["route_report"]["assessments"][0]["reasons"][0],
@@ -139,6 +140,33 @@ fn preview_refuses_duplicate_qualified_task_ids() {
         preview_json(input).unwrap_err(),
         "task ID is ambiguous in the scoped portfolio snapshot"
     );
+}
+
+#[test]
+fn preview_refuses_non_current_source_revision_states() {
+    for state in [
+        "dirty",
+        "stale",
+        "unavailable",
+        "unpinned",
+        "partial",
+        "missing",
+    ] {
+        let mut input = fixture();
+        if state == "missing" {
+            input["portfolio"]["tasks"][0]
+                .as_object_mut()
+                .unwrap()
+                .remove("source_revision_state");
+        } else {
+            input["portfolio"]["tasks"][0]["source_revision_state"] = json!(state);
+        }
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "task source revision is not current",
+            "{state} source must not produce a route preview"
+        );
+    }
 }
 
 #[test]

@@ -204,6 +204,22 @@ cd /tmp/opencode/ozagia-bootstrap-b4
 OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
+## MR1 route preview requires current source pin
+
+The Rust portfolio route preview previously accepted known-status tasks without checking their B1 `source_revision_state`; stale or dirty source work could therefore receive a routing candidate preview despite B1 queue/admission rejecting it. MR1 now requires an explicit `source_revision_state=current`, refuses missing, dirty, stale, unavailable, unpinned and partial states, and includes the accepted state in its report so callers retain provenance. This changes preview eligibility only; route selection remains non-dispatching and caller-approved. CI unknown remains distinct from source freshness.
+
+Regression covers all five explicit non-current states plus missing source state; the positive synthetic fixture is explicitly current and asserts report provenance. Verification after final code edit: route-policy tests 19 passed across five suites; Rust fmt check passed; route-request/evidence tests 8 passed; scoped Ruff passed; preserved B4 lost-reply, route-request boundary, and MR1 CLI canary 3 passed against this crate.
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
+.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

@@ -47,6 +47,8 @@ struct Task {
     status: String,
     readiness: String,
     #[serde(default)]
+    source_revision_state: Option<String>,
+    #[serde(default)]
     blockers: Vec<String>,
     #[serde(default)]
     risk: Option<RiskTier>,
@@ -168,6 +170,7 @@ struct PreviewReport {
     effective_min_acceptance: f64,
     policy_origin: &'static str,
     readiness: String,
+    source_revision_state: String,
     blockers: Vec<String>,
     inquiry: InquiryAssessment,
     route_report: Report,
@@ -354,6 +357,9 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     if task.readiness == "blocked" || !task.blockers.is_empty() {
         return Err("blocked task cannot produce a routing preview");
     }
+    if task.source_revision_state.as_deref() != Some("current") {
+        return Err("task source revision is not current");
+    }
     let inquiry = assess_inquiry(input.inquiry, &input.portfolio.snapshot_digest)?;
     let tier = task.risk.unwrap_or(input.risk_tier);
     let tier_floor = minimum_acceptance(tier);
@@ -418,6 +424,10 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
             "elevated_default"
         },
         readiness: task.readiness.clone(),
+        source_revision_state: task
+            .source_revision_state
+            .clone()
+            .expect("current source revision checked above"),
         blockers: task.blockers.clone(),
         inquiry,
         route_report,
