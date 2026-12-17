@@ -11,8 +11,8 @@ use http_body_util::BodyExt;
 use ozagia_status_api::{
     router, router_with_apertures, router_with_read_sources, router_with_resources,
     router_with_view, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
-    OptionalReadSources, ReportViewSource, ResourceSource, ResourceSourceError, StatusSource,
-    StatusSourceError, ViewRequest, ViewSource, ViewSourceError,
+    FilesystemApertureSource, OptionalReadSources, ReportViewSource, ResourceSource,
+    ResourceSourceError, StatusSource, StatusSourceError, ViewRequest, ViewSource, ViewSourceError,
 };
 use serde_json::{json, Value};
 use tower::ServiceExt;
@@ -177,6 +177,34 @@ async fn request(
     app.oneshot(request.body(Body::empty()).unwrap())
         .await
         .unwrap()
+}
+
+#[test]
+fn filesystem_aperture_source_loads_bounded_overrides_without_following_links() {
+    let tree = PrivateTree::new();
+    let source = FilesystemApertureSource::new(tree.0.clone());
+    let builtins = source.apertures().unwrap();
+    assert_eq!(builtins.as_object().unwrap().len(), 5);
+
+    std::fs::create_dir_all(tree.0.join("ozagia/apertures")).unwrap();
+    std::fs::write(
+        tree.0.join("ozagia/apertures/architecture.toml"),
+        "title = 'Local architecture'\n[limits]\nmax_nodes = 17\n",
+    )
+    .unwrap();
+    let catalog = source.apertures().unwrap();
+    assert_eq!(catalog["architecture"]["title"], "Local architecture");
+    assert_eq!(catalog["architecture"]["limits"]["max_nodes"], 17);
+    assert_eq!(catalog["architecture"]["limits"]["max_edges"], 1200);
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::symlink;
+        let outside = tree.0.join("outside.toml");
+        std::fs::write(&outside, "id='external'\ntitle='External'").unwrap();
+        symlink(&outside, tree.0.join("ozagia/apertures/external.toml")).unwrap();
+        assert!(source.apertures().is_err());
+    }
 }
 
 async fn body(response: axum::response::Response) -> Vec<u8> {

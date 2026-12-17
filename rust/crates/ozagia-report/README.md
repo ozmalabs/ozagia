@@ -7,14 +7,15 @@ checked-in built-in catalog, and `resolve_apertures` merges caller-supplied
 TOML contents by sorted filename, recursively merging tables while replacing
 lists and scalar values.
 
-The resolver performs no file discovery or file reads. A host must enumerate
-`<root>/ozagia/apertures/*.toml` and supply bounded, safely-read contents. This
-crate also does not discover graph/state roots or mount a runtime route. Python
-remains the runtime authority until those source, filesystem, parity, packaging
-and rollback gates pass.
+The resolver performs no file discovery or file reads. The opt-in
+`ozagia-status-api::FilesystemApertureSource` composes it with the bounded
+no-follow `ozagia-fs` API for `<root>/ozagia/apertures/*.toml`. This crate does
+not discover graph/state roots or mount a runtime route. Python remains the
+runtime authority until source, filesystem, parity, packaging and rollback
+gates pass.
 
-`serde_json` is the only normal dependency. The locked Rust workspace and a
-Python source validator consume the same corpus at
+The locked Rust workspace and a Python source validator consume the same
+corpus at
 `rust/crates/ozagia-report/fixtures/aperture-validation/cases.json`.
 The Python validator also checks
 `rust/crates/ozagia-report/fixtures/builtin-apertures.v1.json` against the

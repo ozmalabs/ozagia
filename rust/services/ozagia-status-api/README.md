@@ -2,7 +2,7 @@
 
 This standalone Axum crate exercises read-only transport boundaries. It does
 not run inside Ozagia, the root Rust workspace, or the Python console. It is
-not a production auth adapter or a port of `core/status.py`,
+not a production auth adapter or a complete port of `core/status.py`,
 `core/apertures.py`, `core/resources.py` or `core/view.py`.
 
 The host must inject trusted interfaces:
@@ -11,16 +11,20 @@ The host must inject trusted interfaces:
   outcome. Raw headers are never treated as identity by the route crate.
 - `StatusSource` produces the actual status payload. No production source is
   implemented here; tests use an in-memory fake.
-- `ApertureSource` produces the available aperture catalog. No repository
-  filesystem source is implemented here; tests use an in-memory fake.
+- `ApertureSource` produces the available aperture catalog.
+  `FilesystemApertureSource` takes an explicit project root, opens
+  `ozagia/apertures` with the `ozagia-fs` no-follow directory boundary, caps
+  entry count and total bytes, uses bounded per-file reads, and invokes the
+  pure Rust resolver. A missing directory returns validated built-ins;
+  malformed, symlinked, oversized or non-UTF-8 inputs fail closed.
 - `ResourceSource` produces the host resource snapshot. Host probes, policy
   loading and resource history are not implemented here; tests use a fake.
 - `ViewSource` composes the bounded graph reader, aperture loader and pure
   report projection for one validated `ViewRequest`. `ReportViewSource`
   composes `ozagia-fs::read_bytes` and `ozagia-report::build_view` using an
   explicit project root, state root, graph-relative path, byte limit and
-  injected authorized aperture catalog. State-root discovery and aperture
-  parsing remain host responsibilities.
+  injected aperture catalog. The host still supplies project/state roots and
+  trusted authentication; it may construct the catalog source separately.
 - `OptionalReadSources` lets the host mount the aperture and resource routes
   together while preserving one shared authentication boundary.
 
@@ -47,12 +51,13 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Nineteen in-process HTTP and source tests cover auth ordering, per-route caller
+Twenty in-process HTTP and source tests cover auth ordering, per-route caller
 outcomes, source call counts, GET/HEAD, view query validation, typed view
 failures, a shared Python/Rust projection fixture, missing/oversized graphs,
 malformed/non-object JSON, symlink refusal, method refusal and provider
-failure. These tests do not establish parity for Python's state-root discovery,
-aperture definition loading/parsing or complete console output composition; credential verification,
+failure. Source tests also cover missing-directory built-in defaults and
+sorted TOML override composition. These tests do not establish parity for
+Python's state-root discovery or complete console output composition; credential verification,
 cookies, OIDC sessions, resource host probes, policy loading/history, real
 server sockets, CORS/proxy behavior, runtime identity, packaging, or rollback
 also remain open. This route is opt-in and not mounted in the Python console.

@@ -8,7 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }
-# Keep the unpacked crate's standalone dependency resolution within MSRV 1.70.
-serde = "=1.0.219"
+# Keep Ryu's standalone resolution within the workspace's Rust 1.70 floor.
 ryu = "=1.0.20"
 toml = "=0.8.19"
+toml_edit = "=0.22.20"

@@ -54,8 +54,35 @@ fn relative_parts(root: &Path, path: &Path) -> io::Result<(PathBuf, Vec<std::ffi
 mod unix_impl {
     use super::*;
     use rustix::fd::AsFd;
-    use rustix::fs::{fstat, openat, FileType, Mode, OFlags, CWD};
+    use rustix::fs::{fstat, openat, Dir, FileType, Mode, OFlags, CWD};
     use std::os::fd::OwnedFd;
+    use std::os::unix::ffi::{OsStrExt, OsStringExt};
+
+    fn open_directory_fd(root: &Path, path: &Path) -> io::Result<OwnedFd> {
+        let (root, parts) = relative_parts(root, path)?;
+        let mut fd = openat(
+            CWD,
+            "/",
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::empty(),
+        )?;
+        for component in root
+            .components()
+            .filter_map(|component| match component {
+                Component::Normal(part) => Some(part),
+                _ => None,
+            })
+            .chain(parts.iter().map(std::ffi::OsString::as_os_str))
+        {
+            fd = openat(
+                &fd,
+                component,
+                OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                Mode::empty(),
+            )?;
+        }
+        Ok(fd)
+    }
 
     fn open_regular_fd(root: &Path, path: &Path) -> io::Result<OwnedFd> {
         let (root, parts) = relative_parts(root, path)?;
@@ -102,14 +129,49 @@ mod unix_impl {
         let fd = open_regular_fd(root, path)?;
         Ok(fd.into())
     }
+
+    pub fn read_directory_names(
+        root: &Path,
+        path: &Path,
+        max_entries: usize,
+    ) -> io::Result<Vec<std::ffi::OsString>> {
+        let fd = open_directory_fd(root, path)?;
+        let mut dir = Dir::read_from(&fd)?;
+        let mut names = Vec::new();
+        while let Some(entry) = dir.read() {
+            let entry = entry?;
+            let bytes = entry.file_name().to_bytes();
+            if bytes == b"." || bytes == b".." {
+                continue;
+            }
+            if names.len() >= max_entries {
+                return Err(stable_error("directory entry limit exceeded"));
+            }
+            names.push(std::ffi::OsString::from_vec(bytes.to_vec()));
+        }
+        names.sort_by(|left, right| left.as_bytes().cmp(right.as_bytes()));
+        Ok(names)
+    }
 }
 
 #[cfg(unix)]
 pub use unix_impl::open_regular;
 
+#[cfg(unix)]
+pub use unix_impl::read_directory_names;
+
 #[cfg(not(unix))]
 pub fn open_regular(_root: &Path, _path: &Path) -> io::Result<std::fs::File> {
     Err(stable_error("safe bounded read unavailable"))
+}
+
+#[cfg(not(unix))]
+pub fn read_directory_names(
+    _root: &Path,
+    _path: &Path,
+    _max_entries: usize,
+) -> io::Result<Vec<std::ffi::OsString>> {
+    Err(stable_error("safe bounded directory read unavailable"))
 }
 
 /// Read at most `limit` bytes from a regular file below `root`.
@@ -247,6 +309,29 @@ mod tests {
                 "not a regular file"
             );
         }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn directory_listing_is_rooted_no_follow_sorted_and_bounded() {
+        use std::os::unix::fs::symlink;
+
+        let root = temp();
+        fs::create_dir(root.join("apertures")).unwrap();
+        fs::write(root.join("apertures/z.toml"), "title='Z'").unwrap();
+        fs::write(root.join("apertures/a.toml"), "title='A'").unwrap();
+        let names = read_directory_names(&root, &root.join("apertures"), 2).unwrap();
+        assert_eq!(names, vec!["a.toml", "z.toml"]);
+        assert_eq!(
+            read_directory_names(&root, &root.join("apertures"), 1)
+                .unwrap_err()
+                .to_string(),
+            "directory entry limit exceeded"
+        );
+        symlink(root.join("apertures"), root.join("linked-apertures")).unwrap();
+        assert!(read_directory_names(&root, &root.join("linked-apertures"), 10).is_err());
+        assert!(read_directory_names(&root, &root.join("../outside"), 10).is_err());
         fs::remove_dir_all(root).unwrap();
     }
 

@@ -51,6 +51,73 @@ pub trait ApertureSource: Send + Sync + 'static {
     fn apertures(&self) -> Result<Value, ApertureSourceError>;
 }
 
+/// Filesystem-backed aperture catalog with explicit project scope and bounded
+/// no-follow reads. The Python-compatible resolver remains pure; this source
+/// owns only safe discovery and byte loading.
+pub struct FilesystemApertureSource {
+    project_root: PathBuf,
+}
+
+impl FilesystemApertureSource {
+    pub fn new(project_root: PathBuf) -> Self {
+        Self { project_root }
+    }
+}
+
+impl ApertureSource for FilesystemApertureSource {
+    fn apertures(&self) -> Result<Value, ApertureSourceError> {
+        const MAX_DIRECTORY_ENTRIES: usize = 512;
+        const MAX_FILES: usize = 128;
+        const MAX_FILE_BYTES: i64 = 64 * 1024;
+        const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
+
+        let directory = self.project_root.join("ozagia/apertures");
+        let names = match ozagia_fs::read_directory_names(
+            &self.project_root,
+            &directory,
+            MAX_DIRECTORY_ENTRIES,
+        ) {
+            Ok(names) => names,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                return resolved_apertures(&[]);
+            }
+            Err(_) => return Err(ApertureSourceError),
+        };
+        let mut overrides = Vec::new();
+        let mut total_bytes = 0usize;
+        for name in names {
+            let Some(filename) = name.to_str() else {
+                return Err(ApertureSourceError);
+            };
+            if !filename.ends_with(".toml") {
+                continue;
+            }
+            if overrides.len() >= MAX_FILES {
+                return Err(ApertureSourceError);
+            }
+            let bytes = ozagia_fs::read_bytes(
+                &self.project_root,
+                &directory.join(filename),
+                MAX_FILE_BYTES,
+            )
+            .map_err(|_| ApertureSourceError)?;
+            total_bytes = total_bytes
+                .checked_add(bytes.len())
+                .filter(|total| *total <= MAX_TOTAL_BYTES)
+                .ok_or(ApertureSourceError)?;
+            let contents = String::from_utf8(bytes).map_err(|_| ApertureSourceError)?;
+            overrides.push((filename.to_owned(), contents));
+        }
+        resolved_apertures(&overrides)
+    }
+}
+
+fn resolved_apertures(overrides: &[(String, String)]) -> Result<Value, ApertureSourceError> {
+    let catalog = ozagia_report::resolve_apertures(overrides).map_err(|_| ApertureSourceError)?;
+    let entries = catalog.into_iter().collect::<serde_json::Map<_, _>>();
+    Ok(Value::Object(entries))
+}
+
 pub trait ResourceSource: Send + Sync + 'static {
     fn resources(&self) -> Result<Value, ResourceSourceError>;
 }
@@ -138,7 +205,7 @@ impl ViewSource for ReportViewSource {
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct StatusSourceError;
 
-#[derive(Clone, Copy, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct ApertureSourceError;
 
 #[derive(Clone, Copy, Eq, PartialEq)]
