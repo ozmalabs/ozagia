@@ -285,6 +285,7 @@ fn assess_inquiry(
         })
         || inquiry.alternatives.is_empty()
         || inquiry.alternatives.keys().any(|key| key.trim().is_empty())
+        || !inquiry.alternatives.contains_key("doing_nothing")
         || inquiry
             .plausible_cases
             .iter()
@@ -293,7 +294,7 @@ fn assess_inquiry(
             .len()
             != inquiry.plausible_cases.len()
     {
-        return Err("inquiry omits required parties, consequence, recipient, acceptance evidence, cases, alternatives, or snapshot binding");
+        return Err("inquiry omits required parties, consequence, recipient, acceptance evidence, cases, doing_nothing alternative, or snapshot binding");
     }
     let mut common = inquiry.plausible_cases[0]
         .acceptable_actions

@@ -36,7 +36,9 @@
       "reuse": {"cash_units": 0, "elapsed_ms": 50, "user_interruptions": 0,
         "displaced_work_units": 0, "residual_loss_units": 20},
       "clarify": {"cash_units": 0, "elapsed_ms": 3600000, "user_interruptions": 1,
-        "displaced_work_units": 2, "residual_loss_units": 5}
+        "displaced_work_units": 2, "residual_loss_units": 5},
+      "doing_nothing": {"cash_units": 0, "elapsed_ms": 0, "user_interruptions": 0,
+        "displaced_work_units": 0, "residual_loss_units": null}
     }
   },
   "approved_routes": [{
