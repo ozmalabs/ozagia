@@ -4204,6 +4204,34 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## Rust MR1 preview refuses stale current-portfolio task C0
+
+Built an offline preview fixture from the current authorized B1 graph export
+and the route-policy example, binding the example's replay scope to the
+caller-approved fixture scope and the inquiry to the graph's exact snapshot
+digest. Requested `ozma-sdk-coherence:sdk-coherence-01:C0`, whose source
+revision is `stale` in that graph. Rust returned exit status 2, emitted zero
+stdout bytes, and reported `task source revision is not current`; no route
+assessment or selection was produced. This is the expected fail-closed B3
+boundary, not successful routing or authority.
+
+The Python request builder also correctly refused an earlier fixture attempt
+whose replay scope did not match the supplied caller scope. The final Rust
+canary used the internally consistent `scoped-snapshot-01` replay fixture,
+with the current graph snapshot digest bound separately to the inquiry.
+
+```sh
+jq '{schema,scope,attempts,observations}' rust/noncore/route-policy/portfolio-preview.example.json > /tmp/ozagia-bootstrap-stale-c0-replay.json
+DIGEST=$(jq -r .snapshot_digest /tmp/ozagia-bootstrap-b01-graph.json)
+SCOPE=$(jq -r .replay.scope rust/noncore/route-policy/portfolio-preview.example.json)
+jq --slurpfile graph /tmp/ozagia-bootstrap-b01-graph.json --arg digest "$DIGEST" --arg scope "$SCOPE" '.portfolio=$graph[0] | .task_id="ozma-sdk-coherence:sdk-coherence-01:C0" | .replay_scope=$scope | .replay.scope=$scope | .inquiry.evidence_snapshot_digest=$digest' rust/noncore/route-policy/portfolio-preview.example.json > /tmp/ozagia-bootstrap-stale-c0-preview.json
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 TMPDIR=/tmp cargo run --quiet --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview < /tmp/ozagia-bootstrap-stale-c0-preview.json
+```
+
+No live inference, route dispatch, quota reservation, graph write, or sibling
+checkout write occurred. The synthetic route candidates in the pinned example
+are not claims about current provider availability or approval.
+
 ## B3 inquiry acceptable-action input validation
 
 The Rust portfolio route preview now refuses inquiry cases containing
