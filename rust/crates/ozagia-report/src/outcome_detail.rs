@@ -194,7 +194,7 @@ fn event_status(event: &str, payload: &Map<String, Value>) -> String {
         "gate.created" => "pending".into(),
         "decision.recorded" => text(get("decision"), "recorded"),
         "evidence.recorded" => text(get("freshness"), "unknown"),
-        "effect.recorded" | "project.backend_effect_terminal" => text(get("state"), "recorded"),
+        "effect.recorded" => text(get("state"), "recorded"),
         "outcome.recorded" => text(get("status"), "recorded"),
         "intent.submitted" => "accepted".into(),
         "intent.revised" => "revision".into(),
@@ -256,7 +256,7 @@ fn event_summary(event: &str, payload: &Map<String, Value>) -> String {
             text(get("decision"), "")
         ),
         "evidence.recorded" => text(get("source"), "evidence recorded"),
-        "effect.recorded" | "project.backend_effect_terminal" => format!(
+        "effect.recorded" => format!(
             "{}: {}",
             text(get("effect_key"), ""),
             text(get("state"), "")

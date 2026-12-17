@@ -1913,6 +1913,4744 @@
           "reason": "bounded"
         }
       }
+    },
+    {
+      "name": "event_intent_submitted",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 101
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 101,
+            "record_id": "event-101",
+            "event": "intent.submitted",
+            "timestamp": 101,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.intent_revision.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 101,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 101
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "intent",
+            "type": "intent.submitted",
+            "label": "Intent submitted",
+            "status": "accepted",
+            "summary": "ship",
+            "record_id": "event-101",
+            "seq": 101,
+            "timestamp": 101,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 101,
+              "record_id": "event-101",
+              "event": "intent.submitted",
+              "timestamp": 101,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.intent_revision.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 101,
+              "record_id": "event-101",
+              "event": "intent.submitted",
+              "timestamp": 101
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 101,
+          "record_id": "event-101",
+          "event": "intent.submitted",
+          "timestamp": 101
+        },
+        "last_updated_seq": 101,
+        "cursor": 101,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_intent_revised",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 102
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 102,
+            "record_id": "event-102",
+            "event": "intent.revised",
+            "timestamp": 102,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.intent_revision.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 102,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 102
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "intent",
+            "type": "intent.revised",
+            "label": "Intent revised",
+            "status": "revision",
+            "summary": "revision 2: ship",
+            "record_id": "event-102",
+            "seq": 102,
+            "timestamp": 102,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 102,
+              "record_id": "event-102",
+              "event": "intent.revised",
+              "timestamp": 102,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.intent_revision.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 102,
+              "record_id": "event-102",
+              "event": "intent.revised",
+              "timestamp": 102
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 102,
+          "record_id": "event-102",
+          "event": "intent.revised",
+          "timestamp": 102
+        },
+        "last_updated_seq": 102,
+        "cursor": 102,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_intent_transitioned",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 103
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 103,
+            "record_id": "event-103",
+            "event": "intent.transitioned",
+            "timestamp": 103,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.intent_transition.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 103,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 103
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "intent",
+            "type": "intent.transitioned",
+            "label": "Intent state changed",
+            "status": "running",
+            "summary": "accepted -> running",
+            "record_id": "event-103",
+            "seq": 103,
+            "timestamp": 103,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 103,
+              "record_id": "event-103",
+              "event": "intent.transitioned",
+              "timestamp": 103,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.intent_transition.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 103,
+              "record_id": "event-103",
+              "event": "intent.transitioned",
+              "timestamp": 103
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 103,
+          "record_id": "event-103",
+          "event": "intent.transitioned",
+          "timestamp": 103
+        },
+        "last_updated_seq": 103,
+        "cursor": 103,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_work_added",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 104
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 104,
+            "record_id": "event-104",
+            "event": "work.added",
+            "timestamp": 104,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.work.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 104,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 104
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "work",
+            "type": "work.added",
+            "label": "Work added",
+            "status": "running",
+            "summary": "work title",
+            "record_id": "event-104",
+            "seq": 104,
+            "timestamp": 104,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 104,
+              "record_id": "event-104",
+              "event": "work.added",
+              "timestamp": 104,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.work.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 104,
+              "record_id": "event-104",
+              "event": "work.added",
+              "timestamp": 104
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 104,
+          "record_id": "event-104",
+          "event": "work.added",
+          "timestamp": 104
+        },
+        "last_updated_seq": 104,
+        "cursor": 104,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_work_transitioned",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 105
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 105,
+            "record_id": "event-105",
+            "event": "work.transitioned",
+            "timestamp": 105,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.work_transition.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 105,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 105
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "work",
+            "type": "work.transitioned",
+            "label": "Work state changed",
+            "status": "running",
+            "summary": "w1: accepted -> running",
+            "record_id": "event-105",
+            "seq": 105,
+            "timestamp": 105,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 105,
+              "record_id": "event-105",
+              "event": "work.transitioned",
+              "timestamp": 105,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.work_transition.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 105,
+              "record_id": "event-105",
+              "event": "work.transitioned",
+              "timestamp": 105
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 105,
+          "record_id": "event-105",
+          "event": "work.transitioned",
+          "timestamp": 105
+        },
+        "last_updated_seq": 105,
+        "cursor": 105,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_work_stale",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 106
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 106,
+            "record_id": "event-106",
+            "event": "work.stale",
+            "timestamp": 106,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.work_transition.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 106,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 106
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "work",
+            "type": "work.stale",
+            "label": "Work became stale",
+            "status": "running",
+            "summary": "w1: accepted -> running",
+            "record_id": "event-106",
+            "seq": 106,
+            "timestamp": 106,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 106,
+              "record_id": "event-106",
+              "event": "work.stale",
+              "timestamp": 106,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.work_transition.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 106,
+              "record_id": "event-106",
+              "event": "work.stale",
+              "timestamp": 106
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 106,
+          "record_id": "event-106",
+          "event": "work.stale",
+          "timestamp": 106
+        },
+        "last_updated_seq": 106,
+        "cursor": 106,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_work_interrupted",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 107
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 107,
+            "record_id": "event-107",
+            "event": "work.interrupted",
+            "timestamp": 107,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.work_interruption.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 107,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 107
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "work",
+            "type": "work.interrupted",
+            "label": "Work interrupted",
+            "status": "running",
+            "summary": "w1: lease_lost -> running: worker stopped",
+            "record_id": "event-107",
+            "seq": 107,
+            "timestamp": 107,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 107,
+              "record_id": "event-107",
+              "event": "work.interrupted",
+              "timestamp": 107,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.work_interruption.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 107,
+              "record_id": "event-107",
+              "event": "work.interrupted",
+              "timestamp": 107
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 107,
+          "record_id": "event-107",
+          "event": "work.interrupted",
+          "timestamp": 107
+        },
+        "last_updated_seq": 107,
+        "cursor": 107,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_attempt_queued",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 108
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 108,
+            "record_id": "event-108",
+            "event": "attempt.queued",
+            "timestamp": 108,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.attempt.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 108,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 108
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "attempt",
+            "type": "attempt.queued",
+            "label": "Attempt queued",
+            "status": "uncertain",
+            "summary": "attempt a1 queued",
+            "record_id": "event-108",
+            "seq": 108,
+            "timestamp": 108,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 108,
+              "record_id": "event-108",
+              "event": "attempt.queued",
+              "timestamp": 108,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.attempt.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 108,
+              "record_id": "event-108",
+              "event": "attempt.queued",
+              "timestamp": 108
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 108,
+          "record_id": "event-108",
+          "event": "attempt.queued",
+          "timestamp": 108
+        },
+        "last_updated_seq": 108,
+        "cursor": 108,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_attempt_started",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 109
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 109,
+            "record_id": "event-109",
+            "event": "attempt.started",
+            "timestamp": 109,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.attempt.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 109,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 109
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "attempt",
+            "type": "attempt.started",
+            "label": "Attempt started",
+            "status": "uncertain",
+            "summary": "attempt a1 running",
+            "record_id": "event-109",
+            "seq": 109,
+            "timestamp": 109,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 109,
+              "record_id": "event-109",
+              "event": "attempt.started",
+              "timestamp": 109,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.attempt.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 109,
+              "record_id": "event-109",
+              "event": "attempt.started",
+              "timestamp": 109
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 109,
+          "record_id": "event-109",
+          "event": "attempt.started",
+          "timestamp": 109
+        },
+        "last_updated_seq": 109,
+        "cursor": 109,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_attempt_finished",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 110
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 110,
+            "record_id": "event-110",
+            "event": "attempt.finished",
+            "timestamp": 110,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.attempt.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 110,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 110
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "attempt",
+            "type": "attempt.finished",
+            "label": "Attempt finished",
+            "status": "uncertain",
+            "summary": "attempt a1 finished: uncertain",
+            "record_id": "event-110",
+            "seq": 110,
+            "timestamp": 110,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 110,
+              "record_id": "event-110",
+              "event": "attempt.finished",
+              "timestamp": 110,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.attempt.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 110,
+              "record_id": "event-110",
+              "event": "attempt.finished",
+              "timestamp": 110
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 110,
+          "record_id": "event-110",
+          "event": "attempt.finished",
+          "timestamp": 110
+        },
+        "last_updated_seq": 110,
+        "cursor": 110,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_event_appended",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 111
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 111,
+            "record_id": "event-111",
+            "event": "event.appended",
+            "timestamp": 111,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.event.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 111,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 111
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "event",
+            "type": "event.appended",
+            "label": "Event appended",
+            "status": "recorded",
+            "summary": "checkpoint",
+            "record_id": "event-111",
+            "seq": 111,
+            "timestamp": 111,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 111,
+              "record_id": "event-111",
+              "event": "event.appended",
+              "timestamp": 111,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.event.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 111,
+              "record_id": "event-111",
+              "event": "event.appended",
+              "timestamp": 111
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 111,
+          "record_id": "event-111",
+          "event": "event.appended",
+          "timestamp": 111
+        },
+        "last_updated_seq": 111,
+        "cursor": 111,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_gate_created",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 112
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 112,
+            "record_id": "event-112",
+            "event": "gate.created",
+            "timestamp": 112,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 112,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 112
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "gate",
+            "type": "gate.created",
+            "label": "Gate recorded",
+            "status": "pending",
+            "summary": "gate g1 for deploy",
+            "record_id": "event-112",
+            "seq": 112,
+            "timestamp": 112,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 112,
+              "record_id": "event-112",
+              "event": "gate.created",
+              "timestamp": 112,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.gate.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 112,
+              "record_id": "event-112",
+              "event": "gate.created",
+              "timestamp": 112
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 112,
+          "record_id": "event-112",
+          "event": "gate.created",
+          "timestamp": 112
+        },
+        "last_updated_seq": 112,
+        "cursor": 112,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_decision_recorded",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 113
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 113,
+            "record_id": "event-113",
+            "event": "decision.recorded",
+            "timestamp": 113,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 113,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 113
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "decision",
+            "type": "decision.recorded",
+            "label": "Decision recorded",
+            "status": "approved",
+            "summary": "gate g1: approved",
+            "record_id": "event-113",
+            "seq": 113,
+            "timestamp": 113,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 113,
+              "record_id": "event-113",
+              "event": "decision.recorded",
+              "timestamp": 113,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.decision.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 113,
+              "record_id": "event-113",
+              "event": "decision.recorded",
+              "timestamp": 113
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 113,
+          "record_id": "event-113",
+          "event": "decision.recorded",
+          "timestamp": 113
+        },
+        "last_updated_seq": 113,
+        "cursor": 113,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_evidence_recorded",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 114
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 114,
+            "record_id": "event-114",
+            "event": "evidence.recorded",
+            "timestamp": 114,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 114,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 114
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "evidence",
+            "type": "evidence.recorded",
+            "label": "Evidence recorded",
+            "status": "current",
+            "summary": "ci",
+            "record_id": "event-114",
+            "seq": 114,
+            "timestamp": 114,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 114,
+              "record_id": "event-114",
+              "event": "evidence.recorded",
+              "timestamp": 114,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 114,
+              "record_id": "event-114",
+              "event": "evidence.recorded",
+              "timestamp": 114
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 114,
+          "record_id": "event-114",
+          "event": "evidence.recorded",
+          "timestamp": 114
+        },
+        "last_updated_seq": 114,
+        "cursor": 114,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_effect_recorded",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 115
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 115,
+            "record_id": "event-115",
+            "event": "effect.recorded",
+            "timestamp": 115,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.effect_receipt.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 115,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 115
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "effect",
+            "type": "effect.recorded",
+            "label": "Effect recorded",
+            "status": "uncertain",
+            "summary": "deploy:1: uncertain",
+            "record_id": "event-115",
+            "seq": 115,
+            "timestamp": 115,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 115,
+              "record_id": "event-115",
+              "event": "effect.recorded",
+              "timestamp": 115,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.effect_receipt.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 115,
+              "record_id": "event-115",
+              "event": "effect.recorded",
+              "timestamp": 115
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 115,
+          "record_id": "event-115",
+          "event": "effect.recorded",
+          "timestamp": 115
+        },
+        "last_updated_seq": 115,
+        "cursor": 115,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_project_backend_effect_terminal",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 116
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 116,
+            "record_id": "event-116",
+            "event": "project.backend_effect_terminal",
+            "timestamp": 116,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.backend_effect_terminal.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 116,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 116
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "effect",
+            "type": "project.backend_effect_terminal",
+            "label": "Project backend effect completed",
+            "status": "recorded",
+            "summary": "project.backend_effect_terminal",
+            "record_id": "event-116",
+            "seq": 116,
+            "timestamp": 116,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 116,
+              "record_id": "event-116",
+              "event": "project.backend_effect_terminal",
+              "timestamp": 116,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.backend_effect_terminal.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 116,
+              "record_id": "event-116",
+              "event": "project.backend_effect_terminal",
+              "timestamp": 116
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 116,
+          "record_id": "event-116",
+          "event": "project.backend_effect_terminal",
+          "timestamp": 116
+        },
+        "last_updated_seq": 116,
+        "cursor": 116,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "event_outcome_recorded",
+      "page": {
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 117
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev1",
+            "criteria": []
+          }
+        ],
+        "events": [
+          {
+            "seq": 117,
+            "record_id": "event-117",
+            "event": "outcome.recorded",
+            "timestamp": 117,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "requested_outcome": "ship",
+              "revision": 2,
+              "from_state": "accepted",
+              "to_state": "running",
+              "work_id": "w1",
+              "title": "work title",
+              "cause": "lease_lost",
+              "reason": "worker stopped",
+              "attempt_id": "a1",
+              "outcome": "uncertain",
+              "kind": "checkpoint",
+              "gate_id": "g1",
+              "target": "deploy",
+              "decision": "approved",
+              "freshness": "current",
+              "source": "ci",
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "status": "partial",
+              "summary": "partial completion"
+            }
+          }
+        ],
+        "event_count": 1,
+        "cursor": 117,
+        "journal": {}
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "i1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "i1",
+          "state": "accepted",
+          "revision_hash": "rev1",
+          "last_seq": 117
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev1",
+          "criteria": []
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [],
+        "criteria_summary": {
+          "total": 0,
+          "satisfied": 0,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "outcome",
+            "type": "outcome.recorded",
+            "label": "Outcome recorded",
+            "status": "partial",
+            "summary": "outcome partial: partial completion",
+            "record_id": "event-117",
+            "seq": 117,
+            "timestamp": 117,
+            "actor": "fixture",
+            "intent_id": "i1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 117,
+              "record_id": "event-117",
+              "event": "outcome.recorded",
+              "timestamp": 117,
+              "actor": "fixture",
+              "intent_id": "i1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.outcome.v1",
+                "requested_outcome": "ship",
+                "revision": 2,
+                "from_state": "accepted",
+                "to_state": "running",
+                "work_id": "w1",
+                "title": "work title",
+                "cause": "lease_lost",
+                "reason": "worker stopped",
+                "attempt_id": "a1",
+                "outcome": "uncertain",
+                "kind": "checkpoint",
+                "gate_id": "g1",
+                "target": "deploy",
+                "decision": "approved",
+                "freshness": "current",
+                "source": "ci",
+                "effect_key": "deploy:1",
+                "state": "uncertain",
+                "status": "partial",
+                "summary": "partial completion"
+              }
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 117,
+              "record_id": "event-117",
+              "event": "outcome.recorded",
+              "timestamp": 117
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 117,
+          "record_id": "event-117",
+          "event": "outcome.recorded",
+          "timestamp": 117
+        },
+        "last_updated_seq": 117,
+        "cursor": 117,
+        "journal": {},
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "reserved_operation_and_reference_edges",
+      "page": {
+        "intent": {
+          "intent_id": "edge",
+          "state": "running",
+          "revision_hash": "r2",
+          "last_seq": 30
+        },
+        "revisions": [
+          {
+            "revision": 2,
+            "revision_hash": "r2",
+            "criteria": [
+              "alpha",
+              "beta"
+            ]
+          }
+        ],
+        "work": [
+          {
+            "work_id": "w",
+            "title": "Active",
+            "state": "running",
+            "revision_hash": "r2",
+            "created_at": 4,
+            "last_seq": 12,
+            "depends_on": [
+              "done",
+              "missing"
+            ]
+          },
+          {
+            "work_id": "done",
+            "state": "completed",
+            "revision_hash": "r2"
+          }
+        ],
+        "attempts": [
+          {
+            "attempt_id": "a",
+            "work_id": "w",
+            "state": "terminal",
+            "outcome": "uncertain",
+            "revision_hash": "r2",
+            "created_at": 13,
+            "last_seq": 14,
+            "evidence_refs": [
+              "ev1",
+              "absent"
+            ]
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "g-rec",
+            "seq": 15,
+            "gate_id": "g",
+            "target": "publish",
+            "required": true,
+            "revision_hash": "r2",
+            "scope_ref": "must-not-leak"
+          },
+          {
+            "schema": "vendor.gate.v7",
+            "record_id": "u-rec",
+            "seq": 16
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "d1",
+            "seq": 17,
+            "gate_id": "g",
+            "decision": "rejected",
+            "revision_hash": "r1",
+            "reason": "old"
+          }
+        ],
+        "evidence": [
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "ev1",
+            "seq": 18,
+            "source": "ci",
+            "freshness": "current",
+            "revision_hash": "r2",
+            "reference": "ci://run/1"
+          },
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "ev2",
+            "seq": 19,
+            "source": "review",
+            "freshness": "stale",
+            "revision_hash": "r1"
+          },
+          {
+            "schema": "vendor.evidence.v2",
+            "record_id": "ev3",
+            "opaque": true
+          }
+        ],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "fx1",
+            "seq": 20,
+            "effect_key": "deploy:1",
+            "state": "uncertain",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown"
+          },
+          {
+            "schema": "vendor.effect.v1",
+            "record_id": "fx2"
+          }
+        ],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "o1",
+            "seq": 21,
+            "status": "failed",
+            "revision_hash": "r2",
+            "summary": "failed"
+          },
+          {
+            "schema": "vendor.outcome.v1",
+            "record_id": "o2"
+          }
+        ],
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "o1",
+          "seq": 21,
+          "status": "failed",
+          "revision_hash": "r2",
+          "summary": "failed",
+          "evidence_refs": [
+            "ev1",
+            "absent"
+          ]
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "o0",
+          "seq": 10,
+          "status": "partial",
+          "revision_hash": "r1"
+        },
+        "project_links": [
+          {
+            "schema": "ozagia.outcomes.project_link.v1",
+            "record_id": "p1",
+            "seq": 22,
+            "project_id": "proj",
+            "link_id": "l",
+            "state": "active",
+            "primary": true,
+            "provenance": "imported",
+            "scope_ref": "must-not-leak"
+          },
+          {
+            "project_id": "no",
+            "state": "inactive"
+          }
+        ],
+        "events": [
+          {
+            "seq": 23,
+            "record_id": "e1",
+            "event": "effect.recorded",
+            "timestamp": 23,
+            "actor": "fixture",
+            "intent_id": "edge",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "vendor.payload.v7",
+              "token": "opaque"
+            }
+          },
+          {
+            "seq": 24,
+            "record_id": "e2",
+            "event": "vendor.event",
+            "timestamp": 24,
+            "payload": {
+              "opaque": "keep"
+            }
+          }
+        ],
+        "event_count": 29,
+        "events_truncated": true,
+        "cursor": 30,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "operations": [
+          {
+            "id": "intent.cancel",
+            "enabled": false,
+            "reason": "host locked"
+          },
+          {
+            "id": "future.commit",
+            "label": "future",
+            "reason": "unknown"
+          }
+        ],
+        "opaque_collection": [
+          {
+            "schema": "vendor.row.v1",
+            "scope_ref": "must-not-leak"
+          },
+          "scalar"
+        ]
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "edge",
+        "status": "running",
+        "intent": {
+          "intent_id": "edge",
+          "state": "running",
+          "revision_hash": "r2",
+          "last_seq": 30
+        },
+        "revision": {
+          "revision": 2,
+          "revision_hash": "r2",
+          "criteria": [
+            "alpha",
+            "beta"
+          ]
+        },
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "o1",
+          "seq": 21,
+          "status": "failed",
+          "revision_hash": "r2",
+          "summary": "failed: failed",
+          "evidence_refs": [
+            "ev1",
+            "absent"
+          ],
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome o1",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "o1",
+            "seq": 21,
+            "status": "failed",
+            "revision_hash": "r2",
+            "summary": "failed",
+            "evidence_refs": [
+              "ev1",
+              "absent"
+            ]
+          }
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "o0",
+          "seq": 10,
+          "status": "partial",
+          "revision_hash": "r1",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome o0",
+          "summary": "partial",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "o0",
+            "seq": 10,
+            "status": "partial",
+            "revision_hash": "r1"
+          }
+        },
+        "criteria": [
+          {
+            "criterion": "alpha",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "beta",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "ev1",
+              "seq": 18,
+              "source": "ci",
+              "freshness": "current",
+              "revision_hash": "r2",
+              "reference": "ci://run/1",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence ev1",
+              "status": "verified",
+              "summary": "ci",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "ev1",
+                "seq": 18,
+                "source": "ci",
+                "freshness": "current",
+                "revision_hash": "r2",
+                "reference": "ci://run/1"
+              },
+              "verified": true,
+              "reason": null
+            }
+          ],
+          "pending": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "ev2",
+              "seq": 19,
+              "source": "review",
+              "freshness": "stale",
+              "revision_hash": "r1",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence ev2",
+              "status": "pending",
+              "summary": "review",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "ev2",
+                "seq": 19,
+                "source": "review",
+                "freshness": "stale",
+                "revision_hash": "r1"
+              },
+              "verified": false,
+              "reason": "bound to a superseded intent revision"
+            },
+            {
+              "display_type": "evidence",
+              "type": "evidence_reference",
+              "record_id": null,
+              "reference": "absent",
+              "source": "absent",
+              "status": "pending",
+              "freshness": "unknown",
+              "verified": false,
+              "reason": "referenced by current work but no evidence record is stored"
+            }
+          ]
+        },
+        "current_work": {
+          "work_id": "w",
+          "title": "Active",
+          "state": "running",
+          "revision_hash": "r2",
+          "created_at": 4,
+          "last_seq": 12,
+          "depends_on": [
+            "done",
+            "missing"
+          ],
+          "display_type": "work",
+          "type": "work",
+          "label": "Active",
+          "status": "running",
+          "revision_current": true,
+          "dependencies_ready": false,
+          "blocked_by": [
+            "missing"
+          ]
+        },
+        "current_attempt": {
+          "attempt_id": "a",
+          "work_id": "w",
+          "state": "terminal",
+          "outcome": "uncertain",
+          "revision_hash": "r2",
+          "created_at": 13,
+          "last_seq": 14,
+          "evidence_refs": [
+            "ev1",
+            "absent"
+          ],
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt a",
+          "status": "uncertain",
+          "revision_current": true
+        },
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {
+            "running": 1,
+            "completed": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": {
+          "kind": "uncertain_attempt",
+          "summary": "The latest attempt finished uncertain; reconcile before retrying",
+          "attempt_id": "a",
+          "next_operation": "work.transition"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "other",
+            "id": "future.commit",
+            "label": "future",
+            "enabled": false,
+            "requires_gate": false,
+            "reason": "unknown",
+            "data": {
+              "id": "future.commit",
+              "label": "future",
+              "reason": "unknown"
+            }
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "g-rec",
+            "seq": 15,
+            "gate_id": "g",
+            "target": "publish",
+            "required": true,
+            "revision_hash": "r2",
+            "scope_ref": "must-not-leak",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate g for publish",
+            "status": "rejected",
+            "summary": "decision: rejected",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "g-rec",
+              "seq": 15,
+              "gate_id": "g",
+              "target": "publish",
+              "required": true,
+              "revision_hash": "r2",
+              "scope_ref": "must-not-leak"
+            },
+            "decision": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "d1",
+              "seq": 17,
+              "gate_id": "g",
+              "decision": "rejected",
+              "revision_hash": "r1",
+              "reason": "old",
+              "display_type": "decision",
+              "type": "ozagia.outcomes.decision.v1",
+              "label": "Decision g",
+              "status": "rejected",
+              "summary": "gate g: rejected",
+              "data": {
+                "schema": "ozagia.outcomes.decision.v1",
+                "record_id": "d1",
+                "seq": 17,
+                "gate_id": "g",
+                "decision": "rejected",
+                "revision_hash": "r1",
+                "reason": "old"
+              }
+            },
+            "revision_current": true,
+            "requires_decision": false
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v7",
+            "label": "Unrecognised gate u-rec",
+            "status": "recorded",
+            "summary": "Unrecognised gate schema 'vendor.gate.v7'; preserved for display",
+            "record_id": "u-rec",
+            "seq": 16,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v7",
+              "record_id": "u-rec",
+              "seq": 16
+            }
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "d1",
+            "seq": 17,
+            "gate_id": "g",
+            "decision": "rejected",
+            "revision_hash": "r1",
+            "reason": "old",
+            "display_type": "decision",
+            "type": "ozagia.outcomes.decision.v1",
+            "label": "Decision g",
+            "status": "rejected",
+            "summary": "gate g: rejected",
+            "data": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "d1",
+              "seq": 17,
+              "gate_id": "g",
+              "decision": "rejected",
+              "revision_hash": "r1",
+              "reason": "old"
+            }
+          }
+        ],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "fx1",
+            "seq": 20,
+            "effect_key": "deploy:1",
+            "state": "uncertain",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown",
+            "display_type": "effect",
+            "type": "ozagia.outcomes.effect_receipt.v1",
+            "label": "Effect fx1",
+            "status": "uncertain",
+            "summary": "deploy:1: uncertain",
+            "data": {
+              "schema": "ozagia.outcomes.effect_receipt.v1",
+              "record_id": "fx1",
+              "seq": 20,
+              "effect_key": "deploy:1",
+              "state": "uncertain",
+              "operation_id": "op-1",
+              "recipient_effect": "unknown"
+            }
+          }
+        ],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "o1",
+            "seq": 21,
+            "status": "failed",
+            "revision_hash": "r2",
+            "summary": "failed: failed",
+            "display_type": "outcome",
+            "type": "ozagia.outcomes.outcome.v1",
+            "label": "Outcome o1",
+            "data": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "record_id": "o1",
+              "seq": 21,
+              "status": "failed",
+              "revision_hash": "r2",
+              "summary": "failed"
+            }
+          }
+        ],
+        "project_links": [
+          {
+            "project_id": "proj",
+            "link_id": "l",
+            "primary": true,
+            "provenance": "imported",
+            "record_id": "p1",
+            "seq": 22
+          }
+        ],
+        "records": [
+          {
+            "display_type": "other",
+            "type": "effect.recorded",
+            "label": "Unrecognised record e1",
+            "status": "recorded",
+            "summary": "Record 'effect.recorded' uses unfamiliar payload schema 'vendor.payload.v7'; preserved for display",
+            "record_id": "e1",
+            "seq": 23,
+            "source": null,
+            "data": {
+              "seq": 23,
+              "record_id": "e1",
+              "event": "effect.recorded",
+              "timestamp": 23,
+              "actor": "fixture",
+              "intent_id": "edge",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.payload.v7",
+                "token": "opaque"
+              }
+            },
+            "event": "effect.recorded",
+            "record": {
+              "seq": 23,
+              "record_id": "e1",
+              "event": "effect.recorded",
+              "timestamp": 23,
+              "actor": "fixture",
+              "intent_id": "edge",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.payload.v7",
+                "token": "opaque"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.event",
+            "label": "Unrecognised record e2",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.event'; preserved for display",
+            "record_id": "e2",
+            "seq": 24,
+            "source": null,
+            "data": {
+              "seq": 24,
+              "record_id": "e2",
+              "event": "vendor.event",
+              "timestamp": 24,
+              "payload": {
+                "opaque": "keep"
+              }
+            },
+            "event": "vendor.event",
+            "record": {
+              "seq": 24,
+              "record_id": "e2",
+              "event": "vendor.event",
+              "timestamp": 24,
+              "payload": {
+                "opaque": "keep"
+              }
+            }
+          }
+        ],
+        "other": [
+          {
+            "display_type": "other",
+            "type": "effect.recorded",
+            "label": "Unrecognised record e1",
+            "status": "recorded",
+            "summary": "Record 'effect.recorded' uses unfamiliar payload schema 'vendor.payload.v7'; preserved for display",
+            "record_id": "e1",
+            "seq": 23,
+            "source": null,
+            "data": {
+              "seq": 23,
+              "record_id": "e1",
+              "event": "effect.recorded",
+              "timestamp": 23,
+              "actor": "fixture",
+              "intent_id": "edge",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.payload.v7",
+                "token": "opaque"
+              }
+            },
+            "event": "effect.recorded",
+            "record": {
+              "seq": 23,
+              "record_id": "e1",
+              "event": "effect.recorded",
+              "timestamp": 23,
+              "actor": "fixture",
+              "intent_id": "edge",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.payload.v7",
+                "token": "opaque"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.event",
+            "label": "Unrecognised record e2",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.event'; preserved for display",
+            "record_id": "e2",
+            "seq": 24,
+            "source": null,
+            "data": {
+              "seq": 24,
+              "record_id": "e2",
+              "event": "vendor.event",
+              "timestamp": 24,
+              "payload": {
+                "opaque": "keep"
+              }
+            },
+            "event": "vendor.event",
+            "record": {
+              "seq": 24,
+              "record_id": "e2",
+              "event": "vendor.event",
+              "timestamp": 24,
+              "payload": {
+                "opaque": "keep"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.effect.v1",
+            "label": "Unrecognised effect fx2",
+            "status": "recorded",
+            "summary": "Unrecognised effect schema 'vendor.effect.v1'; preserved for display",
+            "record_id": "fx2",
+            "seq": null,
+            "source": null,
+            "data": {
+              "schema": "vendor.effect.v1",
+              "record_id": "fx2"
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.outcome.v1",
+            "label": "Unrecognised outcome o2",
+            "status": "recorded",
+            "summary": "Unrecognised outcome schema 'vendor.outcome.v1'; preserved for display",
+            "record_id": "o2",
+            "seq": null,
+            "source": null,
+            "data": {
+              "schema": "vendor.outcome.v1",
+              "record_id": "o2"
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.evidence.v2",
+            "label": "Unrecognised evidence ev3",
+            "status": "recorded",
+            "summary": "Unrecognised evidence schema 'vendor.evidence.v2'; preserved for display",
+            "record_id": "ev3",
+            "seq": null,
+            "source": null,
+            "data": {
+              "schema": "vendor.evidence.v2",
+              "record_id": "ev3",
+              "opaque": true
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v7",
+            "label": "Unrecognised gate u-rec",
+            "status": "recorded",
+            "summary": "Unrecognised gate schema 'vendor.gate.v7'; preserved for display",
+            "record_id": "u-rec",
+            "seq": 16,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v7",
+              "record_id": "u-rec",
+              "seq": 16
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.row.v1",
+            "label": "Unrecognised record",
+            "status": "recorded",
+            "summary": "Unrecognised record type 'vendor.row.v1'; preserved for display",
+            "record_id": null,
+            "seq": null,
+            "source": "opaque_collection",
+            "data": {
+              "schema": "vendor.row.v1",
+              "scope_ref": "must-not-leak"
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "record from opaque_collection",
+            "label": "Unrecognised record from opaque_collection",
+            "status": "unknown",
+            "summary": "Unrecognised record from opaque_collection value preserved for display",
+            "source": "opaque_collection",
+            "data": "scalar"
+          }
+        ],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "ev1",
+              "reference": "ci://run/1",
+              "seq": 18,
+              "source": "ci",
+              "status": "verified"
+            },
+            {
+              "record_id": "ev2",
+              "reference": null,
+              "seq": 19,
+              "source": "review",
+              "status": "pending"
+            },
+            {
+              "record_id": null,
+              "reference": "absent",
+              "seq": null,
+              "source": "absent",
+              "status": "pending"
+            }
+          ],
+          "events": [
+            {
+              "seq": 23,
+              "record_id": "e1",
+              "event": "effect.recorded",
+              "timestamp": 23
+            },
+            {
+              "seq": 24,
+              "record_id": "e2",
+              "event": "vendor.event",
+              "timestamp": 24
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 24,
+          "record_id": "e2",
+          "event": "vendor.event",
+          "timestamp": 24
+        },
+        "last_updated_seq": 30,
+        "cursor": 30,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "omitted": {
+          "events": 27,
+          "events_truncated": true,
+          "reason": "bounded"
+        }
+      }
     }
   ]
 }
