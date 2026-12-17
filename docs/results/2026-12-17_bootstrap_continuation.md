@@ -1364,8 +1364,9 @@ external journal contract cases still pass; it does not qualify that journal
 as production authority. The harness calls the B1 queue projector directly
 and constructs B2 events for its test journal; it does not instantiate this
 repository's portfolio-admission crate against the sibling `FileJournal`.
-The joined B3 `ClaimJournal` host binding therefore remains unproven. The local
-admission tests use an in-memory adapter contract, not the sibling journal.
+The separate disposable probe below now exercises that direct adapter-to-file
+join. The local admission crate's own tests continue to use an in-memory
+adapter contract; no sibling dependency or production host was added.
 
 The local admission adapter preserves the qualified task address, exact B1
 snapshot and source revision vector, expected journal revision, canonical
@@ -1376,6 +1377,24 @@ approval evidence still requires a separate trusted authenticated provenance
 channel, and worker lease remains an SDK host responsibility. No live graph was
 admitted; current real-plan projection has zero candidates. No repository or
 journal data was changed by this retest.
+
+A second disposable integration probe bound this branch's real
+`ClaimJournal` trait directly to the sibling `FileJournal` by decoding the
+adapter's `qualified_claim_event_json` into the sibling's typed `Event` and
+calling its public `append`/`replay` methods. In a fresh private temporary
+journal it passed: claim append/restart replay, exact duplicate claim retry
+without an extra record, commit lost-reply retry with one revision advance,
+and cancellation followed by commit refusal and replayed cancellation state.
+Local invocation was `TMPDIR=/tmp/ozagia-bootstrap-private cargo run --offline
+--locked --manifest-path "$OZAGIA_JOIN_PROBE/Cargo.toml"`; the disposable probe
+source and its local path binding are not tracked, and its directory variable
+is machine-local. After this join, the local admission crate still passed all
+15 tests and the external six-case B2 harness still passed all six; formatting
+was clean. The join validates wire and reducer compatibility only. It does not
+promote the sibling journal to a supported dependency, implement authenticated
+G2 evidence, authorize graph roots, implement the SDK host lease, or make this
+a production host. No sibling source, approved manifest, live graph, or
+production journal was changed.
 
 ## B3 admission preview approval-provenance round trip
 
