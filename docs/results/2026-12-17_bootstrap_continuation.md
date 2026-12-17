@@ -1859,6 +1859,26 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## Joined B3/B5 read-only portfolio preview boundary
+
+Re-ran the actual authorized portfolio snapshot through Python export and the
+unified Rust `brief`, `impact`, and `queue` CLI. The Python SDK T2 brief/impact
+objects equaled Rust outputs using the exact same exported JSON; each output
+was bound to snapshot
+`647aafa6b5280636b577b68fe9c5a3190637ed6efa55eba4356f4f10e4b442ec`. Snapshot
+coverage: 6 explicitly declared members, 7 plans, 128 task rows, 149 edges.
+SDK task `ozma-sdk-coherence:interface-intent:T2` is `blocked` and `stale`, with
+blockers I1/T0. Impact traverses the same six declared consumers in SDK and
+Ozagia: SDK T3/T4/IQ and Ozagia I5/O2/O4. Rust queue reports 0 candidates, 68
+blocked, 60 unknown, 0 verified-done and 0 ambiguous. Every CI state remains
+unknown; the queue result is a view, not an admission or readiness grant.
+
+This is portfolio and MR1 preview integration evidence, not B3/B5 completion.
+The B2 journal and G2 approvals are not bound to a production coordinator;
+there is no durable claim/admission, effect recovery, two-worker coordination,
+independent verifier or restart-resume flow. B4 canary coverage remains a
+scripted single-task CLI bridge; no effect/dispatch was attempted.
+
 ## Re-run joined B4 MR1 CLI canary
 
 The preserved B4 native harness checkout and its private virtualenv were
