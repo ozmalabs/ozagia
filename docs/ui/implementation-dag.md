@@ -257,11 +257,39 @@ effects, disable-before-confirm refusal, stale-confirm refusal after
 reenablement, one fresh activation, lost-reply owner reconciliation with one
 effect total, then reused-row-ID remount and revocation with old input refused.
 
-This is a handoff and acceptance shape, not T2 implementation or qualification.
-The shared trace and its Node reader establish declared fixture invariants
-only; there is no live DOM source capture, patch-gap/reconnect test, browser
-owner receipt, or independently captured source-driven/Ozma-driven trace in
-this Rust worktree. Keep the Svelte bridge non-production and make every
-effect-bearing request pass to the original runtime for authorization and
-execution. Feed T2 evidence into A4 and wait for T1/I3 evidence before T3;
-preserve existing G2/G3/G4, publication, merge, tag and pin gates.
+The O7 Rust worktree has no T2 consumer, but the existing isolated candidate
+on `codex/ozagia-o2-dom-intent@d131481` already provides a live Svelte
+component, DOM adapter and dedicated Firefox page. Its handoff is
+`docs/ui/interface-intent-dom-pilot.md`. `InterfaceIntentAdapter` keeps owner
+keys private, scopes random DOM IDs by application instance/authority scope/
+binding generation, preserves IDs across reorder for the same entity, and
+rejects stale revisions and generations. Permission loss, focus/property
+changes, DOM mutation and reconnect revoke the view and remove exposed values.
+Only explicit confirmation calls the injected owner; selection/rendering have
+zero effects. Lost acknowledgements and absent effects require owner
+reconciliation, reuse the same operation identity on a permitted retry, and
+never produce duplicate effects. Late receipts cannot restore a revoked view.
+
+That candidate has four jsdom Svelte tests and four dedicated Firefox browser
+cases, including reorder with zero effects, one effect after confirmation,
+revocation before/after confirmation, property/reconnect changes, DOM tamper
+and focus loss. Fixture `web/fixtures/interface-intent-dom.v1.json` SHA-256:
+`8c4b692a2a3c419a31c7bff07f5ab70983afa26027833f10d2c5da2ca23fe429`;
+adapter SHA-256 `8b6eb780f4a333cd3b8d663b896a90d764d35f49a857774a8f35a729de0b2012`;
+Svelte component SHA-256
+`eef14e544bfe97925623a980cd708fce3480f244d8605183c9ac50e67406d98e`; browser
+test SHA-256
+`0a595dfcd356624a8ba05468cae9df174d94e3a6fa5bcc4bc14ee379cc1f3ac9`. The
+candidate's recorded validation is zero `svelte-check` warnings, 309 web
+tests, and four Firefox 1509 headless cases. This is isolated fake-owner
+evidence; do not duplicate its slice in O7.
+
+T2 remains a candidate, not qualified: no real original-runtime adapter or
+host event wiring, no independently captured source-driven/Ozma-driven
+cross-runtime traces, no T3 round trip, and no A4 review are present. Feed T2
+evidence into A4 and wait for T1/I3 evidence before T3. Keep the Svelte bridge
+non-production and pass all effect-bearing requests to the original runtime
+for authorization and execution. Recipient outcome is measured only by the
+fake owner receipt; contribution is the scoped adapter behavior; alternative
+cost remains an unmeasured comparison to retaining the existing owner. Preserve
+G2/G3/G4, publication, merge, tag and pin gates.
