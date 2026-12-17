@@ -230,3 +230,38 @@ only for missing decisive information. At recipient selection, assess recipient
 outcome, contribution, and alternative cost separately, compare with doing
 nothing, and report inquiry cost separately from the recipient outcome. This
 read-only CLI does not collapse those dimensions into projection weights.
+
+## Interface intent consumer handoff for T2/T3 (2026-12-17)
+
+Carry the Ozagia consumer work from
+`ozma-sdk-coherence@3b832d0:docs/interface-intent-plan.md` and its linked draft
+`spec/prose/profiles/interface-intent.md` into T2/T3. The current plan defines
+T2 as a live Svelte/DOM bridge on a non-production console slice, with T0 and I1
+as prerequisites; T3 depends on T1, T2 and I3 and carries both translation
+directions into A4. These remain candidate evidence gates and do not alter the
+SDK delivery DAG, existing A4 approval, or production route.
+
+The current shared trace fixture
+`ozma-sdk-coherence/conformance/golden/interface-intent-i0.json` has SHA-256
+`f8fe548623351207c2d6899e4bf29f54418210d2251eefb77ec7fb9fa3`. The independent
+Node reader `conformance/suites/core/interface-intent-consumer.mjs` passes its
+one fixture-invariant test; it explicitly does not test a renderer or provider.
+Stable entity identity must include the scoped instance/entity identity and
+binding generation, never a row position or label. Reorder and remount may
+preserve display IDs only when that binding identity is unchanged. Permission
+revocation invalidates old input, hides revoked values and requires fresh
+owner-authorized state before reactivation. Confirmation/reconnect must
+reconcile with the original runtime owner; retries cannot create another
+effect. The observable acceptance trace is selection/draft/layout with zero
+effects, disable-before-confirm refusal, stale-confirm refusal after
+reenablement, one fresh activation, lost-reply owner reconciliation with one
+effect total, then reused-row-ID remount and revocation with old input refused.
+
+This is a handoff and acceptance shape, not T2 implementation or qualification.
+The shared trace and its Node reader establish declared fixture invariants
+only; there is no live DOM source capture, patch-gap/reconnect test, browser
+owner receipt, or independently captured source-driven/Ozma-driven trace in
+this Rust worktree. Keep the Svelte bridge non-production and make every
+effect-bearing request pass to the original runtime for authorization and
+execution. Feed T2 evidence into A4 and wait for T1/I3 evidence before T3;
+preserve existing G2/G3/G4, publication, merge, tag and pin gates.
