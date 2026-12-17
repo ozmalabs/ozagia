@@ -2915,6 +2915,36 @@ length, and partial/unresolved status. Snapshot
 13 tasks and partial because unresolved dependencies remain. This parity result
 does not imply a complete portfolio ordering.
 
+## B2 disposable admission-to-journal join proof
+
+Built a throwaway Rust harness under `/tmp/ozagia-admission-journal-join` that
+implements the admission crate's `ClaimJournal` by serializing its
+`ApprovedClaim` as B2 `Event::QualifiedClaim` and calling the sibling
+`FileJournal::append`. This validates the interface join without adding a
+second journal reducer or changing either source crate.
+
+The two integration tests passed these cases: approved qualified claim append;
+ambiguous `unblocked_unknown` capability remains unchanged; simulated lost
+reply after durable append followed by exact retry with one event; reopening
+and replaying the journal; cancellation fences commit; stale snapshot refusal;
+and overlapping active claim refusal without an extra append.
+
+Exact command:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-admission-journal-join-target \
+  cargo test --offline --locked \
+  --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
+```
+
+Result: 5 passed across 2 suites (including dependency unit/doc-test suites).
+Nine compiler warnings originate in the sibling journal crate. This is a
+synthetic offline contract proof only: caller-supplied approval booleans are
+not authenticated, the sibling file writer remains explicitly disposable,
+the harness is not committed, and this does not establish production authority,
+SDK host-lease integration, G2 authorization, live dispatch, or write safety in
+any project checkout.
+
 ## B2 qualified admission adapter boundary
 
 The admission crate is implemented through a typed `ClaimJournal` interface and
