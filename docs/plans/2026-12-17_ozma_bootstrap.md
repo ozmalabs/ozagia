@@ -35,23 +35,14 @@ worktree evidence (including I0o/I0u) is not proof of integration on main.
 
 ## Model routing for the Ozma pilot
 
-Reserve Astra for explicit design work: architecture, new contracts and
-trade-offs that change an accepted design. Coordination must work with Astra
-disabled. Compute readiness, ownership, budgets, retries and evidence checks
-in code. Use a configured non-Astra model only where language interpretation
-or summarization is needed. Implementation and review use their own non-Astra
-routes. Apply this policy through Ozagia's model registry, not provider IDs
-hard-coded into the scheduler. Retries and fallback must respect the same roles.
-
-When a task needs design, open a linked decision with the question, constraints,
-options and affected graph revisions. Route only that bounded request to Astra.
-Return the decision to the shared graph; it does not grant execution authority.
-If unavailable, park the decision and continue independent work.
-
-B3/B5 acceptance: with Astra absent, replay scheduling, handoff, interruption,
-verification and reporting with zero Astra requests. Then inject one design
-question and verify only its design step targets Astra. Record role, route,
-reason and actual usage per attempt, including failures. Use scripted providers.
+Use the [adaptive routing design](2026-12-17_adaptive_model_routing.md).
+Keep scheduling, ownership, admission and evidence checks deterministic.
+“Astra only for design” is a selectable Ozma policy, not a universal limit.
+Design decisions retain linked questions, options, affected revisions and
+review outcomes. No model decision confers authority. B4 records observations;
+B3/B5 replay policies offline including coordination without Astra, local-only,
+global pins and depleted quotas. Do not make learned routing a prerequisite
+for the first single-model run. Preserve current explicit routes until opt-in.
 
 ## One logical graph, multiple authoritative sources
 

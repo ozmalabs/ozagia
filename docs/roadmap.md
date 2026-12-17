@@ -18,6 +18,8 @@ engineering order. Deliver one shared project graph and a restartable native
 coding workflow across repositories before broadening subsystem coverage.
 The milestones below remain release gates, not a requirement to finish the
 entire Rust migration before using Ozagia to coordinate that migration.
+The [adaptive model routing pilot](plans/2026-12-17_adaptive_model_routing.md)
+starts with outcome logging and offline policy replay alongside B3–B5.
 
 ## December 12 integration priorities
 
@@ -1222,7 +1224,7 @@ These are not on the release path:
 
 - a separate full agent UI or IDE replacement;
 - bundling Ocelot, a model, an embedding model or a vector database;
-- automatic model routing, automatic blocking review or autonomous remediation;
+- default-on live routing for existing installations, automatic blocking review or autonomous remediation;
 - a hosted review/search service or multi-tenant access control;
 - bulk citation mirroring, paywall bypass or automatic support claims;
 - importing the historical Ozma protocol wholesale as a normative runtime;

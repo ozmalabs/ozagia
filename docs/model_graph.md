@@ -13,6 +13,10 @@ It is **advisory**. It never calls a model, contacts a provider or changes
 standard-library only, and the profiles are curated approximations rather than
 authoritative provider metadata.
 
+The [adaptive routing proposal](plans/2026-12-17_adaptive_model_routing.md)
+uses this inventory as input. Observed ability, task difficulty, user cost and
+endpoint readiness are separate from model similarity.
+
 ```python
 from ozagia.core import model_graph
 
