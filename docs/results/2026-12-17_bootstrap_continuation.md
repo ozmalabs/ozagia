@@ -2514,7 +2514,7 @@ dependency.
 Verification after recording this canary:
 
 ```sh
-.venv/bin/python -m pytest -q tests/test_portfolio.py tests/test_portfolio_cli.py
+.venv/bin/python -m pytest -q tests/test_portfolio.py
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
