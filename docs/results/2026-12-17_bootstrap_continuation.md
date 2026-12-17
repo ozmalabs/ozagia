@@ -2429,10 +2429,11 @@ accepted versioned B2 crate/API and deployment-owned path policy.
 The external disposable claim-check harness still passes all six acceptance
 cases against the current sibling journal: required preview, competing race and
 restart, live-claim epoch fencing, active-conflict preservation across re-preview,
-expired-overlap replay, cancellation fencing and lost-reply idempotency. The
-bootstrap adapter remains a read-only claim-proposal boundary over B1 bytes; its
-`ClaimJournal` trait is not bound here to the external journal, and this run did
-not append claims or operate SDK host leases.
+expired-overlap replay, cancellation fencing and lost-reply idempotency. The committed bootstrap adapter remains a read-only claim-proposal boundary over
+B1 bytes; its `ClaimJournal` trait has no committed production implementation.
+The separate `/tmp` contract harness implements the trait against the sibling's
+disposable `FileJournal`, as detailed above; that harness did not operate SDK
+host leases or project workspaces.
 
 All three bootstrap Rust crates passed the offline acceptance commands:
 queue 27, admission 17, client 18; formatting clean for each. A fresh local
