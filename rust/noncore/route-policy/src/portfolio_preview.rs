@@ -44,6 +44,8 @@ struct Member {
 struct Task {
     id: String,
     project: String,
+    plan: String,
+    local_id: String,
     status: String,
     readiness: String,
     #[serde(default)]
@@ -54,10 +56,11 @@ struct Task {
     risk: Option<RiskTier>,
 }
 
-#[derive(Deserialize, Copy, Clone, PartialEq, Eq)]
+#[derive(Deserialize, Copy, Clone, PartialEq, Eq, Default)]
 #[serde(rename_all = "snake_case")]
 enum RiskTier {
     Routine,
+    #[default]
     Elevated,
     Critical,
 }
@@ -268,12 +271,6 @@ fn assess_inquiry(
     })
 }
 
-impl Default for RiskTier {
-    fn default() -> Self {
-        Self::Elevated
-    }
-}
-
 impl serde::Serialize for RiskTier {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
@@ -344,6 +341,9 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     {
         return Err("task is outside the authorized portfolio scope");
     }
+    if task.id != format!("{}:{}:{}", task.project, task.plan, task.local_id) {
+        return Err("task qualified identity does not match portfolio fields");
+    }
     if task.status.trim().is_empty()
         || task.status.trim().eq_ignore_ascii_case("unknown")
         || task.readiness.trim().is_empty()
@@ -409,7 +409,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         .map(|member| member.id.clone())
         .collect();
     scope.sort();
-    Ok(serde_json::to_value(PreviewReport {
+    serde_json::to_value(PreviewReport {
         schema: "ozagia.portfolio-route-report.v1",
         task_id: task.id.clone(),
         scope,
@@ -432,5 +432,5 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         inquiry,
         route_report,
     })
-    .map_err(|_| "cannot serialize route preview")?)
+    .map_err(|_| "cannot serialize route preview")
 }

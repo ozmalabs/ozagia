@@ -544,6 +544,22 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
+## B3/B5 route preview refuses contradictory qualified task fields
+
+The Rust portfolio-route preview previously selected exactly one task by `task_id` and checked that its `project` appeared in the scoped member list, but did not require the task’s serialized `id` to equal `project:plan:local_id`. A contradictory B1 envelope could therefore present one qualified identity while attributing its fields and source to another in-scope plan. The preview now refuses that inconsistency before evaluating inquiry or routing. Regression cases mutate project (while adding that project to the member list), plan, and local ID independently; each fails with `task qualified identity does not match portfolio fields`.
+
+The preview still has no authority to admit or dispatch, and a graph digest is still supplied by the authorized caller. This change only rejects contradictory identity fields in the already-provided graph envelope. No live candidate exists in the current graph, so no real routing recommendation or B3 admission was attempted.
+
+Verification after the final Rust code edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: route-policy tests **20 passed** across five suites; formatting and Clippy passed. Clippy initially surfaced two warnings in the touched module (manual derivable default and needless question mark); both were corrected before the passing final check.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

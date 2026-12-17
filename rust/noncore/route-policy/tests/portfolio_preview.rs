@@ -129,6 +129,26 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
 }
 
 #[test]
+fn preview_refuses_task_id_that_disagrees_with_qualified_fields() {
+    for (field, value) in [
+        ("project", "other"),
+        ("plan", "other-plan"),
+        ("local_id", "other-task"),
+    ] {
+        let mut input = fixture();
+        if field == "project" {
+            input["portfolio"]["members"] = json!([{"id":"sdk"}, {"id":"other"}]);
+        }
+        input["portfolio"]["tasks"][0][field] = json!(value);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "task qualified identity does not match portfolio fields",
+            "mismatched {field} must not be accepted"
+        );
+    }
+}
+
+#[test]
 fn preview_refuses_duplicate_qualified_task_ids() {
     let mut input = fixture();
     let duplicate = input["portfolio"]["tasks"][0].clone();
