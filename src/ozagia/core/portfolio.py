@@ -331,7 +331,17 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
     member_by_id = {member["id"]: member for member in members if isinstance(member.get("id"), str)}
     source_heads = {member_id: member.get("observed", {}).get("head")
                     for member_id, member in member_by_id.items()}
-    evidence = _ci_evidence(raw.get("ci", []), tasks, source_heads)
+    ci_value = raw.get("ci", [])
+    rejected_ci: list[dict[str, Any]] = []
+    if not isinstance(ci_value, list) and allowed_projects is None:
+        rejected_ci.append({
+            "index": None,
+            "row_digest": _digest(json.dumps(
+                ci_value, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, default=str).encode("ascii")),
+            "reason": "ci_receipts_must_be_array",
+        })
+    evidence = _ci_evidence(ci_value, tasks, source_heads)
     for task in tasks:
         member = member_by_id.get(task["project"], {})
         observed = member.get("observed", {})
@@ -398,7 +408,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             "snapshot_digest": snapshot_digest,
             "members": members, "tasks": tasks, "edges": edges, "cycles": cycles,
             "rejected_rows": rejected_rows, "rejected_links": rejected_links,
-            "ci_evidence": evidence,
+            "rejected_ci": rejected_ci, "ci_evidence": evidence,
             "critical_path": critical,
             "counts": {"members": len(members),                        "plans": sum(len(m["plans"]) for m in members),
                        "plans_without_tasks": sum(
@@ -407,6 +417,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                        "tasks": len(tasks), "edges": len(edges),
                        "rejected_rows": len(rejected_rows),
                        "rejected_links": len(rejected_links),
+                       "rejected_ci": len(rejected_ci),
                        "omissions": sum(len(m["omissions"]) for m in members),
                        "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges),
                        "stale_ci": sum(task["ci"]["state"] == "stale" for task in tasks),

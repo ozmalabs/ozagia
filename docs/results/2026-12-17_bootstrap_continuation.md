@@ -1642,6 +1642,23 @@ Verification after implementation and regression edits:
 
 This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
 
+## Portfolio malformed CI container diagnostics
+
+A non-array top-level `ci` manifest value now produces a digest-only
+`rejected_ci` diagnostic rather than silently disappearing as if no receipts
+were supplied. It does not change readiness: tasks remain `unknown` without
+valid per-task receipts. Under an explicit project scope, malformed opaque CI
+containers are suppressed to avoid disclosing unqualified hidden receipt data.
+The regression verifies both behaviors and payload non-disclosure.
+
+Verification:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+```
+Result: 41 portfolio tests passed; Ruff clean.
+
 ## B3 fresh authorized queue canary
 
 Executed the current explicit local manifest through the Python graph exporter
