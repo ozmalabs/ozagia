@@ -290,21 +290,19 @@ def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, m
 
 
 def test_native_agent_repairs_after_failed_developer_tests(repo, tmp_path):
-    results = iter([
-        {'output': 'Developer unittest suite: exit 1\nFAILED (failures=1)',
-         'test_run': {'runner': 'fixture', 'suite': 'developer_unittest', 'exit_code': 1,
-                      'timed_out': False}},
-        {'output': 'Developer unittest suite: exit 0\\nRan 2 tests',
-         'test_run': {'runner': 'fixture', 'suite': 'developer_unittest', 'exit_code': 0,
-                      'timed_out': False}},
-    ])
-    calls = []
+    from ozagia.eval.fulfillment_build import developer_tests
 
-    def run_tests(_remaining):
-        result = next(results)
+    calls = []
+    (repo / 'tests' / 'test_mod.py').write_text(
+        'import unittest\nfrom pkg.mod import add\n\n'
+        'class AddTests(unittest.TestCase):\n'
+        '    def test_add(self):\n        self.assertEqual(add(1, 2), 3)\n',
+        encoding='utf-8')
+
+    def run_tests(remaining):
+        result = developer_tests(repo, remaining)
         calls.append(result['test_run']['exit_code'])
         return result
-
     script = [
         reply(tool_call('run_tests', {}, 'failed-tests')),
         reply(tool_call('edit', {'path': 'pkg/mod.py', 'oldString': 'return a - b',
