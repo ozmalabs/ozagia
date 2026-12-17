@@ -329,6 +329,39 @@ pub fn router_with_view(
     )
 }
 
+/// Build the opt-in filesystem-backed aperture and graph-view routes.
+///
+/// One aperture source instance backs both routes, so the catalog listing and
+/// `/api/view` observe the same project overrides. Project root and state-dir
+/// override are explicit host inputs; this function reads no environment.
+pub fn router_with_filesystem_view(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    project_root: PathBuf,
+    state_dir_override: Option<PathBuf>,
+    graph_relative_path: PathBuf,
+    max_graph_bytes: i64,
+) -> Router {
+    let aperture_source: Arc<dyn ApertureSource> =
+        Arc::new(FilesystemApertureSource::new(project_root.clone()));
+    let view_source: Arc<dyn ViewSource> = Arc::new(ReportViewSource::for_project_root(
+        project_root,
+        state_dir_override,
+        graph_relative_path,
+        max_graph_bytes,
+        aperture_source.clone(),
+    ));
+    router_with_read_sources(
+        authenticator,
+        source,
+        OptionalReadSources {
+            apertures: Some(aperture_source),
+            resources: None,
+            view: Some(view_source),
+        },
+    )
+}
+
 fn build_router(
     authenticator: Arc<dyn Authenticator>,
     source: Arc<dyn StatusSource>,

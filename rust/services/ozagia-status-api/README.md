@@ -30,6 +30,11 @@ The host must inject trusted interfaces:
   does not inspect process environment.
 - `OptionalReadSources` lets the host mount the aperture and resource routes
   together while preserving one shared authentication boundary.
+- `router_with_filesystem_view` composes one `FilesystemApertureSource` into
+  both `/api/apertures` and `/api/view`, keeping the catalog observed by the
+  projection identical to the catalog returned by the read endpoint. The
+  caller still supplies trusted authentication, project root and state
+  override.
 
 `/api/status`, `/api/apertures` and `/api/resources` still require a system
 token or system OIDC principal. The opt-in `/api/view` route admits a signed-in

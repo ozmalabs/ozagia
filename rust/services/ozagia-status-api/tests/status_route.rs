@@ -9,9 +9,9 @@ use axum::{
 };
 use http_body_util::BodyExt;
 use ozagia_status_api::{
-    router, router_with_apertures, router_with_read_sources, router_with_resources,
-    router_with_view, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
-    FilesystemApertureSource, OptionalReadSources, ReportViewSource, ResourceSource,
+    router, router_with_apertures, router_with_filesystem_view, router_with_read_sources,
+    router_with_resources, router_with_view, ApertureSource, ApertureSourceError, AuthOutcome,
+    Authenticator, FilesystemApertureSource, OptionalReadSources, ReportViewSource, ResourceSource,
     ResourceSourceError, StatusSource, StatusSourceError, ViewRequest, ViewSource, ViewSourceError,
 };
 use serde_json::{json, Value};
@@ -205,6 +205,51 @@ fn filesystem_aperture_source_loads_bounded_overrides_without_following_links() 
         symlink(&outside, tree.0.join("ozagia/apertures/external.toml")).unwrap();
         assert!(source.apertures().is_err());
     }
+}
+
+#[tokio::test]
+async fn filesystem_view_router_shares_catalog_and_projects_for_authorized_reader() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../crates/ozagia-report/fixtures/view/cases.json"
+    ))
+    .unwrap();
+    let case = &fixture["cases"][0];
+    let tree = PrivateTree::new();
+    std::fs::create_dir_all(tree.0.join("ozagia/apertures")).unwrap();
+    std::fs::create_dir_all(tree.0.join(".ozagia")).unwrap();
+    std::fs::write(
+        tree.0.join("ozagia/apertures/projection.toml"),
+        "id='projection'\ntitle='Projection'\n[resolves]\nnodes=['Repo','File','Claim']\nedges=['contains','supports']\n[limits]\nmax_nodes=2\nmax_edges=1\ntruncate='degree'\n",
+    )
+    .unwrap();
+    std::fs::write(tree.0.join(".ozagia/graph.json"), case["graph"].to_string()).unwrap();
+    let app = router_with_filesystem_view(
+        Arc::new(FakeAuth),
+        Arc::new(FakeStatus::default()),
+        tree.0.clone(),
+        None,
+        "graph.json".into(),
+        1024 * 1024,
+    );
+
+    let view_response = request(
+        app.clone(),
+        Method::GET,
+        "/api/view?aperture=projection",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(view_response.status(), StatusCode::OK);
+    let view: Value = serde_json::from_slice(&body(view_response).await).unwrap();
+    assert_eq!(view["aperture"], "projection");
+    assert_eq!(view["nodes"], case["expected"]["nodes"]);
+    assert_eq!(view["edges"], case["expected"]["edges"]);
+    assert_eq!(view["omitted"], case["expected"]["omitted"]);
+
+    let catalog_response = request(app, Method::GET, "/api/apertures", Some("system-token")).await;
+    assert_eq!(catalog_response.status(), StatusCode::OK);
+    let catalog: Value = serde_json::from_slice(&body(catalog_response).await).unwrap();
+    assert_eq!(catalog["projection"]["title"], "Projection");
 }
 
 async fn body(response: axum::response::Response) -> Vec<u8> {
