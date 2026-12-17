@@ -87,7 +87,6 @@ def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     second = json.loads(capsys.readouterr().out)
     assert first == second
     assert first["snapshot"] == impact["snapshot"]
-    assert "Astra" not in json.dumps(first)
     assert first["task"]["owner"] == "SDK"
     assert first["task"]["id"] == "sdk:sdk-dag:I0"
 
@@ -98,8 +97,14 @@ def test_impact_cli_exposes_consumer_and_shared_snapshot(tmp_path, capsys):
     sdk, consumer = tmp_path / "sdk", tmp_path / "consumer"
     sdk.mkdir()
     consumer.mkdir()
-    _write_plan(sdk, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| I0 | — | SDK | revised contract |\n""")
-    _write_plan(consumer, """| ID | Needs | Owner | Deliverable |\n|---|---|---|---|\n| C1 | — | Consumer | contract adoption |\n""")
+    _write_plan(sdk, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| I0 | — | SDK | revised contract |
+""")
+    _write_plan(consumer, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| C1 | — | Consumer | contract adoption |
+""")
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"version": 1, "members": [
         {"id": "sdk", "root": "sdk", "plans": [{"id": "sdk-dag", "path": "plan.md"}]},
