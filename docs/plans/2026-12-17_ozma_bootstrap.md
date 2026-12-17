@@ -348,20 +348,26 @@ passed. This is simulator evidence only, not route qualification or a live
 coordination workflow.
 
 B2 queue-admission boundary checkpoint: `cargo fmt --manifest-path
-rust/noncore/portfolio-admission/Cargo.toml -- --check` and offline locked tests
-pass (4 adapter tests). The adapter binds explicit operator and G2 approvals to
-qualified `project:plan:local_id`, `TaskAddress`, B1 snapshot digest, source
-revision vector, workspace paths, owner, generation, and expiry. It refuses
-snapshot/revision drift and preserves `unblocked_unknown` rather than asserting
-readiness. It exposes only approval, preview, claim, cancel, and commit through
-a `ClaimJournal` interface; it has no dispatch API. The B2 contract's six-case
-external Linux harness passes via
+rust/noncore/portfolio-admission/Cargo.toml -- --check` and
+`cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml` pass (7 adapter tests). Admission
+now derives candidates directly from the B1 graph using the Rust queue reducer,
+checks the exact graph-export SHA-256 against the approval envelope, and
+validates normalized relative workspace paths. It refuses duplicate qualified
+tasks, invalid member scope, snapshot/source-revision drift, stale journal
+revision, absent operator/G2 approval, terminal/unknown-status work and unsafe
+paths; `unblocked_unknown` remains unchanged in the returned capability.
+
+`ClaimJournal` now specifies idempotent ensure semantics for approval,
+preview and claim. Simulated lost approval/claim replies retry without a second
+approval revision; conflicting approval/claim retries remain refusals. These
+seven tests exercise the adapter contract using an in-memory behavioral fixture,
+not a concrete B2 binding. The external B2 Linux harness independently passes
+all six append/replay acceptance cases with
 `TMPDIR=/tmp cargo test --offline --locked --manifest-path
-/applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`
-(race/restart, durable expired-overlap replay, live-claim fencing, preview
-conflict preservation, preview requirement, cancellation/stale epoch/lost-reply
-deduplication). Adjacent locked Rust tests pass: queue 2, portfolio-view 5,
-route-policy/MR1 16.
+/applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`.
+Adjacent locked Rust tests pass: queue 2, portfolio-view 5, route-policy/MR1
+16; admission and route-policy formatting checks pass.
 
 This is an isolated adapter contract, not a production journal binding: the
 B2 crate describes its file writer as disposable/not production authority, and

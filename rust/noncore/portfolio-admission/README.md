@@ -1,11 +1,15 @@
 # Portfolio admission adapter
 
-A Rust-first boundary from a read-only B1 queue snapshot to the B2 journal claim
-API. This crate deliberately has no dependency on a worktree-local copy of the
-journal crate. `ClaimJournal` is the narrow adapter contract; a host must bind it
-to the approved B2 `State`/`FileJournal` implementation and preserve the journal's
-atomic append/replay behavior. The adapter crate itself does not claim durable
-ownership.
+A Rust-first boundary from a read-only B1 graph snapshot to the B2 journal claim
+API. The adapter runs the B1 Rust queue projection directly over supplied graph
+JSON and checks its exact-byte SHA-256 against the approval envelope before
+projection. This catches accidental or malicious artifact mutation relative to
+the pinned approval; it does not replace a trusted authorization issuer or
+recompute B1's source-derived snapshot digest. This crate deliberately has no
+dependency on a worktree-local copy of the journal crate. `ClaimJournal` is the
+narrow adapter contract; a host must bind it to the approved B2
+`State`/`FileJournal` implementation and preserve atomic append/replay. The
+adapter crate itself does not claim durable ownership.
 
 ## Admission invariants
 
@@ -15,8 +19,13 @@ ownership.
   expiry. The host must construct these fields from the reviewed approval; the
   booleans are assertions, not cryptographic authorization tokens.
 - Current snapshot and source revisions must exactly match the approval before
-  any journal operation. The expected journal revision is checked before the
-  approval event is recorded.
+  any journal operation. `ensure_approval` checks the expected journal revision
+  on first append and recognizes only an identical idempotent retry after a lost
+  reply. Preview and claim retries must likewise recognize only the exact same
+  paths/revision or owner/generation/expiry tuple; conflicting retries fail.
+- Workspace paths are nonempty normalized relative paths with no traversal,
+  empty segments, controls, or duplicate spellings. This constrains journal
+  preview scope; the host still must authorize the checkout root.
 - Queue candidacy alone does not admit work. `unblocked_unknown` remains
   `unblocked_unknown` in the returned capability. Admission records operator
   intent; it does not assert CI/readiness or authorize model execution.

@@ -10,5 +10,6 @@ publish = false
 ozagia-portfolio-queue = { path = "../portfolio-queue" }
 serde = { version = "=1.0.219", features = ["derive"] }
 serde_json = "=1.0.133"
+sha2 = "=0.10.9"
 
 [workspace]
