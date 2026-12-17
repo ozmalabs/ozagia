@@ -33,6 +33,26 @@ read-only pilots first. One writer per record, never dual-write. Preserve
 G2/G3/G4, native platform, parity, packaging and rollback gates. Separate
 worktree evidence (including I0o/I0u) is not proof of integration on main.
 
+## Model routing for the Ozma pilot
+
+Reserve Astra for explicit design work: architecture, new contracts and
+trade-offs that change an accepted design. Coordination must work with Astra
+disabled. Compute readiness, ownership, budgets, retries and evidence checks
+in code. Use a configured non-Astra model only where language interpretation
+or summarization is needed. Implementation and review use their own non-Astra
+routes. Apply this policy through Ozagia's model registry, not provider IDs
+hard-coded into the scheduler. Retries and fallback must respect the same roles.
+
+When a task needs design, open a linked decision with the question, constraints,
+options and affected graph revisions. Route only that bounded request to Astra.
+Return the decision to the shared graph; it does not grant execution authority.
+If unavailable, park the decision and continue independent work.
+
+B3/B5 acceptance: with Astra absent, replay scheduling, handoff, interruption,
+verification and reporting with zero Astra requests. Then inject one design
+question and verify only its design step targets Astra. Record role, route,
+reason and actual usage per attempt, including failures. Use scripted providers.
+
 ## One logical graph, multiple authoritative sources
 
 Use `core/federation.py`, `supergraph.py` and the existing per-checkout graphs
