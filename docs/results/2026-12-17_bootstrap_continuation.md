@@ -2886,6 +2886,16 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 authorized critical-path parity
+
+Compared the Python graph export's critical-path response with Rust
+`ozagia-portfolio critical-path` over the exact same fresh authorized graph
+bytes. Full response objects matched, including snapshot digest, selected path,
+length, and partial/unresolved status. Snapshot
+`640a96f8575c288e6b3746ea529ddfd2721f543df908b8004e405a22f70283b5`; the path is
+13 tasks and partial because unresolved dependencies remain. This parity result
+does not imply a complete portfolio ordering.
+
 ## B2 external offline claim-journal contract retest
 
 Re-ran the disposable external Linux contract harness against the current
