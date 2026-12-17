@@ -1,0 +1,192 @@
+{
+  "cases": [
+    {
+      "aperture": {
+        "id": "projection",
+        "limits": {
+          "max_edges": 1,
+          "max_nodes": 2,
+          "truncate": "degree"
+        },
+        "resolves": {
+          "edges": [
+            "contains",
+            "supports"
+          ],
+          "nodes": [
+            "Repo",
+            "File",
+            "Claim"
+          ]
+        },
+        "scope": {},
+        "title": "Projection"
+      },
+      "expected": {
+        "aperture": "projection",
+        "edges": [
+          {
+            "attrs": {
+              "evidence": "indexed"
+            },
+            "id": "e1",
+            "raw_type": "contains",
+            "src": "1",
+            "tgt": "2",
+            "type": "contains"
+          }
+        ],
+        "groups": [
+          {
+            "collapsed": 0,
+            "count": 1,
+            "id": "file",
+            "label": "file"
+          },
+          {
+            "collapsed": 0,
+            "count": 1,
+            "id": "repo",
+            "label": "repo"
+          }
+        ],
+        "layout": {
+          "kind": "force",
+          "seed": 7
+        },
+        "legend": {
+          "color": {
+            "file": "#2f7d6d",
+            "repo": "#c0504d"
+          },
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          }
+        },
+        "nodes": [
+          {
+            "attrs": {
+              "freshness": "stale",
+              "head": "abc",
+              "root": "/repo"
+            },
+            "group": "repo",
+            "id": "1",
+            "key": "1",
+            "label": "Repo 1",
+            "raw_type": "Repo",
+            "type": "Repo",
+            "weight": 1.0
+          },
+          {
+            "attrs": {
+              "name": " a.py ",
+              "weight": 0.25
+            },
+            "group": "file",
+            "id": "2",
+            "key": "file:a.py",
+            "label": "a.py",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.25
+          }
+        ],
+        "omitted": {
+          "by": {
+            "dangling_edges": 1,
+            "edge_endpoints": 1,
+            "node_cap": 1
+          },
+          "edges": 2,
+          "nodes": 1,
+          "reason": "node cap; dangling edges"
+        },
+        "provenance": {
+          "derived": true,
+          "graph": "dev-memory",
+          "graph_schema": 2,
+          "sources": [
+            "a-index",
+            "snapshot.json",
+            "z-index"
+          ]
+        },
+        "schema": 1,
+        "snapshot": {
+          "freshness": "stale",
+          "generated_at": null,
+          "head": "abc",
+          "root": "/repo"
+        }
+      },
+      "graph": {
+        "edges": [
+          {
+            "attrs": {
+              "evidence": "indexed"
+            },
+            "id": "e1",
+            "src": 1,
+            "tgt": 2,
+            "type": "contains"
+          },
+          {
+            "id": "e2",
+            "src": 2,
+            "tgt": 3,
+            "type": "supports"
+          },
+          {
+            "id": "dangling",
+            "src": 2,
+            "tgt": 99,
+            "type": "contains"
+          }
+        ],
+        "nodes": [
+          {
+            "attrs": {
+              "freshness": "stale",
+              "head": "abc",
+              "root": "/repo"
+            },
+            "id": 1,
+            "type": "Repo"
+          },
+          {
+            "attrs": {
+              "name": " a.py ",
+              "weight": 0.25
+            },
+            "id": 2,
+            "key": "file:a.py",
+            "type": "File"
+          },
+          {
+            "attrs": {
+              "name": "unknown"
+            },
+            "id": 3,
+            "type": "Mystery"
+          }
+        ],
+        "provenance": {
+          "sources": [
+            "z-index",
+            "a-index",
+            "z-index"
+          ]
+        },
+        "version": 2
+      },
+      "name": "dev memory caps provenance dangling and unresolved",
+      "options": {
+        "root": "/repo",
+        "source": "snapshot.json"
+      }
+    }
+  ]
+}

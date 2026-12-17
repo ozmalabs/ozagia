@@ -1,0 +1,96 @@
+{
+  "absent": {
+    "ok": {
+      "infer": false,
+      "pairs": [],
+      "python": null,
+      "rust": null
+    }
+  },
+  "bad-status": {
+    "error": true
+  },
+  "bad-symbol": {
+    "error": true
+  },
+  "duplicate-pair": {
+    "error": true
+  },
+  "duplicate-python": {
+    "error": true
+  },
+  "duplicate-rust": {
+    "error": true
+  },
+  "escape-path": {
+    "error": true
+  },
+  "infer-type": {
+    "error": true
+  },
+  "missing-dir": {
+    "error": true
+  },
+  "not-a-table": {
+    "error": true
+  },
+  "pair-missing-symbol": {
+    "error": true
+  },
+  "pair-unknown-key": {
+    "error": true
+  },
+  "pairs-type": {
+    "error": true
+  },
+  "partial-one-tree": {
+    "ok": {
+      "infer": false,
+      "pairs": [],
+      "python": "src",
+      "rust": null
+    }
+  },
+  "required-trees": {
+    "error": true
+  },
+  "status-wrong-type": {
+    "error": true
+  },
+  "symlink-contained": {
+    "ok": {
+      "infer": false,
+      "pairs": [],
+      "python": "link",
+      "rust": null
+    }
+  },
+  "symlink-escape": {
+    "error": true
+  },
+  "too-many-pairs": {
+    "error": true
+  },
+  "unknown-key": {
+    "error": true
+  },
+  "valid-normalized-ordered": {
+    "ok": {
+      "infer": true,
+      "pairs": [
+        {
+          "python": "pkg.one",
+          "rust": "crate::one",
+          "status": "ported"
+        },
+        {
+          "python": "pkg.two",
+          "rust": "crate::two",
+          "status": null
+        }
+      ],
+      "python": "src/python",
+      "rust": "rust"
+    }
+  }
+}

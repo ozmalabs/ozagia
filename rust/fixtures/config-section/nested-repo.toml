@@ -1,0 +1,4 @@
+[runtime]
+array = [1, 2, { label = "café", enabled = false }]
+[nested.table]
+value = "ignored"

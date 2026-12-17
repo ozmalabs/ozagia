@@ -1,0 +1,6 @@
+[index]
+future = 1
+more.deep = true
+
+[mystery]
+x = 1

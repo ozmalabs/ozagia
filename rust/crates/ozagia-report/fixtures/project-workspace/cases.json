@@ -1,0 +1,2228 @@
+{
+  "schema": "ozagia.project_workspace.projection-fixture.v1",
+  "cases": [
+    {
+      "name": "linked-and-standalone-work-with-evidence-and_dependencies",
+      "input": {
+        "project": {
+          "project_id": "p",
+          "name": "Project",
+          "repository": "/repo/p"
+        },
+        "journal_path": "/repo/p/.ozagia/outcomes/journal.jsonl",
+        "listing": {
+          "cursor": 5,
+          "omitted": {
+            "intents": 0,
+            "reason": "none"
+          },
+          "intents": [
+            {
+              "intent_id": "linked",
+              "cursor": 5,
+              "project_links": [
+                {
+                  "project_id": "p"
+                }
+              ],
+              "evidence_refs": [
+                {
+                  "reference": "verified",
+                  "verified": true
+                },
+                {
+                  "reference": "pending",
+                  "verified": false
+                }
+              ]
+            },
+            {
+              "intent_id": "standalone",
+              "cursor": 5,
+              "project_links": [],
+              "evidence_refs": []
+            },
+            {
+              "intent_id": "elsewhere",
+              "cursor": 5,
+              "project_links": [
+                {
+                  "project_id": "other"
+                }
+              ]
+            }
+          ]
+        },
+        "materialized": {
+          "cursor": 5,
+          "intents": [
+            {
+              "intent_id": "linked",
+              "revision_hash": "r1"
+            },
+            {
+              "intent_id": "standalone",
+              "revision_hash": "r2"
+            }
+          ],
+          "work": [
+            {
+              "work_id": "w1",
+              "intent_id": "linked",
+              "revision_hash": "r1",
+              "title": "Base",
+              "kind": "build",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description"
+              }
+            },
+            {
+              "work_id": "w2",
+              "intent_id": "linked",
+              "revision_hash": "r1",
+              "title": "Check",
+              "kind": "test",
+              "state": "queued",
+              "depends_on": [
+                "w1"
+              ],
+              "details": {}
+            },
+            {
+              "work_id": "stale",
+              "intent_id": "linked",
+              "revision_hash": "old",
+              "title": "Old",
+              "kind": "build",
+              "state": "queued",
+              "depends_on": [],
+              "details": {}
+            },
+            {
+              "work_id": "w3",
+              "intent_id": "standalone",
+              "revision_hash": "r2",
+              "title": "Solo",
+              "kind": "build",
+              "state": "completed",
+              "depends_on": [],
+              "details": {}
+            }
+          ],
+          "attempts": [
+            {
+              "attempt_id": "a1",
+              "work_id": "w1",
+              "revision_hash": "r1",
+              "state": "completed",
+              "outcome": "ok",
+              "worker_ref": "worker",
+              "assignment_ref": "assign",
+              "started_at": "s",
+              "finished_at": "f",
+              "evidence_refs": [
+                "ref"
+              ],
+              "finish_record_id": "finish",
+              "last_seq": 4
+            },
+            {
+              "attempt_id": "old-attempt",
+              "work_id": "stale",
+              "revision_hash": "old"
+            }
+          ]
+        },
+        "source": {
+          "journal_state": "clean",
+          "cursor": 5,
+          "torn_bytes": 0,
+          "tail_truncated": false,
+          "checked_at": "2025-01-01T00:00:00+00:00"
+        },
+        "before_cursor": 5,
+        "after_cursor": 5
+      },
+      "expected": {
+        "project": {
+          "project_id": "p",
+          "name": "Project",
+          "repository": "/repo/p"
+        },
+        "source": {
+          "journal_state": "clean",
+          "cursor": 5,
+          "torn_bytes": 0,
+          "tail_truncated": false,
+          "checked_at": "2025-01-01T00:00:00+00:00",
+          "stale_snapshot": false
+        },
+        "snapshot_consistent": true,
+        "stale_snapshot": false,
+        "linked_intents": [
+          {
+            "intent_id": "linked",
+            "cursor": 5,
+            "project_links": [
+              {
+                "project_id": "p"
+              }
+            ],
+            "evidence_refs": [
+              {
+                "reference": "verified",
+                "verified": true
+              },
+              {
+                "reference": "pending",
+                "verified": false
+              }
+            ],
+            "evidence": {
+              "verified": [
+                {
+                  "reference": "verified",
+                  "verified": true
+                }
+              ],
+              "pending": [
+                {
+                  "reference": "pending",
+                  "verified": false
+                }
+              ]
+            },
+            "source_cursor": 5,
+            "source_journal": "/repo/p/.ozagia/outcomes/journal.jsonl",
+            "source_state": "clean",
+            "events_truncated": false,
+            "current_revision_work": [
+              {
+                "work_id": "w1",
+                "title": "Base",
+                "kind": "build",
+                "description": "description",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempts": [
+                  {
+                    "attempt_id": "a1",
+                    "state": "completed",
+                    "outcome": "ok",
+                    "worker_ref": "worker",
+                    "assignment_ref": "assign",
+                    "started_at": "s",
+                    "finished_at": "f",
+                    "evidence_refs": [
+                      "ref"
+                    ],
+                    "finish_record_id": "finish",
+                    "revision_current": true,
+                    "last_seq": 4
+                  }
+                ],
+                "attempt_count": 1,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w2",
+                "title": "Check",
+                "kind": "test",
+                "description": "",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [
+                  "w1"
+                ],
+                "dependencies_ready": false,
+                "blocked_by": [
+                  "w1"
+                ],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              }
+            ],
+            "current_revision_work_total": 2,
+            "current_revision_work_omitted": 0,
+            "dependency_candidates_truncated": false
+          }
+        ],
+        "standalone_intents": [
+          {
+            "intent_id": "standalone",
+            "cursor": 5,
+            "project_links": [],
+            "evidence_refs": [],
+            "evidence": {
+              "verified": [],
+              "pending": []
+            },
+            "source_cursor": 5,
+            "source_journal": "/repo/p/.ozagia/outcomes/journal.jsonl",
+            "source_state": "clean",
+            "events_truncated": false,
+            "current_revision_work": [
+              {
+                "work_id": "w3",
+                "title": "Solo",
+                "kind": "build",
+                "description": "",
+                "state": "completed",
+                "revision_hash": "r2",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              }
+            ],
+            "current_revision_work_total": 1,
+            "current_revision_work_omitted": 0,
+            "dependency_candidates_truncated": false
+          }
+        ],
+        "omitted": {
+          "intents": 0,
+          "reason": "none",
+          "other_project_linked_intents": 1
+        }
+      }
+    },
+    {
+      "name": "dependency_and_attempt_bounds_preserve_counts",
+      "input": {
+        "project": {
+          "project_id": "p",
+          "name": "Project",
+          "repository": "/repo/p"
+        },
+        "journal_path": "/repo/p/.ozagia/outcomes/journal.jsonl",
+        "listing": {
+          "cursor": 7,
+          "omitted": {
+            "intents": 0,
+            "reason": "none"
+          },
+          "intents": [
+            {
+              "intent_id": "intent-bound",
+              "cursor": 7,
+              "project_links": [
+                {
+                  "project_id": "p"
+                }
+              ],
+              "evidence_refs": []
+            }
+          ]
+        },
+        "materialized": {
+          "cursor": 7,
+          "intents": [
+            {
+              "intent_id": "intent-bound",
+              "revision_hash": "r1"
+            }
+          ],
+          "work": [
+            {
+              "work_id": "w00",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 00",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [
+                "missing"
+              ],
+              "details": {
+                "description": "description 0"
+              }
+            },
+            {
+              "work_id": "w01",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 01",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+              }
+            },
+            {
+              "work_id": "w02",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 02",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 2"
+              }
+            },
+            {
+              "work_id": "w03",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 03",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 3"
+              }
+            },
+            {
+              "work_id": "w04",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 04",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 4"
+              }
+            },
+            {
+              "work_id": "w05",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 05",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 5"
+              }
+            },
+            {
+              "work_id": "w06",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 06",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 6"
+              }
+            },
+            {
+              "work_id": "w07",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 07",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 7"
+              }
+            },
+            {
+              "work_id": "w08",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 08",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 8"
+              }
+            },
+            {
+              "work_id": "w09",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 09",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 9"
+              }
+            },
+            {
+              "work_id": "w10",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 10",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 10"
+              }
+            },
+            {
+              "work_id": "w11",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 11",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 11"
+              }
+            },
+            {
+              "work_id": "w12",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 12",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 12"
+              }
+            },
+            {
+              "work_id": "w13",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 13",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 13"
+              }
+            },
+            {
+              "work_id": "w14",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 14",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 14"
+              }
+            },
+            {
+              "work_id": "w15",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 15",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 15"
+              }
+            },
+            {
+              "work_id": "w16",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 16",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 16"
+              }
+            },
+            {
+              "work_id": "w17",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 17",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 17"
+              }
+            },
+            {
+              "work_id": "w18",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 18",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 18"
+              }
+            },
+            {
+              "work_id": "w19",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 19",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 19"
+              }
+            },
+            {
+              "work_id": "w20",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 20",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 20"
+              }
+            },
+            {
+              "work_id": "w21",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 21",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 21"
+              }
+            },
+            {
+              "work_id": "w22",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 22",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 22"
+              }
+            },
+            {
+              "work_id": "w23",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 23",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 23"
+              }
+            },
+            {
+              "work_id": "w24",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 24",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 24"
+              }
+            },
+            {
+              "work_id": "w25",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 25",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 25"
+              }
+            },
+            {
+              "work_id": "w26",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 26",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 26"
+              }
+            },
+            {
+              "work_id": "w27",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 27",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 27"
+              }
+            },
+            {
+              "work_id": "w28",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 28",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 28"
+              }
+            },
+            {
+              "work_id": "w29",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 29",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 29"
+              }
+            },
+            {
+              "work_id": "w30",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 30",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 30"
+              }
+            },
+            {
+              "work_id": "w31",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 31",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 31"
+              }
+            },
+            {
+              "work_id": "w32",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 32",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 32"
+              }
+            },
+            {
+              "work_id": "w33",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 33",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 33"
+              }
+            },
+            {
+              "work_id": "w34",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 34",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 34"
+              }
+            },
+            {
+              "work_id": "w35",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 35",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 35"
+              }
+            },
+            {
+              "work_id": "w36",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 36",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 36"
+              }
+            },
+            {
+              "work_id": "w37",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 37",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 37"
+              }
+            },
+            {
+              "work_id": "w38",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 38",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 38"
+              }
+            },
+            {
+              "work_id": "w39",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 39",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 39"
+              }
+            },
+            {
+              "work_id": "w40",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 40",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 40"
+              }
+            },
+            {
+              "work_id": "w41",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 41",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 41"
+              }
+            },
+            {
+              "work_id": "w42",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 42",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 42"
+              }
+            },
+            {
+              "work_id": "w43",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 43",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 43"
+              }
+            },
+            {
+              "work_id": "w44",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 44",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 44"
+              }
+            },
+            {
+              "work_id": "w45",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 45",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 45"
+              }
+            },
+            {
+              "work_id": "w46",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 46",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 46"
+              }
+            },
+            {
+              "work_id": "w47",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 47",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 47"
+              }
+            },
+            {
+              "work_id": "w48",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 48",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 48"
+              }
+            },
+            {
+              "work_id": "w49",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 49",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 49"
+              }
+            },
+            {
+              "work_id": "w50",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 50",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 50"
+              }
+            },
+            {
+              "work_id": "w51",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 51",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 51"
+              }
+            },
+            {
+              "work_id": "w52",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 52",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 52"
+              }
+            },
+            {
+              "work_id": "w53",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 53",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 53"
+              }
+            },
+            {
+              "work_id": "w54",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 54",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 54"
+              }
+            },
+            {
+              "work_id": "w55",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 55",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 55"
+              }
+            },
+            {
+              "work_id": "w56",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 56",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 56"
+              }
+            },
+            {
+              "work_id": "w57",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 57",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 57"
+              }
+            },
+            {
+              "work_id": "w58",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 58",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 58"
+              }
+            },
+            {
+              "work_id": "w59",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 59",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 59"
+              }
+            },
+            {
+              "work_id": "w60",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 60",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 60"
+              }
+            },
+            {
+              "work_id": "w61",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 61",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 61"
+              }
+            },
+            {
+              "work_id": "w62",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 62",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 62"
+              }
+            },
+            {
+              "work_id": "w63",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 63",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 63"
+              }
+            },
+            {
+              "work_id": "w64",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Work 64",
+              "kind": "task",
+              "state": "queued",
+              "depends_on": [],
+              "details": {
+                "description": "description 64"
+              }
+            },
+            {
+              "work_id": "completed-dep",
+              "intent_id": "intent-bound",
+              "revision_hash": "r1",
+              "title": "Completed dependency",
+              "kind": "task",
+              "state": "completed",
+              "depends_on": [],
+              "details": {}
+            }
+          ],
+          "attempts": [
+            {
+              "attempt_id": "a0",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o0",
+              "worker_ref": "worker-0",
+              "assignment_ref": null,
+              "started_at": 0,
+              "finished_at": 1,
+              "evidence_refs": [
+                "evidence-0"
+              ],
+              "finish_record_id": "finish-0",
+              "last_seq": 10
+            },
+            {
+              "attempt_id": "a1",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o1",
+              "worker_ref": "worker-1",
+              "assignment_ref": null,
+              "started_at": 1,
+              "finished_at": 2,
+              "evidence_refs": [
+                "evidence-1"
+              ],
+              "finish_record_id": "finish-1",
+              "last_seq": 11
+            },
+            {
+              "attempt_id": "a2",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o2",
+              "worker_ref": "worker-2",
+              "assignment_ref": null,
+              "started_at": 2,
+              "finished_at": 3,
+              "evidence_refs": [
+                "evidence-2"
+              ],
+              "finish_record_id": "finish-2",
+              "last_seq": 12
+            },
+            {
+              "attempt_id": "a3",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o3",
+              "worker_ref": "worker-3",
+              "assignment_ref": null,
+              "started_at": 3,
+              "finished_at": 4,
+              "evidence_refs": [
+                "evidence-3"
+              ],
+              "finish_record_id": "finish-3",
+              "last_seq": 13
+            },
+            {
+              "attempt_id": "a4",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o4",
+              "worker_ref": "worker-4",
+              "assignment_ref": null,
+              "started_at": 4,
+              "finished_at": 5,
+              "evidence_refs": [
+                "evidence-4"
+              ],
+              "finish_record_id": "finish-4",
+              "last_seq": 14
+            },
+            {
+              "attempt_id": "a5",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o5",
+              "worker_ref": "worker-5",
+              "assignment_ref": null,
+              "started_at": 5,
+              "finished_at": 6,
+              "evidence_refs": [
+                "evidence-5"
+              ],
+              "finish_record_id": "finish-5",
+              "last_seq": 15
+            },
+            {
+              "attempt_id": "a6",
+              "work_id": "w00",
+              "revision_hash": "r1",
+              "state": "terminal",
+              "outcome": "o6",
+              "worker_ref": "worker-6",
+              "assignment_ref": null,
+              "started_at": 6,
+              "finished_at": 7,
+              "evidence_refs": [
+                "evidence-6"
+              ],
+              "finish_record_id": "finish-6",
+              "last_seq": 16
+            },
+            {
+              "attempt_id": "omitted-attempt",
+              "work_id": "w64",
+              "revision_hash": "r1",
+              "state": "queued",
+              "outcome": null,
+              "worker_ref": null,
+              "assignment_ref": null,
+              "started_at": 20,
+              "finished_at": null,
+              "evidence_refs": [],
+              "finish_record_id": null,
+              "last_seq": 20
+            }
+          ]
+        },
+        "source": {
+          "journal_state": "clean",
+          "cursor": 7,
+          "torn_bytes": 0,
+          "tail_truncated": false,
+          "checked_at": "2025-01-01T00:00:00+00:00"
+        },
+        "before_cursor": 7,
+        "after_cursor": 7
+      },
+      "expected": {
+        "project": {
+          "project_id": "p",
+          "name": "Project",
+          "repository": "/repo/p"
+        },
+        "source": {
+          "journal_state": "clean",
+          "cursor": 7,
+          "torn_bytes": 0,
+          "tail_truncated": false,
+          "checked_at": "2025-01-01T00:00:00+00:00",
+          "stale_snapshot": false
+        },
+        "snapshot_consistent": true,
+        "stale_snapshot": false,
+        "linked_intents": [
+          {
+            "intent_id": "intent-bound",
+            "cursor": 7,
+            "project_links": [
+              {
+                "project_id": "p"
+              }
+            ],
+            "evidence_refs": [],
+            "evidence": {
+              "verified": [],
+              "pending": []
+            },
+            "source_cursor": 7,
+            "source_journal": "/repo/p/.ozagia/outcomes/journal.jsonl",
+            "source_state": "clean",
+            "events_truncated": false,
+            "current_revision_work": [
+              {
+                "work_id": "w00",
+                "title": "Work 00",
+                "kind": "task",
+                "description": "description 0",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [
+                  "missing"
+                ],
+                "dependencies_ready": false,
+                "blocked_by": [
+                  "missing"
+                ],
+                "attempts": [
+                  {
+                    "attempt_id": "a2",
+                    "state": "terminal",
+                    "outcome": "o2",
+                    "worker_ref": "worker-2",
+                    "assignment_ref": null,
+                    "started_at": 2,
+                    "finished_at": 3,
+                    "evidence_refs": [
+                      "evidence-2"
+                    ],
+                    "finish_record_id": "finish-2",
+                    "revision_current": true,
+                    "last_seq": 12
+                  },
+                  {
+                    "attempt_id": "a3",
+                    "state": "terminal",
+                    "outcome": "o3",
+                    "worker_ref": "worker-3",
+                    "assignment_ref": null,
+                    "started_at": 3,
+                    "finished_at": 4,
+                    "evidence_refs": [
+                      "evidence-3"
+                    ],
+                    "finish_record_id": "finish-3",
+                    "revision_current": true,
+                    "last_seq": 13
+                  },
+                  {
+                    "attempt_id": "a4",
+                    "state": "terminal",
+                    "outcome": "o4",
+                    "worker_ref": "worker-4",
+                    "assignment_ref": null,
+                    "started_at": 4,
+                    "finished_at": 5,
+                    "evidence_refs": [
+                      "evidence-4"
+                    ],
+                    "finish_record_id": "finish-4",
+                    "revision_current": true,
+                    "last_seq": 14
+                  },
+                  {
+                    "attempt_id": "a5",
+                    "state": "terminal",
+                    "outcome": "o5",
+                    "worker_ref": "worker-5",
+                    "assignment_ref": null,
+                    "started_at": 5,
+                    "finished_at": 6,
+                    "evidence_refs": [
+                      "evidence-5"
+                    ],
+                    "finish_record_id": "finish-5",
+                    "revision_current": true,
+                    "last_seq": 15
+                  },
+                  {
+                    "attempt_id": "a6",
+                    "state": "terminal",
+                    "outcome": "o6",
+                    "worker_ref": "worker-6",
+                    "assignment_ref": null,
+                    "started_at": 6,
+                    "finished_at": 7,
+                    "evidence_refs": [
+                      "evidence-6"
+                    ],
+                    "finish_record_id": "finish-6",
+                    "revision_current": true,
+                    "last_seq": 16
+                  }
+                ],
+                "attempt_count": 7,
+                "attempts_truncated": true
+              },
+              {
+                "work_id": "w01",
+                "title": "Work 01",
+                "kind": "task",
+                "description": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w02",
+                "title": "Work 02",
+                "kind": "task",
+                "description": "description 2",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w03",
+                "title": "Work 03",
+                "kind": "task",
+                "description": "description 3",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w04",
+                "title": "Work 04",
+                "kind": "task",
+                "description": "description 4",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w05",
+                "title": "Work 05",
+                "kind": "task",
+                "description": "description 5",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w06",
+                "title": "Work 06",
+                "kind": "task",
+                "description": "description 6",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w07",
+                "title": "Work 07",
+                "kind": "task",
+                "description": "description 7",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w08",
+                "title": "Work 08",
+                "kind": "task",
+                "description": "description 8",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w09",
+                "title": "Work 09",
+                "kind": "task",
+                "description": "description 9",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w10",
+                "title": "Work 10",
+                "kind": "task",
+                "description": "description 10",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w11",
+                "title": "Work 11",
+                "kind": "task",
+                "description": "description 11",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w12",
+                "title": "Work 12",
+                "kind": "task",
+                "description": "description 12",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w13",
+                "title": "Work 13",
+                "kind": "task",
+                "description": "description 13",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w14",
+                "title": "Work 14",
+                "kind": "task",
+                "description": "description 14",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w15",
+                "title": "Work 15",
+                "kind": "task",
+                "description": "description 15",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w16",
+                "title": "Work 16",
+                "kind": "task",
+                "description": "description 16",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w17",
+                "title": "Work 17",
+                "kind": "task",
+                "description": "description 17",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w18",
+                "title": "Work 18",
+                "kind": "task",
+                "description": "description 18",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w19",
+                "title": "Work 19",
+                "kind": "task",
+                "description": "description 19",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w20",
+                "title": "Work 20",
+                "kind": "task",
+                "description": "description 20",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w21",
+                "title": "Work 21",
+                "kind": "task",
+                "description": "description 21",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w22",
+                "title": "Work 22",
+                "kind": "task",
+                "description": "description 22",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w23",
+                "title": "Work 23",
+                "kind": "task",
+                "description": "description 23",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w24",
+                "title": "Work 24",
+                "kind": "task",
+                "description": "description 24",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w25",
+                "title": "Work 25",
+                "kind": "task",
+                "description": "description 25",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w26",
+                "title": "Work 26",
+                "kind": "task",
+                "description": "description 26",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w27",
+                "title": "Work 27",
+                "kind": "task",
+                "description": "description 27",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w28",
+                "title": "Work 28",
+                "kind": "task",
+                "description": "description 28",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w29",
+                "title": "Work 29",
+                "kind": "task",
+                "description": "description 29",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w30",
+                "title": "Work 30",
+                "kind": "task",
+                "description": "description 30",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w31",
+                "title": "Work 31",
+                "kind": "task",
+                "description": "description 31",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w32",
+                "title": "Work 32",
+                "kind": "task",
+                "description": "description 32",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w33",
+                "title": "Work 33",
+                "kind": "task",
+                "description": "description 33",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w34",
+                "title": "Work 34",
+                "kind": "task",
+                "description": "description 34",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w35",
+                "title": "Work 35",
+                "kind": "task",
+                "description": "description 35",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w36",
+                "title": "Work 36",
+                "kind": "task",
+                "description": "description 36",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w37",
+                "title": "Work 37",
+                "kind": "task",
+                "description": "description 37",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w38",
+                "title": "Work 38",
+                "kind": "task",
+                "description": "description 38",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w39",
+                "title": "Work 39",
+                "kind": "task",
+                "description": "description 39",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w40",
+                "title": "Work 40",
+                "kind": "task",
+                "description": "description 40",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w41",
+                "title": "Work 41",
+                "kind": "task",
+                "description": "description 41",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w42",
+                "title": "Work 42",
+                "kind": "task",
+                "description": "description 42",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w43",
+                "title": "Work 43",
+                "kind": "task",
+                "description": "description 43",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w44",
+                "title": "Work 44",
+                "kind": "task",
+                "description": "description 44",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w45",
+                "title": "Work 45",
+                "kind": "task",
+                "description": "description 45",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w46",
+                "title": "Work 46",
+                "kind": "task",
+                "description": "description 46",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w47",
+                "title": "Work 47",
+                "kind": "task",
+                "description": "description 47",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w48",
+                "title": "Work 48",
+                "kind": "task",
+                "description": "description 48",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w49",
+                "title": "Work 49",
+                "kind": "task",
+                "description": "description 49",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w50",
+                "title": "Work 50",
+                "kind": "task",
+                "description": "description 50",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w51",
+                "title": "Work 51",
+                "kind": "task",
+                "description": "description 51",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w52",
+                "title": "Work 52",
+                "kind": "task",
+                "description": "description 52",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w53",
+                "title": "Work 53",
+                "kind": "task",
+                "description": "description 53",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w54",
+                "title": "Work 54",
+                "kind": "task",
+                "description": "description 54",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w55",
+                "title": "Work 55",
+                "kind": "task",
+                "description": "description 55",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w56",
+                "title": "Work 56",
+                "kind": "task",
+                "description": "description 56",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w57",
+                "title": "Work 57",
+                "kind": "task",
+                "description": "description 57",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w58",
+                "title": "Work 58",
+                "kind": "task",
+                "description": "description 58",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w59",
+                "title": "Work 59",
+                "kind": "task",
+                "description": "description 59",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w60",
+                "title": "Work 60",
+                "kind": "task",
+                "description": "description 60",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w61",
+                "title": "Work 61",
+                "kind": "task",
+                "description": "description 61",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w62",
+                "title": "Work 62",
+                "kind": "task",
+                "description": "description 62",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              },
+              {
+                "work_id": "w63",
+                "title": "Work 63",
+                "kind": "task",
+                "description": "description 63",
+                "state": "queued",
+                "revision_hash": "r1",
+                "depends_on": [],
+                "dependencies_ready": true,
+                "blocked_by": [],
+                "attempt_count": 0,
+                "attempts_truncated": false
+              }
+            ],
+            "current_revision_work_total": 66,
+            "current_revision_work_omitted": 2,
+            "dependency_candidates_truncated": true
+          }
+        ],
+        "standalone_intents": [],
+        "omitted": {
+          "intents": 0,
+          "reason": "none",
+          "other_project_linked_intents": 0
+        }
+      }
+    }
+  ]
+}

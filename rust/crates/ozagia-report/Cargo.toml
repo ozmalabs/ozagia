@@ -1,0 +1,15 @@
+[package]
+name = "ozagia-report"
+version = "0.1.0"
+description = "Pure report-domain contracts for Ozagia."
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+ozagia-outcome-journal = { path = "../../noncore/outcome-journal" }
+serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }
+# Keep Ryu's standalone resolution within the workspace's Rust 1.70 floor.
+ryu = "=1.0.20"
+toml = "=0.8.19"
+toml_edit = "=0.22.20"

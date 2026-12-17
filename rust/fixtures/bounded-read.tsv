@@ -1,0 +1,10 @@
+# case|path|hex bytes|limit|outcome
+empty|empty|~|0|bytes:
+zero_limit|data|616263|0|error:file exceeds read limit
+exact_limit|data|616263|3|bytes:616263
+under_limit|data|616263|4|bytes:616263
+over_limit|data|616263|2|error:file exceeds read limit
+negative_limit|data|616263|-1|error:negative read limit
+missing|absent|~|4|os-error
+outside|../outside|~|4|error:path outside repository
+root_is_file|.|~|4|error:invalid repository path

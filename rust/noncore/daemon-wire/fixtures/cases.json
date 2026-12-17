@@ -1,0 +1,18 @@
+{
+  "max_frame_bytes": 16777216,
+  "cases": [
+    {"name":"request_opaque_fields_and_id","wire":"{\"id\":17,\"op\":\"future-op\",\"extra\":{\"x\":[1,true,null]}}\n","kind":"request","id":17,"op":"future-op","extra":{"x":[1,true,null]}},
+    {"name":"response_opaque_fields","wire":"{\"id\":17,\"ok\":true,\"new_field\":{\"x\":1}}\n","kind":"response","id":17,"ok":true,"new_field":{"x":1}},
+    {"name":"blank_line","wire":"  \t\r\n","kind":"blank"},
+    {"name":"malformed_json","wire":"not json\n","kind":"error","error":"bad JSON: Expecting value: line 1 column 1 (char 0)"},
+    {"name":"non_object","wire":"[1]\n","kind":"error","error":"a request must be a JSON object"},
+    {"name":"invalid_utf8","bytes":[255,10],"kind":"error","error_prefix":"bad JSON:"},
+    {"name":"exact_frame_cap","wire":"{\"id\":1,\"op\":\"x\"}\n","kind":"request","cap_test":"pad_to_limit"},
+    {"name":"one_byte_over_cap","kind":"oversized","cap_test":"over_limit"}
+  ],
+  "reply_ids": [
+    {"name":"matching","request_id":5,"reply_id":5,"accepted":true},
+    {"name":"missing","request_id":5,"reply_id":null,"accepted":true},
+    {"name":"mismatch","request_id":5,"reply_id":6,"accepted":false}
+  ]
+}

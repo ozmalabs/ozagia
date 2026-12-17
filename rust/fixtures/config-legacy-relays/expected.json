@@ -1,0 +1,99 @@
+[
+  {
+    "id": "defaults-and-order",
+    "ok": [
+      {
+        "allowed_kinds": [
+          "ssh"
+        ],
+        "command_allowlist": null,
+        "max_output_bytes": 4096,
+        "max_timeout_s": 30.0,
+        "name": "zed",
+        "specs": [
+          {
+            "kind": "ssh",
+            "name": null,
+            "options": [
+              [
+                "a",
+                "x"
+              ],
+              [
+                "z",
+                2
+              ]
+            ]
+          }
+        ]
+      },
+      {
+        "allowed_kinds": [
+          "local"
+        ],
+        "command_allowlist": null,
+        "max_output_bytes": 4096,
+        "max_timeout_s": 30.0,
+        "name": "alpha",
+        "specs": [
+          {
+            "kind": "local",
+            "name": null,
+            "options": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "allowed-kinds-and-bounds",
+    "ok": [
+      {
+        "allowed_kinds": [
+          "local",
+          "ssh"
+        ],
+        "command_allowlist": null,
+        "max_output_bytes": 65536,
+        "max_timeout_s": 86400.0,
+        "name": "edge",
+        "specs": [
+          {
+            "kind": "ssh",
+            "name": "primary",
+            "options": []
+          },
+          {
+            "kind": "local",
+            "name": null,
+            "options": []
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "error": "defaults [relays.r] specs[1]: duplicate relay spec",
+    "id": "duplicate-spec-signature"
+  },
+  {
+    "error": "defaults [relays.r] specs[1]: duplicate relay spec name",
+    "id": "duplicate-spec-name"
+  },
+  {
+    "error": "defaults [relays.r] specs[0]: unsafe relay option key",
+    "id": "unsafe-option"
+  },
+  {
+    "error": "defaults [relays.r]: command_allowlist contains duplicates",
+    "id": "duplicate-argv-prefix"
+  },
+  {
+    "error": "defaults [relays.r]: command_allowlist must not use a shell command string",
+    "id": "shell-command-prefix"
+  },
+  {
+    "error": "defaults [relays.r]: max_timeout_s must be between 0 and 86400",
+    "id": "invalid-policy-limits"
+  }
+]

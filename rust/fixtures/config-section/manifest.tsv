@@ -1,0 +1,7 @@
+# case|repo fixture|legacy fixture|merged values JSON|origins JSON|raw source tables JSON|errors JSON
+overlap|overlap-repo.toml|overlap-legacy.toml|{"legacy_only":{"nested":[1,"é"]},"repo_only":["one",{"enabled":true}],"shared":2,"unicode":"雪"}|{"legacy_only":"legacy","repo_only":"repo","shared":"legacy","unicode":"repo"}|{"legacy":{"legacy_only":{"nested":[1,"é"]},"shared":2},"repo":{"repo_only":["one",{"enabled":true}],"shared":1,"unicode":"雪"}}|[]
+absent|absent-repo.toml|absent-legacy.toml|{}|{}|{}|[]
+non_table|non-table-repo.toml|non-table-legacy.toml|{"usable":["still","parsed"]}|{"usable":"legacy"}|{"legacy":{"usable":["still","parsed"]}}|[{"source":"repo","kind":"non_table","message":"[runtime] must be a table"}]
+malformed_repo|malformed-repo.toml|malformed-legacy.toml|{"valid":true}|{"valid":"legacy"}|{"legacy":{"valid":true}}|[{"source":"repo","kind":"invalid_toml"}]
+malformed_legacy|nested-repo.toml|malformed-legacy-bad.toml|{"array":[1,2,{"enabled":false,"label":"café"}]}|{"array":"repo"}|{"repo":{"array":[1,2,{"enabled":false,"label":"café"}]}}|[{"source":"legacy","kind":"invalid_toml"}]
+invalid_utf8|invalid-utf8-repo.toml|malformed-legacy.toml|{"valid":true}|{"valid":"legacy"}|{"legacy":{"valid":true}}|[{"source":"repo","kind":"invalid_utf8"}]

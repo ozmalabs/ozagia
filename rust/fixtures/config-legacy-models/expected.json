@@ -1,0 +1,149 @@
+[
+  {
+    "id": "empty",
+    "ok": {
+      "environments": [],
+      "remote_states": [],
+      "services": []
+    }
+  },
+  {
+    "error": "<source> [iac.remote_states[0]]: consumer must be a bounded non-secret structural string",
+    "id": "remote-state-normalize-dedup"
+  },
+  {
+    "error": "<source> [iac.remote_states[1]]: duplicate consumer/name mapping",
+    "id": "remote-state-duplicate"
+  },
+  {
+    "error": "<source> [iac.remote_states[0]]: unknown key(s): extra",
+    "id": "remote-state-too-many-fields"
+  },
+  {
+    "id": "environment-dedupe-cross-ref",
+    "ok": {
+      "environments": [
+        {
+          "account_alias": null,
+          "cluster": null,
+          "name": "prod",
+          "namespaces": [
+            "ns"
+          ],
+          "paths": [
+            "a/b"
+          ],
+          "pipelines": [],
+          "region": null,
+          "risk": null
+        }
+      ],
+      "remote_states": [],
+      "services": [
+        {
+          "buildspec": null,
+          "chart": null,
+          "environment": "other",
+          "name": "api",
+          "namespace": null,
+          "paths": [],
+          "pipeline": null,
+          "values_globs": []
+        }
+      ]
+    }
+  },
+  {
+    "error": "<source> [services.api]: environment 'missing' is not configured",
+    "id": "service-missing-environment"
+  },
+  {
+    "error": "<source> [services.api]: chart must stay inside the repository root",
+    "id": "path-traversal"
+  },
+  {
+    "error": "<source>: unknown key(s) in [services.api]: wat",
+    "id": "unknown-model-key"
+  },
+  {
+    "error": "<source>: unknown key(s) in [environments.prod]: wat",
+    "id": "unknown-environment-key"
+  },
+  {
+    "id": "ordered-models",
+    "ok": {
+      "environments": [
+        {
+          "account_alias": null,
+          "cluster": null,
+          "name": "zeta",
+          "namespaces": [],
+          "paths": [],
+          "pipelines": [],
+          "region": "west",
+          "risk": null
+        },
+        {
+          "account_alias": null,
+          "cluster": null,
+          "name": "alpha",
+          "namespaces": [],
+          "paths": [],
+          "pipelines": [],
+          "region": "east",
+          "risk": null
+        }
+      ],
+      "remote_states": [],
+      "services": [
+        {
+          "buildspec": null,
+          "chart": null,
+          "environment": null,
+          "name": "zeta-api",
+          "namespace": null,
+          "paths": [
+            "z"
+          ],
+          "pipeline": null,
+          "values_globs": []
+        },
+        {
+          "buildspec": null,
+          "chart": null,
+          "environment": null,
+          "name": "alpha-api",
+          "namespace": null,
+          "paths": [
+            "a"
+          ],
+          "pipeline": null,
+          "values_globs": []
+        }
+      ]
+    }
+  },
+  {
+    "error": "<source>: [environments.prod] must be a table",
+    "id": "wrong-named-table"
+  },
+  {
+    "id": "structural-secret",
+    "ok": {
+      "environments": [
+        {
+          "account_alias": null,
+          "cluster": null,
+          "name": "prod",
+          "namespaces": [],
+          "paths": [],
+          "pipelines": [],
+          "region": "secret-value",
+          "risk": null
+        }
+      ],
+      "remote_states": [],
+      "services": []
+    }
+  }
+]

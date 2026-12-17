@@ -1,0 +1,454 @@
+{
+  "schema": "ozagia.outcomes.list-row-fixture.v1",
+  "cases": [
+    {
+      "name": "complete-compact-row-preserves-current-work-and-warnings",
+      "detail": {
+        "status": "waiting_decision",
+        "intent": {
+          "intent_id": "i1",
+          "revision": 3,
+          "revision_hash": "rev3",
+          "requested_outcome": "ship",
+          "principal": "user:1",
+          "created_at": "created",
+          "updated_at": "updated",
+          "last_seq": 12
+        },
+        "current_work": {
+          "work_id": "w1",
+          "title": "Review",
+          "state": "queued",
+          "revision": 3,
+          "revision_current": true,
+          "stale_reason": null,
+          "depends_on": [
+            "w0"
+          ],
+          "dependencies_ready": false,
+          "blocked_by": [
+            "w0"
+          ],
+          "private": "drop"
+        },
+        "current_attempt": {
+          "attempt_id": "a1",
+          "work_id": "w1",
+          "state": "running",
+          "outcome": null,
+          "revision_current": true,
+          "worker_ref": "worker",
+          "assignment_ref": "assign",
+          "baseline_ref": "base",
+          "lease_ref": "lease",
+          "lease_generation": 7,
+          "project_link_id": "link",
+          "last_seq": 11,
+          "secret": "drop"
+        },
+        "active_attempts": [
+          {
+            "attempt_id": "a1",
+            "work_id": "w1",
+            "state": "running",
+            "outcome": null,
+            "revision_current": true,
+            "worker_ref": "worker",
+            "assignment_ref": "assign",
+            "baseline_ref": "base",
+            "lease_ref": "lease",
+            "lease_generation": 7,
+            "project_link_id": "link",
+            "last_seq": 11
+          }
+        ],
+        "decisions": [
+          {
+            "decision": "approve",
+            "gate_id": "g1",
+            "record_id": "d1",
+            "seq": 9,
+            "revision_hash": "rev3",
+            "actor": "owner",
+            "reason": "ok",
+            "private": "drop"
+          }
+        ],
+        "gates": [
+          {
+            "gate_id": "g1",
+            "record_id": "g1r",
+            "seq": 8,
+            "revision_hash": "rev3",
+            "revision_current": true,
+            "target": "release",
+            "action_digest": "sha256:x",
+            "expected_base": "main",
+            "policy_version": "v1",
+            "evidence_refs": [
+              "e1"
+            ],
+            "required": true,
+            "expires_at": 20,
+            "status": "pending",
+            "requires_decision": true,
+            "decision": null,
+            "summary": "review",
+            "private": "drop"
+          }
+        ],
+        "project_links": [
+          {
+            "project_id": "p",
+            "link_id": "l1"
+          }
+        ],
+        "work_summary": {
+          "by_state": {
+            "queued": 1
+          }
+        },
+        "pending_decision": {
+          "gate_id": "g1"
+        },
+        "blocker": {
+          "kind": "decision"
+        },
+        "criteria_summary": {
+          "satisfied": 1,
+          "total": 2
+        },
+        "evidence": {
+          "verified": [
+            {
+              "record_id": "e1",
+              "reference": "ref1",
+              "status": "current",
+              "freshness": "current",
+              "verified": true,
+              "display_type": "evidence"
+            }
+          ],
+          "pending": [
+            {
+              "record_id": "e1",
+              "reference": "ref1",
+              "status": "pending",
+              "verified": false
+            },
+            {
+              "record_id": "e2",
+              "reference": "ref2",
+              "verified": false
+            }
+          ]
+        },
+        "outcome": null,
+        "latest_outcome": {
+          "status": "partial",
+          "summary": "some work remains",
+          "record_id": "o1",
+          "seq": 7,
+          "revision_hash": "rev2"
+        },
+        "operations": [
+          {
+            "id": "intent.revise",
+            "enabled": true
+          },
+          {
+            "id": "intent.satisfy",
+            "enabled": false
+          },
+          {
+            "id": "evidence.record",
+            "enabled": "yes"
+          }
+        ],
+        "last_updated_seq": 10,
+        "cursor": 14,
+        "omitted": {
+          "events_truncated": true
+        },
+        "other": [
+          {
+            "display_type": "other",
+            "data": {
+              "kind": "future"
+            }
+          }
+        ]
+      },
+      "fallback_event": {
+        "seq": 15,
+        "record_id": "r15",
+        "event": "future.event",
+        "timestamp": 99
+      },
+      "expected": {
+        "display_type": "intent",
+        "intent_id": "i1",
+        "state": "waiting_decision",
+        "revision": 3,
+        "revision_hash": "rev3",
+        "requested_outcome": "ship",
+        "principal": "user:1",
+        "created_at": "created",
+        "updated_at": "updated",
+        "current_work": {
+          "work_id": "w1",
+          "title": "Review",
+          "state": "queued",
+          "revision": 3,
+          "revision_current": true,
+          "stale_reason": null,
+          "depends_on": [
+            "w0"
+          ],
+          "dependencies_ready": false,
+          "blocked_by": [
+            "w0"
+          ]
+        },
+        "current_attempt": {
+          "attempt_id": "a1",
+          "work_id": "w1",
+          "state": "running",
+          "outcome": null,
+          "revision_current": true,
+          "worker_ref": "worker",
+          "assignment_ref": "assign",
+          "baseline_ref": "base",
+          "lease_ref": "lease",
+          "lease_generation": 7,
+          "project_link_id": "link",
+          "last_seq": 11
+        },
+        "work": [
+          {
+            "work_id": "w1",
+            "title": "Review",
+            "state": "queued",
+            "revision": 3,
+            "revision_current": true,
+            "stale_reason": null,
+            "depends_on": [
+              "w0"
+            ],
+            "dependencies_ready": false,
+            "blocked_by": [
+              "w0"
+            ]
+          }
+        ],
+        "decisions": [
+          {
+            "decision": "approve",
+            "gate_id": "g1",
+            "record_id": "d1",
+            "seq": 9,
+            "revision_hash": "rev3",
+            "actor": "owner",
+            "reason": "ok"
+          }
+        ],
+        "gates": [
+          {
+            "gate_id": "g1",
+            "record_id": "g1r",
+            "seq": 8,
+            "revision_hash": "rev3",
+            "revision_current": true,
+            "target": "release",
+            "action_digest": "sha256:x",
+            "expected_base": "main",
+            "policy_version": "v1",
+            "evidence_refs": [
+              "e1"
+            ],
+            "required": true,
+            "expires_at": 20,
+            "status": "pending",
+            "requires_decision": true,
+            "decision": null,
+            "summary": "review"
+          }
+        ],
+        "project_links": [
+          {
+            "project_id": "p",
+            "link_id": "l1"
+          }
+        ],
+        "active_attempts": [
+          {
+            "attempt_id": "a1",
+            "work_id": "w1",
+            "state": "running",
+            "outcome": null,
+            "revision_current": true,
+            "worker_ref": "worker",
+            "assignment_ref": "assign",
+            "baseline_ref": "base",
+            "lease_ref": "lease",
+            "lease_generation": 7,
+            "project_link_id": "link",
+            "last_seq": 11
+          }
+        ],
+        "work_summary": {
+          "by_state": {
+            "queued": 1
+          }
+        },
+        "pending_decision": {
+          "gate_id": "g1"
+        },
+        "blocker": {
+          "kind": "decision"
+        },
+        "criteria_summary": {
+          "satisfied": 1,
+          "total": 2
+        },
+        "evidence_refs": [
+          {
+            "display_type": "evidence",
+            "record_id": "e1",
+            "reference": "ref1",
+            "status": "current",
+            "freshness": "current",
+            "verified": true
+          },
+          {
+            "display_type": "evidence",
+            "record_id": "e2",
+            "reference": "ref2",
+            "status": "pending",
+            "freshness": "unknown",
+            "verified": false
+          }
+        ],
+        "outcome": {
+          "status": "partial",
+          "summary": "some work remains",
+          "record_id": "o1",
+          "seq": 7,
+          "revision_hash": "rev2",
+          "current_revision": false
+        },
+        "outcome_summary": "some work remains",
+        "last_event": {
+          "seq": 15,
+          "record_id": "r15",
+          "event": "future.event",
+          "timestamp": 99
+        },
+        "last_seq": 15,
+        "last_updated_seq": 15,
+        "cursor": 14,
+        "events_truncated": true,
+        "operations": [
+          "intent.revise",
+          "evidence.record"
+        ],
+        "operation_proposals": [
+          {
+            "id": "intent.revise",
+            "enabled": true
+          },
+          {
+            "id": "intent.satisfy",
+            "enabled": false
+          },
+          {
+            "id": "evidence.record",
+            "enabled": "yes"
+          }
+        ],
+        "available_operations": [
+          {
+            "id": "intent.revise",
+            "enabled": true
+          }
+        ],
+        "next_operation": "intent.revise",
+        "other": [
+          {
+            "display_type": "other",
+            "data": {
+              "kind": "future"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "current-outcome-wins-over-historical-outcome",
+      "detail": {
+        "status": "satisfied",
+        "intent": {
+          "intent_id": "i2",
+          "last_seq": 2
+        },
+        "outcome": {
+          "status": "success",
+          "summary": "done",
+          "record_id": "o2",
+          "seq": 2,
+          "revision_hash": "rev-current"
+        },
+        "latest_outcome": {
+          "status": "partial",
+          "summary": "older",
+          "record_id": "o1",
+          "seq": 1,
+          "revision_hash": "rev-old"
+        },
+        "operations": []
+      },
+      "expected": {
+        "display_type": "intent",
+        "intent_id": "i2",
+        "state": "satisfied",
+        "revision": null,
+        "revision_hash": null,
+        "requested_outcome": null,
+        "principal": null,
+        "created_at": null,
+        "updated_at": null,
+        "current_work": null,
+        "current_attempt": null,
+        "work": [],
+        "decisions": [],
+        "gates": [],
+        "project_links": [],
+        "active_attempts": [],
+        "work_summary": {},
+        "pending_decision": null,
+        "blocker": null,
+        "criteria_summary": {},
+        "evidence_refs": [],
+        "outcome": {
+          "status": "success",
+          "summary": "done",
+          "record_id": "o2",
+          "seq": 2,
+          "revision_hash": "rev-current",
+          "current_revision": true
+        },
+        "outcome_summary": "done",
+        "last_event": null,
+        "last_seq": 2,
+        "last_updated_seq": 2,
+        "cursor": null,
+        "events_truncated": false,
+        "operations": [],
+        "operation_proposals": [],
+        "available_operations": [],
+        "next_operation": null,
+        "other": []
+      }
+    }
+  ]
+}

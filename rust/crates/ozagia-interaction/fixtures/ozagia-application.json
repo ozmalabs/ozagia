@@ -1,0 +1,26 @@
+{
+  "schema":"org.ozma.application/1", "app_id":"ozagia", "revision":"draft-1",
+  "state": {
+    "mode":{"owner":"local","value":{"enum":["auto","setup","project","agentic"]}},
+    "draft":{"owner":"local","value":{"type":"string"}},
+    "selectedProject":{"owner":"local","value":{"type":["string","null"]}},
+    "selectedRun":{"owner":"local","value":{"type":["string","null"]}}
+  },
+  "tasks": {
+    "setup.settings":{"contract":"ozagia-console","revision":"draft-1","operation":"settings","permissions":["system"],"confirmation":false},
+    "setup.status":{"contract":"ozagia-console","revision":"draft-1","operation":"status","permissions":["system"],"confirmation":false},
+    "project.list":{"contract":"ozagia-console","revision":"draft-1","operation":"projects","permissions":["project.read"],"confirmation":false},
+    "project.goal":{"contract":"ozagia-console","revision":"draft-1","operation":"goal","permissions":["project.read"],"confirmation":false},
+    "project.graph":{"contract":"ozagia-console","revision":"draft-1","operation":"graph","permissions":["system"],"confirmation":false},
+    "project.research":{"contract":"ozagia-console","revision":"draft-1","operation":"research","permissions":["system"],"confirmation":false},
+    "agentic.list":{"contract":"ozagia-console","revision":"draft-1","operation":"runs","permissions":["run.read"],"confirmation":false},
+    "agentic.inspect":{"contract":"ozagia-console","revision":"draft-1","operation":"run","permissions":["run.read"],"confirmation":false},
+    "agentic.watch":{"contract":"ozagia-console","revision":"draft-1","operation":"events","permissions":["run.read"],"confirmation":false},
+    "agentic.preview":{"contract":"ozagia-console","revision":"draft-1","operation":"preview","permissions":["run.start"],"confirmation":false},
+    "agentic.submit":{"contract":"ozagia-console","revision":"draft-1","operation":"submit","permissions":["run.start"],"confirmation":true},
+    "agentic.cancel":{"contract":"ozagia-console","revision":"draft-1","operation":"cancel","permissions":["run.control"],"confirmation":true},
+    "project.requests":{"contract":"ozagia-console","revision":"draft-1","operation":"requests","permissions":["run.read"],"confirmation":false},
+    "project.decide":{"contract":"ozagia-console","revision":"draft-1","operation":"decide","permissions":["run.approve"],"confirmation":true},
+    "project.withdraw":{"contract":"ozagia-console","revision":"draft-1","operation":"withdraw","permissions":["run.request.own"],"confirmation":true}
+  }
+}

@@ -1,0 +1,9 @@
+# case|override kind/value|state_rel expected|state_path parts|path suffix expected
+# $ROOT and $TMP are substituted by each harness; ~ means no override.
+default|~|.ozagia|cache|cache
+empty|empty|.ozagia|.|.
+relative|relative|shared-state|x|x
+absolute|absolute|~|a/b|a/b
+root_dots|~|.ozagia|nested/../item|nested/../item
+same_root|same_root|~|child|child
+symlink_parent|symlink_parent|~|child|child

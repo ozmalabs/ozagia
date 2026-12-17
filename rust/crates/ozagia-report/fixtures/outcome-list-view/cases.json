@@ -1,0 +1,174 @@
+{
+  "schema": "ozagia.outcomes.list-view-fixture.v1",
+  "cases": [
+    {
+      "name": "bounded-order-gap-and-fallback-event",
+      "active_page": {
+        "cursor": 11,
+        "intents": [
+          {
+            "intent_id": "active-z",
+            "last_seq": 4
+          },
+          {
+            "intent_id": "active-a",
+            "last_seq": 4
+          }
+        ]
+      },
+      "follow_pages": [
+        {
+          "request_after": 0,
+          "cursor": 11,
+          "more": false,
+          "gap": {
+            "expected": 8,
+            "actual": 9
+          },
+          "records": [
+            {
+              "intent_id": "historical",
+              "seq": 10,
+              "record_id": "r10",
+              "event": "intent.finished",
+              "timestamp": 100
+            },
+            {
+              "intent_id": "active-z",
+              "seq": 5,
+              "record_id": "r5",
+              "event": "attempt.finished",
+              "timestamp": 50
+            }
+          ]
+        }
+      ],
+      "limit": 2,
+      "details": {
+        "historical": {
+          "status": "satisfied",
+          "intent": {
+            "intent_id": "historical",
+            "last_seq": 10
+          },
+          "last_updated_seq": 10
+        },
+        "active-z": {
+          "status": "running",
+          "intent": {
+            "intent_id": "active-z",
+            "last_seq": 5
+          },
+          "last_updated_seq": 5
+        },
+        "active-a": {
+          "status": "queued",
+          "intent": {
+            "intent_id": "active-a",
+            "last_seq": 4
+          },
+          "last_updated_seq": 4
+        }
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "list",
+        "count": 2,
+        "total": 3,
+        "truncated": true,
+        "cursor": 11,
+        "intents": [
+          {
+            "display_type": "intent",
+            "intent_id": "historical",
+            "state": "satisfied",
+            "revision": null,
+            "revision_hash": null,
+            "requested_outcome": null,
+            "principal": null,
+            "created_at": null,
+            "updated_at": null,
+            "current_work": null,
+            "current_attempt": null,
+            "work": [],
+            "decisions": [],
+            "gates": [],
+            "project_links": [],
+            "active_attempts": [],
+            "work_summary": {},
+            "pending_decision": null,
+            "blocker": null,
+            "criteria_summary": {},
+            "evidence_refs": [],
+            "outcome": null,
+            "outcome_summary": null,
+            "last_event": {
+              "seq": 10,
+              "record_id": "r10",
+              "event": "intent.finished",
+              "timestamp": 100
+            },
+            "last_seq": 10,
+            "last_updated_seq": 10,
+            "cursor": null,
+            "events_truncated": false,
+            "operations": [],
+            "operation_proposals": [],
+            "available_operations": [],
+            "next_operation": null,
+            "other": []
+          },
+          {
+            "display_type": "intent",
+            "intent_id": "active-z",
+            "state": "running",
+            "revision": null,
+            "revision_hash": null,
+            "requested_outcome": null,
+            "principal": null,
+            "created_at": null,
+            "updated_at": null,
+            "current_work": null,
+            "current_attempt": null,
+            "work": [],
+            "decisions": [],
+            "gates": [],
+            "project_links": [],
+            "active_attempts": [],
+            "work_summary": {},
+            "pending_decision": null,
+            "blocker": null,
+            "criteria_summary": {},
+            "evidence_refs": [],
+            "outcome": null,
+            "outcome_summary": null,
+            "last_event": {
+              "seq": 5,
+              "record_id": "r5",
+              "event": "attempt.finished",
+              "timestamp": 50
+            },
+            "last_seq": 5,
+            "last_updated_seq": 5,
+            "cursor": null,
+            "events_truncated": false,
+            "operations": [],
+            "operation_proposals": [],
+            "available_operations": [],
+            "next_operation": null,
+            "other": []
+          }
+        ],
+        "omitted": {
+          "intents": 1,
+          "scan_truncated": false,
+          "gap": {
+            "expected": 8,
+            "actual": 9
+          },
+          "reason": "limit, sequence gap"
+        }
+      }
+    }
+  ]
+}

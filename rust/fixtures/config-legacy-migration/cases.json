@@ -1,0 +1,4312 @@
+[
+  {
+    "id": "absent",
+    "data": {},
+    "partial": false,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "valid-normalized-ordered",
+    "data": {
+      "migration": {
+        "python": " src\\python ",
+        "rust": "rust/.",
+        "infer": true,
+        "pairs": [
+          {
+            "python": "pkg.one",
+            "rust": "crate::one",
+            "status": "ported"
+          },
+          {
+            "python": "pkg.two",
+            "rust": "crate::two"
+          }
+        ]
+      }
+    },
+    "partial": false,
+    "directories": [
+      "src/python",
+      "rust"
+    ],
+    "resolved": {}
+  },
+  {
+    "id": "partial-one-tree",
+    "data": {
+      "migration": {
+        "python": "src"
+      }
+    },
+    "partial": true,
+    "directories": [
+      "src"
+    ],
+    "resolved": {}
+  },
+  {
+    "id": "required-trees",
+    "data": {
+      "migration": {
+        "python": "src"
+      }
+    },
+    "partial": false,
+    "directories": [
+      "src"
+    ],
+    "resolved": {}
+  },
+  {
+    "id": "missing-dir",
+    "data": {
+      "migration": {
+        "python": "missing"
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "symlink-contained",
+    "data": {
+      "migration": {
+        "python": "link"
+      }
+    },
+    "partial": true,
+    "directories": [
+      "src/py"
+    ],
+    "resolved": {
+      "link": "src/py"
+    }
+  },
+  {
+    "id": "symlink-escape",
+    "data": {
+      "migration": {
+        "rust": "escape"
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {
+      "escape": null
+    }
+  },
+  {
+    "id": "unknown-key",
+    "data": {
+      "migration": {
+        "wat": true
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "infer-type",
+    "data": {
+      "migration": {
+        "infer": 1
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "pairs-type",
+    "data": {
+      "migration": {
+        "pairs": {}
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "pair-unknown-key",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b",
+            "x": 1
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "pair-missing-symbol",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "bad-symbol",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a..b",
+            "rust": "b"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "bad-status",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b",
+            "status": "unknown"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "status-wrong-type",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b",
+            "status": 2
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "duplicate-python",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b"
+          },
+          {
+            "python": "a",
+            "rust": "c"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "duplicate-rust",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b"
+          },
+          {
+            "python": "c",
+            "rust": "b"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "duplicate-pair",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "a",
+            "rust": "b"
+          },
+          {
+            "python": "a",
+            "rust": "b"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "too-many-pairs",
+    "data": {
+      "migration": {
+        "pairs": [
+          {
+            "python": "p0",
+            "rust": "r0"
+          },
+          {
+            "python": "p1",
+            "rust": "r1"
+          },
+          {
+            "python": "p2",
+            "rust": "r2"
+          },
+          {
+            "python": "p3",
+            "rust": "r3"
+          },
+          {
+            "python": "p4",
+            "rust": "r4"
+          },
+          {
+            "python": "p5",
+            "rust": "r5"
+          },
+          {
+            "python": "p6",
+            "rust": "r6"
+          },
+          {
+            "python": "p7",
+            "rust": "r7"
+          },
+          {
+            "python": "p8",
+            "rust": "r8"
+          },
+          {
+            "python": "p9",
+            "rust": "r9"
+          },
+          {
+            "python": "p10",
+            "rust": "r10"
+          },
+          {
+            "python": "p11",
+            "rust": "r11"
+          },
+          {
+            "python": "p12",
+            "rust": "r12"
+          },
+          {
+            "python": "p13",
+            "rust": "r13"
+          },
+          {
+            "python": "p14",
+            "rust": "r14"
+          },
+          {
+            "python": "p15",
+            "rust": "r15"
+          },
+          {
+            "python": "p16",
+            "rust": "r16"
+          },
+          {
+            "python": "p17",
+            "rust": "r17"
+          },
+          {
+            "python": "p18",
+            "rust": "r18"
+          },
+          {
+            "python": "p19",
+            "rust": "r19"
+          },
+          {
+            "python": "p20",
+            "rust": "r20"
+          },
+          {
+            "python": "p21",
+            "rust": "r21"
+          },
+          {
+            "python": "p22",
+            "rust": "r22"
+          },
+          {
+            "python": "p23",
+            "rust": "r23"
+          },
+          {
+            "python": "p24",
+            "rust": "r24"
+          },
+          {
+            "python": "p25",
+            "rust": "r25"
+          },
+          {
+            "python": "p26",
+            "rust": "r26"
+          },
+          {
+            "python": "p27",
+            "rust": "r27"
+          },
+          {
+            "python": "p28",
+            "rust": "r28"
+          },
+          {
+            "python": "p29",
+            "rust": "r29"
+          },
+          {
+            "python": "p30",
+            "rust": "r30"
+          },
+          {
+            "python": "p31",
+            "rust": "r31"
+          },
+          {
+            "python": "p32",
+            "rust": "r32"
+          },
+          {
+            "python": "p33",
+            "rust": "r33"
+          },
+          {
+            "python": "p34",
+            "rust": "r34"
+          },
+          {
+            "python": "p35",
+            "rust": "r35"
+          },
+          {
+            "python": "p36",
+            "rust": "r36"
+          },
+          {
+            "python": "p37",
+            "rust": "r37"
+          },
+          {
+            "python": "p38",
+            "rust": "r38"
+          },
+          {
+            "python": "p39",
+            "rust": "r39"
+          },
+          {
+            "python": "p40",
+            "rust": "r40"
+          },
+          {
+            "python": "p41",
+            "rust": "r41"
+          },
+          {
+            "python": "p42",
+            "rust": "r42"
+          },
+          {
+            "python": "p43",
+            "rust": "r43"
+          },
+          {
+            "python": "p44",
+            "rust": "r44"
+          },
+          {
+            "python": "p45",
+            "rust": "r45"
+          },
+          {
+            "python": "p46",
+            "rust": "r46"
+          },
+          {
+            "python": "p47",
+            "rust": "r47"
+          },
+          {
+            "python": "p48",
+            "rust": "r48"
+          },
+          {
+            "python": "p49",
+            "rust": "r49"
+          },
+          {
+            "python": "p50",
+            "rust": "r50"
+          },
+          {
+            "python": "p51",
+            "rust": "r51"
+          },
+          {
+            "python": "p52",
+            "rust": "r52"
+          },
+          {
+            "python": "p53",
+            "rust": "r53"
+          },
+          {
+            "python": "p54",
+            "rust": "r54"
+          },
+          {
+            "python": "p55",
+            "rust": "r55"
+          },
+          {
+            "python": "p56",
+            "rust": "r56"
+          },
+          {
+            "python": "p57",
+            "rust": "r57"
+          },
+          {
+            "python": "p58",
+            "rust": "r58"
+          },
+          {
+            "python": "p59",
+            "rust": "r59"
+          },
+          {
+            "python": "p60",
+            "rust": "r60"
+          },
+          {
+            "python": "p61",
+            "rust": "r61"
+          },
+          {
+            "python": "p62",
+            "rust": "r62"
+          },
+          {
+            "python": "p63",
+            "rust": "r63"
+          },
+          {
+            "python": "p64",
+            "rust": "r64"
+          },
+          {
+            "python": "p65",
+            "rust": "r65"
+          },
+          {
+            "python": "p66",
+            "rust": "r66"
+          },
+          {
+            "python": "p67",
+            "rust": "r67"
+          },
+          {
+            "python": "p68",
+            "rust": "r68"
+          },
+          {
+            "python": "p69",
+            "rust": "r69"
+          },
+          {
+            "python": "p70",
+            "rust": "r70"
+          },
+          {
+            "python": "p71",
+            "rust": "r71"
+          },
+          {
+            "python": "p72",
+            "rust": "r72"
+          },
+          {
+            "python": "p73",
+            "rust": "r73"
+          },
+          {
+            "python": "p74",
+            "rust": "r74"
+          },
+          {
+            "python": "p75",
+            "rust": "r75"
+          },
+          {
+            "python": "p76",
+            "rust": "r76"
+          },
+          {
+            "python": "p77",
+            "rust": "r77"
+          },
+          {
+            "python": "p78",
+            "rust": "r78"
+          },
+          {
+            "python": "p79",
+            "rust": "r79"
+          },
+          {
+            "python": "p80",
+            "rust": "r80"
+          },
+          {
+            "python": "p81",
+            "rust": "r81"
+          },
+          {
+            "python": "p82",
+            "rust": "r82"
+          },
+          {
+            "python": "p83",
+            "rust": "r83"
+          },
+          {
+            "python": "p84",
+            "rust": "r84"
+          },
+          {
+            "python": "p85",
+            "rust": "r85"
+          },
+          {
+            "python": "p86",
+            "rust": "r86"
+          },
+          {
+            "python": "p87",
+            "rust": "r87"
+          },
+          {
+            "python": "p88",
+            "rust": "r88"
+          },
+          {
+            "python": "p89",
+            "rust": "r89"
+          },
+          {
+            "python": "p90",
+            "rust": "r90"
+          },
+          {
+            "python": "p91",
+            "rust": "r91"
+          },
+          {
+            "python": "p92",
+            "rust": "r92"
+          },
+          {
+            "python": "p93",
+            "rust": "r93"
+          },
+          {
+            "python": "p94",
+            "rust": "r94"
+          },
+          {
+            "python": "p95",
+            "rust": "r95"
+          },
+          {
+            "python": "p96",
+            "rust": "r96"
+          },
+          {
+            "python": "p97",
+            "rust": "r97"
+          },
+          {
+            "python": "p98",
+            "rust": "r98"
+          },
+          {
+            "python": "p99",
+            "rust": "r99"
+          },
+          {
+            "python": "p100",
+            "rust": "r100"
+          },
+          {
+            "python": "p101",
+            "rust": "r101"
+          },
+          {
+            "python": "p102",
+            "rust": "r102"
+          },
+          {
+            "python": "p103",
+            "rust": "r103"
+          },
+          {
+            "python": "p104",
+            "rust": "r104"
+          },
+          {
+            "python": "p105",
+            "rust": "r105"
+          },
+          {
+            "python": "p106",
+            "rust": "r106"
+          },
+          {
+            "python": "p107",
+            "rust": "r107"
+          },
+          {
+            "python": "p108",
+            "rust": "r108"
+          },
+          {
+            "python": "p109",
+            "rust": "r109"
+          },
+          {
+            "python": "p110",
+            "rust": "r110"
+          },
+          {
+            "python": "p111",
+            "rust": "r111"
+          },
+          {
+            "python": "p112",
+            "rust": "r112"
+          },
+          {
+            "python": "p113",
+            "rust": "r113"
+          },
+          {
+            "python": "p114",
+            "rust": "r114"
+          },
+          {
+            "python": "p115",
+            "rust": "r115"
+          },
+          {
+            "python": "p116",
+            "rust": "r116"
+          },
+          {
+            "python": "p117",
+            "rust": "r117"
+          },
+          {
+            "python": "p118",
+            "rust": "r118"
+          },
+          {
+            "python": "p119",
+            "rust": "r119"
+          },
+          {
+            "python": "p120",
+            "rust": "r120"
+          },
+          {
+            "python": "p121",
+            "rust": "r121"
+          },
+          {
+            "python": "p122",
+            "rust": "r122"
+          },
+          {
+            "python": "p123",
+            "rust": "r123"
+          },
+          {
+            "python": "p124",
+            "rust": "r124"
+          },
+          {
+            "python": "p125",
+            "rust": "r125"
+          },
+          {
+            "python": "p126",
+            "rust": "r126"
+          },
+          {
+            "python": "p127",
+            "rust": "r127"
+          },
+          {
+            "python": "p128",
+            "rust": "r128"
+          },
+          {
+            "python": "p129",
+            "rust": "r129"
+          },
+          {
+            "python": "p130",
+            "rust": "r130"
+          },
+          {
+            "python": "p131",
+            "rust": "r131"
+          },
+          {
+            "python": "p132",
+            "rust": "r132"
+          },
+          {
+            "python": "p133",
+            "rust": "r133"
+          },
+          {
+            "python": "p134",
+            "rust": "r134"
+          },
+          {
+            "python": "p135",
+            "rust": "r135"
+          },
+          {
+            "python": "p136",
+            "rust": "r136"
+          },
+          {
+            "python": "p137",
+            "rust": "r137"
+          },
+          {
+            "python": "p138",
+            "rust": "r138"
+          },
+          {
+            "python": "p139",
+            "rust": "r139"
+          },
+          {
+            "python": "p140",
+            "rust": "r140"
+          },
+          {
+            "python": "p141",
+            "rust": "r141"
+          },
+          {
+            "python": "p142",
+            "rust": "r142"
+          },
+          {
+            "python": "p143",
+            "rust": "r143"
+          },
+          {
+            "python": "p144",
+            "rust": "r144"
+          },
+          {
+            "python": "p145",
+            "rust": "r145"
+          },
+          {
+            "python": "p146",
+            "rust": "r146"
+          },
+          {
+            "python": "p147",
+            "rust": "r147"
+          },
+          {
+            "python": "p148",
+            "rust": "r148"
+          },
+          {
+            "python": "p149",
+            "rust": "r149"
+          },
+          {
+            "python": "p150",
+            "rust": "r150"
+          },
+          {
+            "python": "p151",
+            "rust": "r151"
+          },
+          {
+            "python": "p152",
+            "rust": "r152"
+          },
+          {
+            "python": "p153",
+            "rust": "r153"
+          },
+          {
+            "python": "p154",
+            "rust": "r154"
+          },
+          {
+            "python": "p155",
+            "rust": "r155"
+          },
+          {
+            "python": "p156",
+            "rust": "r156"
+          },
+          {
+            "python": "p157",
+            "rust": "r157"
+          },
+          {
+            "python": "p158",
+            "rust": "r158"
+          },
+          {
+            "python": "p159",
+            "rust": "r159"
+          },
+          {
+            "python": "p160",
+            "rust": "r160"
+          },
+          {
+            "python": "p161",
+            "rust": "r161"
+          },
+          {
+            "python": "p162",
+            "rust": "r162"
+          },
+          {
+            "python": "p163",
+            "rust": "r163"
+          },
+          {
+            "python": "p164",
+            "rust": "r164"
+          },
+          {
+            "python": "p165",
+            "rust": "r165"
+          },
+          {
+            "python": "p166",
+            "rust": "r166"
+          },
+          {
+            "python": "p167",
+            "rust": "r167"
+          },
+          {
+            "python": "p168",
+            "rust": "r168"
+          },
+          {
+            "python": "p169",
+            "rust": "r169"
+          },
+          {
+            "python": "p170",
+            "rust": "r170"
+          },
+          {
+            "python": "p171",
+            "rust": "r171"
+          },
+          {
+            "python": "p172",
+            "rust": "r172"
+          },
+          {
+            "python": "p173",
+            "rust": "r173"
+          },
+          {
+            "python": "p174",
+            "rust": "r174"
+          },
+          {
+            "python": "p175",
+            "rust": "r175"
+          },
+          {
+            "python": "p176",
+            "rust": "r176"
+          },
+          {
+            "python": "p177",
+            "rust": "r177"
+          },
+          {
+            "python": "p178",
+            "rust": "r178"
+          },
+          {
+            "python": "p179",
+            "rust": "r179"
+          },
+          {
+            "python": "p180",
+            "rust": "r180"
+          },
+          {
+            "python": "p181",
+            "rust": "r181"
+          },
+          {
+            "python": "p182",
+            "rust": "r182"
+          },
+          {
+            "python": "p183",
+            "rust": "r183"
+          },
+          {
+            "python": "p184",
+            "rust": "r184"
+          },
+          {
+            "python": "p185",
+            "rust": "r185"
+          },
+          {
+            "python": "p186",
+            "rust": "r186"
+          },
+          {
+            "python": "p187",
+            "rust": "r187"
+          },
+          {
+            "python": "p188",
+            "rust": "r188"
+          },
+          {
+            "python": "p189",
+            "rust": "r189"
+          },
+          {
+            "python": "p190",
+            "rust": "r190"
+          },
+          {
+            "python": "p191",
+            "rust": "r191"
+          },
+          {
+            "python": "p192",
+            "rust": "r192"
+          },
+          {
+            "python": "p193",
+            "rust": "r193"
+          },
+          {
+            "python": "p194",
+            "rust": "r194"
+          },
+          {
+            "python": "p195",
+            "rust": "r195"
+          },
+          {
+            "python": "p196",
+            "rust": "r196"
+          },
+          {
+            "python": "p197",
+            "rust": "r197"
+          },
+          {
+            "python": "p198",
+            "rust": "r198"
+          },
+          {
+            "python": "p199",
+            "rust": "r199"
+          },
+          {
+            "python": "p200",
+            "rust": "r200"
+          },
+          {
+            "python": "p201",
+            "rust": "r201"
+          },
+          {
+            "python": "p202",
+            "rust": "r202"
+          },
+          {
+            "python": "p203",
+            "rust": "r203"
+          },
+          {
+            "python": "p204",
+            "rust": "r204"
+          },
+          {
+            "python": "p205",
+            "rust": "r205"
+          },
+          {
+            "python": "p206",
+            "rust": "r206"
+          },
+          {
+            "python": "p207",
+            "rust": "r207"
+          },
+          {
+            "python": "p208",
+            "rust": "r208"
+          },
+          {
+            "python": "p209",
+            "rust": "r209"
+          },
+          {
+            "python": "p210",
+            "rust": "r210"
+          },
+          {
+            "python": "p211",
+            "rust": "r211"
+          },
+          {
+            "python": "p212",
+            "rust": "r212"
+          },
+          {
+            "python": "p213",
+            "rust": "r213"
+          },
+          {
+            "python": "p214",
+            "rust": "r214"
+          },
+          {
+            "python": "p215",
+            "rust": "r215"
+          },
+          {
+            "python": "p216",
+            "rust": "r216"
+          },
+          {
+            "python": "p217",
+            "rust": "r217"
+          },
+          {
+            "python": "p218",
+            "rust": "r218"
+          },
+          {
+            "python": "p219",
+            "rust": "r219"
+          },
+          {
+            "python": "p220",
+            "rust": "r220"
+          },
+          {
+            "python": "p221",
+            "rust": "r221"
+          },
+          {
+            "python": "p222",
+            "rust": "r222"
+          },
+          {
+            "python": "p223",
+            "rust": "r223"
+          },
+          {
+            "python": "p224",
+            "rust": "r224"
+          },
+          {
+            "python": "p225",
+            "rust": "r225"
+          },
+          {
+            "python": "p226",
+            "rust": "r226"
+          },
+          {
+            "python": "p227",
+            "rust": "r227"
+          },
+          {
+            "python": "p228",
+            "rust": "r228"
+          },
+          {
+            "python": "p229",
+            "rust": "r229"
+          },
+          {
+            "python": "p230",
+            "rust": "r230"
+          },
+          {
+            "python": "p231",
+            "rust": "r231"
+          },
+          {
+            "python": "p232",
+            "rust": "r232"
+          },
+          {
+            "python": "p233",
+            "rust": "r233"
+          },
+          {
+            "python": "p234",
+            "rust": "r234"
+          },
+          {
+            "python": "p235",
+            "rust": "r235"
+          },
+          {
+            "python": "p236",
+            "rust": "r236"
+          },
+          {
+            "python": "p237",
+            "rust": "r237"
+          },
+          {
+            "python": "p238",
+            "rust": "r238"
+          },
+          {
+            "python": "p239",
+            "rust": "r239"
+          },
+          {
+            "python": "p240",
+            "rust": "r240"
+          },
+          {
+            "python": "p241",
+            "rust": "r241"
+          },
+          {
+            "python": "p242",
+            "rust": "r242"
+          },
+          {
+            "python": "p243",
+            "rust": "r243"
+          },
+          {
+            "python": "p244",
+            "rust": "r244"
+          },
+          {
+            "python": "p245",
+            "rust": "r245"
+          },
+          {
+            "python": "p246",
+            "rust": "r246"
+          },
+          {
+            "python": "p247",
+            "rust": "r247"
+          },
+          {
+            "python": "p248",
+            "rust": "r248"
+          },
+          {
+            "python": "p249",
+            "rust": "r249"
+          },
+          {
+            "python": "p250",
+            "rust": "r250"
+          },
+          {
+            "python": "p251",
+            "rust": "r251"
+          },
+          {
+            "python": "p252",
+            "rust": "r252"
+          },
+          {
+            "python": "p253",
+            "rust": "r253"
+          },
+          {
+            "python": "p254",
+            "rust": "r254"
+          },
+          {
+            "python": "p255",
+            "rust": "r255"
+          },
+          {
+            "python": "p256",
+            "rust": "r256"
+          },
+          {
+            "python": "p257",
+            "rust": "r257"
+          },
+          {
+            "python": "p258",
+            "rust": "r258"
+          },
+          {
+            "python": "p259",
+            "rust": "r259"
+          },
+          {
+            "python": "p260",
+            "rust": "r260"
+          },
+          {
+            "python": "p261",
+            "rust": "r261"
+          },
+          {
+            "python": "p262",
+            "rust": "r262"
+          },
+          {
+            "python": "p263",
+            "rust": "r263"
+          },
+          {
+            "python": "p264",
+            "rust": "r264"
+          },
+          {
+            "python": "p265",
+            "rust": "r265"
+          },
+          {
+            "python": "p266",
+            "rust": "r266"
+          },
+          {
+            "python": "p267",
+            "rust": "r267"
+          },
+          {
+            "python": "p268",
+            "rust": "r268"
+          },
+          {
+            "python": "p269",
+            "rust": "r269"
+          },
+          {
+            "python": "p270",
+            "rust": "r270"
+          },
+          {
+            "python": "p271",
+            "rust": "r271"
+          },
+          {
+            "python": "p272",
+            "rust": "r272"
+          },
+          {
+            "python": "p273",
+            "rust": "r273"
+          },
+          {
+            "python": "p274",
+            "rust": "r274"
+          },
+          {
+            "python": "p275",
+            "rust": "r275"
+          },
+          {
+            "python": "p276",
+            "rust": "r276"
+          },
+          {
+            "python": "p277",
+            "rust": "r277"
+          },
+          {
+            "python": "p278",
+            "rust": "r278"
+          },
+          {
+            "python": "p279",
+            "rust": "r279"
+          },
+          {
+            "python": "p280",
+            "rust": "r280"
+          },
+          {
+            "python": "p281",
+            "rust": "r281"
+          },
+          {
+            "python": "p282",
+            "rust": "r282"
+          },
+          {
+            "python": "p283",
+            "rust": "r283"
+          },
+          {
+            "python": "p284",
+            "rust": "r284"
+          },
+          {
+            "python": "p285",
+            "rust": "r285"
+          },
+          {
+            "python": "p286",
+            "rust": "r286"
+          },
+          {
+            "python": "p287",
+            "rust": "r287"
+          },
+          {
+            "python": "p288",
+            "rust": "r288"
+          },
+          {
+            "python": "p289",
+            "rust": "r289"
+          },
+          {
+            "python": "p290",
+            "rust": "r290"
+          },
+          {
+            "python": "p291",
+            "rust": "r291"
+          },
+          {
+            "python": "p292",
+            "rust": "r292"
+          },
+          {
+            "python": "p293",
+            "rust": "r293"
+          },
+          {
+            "python": "p294",
+            "rust": "r294"
+          },
+          {
+            "python": "p295",
+            "rust": "r295"
+          },
+          {
+            "python": "p296",
+            "rust": "r296"
+          },
+          {
+            "python": "p297",
+            "rust": "r297"
+          },
+          {
+            "python": "p298",
+            "rust": "r298"
+          },
+          {
+            "python": "p299",
+            "rust": "r299"
+          },
+          {
+            "python": "p300",
+            "rust": "r300"
+          },
+          {
+            "python": "p301",
+            "rust": "r301"
+          },
+          {
+            "python": "p302",
+            "rust": "r302"
+          },
+          {
+            "python": "p303",
+            "rust": "r303"
+          },
+          {
+            "python": "p304",
+            "rust": "r304"
+          },
+          {
+            "python": "p305",
+            "rust": "r305"
+          },
+          {
+            "python": "p306",
+            "rust": "r306"
+          },
+          {
+            "python": "p307",
+            "rust": "r307"
+          },
+          {
+            "python": "p308",
+            "rust": "r308"
+          },
+          {
+            "python": "p309",
+            "rust": "r309"
+          },
+          {
+            "python": "p310",
+            "rust": "r310"
+          },
+          {
+            "python": "p311",
+            "rust": "r311"
+          },
+          {
+            "python": "p312",
+            "rust": "r312"
+          },
+          {
+            "python": "p313",
+            "rust": "r313"
+          },
+          {
+            "python": "p314",
+            "rust": "r314"
+          },
+          {
+            "python": "p315",
+            "rust": "r315"
+          },
+          {
+            "python": "p316",
+            "rust": "r316"
+          },
+          {
+            "python": "p317",
+            "rust": "r317"
+          },
+          {
+            "python": "p318",
+            "rust": "r318"
+          },
+          {
+            "python": "p319",
+            "rust": "r319"
+          },
+          {
+            "python": "p320",
+            "rust": "r320"
+          },
+          {
+            "python": "p321",
+            "rust": "r321"
+          },
+          {
+            "python": "p322",
+            "rust": "r322"
+          },
+          {
+            "python": "p323",
+            "rust": "r323"
+          },
+          {
+            "python": "p324",
+            "rust": "r324"
+          },
+          {
+            "python": "p325",
+            "rust": "r325"
+          },
+          {
+            "python": "p326",
+            "rust": "r326"
+          },
+          {
+            "python": "p327",
+            "rust": "r327"
+          },
+          {
+            "python": "p328",
+            "rust": "r328"
+          },
+          {
+            "python": "p329",
+            "rust": "r329"
+          },
+          {
+            "python": "p330",
+            "rust": "r330"
+          },
+          {
+            "python": "p331",
+            "rust": "r331"
+          },
+          {
+            "python": "p332",
+            "rust": "r332"
+          },
+          {
+            "python": "p333",
+            "rust": "r333"
+          },
+          {
+            "python": "p334",
+            "rust": "r334"
+          },
+          {
+            "python": "p335",
+            "rust": "r335"
+          },
+          {
+            "python": "p336",
+            "rust": "r336"
+          },
+          {
+            "python": "p337",
+            "rust": "r337"
+          },
+          {
+            "python": "p338",
+            "rust": "r338"
+          },
+          {
+            "python": "p339",
+            "rust": "r339"
+          },
+          {
+            "python": "p340",
+            "rust": "r340"
+          },
+          {
+            "python": "p341",
+            "rust": "r341"
+          },
+          {
+            "python": "p342",
+            "rust": "r342"
+          },
+          {
+            "python": "p343",
+            "rust": "r343"
+          },
+          {
+            "python": "p344",
+            "rust": "r344"
+          },
+          {
+            "python": "p345",
+            "rust": "r345"
+          },
+          {
+            "python": "p346",
+            "rust": "r346"
+          },
+          {
+            "python": "p347",
+            "rust": "r347"
+          },
+          {
+            "python": "p348",
+            "rust": "r348"
+          },
+          {
+            "python": "p349",
+            "rust": "r349"
+          },
+          {
+            "python": "p350",
+            "rust": "r350"
+          },
+          {
+            "python": "p351",
+            "rust": "r351"
+          },
+          {
+            "python": "p352",
+            "rust": "r352"
+          },
+          {
+            "python": "p353",
+            "rust": "r353"
+          },
+          {
+            "python": "p354",
+            "rust": "r354"
+          },
+          {
+            "python": "p355",
+            "rust": "r355"
+          },
+          {
+            "python": "p356",
+            "rust": "r356"
+          },
+          {
+            "python": "p357",
+            "rust": "r357"
+          },
+          {
+            "python": "p358",
+            "rust": "r358"
+          },
+          {
+            "python": "p359",
+            "rust": "r359"
+          },
+          {
+            "python": "p360",
+            "rust": "r360"
+          },
+          {
+            "python": "p361",
+            "rust": "r361"
+          },
+          {
+            "python": "p362",
+            "rust": "r362"
+          },
+          {
+            "python": "p363",
+            "rust": "r363"
+          },
+          {
+            "python": "p364",
+            "rust": "r364"
+          },
+          {
+            "python": "p365",
+            "rust": "r365"
+          },
+          {
+            "python": "p366",
+            "rust": "r366"
+          },
+          {
+            "python": "p367",
+            "rust": "r367"
+          },
+          {
+            "python": "p368",
+            "rust": "r368"
+          },
+          {
+            "python": "p369",
+            "rust": "r369"
+          },
+          {
+            "python": "p370",
+            "rust": "r370"
+          },
+          {
+            "python": "p371",
+            "rust": "r371"
+          },
+          {
+            "python": "p372",
+            "rust": "r372"
+          },
+          {
+            "python": "p373",
+            "rust": "r373"
+          },
+          {
+            "python": "p374",
+            "rust": "r374"
+          },
+          {
+            "python": "p375",
+            "rust": "r375"
+          },
+          {
+            "python": "p376",
+            "rust": "r376"
+          },
+          {
+            "python": "p377",
+            "rust": "r377"
+          },
+          {
+            "python": "p378",
+            "rust": "r378"
+          },
+          {
+            "python": "p379",
+            "rust": "r379"
+          },
+          {
+            "python": "p380",
+            "rust": "r380"
+          },
+          {
+            "python": "p381",
+            "rust": "r381"
+          },
+          {
+            "python": "p382",
+            "rust": "r382"
+          },
+          {
+            "python": "p383",
+            "rust": "r383"
+          },
+          {
+            "python": "p384",
+            "rust": "r384"
+          },
+          {
+            "python": "p385",
+            "rust": "r385"
+          },
+          {
+            "python": "p386",
+            "rust": "r386"
+          },
+          {
+            "python": "p387",
+            "rust": "r387"
+          },
+          {
+            "python": "p388",
+            "rust": "r388"
+          },
+          {
+            "python": "p389",
+            "rust": "r389"
+          },
+          {
+            "python": "p390",
+            "rust": "r390"
+          },
+          {
+            "python": "p391",
+            "rust": "r391"
+          },
+          {
+            "python": "p392",
+            "rust": "r392"
+          },
+          {
+            "python": "p393",
+            "rust": "r393"
+          },
+          {
+            "python": "p394",
+            "rust": "r394"
+          },
+          {
+            "python": "p395",
+            "rust": "r395"
+          },
+          {
+            "python": "p396",
+            "rust": "r396"
+          },
+          {
+            "python": "p397",
+            "rust": "r397"
+          },
+          {
+            "python": "p398",
+            "rust": "r398"
+          },
+          {
+            "python": "p399",
+            "rust": "r399"
+          },
+          {
+            "python": "p400",
+            "rust": "r400"
+          },
+          {
+            "python": "p401",
+            "rust": "r401"
+          },
+          {
+            "python": "p402",
+            "rust": "r402"
+          },
+          {
+            "python": "p403",
+            "rust": "r403"
+          },
+          {
+            "python": "p404",
+            "rust": "r404"
+          },
+          {
+            "python": "p405",
+            "rust": "r405"
+          },
+          {
+            "python": "p406",
+            "rust": "r406"
+          },
+          {
+            "python": "p407",
+            "rust": "r407"
+          },
+          {
+            "python": "p408",
+            "rust": "r408"
+          },
+          {
+            "python": "p409",
+            "rust": "r409"
+          },
+          {
+            "python": "p410",
+            "rust": "r410"
+          },
+          {
+            "python": "p411",
+            "rust": "r411"
+          },
+          {
+            "python": "p412",
+            "rust": "r412"
+          },
+          {
+            "python": "p413",
+            "rust": "r413"
+          },
+          {
+            "python": "p414",
+            "rust": "r414"
+          },
+          {
+            "python": "p415",
+            "rust": "r415"
+          },
+          {
+            "python": "p416",
+            "rust": "r416"
+          },
+          {
+            "python": "p417",
+            "rust": "r417"
+          },
+          {
+            "python": "p418",
+            "rust": "r418"
+          },
+          {
+            "python": "p419",
+            "rust": "r419"
+          },
+          {
+            "python": "p420",
+            "rust": "r420"
+          },
+          {
+            "python": "p421",
+            "rust": "r421"
+          },
+          {
+            "python": "p422",
+            "rust": "r422"
+          },
+          {
+            "python": "p423",
+            "rust": "r423"
+          },
+          {
+            "python": "p424",
+            "rust": "r424"
+          },
+          {
+            "python": "p425",
+            "rust": "r425"
+          },
+          {
+            "python": "p426",
+            "rust": "r426"
+          },
+          {
+            "python": "p427",
+            "rust": "r427"
+          },
+          {
+            "python": "p428",
+            "rust": "r428"
+          },
+          {
+            "python": "p429",
+            "rust": "r429"
+          },
+          {
+            "python": "p430",
+            "rust": "r430"
+          },
+          {
+            "python": "p431",
+            "rust": "r431"
+          },
+          {
+            "python": "p432",
+            "rust": "r432"
+          },
+          {
+            "python": "p433",
+            "rust": "r433"
+          },
+          {
+            "python": "p434",
+            "rust": "r434"
+          },
+          {
+            "python": "p435",
+            "rust": "r435"
+          },
+          {
+            "python": "p436",
+            "rust": "r436"
+          },
+          {
+            "python": "p437",
+            "rust": "r437"
+          },
+          {
+            "python": "p438",
+            "rust": "r438"
+          },
+          {
+            "python": "p439",
+            "rust": "r439"
+          },
+          {
+            "python": "p440",
+            "rust": "r440"
+          },
+          {
+            "python": "p441",
+            "rust": "r441"
+          },
+          {
+            "python": "p442",
+            "rust": "r442"
+          },
+          {
+            "python": "p443",
+            "rust": "r443"
+          },
+          {
+            "python": "p444",
+            "rust": "r444"
+          },
+          {
+            "python": "p445",
+            "rust": "r445"
+          },
+          {
+            "python": "p446",
+            "rust": "r446"
+          },
+          {
+            "python": "p447",
+            "rust": "r447"
+          },
+          {
+            "python": "p448",
+            "rust": "r448"
+          },
+          {
+            "python": "p449",
+            "rust": "r449"
+          },
+          {
+            "python": "p450",
+            "rust": "r450"
+          },
+          {
+            "python": "p451",
+            "rust": "r451"
+          },
+          {
+            "python": "p452",
+            "rust": "r452"
+          },
+          {
+            "python": "p453",
+            "rust": "r453"
+          },
+          {
+            "python": "p454",
+            "rust": "r454"
+          },
+          {
+            "python": "p455",
+            "rust": "r455"
+          },
+          {
+            "python": "p456",
+            "rust": "r456"
+          },
+          {
+            "python": "p457",
+            "rust": "r457"
+          },
+          {
+            "python": "p458",
+            "rust": "r458"
+          },
+          {
+            "python": "p459",
+            "rust": "r459"
+          },
+          {
+            "python": "p460",
+            "rust": "r460"
+          },
+          {
+            "python": "p461",
+            "rust": "r461"
+          },
+          {
+            "python": "p462",
+            "rust": "r462"
+          },
+          {
+            "python": "p463",
+            "rust": "r463"
+          },
+          {
+            "python": "p464",
+            "rust": "r464"
+          },
+          {
+            "python": "p465",
+            "rust": "r465"
+          },
+          {
+            "python": "p466",
+            "rust": "r466"
+          },
+          {
+            "python": "p467",
+            "rust": "r467"
+          },
+          {
+            "python": "p468",
+            "rust": "r468"
+          },
+          {
+            "python": "p469",
+            "rust": "r469"
+          },
+          {
+            "python": "p470",
+            "rust": "r470"
+          },
+          {
+            "python": "p471",
+            "rust": "r471"
+          },
+          {
+            "python": "p472",
+            "rust": "r472"
+          },
+          {
+            "python": "p473",
+            "rust": "r473"
+          },
+          {
+            "python": "p474",
+            "rust": "r474"
+          },
+          {
+            "python": "p475",
+            "rust": "r475"
+          },
+          {
+            "python": "p476",
+            "rust": "r476"
+          },
+          {
+            "python": "p477",
+            "rust": "r477"
+          },
+          {
+            "python": "p478",
+            "rust": "r478"
+          },
+          {
+            "python": "p479",
+            "rust": "r479"
+          },
+          {
+            "python": "p480",
+            "rust": "r480"
+          },
+          {
+            "python": "p481",
+            "rust": "r481"
+          },
+          {
+            "python": "p482",
+            "rust": "r482"
+          },
+          {
+            "python": "p483",
+            "rust": "r483"
+          },
+          {
+            "python": "p484",
+            "rust": "r484"
+          },
+          {
+            "python": "p485",
+            "rust": "r485"
+          },
+          {
+            "python": "p486",
+            "rust": "r486"
+          },
+          {
+            "python": "p487",
+            "rust": "r487"
+          },
+          {
+            "python": "p488",
+            "rust": "r488"
+          },
+          {
+            "python": "p489",
+            "rust": "r489"
+          },
+          {
+            "python": "p490",
+            "rust": "r490"
+          },
+          {
+            "python": "p491",
+            "rust": "r491"
+          },
+          {
+            "python": "p492",
+            "rust": "r492"
+          },
+          {
+            "python": "p493",
+            "rust": "r493"
+          },
+          {
+            "python": "p494",
+            "rust": "r494"
+          },
+          {
+            "python": "p495",
+            "rust": "r495"
+          },
+          {
+            "python": "p496",
+            "rust": "r496"
+          },
+          {
+            "python": "p497",
+            "rust": "r497"
+          },
+          {
+            "python": "p498",
+            "rust": "r498"
+          },
+          {
+            "python": "p499",
+            "rust": "r499"
+          },
+          {
+            "python": "p500",
+            "rust": "r500"
+          },
+          {
+            "python": "p501",
+            "rust": "r501"
+          },
+          {
+            "python": "p502",
+            "rust": "r502"
+          },
+          {
+            "python": "p503",
+            "rust": "r503"
+          },
+          {
+            "python": "p504",
+            "rust": "r504"
+          },
+          {
+            "python": "p505",
+            "rust": "r505"
+          },
+          {
+            "python": "p506",
+            "rust": "r506"
+          },
+          {
+            "python": "p507",
+            "rust": "r507"
+          },
+          {
+            "python": "p508",
+            "rust": "r508"
+          },
+          {
+            "python": "p509",
+            "rust": "r509"
+          },
+          {
+            "python": "p510",
+            "rust": "r510"
+          },
+          {
+            "python": "p511",
+            "rust": "r511"
+          },
+          {
+            "python": "p512",
+            "rust": "r512"
+          },
+          {
+            "python": "p513",
+            "rust": "r513"
+          },
+          {
+            "python": "p514",
+            "rust": "r514"
+          },
+          {
+            "python": "p515",
+            "rust": "r515"
+          },
+          {
+            "python": "p516",
+            "rust": "r516"
+          },
+          {
+            "python": "p517",
+            "rust": "r517"
+          },
+          {
+            "python": "p518",
+            "rust": "r518"
+          },
+          {
+            "python": "p519",
+            "rust": "r519"
+          },
+          {
+            "python": "p520",
+            "rust": "r520"
+          },
+          {
+            "python": "p521",
+            "rust": "r521"
+          },
+          {
+            "python": "p522",
+            "rust": "r522"
+          },
+          {
+            "python": "p523",
+            "rust": "r523"
+          },
+          {
+            "python": "p524",
+            "rust": "r524"
+          },
+          {
+            "python": "p525",
+            "rust": "r525"
+          },
+          {
+            "python": "p526",
+            "rust": "r526"
+          },
+          {
+            "python": "p527",
+            "rust": "r527"
+          },
+          {
+            "python": "p528",
+            "rust": "r528"
+          },
+          {
+            "python": "p529",
+            "rust": "r529"
+          },
+          {
+            "python": "p530",
+            "rust": "r530"
+          },
+          {
+            "python": "p531",
+            "rust": "r531"
+          },
+          {
+            "python": "p532",
+            "rust": "r532"
+          },
+          {
+            "python": "p533",
+            "rust": "r533"
+          },
+          {
+            "python": "p534",
+            "rust": "r534"
+          },
+          {
+            "python": "p535",
+            "rust": "r535"
+          },
+          {
+            "python": "p536",
+            "rust": "r536"
+          },
+          {
+            "python": "p537",
+            "rust": "r537"
+          },
+          {
+            "python": "p538",
+            "rust": "r538"
+          },
+          {
+            "python": "p539",
+            "rust": "r539"
+          },
+          {
+            "python": "p540",
+            "rust": "r540"
+          },
+          {
+            "python": "p541",
+            "rust": "r541"
+          },
+          {
+            "python": "p542",
+            "rust": "r542"
+          },
+          {
+            "python": "p543",
+            "rust": "r543"
+          },
+          {
+            "python": "p544",
+            "rust": "r544"
+          },
+          {
+            "python": "p545",
+            "rust": "r545"
+          },
+          {
+            "python": "p546",
+            "rust": "r546"
+          },
+          {
+            "python": "p547",
+            "rust": "r547"
+          },
+          {
+            "python": "p548",
+            "rust": "r548"
+          },
+          {
+            "python": "p549",
+            "rust": "r549"
+          },
+          {
+            "python": "p550",
+            "rust": "r550"
+          },
+          {
+            "python": "p551",
+            "rust": "r551"
+          },
+          {
+            "python": "p552",
+            "rust": "r552"
+          },
+          {
+            "python": "p553",
+            "rust": "r553"
+          },
+          {
+            "python": "p554",
+            "rust": "r554"
+          },
+          {
+            "python": "p555",
+            "rust": "r555"
+          },
+          {
+            "python": "p556",
+            "rust": "r556"
+          },
+          {
+            "python": "p557",
+            "rust": "r557"
+          },
+          {
+            "python": "p558",
+            "rust": "r558"
+          },
+          {
+            "python": "p559",
+            "rust": "r559"
+          },
+          {
+            "python": "p560",
+            "rust": "r560"
+          },
+          {
+            "python": "p561",
+            "rust": "r561"
+          },
+          {
+            "python": "p562",
+            "rust": "r562"
+          },
+          {
+            "python": "p563",
+            "rust": "r563"
+          },
+          {
+            "python": "p564",
+            "rust": "r564"
+          },
+          {
+            "python": "p565",
+            "rust": "r565"
+          },
+          {
+            "python": "p566",
+            "rust": "r566"
+          },
+          {
+            "python": "p567",
+            "rust": "r567"
+          },
+          {
+            "python": "p568",
+            "rust": "r568"
+          },
+          {
+            "python": "p569",
+            "rust": "r569"
+          },
+          {
+            "python": "p570",
+            "rust": "r570"
+          },
+          {
+            "python": "p571",
+            "rust": "r571"
+          },
+          {
+            "python": "p572",
+            "rust": "r572"
+          },
+          {
+            "python": "p573",
+            "rust": "r573"
+          },
+          {
+            "python": "p574",
+            "rust": "r574"
+          },
+          {
+            "python": "p575",
+            "rust": "r575"
+          },
+          {
+            "python": "p576",
+            "rust": "r576"
+          },
+          {
+            "python": "p577",
+            "rust": "r577"
+          },
+          {
+            "python": "p578",
+            "rust": "r578"
+          },
+          {
+            "python": "p579",
+            "rust": "r579"
+          },
+          {
+            "python": "p580",
+            "rust": "r580"
+          },
+          {
+            "python": "p581",
+            "rust": "r581"
+          },
+          {
+            "python": "p582",
+            "rust": "r582"
+          },
+          {
+            "python": "p583",
+            "rust": "r583"
+          },
+          {
+            "python": "p584",
+            "rust": "r584"
+          },
+          {
+            "python": "p585",
+            "rust": "r585"
+          },
+          {
+            "python": "p586",
+            "rust": "r586"
+          },
+          {
+            "python": "p587",
+            "rust": "r587"
+          },
+          {
+            "python": "p588",
+            "rust": "r588"
+          },
+          {
+            "python": "p589",
+            "rust": "r589"
+          },
+          {
+            "python": "p590",
+            "rust": "r590"
+          },
+          {
+            "python": "p591",
+            "rust": "r591"
+          },
+          {
+            "python": "p592",
+            "rust": "r592"
+          },
+          {
+            "python": "p593",
+            "rust": "r593"
+          },
+          {
+            "python": "p594",
+            "rust": "r594"
+          },
+          {
+            "python": "p595",
+            "rust": "r595"
+          },
+          {
+            "python": "p596",
+            "rust": "r596"
+          },
+          {
+            "python": "p597",
+            "rust": "r597"
+          },
+          {
+            "python": "p598",
+            "rust": "r598"
+          },
+          {
+            "python": "p599",
+            "rust": "r599"
+          },
+          {
+            "python": "p600",
+            "rust": "r600"
+          },
+          {
+            "python": "p601",
+            "rust": "r601"
+          },
+          {
+            "python": "p602",
+            "rust": "r602"
+          },
+          {
+            "python": "p603",
+            "rust": "r603"
+          },
+          {
+            "python": "p604",
+            "rust": "r604"
+          },
+          {
+            "python": "p605",
+            "rust": "r605"
+          },
+          {
+            "python": "p606",
+            "rust": "r606"
+          },
+          {
+            "python": "p607",
+            "rust": "r607"
+          },
+          {
+            "python": "p608",
+            "rust": "r608"
+          },
+          {
+            "python": "p609",
+            "rust": "r609"
+          },
+          {
+            "python": "p610",
+            "rust": "r610"
+          },
+          {
+            "python": "p611",
+            "rust": "r611"
+          },
+          {
+            "python": "p612",
+            "rust": "r612"
+          },
+          {
+            "python": "p613",
+            "rust": "r613"
+          },
+          {
+            "python": "p614",
+            "rust": "r614"
+          },
+          {
+            "python": "p615",
+            "rust": "r615"
+          },
+          {
+            "python": "p616",
+            "rust": "r616"
+          },
+          {
+            "python": "p617",
+            "rust": "r617"
+          },
+          {
+            "python": "p618",
+            "rust": "r618"
+          },
+          {
+            "python": "p619",
+            "rust": "r619"
+          },
+          {
+            "python": "p620",
+            "rust": "r620"
+          },
+          {
+            "python": "p621",
+            "rust": "r621"
+          },
+          {
+            "python": "p622",
+            "rust": "r622"
+          },
+          {
+            "python": "p623",
+            "rust": "r623"
+          },
+          {
+            "python": "p624",
+            "rust": "r624"
+          },
+          {
+            "python": "p625",
+            "rust": "r625"
+          },
+          {
+            "python": "p626",
+            "rust": "r626"
+          },
+          {
+            "python": "p627",
+            "rust": "r627"
+          },
+          {
+            "python": "p628",
+            "rust": "r628"
+          },
+          {
+            "python": "p629",
+            "rust": "r629"
+          },
+          {
+            "python": "p630",
+            "rust": "r630"
+          },
+          {
+            "python": "p631",
+            "rust": "r631"
+          },
+          {
+            "python": "p632",
+            "rust": "r632"
+          },
+          {
+            "python": "p633",
+            "rust": "r633"
+          },
+          {
+            "python": "p634",
+            "rust": "r634"
+          },
+          {
+            "python": "p635",
+            "rust": "r635"
+          },
+          {
+            "python": "p636",
+            "rust": "r636"
+          },
+          {
+            "python": "p637",
+            "rust": "r637"
+          },
+          {
+            "python": "p638",
+            "rust": "r638"
+          },
+          {
+            "python": "p639",
+            "rust": "r639"
+          },
+          {
+            "python": "p640",
+            "rust": "r640"
+          },
+          {
+            "python": "p641",
+            "rust": "r641"
+          },
+          {
+            "python": "p642",
+            "rust": "r642"
+          },
+          {
+            "python": "p643",
+            "rust": "r643"
+          },
+          {
+            "python": "p644",
+            "rust": "r644"
+          },
+          {
+            "python": "p645",
+            "rust": "r645"
+          },
+          {
+            "python": "p646",
+            "rust": "r646"
+          },
+          {
+            "python": "p647",
+            "rust": "r647"
+          },
+          {
+            "python": "p648",
+            "rust": "r648"
+          },
+          {
+            "python": "p649",
+            "rust": "r649"
+          },
+          {
+            "python": "p650",
+            "rust": "r650"
+          },
+          {
+            "python": "p651",
+            "rust": "r651"
+          },
+          {
+            "python": "p652",
+            "rust": "r652"
+          },
+          {
+            "python": "p653",
+            "rust": "r653"
+          },
+          {
+            "python": "p654",
+            "rust": "r654"
+          },
+          {
+            "python": "p655",
+            "rust": "r655"
+          },
+          {
+            "python": "p656",
+            "rust": "r656"
+          },
+          {
+            "python": "p657",
+            "rust": "r657"
+          },
+          {
+            "python": "p658",
+            "rust": "r658"
+          },
+          {
+            "python": "p659",
+            "rust": "r659"
+          },
+          {
+            "python": "p660",
+            "rust": "r660"
+          },
+          {
+            "python": "p661",
+            "rust": "r661"
+          },
+          {
+            "python": "p662",
+            "rust": "r662"
+          },
+          {
+            "python": "p663",
+            "rust": "r663"
+          },
+          {
+            "python": "p664",
+            "rust": "r664"
+          },
+          {
+            "python": "p665",
+            "rust": "r665"
+          },
+          {
+            "python": "p666",
+            "rust": "r666"
+          },
+          {
+            "python": "p667",
+            "rust": "r667"
+          },
+          {
+            "python": "p668",
+            "rust": "r668"
+          },
+          {
+            "python": "p669",
+            "rust": "r669"
+          },
+          {
+            "python": "p670",
+            "rust": "r670"
+          },
+          {
+            "python": "p671",
+            "rust": "r671"
+          },
+          {
+            "python": "p672",
+            "rust": "r672"
+          },
+          {
+            "python": "p673",
+            "rust": "r673"
+          },
+          {
+            "python": "p674",
+            "rust": "r674"
+          },
+          {
+            "python": "p675",
+            "rust": "r675"
+          },
+          {
+            "python": "p676",
+            "rust": "r676"
+          },
+          {
+            "python": "p677",
+            "rust": "r677"
+          },
+          {
+            "python": "p678",
+            "rust": "r678"
+          },
+          {
+            "python": "p679",
+            "rust": "r679"
+          },
+          {
+            "python": "p680",
+            "rust": "r680"
+          },
+          {
+            "python": "p681",
+            "rust": "r681"
+          },
+          {
+            "python": "p682",
+            "rust": "r682"
+          },
+          {
+            "python": "p683",
+            "rust": "r683"
+          },
+          {
+            "python": "p684",
+            "rust": "r684"
+          },
+          {
+            "python": "p685",
+            "rust": "r685"
+          },
+          {
+            "python": "p686",
+            "rust": "r686"
+          },
+          {
+            "python": "p687",
+            "rust": "r687"
+          },
+          {
+            "python": "p688",
+            "rust": "r688"
+          },
+          {
+            "python": "p689",
+            "rust": "r689"
+          },
+          {
+            "python": "p690",
+            "rust": "r690"
+          },
+          {
+            "python": "p691",
+            "rust": "r691"
+          },
+          {
+            "python": "p692",
+            "rust": "r692"
+          },
+          {
+            "python": "p693",
+            "rust": "r693"
+          },
+          {
+            "python": "p694",
+            "rust": "r694"
+          },
+          {
+            "python": "p695",
+            "rust": "r695"
+          },
+          {
+            "python": "p696",
+            "rust": "r696"
+          },
+          {
+            "python": "p697",
+            "rust": "r697"
+          },
+          {
+            "python": "p698",
+            "rust": "r698"
+          },
+          {
+            "python": "p699",
+            "rust": "r699"
+          },
+          {
+            "python": "p700",
+            "rust": "r700"
+          },
+          {
+            "python": "p701",
+            "rust": "r701"
+          },
+          {
+            "python": "p702",
+            "rust": "r702"
+          },
+          {
+            "python": "p703",
+            "rust": "r703"
+          },
+          {
+            "python": "p704",
+            "rust": "r704"
+          },
+          {
+            "python": "p705",
+            "rust": "r705"
+          },
+          {
+            "python": "p706",
+            "rust": "r706"
+          },
+          {
+            "python": "p707",
+            "rust": "r707"
+          },
+          {
+            "python": "p708",
+            "rust": "r708"
+          },
+          {
+            "python": "p709",
+            "rust": "r709"
+          },
+          {
+            "python": "p710",
+            "rust": "r710"
+          },
+          {
+            "python": "p711",
+            "rust": "r711"
+          },
+          {
+            "python": "p712",
+            "rust": "r712"
+          },
+          {
+            "python": "p713",
+            "rust": "r713"
+          },
+          {
+            "python": "p714",
+            "rust": "r714"
+          },
+          {
+            "python": "p715",
+            "rust": "r715"
+          },
+          {
+            "python": "p716",
+            "rust": "r716"
+          },
+          {
+            "python": "p717",
+            "rust": "r717"
+          },
+          {
+            "python": "p718",
+            "rust": "r718"
+          },
+          {
+            "python": "p719",
+            "rust": "r719"
+          },
+          {
+            "python": "p720",
+            "rust": "r720"
+          },
+          {
+            "python": "p721",
+            "rust": "r721"
+          },
+          {
+            "python": "p722",
+            "rust": "r722"
+          },
+          {
+            "python": "p723",
+            "rust": "r723"
+          },
+          {
+            "python": "p724",
+            "rust": "r724"
+          },
+          {
+            "python": "p725",
+            "rust": "r725"
+          },
+          {
+            "python": "p726",
+            "rust": "r726"
+          },
+          {
+            "python": "p727",
+            "rust": "r727"
+          },
+          {
+            "python": "p728",
+            "rust": "r728"
+          },
+          {
+            "python": "p729",
+            "rust": "r729"
+          },
+          {
+            "python": "p730",
+            "rust": "r730"
+          },
+          {
+            "python": "p731",
+            "rust": "r731"
+          },
+          {
+            "python": "p732",
+            "rust": "r732"
+          },
+          {
+            "python": "p733",
+            "rust": "r733"
+          },
+          {
+            "python": "p734",
+            "rust": "r734"
+          },
+          {
+            "python": "p735",
+            "rust": "r735"
+          },
+          {
+            "python": "p736",
+            "rust": "r736"
+          },
+          {
+            "python": "p737",
+            "rust": "r737"
+          },
+          {
+            "python": "p738",
+            "rust": "r738"
+          },
+          {
+            "python": "p739",
+            "rust": "r739"
+          },
+          {
+            "python": "p740",
+            "rust": "r740"
+          },
+          {
+            "python": "p741",
+            "rust": "r741"
+          },
+          {
+            "python": "p742",
+            "rust": "r742"
+          },
+          {
+            "python": "p743",
+            "rust": "r743"
+          },
+          {
+            "python": "p744",
+            "rust": "r744"
+          },
+          {
+            "python": "p745",
+            "rust": "r745"
+          },
+          {
+            "python": "p746",
+            "rust": "r746"
+          },
+          {
+            "python": "p747",
+            "rust": "r747"
+          },
+          {
+            "python": "p748",
+            "rust": "r748"
+          },
+          {
+            "python": "p749",
+            "rust": "r749"
+          },
+          {
+            "python": "p750",
+            "rust": "r750"
+          },
+          {
+            "python": "p751",
+            "rust": "r751"
+          },
+          {
+            "python": "p752",
+            "rust": "r752"
+          },
+          {
+            "python": "p753",
+            "rust": "r753"
+          },
+          {
+            "python": "p754",
+            "rust": "r754"
+          },
+          {
+            "python": "p755",
+            "rust": "r755"
+          },
+          {
+            "python": "p756",
+            "rust": "r756"
+          },
+          {
+            "python": "p757",
+            "rust": "r757"
+          },
+          {
+            "python": "p758",
+            "rust": "r758"
+          },
+          {
+            "python": "p759",
+            "rust": "r759"
+          },
+          {
+            "python": "p760",
+            "rust": "r760"
+          },
+          {
+            "python": "p761",
+            "rust": "r761"
+          },
+          {
+            "python": "p762",
+            "rust": "r762"
+          },
+          {
+            "python": "p763",
+            "rust": "r763"
+          },
+          {
+            "python": "p764",
+            "rust": "r764"
+          },
+          {
+            "python": "p765",
+            "rust": "r765"
+          },
+          {
+            "python": "p766",
+            "rust": "r766"
+          },
+          {
+            "python": "p767",
+            "rust": "r767"
+          },
+          {
+            "python": "p768",
+            "rust": "r768"
+          },
+          {
+            "python": "p769",
+            "rust": "r769"
+          },
+          {
+            "python": "p770",
+            "rust": "r770"
+          },
+          {
+            "python": "p771",
+            "rust": "r771"
+          },
+          {
+            "python": "p772",
+            "rust": "r772"
+          },
+          {
+            "python": "p773",
+            "rust": "r773"
+          },
+          {
+            "python": "p774",
+            "rust": "r774"
+          },
+          {
+            "python": "p775",
+            "rust": "r775"
+          },
+          {
+            "python": "p776",
+            "rust": "r776"
+          },
+          {
+            "python": "p777",
+            "rust": "r777"
+          },
+          {
+            "python": "p778",
+            "rust": "r778"
+          },
+          {
+            "python": "p779",
+            "rust": "r779"
+          },
+          {
+            "python": "p780",
+            "rust": "r780"
+          },
+          {
+            "python": "p781",
+            "rust": "r781"
+          },
+          {
+            "python": "p782",
+            "rust": "r782"
+          },
+          {
+            "python": "p783",
+            "rust": "r783"
+          },
+          {
+            "python": "p784",
+            "rust": "r784"
+          },
+          {
+            "python": "p785",
+            "rust": "r785"
+          },
+          {
+            "python": "p786",
+            "rust": "r786"
+          },
+          {
+            "python": "p787",
+            "rust": "r787"
+          },
+          {
+            "python": "p788",
+            "rust": "r788"
+          },
+          {
+            "python": "p789",
+            "rust": "r789"
+          },
+          {
+            "python": "p790",
+            "rust": "r790"
+          },
+          {
+            "python": "p791",
+            "rust": "r791"
+          },
+          {
+            "python": "p792",
+            "rust": "r792"
+          },
+          {
+            "python": "p793",
+            "rust": "r793"
+          },
+          {
+            "python": "p794",
+            "rust": "r794"
+          },
+          {
+            "python": "p795",
+            "rust": "r795"
+          },
+          {
+            "python": "p796",
+            "rust": "r796"
+          },
+          {
+            "python": "p797",
+            "rust": "r797"
+          },
+          {
+            "python": "p798",
+            "rust": "r798"
+          },
+          {
+            "python": "p799",
+            "rust": "r799"
+          },
+          {
+            "python": "p800",
+            "rust": "r800"
+          },
+          {
+            "python": "p801",
+            "rust": "r801"
+          },
+          {
+            "python": "p802",
+            "rust": "r802"
+          },
+          {
+            "python": "p803",
+            "rust": "r803"
+          },
+          {
+            "python": "p804",
+            "rust": "r804"
+          },
+          {
+            "python": "p805",
+            "rust": "r805"
+          },
+          {
+            "python": "p806",
+            "rust": "r806"
+          },
+          {
+            "python": "p807",
+            "rust": "r807"
+          },
+          {
+            "python": "p808",
+            "rust": "r808"
+          },
+          {
+            "python": "p809",
+            "rust": "r809"
+          },
+          {
+            "python": "p810",
+            "rust": "r810"
+          },
+          {
+            "python": "p811",
+            "rust": "r811"
+          },
+          {
+            "python": "p812",
+            "rust": "r812"
+          },
+          {
+            "python": "p813",
+            "rust": "r813"
+          },
+          {
+            "python": "p814",
+            "rust": "r814"
+          },
+          {
+            "python": "p815",
+            "rust": "r815"
+          },
+          {
+            "python": "p816",
+            "rust": "r816"
+          },
+          {
+            "python": "p817",
+            "rust": "r817"
+          },
+          {
+            "python": "p818",
+            "rust": "r818"
+          },
+          {
+            "python": "p819",
+            "rust": "r819"
+          },
+          {
+            "python": "p820",
+            "rust": "r820"
+          },
+          {
+            "python": "p821",
+            "rust": "r821"
+          },
+          {
+            "python": "p822",
+            "rust": "r822"
+          },
+          {
+            "python": "p823",
+            "rust": "r823"
+          },
+          {
+            "python": "p824",
+            "rust": "r824"
+          },
+          {
+            "python": "p825",
+            "rust": "r825"
+          },
+          {
+            "python": "p826",
+            "rust": "r826"
+          },
+          {
+            "python": "p827",
+            "rust": "r827"
+          },
+          {
+            "python": "p828",
+            "rust": "r828"
+          },
+          {
+            "python": "p829",
+            "rust": "r829"
+          },
+          {
+            "python": "p830",
+            "rust": "r830"
+          },
+          {
+            "python": "p831",
+            "rust": "r831"
+          },
+          {
+            "python": "p832",
+            "rust": "r832"
+          },
+          {
+            "python": "p833",
+            "rust": "r833"
+          },
+          {
+            "python": "p834",
+            "rust": "r834"
+          },
+          {
+            "python": "p835",
+            "rust": "r835"
+          },
+          {
+            "python": "p836",
+            "rust": "r836"
+          },
+          {
+            "python": "p837",
+            "rust": "r837"
+          },
+          {
+            "python": "p838",
+            "rust": "r838"
+          },
+          {
+            "python": "p839",
+            "rust": "r839"
+          },
+          {
+            "python": "p840",
+            "rust": "r840"
+          },
+          {
+            "python": "p841",
+            "rust": "r841"
+          },
+          {
+            "python": "p842",
+            "rust": "r842"
+          },
+          {
+            "python": "p843",
+            "rust": "r843"
+          },
+          {
+            "python": "p844",
+            "rust": "r844"
+          },
+          {
+            "python": "p845",
+            "rust": "r845"
+          },
+          {
+            "python": "p846",
+            "rust": "r846"
+          },
+          {
+            "python": "p847",
+            "rust": "r847"
+          },
+          {
+            "python": "p848",
+            "rust": "r848"
+          },
+          {
+            "python": "p849",
+            "rust": "r849"
+          },
+          {
+            "python": "p850",
+            "rust": "r850"
+          },
+          {
+            "python": "p851",
+            "rust": "r851"
+          },
+          {
+            "python": "p852",
+            "rust": "r852"
+          },
+          {
+            "python": "p853",
+            "rust": "r853"
+          },
+          {
+            "python": "p854",
+            "rust": "r854"
+          },
+          {
+            "python": "p855",
+            "rust": "r855"
+          },
+          {
+            "python": "p856",
+            "rust": "r856"
+          },
+          {
+            "python": "p857",
+            "rust": "r857"
+          },
+          {
+            "python": "p858",
+            "rust": "r858"
+          },
+          {
+            "python": "p859",
+            "rust": "r859"
+          },
+          {
+            "python": "p860",
+            "rust": "r860"
+          },
+          {
+            "python": "p861",
+            "rust": "r861"
+          },
+          {
+            "python": "p862",
+            "rust": "r862"
+          },
+          {
+            "python": "p863",
+            "rust": "r863"
+          },
+          {
+            "python": "p864",
+            "rust": "r864"
+          },
+          {
+            "python": "p865",
+            "rust": "r865"
+          },
+          {
+            "python": "p866",
+            "rust": "r866"
+          },
+          {
+            "python": "p867",
+            "rust": "r867"
+          },
+          {
+            "python": "p868",
+            "rust": "r868"
+          },
+          {
+            "python": "p869",
+            "rust": "r869"
+          },
+          {
+            "python": "p870",
+            "rust": "r870"
+          },
+          {
+            "python": "p871",
+            "rust": "r871"
+          },
+          {
+            "python": "p872",
+            "rust": "r872"
+          },
+          {
+            "python": "p873",
+            "rust": "r873"
+          },
+          {
+            "python": "p874",
+            "rust": "r874"
+          },
+          {
+            "python": "p875",
+            "rust": "r875"
+          },
+          {
+            "python": "p876",
+            "rust": "r876"
+          },
+          {
+            "python": "p877",
+            "rust": "r877"
+          },
+          {
+            "python": "p878",
+            "rust": "r878"
+          },
+          {
+            "python": "p879",
+            "rust": "r879"
+          },
+          {
+            "python": "p880",
+            "rust": "r880"
+          },
+          {
+            "python": "p881",
+            "rust": "r881"
+          },
+          {
+            "python": "p882",
+            "rust": "r882"
+          },
+          {
+            "python": "p883",
+            "rust": "r883"
+          },
+          {
+            "python": "p884",
+            "rust": "r884"
+          },
+          {
+            "python": "p885",
+            "rust": "r885"
+          },
+          {
+            "python": "p886",
+            "rust": "r886"
+          },
+          {
+            "python": "p887",
+            "rust": "r887"
+          },
+          {
+            "python": "p888",
+            "rust": "r888"
+          },
+          {
+            "python": "p889",
+            "rust": "r889"
+          },
+          {
+            "python": "p890",
+            "rust": "r890"
+          },
+          {
+            "python": "p891",
+            "rust": "r891"
+          },
+          {
+            "python": "p892",
+            "rust": "r892"
+          },
+          {
+            "python": "p893",
+            "rust": "r893"
+          },
+          {
+            "python": "p894",
+            "rust": "r894"
+          },
+          {
+            "python": "p895",
+            "rust": "r895"
+          },
+          {
+            "python": "p896",
+            "rust": "r896"
+          },
+          {
+            "python": "p897",
+            "rust": "r897"
+          },
+          {
+            "python": "p898",
+            "rust": "r898"
+          },
+          {
+            "python": "p899",
+            "rust": "r899"
+          },
+          {
+            "python": "p900",
+            "rust": "r900"
+          },
+          {
+            "python": "p901",
+            "rust": "r901"
+          },
+          {
+            "python": "p902",
+            "rust": "r902"
+          },
+          {
+            "python": "p903",
+            "rust": "r903"
+          },
+          {
+            "python": "p904",
+            "rust": "r904"
+          },
+          {
+            "python": "p905",
+            "rust": "r905"
+          },
+          {
+            "python": "p906",
+            "rust": "r906"
+          },
+          {
+            "python": "p907",
+            "rust": "r907"
+          },
+          {
+            "python": "p908",
+            "rust": "r908"
+          },
+          {
+            "python": "p909",
+            "rust": "r909"
+          },
+          {
+            "python": "p910",
+            "rust": "r910"
+          },
+          {
+            "python": "p911",
+            "rust": "r911"
+          },
+          {
+            "python": "p912",
+            "rust": "r912"
+          },
+          {
+            "python": "p913",
+            "rust": "r913"
+          },
+          {
+            "python": "p914",
+            "rust": "r914"
+          },
+          {
+            "python": "p915",
+            "rust": "r915"
+          },
+          {
+            "python": "p916",
+            "rust": "r916"
+          },
+          {
+            "python": "p917",
+            "rust": "r917"
+          },
+          {
+            "python": "p918",
+            "rust": "r918"
+          },
+          {
+            "python": "p919",
+            "rust": "r919"
+          },
+          {
+            "python": "p920",
+            "rust": "r920"
+          },
+          {
+            "python": "p921",
+            "rust": "r921"
+          },
+          {
+            "python": "p922",
+            "rust": "r922"
+          },
+          {
+            "python": "p923",
+            "rust": "r923"
+          },
+          {
+            "python": "p924",
+            "rust": "r924"
+          },
+          {
+            "python": "p925",
+            "rust": "r925"
+          },
+          {
+            "python": "p926",
+            "rust": "r926"
+          },
+          {
+            "python": "p927",
+            "rust": "r927"
+          },
+          {
+            "python": "p928",
+            "rust": "r928"
+          },
+          {
+            "python": "p929",
+            "rust": "r929"
+          },
+          {
+            "python": "p930",
+            "rust": "r930"
+          },
+          {
+            "python": "p931",
+            "rust": "r931"
+          },
+          {
+            "python": "p932",
+            "rust": "r932"
+          },
+          {
+            "python": "p933",
+            "rust": "r933"
+          },
+          {
+            "python": "p934",
+            "rust": "r934"
+          },
+          {
+            "python": "p935",
+            "rust": "r935"
+          },
+          {
+            "python": "p936",
+            "rust": "r936"
+          },
+          {
+            "python": "p937",
+            "rust": "r937"
+          },
+          {
+            "python": "p938",
+            "rust": "r938"
+          },
+          {
+            "python": "p939",
+            "rust": "r939"
+          },
+          {
+            "python": "p940",
+            "rust": "r940"
+          },
+          {
+            "python": "p941",
+            "rust": "r941"
+          },
+          {
+            "python": "p942",
+            "rust": "r942"
+          },
+          {
+            "python": "p943",
+            "rust": "r943"
+          },
+          {
+            "python": "p944",
+            "rust": "r944"
+          },
+          {
+            "python": "p945",
+            "rust": "r945"
+          },
+          {
+            "python": "p946",
+            "rust": "r946"
+          },
+          {
+            "python": "p947",
+            "rust": "r947"
+          },
+          {
+            "python": "p948",
+            "rust": "r948"
+          },
+          {
+            "python": "p949",
+            "rust": "r949"
+          },
+          {
+            "python": "p950",
+            "rust": "r950"
+          },
+          {
+            "python": "p951",
+            "rust": "r951"
+          },
+          {
+            "python": "p952",
+            "rust": "r952"
+          },
+          {
+            "python": "p953",
+            "rust": "r953"
+          },
+          {
+            "python": "p954",
+            "rust": "r954"
+          },
+          {
+            "python": "p955",
+            "rust": "r955"
+          },
+          {
+            "python": "p956",
+            "rust": "r956"
+          },
+          {
+            "python": "p957",
+            "rust": "r957"
+          },
+          {
+            "python": "p958",
+            "rust": "r958"
+          },
+          {
+            "python": "p959",
+            "rust": "r959"
+          },
+          {
+            "python": "p960",
+            "rust": "r960"
+          },
+          {
+            "python": "p961",
+            "rust": "r961"
+          },
+          {
+            "python": "p962",
+            "rust": "r962"
+          },
+          {
+            "python": "p963",
+            "rust": "r963"
+          },
+          {
+            "python": "p964",
+            "rust": "r964"
+          },
+          {
+            "python": "p965",
+            "rust": "r965"
+          },
+          {
+            "python": "p966",
+            "rust": "r966"
+          },
+          {
+            "python": "p967",
+            "rust": "r967"
+          },
+          {
+            "python": "p968",
+            "rust": "r968"
+          },
+          {
+            "python": "p969",
+            "rust": "r969"
+          },
+          {
+            "python": "p970",
+            "rust": "r970"
+          },
+          {
+            "python": "p971",
+            "rust": "r971"
+          },
+          {
+            "python": "p972",
+            "rust": "r972"
+          },
+          {
+            "python": "p973",
+            "rust": "r973"
+          },
+          {
+            "python": "p974",
+            "rust": "r974"
+          },
+          {
+            "python": "p975",
+            "rust": "r975"
+          },
+          {
+            "python": "p976",
+            "rust": "r976"
+          },
+          {
+            "python": "p977",
+            "rust": "r977"
+          },
+          {
+            "python": "p978",
+            "rust": "r978"
+          },
+          {
+            "python": "p979",
+            "rust": "r979"
+          },
+          {
+            "python": "p980",
+            "rust": "r980"
+          },
+          {
+            "python": "p981",
+            "rust": "r981"
+          },
+          {
+            "python": "p982",
+            "rust": "r982"
+          },
+          {
+            "python": "p983",
+            "rust": "r983"
+          },
+          {
+            "python": "p984",
+            "rust": "r984"
+          },
+          {
+            "python": "p985",
+            "rust": "r985"
+          },
+          {
+            "python": "p986",
+            "rust": "r986"
+          },
+          {
+            "python": "p987",
+            "rust": "r987"
+          },
+          {
+            "python": "p988",
+            "rust": "r988"
+          },
+          {
+            "python": "p989",
+            "rust": "r989"
+          },
+          {
+            "python": "p990",
+            "rust": "r990"
+          },
+          {
+            "python": "p991",
+            "rust": "r991"
+          },
+          {
+            "python": "p992",
+            "rust": "r992"
+          },
+          {
+            "python": "p993",
+            "rust": "r993"
+          },
+          {
+            "python": "p994",
+            "rust": "r994"
+          },
+          {
+            "python": "p995",
+            "rust": "r995"
+          },
+          {
+            "python": "p996",
+            "rust": "r996"
+          },
+          {
+            "python": "p997",
+            "rust": "r997"
+          },
+          {
+            "python": "p998",
+            "rust": "r998"
+          },
+          {
+            "python": "p999",
+            "rust": "r999"
+          },
+          {
+            "python": "p1000",
+            "rust": "r1000"
+          }
+        ]
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "escape-path",
+    "data": {
+      "migration": {
+        "python": "../outside"
+      }
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  },
+  {
+    "id": "not-a-table",
+    "data": {
+      "migration": []
+    },
+    "partial": true,
+    "directories": [],
+    "resolved": {}
+  }
+]

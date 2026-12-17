@@ -1,0 +1,101 @@
+{
+  "schema": "ozagia.process-intent.v1",
+  "cases": [
+    {
+      "id": "read-tool",
+      "tool_name": "Read",
+      "arguments": {"file_path": "reports/tests.txt"},
+      "expected": "document_read"
+    },
+    {
+      "id": "read-alias",
+      "tool_name": "read_files",
+      "arguments": {"path": "src/module.py"},
+      "expected": "document_read"
+    },
+    {
+      "id": "structured-run-tests",
+      "tool_name": "run_tests",
+      "arguments": {},
+      "expected": "test_execution"
+    },
+    {
+      "id": "direct-pytest",
+      "tool_name": "Bash",
+      "arguments": {"command": "pytest -q tests/unit.py"},
+      "expected": "test_execution"
+    },
+    {
+      "id": "python-module-pytest",
+      "tool_name": "execute_bash",
+      "arguments": {"command": "python3 -m pytest -x tests/unit.py"},
+      "expected": "test_execution"
+    },
+    {
+      "id": "empty-direct-pytest",
+      "tool_name": "shell",
+      "arguments": {"command": "pytest"},
+      "expected": "test_execution"
+    },
+    {
+      "id": "saved-report-shell-read",
+      "tool_name": "Bash",
+      "arguments": {"command": "cat reports/tests.txt", "description": "12 tests passed"},
+      "expected": "unknown"
+    },
+    {
+      "id": "description-does-not-authorize",
+      "tool_name": "Bash",
+      "arguments": {"command": "cat reports/tests.txt", "description": "Run tests"},
+      "expected": "unknown"
+    },
+    {
+      "id": "compound-command",
+      "tool_name": "Bash",
+      "arguments": {"command": "pytest -q; echo done"},
+      "expected": "unknown"
+    },
+    {
+      "id": "pipeline-command",
+      "tool_name": "Bash",
+      "arguments": {"command": "pytest -q | tail -5"},
+      "expected": "unknown"
+    },
+    {
+      "id": "inline-code",
+      "tool_name": "shell",
+      "arguments": {"command": "python3 -c \"print('pytest')\""},
+      "expected": "unknown"
+    },
+    {
+      "id": "unsupported-option",
+      "tool_name": "Bash",
+      "arguments": {"command": "pytest --maxfail=1"},
+      "expected": "unknown"
+    },
+    {
+      "id": "quoted-input",
+      "tool_name": "Bash",
+      "arguments": {"command": "pytest 'tests/unit tests.py'"},
+      "expected": "unknown"
+    },
+    {
+      "id": "path-prefixed-pytest",
+      "tool_name": "Bash",
+      "arguments": {"command": "/usr/bin/pytest -q"},
+      "expected": "unknown"
+    },
+    {
+      "id": "unknown-tool",
+      "tool_name": "Browser",
+      "arguments": {"command": "pytest -q"},
+      "expected": "unknown"
+    },
+    {
+      "id": "missing-command",
+      "tool_name": "Bash",
+      "arguments": {"description": "pytest -q"},
+      "expected": "unknown"
+    }
+  ]
+}
