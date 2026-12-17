@@ -352,6 +352,13 @@ def executable(policy, name, root):
     return str(path)
 
 
+def validate_distinct_worker_verifier(policy, root):
+    worker = executable(policy, 'worker', root)
+    verifier = executable(policy, 'verify', root)
+    if digest(Path(worker).read_bytes()) == digest(Path(verifier).read_bytes()):
+        raise ValueError('Worker and verifier must be different approved executables.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry'])
@@ -453,8 +460,7 @@ def main(argv=None):
                            or work[key]['details'].get('milestone_id') != milestone['work_id']
                            for key in runner.tasks)):
                 raise ValueError('Policy must bind native tasks and their dependent milestone in one project.')
-            for key in ('worker', 'verify'):
-                executable(policy, key, root)
+            validate_distinct_worker_verifier(policy, root)
             prior_policies = []
             prior_verifiers = {}
             if args.renew_from:

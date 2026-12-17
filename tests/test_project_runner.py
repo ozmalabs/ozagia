@@ -143,6 +143,33 @@ def test_retry_keys_are_generation_scoped_and_do_not_unpause(tmp_path):
     assert [a['lease_generation'] for a in store.inspect(intent)['attempts']] == [1, 2, 3]
 
 
+
+def test_policy_refuses_identical_worker_and_verifier_bytes(tmp_path):
+    from ozagia.harness.project_runner import validate_distinct_worker_verifier
+    import hashlib
+
+    root = tmp_path / 'checkout'
+    root.mkdir()
+    worker = tmp_path / 'worker'
+    verifier = tmp_path / 'verifier'
+    worker.write_bytes(b'one executable used for both roles')
+    verifier.write_bytes(b'one executable used for both roles')
+    worker.chmod(0o700)
+    verifier.chmod(0o700)
+    policy = {
+        'worker': str(worker),
+        'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest(),
+        'verify': str(verifier),
+        'verify_sha256': hashlib.sha256(verifier.read_bytes()).hexdigest(),
+    }
+
+    with pytest.raises(ValueError, match='must be different approved executables'):
+        validate_distinct_worker_verifier(policy, root)
+
+    verifier.write_bytes(b'different verifier executable')
+    policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
+    validate_distinct_worker_verifier(policy, root)
+
 @pytest.mark.parametrize(('flags', 'live_env'), [([], '1'), (['--live'], '0')])
 def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env):
     monkeypatch.setenv('OZAGIA_EVAL_LIVE', live_env)
