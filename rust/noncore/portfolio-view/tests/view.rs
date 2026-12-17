@@ -204,6 +204,27 @@ fn critical_path_refuses_duplicate_task_identities() {
 }
 
 #[test]
+fn all_view_projections_refuse_contradictory_task_fields() {
+    for (field, value) in [("plan", "other-plan"), ("local_id", "other-task")] {
+        let mut graph_value: Value = serde_json::from_str(&graph()).unwrap();
+        graph_value["tasks"][0][field] = Value::String(value.to_owned());
+        let malformed = graph_value.to_string();
+        assert_eq!(
+            brief(&malformed, "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
+            "task ID does not match project, plan, and local ID"
+        );
+        assert_eq!(
+            impact(&malformed, "Svelte DOM bridge").unwrap_err(),
+            "task ID does not match project, plan, and local ID"
+        );
+        assert_eq!(
+            critical_path(&malformed).unwrap_err(),
+            "task ID does not match project, plan, and local ID"
+        );
+    }
+}
+
+#[test]
 fn rejects_bad_schema_and_unknown_brief_task() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     value["schema"] = serde_json::json!("wrong");

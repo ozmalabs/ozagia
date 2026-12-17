@@ -601,6 +601,23 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission
 
 Results: queue **6 passed**, admission **14 passed**; both format checks and Clippy checks passed. Admission Clippy initially exposed existing MSRV and manual-character-predicate warnings in the touched crate; the two `Option::is_none_or` calls were replaced with Rust-1.70-compatible matches, and the predicate now uses the character-array pattern, preserving behavior. After commit `5c917d861d`, a fresh authorized graph export had digest `737e6fc9e44628321abc36df13551b73a4dae9579ffca5bef50e00cc61ad6228`: 6 members, 7 plans, 131 tasks, 153 edges, 3 rejected rows, no omissions or ambiguous IDs, and one unresolved SDK→media impact. The Rust CLI queue partition remains 92 blocked, 39 unknown, and no verified-done, candidate, or ambiguous tasks. Both Rust package test suites passed again against this checkpoint. The admission adapter remains an interface over `ClaimJournal`, not a production host binding; the external journal harness is an offline contract test, and no queue candidate is eligible on this graph.
 
+## B1 Rust view rejects contradictory task identities
+
+The shared Rust portfolio-view parser now verifies every task ID equals `project:plan:local_id` before brief, impact, or critical-path processing. Regression coverage mutates the plan and local-ID fields independently and asserts all three projections refuse each malformed snapshot. This keeps the queue, admission adapter, route preview, and read-only views aligned on qualified task identity. The change is schema consistency validation only; it grants no authority.
+
+Verification after the final view source/test edits:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: view **11 passed**, client **3 passed**, both format checks and both strict Clippy checks passed. Current authorized graph snapshot remains `a7ed60edb7de40622e43fdd7e008b821f70c37341905a7830ebaf3308c53f5d0` (131 tasks, 153 edges, 6 members, 7 plans, one unresolved SDK→media impact). Queue remains 92 blocked, 39 unknown, zero candidates. Runtime admission is still gated on a real candidate and an approved host binding to the B2 journal; no external journal file or portfolio plan was modified.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

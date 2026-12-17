@@ -141,6 +141,13 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     {
         return Err("invalid or out-of-scope task");
     }
+    if graph
+        .tasks
+        .iter()
+        .any(|task| task.id != format!("{}:{}:{}", task.project, task.plan, task.local_id))
+    {
+        return Err("task ID does not match project, plan, and local ID");
+    }
     Ok(graph)
 }
 
