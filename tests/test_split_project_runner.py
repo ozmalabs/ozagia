@@ -428,7 +428,11 @@ esac
             result = _run(stub, checkout, tmp_path / 'native-logs' / row['work_id'],
                           allowed_tools={'edit'}, transactional_edits=True)
         scripted_calls.append((row['work_id'], result['stopped'], result['exit_code'],
-                               result['tool_calls'], result['model']))
+                               result['tool_calls'], result['model'],
+                               result['tokens_in'], result['tokens_out']))
+        assert result['model'] == 'stub-model'
+        assert result['tool_calls'] == 1
+        assert result['tokens_in'] is not None and result['tokens_out'] is not None
         with calls_file.open('a') as stream:
             stream.write(f"{row['work_id']}\t{result['model']}\n")
         assert result['stopped'] == 'done' and result['exit_code'] == 0
@@ -491,6 +495,7 @@ esac
         assert calls_file.read_text().splitlines() == [
             f'{producer}\tstub-model', f'{consumer}\tstub-model']
         assert all(call[:4] == (consumer, 'done', 0, 1) for call in scripted_calls)
+        assert all(call[4:] == ('stub-model', 20, 4) for call in scripted_calls)
         assert source.read_text() == 'original\n'
         assert consumer_file.read_text() == 'assert False\n'
         assert len(detail['evidence']) == 2

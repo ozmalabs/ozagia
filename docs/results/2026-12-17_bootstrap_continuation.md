@@ -3805,6 +3805,20 @@ agent module also passed: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-native
 → 69 passed in 30.43s. B5 here is a synthetic producer-consumer run with
 independent Python and Rust journal readers, not the full two-native-worker
 
+The offline native producer-consumer restart canary now asserts model and token
+usage from each scripted native-agent summary: both worker calls use
+`stub-model`, each sends two model requests, one edit tool call, and totals 20
+prompt and 4 completion tokens. Focused verification:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: 1 passed; Ruff clean. Those provider-reported fixture counts validate
+the harness summary path, not the coordinator OpenCode event path or persistent
+journal attribution. Coordinator token observations are covered separately at
+the `Step` receipt boundary, and neither representation supplies monetary cost.
 The native producer/verifier revocation canary pins the journal cursor
 immediately after replacing the approved policy, then confirms the refused
 runner tick changes no journal effects or adds a verifier-dispatch event, leaves
