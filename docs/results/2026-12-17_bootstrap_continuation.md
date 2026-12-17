@@ -1005,6 +1005,35 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+## Current B3 read-only queue and admission boundary
+
+A fresh `.ozagia/portfolio.json` export was piped to the Rust queue projection;
+no manifest, plan, CI receipt, journal, or sibling checkout was edited. The initial snapshot was `917f9a095f650969ae3549b51459f442ef0b191714d864cb3de0e8ee08bedc92`;
+a final repeat export after the continuation edits was `c7cca32804f79eb6b0a768ff5c43936d2044e5ae77f9aec7c7449c83ca88bb3f`:
+6 members, 7 plans, 128 tasks, zero recognized plan omissions, 128 unknown CI
+states, 55 dirty and 73 stale source pins, zero ambiguous IDs. The projection
+classified 0 candidates, 76 blocked, 52 unknown, and 0 verified-done. This is a
+readiness/admission refusal, not evidence that the tasks themselves failed.
+
+B3 effect execution remains gated: this snapshot has no eligible candidates,
+B2 supplies only an external disposable journal fixture, and no authenticated
+operator/G2 approval or production host binding exists. The admission CLI's
+`graph_json`, current revision vector, and approval values are caller claims;
+its documented output is a preview event, not authority. Do not pass the live
+graph to that CLI with invented approvals to force a candidate. Continue only
+with offline queue/projection and fixture-backed validation until source pins,
+reviewed approval provenance, G2, the accepted journal binding, and one local
+coordinator are in place.
+
+Focused verification:
+
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 13 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 15 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml` → 6 passed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed; `.venv/bin/ruff check tests/test_portfolio.py` → clean.
+- Current explicit manifest → Rust queue CLI repeated with no candidates or verified-done tasks; `snapshot_digest` was `c7cca32804f79eb6b0a768ff5c43936d2044e5ae77f9aec7c7449c83ca88bb3f`.
+- The admission CLI was not invoked with invented approval fields; lack of eligible candidates and verified operator/G2 provenance makes that unsuitable as a live approval preview.
+
 Current B2 journal integration retest (read-only external fixture; no sibling
 source edits):
 
