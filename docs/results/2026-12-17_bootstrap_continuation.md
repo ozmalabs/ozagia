@@ -669,6 +669,12 @@ A follow-up comparison with Python's freshness projection found that `ci.state=s
 
 After queue commit `cf4735f14a` and preview commit `9beb915d82`, the authorized graph refreshed to `3d506221d32096dc15b75a7ce09be43fb45af774fbd74031f7795ffd01268c28`: 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, and 1 unresolved impact. Python/Rust brief consumer IDs and blockers matched; Python/Rust impact consumer IDs matched (7). Rust queue counts: 94 blocked, 39 unknown, zero candidates, zero verified-done, zero ambiguous. This refresh confirms the remaining runtime gate rather than opening work.
 
+### Queue and MR1 terminal-status parity
+
+The source-owned task plans currently use `Done…`/`Complete…` as terminal success, but the queue and preview must also refuse lifecycle statuses that cannot be actioned even if readiness contradicts them. Both Rust consumers now treat `Done`, `Complete`, `Cancelled`, `Canceled`, `Failed`, `Rejected`, `Abandoned`, `Skipped`, and `Superseded` prefixes case-insensitively as terminal. Queue and preview regressions cover those states and preserve normal open candidate eligibility. This is a conservative candidate filter; it does not reinterpret plan statuses as verified outcomes.
+
+After the final terminal guard edits, queue **9**, client **3**, admission **14**, and route-policy **27** tests passed; formatting and strict Clippy passed. Preserved B4→MR1 canary passed (**1 passed in 13.55s**). Current authorized graph export digest `8af7cc2714f2bb659953acdcac1247a8d59382375336f191f79446f3ffa05cc5`: 6 members, 7 plans, 133 tasks, 156 edges. Python/Rust I2 brief (3 consumers, blockers) and impact (7 consumers) matched on the same graph. Queue: 94 blocked, 39 unknown, no candidates, no verified-done or ambiguous tasks. No B3 runtime admission is justified.
+
 Verification after the final queue code/test edit:
 
 ```sh

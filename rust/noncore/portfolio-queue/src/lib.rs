@@ -79,7 +79,19 @@ pub struct QueueTask {
 
 fn is_terminal(status: &str) -> bool {
     let status = status.trim().to_ascii_lowercase();
-    status.starts_with("done") || status.starts_with("complete")
+    [
+        "done",
+        "complete",
+        "cancelled",
+        "canceled",
+        "failed",
+        "rejected",
+        "abandoned",
+        "skipped",
+        "superseded",
+    ]
+    .iter()
+    .any(|prefix| status.starts_with(prefix))
 }
 
 /// Build a stable queue preview from an already-authorized portfolio graph.

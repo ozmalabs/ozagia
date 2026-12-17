@@ -10,7 +10,7 @@ cargo run --locked --offline -- < authorized-portfolio.json
 
 The report binds to `snapshot_digest`, sorts member/task identifiers for
 stable output, and preserves B1 readiness without upgrades. `candidates` are
-nonterminal tasks with no known blockers; their original readiness may remain
+nonterminal tasks with no known blockers; `done*`, `complete*`, `cancelled*`, `canceled*`, `failed*`, `rejected*`, `abandoned*`, `skipped*`, and `superseded*` statuses are not candidates even when readiness contradicts the terminal state. Their original readiness may remain
 `unknown` when current CI is absent. Stale CI remains `unknown` and never enters
 `candidates`. `blocked`, `unknown`, and `verified_done`
 remain separate. Duplicate qualified task IDs and contradictory status/readiness/blocker facts

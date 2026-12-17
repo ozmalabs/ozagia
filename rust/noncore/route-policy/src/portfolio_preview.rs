@@ -68,6 +68,23 @@ fn unknown_ci_state() -> String {
     "unknown".to_owned()
 }
 
+fn is_terminal_status(status: &str) -> bool {
+    let status = status.trim().to_ascii_lowercase();
+    [
+        "done",
+        "complete",
+        "cancelled",
+        "canceled",
+        "failed",
+        "rejected",
+        "abandoned",
+        "skipped",
+        "superseded",
+    ]
+    .iter()
+    .any(|prefix| status.starts_with(prefix))
+}
+
 impl Default for Ci {
     fn default() -> Self {
         Self {
@@ -375,9 +392,8 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     {
         return Err("task status or readiness is unknown");
     }
-    let status = task.status.trim().to_ascii_lowercase();
-    if status.starts_with("done") || status.starts_with("complete") {
-        return Err("completed task cannot produce a routing preview");
+    if is_terminal_status(&task.status) {
+        return Err("terminal task cannot produce a routing preview");
     }
     if !matches!(task.readiness.as_str(), "unknown" | "unblocked_unknown")
         || !task.blockers.is_empty()

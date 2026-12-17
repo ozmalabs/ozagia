@@ -279,6 +279,27 @@ fn preview_refuses_stale_ci() {
 }
 
 #[test]
+fn preview_refuses_non_done_terminal_statuses() {
+    for status in [
+        "Cancelled",
+        "Canceled",
+        "Failed",
+        "Rejected",
+        "Abandoned",
+        "Skipped",
+        "Superseded",
+    ] {
+        let mut input = fixture();
+        input["portfolio"]["tasks"][0]["status"] = json!(status);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "terminal task cannot produce a routing preview",
+            "terminal status {status:?} must refuse preview"
+        );
+    }
+}
+
+#[test]
 fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["status"] = json!("Done");
@@ -287,7 +308,7 @@ fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
     input["portfolio"]["tasks"][0]["blockers"] = json!([]);
     assert_eq!(
         preview_json(input).unwrap_err(),
-        "completed task cannot produce a routing preview"
+        "terminal task cannot produce a routing preview"
     );
 }
 
