@@ -4,11 +4,69 @@ use std::io::{self, Read};
 
 const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 32 * 1024;
+const MAX_PAYLOAD_BYTES: usize = 16 * 1024;
+
+fn bounded_value(value: &Value, depth: usize, nodes: &mut usize) -> Result<(), String> {
+    *nodes += 1;
+    if depth > 8 || *nodes > 512 {
+        return Err("journal payload exceeds canonical structure bounds".into());
+    }
+    match value {
+        Value::Array(values) => {
+            for item in values {
+                bounded_value(item, depth + 1, nodes)?;
+            }
+        }
+        Value::Object(values) => {
+            for item in values.values() {
+                bounded_value(item, depth + 1, nodes)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn valid_token(value: &str, max: usize, extra: &str) -> bool {
+    value
+        .as_bytes()
+        .first()
+        .is_some_and(u8::is_ascii_alphanumeric)
+        && value.len() <= max
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || extra.as_bytes().contains(&byte))
+}
+
+fn valid_record_id(value: &str) -> bool {
+    let Some((prefix, suffix)) = value.split_once('-') else {
+        return false;
+    };
+    if prefix != "or" {
+        return false;
+    }
+    let Some((sequence, digest)) = suffix.split_once('-') else {
+        return false;
+    };
+    sequence.len() >= 8
+        && sequence.bytes().all(|byte| byte.is_ascii_digit())
+        && digest.len() == 12
+        && digest
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
+
+fn valid_hash(value: &str) -> bool {
+    value.len() == 64
+        && value
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+}
 
 fn canonical(value: &Value) -> Result<String, String> {
     match value {
         Value::Null | Value::Bool(_) | Value::String(_) => {}
-        Value::Number(number) if number.is_i64() || number.is_u64() => {}
+        Value::Number(number) if number.as_i64().is_some() => {}
         Value::Number(_) => return Err("journal number is not an integer".into()),
         Value::Array(values) => {
             for value in values {
@@ -103,25 +161,100 @@ fn inspect_journal(bytes: &[u8]) -> Result<Value, String> {
             .filter(|value| value.as_i64().is_some_and(|number| number > 0))
             .and_then(Value::as_u64)
             .ok_or_else(|| format!("journal line {} has invalid sequence", index + 1))?;
-        if record.get("timestamp").and_then(Value::as_i64).is_none()
-            || record.get("payload").and_then(Value::as_object).is_none()
-            || record
-                .get("idempotency_key")
-                .and_then(Value::as_str)
-                .is_none()
-            || record.get("event").and_then(Value::as_str).is_none()
-            || record.get("actor").and_then(Value::as_str).is_none()
-            || record
-                .get("correlation_id")
-                .is_some_and(|value| !value.is_null() && !value.is_string())
-            || record
-                .get("causation_id")
-                .is_some_and(|value| !value.is_null() && !value.is_string())
+        let event = required_string(&record, "event")?;
+        let intent = required_string(&record, "intent_id")?;
+        let actor = required_string(&record, "actor")?;
+        let key = required_string(&record, "idempotency_key")?;
+        let record_id = required_string(&record, "record_id")?;
+        let timestamp = record.get("timestamp").and_then(Value::as_i64);
+        let payload = record.get("payload").and_then(Value::as_object);
+        let optional_refs_valid = ["correlation_id", "causation_id"].iter().all(|field| {
+            record.get(*field).is_some_and(|value| {
+                value.is_null()
+                    || value.as_str().is_some_and(|s| {
+                        s.split_whitespace()
+                            .collect::<Vec<_>>()
+                            .join(" ")
+                            .chars()
+                            .count()
+                            <= 512
+                    })
+            })
+        });
+        let event_valid = matches!(
+            event,
+            "intent.submitted"
+                | "intent.revised"
+                | "intent.transitioned"
+                | "work.added"
+                | "work.transitioned"
+                | "work.stale"
+                | "work.interrupted"
+                | "work.cancellation_requested"
+                | "work.cancellation_finalized"
+                | "attempt.queued"
+                | "attempt.started"
+                | "attempt.finished"
+                | "event.appended"
+                | "gate.created"
+                | "decision.recorded"
+                | "evidence.recorded"
+                | "effect.recorded"
+                | "outcome.recorded"
+                | "project.linked"
+                | "project.unlinked"
+                | "project.scope_granted"
+                | "project.scope_revoked"
+                | "project.backend_mapped"
+                | "project.backend_conflict"
+                | "project.backend_effect_terminal"
+                | "workflow.graph_set"
+                | "workflow.branch_selected"
+                | "workflow.consultation_resolved"
+                | "study.work_skipped"
+                | "study.registration_committed"
+                | "study.runtime_binding_committed"
+                | "study.packet_released"
+                | "study.score_committed"
+                | "study.preclaim_failed"
+                | "quota.admitted"
+                | "quota.settled"
+                | "inference.authorized"
+                | "inference.request_started"
+                | "inference.receipt"
+        );
+        if timestamp.map_or(true, |value| value < 0)
+            || payload.is_none()
+            || !valid_token(intent, 128, "_.:-")
+            || !valid_token(key, 192, "_.:-")
+            || !event_valid
+            || actor
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .is_empty()
+            || actor
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                .chars()
+                .count()
+                > 200
+            || !optional_refs_valid
+            || !record_id.starts_with("or-")
+            || !valid_record_id(record_id)
         {
             return Err(format!(
-                "journal line {} has invalid envelope field types",
+                "journal line {} has invalid envelope fields",
                 index + 1
             ));
+        }
+        let payload_value = Value::Object(payload.unwrap().clone());
+        let payload_text = canonical(&payload_value)?;
+        let mut nodes = 0;
+        bounded_value(&payload_value, 0, &mut nodes)?;
+        if payload_text.len() > MAX_PAYLOAD_BYTES {
+            return Err(format!("journal line {} payload exceeds 16 KiB", index + 1));
         }
         if seq != count + 1 {
             return Err(format!("journal sequence gap at line {}", index + 1));
@@ -143,6 +276,22 @@ fn inspect_journal(bytes: &[u8]) -> Result<Value, String> {
             fields.remove("record_hash");
             sha256(&Value::Object(fields))?
         };
+        if !valid_hash(stored) {
+            return Err(format!(
+                "journal line {} has malformed record hash",
+                index + 1
+            ));
+        }
+        if record
+            .get("prev_hash")
+            .and_then(Value::as_str)
+            .is_some_and(|hash| !valid_hash(hash))
+        {
+            return Err(format!(
+                "journal line {} has malformed previous hash",
+                index + 1
+            ));
+        }
         if stored != computed {
             return Err(format!(
                 "journal record hash mismatch at line {}",
@@ -216,9 +365,39 @@ mod journal_tests {
         let mut output = String::new();
         for record in records {
             output.push_str(&canonical(record).unwrap());
-            output.push('\n');
+            output.push(char::from(10));
         }
         output.into_bytes()
+    }
+
+    fn resign(record: &mut Value) {
+        let object = record.as_object_mut().unwrap();
+        object.remove("record_id");
+        object.remove("record_hash");
+        let mut base = Map::new();
+        for key in [
+            "schema",
+            "seq",
+            "event",
+            "intent_id",
+            "actor",
+            "timestamp",
+            "correlation_id",
+            "causation_id",
+            "payload",
+            "idempotency_key",
+            "prev_hash",
+        ] {
+            base.insert(key.into(), object[key].clone());
+        }
+        let id_hash = sha256(&Value::Object(base)).unwrap();
+        let seq = object["seq"].as_u64().unwrap();
+        object.insert(
+            "record_id".into(),
+            Value::String(format!("or-{seq:08}-{}", &id_hash[..12])),
+        );
+        let hash = sha256(&Value::Object(object.clone())).unwrap();
+        object.insert("record_hash".into(), Value::String(hash));
     }
 
     #[test]
@@ -249,10 +428,35 @@ mod journal_tests {
         assert!(inspect_journal(&journal(&[bad_hash]))
             .unwrap_err()
             .contains("record hash"));
+        let mut malformed_hash = record(1, None);
+        malformed_hash["record_hash"] = Value::String("not-a-hash".into());
+        assert!(inspect_journal(&journal(&[malformed_hash]))
+            .unwrap_err()
+            .contains("malformed record hash"));
         let gap = record(2, None);
         assert!(inspect_journal(&journal(&[gap]))
             .unwrap_err()
             .contains("sequence gap"));
+        let mut invalid = record(1, None);
+        invalid["intent_id"] = Value::String("bad id".into());
+        resign(&mut invalid);
+        assert!(inspect_journal(&journal(&[invalid]))
+            .unwrap_err()
+            .contains("invalid envelope fields"));
+
+        let mut invalid_time = record(1, None);
+        invalid_time["timestamp"] = Value::from(-1);
+        resign(&mut invalid_time);
+        assert!(inspect_journal(&journal(&[invalid_time]))
+            .unwrap_err()
+            .contains("invalid envelope fields"));
+
+        let mut unknown_event = record(1, None);
+        unknown_event["event"] = Value::String("invented.event".into());
+        resign(&mut unknown_event);
+        assert!(inspect_journal(&journal(&[unknown_event]))
+            .unwrap_err()
+            .contains("invalid envelope fields"));
     }
 }
 
