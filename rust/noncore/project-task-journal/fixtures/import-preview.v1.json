@@ -1,0 +1,41 @@
+{
+  "schema": "ozagia.project-task-import-preview.v1",
+  "source_revisions": {
+    "plan": "rev-1"
+  },
+  "rows": [
+    {
+      "source_id": "task:1",
+      "status": "ready",
+      "task": {
+        "portfolio_id": "ozma",
+        "project_id": "ozagia",
+        "plan_id": "bootstrap",
+        "task_id": "1"
+      },
+      "source_revisions": {
+        "plan": "rev-1"
+      },
+      "detail": null
+    },
+    {
+      "source_id": "task:2",
+      "status": "unresolved",
+      "task": null,
+      "source_revisions": {
+        "plan": "rev-1"
+      },
+      "detail": "dependency token is prose"
+    },
+    {
+      "source_id": "task:3",
+      "status": "rejected",
+      "task": null,
+      "source_revisions": {
+        "plan": "rev-1"
+      },
+      "detail": "invalid namespace"
+    }
+  ],
+  "digest": "sha256:5e8a3f7ff67cc92aed57efa980a27f0f61ca1fb96fed90ff1897f54224e799bb"
+}

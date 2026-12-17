@@ -1,0 +1,134 @@
+{
+  "schema": "ozagia.project-task-journal.qualified-candidate-fixture.v1",
+  "queue": {
+    "schema": "ozagia.portfolio-queue.v1",
+    "snapshot_digest": "sha256:b3-fixture-snapshot-01",
+    "scope": [
+      "sdk"
+    ],
+    "candidates": [
+      {
+        "id": "A",
+        "project": "sdk",
+        "status": "open",
+        "readiness": "unblocked_unknown",
+        "blockers": []
+      },
+      {
+        "id": "B",
+        "project": "sdk",
+        "status": "in_progress",
+        "readiness": "unknown",
+        "blockers": []
+      }
+    ],
+    "blocked": [
+      {
+        "id": "C",
+        "project": "sdk",
+        "status": "open",
+        "readiness": "blocked",
+        "blockers": [
+          "B"
+        ]
+      }
+    ],
+    "unknown": [],
+    "verified_done": [],
+    "ambiguous": [
+      "D"
+    ]
+  },
+  "cases": [
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "bootstrap",
+        "task_id": "A"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "qualified"
+    },
+    {
+      "expected_snapshot_digest": "sha256:stale",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "bootstrap",
+        "task_id": "A"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "snapshot_mismatch"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "bootstrap",
+        "task_id": "C"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "not_eligible"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "bootstrap",
+        "task_id": "D"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "ambiguous"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "media",
+        "plan_id": "bootstrap",
+        "task_id": "A"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "out_of_scope"
+    },
+    {
+      "expected_snapshot_digest": "sha256:b3-fixture-snapshot-01",
+      "address": {
+        "portfolio_id": "ozma",
+        "project_id": "sdk",
+        "plan_id": "bootstrap",
+        "task_id": "missing"
+      },
+      "source_revisions": {
+        "ozagia-checkout": "a1b2c3",
+        "ozma-plan": "e5afafa"
+      },
+      "expected_revision": 0,
+      "expected": "not_eligible"
+    }
+  ]
+}
