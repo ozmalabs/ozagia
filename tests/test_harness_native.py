@@ -256,6 +256,39 @@ def test_native_eval_delivers_receipt_after_allowed_edit_batch(repo, tmp_path):
     assert _steps(log)[0]['verification_receipt']['verified']
 
 
+def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, monkeypatch):
+    from ozagia.harness import search_fulfillment
+
+    real_edit = search_fulfillment.transaction_edit
+    lost = {'once': True}
+
+    def apply_then_lose_reply(workdir, args):
+        result = real_edit(workdir, args)
+        if result.get('edit_receipt') and lost['once']:
+            lost['once'] = False
+            raise KeyboardInterrupt
+        return result
+
+    monkeypatch.setattr(search_fulfillment, 'transaction_edit', apply_then_lose_reply)
+    request = {'path': 'pkg/mod.py', 'oldString': 'return a - b', 'newString': 'return a + b'}
+    first_log = tmp_path / 'lost-transaction-reply'
+    with StubLLM([reply(tool_call('edit', request, 'edit-1'))]) as stub:
+        first = _run(stub, repo, first_log, transactional_edits=True)
+    assert first['stopped'] == 'interrupted'
+    assert (repo / 'pkg/mod.py').read_text() == 'def add(a, b):\n    return a + b\n'
+    first_tool, = _steps(first_log)[0]['tools']
+    assert first_tool['effect_uncertain'] and first_tool['interrupted']
+
+    retry_log = tmp_path / 'transaction-retry'
+    with StubLLM([reply(tool_call('edit', request, 'edit-2')), final('Reconciled.')]) as stub:
+        second = _run(stub, repo, retry_log, transactional_edits=True)
+        retry_output = _tool_msgs(stub.posts()[1]['body'])[0]['content'].lower()
+        assert 'not found' in retry_output or 'base' in retry_output
+    assert second['stopped'] == 'done'
+    assert (repo / 'pkg/mod.py').read_text() == 'def add(a, b):\n    return a + b\n'
+    assert lost['once'] is False
+
+
 def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeypatch):
     from ozagia.eval.fulfillment_build import developer_tests
 
