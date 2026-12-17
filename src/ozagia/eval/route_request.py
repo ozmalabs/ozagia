@@ -90,7 +90,13 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
                 or normalized_status[len(terminal_match)] in '·:/(['):
             raise ValueError('terminal task cannot produce a routing preview')
         raise ValueError('task readiness is not queue-candidate eligible')
-    if task.get('readiness') not in {'unknown', 'unblocked_unknown'} or task.get('blockers'):
+    readiness = task.get('readiness')
+    blockers = task.get('blockers', [])
+    if not isinstance(readiness, str) or readiness not in {'unknown', 'unblocked_unknown'}:
+        raise ValueError('task readiness is not queue-candidate eligible')
+    if not isinstance(blockers, list) or any(not isinstance(blocker, str) for blocker in blockers):
+        raise ValueError('task blockers are malformed')
+    if blockers:
         raise ValueError('task readiness is not queue-candidate eligible')
     if task.get('source_revision_state') != 'current':
         raise ValueError('task source revision is not current')
@@ -98,7 +104,7 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
     if not isinstance(ci, dict):
         raise ValueError('task CI state is unsupported')
     ci_state = ci.get('state', 'unknown')
-    if ci_state not in {'unknown', 'passed', 'stale', 'failed'}:
+    if not isinstance(ci_state, str) or ci_state not in {'unknown', 'passed', 'stale', 'failed'}:
         raise ValueError('task CI state is unsupported')
     if ci_state == 'stale':
         raise ValueError('task CI state is not queue-candidate eligible')

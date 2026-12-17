@@ -174,6 +174,24 @@ def test_build_portfolio_preview_rejects_unsupported_readiness_states():
                 inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
+@pytest.mark.parametrize(('field', 'value', 'error'), [
+    ('readiness', None, 'readiness is not queue-candidate eligible'),
+    ('readiness', [], 'readiness is not queue-candidate eligible'),
+    ('blockers', 'none', 'blockers are malformed'),
+    ('blockers', [None], 'blockers are malformed'),
+    ('ci', [], 'CI state is unsupported'),
+    ('ci', {'state': None}, 'CI state is unsupported'),
+])
+def test_build_portfolio_preview_refuses_malformed_task_metadata(field, value, error):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    graph['tasks'] = [graph['tasks'][0] | {field: value}]
+    with pytest.raises(ValueError, match=error):
+        build_portfolio_preview(
+            projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
 def test_build_portfolio_preview_rejects_ambiguous_member_scope():
     projection = replay(_events(), scope='scope-a')
     graph = _portfolio() | {'members': [{'id': 'sdk'}, {'id': 'sdk'}]}

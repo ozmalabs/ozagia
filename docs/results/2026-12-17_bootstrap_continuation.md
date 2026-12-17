@@ -2888,6 +2888,22 @@ B4 acceptance fixture, without modifying graph, source, or journal state.
 
 ## MR1 omitted CI metadata parity
 
+The request builder also now rejects malformed task readiness, blockers, and CI
+types before emitting a Rust-consumable document. Regressions cover non-string
+readiness, non-array or non-string blockers, non-object CI, and non-string CI
+state. Checks after these edits: `.venv/bin/python -m pytest -q -p
+no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` → 37
+passed; `.venv/bin/ruff check src/ozagia/eval/route_request.py
+tests/test_route_request.py` → clean; `TMPDIR=/tmp cargo test --offline --locked
+--manifest-path rust/noncore/route-policy/Cargo.toml` → 31 passed (five suites).
+The preserved B4 MR1 canary also passed with this checkout's sources and Rust
+manifest: from `/tmp/opencode/ozagia-bootstrap-b4`,
+`PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q
+tests/test_harness_native.py::test_bootstrap_b4_mr1_cli` → 1 passed. This is an
+offline fixture replay, not a live route or dispatch.
+
 Rust's `PortfolioPreview` defaults omitted task CI metadata, and omitted `ci.state`,
 to `unknown`; the Python request builder used to accept an omitted `ci` field
 but refused an explicit `"ci": {}`. Python now treats the absent state within
@@ -2898,7 +2914,7 @@ the unknown bucket instead of assigning a successful state.
 
 Verification after the final Python changes:
 
-- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` → 31 passed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` → 37 passed after malformed-input regressions.
 - `.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py` → clean.
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml` → 31 passed across five suites.
 
