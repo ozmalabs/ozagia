@@ -292,12 +292,40 @@ fn valid_paths(paths: &[String]) -> bool {
     let mut unique = BTreeSet::new();
     paths.iter().all(|path| {
         let normalized = path.replace('\\', "/");
-        !path.trim().is_empty()
+        !path.is_empty()
             && !path.starts_with('/')
-            && !path.chars().any(char::is_control)
-            && normalized
-                .split('/')
-                .all(|part| !part.is_empty() && part != "." && part != "..")
+            && !path.contains('\\')
+            && path.chars().all(|c| c != '\0')
+            && normalized.split('/').all(|part| {
+                if part.is_empty()
+                    || part == "."
+                    || part == ".."
+                    || part.chars().any(|c| {
+                        c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '|' | '?' | '*')
+                    })
+                    || part.ends_with('.')
+                    || part.ends_with(' ')
+                {
+                    return false;
+                }
+                let stem = part
+                    .split('.')
+                    .next()
+                    .unwrap_or_default()
+                    .trim_end_matches(|c| c == '.' || c == ' ')
+                    .to_ascii_uppercase();
+                let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+                    || ["COM", "LPT"].iter().any(|prefix| {
+                        stem.strip_prefix(prefix).is_some_and(|suffix| {
+                            suffix.len() == 1
+                                && suffix
+                                    .as_bytes()
+                                    .first()
+                                    .is_some_and(|digit| (b'1'..=b'9').contains(digit))
+                        })
+                    });
+                !reserved
+            })
             && unique.insert(normalized)
     })
 }

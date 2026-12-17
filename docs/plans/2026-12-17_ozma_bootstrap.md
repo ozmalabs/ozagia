@@ -366,14 +366,22 @@ Current adjacent offline checks pass: portfolio-queue 2, portfolio-view 5,
 route-policy/MR1 16, and external B2 Linux claim harness 6 via
 `TMPDIR=/tmp cargo test --offline --locked --manifest-path
 /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`.
-The B2 README now documents the atomic `QualifiedClaim` event, exact-event
+A disposable `/tmp/ozagia-admission-b2-integration` harness compiled this
+adapter and the actual sibling B2 crate by local path and passed three tests:
+typed `QualifiedClaim` decode plus append/replay, stale revision refusal with
+zero appended events, and exact lost-reply retry deduplicated to one event.
+The harness is not committed and performs only private temp-directory journal
+writes. Admission path tests now match B2's cross-platform canonical rules,
+including Windows-forbidden punctuation and reserved device stems.
+
+The B2 README documents the atomic `QualifiedClaim` event, exact-event
 idempotency, and six acceptance cases. Its `FileJournal` remains a disposable
 contract, not production authority. The adapter deliberately does not depend on
-a sibling checkout path, and no concrete host binding, SDK shared host lease,
-dispatch, live coordination, or production write is established. Operator/G2
-approval and exact graph-artifact digest also must be persisted/verified by an
-authorized host channel; those fields are not carried by B2's event. B3
-coordinator admission and B5 restart/transfer remain gated.
+a sibling checkout path, and no concrete production host binding, SDK shared
+host lease, dispatch, live coordination, or production graph write is
+established. Operator/G2 approval and exact graph-artifact digest also must be
+persisted/verified by an authorized host channel; those fields are not carried
+by B2's event. B3 coordinator admission and B5 restart/transfer remain gated.
 
 
 MR0 handoff: B4 should record role and selected route, attempt/phase, provider

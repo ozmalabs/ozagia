@@ -24,9 +24,10 @@ adapter crate itself does not claim durable ownership.
   together with the address, graph snapshot, source revisions, paths, owner,
   generation and expiry. Exact event retries after lost replies succeed;
   conflicting reuse fails closed.
-- Workspace paths are nonempty normalized relative paths with no traversal,
-  empty segments, controls, or duplicate spellings. This constrains journal
-  preview scope; the host still must authorize the checkout root.
+- Workspace paths use B2's portable canonical rules: relative, nonempty slash-
+  separated components; no traversal, controls, Windows-forbidden punctuation,
+  trailing dot/space, reserved device stems, or duplicate spellings. This
+  constrains journal scope; the host still must authorize the checkout root.
 - Queue candidacy alone does not admit work. `unblocked_unknown` remains
   `unblocked_unknown` in the returned capability. Admission records operator
   intent; it does not assert CI/readiness or authorize model execution.

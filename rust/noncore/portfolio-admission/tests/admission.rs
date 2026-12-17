@@ -1,10 +1,29 @@
 use ozagia_portfolio_admission::{
     admit, Approval, ApprovedClaim, ClaimJournal, Error, SourceRevisions, TaskAddress,
 };
+use serde::Deserialize;
 use sha2::Digest;
 use std::collections::BTreeMap;
 
 const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum B2Event {
+    QualifiedClaim {
+        task: String,
+        address: TaskAddress,
+        snapshot_digest: String,
+        source_revisions: SourceRevisions,
+        revision: u64,
+        paths: Vec<String>,
+        owner: String,
+        generation: u64,
+        expires_at: u64,
+        idempotency: String,
+        receipt: String,
+    },
+}
 
 #[derive(Default)]
 struct Journal {
@@ -173,22 +192,31 @@ fn emitted_event_matches_b2_qualified_claim_contract() {
         &approval("sdk:p:T1"),
     )
     .unwrap();
-    let event: serde_json::Value =
-        serde_json::from_str(journal.wire_event.as_deref().unwrap()).unwrap();
-    assert_eq!(event["kind"], "qualified_claim");
-    assert_eq!(event["task"], capability.address.journal_key().unwrap());
-    assert_eq!(event["address"]["portfolio_id"], "ozma");
-    assert_eq!(event["address"]["project_id"], "sdk");
-    assert_eq!(event["address"]["plan_id"], "p");
-    assert_eq!(event["address"]["task_id"], "T1");
-    assert_eq!(event["snapshot_digest"], "g1");
-    assert_eq!(event["source_revisions"]["sdk"], "rev-1");
-    assert_eq!(event["revision"], 0);
-    assert_eq!(event["paths"][0], "src/lib.rs");
-    assert_eq!(event["generation"], 1);
-    assert_eq!(event["expires_at"], 50);
-    assert_eq!(event["idempotency"], "admission-1");
-    assert_eq!(event["receipt"], "receipt");
+    let event: B2Event = serde_json::from_str(journal.wire_event.as_deref().unwrap()).unwrap();
+    let B2Event::QualifiedClaim {
+        task,
+        address,
+        snapshot_digest,
+        source_revisions,
+        revision,
+        paths,
+        owner,
+        generation,
+        expires_at,
+        idempotency,
+        receipt,
+    } = event;
+    assert_eq!(task, capability.address.journal_key().unwrap());
+    assert_eq!(address, capability.address);
+    assert_eq!(snapshot_digest, "g1");
+    assert_eq!(source_revisions["sdk"], "rev-1");
+    assert_eq!(revision, 0);
+    assert_eq!(paths, ["src/lib.rs"]);
+    assert_eq!(owner, "operator-approved-worker");
+    assert_eq!(generation, 1);
+    assert_eq!(expires_at, 50);
+    assert_eq!(idempotency, "admission-1");
+    assert_eq!(receipt, "receipt");
 }
 
 #[test]
@@ -325,7 +353,26 @@ fn queue_projection_refuses_ambiguous_ids_and_out_of_scope_members() {
 
 #[test]
 fn invalid_workspace_paths_are_rejected_before_journal_writes() {
-    for path in ["../outside", "/etc/passwd", "src/../secret", "src//lib.rs"] {
+    for path in [
+        "../outside",
+        "/etc/passwd",
+        "src/../secret",
+        "src//lib.rs",
+        "src/bad:name",
+        "src/trailing.",
+        "src/trailing ",
+        "src/CON.txt",
+        "src/LPT1.log",
+        "src/PRN.data",
+        "src/AUX.file",
+        "src/NUL.txt",
+        "src/bad<name",
+        "src/bad>name",
+        "src/bad|name",
+        "src/bad?name",
+        "src/bad*name",
+        "src/bad\\\"name",
+    ] {
         let mut request = approval("sdk:p:T1");
         request.workspace_paths = vec![path.into()];
         let mut journal = Journal::default();
