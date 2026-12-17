@@ -4204,6 +4204,32 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B2-B3 real SDK C0 source and CI eligibility trace
+
+Traced `ozma-sdk-coherence:sdk-coherence-01:C0` from the B1 snapshot
+`db4fa073620167b2a713cf943997ee10a4ace9c889e4571e045c26ac1c8ba4f8`.
+The row is described in the SDK plan at `docs/sdk-delivery-dag.md:57`:
+old/new readers at `86be6a6` and `5a99252`, plus four-schema migration,
+remain open. The local authorized SDK source checkout is at
+`ee31db66b46d0a6d83caec1d0863abea0c9d4799`, while this snapshot's declared
+revision is `025969f299d83e4dd892fed785a282759ce569f6`; the source is therefore
+stale. The checkout also has an uncommitted change to the task DAG. Snapshot CI
+summary has 127 unknown receipts, and `ci_evidence` is empty; C0's own receipt
+states `no CI receipt supplied`. Dependencies are empty, but this does not
+remove the source freshness or missing-evidence gate.
+
+Ran the read-only queue projection against the exact saved snapshot:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- queue < /tmp/ozagia-bootstrap-b01-graph.json > /tmp/ozagia-bootstrap-c0-queue.json
+```
+
+C0 is `unknown` with `source_revision_state: stale`, not a candidate. The
+precise missing owner action is SDK + controller completing and recording the
+pinned old/new-reader and four-schema migration evidence, followed by a fresh
+snapshot at the reviewed source revision. No readiness was inferred, no claim
+was proposed, and the uncommitted external plan edit was left untouched.
+
 ## B0-B1 portfolio task identity whitespace alias refusal
 
 The task projections previously checked that plan/local-ID fields were
