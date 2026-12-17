@@ -32,3 +32,26 @@ This is an embedded-data leaf only. It does not load repository TOML overrides,
 discover an aperture from ambient state, wire a runtime route, or grant
 production authority. Those source and dispatch dependencies remain in Python;
 platform packaging, broad runtime parity and rollback gates remain open.
+
+## R10 repository aperture source projection (2026-12-17)
+
+`ozagia-report::repo_apertures_from_sources` parses caller-selected TOML byte
+sources, sorts them by path, ignores non-`.toml` names, uses the filename stem
+when `id` is absent, recursively merges table overrides onto a matching
+built-in, replaces arrays/scalars, and validates each resulting definition.
+Repeated IDs follow sorted path order. Inputs are capped at 128 files, 1 MiB
+per file and 4 MiB total. The shared two-case fixture
+`rust/crates/ozagia-report/fixtures/repo-apertures/cases.json` is checked by
+Rust and by `rust/scripts/validate_repo_aperture_fixture.py`; its SHA-256 is
+`62bcc934c388f84dfa0e06b973d993de5254a65f5a64f5837d7fb9f1d4e6d089`.
+Report-crate tests pass on stable and Rust 1.70; both Python aperture
+validators, formatting and diff checks pass. Stable `cargo package` verifies
+the crate with a local patch for unpublished `ozagia-fs`; tests from the
+unpacked package pass on Rust 1.70.
+
+This slice starts after embedded built-ins and does not select a root, enumerate
+the repository directory, or open its files. The caller must pass safe bounded
+bytes; `ozagia-fs` currently has secure file reads but no directory listing
+contract. Python still owns repository discovery and runtime selection. Native
+non-Unix filesystem behavior, wider diagnostic parity, runtime wiring,
+packaging and rollback remain gates.

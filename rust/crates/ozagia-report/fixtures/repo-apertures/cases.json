@@ -1,0 +1,200 @@
+[
+  {
+    "expected": {
+      "architecture": {
+        "collapse": {
+          "by_attr": {},
+          "groups": {
+            "Commit": "history",
+            "Failure": "failure"
+          },
+          "labels": {
+            "commit": "Commits",
+            "doc": "Docs",
+            "failure": "Failures",
+            "file": "Files",
+            "history": "History",
+            "repo": "Repository",
+            "symbol": "Symbols",
+            "test": "Tests"
+          },
+          "unresolved": "other"
+        },
+        "description": "Modules, files, symbols, tests, docs and imports.",
+        "grain": "file",
+        "id": "architecture",
+        "limits": {
+          "max_edges": 1200,
+          "max_nodes": 3,
+          "truncate": "degree"
+        },
+        "render": {
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          },
+          "layout": "layered",
+          "seed": 7
+        },
+        "resolves": {
+          "attrs": [
+            "end_line",
+            "generated_at",
+            "head",
+            "kind",
+            "language",
+            "name",
+            "path",
+            "root",
+            "size",
+            "start_line"
+          ],
+          "edges": [
+            "changes",
+            "contains",
+            "contains_symbol",
+            "defined_in",
+            "defines",
+            "documents",
+            "has_doc",
+            "has_failure",
+            "has_test",
+            "head",
+            "imports",
+            "in_file",
+            "mentions_file",
+            "refers_to",
+            "tested_by_file",
+            "tests_module"
+          ],
+          "nodes": [
+            "Commit",
+            "Doc",
+            "Failure",
+            "File",
+            "Repo",
+            "Symbol",
+            "Test"
+          ]
+        },
+        "schema": 1,
+        "scope": {
+          "depth": null,
+          "edge_types": [],
+          "node_types": [],
+          "root": null
+        },
+        "title": "Repository architecture"
+      },
+      "custom": {
+        "collapse": {
+          "by_attr": {},
+          "groups": {},
+          "labels": {},
+          "unresolved": "other"
+        },
+        "description": "",
+        "grain": "node",
+        "id": "custom",
+        "limits": {
+          "max_edges": 1500,
+          "max_nodes": 500,
+          "truncate": "degree"
+        },
+        "render": {
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          },
+          "layout": "table",
+          "seed": 7
+        },
+        "resolves": {
+          "attrs": [],
+          "edges": [],
+          "nodes": [
+            "File"
+          ]
+        },
+        "schema": 1,
+        "scope": {
+          "depth": null,
+          "edge_types": [],
+          "node_types": [],
+          "root": null
+        },
+        "title": "Custom"
+      }
+    },
+    "name": "custom aperture and partial built-in override",
+    "sources": [
+      {
+        "content": "title = \"Custom\"\ngrain = \"node\"\n[resolves]\nnodes = [\"File\"]\nedges = []\n[render]\nlayout = \"table\"\n",
+        "path": "custom.toml"
+      },
+      {
+        "content": "id = \"architecture\"\ntitle = \"Repository architecture\"\n[limits]\nmax_nodes = 3\n",
+        "path": "architecture.toml"
+      },
+      {
+        "content": "not toml",
+        "path": "ignored.txt"
+      }
+    ]
+  },
+  {
+    "expected": {
+      "shared": {
+        "collapse": {
+          "by_attr": {},
+          "groups": {},
+          "labels": {},
+          "unresolved": "other"
+        },
+        "description": "",
+        "grain": "node",
+        "id": "shared",
+        "limits": {
+          "max_edges": 1500,
+          "max_nodes": 500,
+          "truncate": "degree"
+        },
+        "render": {
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          },
+          "layout": "force",
+          "seed": 7
+        },
+        "resolves": {
+          "attrs": [],
+          "edges": [],
+          "nodes": []
+        },
+        "schema": 1,
+        "scope": {
+          "depth": null,
+          "edge_types": [],
+          "node_types": [],
+          "root": null
+        },
+        "title": "Last"
+      }
+    },
+    "name": "duplicate IDs follow sorted path order",
+    "sources": [
+      {
+        "content": "id = \"shared\"\ntitle = \"Last\"",
+        "path": "z-last.toml"
+      },
+      {
+        "content": "id = \"shared\"\ntitle = \"First\"",
+        "path": "a-first.toml"
+      }
+    ]
+  }
+]
