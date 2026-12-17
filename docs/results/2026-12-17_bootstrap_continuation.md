@@ -2886,6 +2886,18 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B0 authorized graph repeat-import determinism
+
+Two consecutive executions of
+`.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json`
+produced byte-identical JSON (`cmp` passed), both written under `/tmp`. The
+shared snapshot was `adeb57957459b5b6964231ede2ea3be4146a9e71db4c7bd6c8ca9e9e3f615bfa`:
+6 members, 7 plans, 128 tasks, 3 rejected rows, 0 omissions, 1 unresolved
+impact link, 0 ambiguous task IDs. This confirms deterministic repeat import
+for the current authorized manifest, including its visible nonfatal rejection
+and unresolved-link accounting; it does not claim every plan format is
+recognized.
+
 ## B5 stale verifier receipt fence
 
 Added a split-runner regression for a verifier process that is launched against
