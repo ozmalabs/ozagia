@@ -358,10 +358,7 @@ def brief(graph: dict[str, Any], task_id: str) -> dict[str, Any]:
     task = next((item for item in graph.get("tasks", []) if item["id"] == task_id), None)
     if task is None:
         return {"ok": False, "error": f"unknown task: {task_id}"}
-    blockers = [dep for dep in task.get("needs", [])
-                if not any(row["project"] == task["project"] and row["plan"] == task["plan"]
-                           and row["local_id"] == dep and row.get("status", "").casefold().startswith(("done", "complete"))
-                           for row in graph["tasks"])]
+    blockers = task.get("blockers", [])
     return {"ok": True, "snapshot": graph.get("snapshot_digest"), "task": task,
             "blockers": blockers, "consumers": sorted(row["id"] for row in graph["tasks"]
                 if task["local_id"] in row.get("needs", []) and row["project"] == task["project"] and row["plan"] == task["plan"]),

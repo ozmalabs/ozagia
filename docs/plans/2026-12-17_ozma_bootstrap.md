@@ -210,15 +210,23 @@ is a query projection, not the B3 admission coordinator.
 
 Verification after CI/readiness hardening: fresh failed CI no longer marks a
 `Done` row `verified_done`; dependents stay blocked. Duplicate CI receipts for
-a task become `unknown` independent of receipt order. Rust queue tests also
-quarantine contradictory terminal/readiness/blocker/CI rows under `ambiguous`.
+a task become `unknown` independent of receipt order. Briefs now return the
+same evidence-derived blockers as their graph task; they do not infer completion
+from status alone. Rust queue tests also quarantine contradictory terminal/
+readiness/blocker/CI rows under `ambiguous`.
 `cd rust/noncore/portfolio-queue && cargo fmt -- --check && cargo test --locked
 --offline` → 2 tests passed. The authorized six-member graph CLI returned 6
 candidates, 79 blocked, 14 unknown, 0 verified-done, and 4 duplicate IDs under
 ambiguous, bound to its current digest. Combined portfolio, CLI, MR0 replay
 and request adapter tests → 56 passed; scoped Ruff passed. B2's durable
 journal/fencing contract and B3's atomic admission/quota behavior remain
-unimplemented pending handoff.
+unimplemented pending handoff. Current authorized CLI smoke (graph, brief and
+impact over SDK T2) shares snapshot
+`6e0f39b56e3c42c6e4483d88731e8ca7fd3d26e3a8a77bb8f2346c8e1970aa00`: six
+members, 107 tasks, 135 edges, two unresolved impacts; the declared T2 impact
+includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
+Focused portfolio/CLI tests → 48 passed; scoped Ruff passed. No B3/B5 write,
+restart or transfer obligation can be advanced without B2's journal authority.
 Offline existing verification: `.venv/bin/python -m pytest -q
  tests/test_harness_native.py` → 64 passed. This includes scripted provider
 inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,

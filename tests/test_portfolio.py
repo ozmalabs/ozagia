@@ -204,6 +204,9 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     assert duplicate_first["D0"]["readiness"] == "unknown"
     assert duplicate_reversed["D0"]["ci"]["state"] == "unknown"
     assert duplicate_reversed["D0"]["readiness"] == "unknown"
+    failed_brief = portfolio.brief(portfolio.load(manifest), "sdk:plan:D1")
+    assert failed_brief["blockers"] == ["sdk:plan:D0"]
+    assert failed_brief["blockers"] == failed_brief["task"]["blockers"]
 
 
 def test_dirty_digest_changes_when_untracked_content_changes(tmp_path):
