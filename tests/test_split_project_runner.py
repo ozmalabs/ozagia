@@ -394,6 +394,9 @@ esac
 
 def test_native_workers_complete_verified_producer_consumer_chain(tmp_path, monkeypatch):
     from test_harness_native import StubLLM, _run, final, reply, tool_call
+    from ozagia.harness import coordinator as coordinator_module
+    from ozagia.harness.coordinator import Assignment, Coordinator, WorkerCancellation
+    from ozagia.harness.project_runner import worker_telemetry
     monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'native-state'))
 
     store, intent, policy, producer, consumer, milestone, source = fixture(tmp_path)
@@ -438,6 +441,14 @@ esac
     scripted_calls = []
     calls_file = tmp_path / 'native-worker-calls'
 
+    def coordinator_turn(_state, _executable, _options, _prompt, emit, **_kwargs):
+        emit('Step', {'tokens': {'input': 20, 'output': 4}})
+        emit('Tool', {'name': 'edit', 'status': 'completed', 'title': 'scoped edit'})
+        emit('Ozagia', 'Scripted coordinator receipt.')
+        return 0
+
+    monkeypatch.setattr(coordinator_module, 'run_turn', coordinator_turn)
+
     def execute(row, _config, _paused, checkout):
         if row['work_id'] == producer:
             edit_call = tool_call('edit', {
@@ -460,12 +471,14 @@ esac
             stream.write(f"{row['work_id']}\t{result['model']}\n")
         assert result['stopped'] == 'done' and result['exit_code'] == 0
         assert result['tool_calls'] == 1 and result['error'] is None
-        return {'worker_id': f"native-{row['work_id']}", 'status': 'done',
-                'model': result['model'], 'model_turns': result['steps'],
-                'tokens_in': result['tokens_in'], 'tokens_out': result['tokens_out'],
-                'input_usage_observations': 2, 'output_usage_observations': 2,
-                'calls': result['tool_calls'], 'failed_calls': 0, 'failed_turns': 0,
-                'tools_by_name': result['tools_by_name'], 'elapsed_ms': 7}
+        coordinator = Coordinator(
+            'fixture-worker', ['--model', 'stub-model'], lambda *_: None,
+            WorkerCancellation(), store.directory / 'coordinator-workers')
+        _, status, _, worker_id = coordinator.run(
+            Assignment(row['title'], 'Script worker receipt', 2), '', 'implementation', None,
+            bounded=True, edit_paths=tuple(_config['paths']), cwd=checkout)
+        return worker_telemetry(
+            store.directory / 'coordinator-workers', worker_id, status)
 
     def make_runner():
         return SplitProjectRunner(
@@ -534,7 +547,7 @@ esac
                      for receipt in receipts}
         assert len(telemetry) == 2
         assert {item['model'] for item in telemetry.values()} == {'stub-model'}
-        assert {item['model_turns'] for item in telemetry.values()} == {2}
+        assert {item['model_turns'] for item in telemetry.values()} == {1}
         assert {item['tokens_in'] for item in telemetry.values()} == {20}
         assert {item['tokens_out'] for item in telemetry.values()} == {4}
         assert {item['calls'] for item in telemetry.values()} == {1}

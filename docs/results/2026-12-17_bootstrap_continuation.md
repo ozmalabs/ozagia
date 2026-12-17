@@ -3858,18 +3858,23 @@ pin and a stale-revision flag. This is not evidence qualification or acceptance.
 
 The production project-runner callback now uses the tested `worker_telemetry`
 reader to carry only model, token observations, turn/tool counts, elapsed time
-and worker status from the coordinator worklog. Focused verification:
+and worker status from the coordinator worklog. The two-worker producer-consumer
+SIGKILL/restart canary now drives the actual `Coordinator` callback offline by
+scripted backend `Step`, `Tool`, and `Ozagia` events, then confirms its persisted
+model/token/tool summary survives split-runner evidence recording, Python
+journal reopen, and the Rust `work` projection. It separately runs the existing
+native edit fixture; these are scripted component receipts, not live provider
+calls or monetary-cost evidence. Focused verification:
 
 ```sh
 TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py
 .venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py
 ```
 The summary reader refuses missing, invalid, non-object or over-64-KiB worker
-records and filters transcript, detail, and monetary-cost fields. Result after
-the size-bound test: 44 runner tests passed; Ruff clean. This exercises the
-summary-field reader and split evidence contract separately, not a scripted
-invocation of the production callback; the end-to-end callback/worklog join
-remains unproven.
+records and filters transcript, detail, and monetary-cost fields. Result after the callback canary: 44 runner tests passed; portfolio-client 19
+tests passed across 2 suites; Ruff clean. The scripted coordinator path now
+proves worklog extraction through independent journal replay; it does not
+measure live provider behavior or monetary cost.
 The native two-worker producer-consumer controller-SIGKILL canary reads the
 same persisted telemetry through Python journal replay and the Rust `work`
 projection, asserting both workers' model and token counts from the Rust view.
