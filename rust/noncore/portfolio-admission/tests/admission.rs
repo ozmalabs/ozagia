@@ -435,6 +435,26 @@ fn qualified_claim_lost_reply_retries_same_atomic_event() {
 
 #[test]
 fn queue_projection_refuses_ambiguous_ids_and_out_of_scope_members() {
+    let mut unresolved_journal = Journal::default();
+    let mut unresolved: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
+    unresolved["tasks"][0]["unknown_dependencies"] = serde_json::json!(["missing-task"]);
+    let unresolved = unresolved.to_string();
+    let mut unresolved_approval = approval("sdk:p:T1");
+    unresolved_approval.graph_artifact_digest =
+        format!("{:x}", sha2::Sha256::digest(unresolved.as_bytes()));
+    assert_eq!(
+        admit(
+            &mut unresolved_journal,
+            &unresolved,
+            "g1",
+            &revisions(),
+            &unresolved_approval
+        ),
+        Err(Error::TaskNotCandidate)
+    );
+    assert!(unresolved_journal.qualified_claim.is_none());
+    assert!(unresolved_journal.wire_event.is_none());
+
     let mut duplicate: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
     let duplicate_task = duplicate["tasks"][0].clone();
     duplicate["tasks"]

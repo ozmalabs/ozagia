@@ -441,6 +441,19 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
+## Admission refuses unresolved prerequisites before the B2 interface
+
+Extended the Rust admission boundary regression with a digest-pinned synthetic graph whose candidate claims `unblocked_unknown` but carries `unknown_dependencies` that are absent from its blockers. `admit()` returns `TaskNotCandidate`; the mock journal has neither a prepared claim nor a wire event. This verifies that the queue's fail-closed ambiguity behavior is enforced before the adapter invokes any B2 `ClaimJournal`. The case is offline and synthetic; it does not test the external file journal or create durable ownership.
+
+Verification: portfolio-admission **13 passed**, portfolio-queue **5 passed**, admission format check passed.
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
