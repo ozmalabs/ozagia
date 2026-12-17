@@ -709,7 +709,13 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path <read-only-local-claim
 
 Results: queue 2 passed; admission 9 passed; B2 contract harness 6 passed, including race/restart, active-claim conflict, expiry replay, cancellation fencing and lost-reply idempotency. These do not establish B3 coordinator production authority or B5 two-worker restart/resume.
 
-B4 remains offline-only: the preserved cross-branch MR1 canary source is not present in this checkout's `tests/test_harness_native.py`; no substitute test was invented and no preserved branch was modified. The local Rust MR1 policy and request integration are tested independently. No live driver, model call, transfer, sibling write, production graph write, or release action occurred.
+B4 remains offline-only. The preserved cross-branch `test_bootstrap_b4_mr1_cli` canary was run from `/tmp/opencode/ozagia-bootstrap-b4` against this checkout's route-policy manifest; it passed and its fixture-only scope is recorded above. No preserved branch was modified.
+
+B2 claim-check harness retest after queue source-pin hardening is currently **blocked by a stale synthetic graph fixture**, not by a journal assertion: `TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml` fails all six tests at `tests/claims.rs` lines 61 or 151, where `approved(...).unwrap()` receives `None`. Its `GRAPH` tasks omit `source_revision_state: "current"`, while the current queue requires current source pins for candidates; the helper consequently cannot create the task addresses used by these tests. The tests do not reach `FileJournal`. Do not relax source-pin admission to accommodate the fixture. The external fixture/contract owner must refresh the fixture and pin the queue semantics before this harness can again validate B2; no files in the external checkout were changed. Historical six-pass results predate the current queue contract and are superseded for current acceptance.
+
+This harness also does not exercise this branch's portfolio-admission adapter: its Cargo manifest depends on the queue and the external project-task-journal only. In this checkout, `portfolio-admission` exposes a generic `ClaimJournal` trait and does not depend on the journal crate. Thus the passing local adapter tests and external journal contract tests remain separate evidence; their production integration is not verified by this harness. No current B3 candidate exists to authorize an end-to-end disposable adapter claim from the live graph, and no production authority is implied.
+
+No live driver, model call, transfer, sibling write, production graph write, or release action occurred.
 
 ## Current focused verification
 
