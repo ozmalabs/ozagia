@@ -60,12 +60,18 @@ generation cannot take over an unexpired active claim; a path-changing preview
 is refused while that task has a live claim; and new v2 records hash the
 caller-pinned decision time so expired overlapping claims replay against the
 time at which each event was accepted. The existing v1 schema/hash remains
-readable with its historical replay behavior. The journal suite passed 53/53
-on the current B3 checkpoint;
-the stable external claim-check suite passes 6/6, including all four reproductions,
-race/restart, and cancel/lost-reply. Cargo 1.70 cannot parse that external
-crate’s version-4 lockfile, so its cross-version probe stops before compilation;
-the earlier journal baseline passed all 44 tests on Rust 1.70.
+readable with its historical replay behavior. The current B3 journal suite
+passes 53/53 on stable and Rust 1.70. The stable external claim-check suite
+passes 6/6, including all four reproductions, race/restart, and cancel/lost-
+reply. Its manifest resolves the journal dependency from `ozagia-i0o-hardening`
+commit `2177379f9244e6678fde21b39c5dbdbe3c220601` and the queue from the
+separate `ozagia-bootstrap` checkout at
+`9a758d99b4663b6449c59a4e32e8b239f17c9a88`; it therefore verifies that
+B2/queue join, not the later B3 branch contents. Cargo 1.70 cannot parse that external crate's
+version-4 lockfile, so its cross-version probe stops before compilation.
+B3-specific route, allocation and admission behavior is covered by the current
+branch's own 53 tests on stable and Rust 1.70; a cross-checkout test joining the
+B3 branch to B1 is a separate consumer check.
 
 **GE12 replay/projection checkpoint (December 17).** Route evidence replay
 restores task revision, attempt, phase, route ID and recipient operation ID,
@@ -73,9 +79,11 @@ and retains decisive warning/exclusion codes. It distinguishes a lost
 acknowledgement when a recipient effect is verified from an effect that has
 not been observed. Neither an acknowledgement nor a replayed route decision
 alone proves an effect. The B3 public contract fixture pins these fields and
-distinctions. The six-case external claim-check passes, including preview
-requirements, live-claim fencing, conflict preservation, restart/race,
-expired-overlap replay, cancellation and lost-reply idempotency.
+distinctions. B3's own tests cover preview requirements, live-claim fencing,
+conflict preservation, restart/race, expired-overlap replay, cancellation,
+lost-reply idempotency, operation identity and warning preservation. The
+separate six-case external claim-check must not be cited as evidence for these
+B3-only projection additions.
 
 Allocation projection does not estimate recipient outcomes, contribution or
 alternative cost; it preserves readiness and decisive warnings without
