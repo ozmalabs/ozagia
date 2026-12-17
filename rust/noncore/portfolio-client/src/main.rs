@@ -6,6 +6,252 @@ const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 const MAX_RECORD_BYTES: usize = 32 * 1024;
 const MAX_PAYLOAD_BYTES: usize = 16 * 1024;
 
+#[derive(Clone)]
+struct WorkRow {
+    id: String,
+    title: String,
+    kind: String,
+    state: String,
+    last_seq: u64,
+    revision_hash: String,
+}
+
+fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
+    let summary = inspect_journal(bytes)?;
+    if !valid_token(intent_id, 128, "_.:-") {
+        return Err("intent ID is malformed".into());
+    }
+    let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
+    let mut intent_seen = false;
+    let mut current_revision = String::new();
+    let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
+    let mut active_attempts = std::collections::BTreeMap::<String, String>::new();
+    for line in text.split_terminator('\n') {
+        let record: Value = serde_json::from_str(line).map_err(|error| error.to_string())?;
+        if record.get("intent_id").and_then(Value::as_str) != Some(intent_id) {
+            continue;
+        }
+        let event = record["event"].as_str().ok_or("record event is missing")?;
+        let payload = record
+            .get("payload")
+            .and_then(Value::as_object)
+            .ok_or("record payload is missing")?;
+        let data = payload;
+        let seq = record["seq"].as_u64().ok_or("record sequence is invalid")?;
+        match event {
+            "intent.submitted" => {
+                if intent_seen
+                    || data.get("schema").and_then(Value::as_str)
+                        != Some("ozagia.outcomes.intent_revision.v1")
+                    || data.get("intent_id").and_then(Value::as_str) != Some(intent_id)
+                    || data.get("revision").and_then(Value::as_u64) != Some(1)
+                {
+                    return Err("intent submission payload is unsupported or conflicting".into());
+                }
+                current_revision = data
+                    .get("revision_hash")
+                    .and_then(Value::as_str)
+                    .ok_or("intent revision hash missing")?
+                    .to_owned();
+                intent_seen = true;
+            }
+            "intent.revised" => {
+                if !intent_seen {
+                    return Err("intent revision precedes submission".into());
+                }
+                let prior = data
+                    .get("parent")
+                    .and_then(Value::as_str)
+                    .ok_or("revision parent missing")?;
+                if prior != current_revision {
+                    return Err("intent revision parent does not match current projection".into());
+                }
+                current_revision = data
+                    .get("revision_hash")
+                    .and_then(Value::as_str)
+                    .ok_or("revision hash missing")?
+                    .to_owned();
+            }
+            "work.added" => {
+                if !intent_seen
+                    || data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.work.v1")
+                {
+                    return Err("work addition lacks a prior supported intent".into());
+                }
+                let id = data
+                    .get("work_id")
+                    .and_then(Value::as_str)
+                    .ok_or("work ID missing")?
+                    .to_owned();
+                let title = data
+                    .get("title")
+                    .and_then(Value::as_str)
+                    .ok_or("work title missing")?
+                    .to_owned();
+                let kind = data
+                    .get("kind")
+                    .and_then(Value::as_str)
+                    .ok_or("work kind missing")?
+                    .to_owned();
+                let revision_hash = data
+                    .get("revision_hash")
+                    .and_then(Value::as_str)
+                    .ok_or("work revision hash missing")?
+                    .to_owned();
+                if revision_hash != current_revision
+                    || data.get("state").and_then(Value::as_str) != Some("queued")
+                    || work.contains_key(&id)
+                {
+                    return Err("work addition is not a unique queued work item".into());
+                }
+                work.insert(
+                    id.clone(),
+                    WorkRow {
+                        id,
+                        title,
+                        kind,
+                        state: "queued".into(),
+                        last_seq: seq,
+                        revision_hash,
+                    },
+                );
+            }
+            "work.transitioned" | "work.stale" => {
+                if data.get("schema").and_then(Value::as_str)
+                    != Some("ozagia.outcomes.work_transition.v1")
+                {
+                    return Err("work transition schema is unsupported".into());
+                }
+                let id = data
+                    .get("work_id")
+                    .and_then(Value::as_str)
+                    .ok_or("transition work ID missing")?;
+                let row = work
+                    .get_mut(id)
+                    .ok_or("transition references unknown work")?;
+                if data.get("from_state").and_then(Value::as_str) != Some(row.state.as_str()) {
+                    return Err("work transition does not match projected state".into());
+                }
+                let target = data
+                    .get("to_state")
+                    .and_then(Value::as_str)
+                    .ok_or("transition target missing")?;
+                row.state = target.to_owned();
+                row.last_seq = seq;
+            }
+            "attempt.started" => {
+                if data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.attempt.v1")
+                {
+                    return Err("attempt start schema is unsupported".into());
+                }
+                let id = data
+                    .get("work_id")
+                    .and_then(Value::as_str)
+                    .ok_or("attempt work ID missing")?;
+                let attempt_id = data
+                    .get("attempt_id")
+                    .and_then(Value::as_str)
+                    .ok_or("attempt ID missing")?
+                    .to_owned();
+                let row = work.get_mut(id).ok_or("attempt references unknown work")?;
+                if active_attempts.insert(id.to_owned(), attempt_id).is_some() {
+                    return Err("work has overlapping active attempts".into());
+                }
+                if row.state == "queued" {
+                    row.state = "running".to_owned();
+                }
+                row.last_seq = seq;
+            }
+            "attempt.finished" => {
+                if data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.attempt.v1")
+                {
+                    return Err("attempt finish schema is unsupported".into());
+                }
+                let id = data
+                    .get("work_id")
+                    .and_then(Value::as_str)
+                    .ok_or("finished work ID missing")?;
+                let attempt_id = data
+                    .get("attempt_id")
+                    .and_then(Value::as_str)
+                    .ok_or("finished attempt ID missing")?;
+                if active_attempts.get(id).map(String::as_str) != Some(attempt_id) {
+                    return Err("finished attempt is not the active projected attempt".into());
+                }
+                active_attempts.remove(id);
+                let row = work
+                    .get_mut(id)
+                    .ok_or("finished attempt references unknown work")?;
+                row.state = match data.get("outcome").and_then(Value::as_str) {
+                    Some("succeeded") => "completed",
+                    Some("failed") => "failed",
+                    Some("cancelled") => "cancelled",
+                    Some("uncertain") => "waiting",
+                    _ => return Err("finished attempt outcome is unsupported".into()),
+                }
+                .to_owned();
+                row.last_seq = seq;
+            }
+            "work.interrupted" => {
+                if data.get("schema").and_then(Value::as_str)
+                    != Some("ozagia.outcomes.work_interruption.v1")
+                {
+                    return Err("work interruption schema is unsupported".into());
+                }
+                let id = data
+                    .get("work_id")
+                    .and_then(Value::as_str)
+                    .ok_or("interrupted work ID missing")?;
+                let row = work
+                    .get_mut(id)
+                    .ok_or("interruption references unknown work")?;
+                row.state = data
+                    .get("to_state")
+                    .and_then(Value::as_str)
+                    .ok_or("interruption target missing")?
+                    .to_owned();
+                active_attempts.remove(id);
+                row.last_seq = seq;
+            }
+            "intent.transitioned" => {
+                if data.get("schema").and_then(Value::as_str)
+                    != Some("ozagia.outcomes.intent_transition.v1")
+                {
+                    return Err("intent transition schema is unsupported".into());
+                }
+            }
+            _ => {
+                if data
+                    .get("schema")
+                    .and_then(Value::as_str)
+                    .is_some_and(|schema| {
+                        schema.starts_with("ozagia.outcomes.work_")
+                            || schema.starts_with("ozagia.outcomes.attempt.")
+                    })
+                {
+                    return Err(format!("unsupported work lifecycle event: {event}"));
+                }
+            }
+        }
+    }
+    if !intent_seen {
+        return Err(format!("intent not found: {intent_id}"));
+    }
+    let rows: Vec<Value> = work
+        .values()
+        .map(|row| {
+            serde_json::json!({
+                "work_id": row.id, "title": row.title, "kind": row.kind,
+                "state": row.state, "last_seq": row.last_seq,
+                "revision_hash": row.revision_hash, "stale": row.revision_hash != current_revision
+            })
+        })
+        .collect();
+    Ok(
+        serde_json::json!({"intent_id":intent_id,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],"work":rows,"authority":"read_only_projection"}),
+    )
+}
+
 fn bounded_value(value: &Value, depth: usize, nodes: &mut usize) -> Result<(), String> {
     *nodes += 1;
     if depth > 8 || *nodes > 512 {
@@ -463,7 +709,7 @@ mod journal_tests {
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 fn usage() -> &'static str {
-    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|critical-path|queue> < graph.json> | journal < outcomes/journal.jsonl>"
+    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|critical-path|queue> < graph.json> | journal < outcomes/journal.jsonl> | work INTENT_ID < outcomes/journal.jsonl>"
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -475,9 +721,22 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     match (command.as_str(), argument.as_deref()) {
         ("journal", None) => {}
+        ("work", Some(value)) if !value.trim().is_empty() => {}
         ("brief" | "impact", Some(value)) if !value.trim().is_empty() => {}
         ("critical-path", None) | ("queue", None) => {}
         _ => return Err(usage().into()),
+    }
+
+    if command == "work" {
+        let mut bytes = Vec::new();
+        io::stdin()
+            .take(MAX_JOURNAL_BYTES + 1)
+            .read_to_end(&mut bytes)?;
+        let output = project_work(&bytes, argument.as_deref().unwrap())
+            .map_err(|error| format!("work projection: {error}"))?;
+        serde_json::to_writer_pretty(io::stdout().lock(), &output)?;
+        println!();
+        return Ok(());
     }
 
     if command == "journal" {
