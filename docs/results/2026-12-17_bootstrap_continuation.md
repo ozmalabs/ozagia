@@ -3185,6 +3185,24 @@ tests in 11.37s; Ruff clean. These are disposable local verifier-process
 integration canaries, not live agent or external model runs, project checkout
 writes, release approvals or production dispatch.
 
+A third real-process canary lets the pinned verifier read the approved candidate,
+then mutates only that isolated worktree before the subprocess returns a passing
+receipt. The coordinator rejects the receipt as candidate drift, records no
+verification evidence, leaves the dependent without an attempt, and preserves
+the fixture checkout. This specifically tests freshness at reconciliation, not
+just at process launch.
+
+Exact additional check:
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_verifier_pass_is_refused_after_candidate_drift
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: stale-receipt canary 1 passed; full file 25 passed in 11.61s; Ruff
+clean. All three process canaries use disposable fixtures, not live dispatch.
+
 Current portfolio regression rerun:
 `TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-b1-rerun
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` ->

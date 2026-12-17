@@ -416,6 +416,66 @@ exit 64
         runner.close()
 
 
+def test_native_verifier_pass_is_refused_after_candidate_drift(tmp_path):
+    store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 10},
+        consumer: {'paths': ['consumer.py'], 'edit_seconds': 2, 'verify_seconds': 10},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+    executable = tmp_path / 'verify-pinned-candidate'
+    checked, release = tmp_path / 'candidate-checked', tmp_path / 'release-verifier'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+grep -Fxq 'Update first' source.py
+touch "{checked}"
+while [ ! -e "{release}" ]; do sleep 0.01; done
+echo 'verified original candidate'
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    attempts = []
+
+    def execute(row, _config, _paused, checkout):
+        attempts.append(row['work_id'])
+        if row['work_id'] == producer:
+            (checkout / 'source.py').write_text('Update first\n')
+        else:
+            (checkout / 'consumer.py').write_text('consumer change\n')
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
+    try:
+        drive(runner, lambda: bool(runner.events('parked')))
+        parked = next(row for row in runner.events('parked') if row['work_id'] == producer)
+        job_id = parked['attempt_id']
+        deadline = time.monotonic() + 5
+        while not checked.exists():
+            assert time.monotonic() < deadline, 'verifier did not reach the pinned candidate'
+            time.sleep(.01)
+        receipt = parked_verifier.inspect(runner.job_dir, job_id)
+        assert receipt['status'] == 'running' and receipt['started_ms'] is not None
+        checkout = runner.checkout(job_id)
+        (checkout / 'source.py').write_text('Drifted after verifier check\\n')
+        release.touch()
+        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        process_receipt = parked_verifier.inspect(runner.job_dir, job_id)
+        assert process_receipt['status'] == 'passed' and process_receipt['exit_code'] == 0
+        assert attempts == [producer]
+        assert work[producer]['state'] == 'failed'
+        assert work[consumer]['state'] == 'queued'
+        assert consumer not in {row['work_id'] for row in detail['attempts']}
+        assert not detail['evidence']
+        assert 'candidate, delta or policy has drifted' in detail['attempts'][0]['detail']
+        assert source.read_text() == 'original\n'
+    finally:
+        release.touch()
+        runner.close()
+
+
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
     policy.update(inference_slots=2, verifier_slots=1)
