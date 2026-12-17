@@ -79,6 +79,10 @@ names, counts or paths. No task relies on another worker's chat history.
 
 ## Executable order and exit tests
 
+Apply the [Rust intent and agent handoff](2026-12-17_rust_intent_handoff.md)
+to B2–B5: require provenance, crash recovery, ambiguous-claim refusal and the
+MR0 → MR1 canary before claiming Rust parity.
+
 | ID | Needs | Owner and proof required |
 |---|---|---|
 | B0 | — | Bootstrap: inventory actual commands, tools, writers and gaps at pinned revisions. Produce an explicit local portfolio manifest and dry-run import. No inferred sibling membership. Preserve plan IDs, rejected rows and unknown dependencies; repeat import is stable. |
@@ -204,8 +208,13 @@ and `cargo test --locked --offline` pass (11 tests total, including five
 portfolio binding/risk-gate cases); `cargo run --locked --offline --quiet --
 --portfolio-preview < portfolio-preview.example.json` returns an elevated
 no-fit result because no comparable reviewed outcomes are supplied. Caller
-acceptance thresholds may raise, but not lower, the selected risk-tier floor. B1 caller
-regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
+acceptance thresholds may raise, but not lower, the selected risk-tier floor.
+Actual graph smoke: authorized `.venv/bin/python -m ozagia portfolio graph
+--manifest .ozagia/portfolio.json --json` output for six local members was piped
+to `--portfolio-preview` with synthetic route/economics/replay fixtures. SDK
+C0 remained `readiness=unknown`, its snapshot digest and six-project scope were
+preserved, and `selected=null`. This validates graph-schema binding only; the
+route data is synthetic. B1 caller regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
 tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live
 coordination workflow.
