@@ -33,10 +33,17 @@ dependencies for the future Rust project source.
 projection has been built. Its shared fixture covers current versus historical
 outcomes, compact work and gate fields, evidence deduplication, operation
 availability, event fallback and omission of unrecognized detail fields. The
-full detail builder and list scan/replay remain separate work.
+full detail builder and journal page producer remain separate work.
+`discover_outcome_intents` and `build_outcome_list` port the bounded list scan
+projection over caller-supplied active/follow pages and detail rows. Their
+fixture checks deterministic ordering, pagination gaps, fallback events,
+truncation and list limits. They do not read or replay the journal.
 
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py
+PYTHONPATH=src python3 rust/scripts/validate_project_workspace_fixtures.py
+PYTHONPATH=src python3 rust/scripts/validate_outcome_list_fixtures.py
+PYTHONPATH=src python3 rust/scripts/validate_outcome_list_view_fixtures.py
 TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
   CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ozagia-report \
   --manifest-path rust/Cargo.toml

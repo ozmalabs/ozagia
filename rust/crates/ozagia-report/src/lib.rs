@@ -9,11 +9,13 @@ use serde_json::{Map, Number, Value};
 
 mod aperture_catalog;
 mod outcome_list;
+mod outcome_list_view;
 mod project_workspace;
 mod view;
 
 pub use aperture_catalog::{builtin_apertures, resolve_apertures};
 pub use outcome_list::compact_outcome_list_row;
+pub use outcome_list_view::{build_outcome_list, discover_outcome_intents, OutcomeDiscovery};
 pub use project_workspace::project_snapshot;
 pub use view::{build_view, ViewError, ViewOptions};
 
