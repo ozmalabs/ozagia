@@ -199,6 +199,23 @@ and the preserved four-attempt canary passes against the Rust MR1 manifest.
 B4's broader two-worker/restart journey and B2 journal-backed authority remain
 gated.
 
+**Rust B1 view projection:** `rust/noncore/portfolio-view` consumes an already
+authorized `ozagia.portfolio.v1` JSON snapshot from stdin. `brief <task-id>` and
+`impact <query>` preserve the source snapshot digest and current B1 task fields;
+impact traversal agrees with the Python helper for the SDK T2 → Ozagia I5/O2/O4
+case. This crate does not read manifests, resolve grants, access checkouts,
+write a journal, or dispatch effects. Authorization remains the Python CLI's
+responsibility before exporting the snapshot. It is a projection/parity surface,
+not a second source of graph authority.
+
+Verification: `cd rust/noncore/portfolio-view && cargo fmt -- --check &&
+cargo test --locked --offline` → 4 passed. Against one actual authorized graph
+snapshot, Rust and Python T2 brief/impact outputs agreed on digest, matched task,
+blockers, same-plan brief consumers, and six impact consumers. Portfolio/CLI
+Python tests → 48 passed; scoped Ruff passed. The Rust view CLI is not yet
+wired as a subcommand of `ozagia`; callers must export the authorized graph
+first and pass that exact snapshot over stdin.
+
 **Read-only B3 queue preview:** `rust/noncore/portfolio-queue` consumes the
 already-authorized `ozagia.portfolio.v1` JSON graph and binds its result to the
 source `snapshot_digest`. It preserves readiness, blocker and terminal states;
