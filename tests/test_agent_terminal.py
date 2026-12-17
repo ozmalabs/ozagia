@@ -569,9 +569,31 @@ def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monk
     assert worker['calls'] == 2 and worker['failed_calls'] == 1
     assert worker['model_turns'] == 1
     assert worker['tokens_in'] == 120 and worker['tokens_out'] == 18
-    assert worker['usage_observations'] == 1
+    assert worker['input_usage_observations'] == 1
+    assert worker['output_usage_observations'] == 1
     assert worker['tools_by_name'] == {'edit': 1, 'read': 1}
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
+
+
+def test_worker_keeps_partial_token_usage_directions_unknown(tmp_path, monkeypatch):
+    coordinator = Coordinator('stub', ['--model', 'fixture/model-r3'], lambda *_: None,
+                             WorkerCancellation(), tmp_path)
+
+    def turn(state, exe, options, prompt, emit, **kwargs):
+        emit('Step', {'tokens': {'input': 9, 'output': -1}})
+        emit('Step', {'tokens': {'input': True, 'output': 7}})
+        emit('Step', {'tokens': {'input': 4.5, 'output': 2}})
+        emit('Ozagia', 'Observed partial usage.')
+        return 0
+
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    _, _, _, worker_id = coordinator.run(
+        Assignment('Inspect module', 'Read module.py'), '', 'investigation', None)
+    worker = json.loads((tmp_path / f'{worker_id}.json').read_text())
+    assert worker['tokens_in'] == 9
+    assert worker['tokens_out'] == 9
+    assert worker['input_usage_observations'] == 1
+    assert worker['output_usage_observations'] == 2
 
 
 def test_worker_persists_backend_turn_failures(tmp_path, monkeypatch):
@@ -592,7 +614,8 @@ def test_worker_persists_backend_turn_failures(tmp_path, monkeypatch):
     assert worker['model_turns'] == 1 and worker['failed_turns'] == 1
     assert worker['failed_calls'] == 0 and worker['calls'] == 0
     assert worker['tokens_in'] is None and worker['tokens_out'] is None
-    assert worker['usage_observations'] == 0
+    assert worker['input_usage_observations'] == 0
+    assert worker['output_usage_observations'] == 0
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
 
 

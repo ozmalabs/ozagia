@@ -491,7 +491,8 @@ class Coordinator:
         previous_tool = None
         repeats = 0
         calls = edits = failed_calls = failed_turns = 0
-        tokens_in = tokens_out = usage_observations = 0
+        tokens_in = tokens_out = 0
+        input_usage_observations = output_usage_observations = 0
         tools_by_name = {}
         changes = []
         cancellation = WorkerCancellation()
@@ -518,9 +519,10 @@ class Coordinator:
                 'state': status, 'detail': detail, 'transcript': transcript,
                 'calls': calls, 'edits': edits, 'failed_calls': failed_calls,
                 'failed_turns': failed_turns, 'model_turns': steps,
-                'tokens_in': tokens_in if usage_observations else None,
-                'tokens_out': tokens_out if usage_observations else None,
-                'usage_observations': usage_observations,
+                'tokens_in': tokens_in if input_usage_observations else None,
+                'tokens_out': tokens_out if output_usage_observations else None,
+                'input_usage_observations': input_usage_observations,
+                'output_usage_observations': output_usage_observations,
                 'tools_by_name': dict(sorted(tools_by_name.items())),
                 'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
                 'kind': kind, 'changes': changes, 'handovers': handovers,
@@ -535,21 +537,19 @@ class Coordinator:
 
         def collect(event, value):
             nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, failed_calls, failed_turns
-            nonlocal tokens_in, tokens_out, usage_observations, rotate
+            nonlocal tokens_in, tokens_out, input_usage_observations, output_usage_observations, rotate
             if event == 'Step':
                 steps += 1
                 usage = value.get('tokens') if isinstance(value, dict) else None
                 if isinstance(usage, dict):
-                    observed = False
-                    for field, target in (('input', 'in'), ('output', 'out')):
-                        count = usage.get(field)
-                        if isinstance(count, int) and not isinstance(count, bool) and count >= 0:
-                            if target == 'in':
-                                tokens_in += count
-                            else:
-                                tokens_out += count
-                            observed = True
-                    usage_observations += int(observed)
+                    input_count = usage.get('input')
+                    if isinstance(input_count, int) and not isinstance(input_count, bool) and input_count >= 0:
+                        tokens_in += input_count
+                        input_usage_observations += 1
+                    output_count = usage.get('output')
+                    if isinstance(output_count, int) and not isinstance(output_count, bool) and output_count >= 0:
+                        tokens_out += output_count
+                        output_usage_observations += 1
                 if (not rotate and not stalled and threshold and state.session and isinstance(value, dict)
                         and value.get('reason') == 'tool-calls' and (occupied_tokens(value) or 0) >= threshold):
                     rotate = True

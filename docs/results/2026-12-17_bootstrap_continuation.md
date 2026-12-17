@@ -3783,15 +3783,16 @@ failures; tests cover both paths.
 
 Important evidence gap: the coordinator's OpenCode event interface does not
 supply monetary cost. Worker receipts preserve prompt and completion token
-counts when a backend `Step` event provides them; missing counts remain null
-with zero usage observations, never inferred from elapsed time. Monetary cost
+counts when a backend `Step` event provides them; input and output are tracked
+independently, invalid or missing counts stay null with zero observations for
+that direction, and no value is inferred from elapsed time. Monetary cost
 is still unobserved, so B4 cost comparisons are not qualified. Backend failures
 before a usage-bearing step cannot provide token counts through this interface.
 
 Verification after the final edits:
 
 ```sh
-.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_agent_terminal.py::test_worker_persists_bounded_model_tool_and_failure_telemetry tests/test_agent_terminal.py::test_worker_persists_backend_turn_failures tests/test_agent_terminal.py::test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures tests/test_agent_terminal.py::test_read_only_worker_keeps_tool_error_when_no_report
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_agent_terminal.py::test_worker_persists_bounded_model_tool_and_failure_telemetry tests/test_agent_terminal.py::test_worker_keeps_partial_token_usage_directions_unknown tests/test_agent_terminal.py::test_worker_persists_backend_turn_failures tests/test_agent_terminal.py::test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures tests/test_agent_terminal.py::test_read_only_worker_keeps_tool_error_when_no_report
 .venv/bin/ruff check src/ozagia/harness/coordinator.py tests/test_agent_terminal.py
 ```
 The end-to-end B3 coordinator remains gated by an authorized current-source
