@@ -560,6 +560,30 @@ cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.
 
 Results: route-policy tests **20 passed** across five suites; formatting and Clippy passed. Clippy initially surfaced two warnings in the touched module (manual derivable default and needless question mark); both were corrected before the passing final check.
 
+## B1 imports interface-intent deliverables and resolves declared impacts
+
+The SDK interface-intent plan uses `Deliverable and exit check` as its work-detail column. It was excluded by the tightened header recognizer, leaving references to I2, T2, and other interface-intent rows unresolved. The parser now recognizes the normalized `deliverableandexitcheck` header while keeping the task-table requirements for an ID, dependency, and work column. A deterministic regression imports SDK I2 and OS D3, then verifies their explicit `impacts` relation resolves as declared rather than as a blocking dependency.
+
+Two read-only exports from the authorized local manifest were byte-identical at snapshot `02188bd5203fb85767e82c60c92d8092e61e4dd038f804855adb89373f884848`: 6 members, 7 plans, 131 tasks, 153 edges, 3 digest-only rejected rows, 0 omissions, 1 unresolved impact link, 0 ambiguous IDs, and unknown CI for all 131 tasks. Twelve interface-intent rows now import. SDK→OS D3 and SDK→Ozagia O2 links are declared; the media `R-media.impl` link remains unresolved because its prose ID is not a formal work-package/phase declaration. No member plan files were edited.
+
+On that exact graph, Rust and Python SDK I2 brief identity, owner/status/readiness/source state/blockers, dependency consumers, impact matches and consumer IDs, critical path, and snapshot identities matched. Impact yielded 1 matched task and 7 consumers; Rust queue covered 92 blocked and 39 unknown tasks, with 0 verified-done, 0 candidates, and 0 ambiguous. No task was admitted or dispatched.
+
+Verification after parser/test edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-companion-a.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-companion-b.json
+cmp /tmp/ozagia-companion-a.json /tmp/ozagia-companion-b.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-companion-a.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-companion-a.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-companion-a.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-companion-a.json
+```
+
+Results: Python **64 passed**, Ruff clean, repeated graph exports identical, and all Rust projections accepted the export. The parity assertions normalized impact consumers to qualified IDs because Python emits IDs while Rust emits consumer objects.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

@@ -410,6 +410,31 @@ def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     assert "at least one searchable term" in captured.err
 
 
+def test_deliverable_and_exit_check_table_resolves_declared_impact(tmp_path):
+    sdk, os_root = tmp_path / "sdk", tmp_path / "os"
+    sdk.mkdir()
+    os_root.mkdir()
+    _write_plan(sdk, """| ID | Needs | Lead | Deliverable and exit check |
+|---|---|---|---|
+| I2 | I1 | SDK + controller | Portable Rust resolver and verifier. |
+""")
+    _write_plan(os_root, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| D3 | — | OS + SDK | Admission runtime. |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "sdk", "root": "sdk", "plans": [{"id": "intent", "path": "plan.md"}]},
+        {"id": "os", "root": "os", "plans": [{"id": "delivery", "path": "plan.md"}]},
+    ], "links": [{"kind": "impacts", "from": "sdk:intent:I2", "to": "os:delivery:D3"}]}))
+
+    graph = portfolio.load(manifest)
+    assert [row["id"] for row in graph["tasks"]] == ["sdk:intent:I2", "os:delivery:D3"]
+    impact_edges = [edge for edge in graph["edges"] if edge["kind"] == "impacts"]
+    assert impact_edges == [{"from": "sdk:intent:I2", "to": "os:delivery:D3",
+                             "kind": "impacts", "state": "declared"}]
+    assert graph["counts"]["unresolved_links"] == 0
+
 def test_impact_cli_exposes_consumer_and_shared_snapshot(tmp_path, capsys):
     from ozagia.portfolio_cli import run
 

@@ -87,8 +87,8 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
         has_dependency_column = any(key in normalized for key in (
             "needs", "depends", "dependencies", "blockingdependencies", "blockers"))
         has_work_column = any(key in normalized for key in (
-            "deliverableandacceptance", "deliverable", "workanddeliverable", "work",
-            "milestone", "task"))
+            "deliverableandacceptance", "deliverableandexitcheck", "deliverable",
+            "workanddeliverable", "work", "milestone", "task"))
         if (task_column is None
                 or (len(headers) < 4 and not compact_delivery_table)
                 or (not compact_delivery_table and not (has_dependency_column and has_work_column))):
@@ -124,7 +124,8 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
                     owner = next((fields[key] for key in ("owner", "lead", "accountable")
                                   if key in fields), "unknown")
                     status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")
-                    detail = next((fields[key] for key in ("deliverableandacceptance", "deliverable",
+                    detail = next((fields[key] for key in ("deliverableandacceptance",
+                                                           "deliverableandexitcheck", "deliverable",
                                                            "workanddeliverable", "work", "milestone", "task",
                                                            "ownerandproofrequired")
                                    if key in fields), " | ".join(cells[1:]))
