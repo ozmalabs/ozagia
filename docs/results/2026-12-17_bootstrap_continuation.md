@@ -2905,3 +2905,54 @@ Checks after the final source/test edits:
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_rust_satisfied_projection_requires_real_current_evidence_and_approval tests/test_outcomes.py::test_satisfied_requires_outcome_evidence_and_approved_decision` → 2 passed.
 - `.venv/bin/ruff check tests/test_portfolio.py` → clean.
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed.
+
+## Fresh B1 snapshot and B5 second-client projection canary
+
+Re-exported the explicitly authorized local portfolio snapshot with
+`.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json`
+(snapshot `9ef5cd894027a8202a86291f46c4832eee363250b1dd105bbfba6440f8d06ebc`;
+6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link,
+0 omissions, 0 ambiguous task IDs, and 128 unknown CI states). Python `brief`
+and `impact` for `ozma-sdk-coherence:interface-intent:T2` and Rust
+`ozagia-portfolio brief`/`impact` over those same exported bytes matched the
+Python response objects exactly. T2 remains unknown and blocked with I1 and T0
+as blockers. The declared impact is distinct from dependency: all six impact
+consumers match, including Ozagia I5, O2, and O4. The final
+canary used snapshot `9ef5cd894027a8202a86291f46c4832eee363250b1dd105bbfba6440f8d06ebc`
+with the same 6 members, 7 plans, 128 tasks, and 149 edges; it reconfirmed exact
+Rust/Python brief and impact equality. The Rust queue remained 68 blocked, 60
+unknown, zero candidates, zero verified-done, and zero ambiguous; there is no
+B3 dispatch candidate. Snapshot digests may shift with concurrent dirty source edits;
+only outputs sharing the printed digest are compared.
+
+Extended the existing disposable B5 producer→consumer runner canary to pass its
+completed canonical Python outcomes journal to the separate Rust portfolio
+client `work` projection process. It asserts the Rust reader sees the same
+journal cursor, reports read-only authority, and projects producer, consumer,
+and milestone all completed and not stale. It reads the fixture journal only;
+no live worker, actual project checkout, or journal mutation is involved.
+
+Checks after the test edit:
+
+```sh
+OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-resume-b5-state .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: 21 split-runner tests passed, Ruff clean. Broader focused acceptance in
+the same run: `.venv/bin/python -m pytest -q -p no:cacheprovider
+tests/test_portfolio.py tests/test_cli.py` → 78 passed;
+`TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml
+-- --check` → clean; `TMPDIR=/tmp cargo test --offline --locked
+--manifest-path rust/noncore/portfolio-client/Cargo.toml` → 18 passed across
+two suites; Python split-runner plus project-runner tests → 34 passed; selected
+B4 offline scripted transaction/repair/interrupt cases → 5 passed; Ruff on the
+changed/native runner test surfaces → clean.
+
+The end-to-end B3 coordinator remains gated by an authorized current-source
+queue candidate, accepted B2 journal claim/fencing API, host lease integration,
+and G2 authorization binding. B4 scripted inspect/edit/test/checkpoint/review
+and interrupt/reconcile paths are covered, but do not establish live model
+qualification or independent human/org review. B5 here is a synthetic
+producer-consumer run with independent Python and Rust journal readers, not the
+full two-native-worker portfolio run or production restart/claim coordinator.

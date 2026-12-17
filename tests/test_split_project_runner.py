@@ -186,7 +186,7 @@ def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status
         resumed.close()
 
 def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path):
-    store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    store, intent, policy, producer, consumer, milestone, source = fixture(tmp_path)
     consumer_file = store.root / 'consumer.py'
     consumer_file.write_text('assert False\\n')
     git(store.root, 'add', 'consumer.py')
@@ -270,6 +270,19 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
         ('attempt.started', 'running'),
         ('attempt.finished', 'succeeded'),
     ]
+
+    # A second implementation reads the exact same durable journal without
+    # sharing the Python store or runner process.
+    rust = subprocess.run(
+        ['cargo', 'run', '--quiet', '--offline', '--locked', '--manifest-path',
+         'rust/noncore/portfolio-client/Cargo.toml', '--', 'work', intent],
+        input=store.journal.read_bytes(), capture_output=True, check=True)
+    rust_view = json.loads(rust.stdout)
+    assert rust_view['cursor'] == view['cursor']
+    assert rust_view['authority'] == 'read_only_projection'
+    rust_work = {row['work_id']: row for row in rust_view['work']}
+    assert set(rust_work) == {producer, consumer, milestone}
+    assert all(row['state'] == 'completed' and not row['stale'] for row in rust_work.values())
 
 
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
