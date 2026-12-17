@@ -1008,7 +1008,7 @@ Python outcomes reducer or coordinator authority.
 ## Fresh one-snapshot B0/B1 real-plan parity and B3 re-audit
 
 The current local authorized manifest exports snapshot
-`3eebdfdbe48a34dcee7c2fbc70409697acf5c13e4cf9fc323ea2989aea0225eb`:
+`5fcd403e210e3b7e17de96521d7a3ecea35e4b28c83eaf7a09a281418f022df0`:
 6 declared members, 7 plans, 128 task rows, 149 edges, 3 digest-only rejected
 rows, no recognized omissions, no ambiguous IDs, 1 unresolved impact link, and
 128 unknown CI results. All 128 source rows are stale or dirty-pinned (55 dirty,
@@ -1017,9 +1017,12 @@ JSON export. On the first declared SDK impact edge (I2 → OzmaOS D3), their
 brief and impact objects were exactly equal. The impact result retained the
 same-plan SDK consumers and the explicitly declared D3 consumer; critical-path
 and queue outputs carried the identical snapshot digest. The queue returned 0
-candidates, 76 blocked, 52 unknown, 0 verified-done, and 0 ambiguous. Unknown
+candidates, 76 blocked, 52 unknown, 0 verified-done, and 0 ambiguous. The
+critical path was partial with 13 task IDs and unresolved dependencies. Unknown
 CI and stale source pins are not accepted as successful completion or work
-eligibility.
+eligibility. The current same-snapshot SDK T2 canary is separately captured
+below; it reports owner `Ozagia + SDK`, blockers I1/T0, stale source revision,
+and six impact consumers including Ozagia I5/O2/O4.
 
 This refresh differs from earlier checkpoint counts and snapshots; those are
 historical observations, not current state. The manifest still covers all six
@@ -1043,7 +1046,7 @@ Focused checks after recording this current-state audit:
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed.
 - `.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py` → clean.
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
-- The exact-byte parity canary immediately preceding these checks passed on snapshot `3eebdfdbe48a34dcee7c2fbc70409697acf5c13e4cf9fc323ea2989aea0225eb`. A subsequent read-only manifest export observed `d3591090573a4b93f32df2aaab0fd86d183982c3bd4db994369defdf9a6f41a0`, with the same reported counts and a 13-task partial critical path. Snapshot digests vary as tracked source/dirty state changes; never combine cross-command output into one snapshot.
+- A repeat exact-byte canary after the plan-document correction passed on the current snapshot `5fcd403e210e3b7e17de96521d7a3ecea35e4b28c83eaf7a09a281418f022df0`: Python and Rust SDK T2 brief, impact and critical-path objects agreed; the queue carried that same digest. The critical path is partial (13 tasks); queue partition remains 0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. Snapshot digests vary as tracked source/dirty state changes; never combine cross-command output into one snapshot.
 
 ## Current B3 read-only queue and admission boundary
 

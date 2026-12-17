@@ -101,6 +101,7 @@ MR0 → MR1 canary before claiming Rust parity.
 |---|---|---|
 | B0 | — | Bootstrap: inventory actual commands, tools, writers and gaps at pinned revisions. Produce an explicit local portfolio manifest and dry-run import. No inferred sibling membership. Preserve plan IDs, rejected rows and unknown dependencies; repeat import is stable. |
 | B1 | B0 | Bootstrap: read-only graph and CLI/JSON brief. Two clients agree on owners, blocked work, critical path and impact of an SDK change. Test dirty siblings, stale CI, revoked scope, cycles and missing members. Show real portfolio coverage and omissions. |
+
 | B2 | B0 | Rust migration: D5/D6/C1 journal contract and disposable replay tests. Preview → expected revision → one receipt. Two competing claims, overlapping paths across worktrees, expiration, cancellation, lost reply, duplicate import and crash recovery. Existing mesh leases are advisory, not enforcement. |
 | B3 | B1,B2,G2 for writes | Bootstrap + migration: one local coordinator owns admission. Ready queue by blockers, dependencies, budget and capacity. Fence each effect by scope, epoch and revision. Persist intent before dispatch. Reconcile uncertain outcomes; never retry blindly. Demonstrate pause, steer, resume, revoke and independent work while blocked. |
 | B4 | B1 | Agent integration: exercise the existing native loop with scripted provider and tools. Inspect, plan, edit via preview/base hash/transaction, test, repair, checkpoint and review a disposable repo. Interrupt during a tool call; recover with no repeated effect. Record model, tool and time costs including failures. |
@@ -112,22 +113,21 @@ MR0 → MR1 canary before claiming Rust parity.
 `ozagia portfolio` reads only the explicit local manifest and plan files;
 `--manifest .ozagia/portfolio.json` is machine-local and ignored. It performs no
 reference sync, graph indexing, journal append, task claim, or writes in sibling
-checkouts. The current local manifest names six authorized roots and seven plan
-files, pinned to observed checkout revisions. B1 import produced 107 task rows,
-133 explicit in-plan dependencies, one resolved cross-project impact edge,
-two unresolved impact declarations, zero missing plan files, and a partial
-13-step critical path. All six checkouts are dirty; dirty digests, pinned HEADs
-and source-plan hashes are part of the snapshot. The source graph is partial,
-not evidence of portfolio completeness or task acceptance.
+checkouts. The local manifest names six explicitly authorized roots and seven plan files,
+pinned to observed checkout revisions. The initial B1 checkpoint produced 107
+task rows; that is a historical count, not the current manifest projection.
+The latest recorded live read-only audit is in
+[`docs/results/2026-12-17_bootstrap_continuation.md`](../results/2026-12-17_bootstrap_continuation.md): it records 128 rows across the seven plans, 149 edges, three digest-only rejected rows, one unresolved impact link, and no recognized omissions or ambiguous IDs. All six checkouts remain subject to dirty and stale source pins. Counts and snapshot digests vary as source trees change; the source graph is partial and does not prove portfolio completeness or task acceptance.
 
 The importer accepts Markdown DAG tables when IDs and dependency columns are
 structured. Repeated qualified task IDs are preserved as source rows but marked
 `identity_state=ambiguous`; dependencies through ambiguous sources or targets
 are withheld, readiness is `unknown`, and critical-path ordering is unknown
 rather than choosing a row by input order. Brief and impact helpers reject
-ambiguous selected IDs. The current real graph contains four ambiguous
-qualified IDs, reflected in `counts.ambiguous_task_ids` and Rust queue
-`ambiguous`. Impact reachability follows only resolved dependencies and
+ambiguous selected IDs. At the initial checkpoint the real graph contained four ambiguous qualified
+IDs. The latest recorded export has none; these are revision-specific observed
+states, reflected in `counts.ambiguous_task_ids` and Rust queue `ambiguous`.
+Impact reachability follows only resolved dependencies and
 `state=declared` impact links; unresolved declarations remain counted but never
 create consumers. Unrecognized dependency tokens are preserved as
 `unknown_dependencies`; the importer does not convert prose prerequisites into
@@ -138,12 +138,15 @@ repeated ID is retained as invalid/ambiguous without reading its root or plans.
 This prevents duplicate namespaces from aliasing distinct checkouts.
 
 The media plan's `R-media.impl` is a prose gate, not a ledger row, so its
-cross-project edge remains unresolved. The OS plan D3 is a prose section, not
-a task row. Ozma controller's archived plan is a narrative assessment without
-a recognized task table, and media has no recognized task table; both declared
-plans remain members with zero imported rows rather than inferred work. This
-is a B0 omission, not a pass. Plan authority is per source owner; the manifest
-is a local projection only.
+cross-project edge remains unresolved; do not synthesize it as an edge. The OS
+plan's D3 prose section is now linked by an explicit declared impact edge from
+SDK I2; it remains a prose destination rather than a task table row. The
+current authorized manifest recognizes nine task rows from the archived
+controller integration plan and nine from media's phase table, alongside the
+other plans' rows. Recognition preserves these proposed plan statuses without
+certifying task acceptance, active project authority, provider/CI verification,
+or readiness. The graph is only a local projection, and plan authority remains
+with each source owner.
 
 Offline regression commands:
 
@@ -178,9 +181,9 @@ it is not a multi-user authorization boundary.
 CI metadata is optional in the local manifest and revision/freshness-bound.
 Absent, stale, malformed and revision-mismatched evidence remains unknown or
 stale; a task row's `Done` status is not verified without a current passed CI
-receipt. The real plan manifest has no CI receipt source: all 107 imported task
-rows therefore report `unknown_ci=107`. This is evidence absence, not failure
-or readiness.
+receipt. The latest recorded seven-plan manifest projection has 128 task rows
+and no CI receipt source, so `unknown_ci=128`. This is evidence absence, not
+failure or readiness.
 
 ## Bootstrap interface handoffs
 
