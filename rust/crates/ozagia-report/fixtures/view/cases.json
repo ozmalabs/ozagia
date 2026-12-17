@@ -1,0 +1,549 @@
+{
+  "cases": [
+    {
+      "aperture": {
+        "id": "projection",
+        "limits": {
+          "max_edges": 1,
+          "max_nodes": 2,
+          "truncate": "degree"
+        },
+        "resolves": {
+          "edges": [
+            "contains",
+            "supports"
+          ],
+          "nodes": [
+            "Repo",
+            "File",
+            "Claim"
+          ]
+        },
+        "scope": {},
+        "title": "Projection"
+      },
+      "expected": {
+        "aperture": "projection",
+        "edges": [
+          {
+            "attrs": {
+              "evidence": "indexed"
+            },
+            "id": "e1",
+            "raw_type": "contains",
+            "src": "1",
+            "tgt": "2",
+            "type": "contains"
+          }
+        ],
+        "groups": [
+          {
+            "collapsed": 0,
+            "count": 1,
+            "id": "file",
+            "label": "file"
+          },
+          {
+            "collapsed": 0,
+            "count": 1,
+            "id": "repo",
+            "label": "repo"
+          }
+        ],
+        "layout": {
+          "kind": "force",
+          "seed": 7
+        },
+        "legend": {
+          "color": {
+            "file": "#2f7d6d",
+            "repo": "#c0504d"
+          },
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          }
+        },
+        "nodes": [
+          {
+            "attrs": {
+              "freshness": "stale",
+              "head": "abc",
+              "root": "/repo"
+            },
+            "group": "repo",
+            "id": "1",
+            "key": "1",
+            "label": "Repo 1",
+            "raw_type": "Repo",
+            "type": "Repo",
+            "weight": 1.0
+          },
+          {
+            "attrs": {
+              "name": " a.py ",
+              "weight": 0.25
+            },
+            "group": "file",
+            "id": "2",
+            "key": "file:a.py",
+            "label": "a.py",
+            "raw_type": "File",
+            "type": "File",
+            "weight": 0.25
+          }
+        ],
+        "omitted": {
+          "by": {
+            "dangling_edges": 1,
+            "edge_endpoints": 1,
+            "node_cap": 1
+          },
+          "edges": 2,
+          "nodes": 1,
+          "reason": "node cap; dangling edges"
+        },
+        "provenance": {
+          "derived": true,
+          "graph": "dev-memory",
+          "graph_schema": 2,
+          "sources": [
+            "a-index",
+            "snapshot.json",
+            "z-index"
+          ]
+        },
+        "schema": 1,
+        "snapshot": {
+          "freshness": "stale",
+          "generated_at": null,
+          "head": "abc",
+          "root": "/repo"
+        }
+      },
+      "graph": {
+        "edges": [
+          {
+            "attrs": {
+              "evidence": "indexed"
+            },
+            "id": "e1",
+            "src": 1,
+            "tgt": 2,
+            "type": "contains"
+          },
+          {
+            "id": "e2",
+            "src": 2,
+            "tgt": 3,
+            "type": "supports"
+          },
+          {
+            "id": "dangling",
+            "src": 2,
+            "tgt": 99,
+            "type": "contains"
+          }
+        ],
+        "nodes": [
+          {
+            "attrs": {
+              "freshness": "stale",
+              "head": "abc",
+              "root": "/repo"
+            },
+            "id": 1,
+            "type": "Repo"
+          },
+          {
+            "attrs": {
+              "name": " a.py ",
+              "weight": 0.25
+            },
+            "id": 2,
+            "key": "file:a.py",
+            "type": "File"
+          },
+          {
+            "attrs": {
+              "name": "unknown"
+            },
+            "id": 3,
+            "type": "Mystery"
+          }
+        ],
+        "provenance": {
+          "sources": [
+            "z-index",
+            "a-index",
+            "z-index"
+          ]
+        },
+        "version": 2
+      },
+      "name": "dev memory caps provenance dangling and unresolved",
+      "options": {
+        "root": "/repo",
+        "source": "snapshot.json"
+      }
+    },
+    {
+      "aperture": {
+        "id": "projection",
+        "limits": {
+          "max_edges": 20,
+          "max_nodes": 20,
+          "truncate": "id"
+        },
+        "resolves": {
+          "edges": [
+            "contains",
+            "supports"
+          ],
+          "nodes": [
+            "Repo",
+            "File",
+            "Claim"
+          ]
+        },
+        "scope": {},
+        "title": "Projection"
+      },
+      "expected": {
+        "aperture": "projection",
+        "edges": [
+          {
+            "attrs": {
+              "operation_id": "op-9",
+              "warning": "recipient outcome unknown"
+            },
+            "id": "link",
+            "raw_type": "supports",
+            "src": "claim-1",
+            "tgt": "claim-2",
+            "type": "supports"
+          }
+        ],
+        "groups": [
+          {
+            "collapsed": 0,
+            "count": 2,
+            "id": "claim",
+            "label": "claim"
+          }
+        ],
+        "layout": {
+          "kind": "force",
+          "seed": 7
+        },
+        "legend": {
+          "color": {
+            "claim": "#2f7d6d"
+          },
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          }
+        },
+        "nodes": [
+          {
+            "attrs": {
+              "wording": "first"
+            },
+            "group": "claim",
+            "id": "claim-1",
+            "key": "claim-1",
+            "label": "first",
+            "raw_type": "Claim",
+            "type": "Claim",
+            "weight": 1.0
+          },
+          {
+            "attrs": {
+              "question": " second "
+            },
+            "group": "claim",
+            "id": "claim-2",
+            "key": "claim-2",
+            "label": "second",
+            "raw_type": "Claim",
+            "type": "Claim",
+            "weight": 1.0
+          }
+        ],
+        "omitted": {
+          "by": {
+            "scope_edges": 1,
+            "scope_nodes": 1
+          },
+          "edges": 1,
+          "nodes": 1,
+          "reason": "scope filter"
+        },
+        "provenance": {
+          "derived": true,
+          "graph": "research",
+          "graph_schema": 6,
+          "investigation": "research-7",
+          "sources": [
+            "journal"
+          ]
+        },
+        "schema": 1,
+        "snapshot": {
+          "freshness": null,
+          "generated_at": null,
+          "head": null,
+          "root": "claim-1"
+        }
+      },
+      "graph": {
+        "bundle": {
+          "edges": [
+            {
+              "attrs": {
+                "operation_id": "op-9",
+                "warning": "recipient outcome unknown"
+              },
+              "id": "link",
+              "src": "claim-1",
+              "tgt": "claim-2",
+              "type": "supports"
+            },
+            {
+              "id": "link",
+              "src": "claim-2",
+              "tgt": "claim-3",
+              "type": "supports"
+            }
+          ],
+          "events": [],
+          "investigation_id": "research-7",
+          "nodes": [
+            {
+              "id": "claim-2",
+              "question": " second ",
+              "type": "Claim"
+            },
+            {
+              "id": "claim-1",
+              "type": "Claim",
+              "wording": "first"
+            },
+            {
+              "id": "claim-3",
+              "title": "third",
+              "type": "Other"
+            }
+          ],
+          "provenance": {
+            "sources": [
+              "journal"
+            ]
+          },
+          "root": "claim-1",
+          "schema_version": 6
+        }
+      },
+      "name": "research nested bundle duplicate identity and decisive warning",
+      "options": {
+        "depth": 1,
+        "scope_root": "claim-1"
+      }
+    },
+    {
+      "aperture": {
+        "id": "projection",
+        "limits": {
+          "max_edges": 20,
+          "max_nodes": 20
+        },
+        "resolves": {
+          "edges": [
+            "contains",
+            "supports"
+          ],
+          "nodes": [
+            "Repo",
+            "File",
+            "Claim"
+          ]
+        },
+        "scope": {
+          "depth": 1,
+          "root": "claim-1"
+        },
+        "title": "Projection"
+      },
+      "expected": {
+        "aperture": "projection",
+        "edges": [
+          {
+            "attrs": {
+              "operation_id": "op-9",
+              "warning": "recipient outcome unknown"
+            },
+            "id": "link",
+            "raw_type": "supports",
+            "src": "claim-1",
+            "tgt": "claim-2",
+            "type": "supports"
+          }
+        ],
+        "groups": [
+          {
+            "collapsed": 0,
+            "count": 2,
+            "id": "claim",
+            "label": "claim"
+          }
+        ],
+        "layout": {
+          "kind": "force",
+          "seed": 7
+        },
+        "legend": {
+          "color": {
+            "claim": "#2f7d6d"
+          },
+          "encoding": {
+            "color": "group",
+            "label": "label",
+            "size": "weight"
+          }
+        },
+        "nodes": [
+          {
+            "attrs": {
+              "wording": "first"
+            },
+            "group": "claim",
+            "id": "claim-1",
+            "key": "claim-1",
+            "label": "first",
+            "raw_type": "Claim",
+            "type": "Claim",
+            "weight": 1.0
+          },
+          {
+            "attrs": {
+              "question": " second "
+            },
+            "group": "claim",
+            "id": "claim-2",
+            "key": "claim-2",
+            "label": "second",
+            "raw_type": "Claim",
+            "type": "Claim",
+            "weight": 1.0
+          }
+        ],
+        "omitted": {
+          "by": {
+            "scope_edges": 1,
+            "scope_nodes": 1
+          },
+          "edges": 1,
+          "nodes": 1,
+          "reason": "scope filter"
+        },
+        "provenance": {
+          "derived": true,
+          "graph": "research",
+          "graph_schema": 6,
+          "investigation": "research-7",
+          "sources": [
+            "journal"
+          ]
+        },
+        "schema": 1,
+        "snapshot": {
+          "freshness": null,
+          "generated_at": null,
+          "head": null,
+          "root": "claim-1"
+        }
+      },
+      "graph": {
+        "edges": [
+          {
+            "attrs": {
+              "operation_id": "op-9",
+              "warning": "recipient outcome unknown"
+            },
+            "id": "link",
+            "src": "claim-1",
+            "tgt": "claim-2",
+            "type": "supports"
+          },
+          {
+            "id": "link",
+            "src": "claim-2",
+            "tgt": "claim-3",
+            "type": "supports"
+          }
+        ],
+        "events": [],
+        "investigation_id": "research-7",
+        "nodes": [
+          {
+            "id": "claim-2",
+            "question": " second ",
+            "type": "Claim"
+          },
+          {
+            "id": "claim-1",
+            "type": "Claim",
+            "wording": "first"
+          },
+          {
+            "id": "claim-3",
+            "title": "third",
+            "type": "Other"
+          }
+        ],
+        "provenance": {
+          "sources": [
+            "journal"
+          ]
+        },
+        "root": "claim-1",
+        "schema_version": 6
+      },
+      "name": "root scope keeps connected evidence and warning",
+      "options": {}
+    },
+    {
+      "aperture": {
+        "id": "projection",
+        "title": "Projection"
+      },
+      "error": "graph.nodes must be a list",
+      "graph": {
+        "edges": [],
+        "nodes": "bad",
+        "version": 2
+      },
+      "name": "malformed nodes refused",
+      "options": {}
+    },
+    {
+      "aperture": {
+        "id": "projection",
+        "title": "Projection"
+      },
+      "error": "depth must be an integer >= 0 or null",
+      "graph": {
+        "edges": [],
+        "nodes": [],
+        "version": 2
+      },
+      "name": "negative depth refused",
+      "options": {
+        "depth": -1
+      }
+    }
+  ]
+}
