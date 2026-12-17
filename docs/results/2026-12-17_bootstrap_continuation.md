@@ -1168,6 +1168,16 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## Fresh authorized SDK T2 shared brief canary
+
+Python and Rust `brief` returned exactly equal JSON from one newly exported
+`.ozagia/portfolio.json` snapshot, `be1626540e7136010e8abac8d6a71891c15fdfed4fc101db473aa13cd28523d1`.
+For SDK T2, the direct same-plan consumer is SDK T3; the six `impact_consumers`
+include Ozagia I5, O2 and O4, plus SDK IQ, T3 and T4. This shows the added
+brief field on the current authorized plans while keeping impacts separate
+from blocking prerequisites. This is a local read-only sample; it says nothing
+about source freshness, task readiness, approval or accepted work.
+
 ## B1 brief refuses ambiguous transitive impact consumers in both clients
 
 Extended brief safety regressions beyond same-plan direct consumers: when a
