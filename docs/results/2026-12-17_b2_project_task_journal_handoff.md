@@ -245,3 +245,37 @@ duplicate identity, conflicting IDs, uncertain attempts, reopen withdrawal,
 supersession, stale workspace linkage, scope filtering, and structured native
 receipt binding. `cargo fmt --check` and `git diff --check` pass. Platform and
 production gates listed above remain open.
+
+## B3 qualified adapter checkpoint (December 17)
+
+`qualified_adapter::qualify_candidate` consumes the JSON serialization of an
+already-authorized `ozagia.portfolio-queue.v1` projection. Given the expected
+snapshot digest, a full `TaskAddress`, caller-pinned `SourceRevisionVector`,
+and expected B2 revision, it binds exactly one candidate row to its
+`project_id`/`task_id`, checks queue scope, and refuses stale snapshots,
+ambiguous IDs, blocked/non-candidate rows and terminal work. It returns pure
+`Preview`/`Claim` event constructors. It performs no append, grants check,
+host-lease check, graph lookup, quota reservation, or dispatch; `FileJournal`
+still validates and persists the claim. The source revision vector is
+caller-provided because the read-only B1 queue format does not own revisions.
+The authorized snapshot and grant/lease context remain caller responsibilities.
+
+Machine-readable adapter fixture:
+`rust/noncore/project-task-journal/fixtures/qualified-candidate.v1.json`;
+raw-file SHA-256 (including final LF):
+`3af97837309afe5822349b730624e91913516213ffc22902efccbcaac3ee18d2`.
+Its Rust test covers one accepted and five rejected qualifications; successful
+qualification creates matching preview/claim event values without appending.
+At this checkpoint, stable and Rust 1.70 each pass all 45 journal tests; the
+external B2/B3 integration suite passes 6/6, including race/restart, preview,
+scope/generation fencing, cancellation and lost-reply deduplication. Both
+Windows target test checks and the journal/import/process-intent fixture
+validators pass. Linux commands use `TMPDIR=/tmp`, Cargo target scratch under
+`/applications/data`, and two jobs. The integration checkout was tested but
+not modified; its owner is independently testing the cross-checkout join.
+
+Checkpoint source commit for the B2 contract:
+`7886453ce8843dd7513a1e11b9b3e20d36f71154`. The qualified adapter is a
+follow-up local commit. It does not close B3 admission, G2, or any production
+routing gate. Python `OutcomeStore` remains the canonical writer; the portfolio
+graph remains the existing B1 source.

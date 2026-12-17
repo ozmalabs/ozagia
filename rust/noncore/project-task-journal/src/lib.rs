@@ -21,6 +21,7 @@ pub const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 
 pub mod import_preview;
 pub mod process_intent;
+pub mod qualified_adapter;
 pub mod route_evidence;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
@@ -1482,6 +1483,51 @@ mod tests {
             true
         );
         assert_eq!(fixture["consumer_boundary"]["production_authority"], false);
+    }
+
+    #[test]
+    fn qualified_adapter_matches_b1_queue_fixture_and_only_projects_events() {
+        let fixture: serde_json::Value =
+            serde_json::from_str(include_str!("../fixtures/qualified-candidate.v1.json")).unwrap();
+        let queue = &fixture["queue"];
+        for case in fixture["cases"].as_array().unwrap() {
+            let address: TaskAddress = serde_json::from_value(case["address"].clone()).unwrap();
+            let revisions: SourceRevisionVector =
+                serde_json::from_value(case["source_revisions"].clone()).unwrap();
+            let result = qualified_adapter::qualify_candidate(
+                queue,
+                case["expected_snapshot_digest"].as_str().unwrap(),
+                address.clone(),
+                revisions,
+                case["expected_revision"].as_u64().unwrap(),
+            );
+            if case["expected"] == "qualified" {
+                let qualified = result.unwrap();
+                assert_eq!(qualified.address, address);
+                assert_eq!(qualified.snapshot_digest, queue["snapshot_digest"]);
+                assert_eq!(qualified.expected_revision, 4);
+                let preview = qualified.preview_event(vec!["src/lib.rs".into()]);
+                let claim = qualified.claim_event("worker-1", 7, 100);
+                assert!(matches!(preview, Event::Preview { revision: 4, .. }));
+                assert!(matches!(
+                    claim,
+                    Event::Claim {
+                        generation: 7,
+                        revision: 4,
+                        ..
+                    }
+                ));
+            } else {
+                let expected = match case["expected"].as_str().unwrap() {
+                    "snapshot_mismatch" => qualified_adapter::QualificationError::SnapshotMismatch,
+                    "ambiguous" => qualified_adapter::QualificationError::AmbiguousTask,
+                    "out_of_scope" => qualified_adapter::QualificationError::OutOfScope,
+                    "not_eligible" => qualified_adapter::QualificationError::NotEligible,
+                    other => panic!("unknown fixture result: {other}"),
+                };
+                assert_eq!(result.unwrap_err(), expected);
+            }
+        }
     }
 
     fn seeded() -> State {

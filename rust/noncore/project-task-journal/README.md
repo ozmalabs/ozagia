@@ -28,6 +28,13 @@ dispatch path. Python `OutcomeStore` remains authoritative.
   decision time so expiry/overlap replay uses the acceptance time. The reader
   retains the v1 envelope hash/replay path. Lost replies reconcile by retrying
   the exact idempotent event and return its original append receipt.
+- `qualified_adapter::qualify_candidate` binds a candidate from an already-
+  authorized B1 queue projection to a complete task address, a caller-pinned
+  source revision vector, and an expected B2 revision. It refuses stale
+  snapshots, out-of-scope/ambiguous/non-candidate rows, blockers and terminal
+  work. Its `preview_event` and `claim_event` methods only construct events;
+  `FileJournal` performs durable validation. This adapter cannot validate
+  grants, host leases, or the upstream graph's authorization.
 
 `fixtures/b3-public-contract.v1.json` is the machine-readable consumer
 contract. Its SHA-256 is recorded in the B2 handoff. The separate
@@ -36,6 +43,10 @@ Window 8 import event and canonical preview projection.
 
 Current raw-file SHA-256 for `fixtures/b3-public-contract.v1.json`:
 `a39c840896ebc7660e60d533e40233fa40f69b4c52082d2931fdaf77956c63ec`.
+
+The qualified B1 queue adapter fixture is
+`fixtures/qualified-candidate.v1.json`; raw SHA-256:
+`3af97837309afe5822349b730624e91913516213ffc22902efccbcaac3ee18d2`.
 
 ## Known boundaries
 

@@ -1,0 +1,160 @@
+//! Pure binding from an already-authorized B1 queue projection to B2 task
+//! identity. This does not authorize, append, reserve, or dispatch anything.
+
+use crate::{Event, SourceRevisionVector, TaskAddress};
+use serde_json::Value;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum QualificationError {
+    InvalidQueue,
+    SnapshotMismatch,
+    OutOfScope,
+    AmbiguousTask,
+    NotEligible,
+    InvalidAddress,
+    InvalidRevisionVector,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QualifiedCandidate {
+    pub snapshot_digest: String,
+    pub address: TaskAddress,
+    pub source_revisions: SourceRevisionVector,
+    pub expected_revision: u64,
+}
+
+impl QualifiedCandidate {
+    /// Produce a preview event for the journal to validate and append.
+    pub fn preview_event(&self, paths: Vec<String>) -> Event {
+        Event::Preview {
+            task: self.address.journal_key(),
+            revision: self.expected_revision,
+            paths,
+        }
+    }
+
+    /// Produce a claim event. The journal remains responsible for the locked
+    /// atomic claim check, lease expiry and generation fencing.
+    pub fn claim_event(&self, owner: impl Into<String>, generation: u64, expires_at: u64) -> Event {
+        Event::Claim {
+            task: self.address.journal_key(),
+            revision: self.expected_revision,
+            owner: owner.into(),
+            generation,
+            expires_at,
+        }
+    }
+}
+
+/// Bind a candidate from the caller-authorized `ozagia.portfolio-queue.v1`
+/// projection to its full owner namespace and source revision vector.
+/// The queue JSON is an input snapshot; this adapter never reads or creates a
+/// graph and cannot check grants, host leases, or runtime authorization.
+pub fn qualify_candidate(
+    queue: &Value,
+    expected_snapshot_digest: &str,
+    address: TaskAddress,
+    source_revisions: SourceRevisionVector,
+    expected_revision: u64,
+) -> Result<QualifiedCandidate, QualificationError> {
+    if queue.get("schema").and_then(Value::as_str) != Some("ozagia.portfolio-queue.v1") {
+        return Err(QualificationError::InvalidQueue);
+    }
+    let Some(snapshot_digest) = queue.get("snapshot_digest").and_then(Value::as_str) else {
+        return Err(QualificationError::InvalidQueue);
+    };
+    if snapshot_digest.is_empty() {
+        return Err(QualificationError::InvalidQueue);
+    }
+    if snapshot_digest != expected_snapshot_digest {
+        return Err(QualificationError::SnapshotMismatch);
+    }
+    if [
+        &address.portfolio_id,
+        &address.project_id,
+        &address.plan_id,
+        &address.task_id,
+    ]
+    .iter()
+    .any(|part| {
+        part.trim().is_empty() || part.trim() != part.as_str() || part.chars().any(char::is_control)
+    }) {
+        return Err(QualificationError::InvalidAddress);
+    }
+    if source_revisions.is_empty()
+        || source_revisions.iter().any(|(source, revision)| {
+            source.trim().is_empty()
+                || revision.trim().is_empty()
+                || source.chars().any(char::is_control)
+                || revision.chars().any(char::is_control)
+        })
+    {
+        return Err(QualificationError::InvalidRevisionVector);
+    }
+    let scope = queue
+        .get("scope")
+        .and_then(Value::as_array)
+        .ok_or(QualificationError::InvalidQueue)?;
+    if !scope
+        .iter()
+        .any(|project| project.as_str() == Some(&address.project_id))
+    {
+        return Err(QualificationError::OutOfScope);
+    }
+    let ambiguous = queue
+        .get("ambiguous")
+        .and_then(Value::as_array)
+        .ok_or(QualificationError::InvalidQueue)?;
+    if ambiguous
+        .iter()
+        .any(|id| id.as_str() == Some(&address.task_id))
+    {
+        return Err(QualificationError::AmbiguousTask);
+    }
+    let candidates = queue
+        .get("candidates")
+        .and_then(Value::as_array)
+        .ok_or(QualificationError::InvalidQueue)?;
+    let matching: Vec<_> = candidates
+        .iter()
+        .filter(|row| {
+            row.get("id").and_then(Value::as_str) == Some(&address.task_id)
+                && row.get("project").and_then(Value::as_str) == Some(&address.project_id)
+        })
+        .collect();
+    if matching.len() != 1 {
+        return Err(if matching.is_empty() {
+            QualificationError::NotEligible
+        } else {
+            QualificationError::AmbiguousTask
+        });
+    }
+    let row = matching[0];
+    let status = row
+        .get("status")
+        .and_then(Value::as_str)
+        .ok_or(QualificationError::InvalidQueue)?;
+    let readiness = row
+        .get("readiness")
+        .and_then(Value::as_str)
+        .ok_or(QualificationError::InvalidQueue)?;
+    let blockers = row
+        .get("blockers")
+        .and_then(Value::as_array)
+        .ok_or(QualificationError::InvalidQueue)?;
+    let terminal = status.trim().to_ascii_lowercase().starts_with("done")
+        || status.trim().to_ascii_lowercase().starts_with("complete");
+    if terminal
+        || status == "unknown"
+        || !matches!(readiness, "unblocked_unknown" | "unknown")
+        || !blockers.is_empty()
+    {
+        return Err(QualificationError::NotEligible);
+    }
+    Ok(QualifiedCandidate {
+        snapshot_digest: snapshot_digest.to_owned(),
+        address,
+        source_revisions,
+        expected_revision,
+    })
+}
