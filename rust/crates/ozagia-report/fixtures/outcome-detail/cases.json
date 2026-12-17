@@ -6651,6 +6651,2491 @@
           "reason": "bounded"
         }
       }
+    },
+    {
+      "name": "materialized_inspect_uncertain_attempt",
+      "page": {
+        "intent": {
+          "intent_id": "inspect-fixture",
+          "principal": "fixture",
+          "state": "running",
+          "revision": 1,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "requested_outcome": "Apply a reviewed change",
+          "criteria": [
+            "change applied",
+            "effect observed"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "single-file change",
+          "conversation_ref": "conversation:fixture",
+          "created_at": 1000,
+          "updated_at": 1500,
+          "last_seq": 6,
+          "revision_count": 1,
+          "outcome_ref": null,
+          "decision_ref": null
+        },
+        "revisions": [
+          {
+            "intent_id": "inspect-fixture",
+            "revision": 1,
+            "parent": null,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "requested_outcome": "Apply a reviewed change",
+            "criteria": [
+              "change applied",
+              "effect observed"
+            ],
+            "context_refs": [
+              "workspace:fixture"
+            ],
+            "project_ref": "project:fixture",
+            "interpretation": "single-file change",
+            "principal": "fixture",
+            "conversation_ref": "conversation:fixture",
+            "reason": "submitted",
+            "record_id": "or-00000001-543ba5011ba0",
+            "created_at": 1000
+          }
+        ],
+        "work": [
+          {
+            "work_id": "inspect-work",
+            "intent_id": "inspect-fixture",
+            "revision": 1,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "title": "Update module",
+            "kind": "task",
+            "state": "waiting",
+            "project_ref": "project:fixture",
+            "project_link_id": null,
+            "context_refs": [],
+            "details": {},
+            "created_at": 1100,
+            "updated_at": 1300,
+            "last_seq": 4,
+            "stale_reason": null,
+            "stale_reference": null,
+            "closed_at": null,
+            "depends_on": [],
+            "workflow_node": null,
+            "ever_started": true
+          }
+        ],
+        "project_links": [],
+        "backend_mappings": [],
+        "backend_conflicts": [],
+        "attempts": [
+          {
+            "attempt_id": "inspect-attempt",
+            "intent_id": "inspect-fixture",
+            "work_id": "inspect-work",
+            "revision": 1,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "state": "terminal",
+            "outcome": "uncertain",
+            "worker_ref": null,
+            "assignment_ref": null,
+            "baseline_ref": null,
+            "lease_generation": 1,
+            "lease_ref": null,
+            "created_at": 1200,
+            "started_at": 1200,
+            "finished_at": 1300,
+            "detail": "acknowledgement lost; effect unknown",
+            "evidence_refs": [
+              "recipient:receipt-missing"
+            ],
+            "last_seq": 4,
+            "finish_record_id": "or-00000004-aba9299375ab",
+            "expertise_pins": [],
+            "project_link_id": null,
+            "quota_reservation_id": null
+          }
+        ],
+        "events": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 1,
+            "record_id": "or-00000001-543ba5011ba0",
+            "event": "intent.submitted",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1000,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "change applied",
+                "effect observed"
+              ],
+              "intent_id": "inspect-fixture",
+              "interpretation": "single-file change",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "8183e5e1ea9dab788e4c35efbce972a9b17e96e3b2781b61128b6d757a9c69df",
+              "requested_outcome": "Apply a reviewed change",
+              "revision": 1,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "inspect-submit",
+            "prev_hash": null,
+            "record_hash": "63723d92019dfd557957bc2332573211d4a01c1705a76bc93fab5eea8c2196d4"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 2,
+            "record_id": "or-00000002-2d8d001e2794",
+            "event": "work.added",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1100,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [],
+              "depends_on": [],
+              "details": {},
+              "kind": "task",
+              "project_link_id": null,
+              "project_ref": "project:fixture",
+              "request_hash": "43e3db07d092da2e4336a0283850f1ba7631a008d1eb08b7937eca6fc5782bbf",
+              "revision": 1,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.work.v1",
+              "state": "queued",
+              "title": "Update module",
+              "work_id": "inspect-work"
+            },
+            "idempotency_key": "inspect-work-add",
+            "prev_hash": "63723d92019dfd557957bc2332573211d4a01c1705a76bc93fab5eea8c2196d4",
+            "record_hash": "e8fe3287e6c58caf97076ddd68c69e1a6fd6f5e2530b1df033be703c421abc6d"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 3,
+            "record_id": "or-00000003-5376f48a4faa",
+            "event": "attempt.started",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1200,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "assignment_ref": null,
+              "attempt_id": "inspect-attempt",
+              "baseline_ref": null,
+              "expertise_pins": [],
+              "lease_generation": 1,
+              "lease_ref": null,
+              "outcome": null,
+              "previous_state": null,
+              "project_link_id": null,
+              "quota_enforcement_checked": true,
+              "request_hash": "9f66bd3f31456e143665906d23f94aaab8df76b517f76a85aca5753cd068f7fd",
+              "revision": 1,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.attempt.v1",
+              "state": "running",
+              "work_id": "inspect-work",
+              "worker_ref": null
+            },
+            "idempotency_key": "inspect-attempt-start",
+            "prev_hash": "e8fe3287e6c58caf97076ddd68c69e1a6fd6f5e2530b1df033be703c421abc6d",
+            "record_hash": "486b4a0c3b8d7bea5b23c74ebc88743f87f8e8abdc7dd8cf2c0c4cf302baabc0"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 4,
+            "record_id": "or-00000004-aba9299375ab",
+            "event": "attempt.finished",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1300,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "attempt_id": "inspect-attempt",
+              "detail": "acknowledgement lost; effect unknown",
+              "evidence_refs": [
+                "recipient:receipt-missing"
+              ],
+              "lease_generation": 1,
+              "outcome": "uncertain",
+              "request_hash": "6cd97056d5cc2ecc2b15de0f27062ab87feaeb1b278cd4e23e11badc02f82ed1",
+              "revision": 1,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.attempt.v1",
+              "state": "terminal",
+              "work_id": "inspect-work"
+            },
+            "idempotency_key": "inspect-attempt-finish",
+            "prev_hash": "486b4a0c3b8d7bea5b23c74ebc88743f87f8e8abdc7dd8cf2c0c4cf302baabc0",
+            "record_hash": "8d09aedc03b869e069bde9c530283bc12ae8132d62d94e283ff3b07f244cf0da"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 5,
+            "record_id": "or-00000005-55071b1b2f7a",
+            "event": "evidence.recorded",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1400,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "coverage": "src/module.rs",
+              "detail": null,
+              "evidence_id": "inspect-stale-evidence",
+              "freshness": "stale",
+              "method": "manual-inspection",
+              "refs": [
+                "workspace:fixture"
+              ],
+              "request_hash": "11b85a3dbfa673ca220ab2e1f1d28921cf17255acf60126519dc8daa27f625c9",
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "source": "local-check"
+            },
+            "idempotency_key": "inspect-evidence",
+            "prev_hash": "8d09aedc03b869e069bde9c530283bc12ae8132d62d94e283ff3b07f244cf0da",
+            "record_hash": "d3d17db00700201b22ab3cf0818a74aa158eaf6deb989fec3e546b5ffedd2e67"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 6,
+            "record_id": "or-00000006-2c3dca8834a2",
+            "event": "gate.created",
+            "intent_id": "inspect-fixture",
+            "actor": "operator",
+            "timestamp": 1500,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "detail": null,
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "expires_at": null,
+              "gate_id": "inspect-review-gate",
+              "policy_version": null,
+              "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+              "required": true,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.gate.v1",
+              "target": "src/module.rs"
+            },
+            "idempotency_key": "inspect-gate",
+            "prev_hash": "d3d17db00700201b22ab3cf0818a74aa158eaf6deb989fec3e546b5ffedd2e67",
+            "record_hash": "1a29a574871a92c1436f553ee945c22f1a8708ecf2ebf121a86d4a944c9e3030"
+          }
+        ],
+        "event_count": 6,
+        "events_truncated": false,
+        "gates": [
+          {
+            "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "detail": null,
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "expires_at": null,
+            "gate_id": "inspect-review-gate",
+            "policy_version": null,
+            "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+            "required": true,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "schema": "ozagia.outcomes.gate.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000006-2c3dca8834a2",
+            "seq": 6,
+            "timestamp": 1500,
+            "actor": "operator",
+            "intent_id": "inspect-fixture"
+          }
+        ],
+        "decisions": [],
+        "evidence": [
+          {
+            "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "coverage": "src/module.rs",
+            "detail": null,
+            "evidence_id": "inspect-stale-evidence",
+            "freshness": "stale",
+            "method": "manual-inspection",
+            "refs": [
+              "workspace:fixture"
+            ],
+            "request_hash": "11b85a3dbfa673ca220ab2e1f1d28921cf17255acf60126519dc8daa27f625c9",
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "source": "local-check",
+            "record_id": "or-00000005-55071b1b2f7a",
+            "seq": 5,
+            "timestamp": 1400,
+            "actor": "operator",
+            "intent_id": "inspect-fixture"
+          }
+        ],
+        "effects": [],
+        "outcomes": [],
+        "outcome": null,
+        "latest_outcome": null,
+        "cursor": 6,
+        "journal": {
+          "path": "<temporary-journal>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 6
+        }
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "inspect-fixture",
+        "status": "running",
+        "intent": {
+          "intent_id": "inspect-fixture",
+          "principal": "fixture",
+          "state": "running",
+          "revision": 1,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "requested_outcome": "Apply a reviewed change",
+          "criteria": [
+            "change applied",
+            "effect observed"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "single-file change",
+          "conversation_ref": "conversation:fixture",
+          "created_at": 1000,
+          "updated_at": 1500,
+          "last_seq": 6,
+          "revision_count": 1,
+          "outcome_ref": null,
+          "decision_ref": null
+        },
+        "revision": {
+          "intent_id": "inspect-fixture",
+          "revision": 1,
+          "parent": null,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "requested_outcome": "Apply a reviewed change",
+          "criteria": [
+            "change applied",
+            "effect observed"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "single-file change",
+          "principal": "fixture",
+          "conversation_ref": "conversation:fixture",
+          "reason": "submitted",
+          "record_id": "or-00000001-543ba5011ba0",
+          "created_at": 1000
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [
+          {
+            "criterion": "change applied",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "effect observed",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [],
+          "pending": [
+            {
+              "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "coverage": "src/module.rs",
+              "detail": null,
+              "evidence_id": "inspect-stale-evidence",
+              "freshness": "stale",
+              "method": "manual-inspection",
+              "refs": [
+                "workspace:fixture"
+              ],
+              "request_hash": "11b85a3dbfa673ca220ab2e1f1d28921cf17255acf60126519dc8daa27f625c9",
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "source": "local-check",
+              "record_id": "or-00000005-55071b1b2f7a",
+              "seq": 5,
+              "timestamp": 1400,
+              "actor": "operator",
+              "intent_id": "inspect-fixture",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence or-00000005-55071b1b2f7a",
+              "status": "pending",
+              "summary": "local-check",
+              "data": {
+                "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "coverage": "src/module.rs",
+                "detail": null,
+                "evidence_id": "inspect-stale-evidence",
+                "freshness": "stale",
+                "method": "manual-inspection",
+                "refs": [
+                  "workspace:fixture"
+                ],
+                "request_hash": "11b85a3dbfa673ca220ab2e1f1d28921cf17255acf60126519dc8daa27f625c9",
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "source": "local-check",
+                "record_id": "or-00000005-55071b1b2f7a",
+                "seq": 5,
+                "timestamp": 1400,
+                "actor": "operator",
+                "intent_id": "inspect-fixture"
+              },
+              "verified": false,
+              "reason": "freshness is 'stale'"
+            },
+            {
+              "display_type": "evidence",
+              "type": "evidence_reference",
+              "record_id": null,
+              "reference": "recipient:receipt-missing",
+              "source": "recipient:receipt-missing",
+              "status": "pending",
+              "freshness": "unknown",
+              "verified": false,
+              "reason": "referenced by current work but no evidence record is stored"
+            }
+          ]
+        },
+        "current_work": {
+          "work_id": "inspect-work",
+          "intent_id": "inspect-fixture",
+          "revision": 1,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "title": "Update module",
+          "kind": "task",
+          "state": "waiting",
+          "project_ref": "project:fixture",
+          "project_link_id": null,
+          "context_refs": [],
+          "details": {},
+          "created_at": 1100,
+          "updated_at": 1300,
+          "last_seq": 4,
+          "stale_reason": null,
+          "stale_reference": null,
+          "closed_at": null,
+          "depends_on": [],
+          "workflow_node": null,
+          "ever_started": true,
+          "display_type": "work",
+          "type": "work",
+          "label": "Update module",
+          "status": "waiting",
+          "revision_current": true,
+          "dependencies_ready": true,
+          "blocked_by": []
+        },
+        "current_attempt": {
+          "attempt_id": "inspect-attempt",
+          "intent_id": "inspect-fixture",
+          "work_id": "inspect-work",
+          "revision": 1,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "state": "terminal",
+          "outcome": "uncertain",
+          "worker_ref": null,
+          "assignment_ref": null,
+          "baseline_ref": null,
+          "lease_generation": 1,
+          "lease_ref": null,
+          "created_at": 1200,
+          "started_at": 1200,
+          "finished_at": 1300,
+          "detail": "acknowledgement lost; effect unknown",
+          "evidence_refs": [
+            "recipient:receipt-missing"
+          ],
+          "last_seq": 4,
+          "finish_record_id": "or-00000004-aba9299375ab",
+          "expertise_pins": [],
+          "project_link_id": null,
+          "quota_reservation_id": null,
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt inspect-attempt",
+          "status": "uncertain",
+          "revision_current": true
+        },
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {
+            "waiting": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": {
+          "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          "detail": null,
+          "evidence_refs": [],
+          "expected_base": "git:base",
+          "expires_at": null,
+          "gate_id": "inspect-review-gate",
+          "policy_version": null,
+          "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+          "required": true,
+          "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+          "schema": "ozagia.outcomes.gate.v1",
+          "target": "src/module.rs",
+          "record_id": "or-00000006-2c3dca8834a2",
+          "seq": 6,
+          "timestamp": 1500,
+          "actor": "operator",
+          "intent_id": "inspect-fixture",
+          "display_type": "gate",
+          "type": "ozagia.outcomes.gate.v1",
+          "label": "Gate inspect-review-gate for src/module.rs",
+          "status": "pending",
+          "summary": "requires a decision",
+          "data": {
+            "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "detail": null,
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "expires_at": null,
+            "gate_id": "inspect-review-gate",
+            "policy_version": null,
+            "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+            "required": true,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "schema": "ozagia.outcomes.gate.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000006-2c3dca8834a2",
+            "seq": 6,
+            "timestamp": 1500,
+            "actor": "operator",
+            "intent_id": "inspect-fixture"
+          },
+          "decision": null,
+          "revision_current": true,
+          "requires_decision": true
+        },
+        "blocker": {
+          "kind": "decision",
+          "summary": "Decision required for gate inspect-review-gate",
+          "gate_id": "inspect-review-gate",
+          "gate_ref": "or-00000006-2c3dca8834a2",
+          "next_operation": "decision.record"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.transition",
+            "label": "Change work state",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "decision.record",
+            "label": "Record decision",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [
+          {
+            "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "detail": null,
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "expires_at": null,
+            "gate_id": "inspect-review-gate",
+            "policy_version": null,
+            "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+            "required": true,
+            "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+            "schema": "ozagia.outcomes.gate.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000006-2c3dca8834a2",
+            "seq": 6,
+            "timestamp": 1500,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate inspect-review-gate for src/module.rs",
+            "status": "pending",
+            "summary": "requires a decision",
+            "data": {
+              "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+              "detail": null,
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "expires_at": null,
+              "gate_id": "inspect-review-gate",
+              "policy_version": null,
+              "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+              "required": true,
+              "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+              "schema": "ozagia.outcomes.gate.v1",
+              "target": "src/module.rs",
+              "record_id": "or-00000006-2c3dca8834a2",
+              "seq": 6,
+              "timestamp": 1500,
+              "actor": "operator",
+              "intent_id": "inspect-fixture"
+            },
+            "decision": null,
+            "revision_current": true,
+            "requires_decision": true
+          }
+        ],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "intent",
+            "type": "intent.submitted",
+            "label": "Intent submitted",
+            "status": "accepted",
+            "summary": "Apply a reviewed change",
+            "record_id": "or-00000001-543ba5011ba0",
+            "seq": 1,
+            "timestamp": 1000,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 1,
+              "record_id": "or-00000001-543ba5011ba0",
+              "event": "intent.submitted",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1000,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "context_refs": [
+                  "workspace:fixture"
+                ],
+                "conversation_ref": "conversation:fixture",
+                "criteria": [
+                  "change applied",
+                  "effect observed"
+                ],
+                "intent_id": "inspect-fixture",
+                "interpretation": "single-file change",
+                "parent": null,
+                "principal": "fixture",
+                "project_ref": "project:fixture",
+                "reason": "submitted",
+                "request_hash": "8183e5e1ea9dab788e4c35efbce972a9b17e96e3b2781b61128b6d757a9c69df",
+                "requested_outcome": "Apply a reviewed change",
+                "revision": 1,
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.intent_revision.v1"
+              },
+              "idempotency_key": "inspect-submit",
+              "prev_hash": null,
+              "record_hash": "63723d92019dfd557957bc2332573211d4a01c1705a76bc93fab5eea8c2196d4"
+            }
+          },
+          {
+            "display_type": "work",
+            "type": "work.added",
+            "label": "Work added",
+            "status": "queued",
+            "summary": "Update module",
+            "record_id": "or-00000002-2d8d001e2794",
+            "seq": 2,
+            "timestamp": 1100,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 2,
+              "record_id": "or-00000002-2d8d001e2794",
+              "event": "work.added",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1100,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "context_refs": [],
+                "depends_on": [],
+                "details": {},
+                "kind": "task",
+                "project_link_id": null,
+                "project_ref": "project:fixture",
+                "request_hash": "43e3db07d092da2e4336a0283850f1ba7631a008d1eb08b7937eca6fc5782bbf",
+                "revision": 1,
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.work.v1",
+                "state": "queued",
+                "title": "Update module",
+                "work_id": "inspect-work"
+              },
+              "idempotency_key": "inspect-work-add",
+              "prev_hash": "63723d92019dfd557957bc2332573211d4a01c1705a76bc93fab5eea8c2196d4",
+              "record_hash": "e8fe3287e6c58caf97076ddd68c69e1a6fd6f5e2530b1df033be703c421abc6d"
+            }
+          },
+          {
+            "display_type": "attempt",
+            "type": "attempt.started",
+            "label": "Attempt started",
+            "status": "running",
+            "summary": "attempt inspect-attempt running",
+            "record_id": "or-00000003-5376f48a4faa",
+            "seq": 3,
+            "timestamp": 1200,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 3,
+              "record_id": "or-00000003-5376f48a4faa",
+              "event": "attempt.started",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1200,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "assignment_ref": null,
+                "attempt_id": "inspect-attempt",
+                "baseline_ref": null,
+                "expertise_pins": [],
+                "lease_generation": 1,
+                "lease_ref": null,
+                "outcome": null,
+                "previous_state": null,
+                "project_link_id": null,
+                "quota_enforcement_checked": true,
+                "request_hash": "9f66bd3f31456e143665906d23f94aaab8df76b517f76a85aca5753cd068f7fd",
+                "revision": 1,
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.attempt.v1",
+                "state": "running",
+                "work_id": "inspect-work",
+                "worker_ref": null
+              },
+              "idempotency_key": "inspect-attempt-start",
+              "prev_hash": "e8fe3287e6c58caf97076ddd68c69e1a6fd6f5e2530b1df033be703c421abc6d",
+              "record_hash": "486b4a0c3b8d7bea5b23c74ebc88743f87f8e8abdc7dd8cf2c0c4cf302baabc0"
+            }
+          },
+          {
+            "display_type": "attempt",
+            "type": "attempt.finished",
+            "label": "Attempt finished",
+            "status": "uncertain",
+            "summary": "attempt inspect-attempt finished: uncertain",
+            "record_id": "or-00000004-aba9299375ab",
+            "seq": 4,
+            "timestamp": 1300,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 4,
+              "record_id": "or-00000004-aba9299375ab",
+              "event": "attempt.finished",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1300,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "attempt_id": "inspect-attempt",
+                "detail": "acknowledgement lost; effect unknown",
+                "evidence_refs": [
+                  "recipient:receipt-missing"
+                ],
+                "lease_generation": 1,
+                "outcome": "uncertain",
+                "request_hash": "6cd97056d5cc2ecc2b15de0f27062ab87feaeb1b278cd4e23e11badc02f82ed1",
+                "revision": 1,
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.attempt.v1",
+                "state": "terminal",
+                "work_id": "inspect-work"
+              },
+              "idempotency_key": "inspect-attempt-finish",
+              "prev_hash": "486b4a0c3b8d7bea5b23c74ebc88743f87f8e8abdc7dd8cf2c0c4cf302baabc0",
+              "record_hash": "8d09aedc03b869e069bde9c530283bc12ae8132d62d94e283ff3b07f244cf0da"
+            }
+          },
+          {
+            "display_type": "evidence",
+            "type": "evidence.recorded",
+            "label": "Evidence recorded",
+            "status": "stale",
+            "summary": "local-check",
+            "record_id": "or-00000005-55071b1b2f7a",
+            "seq": 5,
+            "timestamp": 1400,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 5,
+              "record_id": "or-00000005-55071b1b2f7a",
+              "event": "evidence.recorded",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1400,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "artifact_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "coverage": "src/module.rs",
+                "detail": null,
+                "evidence_id": "inspect-stale-evidence",
+                "freshness": "stale",
+                "method": "manual-inspection",
+                "refs": [
+                  "workspace:fixture"
+                ],
+                "request_hash": "11b85a3dbfa673ca220ab2e1f1d28921cf17255acf60126519dc8daa27f625c9",
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "source": "local-check"
+              },
+              "idempotency_key": "inspect-evidence",
+              "prev_hash": "8d09aedc03b869e069bde9c530283bc12ae8132d62d94e283ff3b07f244cf0da",
+              "record_hash": "d3d17db00700201b22ab3cf0818a74aa158eaf6deb989fec3e546b5ffedd2e67"
+            }
+          },
+          {
+            "display_type": "gate",
+            "type": "gate.created",
+            "label": "Gate recorded",
+            "status": "pending",
+            "summary": "gate inspect-review-gate for src/module.rs",
+            "record_id": "or-00000006-2c3dca8834a2",
+            "seq": 6,
+            "timestamp": 1500,
+            "actor": "operator",
+            "intent_id": "inspect-fixture",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 6,
+              "record_id": "or-00000006-2c3dca8834a2",
+              "event": "gate.created",
+              "intent_id": "inspect-fixture",
+              "actor": "operator",
+              "timestamp": 1500,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "action_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "detail": null,
+                "evidence_refs": [],
+                "expected_base": "git:base",
+                "expires_at": null,
+                "gate_id": "inspect-review-gate",
+                "policy_version": null,
+                "request_hash": "c0a682fea96790b357ad24b4c1e6211a05eb24ec86ea21e3d6dfdca5482439e3",
+                "required": true,
+                "revision_hash": "786954bab1b03cf5c874dca849f369490c743e2b35703a4f4ae9dc46d947b8d3",
+                "schema": "ozagia.outcomes.gate.v1",
+                "target": "src/module.rs"
+              },
+              "idempotency_key": "inspect-gate",
+              "prev_hash": "d3d17db00700201b22ab3cf0818a74aa158eaf6deb989fec3e546b5ffedd2e67",
+              "record_hash": "1a29a574871a92c1436f553ee945c22f1a8708ecf2ebf121a86d4a944c9e3030"
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "or-00000005-55071b1b2f7a",
+              "reference": null,
+              "seq": 5,
+              "source": "local-check",
+              "status": "pending"
+            },
+            {
+              "record_id": null,
+              "reference": "recipient:receipt-missing",
+              "seq": null,
+              "source": "recipient:receipt-missing",
+              "status": "pending"
+            }
+          ],
+          "events": [
+            {
+              "seq": 1,
+              "record_id": "or-00000001-543ba5011ba0",
+              "event": "intent.submitted",
+              "timestamp": 1000
+            },
+            {
+              "seq": 2,
+              "record_id": "or-00000002-2d8d001e2794",
+              "event": "work.added",
+              "timestamp": 1100
+            },
+            {
+              "seq": 3,
+              "record_id": "or-00000003-5376f48a4faa",
+              "event": "attempt.started",
+              "timestamp": 1200
+            },
+            {
+              "seq": 4,
+              "record_id": "or-00000004-aba9299375ab",
+              "event": "attempt.finished",
+              "timestamp": 1300
+            },
+            {
+              "seq": 5,
+              "record_id": "or-00000005-55071b1b2f7a",
+              "event": "evidence.recorded",
+              "timestamp": 1400
+            },
+            {
+              "seq": 6,
+              "record_id": "or-00000006-2c3dca8834a2",
+              "event": "gate.created",
+              "timestamp": 1500
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 6,
+          "record_id": "or-00000006-2c3dca8834a2",
+          "event": "gate.created",
+          "timestamp": 1500
+        },
+        "last_updated_seq": 6,
+        "cursor": 6,
+        "journal": {
+          "path": "<temporary-journal>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 6
+        },
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "materialized_satisfied_inspect",
+      "page": {
+        "intent": {
+          "intent_id": "satisfied-inspect",
+          "principal": "fixture",
+          "state": "satisfied",
+          "revision": 1,
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "requested_outcome": "Apply the reviewed change",
+          "criteria": [
+            "change applied"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "verified one-file change",
+          "conversation_ref": "conversation:fixture",
+          "created_at": 2000,
+          "updated_at": 2800,
+          "last_seq": 9,
+          "revision_count": 1,
+          "outcome_ref": "or-00000008-5e9de373812a",
+          "decision_ref": "or-00000007-1b9269fddf64"
+        },
+        "revisions": [
+          {
+            "intent_id": "satisfied-inspect",
+            "revision": 1,
+            "parent": null,
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "requested_outcome": "Apply the reviewed change",
+            "criteria": [
+              "change applied"
+            ],
+            "context_refs": [
+              "workspace:fixture"
+            ],
+            "project_ref": "project:fixture",
+            "interpretation": "verified one-file change",
+            "principal": "fixture",
+            "conversation_ref": "conversation:fixture",
+            "reason": "submitted",
+            "record_id": "or-00000001-334002033af4",
+            "created_at": 2000
+          }
+        ],
+        "work": [
+          {
+            "work_id": "satisfied-work",
+            "intent_id": "satisfied-inspect",
+            "revision": 1,
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "title": "Update module",
+            "kind": "task",
+            "state": "completed",
+            "project_ref": "project:fixture",
+            "project_link_id": null,
+            "context_refs": [],
+            "details": {},
+            "created_at": 2100,
+            "updated_at": 2300,
+            "last_seq": 4,
+            "stale_reason": null,
+            "stale_reference": null,
+            "closed_at": 2300,
+            "depends_on": [],
+            "workflow_node": null,
+            "ever_started": true
+          }
+        ],
+        "project_links": [],
+        "backend_mappings": [],
+        "backend_conflicts": [],
+        "attempts": [
+          {
+            "attempt_id": "satisfied-attempt",
+            "intent_id": "satisfied-inspect",
+            "work_id": "satisfied-work",
+            "revision": 1,
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "state": "terminal",
+            "outcome": "succeeded",
+            "worker_ref": null,
+            "assignment_ref": null,
+            "baseline_ref": null,
+            "lease_generation": 1,
+            "lease_ref": null,
+            "created_at": 2200,
+            "started_at": 2200,
+            "finished_at": 2300,
+            "detail": "check passed",
+            "evidence_refs": [],
+            "last_seq": 4,
+            "finish_record_id": "or-00000004-f6cf9335d040",
+            "expertise_pins": [],
+            "project_link_id": null,
+            "quota_reservation_id": null
+          }
+        ],
+        "events": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 1,
+            "record_id": "or-00000001-334002033af4",
+            "event": "intent.submitted",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2000,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "change applied"
+              ],
+              "intent_id": "satisfied-inspect",
+              "interpretation": "verified one-file change",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "1fdacbe845403d71840af3493b84790d7841257f4a1e57aaf39acb189f579f6d",
+              "requested_outcome": "Apply the reviewed change",
+              "revision": 1,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "satisfied-submit",
+            "prev_hash": null,
+            "record_hash": "ccbd033de4caaec25185ec008948a8308d883496dc066065009d947e2b91e545"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 2,
+            "record_id": "or-00000002-56fc3b09d08b",
+            "event": "work.added",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2100,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [],
+              "depends_on": [],
+              "details": {},
+              "kind": "task",
+              "project_link_id": null,
+              "project_ref": "project:fixture",
+              "request_hash": "40b83730612a82c1030683a394542ddab44a64eb092df902206d090e9e4a55f2",
+              "revision": 1,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.work.v1",
+              "state": "queued",
+              "title": "Update module",
+              "work_id": "satisfied-work"
+            },
+            "idempotency_key": "satisfied-work-add",
+            "prev_hash": "ccbd033de4caaec25185ec008948a8308d883496dc066065009d947e2b91e545",
+            "record_hash": "ab237d03191e9ea7f1d86e7bb399a1f7d6135e2f1fe7201f5a63f69f11fae7ef"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 3,
+            "record_id": "or-00000003-1a2eada1f83c",
+            "event": "attempt.started",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2200,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "assignment_ref": null,
+              "attempt_id": "satisfied-attempt",
+              "baseline_ref": null,
+              "expertise_pins": [],
+              "lease_generation": 1,
+              "lease_ref": null,
+              "outcome": null,
+              "previous_state": null,
+              "project_link_id": null,
+              "quota_enforcement_checked": true,
+              "request_hash": "6cced7cd1680196cf418294135d7074b0aa3f9583d9e5e7b2976d3563d9ed051",
+              "revision": 1,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.attempt.v1",
+              "state": "running",
+              "work_id": "satisfied-work",
+              "worker_ref": null
+            },
+            "idempotency_key": "satisfied-attempt-start",
+            "prev_hash": "ab237d03191e9ea7f1d86e7bb399a1f7d6135e2f1fe7201f5a63f69f11fae7ef",
+            "record_hash": "a79a9c7eee64782237ac26b6494a96992204e3f7977459dbe0ad38932e6f436c"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 4,
+            "record_id": "or-00000004-f6cf9335d040",
+            "event": "attempt.finished",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2300,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "attempt_id": "satisfied-attempt",
+              "detail": "check passed",
+              "evidence_refs": [],
+              "lease_generation": 1,
+              "outcome": "succeeded",
+              "request_hash": "d547dd43cba30b2b9158ba518bb75e1eacfee696f6bb7770dff1f0048524c7e3",
+              "revision": 1,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.attempt.v1",
+              "state": "terminal",
+              "work_id": "satisfied-work"
+            },
+            "idempotency_key": "satisfied-attempt-finish",
+            "prev_hash": "a79a9c7eee64782237ac26b6494a96992204e3f7977459dbe0ad38932e6f436c",
+            "record_hash": "56dbeee57ffdf4d6f7b808fb89f783d1552e82d18e2906c4cab39c1231d7d6b3"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 5,
+            "record_id": "or-00000005-15577f6816ae",
+            "event": "evidence.recorded",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2400,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "coverage": "src/module.rs",
+              "detail": null,
+              "evidence_id": "satisfied-evidence",
+              "freshness": "current",
+              "method": "test-run",
+              "refs": [
+                "workspace:fixture"
+              ],
+              "request_hash": "fcb6333daa650486483c21151ebfa05bf1e90b89a0af8bddfba1772f56dd140a",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "source": "cargo test"
+            },
+            "idempotency_key": "satisfied-evidence-key",
+            "prev_hash": "56dbeee57ffdf4d6f7b808fb89f783d1552e82d18e2906c4cab39c1231d7d6b3",
+            "record_hash": "127b092023e6f736348b75f9e44f9f80f6485199f7f1e6d0a1257bead2f2dd80"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 6,
+            "record_id": "or-00000006-09029e58362f",
+            "event": "gate.created",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2500,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "detail": null,
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "expires_at": null,
+              "gate_id": "satisfied-review-gate",
+              "policy_version": null,
+              "request_hash": "ef10536d56d3b60f46bda7636d0b16c78f82ab36b9e31f1c73ceefd6ee6ee198",
+              "required": true,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.gate.v1",
+              "target": "src/module.rs"
+            },
+            "idempotency_key": "satisfied-gate",
+            "prev_hash": "127b092023e6f736348b75f9e44f9f80f6485199f7f1e6d0a1257bead2f2dd80",
+            "record_hash": "5ef4fedf1249eaa88939d17a1063d35a46a713a0f6348674eb24ceebc5f7b3a8"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 7,
+            "record_id": "or-00000007-1b9269fddf64",
+            "event": "decision.recorded",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2600,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "decision": "approved",
+              "detail": "review passed",
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "gate_id": "satisfied-review-gate",
+              "policy_version": null,
+              "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.decision.v1",
+              "target": "src/module.rs"
+            },
+            "idempotency_key": "satisfied-decision",
+            "prev_hash": "5ef4fedf1249eaa88939d17a1063d35a46a713a0f6348674eb24ceebc5f7b3a8",
+            "record_hash": "4bb0c0d268141554305370675da6acf96118851650666ad71787978b06a06913"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 8,
+            "record_id": "or-00000008-5e9de373812a",
+            "event": "outcome.recorded",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2700,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "criteria_satisfied": [
+                "change applied"
+              ],
+              "decision_ref": "or-00000007-1b9269fddf64",
+              "detail": null,
+              "evidence_refs": [
+                "or-00000005-15577f6816ae"
+              ],
+              "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.outcome.v1",
+              "status": "satisfied",
+              "summary": "verified"
+            },
+            "idempotency_key": "satisfied-outcome",
+            "prev_hash": "4bb0c0d268141554305370675da6acf96118851650666ad71787978b06a06913",
+            "record_hash": "1bffe04f81d17c9b8124d0967474118c2dd53b2296e00b5a91d8ab742ba0bab8"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 9,
+            "record_id": "or-00000009-600fec5275b1",
+            "event": "intent.transitioned",
+            "intent_id": "satisfied-inspect",
+            "actor": "operator",
+            "timestamp": 2800,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "decision_ref": "or-00000007-1b9269fddf64",
+              "from_state": "running",
+              "outcome_ref": "or-00000008-5e9de373812a",
+              "reason": null,
+              "request_hash": "db90b42d5887c423916bebf8d5aaecf3c77b9fd800f971f4871df091c40725d4",
+              "schema": "ozagia.outcomes.intent_transition.v1",
+              "to_state": "satisfied"
+            },
+            "idempotency_key": "satisfied-transition",
+            "prev_hash": "1bffe04f81d17c9b8124d0967474118c2dd53b2296e00b5a91d8ab742ba0bab8",
+            "record_hash": "12a7fb999d8b9cd05f30d188b4aa271640818d42a25eca2381a4a1abc224874d"
+          }
+        ],
+        "event_count": 9,
+        "events_truncated": false,
+        "gates": [
+          {
+            "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "detail": null,
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "expires_at": null,
+            "gate_id": "satisfied-review-gate",
+            "policy_version": null,
+            "request_hash": "ef10536d56d3b60f46bda7636d0b16c78f82ab36b9e31f1c73ceefd6ee6ee198",
+            "required": true,
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.gate.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000006-09029e58362f",
+            "seq": 6,
+            "timestamp": 2500,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        ],
+        "decisions": [
+          {
+            "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "decision": "approved",
+            "detail": "review passed",
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "gate_id": "satisfied-review-gate",
+            "policy_version": null,
+            "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.decision.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000007-1b9269fddf64",
+            "seq": 7,
+            "timestamp": 2600,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        ],
+        "evidence": [
+          {
+            "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+            "coverage": "src/module.rs",
+            "detail": null,
+            "evidence_id": "satisfied-evidence",
+            "freshness": "current",
+            "method": "test-run",
+            "refs": [
+              "workspace:fixture"
+            ],
+            "request_hash": "fcb6333daa650486483c21151ebfa05bf1e90b89a0af8bddfba1772f56dd140a",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "source": "cargo test",
+            "record_id": "or-00000005-15577f6816ae",
+            "seq": 5,
+            "timestamp": 2400,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        ],
+        "effects": [],
+        "outcomes": [
+          {
+            "criteria_satisfied": [
+              "change applied"
+            ],
+            "decision_ref": "or-00000007-1b9269fddf64",
+            "detail": null,
+            "evidence_refs": [
+              "or-00000005-15577f6816ae"
+            ],
+            "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.outcome.v1",
+            "status": "satisfied",
+            "summary": "verified",
+            "record_id": "or-00000008-5e9de373812a",
+            "seq": 8,
+            "timestamp": 2700,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        ],
+        "outcome": {
+          "criteria_satisfied": [
+            "change applied"
+          ],
+          "decision_ref": "or-00000007-1b9269fddf64",
+          "detail": null,
+          "evidence_refs": [
+            "or-00000005-15577f6816ae"
+          ],
+          "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "schema": "ozagia.outcomes.outcome.v1",
+          "status": "satisfied",
+          "summary": "verified",
+          "record_id": "or-00000008-5e9de373812a",
+          "seq": 8,
+          "timestamp": 2700,
+          "actor": "operator",
+          "intent_id": "satisfied-inspect"
+        },
+        "latest_outcome": {
+          "criteria_satisfied": [
+            "change applied"
+          ],
+          "decision_ref": "or-00000007-1b9269fddf64",
+          "detail": null,
+          "evidence_refs": [
+            "or-00000005-15577f6816ae"
+          ],
+          "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "schema": "ozagia.outcomes.outcome.v1",
+          "status": "satisfied",
+          "summary": "verified",
+          "record_id": "or-00000008-5e9de373812a",
+          "seq": 8,
+          "timestamp": 2700,
+          "actor": "operator",
+          "intent_id": "satisfied-inspect"
+        },
+        "cursor": 9,
+        "journal": {
+          "path": "<temporary-journal>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 9
+        }
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "satisfied-inspect",
+        "status": "satisfied",
+        "intent": {
+          "intent_id": "satisfied-inspect",
+          "principal": "fixture",
+          "state": "satisfied",
+          "revision": 1,
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "requested_outcome": "Apply the reviewed change",
+          "criteria": [
+            "change applied"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "verified one-file change",
+          "conversation_ref": "conversation:fixture",
+          "created_at": 2000,
+          "updated_at": 2800,
+          "last_seq": 9,
+          "revision_count": 1,
+          "outcome_ref": "or-00000008-5e9de373812a",
+          "decision_ref": "or-00000007-1b9269fddf64"
+        },
+        "revision": {
+          "intent_id": "satisfied-inspect",
+          "revision": 1,
+          "parent": null,
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "requested_outcome": "Apply the reviewed change",
+          "criteria": [
+            "change applied"
+          ],
+          "context_refs": [
+            "workspace:fixture"
+          ],
+          "project_ref": "project:fixture",
+          "interpretation": "verified one-file change",
+          "principal": "fixture",
+          "conversation_ref": "conversation:fixture",
+          "reason": "submitted",
+          "record_id": "or-00000001-334002033af4",
+          "created_at": 2000
+        },
+        "outcome": {
+          "criteria_satisfied": [
+            "change applied"
+          ],
+          "decision_ref": "or-00000007-1b9269fddf64",
+          "detail": null,
+          "evidence_refs": [
+            "or-00000005-15577f6816ae"
+          ],
+          "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "schema": "ozagia.outcomes.outcome.v1",
+          "status": "satisfied",
+          "summary": "satisfied: verified",
+          "record_id": "or-00000008-5e9de373812a",
+          "seq": 8,
+          "timestamp": 2700,
+          "actor": "operator",
+          "intent_id": "satisfied-inspect",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome or-00000008-5e9de373812a",
+          "data": {
+            "criteria_satisfied": [
+              "change applied"
+            ],
+            "decision_ref": "or-00000007-1b9269fddf64",
+            "detail": null,
+            "evidence_refs": [
+              "or-00000005-15577f6816ae"
+            ],
+            "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.outcome.v1",
+            "status": "satisfied",
+            "summary": "verified",
+            "record_id": "or-00000008-5e9de373812a",
+            "seq": 8,
+            "timestamp": 2700,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        },
+        "latest_outcome": {
+          "criteria_satisfied": [
+            "change applied"
+          ],
+          "decision_ref": "or-00000007-1b9269fddf64",
+          "detail": null,
+          "evidence_refs": [
+            "or-00000005-15577f6816ae"
+          ],
+          "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "schema": "ozagia.outcomes.outcome.v1",
+          "status": "satisfied",
+          "summary": "satisfied: verified",
+          "record_id": "or-00000008-5e9de373812a",
+          "seq": 8,
+          "timestamp": 2700,
+          "actor": "operator",
+          "intent_id": "satisfied-inspect",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome or-00000008-5e9de373812a",
+          "data": {
+            "criteria_satisfied": [
+              "change applied"
+            ],
+            "decision_ref": "or-00000007-1b9269fddf64",
+            "detail": null,
+            "evidence_refs": [
+              "or-00000005-15577f6816ae"
+            ],
+            "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.outcome.v1",
+            "status": "satisfied",
+            "summary": "verified",
+            "record_id": "or-00000008-5e9de373812a",
+            "seq": 8,
+            "timestamp": 2700,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect"
+          }
+        },
+        "criteria": [
+          {
+            "criterion": "change applied",
+            "status": "satisfied",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 1,
+          "satisfied": 1,
+          "pending": 0
+        },
+        "evidence": {
+          "verified": [
+            {
+              "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+              "coverage": "src/module.rs",
+              "detail": null,
+              "evidence_id": "satisfied-evidence",
+              "freshness": "current",
+              "method": "test-run",
+              "refs": [
+                "workspace:fixture"
+              ],
+              "request_hash": "fcb6333daa650486483c21151ebfa05bf1e90b89a0af8bddfba1772f56dd140a",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "source": "cargo test",
+              "record_id": "or-00000005-15577f6816ae",
+              "seq": 5,
+              "timestamp": 2400,
+              "actor": "operator",
+              "intent_id": "satisfied-inspect",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence or-00000005-15577f6816ae",
+              "status": "verified",
+              "summary": "cargo test",
+              "data": {
+                "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "coverage": "src/module.rs",
+                "detail": null,
+                "evidence_id": "satisfied-evidence",
+                "freshness": "current",
+                "method": "test-run",
+                "refs": [
+                  "workspace:fixture"
+                ],
+                "request_hash": "fcb6333daa650486483c21151ebfa05bf1e90b89a0af8bddfba1772f56dd140a",
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "source": "cargo test",
+                "record_id": "or-00000005-15577f6816ae",
+                "seq": 5,
+                "timestamp": 2400,
+                "actor": "operator",
+                "intent_id": "satisfied-inspect"
+              },
+              "verified": true,
+              "reason": null
+            }
+          ],
+          "pending": []
+        },
+        "current_work": {
+          "work_id": "satisfied-work",
+          "intent_id": "satisfied-inspect",
+          "revision": 1,
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "title": "Update module",
+          "kind": "task",
+          "state": "completed",
+          "project_ref": "project:fixture",
+          "project_link_id": null,
+          "context_refs": [],
+          "details": {},
+          "created_at": 2100,
+          "updated_at": 2300,
+          "last_seq": 4,
+          "stale_reason": null,
+          "stale_reference": null,
+          "closed_at": 2300,
+          "depends_on": [],
+          "workflow_node": null,
+          "ever_started": true,
+          "display_type": "work",
+          "type": "work",
+          "label": "Update module",
+          "status": "completed",
+          "revision_current": true,
+          "dependencies_ready": true,
+          "blocked_by": []
+        },
+        "current_attempt": {
+          "attempt_id": "satisfied-attempt",
+          "intent_id": "satisfied-inspect",
+          "work_id": "satisfied-work",
+          "revision": 1,
+          "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+          "state": "terminal",
+          "outcome": "succeeded",
+          "worker_ref": null,
+          "assignment_ref": null,
+          "baseline_ref": null,
+          "lease_generation": 1,
+          "lease_ref": null,
+          "created_at": 2200,
+          "started_at": 2200,
+          "finished_at": 2300,
+          "detail": "check passed",
+          "evidence_refs": [],
+          "last_seq": 4,
+          "finish_record_id": "or-00000004-f6cf9335d040",
+          "expertise_pins": [],
+          "project_link_id": null,
+          "quota_reservation_id": null,
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt satisfied-attempt",
+          "status": "succeeded",
+          "revision_current": true
+        },
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {
+            "completed": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": null,
+        "operations": [],
+        "gates": [
+          {
+            "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "detail": null,
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "expires_at": null,
+            "gate_id": "satisfied-review-gate",
+            "policy_version": null,
+            "request_hash": "ef10536d56d3b60f46bda7636d0b16c78f82ab36b9e31f1c73ceefd6ee6ee198",
+            "required": true,
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.gate.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000006-09029e58362f",
+            "seq": 6,
+            "timestamp": 2500,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate satisfied-review-gate for src/module.rs",
+            "status": "approved",
+            "summary": "decision: approved",
+            "data": {
+              "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "detail": null,
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "expires_at": null,
+              "gate_id": "satisfied-review-gate",
+              "policy_version": null,
+              "request_hash": "ef10536d56d3b60f46bda7636d0b16c78f82ab36b9e31f1c73ceefd6ee6ee198",
+              "required": true,
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.gate.v1",
+              "target": "src/module.rs",
+              "record_id": "or-00000006-09029e58362f",
+              "seq": 6,
+              "timestamp": 2500,
+              "actor": "operator",
+              "intent_id": "satisfied-inspect"
+            },
+            "decision": {
+              "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "decision": "approved",
+              "detail": "review passed",
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "gate_id": "satisfied-review-gate",
+              "policy_version": null,
+              "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.decision.v1",
+              "target": "src/module.rs",
+              "record_id": "or-00000007-1b9269fddf64",
+              "seq": 7,
+              "timestamp": 2600,
+              "actor": "operator",
+              "intent_id": "satisfied-inspect",
+              "display_type": "decision",
+              "type": "ozagia.outcomes.decision.v1",
+              "label": "Decision satisfied-review-gate",
+              "status": "approved",
+              "summary": "gate satisfied-review-gate: approved",
+              "data": {
+                "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "decision": "approved",
+                "detail": "review passed",
+                "evidence_refs": [],
+                "expected_base": "git:base",
+                "gate_id": "satisfied-review-gate",
+                "policy_version": null,
+                "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.decision.v1",
+                "target": "src/module.rs",
+                "record_id": "or-00000007-1b9269fddf64",
+                "seq": 7,
+                "timestamp": 2600,
+                "actor": "operator",
+                "intent_id": "satisfied-inspect"
+              }
+            },
+            "revision_current": true,
+            "requires_decision": false
+          }
+        ],
+        "decisions": [
+          {
+            "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "decision": "approved",
+            "detail": "review passed",
+            "evidence_refs": [],
+            "expected_base": "git:base",
+            "gate_id": "satisfied-review-gate",
+            "policy_version": null,
+            "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.decision.v1",
+            "target": "src/module.rs",
+            "record_id": "or-00000007-1b9269fddf64",
+            "seq": 7,
+            "timestamp": 2600,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "display_type": "decision",
+            "type": "ozagia.outcomes.decision.v1",
+            "label": "Decision satisfied-review-gate",
+            "status": "approved",
+            "summary": "gate satisfied-review-gate: approved",
+            "data": {
+              "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+              "decision": "approved",
+              "detail": "review passed",
+              "evidence_refs": [],
+              "expected_base": "git:base",
+              "gate_id": "satisfied-review-gate",
+              "policy_version": null,
+              "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.decision.v1",
+              "target": "src/module.rs",
+              "record_id": "or-00000007-1b9269fddf64",
+              "seq": 7,
+              "timestamp": 2600,
+              "actor": "operator",
+              "intent_id": "satisfied-inspect"
+            }
+          }
+        ],
+        "effects": [],
+        "outcomes": [
+          {
+            "criteria_satisfied": [
+              "change applied"
+            ],
+            "decision_ref": "or-00000007-1b9269fddf64",
+            "detail": null,
+            "evidence_refs": [
+              "or-00000005-15577f6816ae"
+            ],
+            "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+            "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+            "schema": "ozagia.outcomes.outcome.v1",
+            "status": "satisfied",
+            "summary": "satisfied: verified",
+            "record_id": "or-00000008-5e9de373812a",
+            "seq": 8,
+            "timestamp": 2700,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "display_type": "outcome",
+            "type": "ozagia.outcomes.outcome.v1",
+            "label": "Outcome or-00000008-5e9de373812a",
+            "data": {
+              "criteria_satisfied": [
+                "change applied"
+              ],
+              "decision_ref": "or-00000007-1b9269fddf64",
+              "detail": null,
+              "evidence_refs": [
+                "or-00000005-15577f6816ae"
+              ],
+              "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+              "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+              "schema": "ozagia.outcomes.outcome.v1",
+              "status": "satisfied",
+              "summary": "verified",
+              "record_id": "or-00000008-5e9de373812a",
+              "seq": 8,
+              "timestamp": 2700,
+              "actor": "operator",
+              "intent_id": "satisfied-inspect"
+            }
+          }
+        ],
+        "project_links": [],
+        "records": [
+          {
+            "display_type": "intent",
+            "type": "intent.submitted",
+            "label": "Intent submitted",
+            "status": "accepted",
+            "summary": "Apply the reviewed change",
+            "record_id": "or-00000001-334002033af4",
+            "seq": 1,
+            "timestamp": 2000,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 1,
+              "record_id": "or-00000001-334002033af4",
+              "event": "intent.submitted",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2000,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "context_refs": [
+                  "workspace:fixture"
+                ],
+                "conversation_ref": "conversation:fixture",
+                "criteria": [
+                  "change applied"
+                ],
+                "intent_id": "satisfied-inspect",
+                "interpretation": "verified one-file change",
+                "parent": null,
+                "principal": "fixture",
+                "project_ref": "project:fixture",
+                "reason": "submitted",
+                "request_hash": "1fdacbe845403d71840af3493b84790d7841257f4a1e57aaf39acb189f579f6d",
+                "requested_outcome": "Apply the reviewed change",
+                "revision": 1,
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.intent_revision.v1"
+              },
+              "idempotency_key": "satisfied-submit",
+              "prev_hash": null,
+              "record_hash": "ccbd033de4caaec25185ec008948a8308d883496dc066065009d947e2b91e545"
+            }
+          },
+          {
+            "display_type": "work",
+            "type": "work.added",
+            "label": "Work added",
+            "status": "queued",
+            "summary": "Update module",
+            "record_id": "or-00000002-56fc3b09d08b",
+            "seq": 2,
+            "timestamp": 2100,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 2,
+              "record_id": "or-00000002-56fc3b09d08b",
+              "event": "work.added",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2100,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "context_refs": [],
+                "depends_on": [],
+                "details": {},
+                "kind": "task",
+                "project_link_id": null,
+                "project_ref": "project:fixture",
+                "request_hash": "40b83730612a82c1030683a394542ddab44a64eb092df902206d090e9e4a55f2",
+                "revision": 1,
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.work.v1",
+                "state": "queued",
+                "title": "Update module",
+                "work_id": "satisfied-work"
+              },
+              "idempotency_key": "satisfied-work-add",
+              "prev_hash": "ccbd033de4caaec25185ec008948a8308d883496dc066065009d947e2b91e545",
+              "record_hash": "ab237d03191e9ea7f1d86e7bb399a1f7d6135e2f1fe7201f5a63f69f11fae7ef"
+            }
+          },
+          {
+            "display_type": "attempt",
+            "type": "attempt.started",
+            "label": "Attempt started",
+            "status": "running",
+            "summary": "attempt satisfied-attempt running",
+            "record_id": "or-00000003-1a2eada1f83c",
+            "seq": 3,
+            "timestamp": 2200,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 3,
+              "record_id": "or-00000003-1a2eada1f83c",
+              "event": "attempt.started",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2200,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "assignment_ref": null,
+                "attempt_id": "satisfied-attempt",
+                "baseline_ref": null,
+                "expertise_pins": [],
+                "lease_generation": 1,
+                "lease_ref": null,
+                "outcome": null,
+                "previous_state": null,
+                "project_link_id": null,
+                "quota_enforcement_checked": true,
+                "request_hash": "6cced7cd1680196cf418294135d7074b0aa3f9583d9e5e7b2976d3563d9ed051",
+                "revision": 1,
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.attempt.v1",
+                "state": "running",
+                "work_id": "satisfied-work",
+                "worker_ref": null
+              },
+              "idempotency_key": "satisfied-attempt-start",
+              "prev_hash": "ab237d03191e9ea7f1d86e7bb399a1f7d6135e2f1fe7201f5a63f69f11fae7ef",
+              "record_hash": "a79a9c7eee64782237ac26b6494a96992204e3f7977459dbe0ad38932e6f436c"
+            }
+          },
+          {
+            "display_type": "attempt",
+            "type": "attempt.finished",
+            "label": "Attempt finished",
+            "status": "succeeded",
+            "summary": "attempt satisfied-attempt finished: succeeded",
+            "record_id": "or-00000004-f6cf9335d040",
+            "seq": 4,
+            "timestamp": 2300,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 4,
+              "record_id": "or-00000004-f6cf9335d040",
+              "event": "attempt.finished",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2300,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "attempt_id": "satisfied-attempt",
+                "detail": "check passed",
+                "evidence_refs": [],
+                "lease_generation": 1,
+                "outcome": "succeeded",
+                "request_hash": "d547dd43cba30b2b9158ba518bb75e1eacfee696f6bb7770dff1f0048524c7e3",
+                "revision": 1,
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.attempt.v1",
+                "state": "terminal",
+                "work_id": "satisfied-work"
+              },
+              "idempotency_key": "satisfied-attempt-finish",
+              "prev_hash": "a79a9c7eee64782237ac26b6494a96992204e3f7977459dbe0ad38932e6f436c",
+              "record_hash": "56dbeee57ffdf4d6f7b808fb89f783d1552e82d18e2906c4cab39c1231d7d6b3"
+            }
+          },
+          {
+            "display_type": "evidence",
+            "type": "evidence.recorded",
+            "label": "Evidence recorded",
+            "status": "current",
+            "summary": "cargo test",
+            "record_id": "or-00000005-15577f6816ae",
+            "seq": 5,
+            "timestamp": 2400,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 5,
+              "record_id": "or-00000005-15577f6816ae",
+              "event": "evidence.recorded",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2400,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "artifact_digest": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+                "coverage": "src/module.rs",
+                "detail": null,
+                "evidence_id": "satisfied-evidence",
+                "freshness": "current",
+                "method": "test-run",
+                "refs": [
+                  "workspace:fixture"
+                ],
+                "request_hash": "fcb6333daa650486483c21151ebfa05bf1e90b89a0af8bddfba1772f56dd140a",
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "source": "cargo test"
+              },
+              "idempotency_key": "satisfied-evidence-key",
+              "prev_hash": "56dbeee57ffdf4d6f7b808fb89f783d1552e82d18e2906c4cab39c1231d7d6b3",
+              "record_hash": "127b092023e6f736348b75f9e44f9f80f6485199f7f1e6d0a1257bead2f2dd80"
+            }
+          },
+          {
+            "display_type": "gate",
+            "type": "gate.created",
+            "label": "Gate recorded",
+            "status": "pending",
+            "summary": "gate satisfied-review-gate for src/module.rs",
+            "record_id": "or-00000006-09029e58362f",
+            "seq": 6,
+            "timestamp": 2500,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 6,
+              "record_id": "or-00000006-09029e58362f",
+              "event": "gate.created",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2500,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "detail": null,
+                "evidence_refs": [],
+                "expected_base": "git:base",
+                "expires_at": null,
+                "gate_id": "satisfied-review-gate",
+                "policy_version": null,
+                "request_hash": "ef10536d56d3b60f46bda7636d0b16c78f82ab36b9e31f1c73ceefd6ee6ee198",
+                "required": true,
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.gate.v1",
+                "target": "src/module.rs"
+              },
+              "idempotency_key": "satisfied-gate",
+              "prev_hash": "127b092023e6f736348b75f9e44f9f80f6485199f7f1e6d0a1257bead2f2dd80",
+              "record_hash": "5ef4fedf1249eaa88939d17a1063d35a46a713a0f6348674eb24ceebc5f7b3a8"
+            }
+          },
+          {
+            "display_type": "decision",
+            "type": "decision.recorded",
+            "label": "Decision recorded",
+            "status": "approved",
+            "summary": "gate satisfied-review-gate: approved",
+            "record_id": "or-00000007-1b9269fddf64",
+            "seq": 7,
+            "timestamp": 2600,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 7,
+              "record_id": "or-00000007-1b9269fddf64",
+              "event": "decision.recorded",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2600,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "action_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+                "decision": "approved",
+                "detail": "review passed",
+                "evidence_refs": [],
+                "expected_base": "git:base",
+                "gate_id": "satisfied-review-gate",
+                "policy_version": null,
+                "request_hash": "8b8e030c3cb164c2638292bad495f04f86c5069b454cf479d609c95ada03fa3b",
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.decision.v1",
+                "target": "src/module.rs"
+              },
+              "idempotency_key": "satisfied-decision",
+              "prev_hash": "5ef4fedf1249eaa88939d17a1063d35a46a713a0f6348674eb24ceebc5f7b3a8",
+              "record_hash": "4bb0c0d268141554305370675da6acf96118851650666ad71787978b06a06913"
+            }
+          },
+          {
+            "display_type": "outcome",
+            "type": "outcome.recorded",
+            "label": "Outcome recorded",
+            "status": "satisfied",
+            "summary": "outcome satisfied: verified",
+            "record_id": "or-00000008-5e9de373812a",
+            "seq": 8,
+            "timestamp": 2700,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 8,
+              "record_id": "or-00000008-5e9de373812a",
+              "event": "outcome.recorded",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2700,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "criteria_satisfied": [
+                  "change applied"
+                ],
+                "decision_ref": "or-00000007-1b9269fddf64",
+                "detail": null,
+                "evidence_refs": [
+                  "or-00000005-15577f6816ae"
+                ],
+                "request_hash": "636246c2550198b323e2b98908c370723cd23b62302f30991df0394d0cf91897",
+                "revision_hash": "94ebc33509c0feec3e34f3d94a22f6d923d6fa9a3822a8f9dedf60e3c9a9d543",
+                "schema": "ozagia.outcomes.outcome.v1",
+                "status": "satisfied",
+                "summary": "verified"
+              },
+              "idempotency_key": "satisfied-outcome",
+              "prev_hash": "4bb0c0d268141554305370675da6acf96118851650666ad71787978b06a06913",
+              "record_hash": "1bffe04f81d17c9b8124d0967474118c2dd53b2296e00b5a91d8ab742ba0bab8"
+            }
+          },
+          {
+            "display_type": "intent",
+            "type": "intent.transitioned",
+            "label": "Intent state changed",
+            "status": "satisfied",
+            "summary": "running -> satisfied",
+            "record_id": "or-00000009-600fec5275b1",
+            "seq": 9,
+            "timestamp": 2800,
+            "actor": "operator",
+            "intent_id": "satisfied-inspect",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "schema": "ozagia.outcomes.record.v1",
+              "seq": 9,
+              "record_id": "or-00000009-600fec5275b1",
+              "event": "intent.transitioned",
+              "intent_id": "satisfied-inspect",
+              "actor": "operator",
+              "timestamp": 2800,
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "decision_ref": "or-00000007-1b9269fddf64",
+                "from_state": "running",
+                "outcome_ref": "or-00000008-5e9de373812a",
+                "reason": null,
+                "request_hash": "db90b42d5887c423916bebf8d5aaecf3c77b9fd800f971f4871df091c40725d4",
+                "schema": "ozagia.outcomes.intent_transition.v1",
+                "to_state": "satisfied"
+              },
+              "idempotency_key": "satisfied-transition",
+              "prev_hash": "1bffe04f81d17c9b8124d0967474118c2dd53b2296e00b5a91d8ab742ba0bab8",
+              "record_hash": "12a7fb999d8b9cd05f30d188b4aa271640818d42a25eca2381a4a1abc224874d"
+            }
+          }
+        ],
+        "other": [],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "or-00000005-15577f6816ae",
+              "reference": null,
+              "seq": 5,
+              "source": "cargo test",
+              "status": "verified"
+            }
+          ],
+          "events": [
+            {
+              "seq": 1,
+              "record_id": "or-00000001-334002033af4",
+              "event": "intent.submitted",
+              "timestamp": 2000
+            },
+            {
+              "seq": 2,
+              "record_id": "or-00000002-56fc3b09d08b",
+              "event": "work.added",
+              "timestamp": 2100
+            },
+            {
+              "seq": 3,
+              "record_id": "or-00000003-1a2eada1f83c",
+              "event": "attempt.started",
+              "timestamp": 2200
+            },
+            {
+              "seq": 4,
+              "record_id": "or-00000004-f6cf9335d040",
+              "event": "attempt.finished",
+              "timestamp": 2300
+            },
+            {
+              "seq": 5,
+              "record_id": "or-00000005-15577f6816ae",
+              "event": "evidence.recorded",
+              "timestamp": 2400
+            },
+            {
+              "seq": 6,
+              "record_id": "or-00000006-09029e58362f",
+              "event": "gate.created",
+              "timestamp": 2500
+            },
+            {
+              "seq": 7,
+              "record_id": "or-00000007-1b9269fddf64",
+              "event": "decision.recorded",
+              "timestamp": 2600
+            },
+            {
+              "seq": 8,
+              "record_id": "or-00000008-5e9de373812a",
+              "event": "outcome.recorded",
+              "timestamp": 2700
+            },
+            {
+              "seq": 9,
+              "record_id": "or-00000009-600fec5275b1",
+              "event": "intent.transitioned",
+              "timestamp": 2800
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 9,
+          "record_id": "or-00000009-600fec5275b1",
+          "event": "intent.transitioned",
+          "timestamp": 2800
+        },
+        "last_updated_seq": 9,
+        "cursor": 9,
+        "journal": {
+          "path": "<temporary-journal>",
+          "state": "current",
+          "torn_bytes": 0,
+          "record_count": 9
+        },
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
     }
   ]
 }
