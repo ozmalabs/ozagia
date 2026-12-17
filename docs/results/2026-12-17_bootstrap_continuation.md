@@ -3163,6 +3163,28 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## B5 native worker stale-verifier-result refusal
+
+Added a stale-result race using a scripted native edit and the actual
+SHA-256-pinned verifier process. The producer verifier completes successfully
+against the candidate, but the isolated candidate is changed before the
+coordinator consumes its receipt. Reconciliation refuses the result, records a
+failed producer attempt with no passing evidence, does not call the dependent
+native worker or launch another verifier, and leaves the authorized repository
+fixture untouched. This validates the stale test-result gate for a native
+worker; it is not a cross-process lease or host-authority test.
+
+Exact verification:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_passed_verifier_receipt_is_rejected_after_candidate_drift
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_harness_native.py
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_harness_native.py
+```
+
+Result after the final edit: focused canary 1 passed; related suites 97 passed
+in 46.79s; Ruff clean. All model responses are scripted locally.
+
 ## B5 concurrent disjoint native workers and serialized dependent
 
 Added an offline integration case that drives three scoped edits through the

@@ -707,6 +707,88 @@ echo 'verified original candidate'
         runner.close()
 
 
+def test_native_passed_verifier_receipt_is_rejected_after_candidate_drift(tmp_path, monkeypatch):
+    from test_harness_native import StubLLM, _run, final, reply, tool_call
+
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'native-state'))
+    store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    consumer_file = store.root / 'consumer.py'
+    consumer_file.write_text('assert False\n')
+    git(store.root, 'add', 'consumer.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add stale native consumer fixture')
+    policy['baseline'] = candidate(store.root)
+    policy['tasks'] = {
+        producer: {'paths': ['source.py'], 'edit_seconds': 10, 'verify_seconds': 10},
+        consumer: {'paths': ['consumer.py'], 'edit_seconds': 10, 'verify_seconds': 10},
+    }
+    policy.update(inference_slots=1, verifier_slots=1)
+    policy['window']['limit_units'] = 50
+    executable = tmp_path / 'verify-native-candidate'
+    checked, release = tmp_path / 'native-candidate-checked', tmp_path / 'release-native-candidate'
+    launches = tmp_path / 'native-verifier-launches'
+    executable.write_text(f'''#!/bin/sh
+set -eu
+printf '%s\\n' "$1" >> "{launches}"
+if [ "$1" = "{producer}" ]; then
+  grep -Fxq '    return "ready"' source.py
+  touch "{checked}"
+  while [ ! -e "{release}" ]; do sleep 0.01; done
+fi
+''')
+    executable.chmod(0o700)
+    policy['verify_sha256'] = hashlib.sha256(executable.read_bytes()).hexdigest()
+    calls = []
+
+    def execute(row, _config, _paused, checkout):
+        if row['work_id'] == producer:
+            edit_call = tool_call('edit', {
+                'path': 'source.py', 'oldString': 'original',
+                'newString': 'def native_api():\n    return "ready"'}, 'native-producer-edit')
+        else:
+            edit_call = tool_call('edit', {
+                'path': 'consumer.py', 'oldString': 'assert False',
+                'newString': 'assert native_api() == "ready"'}, 'native-consumer-edit')
+        with StubLLM([reply(edit_call), final('Applied scoped change.')]) as stub:
+            result = _run(stub, checkout, tmp_path / 'native-logs' / row['work_id'],
+                          allowed_tools={'edit'}, transactional_edits=True)
+        assert result['stopped'] == 'done' and result['exit_code'] == 0
+        assert result['tool_calls'] == 1 and result['error'] is None
+        calls.append(row['work_id'])
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
+    try:
+        drive(runner, lambda: bool(runner.events('parked')))
+        parked = next(row for row in runner.events('parked') if row['work_id'] == producer)
+        attempt = parked['attempt_id']
+        deadline = time.monotonic() + 5
+        while not checked.exists():
+            assert time.monotonic() < deadline, 'pinned verifier did not inspect native candidate'
+            time.sleep(.01)
+        release.touch()
+        deadline = time.monotonic() + 5
+        while (parked_verifier.inspect(runner.job_dir, attempt) or {}).get('status') == 'running':
+            assert time.monotonic() < deadline, 'pinned verifier did not finish'
+            time.sleep(.01)
+        receipt = parked_verifier.inspect(runner.job_dir, attempt)
+        assert receipt['status'] == 'passed' and receipt['exit_code'] == 0
+        (runner.checkout(attempt) / 'source.py').write_text('Drifted after verifier pass\n')
+        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+        detail = store.inspect(intent)
+        work = {row['work_id']: row for row in detail['work']}
+        assert calls == [producer]
+        assert launches.read_text().splitlines() == [producer]
+        assert work[producer]['state'] == 'failed' and work[consumer]['state'] == 'queued'
+        assert consumer not in {row['work_id'] for row in detail['attempts']}
+        assert not detail['evidence']
+        assert 'candidate, delta or policy has drifted' in detail['attempts'][0]['detail']
+        assert source.read_text() == 'original\n' and consumer_file.read_text() == 'assert False\n'
+    finally:
+        release.touch()
+        runner.close()
+
+
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
     policy.update(inference_slots=2, verifier_slots=1)
