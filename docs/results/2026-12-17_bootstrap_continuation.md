@@ -2886,6 +2886,24 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B3 admission CLI exact proposal binding canary
+
+The admission CLI regression now compares the complete emitted qualified-claim
+event and read-only capability against independently constructed expected JSON,
+not only selected identifiers. This fixes the expected address, snapshot digest,
+source revision vector, journal revision, workspace scope, owner, generation,
+expiry, idempotency, receipt, qualified task ID, graph-artifact digest, and
+`unblocked_unknown` readiness. Existing assertions still preserve the caller's
+route, attempt, phase, and evidence only under `unverified_approval_envelope`;
+these fields do not enter the B2 wire event or confer authorization. This is a
+serialization/provenance regression, not a journal write or dispatch.
+
+Verification after the final test edit:
+
+- `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check` -> clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` -> 18 passed across four suites.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` -> 27 passed across four suites.
+
 ## B5 split-runner to Rust event-count canary
 
 The producer-consumer split-runner regression now checks the durable outcomes

@@ -820,6 +820,42 @@ fn admission_cli_emits_preview_event_without_journal_side_effects() {
         result["event"]["task"],
         r#"{"portfolio_id":"ozma","project_id":"sdk","plan_id":"p","task_id":"T1"}"#
     );
+    assert_eq!(
+        result["event"],
+        serde_json::json!({
+            "kind": "qualified_claim",
+            "task": r#"{"portfolio_id":"ozma","project_id":"sdk","plan_id":"p","task_id":"T1"}"#,
+            "address": {
+                "portfolio_id": "ozma", "project_id": "sdk", "plan_id": "p", "task_id": "T1"
+            },
+            "snapshot_digest": "g1",
+            "source_revisions": {"sdk": "rev-1"},
+            "revision": 0,
+            "paths": ["src/lib.rs"],
+            "owner": "operator-approved-worker",
+            "generation": 1,
+            "expires_at": 50,
+            "idempotency": "admission-1",
+            "receipt": "receipt"
+        })
+    );
+    assert_eq!(
+        result["capability"],
+        serde_json::json!({
+            "address": {
+                "portfolio_id": "ozma", "project_id": "sdk", "plan_id": "p", "task_id": "T1"
+            },
+            "qualified_task_id": "sdk:p:T1",
+            "snapshot_digest": "g1",
+            "graph_artifact_digest": format!("{:x}", sha2::Sha256::digest(GRAPH.as_bytes())),
+            "source_revisions": {"sdk": "rev-1"},
+            "journal_revision": 0,
+            "readiness": "unblocked_unknown",
+            "owner": "operator-approved-worker",
+            "generation": 1,
+            "expires_at": 50
+        })
+    );
 
     request["graph_json"] = serde_json::json!(GRAPH.replace("task one", "tampered graph"));
     let output = run(&request);
