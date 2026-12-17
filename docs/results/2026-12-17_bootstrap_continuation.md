@@ -1144,6 +1144,26 @@ Focused checks after recording this current-state audit:
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
 - The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
+## B1 unified CLI local-plan demonstration
+
+Executed the supported CLI using the authorized local manifest:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-final-portfolio.json
+.venv/bin/python -m ozagia portfolio brief --manifest .ozagia/portfolio.json --json ozma-sdk-coherence:interface-intent:T2 > /tmp/ozagia-bootstrap-final-brief.json
+.venv/bin/python -m ozagia portfolio impact --manifest .ozagia/portfolio.json --json ozma-sdk-coherence:interface-intent:T2 > /tmp/ozagia-bootstrap-final-impact.json
+```
+
+The three independently invoked reads agreed on export snapshot
+`ba7cf02d6d42c8092858a9f179bbd944a3e28ae736e97aee32732b6e1a7b4e6f`. The
+brief names owner `Ozagia + SDK` and blockers I1/T0; impact lists six
+consumers, including Ozagia I5/O2/O4. Graph counts: 6 members, 7 plans, 128
+tasks, 149 edges, 3 rejected rows, 1 unresolved link, 0 omissions, 0
+ambiguous task IDs, and 128 unknown CI results. All outputs were redirected to
+`/tmp`; no member checkout or manifest was changed. Source revision states
+remain stale/dirty and queue readiness remains zero-candidate, as documented
+in the current read-only boundary.
+
 ## MR1 offline route and portfolio preview smoke
 
 The existing Rust policy surfaces already cover the requested preview
