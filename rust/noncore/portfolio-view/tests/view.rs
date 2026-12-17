@@ -227,6 +227,31 @@ fn critical_path_refuses_duplicate_task_identities() {
 }
 
 #[test]
+fn all_view_projections_refuse_duplicate_dependency_edge() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    let dependency = serde_json::json!({
+        "from":"ozma-sdk-coherence:interface-intent:T2",
+        "to":"ozma-sdk-coherence:interface-intent:T0",
+        "kind":"depends_on",
+        "state":"declared"
+    });
+    value["edges"] = serde_json::json!([dependency.clone(), dependency]);
+    let input = value.to_string();
+    assert_eq!(
+        brief(&input, "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
+        "duplicate dependency edge"
+    );
+    assert_eq!(
+        impact(&input, "Svelte DOM bridge").unwrap_err(),
+        "duplicate dependency edge"
+    );
+    assert_eq!(
+        critical_path(&input).unwrap_err(),
+        "duplicate dependency edge"
+    );
+}
+
+#[test]
 fn all_view_projections_refuse_unsupported_dependency_edge_state() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     value["edges"][0]["kind"] = Value::String("depends_on".to_owned());

@@ -489,6 +489,13 @@ def test_python_views_refuse_unsupported_dependency_edge_state(tmp_path):
     with pytest.raises(ValueError, match="unsupported dependency edge state"):
         portfolio.brief(graph, "sdk:api:T0")
 
+    graph["edges"][0]["state"] = "declared"
+    graph["edges"].append(dict(graph["edges"][0]))
+    with pytest.raises(ValueError, match="duplicate dependency edge"):
+        portfolio.impact(graph, "sdk:api:T0")
+    with pytest.raises(ValueError, match="duplicate dependency edge"):
+        portfolio.brief(graph, "sdk:api:T0")
+
 
 def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path):
     import subprocess

@@ -157,14 +157,20 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     }) {
         return Err("task plan and local ID must be nonempty and delimiter-safe");
     }
-    if graph.edges.iter().any(|edge| {
-        edge.kind == "depends_on"
-            && !matches!(
-                edge.state.as_str(),
-                "" | "declared" | "resolved" | "unresolved"
-            )
-    }) {
-        return Err("unsupported dependency edge state");
+    let mut dependency_edges = BTreeSet::new();
+    for edge in &graph.edges {
+        if edge.kind != "depends_on" {
+            continue;
+        }
+        if !matches!(
+            edge.state.as_str(),
+            "" | "declared" | "resolved" | "unresolved"
+        ) {
+            return Err("unsupported dependency edge state");
+        }
+        if !dependency_edges.insert((edge.from.as_str(), edge.to.as_str())) {
+            return Err("duplicate dependency edge");
+        }
     }
     Ok(graph)
 }

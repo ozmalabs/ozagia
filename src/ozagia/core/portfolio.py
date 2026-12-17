@@ -543,12 +543,16 @@ def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
         matched = [task for task in tasks
                    if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).casefold()
                           for term in terms)]
-    if any(
-        edge.get("kind") == "depends_on"
-        and edge.get("state", "") not in {"", "declared", "resolved", "unresolved"}
-        for edge in graph.get("edges", [])
-    ):
-        raise ValueError("unsupported dependency edge state")
+    dependency_edges: set[tuple[str, str]] = set()
+    for edge in graph.get("edges", []):
+        if edge.get("kind") != "depends_on":
+            continue
+        if edge.get("state", "") not in {"", "declared", "resolved", "unresolved"}:
+            raise ValueError("unsupported dependency edge state")
+        pair = (edge.get("from"), edge.get("to"))
+        if pair in dependency_edges:
+            raise ValueError("duplicate dependency edge")
+        dependency_edges.add(pair)
     id_counts: dict[str, int] = {}
     for task in graph.get("tasks", []):
         id_counts[task["id"]] = id_counts.get(task["id"], 0) + 1

@@ -1737,6 +1737,24 @@ read-only authorized queue snapshot `045d627822c5b9430e30be33cf50675ad050b6093c5
 admitted or dispatched; G2, B2 persistence and SDK host-lease authority are
 unchanged.
 
+## Shared views reject duplicate dependency edge identity
+
+Both Python portfolio views and the Rust portfolio-view parser now reject a
+repeated `(from, to)` `depends_on` pair, including pairs whose duplicate uses a
+different resolution state. Before this correction, set-based impact traversal
+silently de-duplicated relationships, whereas critical-path evaluation could
+count the same edge twice and report an inconsistent ordered path. Rust rejects
+the snapshot before brief, impact, or critical-path projection; Python impact
+rejects before traversal and brief inherits that refusal. Regressions exercise
+duplicate-pair refusal in both clients and all Rust projections.
+
+Verification after the final edits: Python portfolio+CLI 71 passed; scoped Ruff
+clean; Rust portfolio-view 13 passed; Rust portfolio-client 13 passed; view
+rustfmt check clean. Same-snapshot authorized SDK T2 brief and impact JSON
+matched exactly on graph snapshot
+`74dddcfbf7443adf98f9c9cc3232ab863183886ed7108073b16bf8be062fd2d7`. No graph,
+journal, or member checkout was written.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
