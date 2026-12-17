@@ -238,6 +238,20 @@ cd /tmp/opencode/ozagia-bootstrap-b4
 OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
 ```
 
+## MR1 inquiry preview from the B4 replay
+
+Reran the preserved B4 lost-edit-reply case and its MR1 canary with fresh artifacts under `/tmp/ozagia-b4-outcome-review.oyk0XY` on candidate worktree commit `c342d4241af1834c869ed858c22678ca9deb50c0`; 2 passed in 16.87s. The B4 replay reports one accepted reviewed attempt (`resumed:review-2`) from the scripted loopback. Its route assessment reports 1/1 accepted artifact, a lower bound of 0.2699, predicted acceptance 0.6667, and unknown cost/delivery. The independent verifier passed on final workspace `a1dd80fcd53b03d5ec108737f4427783b69be1d9437d99d2d827ec8a632ae059`, pinned to verifier SHA-256 `271f3d5fbfcc3660008a76fefbcc29d4b6d365e2c8ade65634347155ecf8c598`. The pre-repair verifier failed on the candidate workspace. These are fixture-level artifact and test observations, not a measured recipient outcome or general model reliability.
+
+I constructed an offline `ozagia.portfolio-route-preview.v1` envelope from that replay, with explicit synthetic inquiry cases and `source_revision_state=current`; alternative costs remained null because the fixture has no comparable recipient-level cost evidence. Running `ozagia-route-policy --portfolio-preview` returned `status=common_action`, common action `reuse-independent-verifier-result`, `model_assistance_candidate_allowed=false`, recipient `unverified`, contribution `not_established_by_preview`, route `selected=null`, and retained route prediction/evidence separately. All assertions passed. This illustrates Graphic Equalisation through an observable recipient outcome and unpriced alternatives without converting the accepted review into proof of contribution or a reason to call a model.
+
+Artifacts are local temporary fixtures and are not a qualified or authorized Ozma task. No live provider was called, no source checkout or journal was written, and no production graph or route was changed.
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_mr1_cli --basetemp /tmp/ozagia-b4-outcome-review.oyk0XY/cases
+cargo run --locked --offline --quiet --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview < /tmp/ozagia-b4-inquiry-preview.json > /tmp/ozagia-b4-inquiry-report.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
