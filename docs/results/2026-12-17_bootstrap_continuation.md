@@ -1174,7 +1174,7 @@ A disposable integration probe bound this branch's `ClaimJournal` trait to the
 actual sibling `ozagia-project-task-journal::FileJournal` implementation; it
 no longer relies only on the admission crate's in-memory `Journal` test double
 for the wire shape and persistence path. The probe ran outside both checkouts
-at `/tmp/ozagia-b3-join-probe` and used synthetic fixture approvals only. It
+in an external disposable harness and used synthetic fixture approvals only. It
 passed admission of a qualified claim, append/replay of the exact
 `Event::QualifiedClaim`, identical-event retry deduplication, overlapping-path
 claim refusal for a competing qualified task, cancellation, and refusal to
@@ -1185,9 +1185,7 @@ removed by the probe.
 
 Reproduction command:
 
-```sh
-TMPDIR=/tmp cargo run --offline --locked --manifest-path /tmp/ozagia-b3-join-probe/Cargo.toml
-```
+The exact command and local harness path are retained only in ignored machine-local state.
 
 The probe is ephemeral, not checked in, and must not be mistaken for a
 production host binding: the sibling journal explicitly remains disposable,
