@@ -30,6 +30,29 @@ fn graph() -> Value {
 }
 
 #[test]
+fn additive_plan_coverage_fields_do_not_change_queue_projection() {
+    let mut enriched = graph();
+    enriched["members"][0]["plans"] = json!([{
+        "id":"p", "path":"sdk-plan.md", "digest":"plan-digest",
+        "task_count":0, "coverage_state":"no_tasks_recognized"
+    }]);
+    enriched["counts"]["plans_without_tasks"] = json!(1);
+    let baseline = project(&graph().to_string()).unwrap();
+    let covered = project(&enriched.to_string()).unwrap();
+
+    assert_eq!(covered.snapshot_digest, baseline.snapshot_digest);
+    assert_eq!(covered.candidates.iter().map(|row| &row.id).collect::<Vec<_>>(),
+               baseline.candidates.iter().map(|row| &row.id).collect::<Vec<_>>());
+    assert_eq!(covered.blocked.iter().map(|row| &row.id).collect::<Vec<_>>(),
+               baseline.blocked.iter().map(|row| &row.id).collect::<Vec<_>>());
+    assert_eq!(covered.unknown.iter().map(|row| &row.id).collect::<Vec<_>>(),
+               baseline.unknown.iter().map(|row| &row.id).collect::<Vec<_>>());
+    assert_eq!(covered.verified_done.iter().map(|row| &row.id).collect::<Vec<_>>(),
+               baseline.verified_done.iter().map(|row| &row.id).collect::<Vec<_>>());
+    assert_eq!(covered.ambiguous, baseline.ambiguous);
+}
+
+#[test]
 fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_evidence() {
     let input = graph().to_string();
     let queue = project(&input).unwrap();
