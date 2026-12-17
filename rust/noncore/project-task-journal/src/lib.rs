@@ -7,8 +7,9 @@
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
+#[cfg(unix)]
 use std::fs::OpenOptions;
-use std::io::{Read, Write};
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 pub type SourceRevisionVector = BTreeMap<String, String>;
@@ -169,29 +170,10 @@ impl JournalAccess {
 }
 
 #[cfg(windows)]
-struct JournalAccess;
-
+#[path = "journal_windows.rs"]
+mod journal_windows;
 #[cfg(windows)]
-impl JournalAccess {
-    fn new(_path: &Path) -> Result<Self, Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-    fn open_lock(&self) -> Result<std::fs::File, Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-    fn open_read(&self) -> Result<std::fs::File, Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-    fn open_append(&self) -> Result<std::fs::File, Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-    fn truncate(&self, _length: u64) -> Result<(), Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-    fn sync_parent(&self) -> Result<(), Error> {
-        Err(Error::UnsupportedPlatform)
-    }
-}
+use journal_windows::JournalAccess;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -592,6 +574,11 @@ impl FileJournal {
         if new_len > MAX_JOURNAL_BYTES {
             return Err(Error::BoundsExceeded);
         }
+        // The Windows backend uses the stable cross-process lock plus an
+        // explicit EOF seek before writing. The handle is opened relative to
+        // the pinned parent and remains protected from delete sharing.
+        file.seek(SeekFrom::End(0))
+            .map_err(|e| Error::Io(e.to_string()))?;
         file.write_all(&bytes)
             .map_err(|e| Error::CommitUncertain(e.to_string()))?;
         file.sync_all()
@@ -1278,6 +1265,7 @@ fn overlaps(left: &[String], right: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs::OpenOptions;
     use std::process::Command;
     use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -1293,6 +1281,39 @@ mod tests {
     fn remove_journal(journal: &FileJournal) {
         let _ = std::fs::remove_file(journal.path());
         let _ = std::fs::remove_file(journal.lock_path());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_file_journal_replays_and_deduplicates_with_pinned_storage() {
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        remove_journal(&journal);
+        let event = process_intent_event("call-windows-journal");
+
+        let first = journal.append(&event, 100).unwrap();
+        let replayed = journal.replay().unwrap();
+        assert_eq!(replayed.events, vec![event.clone()]);
+        let retry = journal.append(&event, 101).unwrap();
+        assert!(retry.duplicate);
+        assert_eq!(retry.seq, first.seq);
+        assert_eq!(journal.replay().unwrap().events, vec![event]);
+        remove_journal(&journal);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_file_journal_rejects_hard_link_aliases() {
+        let path = journal_path();
+        let alias = path.with_extension("alias");
+        let journal = FileJournal::new(&path);
+        remove_journal(&journal);
+        let event = process_intent_event("call-windows-hardlink");
+        journal.append(&event, 100).unwrap();
+        std::fs::hard_link(&path, &alias).unwrap();
+        assert_eq!(journal.replay(), Err(Error::InvalidPath));
+        let _ = std::fs::remove_file(alias);
+        remove_journal(&journal);
     }
 
     fn task_key(task_id: &str) -> String {
@@ -2036,6 +2057,7 @@ mod tests {
         file.write_all(&vec![b'x'; MAX_RECORD_BYTES + 1]).unwrap();
         file.write_all(b"\n").unwrap();
         file.sync_all().unwrap();
+        drop(file);
         assert_eq!(journal.replay(), Err(Error::BoundsExceeded));
         remove_journal(&journal);
     }

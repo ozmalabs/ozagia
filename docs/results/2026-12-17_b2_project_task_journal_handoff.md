@@ -329,3 +329,46 @@ Checkpoint source commit for the B2 contract:
 follow-up local commit. It does not close B3 admission, G2, or any production
 routing gate. Python `OutcomeStore` remains the canonical writer; the portfolio
 graph remains the existing B1 source.
+## Windows journal backend checkpoint (December 18)
+
+The formerly fail-closed Windows `JournalAccess` now has a separate
+`src/journal_windows.rs` implementation. It accepts drive-letter paths only,
+normalizes traversal without escaping the volume, opens components relative to
+pinned handles with `FILE_OPEN_REPARSE_POINT`, denies delete sharing, rejects
+reparse entries and multiply-linked files, validates every ancestor's owner and
+DACL mutation grants, and does not rewrite parent directory ACLs. Journal and
+lock files are opened relative to the pinned parent and set to protected
+owner-only DACLs. Journal file opens for replay, append and truncation deny
+other handles while the cross-process lock is held; lock-file DACL hardening
+first excludes concurrent writers, then opens the stable handle for
+`LockFileEx`. Append seeks to EOF under that lock, then flushes the file.
+Directory-entry power-loss
+durability is not claimed because Windows lacks a portable parent-directory
+flush here. UNC paths remain unsupported.
+
+Stable and Rust 1.70 each pass 48 Linux journal tests. `cargo check --tests`
+passes for `x86_64-pc-windows-gnu` and `x86_64-pc-windows-msvc` on stable and
+Rust 1.70. Stable `cargo package --offline --locked --allow-dirty` verifies
+18 files. Cargo 1.70 package verification passes with a vendor directory
+generated from the locked dependency set; its 16-file archive contains
+`src/journal_windows.rs`. Two Windows-only tests cover append/replay/idempotent
+retry and hard-link rejection. Stable and Rust 1.70 each pass all 44
+Windows-target tests under Wine, including both Windows-only cases; this is
+supplemental runtime evidence, not native Windows qualification. Native Windows
+ACL inheritance, reparse, lock, concurrent writer, replacement and
+commit-uncertainty tests remain required before platform parity. Windows runtime
+routing remains closed; Python `OutcomeStore` remains the canonical writer and
+no graph state changed.
+
+`src/journal_windows.rs` SHA-256:
+`5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd`. A fresh
+disposable copy of `integration/ozagia-claim-check` was retested offline against
+this worktree and the local bootstrap path dependency: 6/6 pass, including
+preview requirement, live-claim fencing, race/restart, expired overlap replay,
+cancellation, and lost-reply deduplication. `tests/claims.rs` SHA-256 remains
+`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`. Journal
+source HEAD is `c2ee8677fe5529b932509ef746c99bfd47253d40` plus this uncommitted
+Windows backend slice; bootstrap HEAD is
+`941c048c3f60fcdae48e50f860bff2c5e90d79dc` with a docs-only dirty change and
+untracked Cargo targets. This integration evidence exercises Linux behavior;
+it provides no native Windows qualification.
