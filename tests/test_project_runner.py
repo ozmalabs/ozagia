@@ -304,6 +304,31 @@ def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_p
     assert module.main(['approve', '--root', str(root), '--policy', str(policy_path)]) == 0
     assert Store.events and Store.events[-1][1] == 'project.runner.authorization'
 
+
+def test_worker_telemetry_reads_only_summary_fields(tmp_path):
+    import json
+    from ozagia.harness.project_runner import worker_telemetry
+
+    directory = tmp_path / 'workers'
+    directory.mkdir()
+    (directory / 'worker-1.json').write_text(json.dumps({
+        'model': 'fixture/model', 'model_turns': 2, 'tokens_in': 20,
+        'tokens_out': 4, 'input_usage_observations': 1,
+        'output_usage_observations': 1, 'calls': 1, 'failed_calls': 0,
+        'failed_turns': 0, 'tools_by_name': {'edit': 1}, 'elapsed_ms': 7,
+        'transcript': ['must not persist'], 'detail': 'must not persist',
+        'cost_usd': 10.0,
+    }), encoding='utf-8')
+
+    assert worker_telemetry(directory, 'worker-1', 'done') == {
+        'worker_id': 'worker-1', 'status': 'done', 'model': 'fixture/model',
+        'model_turns': 2, 'tokens_in': 20, 'tokens_out': 4,
+        'input_usage_observations': 1, 'output_usage_observations': 1,
+        'calls': 1, 'failed_calls': 0, 'failed_turns': 0,
+        'tools_by_name': {'edit': 1}, 'elapsed_ms': 7,
+    }
+    assert worker_telemetry(directory, 'missing-worker', 'done') is None
+
 @pytest.mark.parametrize(('flags', 'live_env'), [([], '1'), (['--live'], '0')])
 def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env):
     monkeypatch.setenv('OZAGIA_EVAL_LIVE', live_env)

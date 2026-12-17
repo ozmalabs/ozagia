@@ -3825,10 +3825,11 @@ The offline split-runner restart canary injects a bounded scripted worker
 receipt for producer and consumer attempts. It verifies the split runner
 allowlists those fields into independent-verification evidence and that the
 fields survive journal replay after controller SIGKILL/restart. This proves the
-persistence/replay contract for an injected receipt; the production callback's
-coordinator-worklog extraction is not directly exercised by this canary. Token
-counts in this test come from its scripted harness response; monetary cost is
-not exposed.
+persistence/replay contract for an injected receipt; it does not run the
+production coordinator callback. The callback now uses a shared bounded
+worklog-summary reader, separately tested against allowlisted metrics, absent
+records and exclusion of transcript/detail/cost fields. Token counts in the
+canary come from its scripted harness response; monetary cost is not exposed.
 
 Focused verification:
 
@@ -3854,6 +3855,18 @@ override the revocation gate.
 Rust work projection now includes canonical `evidence.recorded` entries as raw
 read-only rows, preserving record ID, sequence, source, refs, detail, revision
 pin and a stale-revision flag. This is not evidence qualification or acceptance.
+
+The production project-runner callback now uses the tested `worker_telemetry`
+reader to carry only model, token observations, turn/tool counts, elapsed time
+and worker status from the coordinator worklog. Focused verification:
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_project_runner.py tests/test_split_project_runner.py
+.venv/bin/ruff check src/ozagia/harness/project_runner.py tests/test_project_runner.py tests/test_split_project_runner.py
+```
+Result: 44 tests passed; Ruff clean. This exercises the summary-field reader
+and split evidence contract separately, not a scripted invocation of the
+production callback; the end-to-end callback/worklog join remains unproven.
 The native two-worker producer-consumer controller-SIGKILL canary reads the
 same persisted telemetry through Python journal replay and the Rust `work`
 projection, asserting both workers' model and token counts from the Rust view.
