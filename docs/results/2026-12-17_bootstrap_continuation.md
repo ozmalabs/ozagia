@@ -1564,6 +1564,26 @@ Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 pass
 
 ## Rust satisfaction evidence parity
 
+## Rust portfolio-view impact edge validation
+
+The standalone Rust snapshot reader now rejects unsupported impact-edge states
+and declared impact edges whose endpoints are absent from the supplied snapshot.
+Unresolved impact links remain valid advisory inputs; no readiness or effect
+authority is inferred. All three projections (brief, impact, critical path)
+share the same parser validation.
+
+Verification after the final Rust edits:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py
+.venv/bin/ruff check tests/test_portfolio.py src/ozagia/core/portfolio.py
+```
+Result: 14 portfolio-view Rust tests and 40 Python portfolio tests passed; Ruff
+clean. The added Rust regression covers unsupported states, dangling declared
+endpoints, and retained unresolved edges across all three read projections.
+
 ## Portfolio impact-link diagnostics
 
 The read-only portfolio projector now separates malformed impact relationships

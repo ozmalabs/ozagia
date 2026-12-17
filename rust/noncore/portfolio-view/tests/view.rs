@@ -250,6 +250,50 @@ fn critical_path_refuses_duplicate_task_identities() {
 }
 
 #[test]
+fn all_view_projections_refuse_invalid_declared_impact_edge() {
+    for (state, from, to, expected) in [
+        (
+            "inferred",
+            "ozma-sdk-coherence:interface-intent:T2",
+            "ozagia:ozagia-ui-001:O2",
+            "unsupported impact edge state",
+        ),
+        (
+            "declared",
+            "missing:plan:X",
+            "ozagia:ozagia-ui-001:O2",
+            "declared impact edge must reference tasks in the snapshot",
+        ),
+        (
+            "unresolved",
+            "ozma-sdk-coherence:interface-intent:T2",
+            "ozagia:ozagia-ui-001:O2",
+            "",
+        ),
+    ] {
+        let mut value: Value = serde_json::from_str(&graph()).unwrap();
+        value["edges"] = serde_json::json!([{
+            "from":from,
+            "to":to,
+            "kind":"impacts",
+            "state":state
+        }]);
+        let input = value.to_string();
+        for result in [
+            brief(&input, "ozma-sdk-coherence:interface-intent:T2"),
+            impact(&input, "Svelte DOM bridge"),
+            critical_path(&input),
+        ] {
+            if expected.is_empty() {
+                assert!(result.is_ok());
+            } else {
+                assert_eq!(result.unwrap_err(), expected);
+            }
+        }
+    }
+}
+
+#[test]
 fn all_view_projections_refuse_duplicate_dependency_edge() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     let dependency = serde_json::json!({

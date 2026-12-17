@@ -157,8 +157,20 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     }) {
         return Err("task plan and local ID must be nonempty and delimiter-safe");
     }
+    let task_ids: BTreeSet<_> = graph.tasks.iter().map(|task| task.id.as_str()).collect();
     let mut dependency_edges = BTreeSet::new();
     for edge in &graph.edges {
+        if edge.kind == "impacts" {
+            if !matches!(edge.state.as_str(), "declared" | "unresolved") {
+                return Err("unsupported impact edge state");
+            }
+            if edge.state == "declared"
+                && (!task_ids.contains(edge.from.as_str()) || !task_ids.contains(edge.to.as_str()))
+            {
+                return Err("declared impact edge must reference tasks in the snapshot");
+            }
+            continue;
+        }
         if edge.kind != "depends_on" {
             continue;
         }
