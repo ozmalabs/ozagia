@@ -283,6 +283,31 @@ fn repeated_establishing_dependency_edges_are_ambiguous() {
 }
 
 #[test]
+fn unresolved_and_establishing_edge_for_same_pair_is_ambiguous() {
+    let mut input = graph();
+    let candidate = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T3")
+        .unwrap();
+    candidate["plan"] = json!("p");
+    candidate["local_id"] = json!("T3");
+    candidate["needs"] = json!(["T0"]);
+    candidate["unknown_dependencies"] = json!(["T0"]);
+    candidate["readiness"] = json!("blocked");
+    candidate["blockers"] = json!(["sdk:p:T0", "T0"]);
+    input["edges"] = json!([
+        {"from":"sdk:p:T3", "to":"sdk:p:T0", "kind":"depends_on", "state":"declared"},
+        {"from":"sdk:p:T3", "to":"sdk:p:T0", "kind":"depends_on", "state":"unresolved"}
+    ]);
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.ambiguous.iter().any(|id| id == "sdk:p:T3"));
+    assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert!(!queue.blocked.iter().any(|row| row.id == "sdk:p:T3"));
+}
+
+#[test]
 fn duplicate_dependency_declarations_are_ambiguous() {
     for field in ["needs", "unknown_dependencies"] {
         let mut input = graph();

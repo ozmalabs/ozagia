@@ -1633,6 +1633,24 @@ Checks after the final Rust edits:
 
 No journal append, admission, lease, or dispatch took place.
 
+## Dependency edges cannot disagree on resolution state
+
+The queue now detects duplicate `(from, to)` dependency pairs across all edge
+states, including one establishing edge plus one `unresolved` edge. Previously
+only the establishing edges entered the duplicate set, which could let a
+contradictory resolution declaration pass if the task-level arrays reflected
+the establishing edge. Regression
+`unresolved_and_establishing_edge_for_same_pair_is_ambiguous` asserts the source
+is excluded from every queue category. A unique unresolved edge remains valid
+as a non-establishing declaration.
+
+Verification after the final change: Rust queue tests 24 passed; admission 15
+passed; portfolio client 13 passed; disposable B2 harness six passed; queue
+format check clean. The fresh authorized graph projection at snapshot
+`a00d0df3f27f32a3b92657894e6a64503119114de4c54c9f5eacd6e50c5cf078` remains 0
+candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous. No source
+checkout or journal was written.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional

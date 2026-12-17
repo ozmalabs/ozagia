@@ -198,15 +198,15 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         if edge.kind != "depends_on" {
             continue;
         }
+        let unique_pair = dependency_edge_pairs
+            .entry(edge.from.clone())
+            .or_default()
+            .insert(edge.to.clone());
+        if !unique_pair {
+            invalid_dependency_sources.insert(edge.from.as_str());
+        }
         match edge.state.as_str() {
             "" | "declared" | "resolved" => {
-                let unique_pair = dependency_edge_pairs
-                    .entry(edge.from.clone())
-                    .or_default()
-                    .insert(edge.to.clone());
-                if !unique_pair {
-                    invalid_dependency_sources.insert(edge.from.as_str());
-                }
                 resolved_dependencies
                     .entry(edge.from.clone())
                     .or_default()
