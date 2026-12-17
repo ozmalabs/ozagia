@@ -130,6 +130,50 @@ the stakes with a throwaway design sketch and a small irreversible data migratio
 consequences, not role labels or diff size, should drive scrutiny. Record actual
 detection stage and attributable rework as delayed evidence, including near misses.
 
+## Confidence required depends on the decision at stake
+
+Distinguish **reliability** (how often this route clears the quality bar on
+comparable work), **confidence** (how well the evidence constrains that rate)
+and **residual risk** (what harm could still escape the proposed checks).
+Confidence belongs to a specific claim, task population and execution profile,
+not to a model globally. Self-reported certainty is not independent evidence.
+High confidence in poor performance rules a route out.
+
+Derive assurance defaults from the consequence of the **next commitment**.
+The same proposal can be suitable for exploration but insufficient to freeze
+an SDK contract. Before ranking by speed or cost, apply the following:
+
+1. State the required acceptance rate and evidence standard for this use.
+   Compare a conservative lower bound on acceptance with the required rate.
+   Report the estimate, interval method and level, relevant independent support,
+   comparable failures, freshness, missing dimensions and distribution shifts.
+   Check critical skills separately; plentiful edit evidence cannot establish
+   architectural judgment. If multiple bounds support one joint claim, use a
+   joint assessment or adjust for multiplicity.
+2. Separately bound consequential escapes under the proposed checks. For each
+   critical harm, compare a conservative upper estimate of its probability with
+   the permitted exposure and consider severity even for rare outcomes. Include
+   uncertainty about detection, common blind spots and downstream adoption.
+   Do not infer escape risk from `1 - acceptance`: a rejected draft may be
+   harmless; an accepted design may conceal a flaw. No observed escapes does
+   not imply zero risk, especially before downstream outcomes have matured.
+3. Return `eligible`, `insufficient evidence`, `below floor` or `risk exceeds
+   limit`, with the binding reason. If the estimate looks good but uncertainty
+   spans the threshold, identify the cheapest evidence that could resolve it:
+   a matched trial, consumer prototype, independent counterexample or rollback
+   rehearsal. Prefer reversible work while uncertain. A better model is not
+   the only remedy. Reassess before adoption; do not block unrelated work.
+
+MR1/MR2 fixture: two routes have 19/20 and 950/1000 accepted outcomes. For
+independent matched binary trials, one-sided 95% Wilson lower bounds are 80.4%
+and 93.7%. At an illustrative 90% required rate only the second clears the
+reliability evidence gate. Neither result alone establishes acceptable escape
+risk. Repeat with 1,000 retries on one task, a changed model revision and a
+reviewer sharing the author's assumptions. Do not reuse the independent-trial
+bound for clustered, weighted or shifted data. Check interval coverage against
+later outcomes by risk tier and flag overconfidence. Keep technical thresholds
+in policy defaults rather than requiring users to set statistical parameters.
+
 ## Policy without mandatory configuration
 
 Expose Auto, lowest cost, fastest delivery, highest verified quality, local only,
