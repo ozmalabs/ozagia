@@ -93,6 +93,29 @@ fn additive_plan_coverage_fields_do_not_change_queue_projection() {
 }
 
 #[test]
+fn queue_projection_is_stable_when_member_task_and_edge_order_changes() {
+    let mut forward = graph();
+    forward["edges"] = json!([
+        {"from":"sdk:p:T2", "to":"sdk:p:T1", "kind":"depends_on", "state":"resolved"},
+        {"from":"sdk:p:T3", "to":"sdk:p:T0", "kind":"depends_on", "state":"unresolved"}
+    ]);
+    forward["tasks"][1]["plan"] = json!("p");
+    forward["tasks"][1]["local_id"] = json!("O1");
+
+    let baseline = project(&forward.to_string()).unwrap();
+    let mut permuted = forward.clone();
+    permuted["members"].as_array_mut().unwrap().reverse();
+    permuted["tasks"].as_array_mut().unwrap().reverse();
+    permuted["edges"].as_array_mut().unwrap().reverse();
+    let actual = project(&permuted.to_string()).unwrap();
+
+    assert_eq!(
+        serde_json::to_vec(&actual).unwrap(),
+        serde_json::to_vec(&baseline).unwrap()
+    );
+}
+
+#[test]
 fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_evidence() {
     let input = graph().to_string();
     let queue = project(&input).unwrap();

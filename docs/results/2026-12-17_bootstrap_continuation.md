@@ -1861,6 +1861,30 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## B3 queue preview permutation invariant
+
+The Rust queue test now permutes member, task, and dependency-edge order in one
+snapshot and asserts byte-identical serialized queue reports. This directly
+checks that candidate, blocked, unknown, verified-done and ambiguity projections
+are independent of manifest row order, with the same pinned digest. The queue
+implementation already sorted output categories; this regression makes that
+contract explicit. It remains a read-only projection, not admission.
+
+Verification after the final test edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+```
+
+Result: format check clean; portfolio queue 25 passed, including the new
+permutation case. No portfolio journal or task admission was performed.
+
+Pilot boundary is unchanged: B2's durable journal contract and the production
+coordinator binding remain external gates; B3 still lacks journal-backed
+admission/effect recovery, and B5's multi-worker independent verification and
+restart-resume acceptance have not been exercised.
+
 ## B4 scripted disposable repair and review journey
 
 Added an end-to-end native-agent fixture that exercises the script through
