@@ -673,7 +673,7 @@ cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.to
 cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
 ```
 
-Results: route-policy **23 passed** across five suites; formatting and strict Clippy passed. The current authorized graph at digest `fa603e1c202a482172a1424d0c68bb4896d6dbaa7f553da7e469486729b1bc96` had 132 tasks, all CI unknown, and Rust queue partition 93 blocked, 39 unknown, zero candidates. This live graph has no failed-CI task to exercise the new branch; the regression is synthetic and does not grant routing, admission, or dispatch authority.
+Results: route-policy **23 passed** across five suites; formatting and strict Clippy passed. The pre-commit authorized graph at digest `fa603e1c202a482172a1424d0c68bb4896d6dbaa7f553da7e469486729b1bc96` had 132 tasks, all CI unknown, and Rust queue partition 93 blocked, 39 unknown, zero candidates. This live graph has no failed-CI task to exercise the new branch; the regression is synthetic and does not grant routing, admission, or dispatch authority. After commit `ae14f22b61`, a fresh graph at `d4c2c25022075f670cf352482717aa8ae90361010c92db0a3f29176f6b603020` retained 132 tasks/154 edges and one unresolved impact. Python/Rust SDK I2 brief and impact consumer IDs matched on the same bytes: 3 brief consumers, 7 impact consumers; queue remained 93 blocked, 39 unknown, and 0 candidates. This digest supersedes the prior export for current-state claims.
 
 ## Latest authorized graph and B3 gate
 
