@@ -1871,7 +1871,8 @@ the crate boundary, not a production host implementation.
 
 Three offline cases passed: one approved, pinned candidate appends one B2
 qualified-claim event and replays with its full owner address, source path and
-revision zero; retrying the identical approval is deduplicated after replay;
+revision zero; after closing and reopening the journal, retrying the identical
+approval is deduplicated without a second event;
 a changed claim and a stale source revision are refused before an extra event
 or journal creation; an overlapping claim on a different qualified task loses
 before append; cancellation is replayed and a commit after cancellation is
@@ -1893,9 +1894,10 @@ TMPDIR=/tmp cargo fmt --manifest-path /tmp/ozagia-admission-journal-join/Cargo.t
 TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
 ```
 
-Result: formatting clean; 3 joined admission/journal tests passed. The harness
-and its journal files are under `/tmp`; no sibling checkout, portfolio graph,
-plan, or external workspace was written.
+Result: formatting clean; 3 joined admission/journal tests passed, including
+retry after closing and reopening the journal. The harness and its journal
+files are under `/tmp`; no sibling checkout, portfolio graph, plan, or external
+workspace was written.
 
 ## B3 queue preview permutation invariant
 
