@@ -8,7 +8,10 @@ use axum::{
     http::{header, HeaderMap, Method, Request, StatusCode, Uri},
 };
 use http_body_util::BodyExt;
-use ozagia_status_api::{router, AuthOutcome, Authenticator, StatusSource, StatusSourceError};
+use ozagia_status_api::{
+    router, router_with_apertures, ApertureSource, ApertureSourceError, AuthOutcome, Authenticator,
+    StatusSource, StatusSourceError,
+};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -55,8 +58,29 @@ impl StatusSource for FakeStatus {
     }
 }
 
+#[derive(Default)]
+struct FakeApertures {
+    calls: AtomicUsize,
+    fail: AtomicBool,
+}
+
+impl ApertureSource for FakeApertures {
+    fn apertures(&self) -> Result<Value, ApertureSourceError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.fail.load(Ordering::SeqCst) {
+            Err(ApertureSourceError)
+        } else {
+            Ok(json!({"architecture": {"id": "architecture", "title": "Architecture"}}))
+        }
+    }
+}
+
 fn app(source: Arc<FakeStatus>) -> axum::Router {
     router(Arc::new(FakeAuth), source)
+}
+
+fn app_with_apertures(source: Arc<FakeApertures>) -> axum::Router {
+    router_with_apertures(Arc::new(FakeAuth), Arc::new(FakeStatus::default()), source)
 }
 
 async fn request(
@@ -323,4 +347,93 @@ async fn provider_failure_is_unavailable_and_never_claims_a_status() {
         serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
         "status_unavailable"
     );
+}
+
+#[tokio::test]
+async fn apertures_route_is_authenticated_read_only_and_has_an_empty_query_contract() {
+    let source = Arc::new(FakeApertures::default());
+    let app = app_with_apertures(source.clone());
+
+    let denied = request(app.clone(), Method::GET, "/api/apertures", None).await;
+    assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+
+    let denied_role = request(
+        app.clone(),
+        Method::GET,
+        "/api/apertures",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(denied_role.status(), StatusCode::FORBIDDEN);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+
+    let response = request(
+        app.clone(),
+        Method::GET,
+        "/api/apertures?token=fixture-token",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(payload["architecture"]["title"], "Architecture");
+
+    let expected_length = request(
+        app.clone(),
+        Method::GET,
+        "/api/apertures",
+        Some("system-token"),
+    )
+    .await;
+    let expected_length = body(expected_length).await.len().to_string();
+    let head = request(
+        app.clone(),
+        Method::HEAD,
+        "/api/apertures",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(head.status(), StatusCode::OK);
+    assert_eq!(head.headers()[header::CONTENT_LENGTH], expected_length);
+    assert!(body(head).await.is_empty());
+
+    for method in [Method::POST, Method::OPTIONS] {
+        let response = request(app.clone(), method, "/api/apertures", Some("system-token")).await;
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers()[header::ALLOW], "GET, HEAD");
+    }
+
+    let response = request(
+        app.clone(),
+        Method::GET,
+        "/api/apertures?top=3",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "unsupported_parameter"
+    );
+    assert_eq!(source.calls.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn apertures_source_failure_is_unavailable_and_does_not_claim_a_catalog() {
+    let source = Arc::new(FakeApertures::default());
+    source.fail.store(true, Ordering::SeqCst);
+    let response = request(
+        app_with_apertures(source.clone()),
+        Method::GET,
+        "/api/apertures",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "apertures_unavailable"
+    );
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
 }

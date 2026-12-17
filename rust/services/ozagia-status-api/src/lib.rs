@@ -44,28 +44,64 @@ pub trait StatusSource: Send + Sync + 'static {
     fn status(&self, top: usize) -> Result<Value, StatusSourceError>;
 }
 
+pub trait ApertureSource: Send + Sync + 'static {
+    fn apertures(&self) -> Result<Value, ApertureSourceError>;
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 pub struct StatusSourceError;
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+pub struct ApertureSourceError;
 
 #[derive(Clone)]
 struct ApiState {
     authenticator: Arc<dyn Authenticator>,
     source: Arc<dyn StatusSource>,
+    aperture_source: Option<Arc<dyn ApertureSource>>,
 }
 
 /// Build a single-route router over explicitly supplied trusted boundaries.
 pub fn router(authenticator: Arc<dyn Authenticator>, source: Arc<dyn StatusSource>) -> Router {
+    build_router(authenticator, source, None)
+}
+
+/// Build the read-only status and aperture routes over injected sources.
+/// The host remains responsible for constructing sources with appropriate
+/// repository scope and filesystem policy.
+pub fn router_with_apertures(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    aperture_source: Arc<dyn ApertureSource>,
+) -> Router {
+    build_router(authenticator, source, Some(aperture_source))
+}
+
+fn build_router(
+    authenticator: Arc<dyn Authenticator>,
+    source: Arc<dyn StatusSource>,
+    aperture_source: Option<Arc<dyn ApertureSource>>,
+) -> Router {
     let state = ApiState {
         authenticator,
         source,
+        aperture_source,
     };
-    Router::new()
-        .route(
-            "/api/status",
-            get(get_status)
-                .head(head_status)
+    let mut router = Router::new().route(
+        "/api/status",
+        get(get_status)
+            .head(head_status)
+            .fallback(method_not_allowed),
+    );
+    if state.aperture_source.is_some() {
+        router = router.route(
+            "/api/apertures",
+            get(get_apertures)
+                .head(head_apertures)
                 .fallback(method_not_allowed),
-        )
+        );
+    }
+    router
         .layer(middleware::from_fn_with_state(state.clone(), authenticate))
         .with_state(state)
 }
@@ -143,6 +179,47 @@ async fn head_status(
         },
         Err(error) => error_response(error.status, error.code, &error.message, true),
     }
+}
+
+async fn get_apertures(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    match validate_empty_query(&query) {
+        Ok(()) => match state.aperture_source.as_ref() {
+            Some(source) => match source.apertures() {
+                Ok(apertures) => json_response(StatusCode::OK, apertures, false),
+                Err(_) => apertures_unavailable(false),
+            },
+            None => apertures_unavailable(false),
+        },
+        Err(error) => error_response(error.status, error.code, &error.message, false),
+    }
+}
+
+async fn head_apertures(
+    State(state): State<ApiState>,
+    Extension(query): Extension<RawQuery>,
+) -> Response {
+    match validate_empty_query(&query) {
+        Ok(()) => match state.aperture_source.as_ref() {
+            Some(source) => match source.apertures() {
+                Ok(apertures) => json_response(StatusCode::OK, apertures, true),
+                Err(_) => apertures_unavailable(true),
+            },
+            None => apertures_unavailable(true),
+        },
+        Err(error) => error_response(error.status, error.code, &error.message, true),
+    }
+}
+
+fn apertures_unavailable(head: bool) -> Response {
+    error_response(
+        StatusCode::SERVICE_UNAVAILABLE,
+        "apertures_unavailable",
+        "apertures are unavailable",
+        head,
+    )
 }
 
 async fn method_not_allowed() -> Response {
@@ -253,6 +330,24 @@ fn parse_top(query: &RawQuery) -> Result<usize, QueryError> {
         ));
     }
     Ok(parsed)
+}
+
+fn validate_empty_query(query: &RawQuery) -> Result<(), QueryError> {
+    let unknown = query
+        .0
+        .keys()
+        .filter(|key| key.as_str() != "token")
+        .cloned()
+        .collect::<Vec<_>>();
+    if unknown.is_empty() {
+        Ok(())
+    } else {
+        Err(query_error(
+            StatusCode::BAD_REQUEST,
+            "unsupported_parameter",
+            format!("unsupported query parameter(s): {}", unknown.join(", ")),
+        ))
+    }
 }
 
 fn query_error(status: StatusCode, code: &'static str, message: String) -> QueryError {
