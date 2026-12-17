@@ -3059,6 +3059,25 @@ Checks after the final test edit:
 - `.venv/bin/ruff check tests/test_route_request.py` -> clean.
 - Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
 
+## B3 claim is not host lease: boundary regression
+
+Confirmed the Rust admission adapter preserves `unblocked_unknown` as operator-
+approval scope only, emits the exact B2 `QualifiedClaim` wire contract, and does
+not itself start a worker or acquire the SDK shared host lease. The separate
+six-case sibling journal harness passed race, replay, cancellation, stale epoch,
+preview and lost-reply checks. Thus the claim journal enforces its own task/path
+claim contract, but the SDK worker host lease remains a distinct authority and
+is not established by these tests.
+
+Verification:
+
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml --test admission explicit_approval_binds_qualified_task_and_preserves_unknown_readiness` -> 1 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml --test admission emitted_event_matches_b2_qualified_claim_contract` -> 1 passed.
+- `TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-claim-check-target cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml` -> 6 passed.
+
+No SDK lease provider, live dispatcher, G2 authority, or production writer was
+invoked; no eligible work was claimed for execution.
+
 ## B3 pause, resume and admission fencing canary
 
 Re-ran four offline coordinator cases: unapproved policy and out-of-scope edits
