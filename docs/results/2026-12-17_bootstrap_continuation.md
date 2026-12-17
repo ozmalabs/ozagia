@@ -4235,6 +4235,18 @@ CI states are unknown. Therefore current portfolio export has no eligible
 unclaimed work; these counts are snapshot facts, not evidence of completeness
 or acceptance.
 
+The Python graph's `critical_path` and Rust portfolio-client `critical-path`
+projection were also compared on these exact exported bytes. Their projections
+are identical: a 13-task path, `state=partial`, and
+`unresolved_dependencies=true`; both outputs carry snapshot
+`1cf556efefb392fe593195416a9005c8eaa6790d2dc9c9c9a644af9e5f0aa80d`. This
+confirms that the Rust reader preserves unresolved dependency uncertainty
+instead of presenting the computed path as complete. Command:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- critical-path < /tmp/ozagia-bootstrap-final-current-graph.json
+```
+
 Commands:
 
 ```sh
