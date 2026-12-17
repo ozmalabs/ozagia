@@ -1890,14 +1890,14 @@ admission crate's documented `QualifiedClaim` JSON shape and mapped it to B2's
 native event; the integration was not added to either repository. This probes
 the crate boundary, not a production host implementation.
 
-Four offline cases passed: one approved, pinned candidate appends one B2
+Five offline cases passed: one approved, pinned candidate appends one B2
 qualified-claim event and replays with its full owner address, source path and
 revision zero; after closing and reopening the journal, retrying the identical
 approval is deduplicated without a second event;
 a changed claim and a stale source revision are refused before an extra event
 or journal creation; overlapping claims for different qualified tasks race on
-the same journal path and only one event wins; cancellation is replayed and a
-commit after cancellation is refused. The journal's own locked append path remains authoritative. This does
+the same journal path and only one event wins, while disjoint scopes both
+append; cancellation is replayed and a commit after cancellation is refused. The journal's own locked append path remains authoritative. This does
 not prove host lease binding, actual worker effect, production writer
 hardening, or restart-resume of coordinator execution.
 
@@ -1913,13 +1913,15 @@ Verification from the disposable directory:
 ```sh
 TMPDIR=/tmp cargo fmt --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml -- --check
 TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml
+for run in $(seq 1 20); do TMPDIR=/tmp cargo test --offline --quiet --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml concurrent_ >/dev/null; done
 TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
 ```
 
-Results: formatting clean; joined adapter 4 passed, including parallel
-one-winner arbitration and retry after closing and reopening the journal;
-separate B2 claim/replay contract 6 passed, covering race/restart, expiry,
-cancellation fencing, lost-reply deduplication and preview requirements. The harness and its journal files are under `/tmp`; no sibling
+Results: formatting clean; joined adapter 5 passed, including conflicting
+one-winner and disjoint two-winner scope arbitration, plus retry after journal
+reopen. Both concurrency-only tests passed in 20 repeated test runs. Separate
+B2 claim/replay contract 6 passed, covering race/restart, expiry, cancellation
+fencing, lost-reply deduplication and preview requirements. The harness and its journal files are under `/tmp`; no sibling
 checkout, portfolio graph, plan, or external workspace was written.
 
 ## B3 queue preview permutation invariant
