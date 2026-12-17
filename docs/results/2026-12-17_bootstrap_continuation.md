@@ -965,6 +965,16 @@ explicit local manifest to `/tmp/ozagia-bootstrap-current-graph.json`; the Rust
 queue CLI consumed those exact bytes and wrote its projection to
 `/tmp/ozagia-bootstrap-current-queue.json`. Temporary files are not committed.
 
+A subsequent live B1 parity canary freshly loaded the authorized manifest and
+fed one canonical JSON byte string to Python and Rust `brief`/`impact` clients.
+For SDK task `ozma-sdk-coherence:interface-intent:T2`, both clients matched
+snapshot `785a958cd9fab7567dddd02c044cdec5670eb596da8f2dacbbbc44b508b43cf1`,
+owner `Ozagia + SDK`, blockers `I1` and `T0`, and same-plan brief consumer `T3`.
+Both impact projections returned the same six consumers, including Ozagia O2,
+O4, and I5. Assertions passed; this fresh export has a different digest from
+the earlier queue-count refresh because the local source snapshots changed
+between reads. Both runs are read-only and use their own pinned graph bytes.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:
