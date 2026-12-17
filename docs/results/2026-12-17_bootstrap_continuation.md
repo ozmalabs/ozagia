@@ -1019,3 +1019,29 @@ cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.to
 ```
 
 Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 passed; scoped Ruff passed. The preceding full repository run remains 9,956 passed, 90 skipped, 31 failed, 16 errors, with environment and checkout-sensitive blockers detailed in `2026-12-17_mr1_inquiry_preview.md`. No claim of whole-suite green or complete end-to-end goal exit.
+
+## Rust satisfaction evidence parity
+
+The Rust read-only work projection now refuses to report an intent as
+`satisfied` unless the transition references prior outcome and decision records
+for that same intent. The outcome must be satisfied, pinned to the current
+revision, contain evidence references, and point to an approved decision for
+the same current revision. That decision must itself reference a prior gate on
+the same intent and revision. This matches the canonical Python
+`OutcomeState.resolve_satisfaction` binding requirements and intentionally
+fails closed for malformed or unsupported histories.
+
+The regression uses a real offline Python `OutcomeStore` JSONL journal, proves
+the approved/evidenced transition projects as `satisfied`, then rebuilds valid
+record hashes and chain after removing evidence or changing approval to
+rejection. Rust refuses both semantically invalid journals without stdout.
+This is evidence validation for a read-only projection, not authority to mark
+work complete or execute effects.
+
+Checks after the final source/test edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 12 passed (9 unit, 3 CLI).
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_rust_satisfied_projection_requires_real_current_evidence_and_approval tests/test_outcomes.py::test_satisfied_requires_outcome_evidence_and_approved_decision` → 2 passed.
+- `.venv/bin/ruff check tests/test_portfolio.py` → clean.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed.

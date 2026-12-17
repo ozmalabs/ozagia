@@ -67,6 +67,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     let mut intent_state = String::new();
     let mut current_revision = String::new();
     let mut current_revision_number = 0_u64;
+    let mut prior_records = std::collections::BTreeMap::<String, Value>::new();
     let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
     let mut attempts = std::collections::BTreeMap::<String, AttemptRow>::new();
     for line in text.split_terminator('\n') {
@@ -159,6 +160,76 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 };
                 if from != intent_state || !allowed {
                     return Err("intent transition violates canonical lifecycle rules".into());
+                }
+                if to == "satisfied" {
+                    let outcome_ref = data
+                        .get("outcome_ref")
+                        .and_then(Value::as_str)
+                        .ok_or("satisfied transition outcome reference missing")?;
+                    let decision_ref = data
+                        .get("decision_ref")
+                        .and_then(Value::as_str)
+                        .ok_or("satisfied transition decision reference missing")?;
+                    let outcome_record = prior_records
+                        .get(outcome_ref)
+                        .filter(|record| {
+                            record.get("event").and_then(Value::as_str) == Some("outcome.recorded")
+                                && record.get("intent_id").and_then(Value::as_str) == Some(intent_id)
+                        })
+                        .ok_or("satisfied transition outcome is not a prior outcome record for this intent")?;
+                    let outcome = outcome_record
+                        .get("payload")
+                        .ok_or("satisfied transition outcome payload is missing")?;
+                    if outcome.get("status").and_then(Value::as_str) != Some("satisfied")
+                        || outcome.get("revision_hash").and_then(Value::as_str)
+                            != Some(current_revision.as_str())
+                        || outcome
+                            .get("evidence_refs")
+                            .and_then(Value::as_array)
+                            .is_none_or(Vec::is_empty)
+                        || outcome.get("decision_ref").and_then(Value::as_str) != Some(decision_ref)
+                    {
+                        return Err("satisfied transition outcome lacks current evidence or decision binding".into());
+                    }
+                    let decision_record = prior_records
+                        .get(decision_ref)
+                        .filter(|record| {
+                            record.get("event").and_then(Value::as_str) == Some("decision.recorded")
+                                && record.get("intent_id").and_then(Value::as_str) == Some(intent_id)
+                        })
+                        .ok_or("satisfied transition decision is not a prior decision record for this intent")?;
+                    let decision = decision_record
+                        .get("payload")
+                        .ok_or("satisfied transition decision payload is missing")?;
+                    if decision.get("decision").and_then(Value::as_str) != Some("approved")
+                        || decision.get("revision_hash").and_then(Value::as_str)
+                            != Some(current_revision.as_str())
+                    {
+                        return Err("satisfied transition lacks a current approved decision".into());
+                    }
+                    let gate_id = decision
+                        .get("gate_id")
+                        .and_then(Value::as_str)
+                        .ok_or("approved decision gate reference missing")?;
+                    let gate_exists = prior_records.values().any(|record| {
+                        record.get("event").and_then(Value::as_str) == Some("gate.created")
+                            && record.get("intent_id").and_then(Value::as_str) == Some(intent_id)
+                            && record
+                                .get("payload")
+                                .and_then(|payload| payload.get("gate_id"))
+                                .and_then(Value::as_str)
+                                == Some(gate_id)
+                            && record
+                                .get("payload")
+                                .and_then(|payload| payload.get("revision_hash"))
+                                .and_then(Value::as_str)
+                                == Some(current_revision.as_str())
+                    });
+                    if !gate_exists {
+                        return Err(
+                            "satisfied transition decision has no current prior gate".into()
+                        );
+                    }
                 }
                 intent_state = to.to_owned();
             }
@@ -474,6 +545,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 }
             }
         }
+        prior_records.insert(required_string(&record, "record_id")?.to_owned(), record);
     }
     if !intent_seen {
         return Err(format!("intent not found: {intent_id}"));
@@ -1229,6 +1301,164 @@ mod journal_tests {
                 .unwrap_err()
                 .contains("intent revision follows a terminal transition")
         );
+    }
+
+    #[test]
+    fn satisfaction_requires_prior_evidence_and_current_approval() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let h1 = required_string(&first, "record_hash").unwrap().to_owned();
+        let gate = lifecycle_record(
+            2,
+            Some(&h1),
+            "gate.created",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.gate.v1", "intent_id":"intent-1", "gate_id":"gate-1",
+                "revision_hash":revision, "required":true
+            }),
+        );
+        let h_gate = required_string(&gate, "record_hash").unwrap().to_owned();
+        let decision = lifecycle_record(
+            3,
+            Some(&h_gate),
+            "decision.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.decision.v1", "intent_id":"intent-1", "gate_id":"gate-1",
+                "revision_hash":revision, "decision":"approved", "evidence_refs":[]
+            }),
+        );
+        let decision_id = required_string(&decision, "record_id").unwrap().to_owned();
+        let h2 = required_string(&decision, "record_hash")
+            .unwrap()
+            .to_owned();
+        let outcome = lifecycle_record(
+            4,
+            Some(&h2),
+            "outcome.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1", "status":"satisfied",
+                "revision_hash":revision, "evidence_refs":["evidence:verified"],
+                "decision_ref":decision_id, "summary":"verified"
+            }),
+        );
+        let outcome_id = required_string(&outcome, "record_id").unwrap().to_owned();
+        let h3 = required_string(&outcome, "record_hash").unwrap().to_owned();
+        let transition = lifecycle_record(
+            5,
+            Some(&h3),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"satisfied", "reason":"accepted",
+                "outcome_ref":outcome_id, "decision_ref":decision_id, "request_hash":"fixture"
+            }),
+        );
+        let projected = project_work(
+            &journal(&[
+                first.clone(),
+                gate.clone(),
+                decision.clone(),
+                outcome.clone(),
+                transition,
+            ]),
+            "intent-1",
+        )
+        .unwrap();
+        assert_eq!(projected["intent_state"], "satisfied");
+
+        let empty_evidence = lifecycle_record(
+            4,
+            Some(&h2),
+            "outcome.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1", "status":"satisfied",
+                "revision_hash":revision, "evidence_refs":[],
+                "decision_ref":decision_id, "summary":"unverified"
+            }),
+        );
+        let empty_outcome_id = required_string(&empty_evidence, "record_id")
+            .unwrap()
+            .to_owned();
+        let h3 = required_string(&empty_evidence, "record_hash")
+            .unwrap()
+            .to_owned();
+        let invalid_transition = lifecycle_record(
+            5,
+            Some(&h3),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"satisfied", "reason":"accepted",
+                "outcome_ref":empty_outcome_id, "decision_ref":decision_id, "request_hash":"fixture"
+            }),
+        );
+        assert!(project_work(
+            &journal(&[
+                first.clone(),
+                gate.clone(),
+                decision,
+                empty_evidence,
+                invalid_transition
+            ]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("lacks current evidence or decision binding"));
+
+        let rejected = lifecycle_record(
+            3,
+            Some(&h_gate),
+            "decision.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.decision.v1", "intent_id":"intent-1",
+                "gate_id":"gate-1", "revision_hash":revision,
+                "decision":"rejected", "evidence_refs":[]
+            }),
+        );
+        let rejected_id = required_string(&rejected, "record_id").unwrap().to_owned();
+        let rejected_hash = required_string(&rejected, "record_hash")
+            .unwrap()
+            .to_owned();
+        let rejected_outcome = lifecycle_record(
+            4,
+            Some(&rejected_hash),
+            "outcome.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1",
+                "status":"satisfied", "revision_hash":revision,
+                "evidence_refs":["evidence:verified"], "decision_ref":rejected_id
+            }),
+        );
+        let rejected_outcome_id = required_string(&rejected_outcome, "record_id")
+            .unwrap()
+            .to_owned();
+        let rejected_outcome_hash = required_string(&rejected_outcome, "record_hash")
+            .unwrap()
+            .to_owned();
+        let invalid_rejection_transition = lifecycle_record(
+            5,
+            Some(&rejected_outcome_hash),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"satisfied", "reason":"accepted",
+                "outcome_ref":rejected_outcome_id, "decision_ref":rejected_id,
+                "request_hash":"fixture"
+            }),
+        );
+        assert!(project_work(
+            &journal(&[
+                first,
+                gate,
+                rejected,
+                rejected_outcome,
+                invalid_rejection_transition
+            ]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("lacks a current approved decision"));
     }
 
     #[test]

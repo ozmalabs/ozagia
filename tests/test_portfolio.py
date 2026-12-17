@@ -554,6 +554,80 @@ def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     assert "at least one searchable term" in captured.err
 
 
+def test_rust_satisfied_projection_requires_real_current_evidence_and_approval(tmp_path):
+    import subprocess
+
+    from ozagia.core.outcomes.store import OutcomeStore
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    store = OutcomeStore(root, state_dir=root / "state")
+    intent_id = store.submit_intent(
+        "offline satisfaction projection", intent_id="intent-satisfied"
+    )["intent_id"]
+    store.transition_intent(intent_id, "running")
+    store.record_gate(intent_id, "gate-1", required=True)
+    decision = store.record_decision(intent_id, "gate-1", "approved", detail="offline approval")
+    outcome = store.record_outcome(
+        intent_id,
+        status="satisfied",
+        evidence_refs=["evidence:offline-check"],
+        decision_ref=decision["decision_ref"],
+        summary="verified",
+    )
+    store.transition_intent(intent_id, "satisfied", outcome_ref=outcome["outcome_ref"])
+    command = [
+        "cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+        "rust/noncore/portfolio-client/Cargo.toml", "--", "work", intent_id,
+    ]
+
+    projected = subprocess.run(
+        command, input=store.journal.read_bytes(), capture_output=True, check=True
+    )
+    result = json.loads(projected.stdout)
+    assert result["intent_state"] == "satisfied"
+    assert result["cursor"] == 6
+    assert result["authority"] == "read_only_projection"
+
+    from ozagia.core.outcomes.records import make_record
+
+    original = [json.loads(line) for line in store.journal.read_text().splitlines()]
+
+    def rechain(*, empty_evidence=False, reject_decision=False):
+        previous = None
+        id_map = {}
+        rebuilt = []
+        for raw in original:
+            payload = dict(raw["payload"])
+            if raw["event"] == "decision.recorded" and reject_decision:
+                payload["decision"] = "rejected"
+            elif raw["event"] == "outcome.recorded":
+                payload["decision_ref"] = id_map[payload["decision_ref"]]
+                if empty_evidence:
+                    payload["evidence_refs"] = []
+            elif raw["event"] == "intent.transitioned" and payload["to_state"] == "satisfied":
+                payload["decision_ref"] = id_map[payload["decision_ref"]]
+                payload["outcome_ref"] = id_map[payload["outcome_ref"]]
+            record = make_record(
+                seq=raw["seq"], event=raw["event"], intent_id=raw["intent_id"],
+                actor=raw["actor"], timestamp=raw["timestamp"], payload=payload,
+                idempotency_key=raw["idempotency_key"], prev_hash=previous,
+                correlation_id=raw["correlation_id"], causation_id=raw["causation_id"],
+            )
+            id_map[raw["record_id"]] = record.record_id
+            rebuilt.append(record.to_dict())
+            previous = record.record_hash
+        return ("\n".join(json.dumps(record) for record in rebuilt) + "\n").encode()
+
+    for invalid_journal in (
+        rechain(empty_evidence=True),
+        rechain(reject_decision=True),
+    ):
+        refused = subprocess.run(command, input=invalid_journal, capture_output=True)
+        assert refused.returncode != 0
+        assert refused.stdout == b""
+
+
 def test_deliverable_and_exit_check_table_resolves_declared_impact(tmp_path):
     sdk, os_root = tmp_path / "sdk", tmp_path / "os"
     sdk.mkdir()
