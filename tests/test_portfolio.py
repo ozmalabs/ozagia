@@ -76,6 +76,33 @@ def test_recognized_dag_table_with_invalid_separator_reports_rows(tmp_path):
     assert "hidden row" not in encoded
 
 
+def test_os_work_package_headings_keep_composite_ids_and_no_inferred_edges(tmp_path):
+    _write_plan(tmp_path, """# OS plan
+
+## Work packages
+### D0 — Freeze the baseline
+Paragraph says this depends on a prose gate.
+### D1–D2 — Import the SDK contract preview
+### D3 — Admission and relationship runtime
+
+## Qualification matrix
+### Q01 — Not a work package
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "os", "root": ".", "plans": [{"id": "delivery", "path": "plan.md"}]
+    }]}))
+
+    graph = portfolio.load(manifest)
+    assert [(row["local_id"], row["summary"], row["status"], row["owner"], row["needs"])
+            for row in graph["tasks"]] == [
+        ("D0", "Freeze the baseline", "unknown", "unknown", []),
+        ("D1–D2", "Import the SDK contract preview", "unknown", "unknown", []),
+        ("D3", "Admission and relationship runtime", "unknown", "unknown", []),
+    ]
+    assert graph["edges"] == []
+    assert graph == portfolio.load(manifest)
+
 def test_agent_work_package_headings_import_only_in_declared_section(tmp_path):
     _write_plan(tmp_path, """# Controller plan
 
@@ -159,6 +186,23 @@ def test_compact_delivery_table_imports_declared_dependencies_without_owner_infe
     ]
     assert first["edges"] == [{"from": "bootstrap:plan:B1", "to": "bootstrap:plan:B0",
                                "kind": "depends_on"}]
+
+def test_graph_ignores_qualification_tables_with_id_like_rows(tmp_path):
+    _write_plan(tmp_path, """# Plan
+
+| ID | Test or fault | Required observation | Gate |
+|---|---|---|---|
+| Q01 | Changed identity | Reject stale admission | D3 |
+| Q02 | Hidden target | Do not disclose detail | D3, D10 |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+
+    graph = portfolio.load(manifest)
+    assert graph["tasks"] == []
+    assert graph["rejected_rows"] == []
 
 def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_path):
     _write_plan(tmp_path, """# Plan

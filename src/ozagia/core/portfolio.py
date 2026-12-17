@@ -46,11 +46,12 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
             title = heading.group(1).strip()
             local_id = summary = declaration = None
             if len(line) - len(line.lstrip()) <= 3 and line.lstrip().startswith("## "):
-                heading_section = ("work_packages" if title.casefold() == "agent work packages"
+                heading_section = ("work_packages" if title.casefold() in {
+                                       "agent work packages", "work packages"}
                                    else "delivery_phases" if title.casefold() == "8. delivery phases"
                                    else None)
             elif heading_section == "work_packages" and line.lstrip().startswith("### "):
-                match = re.fullmatch(r"([A-Za-z][A-Za-z0-9._/-]{0,127})\s+—\s+(.+)", title)
+                match = re.fullmatch(r"([A-Za-z][A-Za-z0-9._/-]*(?:–[A-Za-z][A-Za-z0-9._/-]*)?)\s+—\s+(.+)", title)
                 if match:
                     local_id, summary = match.groups()
                     declaration = "work_package_heading"
@@ -83,7 +84,14 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
         compact_delivery_table = (len(normalized) == 3 and "id" in normalized
                                   and "needs" in normalized
                                   and "ownerandproofrequired" in normalized)
-        if task_column is None or (len(headers) < 4 and not compact_delivery_table):
+        has_dependency_column = any(key in normalized for key in (
+            "needs", "depends", "dependencies", "blockingdependencies", "blockers"))
+        has_work_column = any(key in normalized for key in (
+            "deliverableandacceptance", "deliverable", "workanddeliverable", "work",
+            "milestone", "task"))
+        if (task_column is None
+                or (len(headers) < 4 and not compact_delivery_table)
+                or (not compact_delivery_table and not (has_dependency_column and has_work_column))):
             index += 1
             continue
         valid_separator = (len(separator) == len(headers)

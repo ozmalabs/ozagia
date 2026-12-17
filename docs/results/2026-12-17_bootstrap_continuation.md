@@ -524,6 +524,24 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
 ```
 
+## B0 imports OS milestone headings without parsing prose prerequisites
+
+The authorized OzmaOS plan declares `D0` through `D13` in `## Work packages`, including composite heading `D1–D2`. The importer recognizes headings only under that exact section and keeps each source label intact; it does not split composite labels or infer dependencies from parenthetical prose. Owner and status remain unknown. The table-based parser was tightened after an initial export also classified the `Qualification matrix` Q01–Q13 rows as tasks. Normal task tables now require a recognized ID, dependency, and work/detail column; the compact bootstrap format is accepted only for its exact `ID | Needs | Owner and proof required` shape. The regression ensures `ID | Test or fault | Required observation | Gate` stays excluded.
+
+The final import excluded Q01–Q13 and retained the 13 OS work-package headings. Two authorized graph exports were byte-identical at snapshot `4c29d35d2da8d59d9d433a5f9dc36004bc52a2984100cfe1337a524b7ee85a14`: 6 members, 7 plans, 119 tasks, 137 edges, 3 digest-only rejected rows, 0 omissions, 3 unresolved impact links, and 0 ambiguous IDs. Per-member tasks: Ozagia 53, bootstrap 7, controller 9, media 9, SDK coherence 28, OzmaOS 13. The 12 fewer SDK rows than the earlier broad-header export are its qualification matrix, no longer task rows. The media phase labels are retained; the graph also reports three unresolved cross-project impact links after non-work qualification rows were excluded. All 119 CI observations are unknown. No admission candidate exists.
+
+The B0/B1 test file passed **63 tests** and Ruff passed. Rust view **10**, queue **5**, and client **3** passed against this post-change export. Python/Rust shared fields matched for the real SDK C0 brief and three consumers, SDK C0 impact (one match, 17 consumers), critical path, and full queue partition. Queue reports 80 blocked, 39 unknown, 0 verified-done, 0 candidates, 0 ambiguous. Cross-project impact is advisory and unresolved links do not create readiness edges.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-os-tight-a.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-os-tight-b.json
+cmp /tmp/ozagia-os-tight-a.json /tmp/ozagia-os-tight-b.json
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
