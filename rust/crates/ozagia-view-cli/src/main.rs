@@ -14,7 +14,7 @@ use ozagia_report::{
 use serde_json::{json, Value};
 
 const MAX_GRAPH_BYTES: i64 = 64 * 1024 * 1024;
-const PYTHON_INT_MAX_STR_DIGITS: usize = 4300;
+const DEFAULT_PYTHON_INT_MAX_STR_DIGITS: usize = 4300;
 // Unicode 15.0 decimal digit blocks, matching Python's str/int decimal set.
 const DECIMAL_DIGIT_STARTS: [u32; 68] = [
     0x30, 0x660, 0x6F0, 0x7C0, 0x966, 0x9E6, 0xA66, 0xAE6, 0xB66, 0xBE6, 0xC66, 0xCE6, 0xD66,
@@ -120,6 +120,25 @@ fn parse_args() -> Result<Args, String> {
 }
 
 fn parse_python_depth(value: &str) -> Result<ParsedDepth, DepthParseError> {
+    parse_python_depth_with_limit(value, python_int_max_str_digits())
+}
+
+fn python_int_max_str_digits() -> Option<usize> {
+    match env::var("PYTHONINTMAXSTRDIGITS") {
+        Ok(value) => match value.parse::<usize>() {
+            Ok(0) => None,
+            Ok(limit) if (640..=i32::MAX as usize).contains(&limit) => Some(limit),
+            Ok(_) => Some(DEFAULT_PYTHON_INT_MAX_STR_DIGITS),
+            Err(_) => Some(DEFAULT_PYTHON_INT_MAX_STR_DIGITS),
+        },
+        Err(_) => Some(DEFAULT_PYTHON_INT_MAX_STR_DIGITS),
+    }
+}
+
+fn parse_python_depth_with_limit(
+    value: &str,
+    digit_limit: Option<usize>,
+) -> Result<ParsedDepth, DepthParseError> {
     let value = value.trim_matches(char::is_whitespace);
     let (negative, digits) = if let Some(digits) = value.strip_prefix('+') {
         (false, digits)
@@ -136,7 +155,7 @@ fn parse_python_depth(value: &str) -> Result<ParsedDepth, DepthParseError> {
         match python_decimal_digit(character) {
             Some(digit) => {
                 digit_count += 1;
-                if digit_count > PYTHON_INT_MAX_STR_DIGITS {
+                if digit_limit.is_some_and(|limit| digit_count > limit) {
                     return Err(DepthParseError::TooManyDigits);
                 }
                 nonzero |= digit != 0;
@@ -540,7 +559,10 @@ fn main() -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{emit, parse_python_depth, DepthParseError, PYTHON_INT_MAX_STR_DIGITS};
+    use super::{
+        emit, parse_python_depth, parse_python_depth_with_limit, DepthParseError,
+        DEFAULT_PYTHON_INT_MAX_STR_DIGITS,
+    };
     use std::{
         fs,
         time::{SystemTime, UNIX_EPOCH},
@@ -563,9 +585,14 @@ mod tests {
             usize::MAX
         );
         assert!(matches!(
-            parse_python_depth(&"9".repeat(PYTHON_INT_MAX_STR_DIGITS + 1)),
+            parse_python_depth(&"9".repeat(DEFAULT_PYTHON_INT_MAX_STR_DIGITS + 1)),
             Err(DepthParseError::TooManyDigits)
         ));
+        assert!(matches!(
+            parse_python_depth_with_limit(&"9".repeat(641), Some(640)),
+            Err(DepthParseError::TooManyDigits)
+        ));
+        assert!(parse_python_depth_with_limit(&"9".repeat(5_000), None).is_ok());
         for invalid in ["", "_1", "1_", "1__0", "+_1", "1.0"] {
             assert!(parse_python_depth(invalid).is_err(), "{invalid:?}");
         }

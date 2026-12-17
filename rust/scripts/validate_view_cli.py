@@ -25,6 +25,7 @@ def main() -> int:
     base_env["PYTHONPATH"] = str(repo / "src") + os.pathsep + base_env.get("PYTHONPATH", "")
     base_env.pop("OZAGIA_ROOT", None)
     base_env.pop("OZAGIA_STATE_DIR", None)
+    base_env.pop("PYTHONINTMAXSTRDIGITS", None)
 
     graph_data = (
         '{"version":2,"nodes":[{"id":"r","type":"Repo","attrs":{"name":"demo"}},'
@@ -122,6 +123,20 @@ def main() -> int:
                     f"python_stderr={python_result.stderr[:1200]!r}; rust_stderr={rust_result.stderr[:1200]!r}; "
                     f"python_stdout={python_result.stdout[:1200]!r}; rust_stdout={rust_result.stdout[:1200]!r}"
                 )
+
+        for name, digit_limit, digit_count in [
+            ("depth-int-limit-640-accepted", "640", 640),
+            ("depth-int-limit-640-rejected", "640", 641),
+            ("depth-int-limit-disabled", "0", 5000),
+        ]:
+            case_env = {**base_env, "PYTHONINTMAXSTRDIGITS": digit_limit}
+            options = ["--depth", "9" * digit_count, "--list-apertures", "--root", str(root)]
+            python_result = run([sys.executable, "-m", "ozagia.view_cli", *options], cwd=root, env=case_env)
+            rust_result = run([str(rust_binary), *options], cwd=root, env=case_env)
+            if (python_result.returncode, python_result.stdout, python_result.stderr) != (
+                rust_result.returncode, rust_result.stdout, rust_result.stderr
+            ):
+                failures.append(f"{name}: PYTHONINTMAXSTRDIGITS behavior differs")
 
         custom_state = root / "custom-state"
         custom_state.mkdir()

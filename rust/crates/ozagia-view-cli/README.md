@@ -3,6 +3,8 @@
 An opt-in Rust command-line consumer for the `ozagia-report` graph projection
 and renderers. The executable supports aperture listing, JSON and HTML output,
 scope selection, and explicit graph paths.
+The `--depth` parser follows Python's default 4300-digit limit and valid
+`PYTHONINTMAXSTRDIGITS` process overrides, including `0` to disable the limit.
 
 The crate does not refresh or mutate the graph, invoke models, access the
 network, or change Python runtime routing. Python remains the compatibility

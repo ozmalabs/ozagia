@@ -153,10 +153,13 @@ that explicit symlinked graph files remain refused. CLI `--depth` now accepts
 Python-style signed decimal strings with
 surrounding whitespace and digit separators, saturates arbitrarily large
 positive values to the report API's platform bound, and rejects values beyond
-Python's default 4300-digit conversion limit. Unicode 15.0 decimal digits and
-Unicode whitespace are handled. Shared differential cases cover Arabic and
+Python's default 4300-digit conversion limit. Valid `PYTHONINTMAXSTRDIGITS`
+overrides are honored, including the 640-digit minimum and `0` (unlimited);
+shared differential cases compare 640 accepted digits, 641 rejected digits
+and a 5000-digit value with the limit disabled. Unicode 15.0 decimal digits
+and Unicode whitespace are handled. Shared cases also cover Arabic and
 fullwidth digits, NBSP, 400-digit positive and negative values, separators and
-the over-limit error. Option-token values now match argparse's missing-value
+the default over-limit error. Option-token values now match argparse's missing-value
 behavior; negative integers are consumed as values, while negative decimal
 tokens reach the integer conversion and fail there.
 Stable and Rust 1.70 CLI/report verification each pass all 28 tests after
@@ -166,7 +169,7 @@ report API source SHA-256 is
 the report view/diagnostic mapper SHA-256 is
 `c55cd765af19452eca3d06840f1dc0c4762b8158bc7e7b06147379ce97ef0976`. The
 current CLI source SHA-256 is
-`332d68200092d29c406b06d27e63b5ecaccf7a5d2ebb1b8e52b8797acaeabf67`; its
+`e0db0f9a5b17d92b07b5ec25a1b6c1e72b1ee8df1304a7fbe758ec09ca8fe366`; its
 integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 The report graph-reader diagnostic mapper in
@@ -206,14 +209,14 @@ status and source attribution match.
 The CLI integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 Validator SHA-256:
-`57c72fa723239b8cfa6ef53a4dc4ac03e318ac5d91a9c441416adb9651d62c1b`.
+`26c1ad3a0fc820221ca51a7fef3bc50febc9595cf536a56bf28064515c5d0a19`.
 
 This is a consumer smoke slice, not full `view_cli.py` parity: decimal blocks
-newer than Unicode 15.0, process-specific Python integer digit-limit overrides,
-more filesystem error conditions, uncommon malformed JSON categories,
-nested Python non-finite constants and broader argument/data fixtures still
-need direct differential coverage. It remains opt-in and does not change
-Python routing.
+newer than Unicode 15.0, invalid or in-process Python integer-limit changes,
+more filesystem error conditions, uncommon malformed JSON categories, nested
+Python non-finite constants and broader argument/data fixtures still need
+direct differential coverage. It remains opt-in and does not change Python
+routing.
 
 The CLI package gate verifies the generated archive locally. Its path
 dependency on the not-yet-published `ozagia-report` includes an explicit
