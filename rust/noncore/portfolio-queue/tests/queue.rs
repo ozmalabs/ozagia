@@ -419,6 +419,8 @@ fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
 fn active_status_rows_are_not_unclaimed_candidates() {
     for status in [
         "In Progress",
+        "in-progress",
+        "in_progress",
         "Running",
         "Claimed",
         "Active · worker owns task",

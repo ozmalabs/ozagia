@@ -91,10 +91,17 @@ pub struct QueueTask {
 }
 
 fn is_active(status: &str) -> bool {
-    let status = status.trim().to_ascii_lowercase();
+    let status = status
+        .split('·')
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase()
+        .replace(['-', '_'], " ");
+    let status = status.split_whitespace().collect::<Vec<_>>().join(" ");
     ["active", "claimed", "in progress", "running", "started"]
         .iter()
-        .any(|value| status == *value || status.starts_with(&format!("{value} ·")))
+        .any(|value| status == *value)
 }
 
 fn is_terminal(status: &str) -> bool {

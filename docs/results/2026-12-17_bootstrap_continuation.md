@@ -1497,14 +1497,18 @@ callers were checked: `cargo fmt --manifest-path rust/noncore/portfolio-client/C
 
 B5 remains a fixture-only workflow result: native split-runner tests show isolated worktrees, serialization of dependency-overlapping writes, restart/resume and stale-result refusal, but reviewer callbacks are test fixtures. The separate byte-distinct executable check prevents reusing the same verifier binary as worker; it does not authenticate distinct people or organizations. No independent real verifier identity or journal-bound review approval was found in the inspected runner approval contract, so self-approval/independent-verification acceptance remains gated rather than asserted.
 classifies explicit `active`, `claimed`, `in progress`, `running`, and `started`
-statuses as `unknown`; it makes no ownership inference. The regression covers
-those spellings, including an `Active · …` annotation. The fresh authorized
+statuses as `unknown`; it makes no ownership inference. The matcher normalizes
+case, whitespace, hyphens, underscores and `·` annotations. The regression
+covers the base spellings, `in-progress`, `in_progress`, and an
+`Active · …` annotation. The fresh authorized
 manifest currently has no such queue-eligible tasks. Verification after the
 change: `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml --
 --check` clean; `TMPDIR=/tmp cargo test --offline --locked --manifest-path
 rust/noncore/portfolio-queue/Cargo.toml` → 16 passed; current CLI snapshot
-`b268f540521bf673382711bfbb667c8ad28be6e7ee2ea43f94edc76f67637c0d` remained
-0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. No claim or
+`c1c07d7f9bcb9e97842dbd89a188f1c048be8f011a2d04655b928357e22bf930` remained
+0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. After this
+normalization edit, queue/client/admission suites passed 16/13/15 tests and all
+three Rust format checks were clean. No claim or
 journal lookup occurs in the queue projection, so this only errs toward less
 automatable work and does not prove ownership availability.
 
