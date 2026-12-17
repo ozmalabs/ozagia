@@ -25,6 +25,34 @@ def test_graph_preserves_ids_unknown_dependencies_and_repeatability(tmp_path):
     assert first["edges"] == [{"from": "repo:plan-1:B1", "to": "repo:plan-1:B0", "kind": "depends_on"}]
 
 
+def test_recognized_dag_table_preserves_rejected_rows_without_content(tmp_path):
+    content = """# Plan
+| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| A0 | — | SDK | valid task |
+| bad id | — | PRIVATE-CONTENT | must not leak |
+| A1 | A0 | SDK |
+"""
+    _write_plan(tmp_path, content)
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+
+    first = portfolio.load(manifest)
+    second = portfolio.load(manifest)
+    assert first == second
+    assert [task["local_id"] for task in first["tasks"]] == ["A0"]
+    rejected = first["rejected_rows"]
+    assert [row["line"] for row in rejected] == [5, 6]
+    assert [row["reason"] for row in rejected] == ["invalid_task_id", "column_count_mismatch"]
+    assert all(len(row["row_digest"]) == 64 for row in rejected)
+    assert first["counts"]["rejected_rows"] == 2
+    encoded = json.dumps(first)
+    assert "PRIVATE-CONTENT" not in encoded
+    assert "must not leak" not in encoded
+
+
 def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_path):
     _write_plan(tmp_path, """# Plan
 | ID | Needs | Owner | Deliverable |

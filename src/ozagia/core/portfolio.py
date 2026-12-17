@@ -32,45 +32,60 @@ def _table_cells(line: str) -> list[str]:
     return [cell.strip() for cell in line.strip().strip("|").split("|")]
 
 
-def _parse_plan(project: str, plan: dict[str, Any], content: str) -> list[dict[str, Any]]:
+def _parse_plan(project: str, plan: dict[str, Any], content: str
+                ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     rows: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
     lines = content.splitlines()
-    for index, line in enumerate(lines):
-        if not line.lstrip().startswith("|"):
+    index = 0
+    while index + 1 < len(lines):
+        if not lines[index].lstrip().startswith("|"):
+            index += 1
             continue
-        cells = _table_cells(line)
-        if len(cells) < 4 or cells[0].lower() in {"id", "---"}:
+        headers = _table_cells(lines[index])
+        separator = (_table_cells(lines[index + 1])
+                     if lines[index + 1].lstrip().startswith("|") else [])
+        normalized = [re.sub(r"[^a-z]", "", header.casefold()) for header in headers]
+        task_column = next((column for column in ("id", "task", "node", "workpackage")
+                            if column in normalized), None)
+        if (task_column is None or len(headers) < 4 or len(separator) != len(headers)
+                or not all(re.fullmatch(r":?-{3,}:?", value) for value in separator)):
+            index += 1
             continue
-        row_id = cells[0].strip("*` ")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", row_id):
-            continue
-        start = index - 1
-        while start > 0 and lines[start - 1].lstrip().startswith("|"):
-            start -= 1
-        if index - start < 2:
-            continue
-        headers = _table_cells(lines[start])
-        separator = _table_cells(lines[start + 1])
-        if len(headers) != len(cells) or len(separator) != len(cells) or not all(
-                re.fullmatch(r":?-{3,}:?", value) for value in separator):
-            continue
-        fields = dict(zip((re.sub(r"[^a-z]", "", h.casefold()) for h in headers), cells))
-        task_id = next((fields[key] for key in ("id", "task", "node", "workpackage") if key in fields), None)
-        if task_id is None:
-            continue
-        task_id = task_id.strip("*` ")
-        needs = next((fields[key] for key in ("needs", "depends", "dependencies", "blockingdependencies", "blockers") if key in fields), "—")
-        owner = next((fields[key] for key in ("owner", "lead", "accountable") if key in fields), "unknown")
-        status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")
-        detail = next((fields[key] for key in ("deliverableandacceptance", "deliverable", "workanddeliverable", "work", "milestone", "task") if key in fields), " | ".join(cells[1:]))
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", task_id):
-            continue
-        deps = [] if needs.strip() in {"—", "-", ""} else [v.strip() for v in re.split(r"[,;]", needs) if v.strip()]
-        rows.append({"id": f"{project}:{plan['id']}:{task_id}", "project": project,
-                     "plan": plan["id"], "local_id": task_id, "status": status,
-                     "needs": deps, "owner": owner, "summary": detail,
-                     "source": plan["path"], "line": index + 1})
-    return rows
+        index += 2
+        while index < len(lines) and lines[index].lstrip().startswith("|"):
+            line = lines[index]
+            cells = _table_cells(line)
+            reason = None
+            if len(cells) != len(headers):
+                reason = "column_count_mismatch"
+            else:
+                fields = dict(zip(normalized, cells))
+                task_id = fields[task_column].strip("*` ")
+                if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._/-]{0,127}", task_id):
+                    reason = "invalid_task_id"
+                else:
+                    needs = next((fields[key] for key in ("needs", "depends", "dependencies",
+                                                           "blockingdependencies", "blockers")
+                                  if key in fields), "—")
+                    owner = next((fields[key] for key in ("owner", "lead", "accountable")
+                                  if key in fields), "unknown")
+                    status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")
+                    detail = next((fields[key] for key in ("deliverableandacceptance", "deliverable",
+                                                           "workanddeliverable", "work", "milestone", "task")
+                                   if key in fields), " | ".join(cells[1:]))
+                    deps = [] if needs.strip() in {"—", "-", ""} else [
+                        value.strip() for value in re.split(r"[,;]", needs) if value.strip()]
+                    rows.append({"id": f"{project}:{plan['id']}:{task_id}", "project": project,
+                                 "plan": plan["id"], "local_id": task_id, "status": status,
+                                 "needs": deps, "owner": owner, "summary": detail,
+                                 "source": plan["path"], "line": index + 1})
+            if reason:
+                rejected.append({"project": project, "plan": plan["id"], "source": plan["path"],
+                                 "line": index + 1, "row_digest": _digest(line.encode("utf-8")),
+                                 "reason": reason})
+            index += 1
+    return rows, rejected
 
 
 def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None) -> dict[str, Any]:
@@ -87,6 +102,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
 
     members: list[dict[str, Any]] = []
     tasks: list[dict[str, Any]] = []
+    rejected_rows: list[dict[str, Any]] = []
     selected_members = [entry for entry in raw["members"]
                         if allowed_projects is None or
                         (isinstance(entry, dict) and entry.get("id") in allowed_projects)]
@@ -140,7 +156,9 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                 continue
             plan_item = {"id": plan["id"], "path": str(candidate), "digest": _digest(content_bytes)}
             member["plans"].append(plan_item)
-            tasks.extend(_parse_plan(member_id, plan, content))
+            parsed_tasks, rejected = _parse_plan(member_id, plan, content)
+            tasks.extend(parsed_tasks)
+            rejected_rows.extend(rejected)
         if member["omissions"]:
             member["state"] = "partial"
         members.append(member)
@@ -246,10 +264,12 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             "manifest_digest": manifest_digest, "source_vector": source_vector,
             "snapshot_digest": snapshot_digest,
             "members": members, "tasks": tasks, "edges": edges, "cycles": cycles,
+            "rejected_rows": rejected_rows,
             "ci_evidence": evidence,
             "critical_path": critical,
             "counts": {"members": len(members), "plans": sum(len(m["plans"]) for m in members),
                        "tasks": len(tasks), "edges": len(edges),
+                       "rejected_rows": len(rejected_rows),
                        "omissions": sum(len(m["omissions"]) for m in members),
                        "unresolved_links": sum(edge.get("state") == "unresolved" for edge in edges),
                        "stale_ci": sum(task["ci"]["state"] == "stale" for task in tasks),

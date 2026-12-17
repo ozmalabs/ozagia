@@ -376,6 +376,20 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 cargo run --locked --offline --quiet --manifest-path rust/noncore/portfolio-queue/Cargo.toml < /tmp/ozagia-queue-after-fix.json > /tmp/ozagia-rust-queue-after-fix.json
 ```
 
+## B0 import now retains malformed recognized task rows
+
+The Markdown plan parser previously skipped malformed rows in a recognized DAG table, so B0 could not report every rejected source row. `portfolio.load()` now emits deterministic `rejected_rows` with project/plan/source, line, SHA-256 of the raw row, and a bounded reason (`invalid_task_id` or `column_count_mismatch`). It does not copy malformed row text into the graph. Unrecognized tables remain ignored, so identifier-like rows in pilot registers are not misclassified as tasks. Repeat imports preserve the complete graph output exactly.
+
+Verification: portfolio and CLI tests **56 passed**; scoped Ruff passed. On the current authorized manifest, two full CLI exports compared byte-for-byte equal: 6 members, 7 plans, 104 imported tasks, 138 edges, 3 rejected rows, 0 file omissions, 2 unresolved impact links, 0 ambiguous task IDs; snapshot `1f3bf18573e5a41096a23c0cd8f179cd977c8d96fb2b76ecd538b5965bc70125`. This supplies visible rejection evidence, not proof that all plan formats or portfolio lanes were discovered.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b0-repeat-a.json
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b0-repeat-b.json
+cmp /tmp/ozagia-b0-repeat-a.json /tmp/ozagia-b0-repeat-b.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
