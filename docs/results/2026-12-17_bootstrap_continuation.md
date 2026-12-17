@@ -1651,6 +1651,36 @@ format check clean. The fresh authorized graph projection at snapshot
 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous. No source
 checkout or journal was written.
 
+## Portfolio admission contract joined to disposable B2 replay
+
+A disposable external Rust harness bound the local `ozagia-portfolio-admission`
+`ClaimJournal` trait to the sibling `ozagia-project-task-journal::FileJournal`.
+It passed prepared claim-event JSON through B2's actual `Event` deserializer and
+called the locked append/replay API; no B2 implementation was copied into this
+branch and no production dependency was added. The offline probes exercised:
+
+- Admission of a qualified, approved task; replayed owner/generation; exact
+  retry after restart without a second event; commit and revision advancement.
+- Two non-overlapping claims coexisting; cancellation persisted and fencing
+  rejected a later commit for that capability; independent work committed.
+- Overlapping path claim refused as `ActiveClaim`; replay contained only the
+  original claim and no second event.
+
+The disposable join tests passed (3 tests). Separately the B2 external contract
+harness passed all six restart/race, preview, expiry, cancellation/fence, and
+lost-reply cases against the current queue. This is meaningful API/replay
+compatibility evidence, not production authority: the B2 journal crate states
+that it is disposable, the test adapter is synthetic, and no authentication,
+trusted G2 approval issuer, host lease, runtime dispatcher, or target checkout
+was involved. No journal files were created outside private temporary test
+state; no task claims or production writes occurred.
+
+The branch intentionally does not add the sibling as a Cargo path dependency:
+its source remains in the hardening worktree and its documented implementation
+is a disposable contract. The durable handoff is the existing
+`ClaimJournal` interface plus the tested wire-event shape; production binding
+still awaits the owner-approved journal artifact and host lease contract.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
