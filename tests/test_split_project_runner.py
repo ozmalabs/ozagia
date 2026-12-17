@@ -500,6 +500,13 @@ esac
         assert all('independently verified' in (parked_verifier.inspect(
             runner.job_dir, receipt['job_id']) or {}).get('output', '') for receipt in receipts)
         assert launches.read_text().splitlines() == [producer, consumer]
+        python_view = subprocess.run(
+            [sys.executable, '-m', 'ozagia.outcomes_cli', 'show', intent,
+             '--root', str(store.root), '--state-dir', str(store.directory), '--json'],
+            cwd=store.root, capture_output=True, text=True, check=True)
+        cli_projection = json.loads(python_view.stdout)
+        assert cli_projection['schema'] == 'ozagia.outcomes.view.v1'
+        assert cli_projection['cursor'] == detail['cursor']
         rust = subprocess.run(
             ['cargo', 'run', '--quiet', '--offline', '--locked', '--manifest-path',
              'rust/noncore/portfolio-client/Cargo.toml', '--', 'work', intent],
@@ -509,6 +516,10 @@ esac
         projected = {row['work_id']: row for row in projection['work']}
         assert all(projected[key]['state'] == 'completed' and not projected[key]['stale']
                    for key in (producer, consumer, milestone))
+        cli_work = cli_projection['current_work']
+        assert cli_work['state'] == 'completed'
+        assert cli_work['work_id'] in {producer, consumer, milestone}
+        assert projected[cli_work['work_id']]['state'] == cli_work['state']
     finally:
         if child.is_alive():
             child.kill()

@@ -3163,6 +3163,27 @@ tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_ne
 tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
 -> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
+## B5 post-SIGKILL Python CLI and Rust journal projection parity
+
+Extended the controller-SIGKILL native producer/consumer recovery canary to
+start the Python `ozagia outcomes show` CLI as a fresh subprocess after recovery.
+Its journal cursor and selected current-work state are compared with Rust's
+read-only `work INTENT_ID` projection over the same canonical journal bytes.
+Both report completed current work after the in-flight verifier was reused and
+the dependent consumer passed. This proves these two CLI projections can read
+the recovered native run; it does not establish graph-only recovery because the
+readers consume the outcome journal.
+
+Verification after the final test edit:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_harness_native.py tests/test_project_runner.py
+.venv/bin/ruff check tests/test_split_project_runner.py tests/test_harness_native.py tests/test_project_runner.py
+```
+
+Result: 111 passed in 48.70s; Ruff clean. Rust invokes the client offline; the
+native response fixture remains local and scripted.
+
 ## B5 native verifier authority-revocation fence
 
 Extended the native producer verifier race to replace the current approval after
