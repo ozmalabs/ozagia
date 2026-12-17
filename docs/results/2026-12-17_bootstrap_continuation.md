@@ -2300,6 +2300,22 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio
 
 Results: formatting clean; admission 17 passed; queue 27 passed; client 14 passed.
 
+## Current authorized graph admission refusal
+
+Exported a fresh graph from the explicit machine-local `.ozagia/portfolio.json`
+manifest and passed those exact graph bytes to the Rust queue and
+schedule-gated admission CLI. Snapshot
+`f359ecd8996267d354283483dc670b62631c07402e6ec14f62ab55f34163b7bb` has 128
+tasks and zero queue candidates. With explicit finite positive schedule
+inputs and an exact graph-byte digest, the admission CLI exited 2 with
+`TaskNotScheduled` and emitted no stdout. It cannot produce a claim proposal
+for this current graph. The no-write smoke used the caller's observed revision
+map only as request data; sibling pins are dirty/stale as reported by the graph.
+No attempt was made to relax source revision validation or to infer approvals.
+
+This confirms only the offline refusal path over the authorized local graph;
+it does not establish claim-journal writes, coordinator admission, host leases,
+worker dispatch, or production capacity.
 ## Fresh authorized SDK graph parity canary
 
 Re-exported the current local manifest and ran both Python CLI and unified Rust
