@@ -2886,6 +2886,30 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B4 offline scripted repair, checkpoint, review and interruption canary
+
+Four focused native-agent tests passed with disposable state under
+`/tmp/ozagia-bootstrap-resume-b4-native-state`: transactional edit receipt,
+post-edit verification, disposable checkpoint plus two injected reviewers,
+failed-baseline-to-passing-repair flow, and interruption after a single write
+with no retry of the uncertain effect. Command:
+
+```sh
+OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-resume-b4-native-state \
+  .venv/bin/python -m pytest -q -p no:cacheprovider \
+  tests/test_harness_native.py::test_native_eval_delivers_receipt_after_allowed_edit_batch \
+  tests/test_harness_native.py::test_scripted_native_change_reaches_disposable_checkpoint_and_review \
+  tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review \
+  tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_never_retried
+.venv/bin/ruff check tests/test_harness_native.py
+```
+
+Result: 4 passed; Ruff clean. Reviews were injected deterministic fixtures,
+not independent human or model judgments. No live driver, external workspace,
+production journal or dispatch was used. B3 still cannot be exercised on a real
+task until B2 claim/fencing and SDK host lease contracts plus G2 authorization
+are joined; the current authorized queue still has no eligible candidate.
+
 ## Fresh authorized B1 Python/Rust SDK brief and impact parity
 
 Exported the explicitly authorized local portfolio with
