@@ -25,7 +25,9 @@ fn shared_python_cases_match_graph_file_read_categories() {
         let name = case["name"].as_str().unwrap();
         let relative = PathBuf::from(format!("case-{index}.json"));
         let path = root.join(&relative);
-        if !case["missing"].as_bool().unwrap_or(false) {
+        if case["directory"].as_bool().unwrap_or(false) {
+            fs::create_dir(&path).unwrap();
+        } else if !case["missing"].as_bool().unwrap_or(false) {
             let bytes = match case.get("bytes") {
                 Some(bytes) => bytes
                     .as_array()
@@ -42,6 +44,24 @@ fn shared_python_cases_match_graph_file_read_categories() {
             assert_eq!(result.unwrap(), *expected, "case {name}");
         } else {
             let error = result.expect_err(name);
+            if let (Some(expected), GraphReadError::Read { message, .. }) =
+                (case.get("decode_error").and_then(Value::as_str), &error)
+            {
+                assert_eq!(message, expected, "case {name}");
+            }
+            if case["error_detail"] == "is_directory" {
+                let expected = format!(
+                    "[Errno 21] Is a directory: '{}'",
+                    root.join(&relative).display()
+                );
+                assert!(
+                    matches!(
+                        &error,
+                        GraphReadError::Read { message, .. } if message == &expected
+                    ),
+                    "case {name}: {error}"
+                );
+            }
             let kind = match error {
                 GraphReadError::NotFound { .. } => "not_found",
                 GraphReadError::Read { .. } => "read",

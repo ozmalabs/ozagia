@@ -143,8 +143,10 @@ mod unix_impl {
             OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
             Mode::empty(),
         )?;
-        if FileType::from_raw_mode(fstat(file.as_fd())?.st_mode) != FileType::RegularFile {
-            return Err(stable_error("not a regular file"));
+        match FileType::from_raw_mode(fstat(file.as_fd())?.st_mode) {
+            FileType::RegularFile => {}
+            FileType::Directory => return Err(rustix::io::Errno::ISDIR.into()),
+            _ => return Err(stable_error("not a regular file")),
         }
         Ok(file)
     }
@@ -187,6 +189,7 @@ pub fn open_regular(_root: &Path, _path: &Path) -> io::Result<std::fs::File> {
 #[derive(Debug)]
 pub enum ReadError {
     Io(io::Error),
+    IsDirectory { raw_os_error: i32 },
     NegativeLimit,
     ExceededLimit,
 }
@@ -195,6 +198,9 @@ impl std::fmt::Display for ReadError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Io(err) => err.fmt(f),
+            Self::IsDirectory { raw_os_error } => {
+                io::Error::from_raw_os_error(*raw_os_error).fmt(f)
+            }
             Self::NegativeLimit => f.write_str("negative read limit"),
             Self::ExceededLimit => f.write_str("file exceeds read limit"),
         }
@@ -203,12 +209,18 @@ impl std::fmt::Display for ReadError {
 impl std::error::Error for ReadError {}
 impl From<io::Error> for ReadError {
     fn from(err: io::Error) -> Self {
+        #[cfg(unix)]
+        if err.raw_os_error() == Some(rustix::io::Errno::ISDIR.raw_os_error()) {
+            return Self::IsDirectory {
+                raw_os_error: err.raw_os_error().expect("matched an OS error"),
+            };
+        }
         Self::Io(err)
     }
 }
 
-/// Distinguishes Python's `ValueError` conditions as `NegativeLimit` and
-/// `ExceededLimit`; filesystem errors retain their underlying `io::Error`.
+/// Distinguishes Python's `ValueError` conditions, preserves directory reads
+/// as `IsDirectory`, and retains other filesystem errors as `Io`.
 pub fn read_bytes(root: &Path, path: &Path, limit: i64) -> Result<Vec<u8>, ReadError> {
     if limit < 0 {
         return Err(ReadError::NegativeLimit);
@@ -314,8 +326,8 @@ mod tests {
             assert_eq!(
                 open_regular(&root, &root.join("dir"))
                     .unwrap_err()
-                    .to_string(),
-                "not a regular file"
+                    .raw_os_error(),
+                Some(rustix::io::Errno::ISDIR.raw_os_error())
             );
         }
         fs::remove_dir_all(root).unwrap();

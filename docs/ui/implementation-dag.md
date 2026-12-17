@@ -163,18 +163,18 @@ the default over-limit error. Option-token values now match argparse's missing-v
 behavior; negative integers are consumed as values, while negative decimal
 tokens reach the integer conversion and fail there.
 Stable and Rust 1.70 CLI/report verification each pass all 28 tests after
-the Python-compatible JSON diagnostic mapper allocation cleanup. The current
+the Python-compatible diagnostic mapper allocation cleanup. The current
 report API source SHA-256 is
 `c41a6cac19028bbbc22fb90d39168943808d9b9a1831001edd71d818bfe55afd`;
 the report view/diagnostic mapper SHA-256 is
-`c55cd765af19452eca3d06840f1dc0c4762b8158bc7e7b06147379ce97ef0976`. The
+`e6c324b97a70d4f068f5ef8d7b69d71bc2946eab12813d383dd6a348f7dc714c`. The
 current CLI source SHA-256 is
 `e0db0f9a5b17d92b07b5ec25a1b6c1e72b1ee8df1304a7fbe758ec09ca8fe366`; its
 integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 The report graph-reader diagnostic mapper in
 `rust/crates/ozagia-report/src/view.rs` has SHA-256
-`c55cd765af19452eca3d06840f1dc0c4762b8158bc7e7b06147379ce97ef0976`.
+`e6c324b97a70d4f068f5ef8d7b69d71bc2946eab12813d383dd6a348f7dc714c`.
 Stable command:
 `TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/ozagia-o7-read-graph/.rust-target CARGO_BUILD_JOBS=2 cargo test --offline --locked --manifest-path rust/Cargo.toml -p ozagia-view-cli -p ozagia-report`;
 Rust 1.70 command:
@@ -200,7 +200,7 @@ literals/numbers, incomplete and invalid Unicode escapes, unquoted keys,
 trailing commas/data and EOF contexts. Python's `NaN`, `Infinity` and
 `-Infinity` scalar extensions now also match the non-object graph category.
 The shared read-graph fixture SHA-256 is
-`baa85a2ea3d514c715764f451de4efac0afd907ef584aa7692ce66f487da22da`.
+`ac905f775f0f49552a092e3316e0fcb41624397705679dfca120a4cb0a644c42`.
 Additional differential probes exposed and closed sorted-key listing,
 unknown-aperture diagnostics, and full source-path attribution for malformed
 repository apertures. The validator passes with both stable and Rust 1.70
@@ -209,7 +209,25 @@ status and source attribution match.
 The CLI integration test SHA-256 is
 `f5581c0bed5403c2f6d5ef1d6d5118291bf8f417dac9a22c0829201f418b0663`.
 Validator SHA-256:
-`26c1ad3a0fc820221ca51a7fef3bc50febc9595cf536a56bf28064515c5d0a19`.
+`453c28c9e92fce8667ae2a9395c9a7867f6bd4b8a9d0c8705b3fb81024adb398`.
+
+The R13 graph reader maps UTF-8 failures to CPython diagnostics, retaining the
+offending byte position and distinguishing invalid starts, invalid
+continuations, and truncated sequences. It also preserves the directory error
+as `EISDIR` and formats Python's path-bearing diagnostic. Shared fixtures and
+both executable CLI differential runs cover these cases. Stable and Rust 1.70
+each pass the fs/report/CLI suites; the Python fixture oracle, both CLI
+differentials, formatting and diff checks pass. No-follow/root confinement is
+unchanged. Current hashes: fs source
+`cceb4206823d33eec0b3a8e48e0ada728903176757ec0e896f199c77afad6431`, report
+source `e6c324b97a70d4f068f5ef8d7b69d71bc2946eab12813d383dd6a348f7dc714c`,
+fixture `ac905f775f0f49552a092e3316e0fcb41624397705679dfca120a4cb0a644c42`,
+Rust fixture test
+`a9ca7e62e5ce5e14da7193cc3c0eeb2e5d0a4cd86d403db14b783f045ec05863`, Python
+read validator
+`c72d6b76fd5d5935c8cb9a86cfbef7203b38cb2fab55fda9c40c520fac048883`, and CLI
+validator
+`453c28c9e92fce8667ae2a9395c9a7867f6bd4b8a9d0c8705b3fb81024adb398`.
 
 This is a consumer smoke slice, not full `view_cli.py` parity: decimal blocks
 newer than Unicode 15.0, invalid or in-process Python integer-limit changes,

@@ -43,6 +43,8 @@ def main() -> int:
         (state / "graph.json").write_text(graph_data, encoding="utf-8")
         (root / "malformed.json").write_text('{"version":', encoding="utf-8")
         (root / "array.json").write_text("[]", encoding="utf-8")
+        (root / "invalid-utf8.json").write_bytes(b"{\xe2(}")
+        (root / "graph-directory").mkdir()
         graph_edge_cases = {
             "json-empty": "",
             "json-eof-object": '{"x":1',
@@ -108,6 +110,8 @@ def main() -> int:
             ("malformed-json", ["--graph", str(root / "malformed.json"), "--root", str(root)]),
             *((name, ["--graph", str(root / f"{name}.json"), "--root", str(root)]) for name in graph_edge_cases),
             ("non-object-json", ["--graph", str(root / "array.json"), "--root", str(root)]),
+            ("invalid-utf8-graph", ["--graph", str(root / "invalid-utf8.json"), "--root", str(root)]),
+            ("directory-graph", ["--graph", str(root / "graph-directory"), "--root", str(root)]),
         ]
         for name, options in cases:
             python_result = run([sys.executable, "-m", "ozagia.view_cli", *options], cwd=root, env=base_env)

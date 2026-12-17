@@ -36,14 +36,33 @@
       "error_kind": "not_object"
     },
     {
-      "name": "invalid UTF-8",
+      "name": "invalid UTF-8 start byte",
       "bytes": [123, 255, 125],
+      "decode_error": "'utf-8' codec can't decode byte 0xff in position 1: invalid start byte",
+      "error_kind": "read"
+    },
+    {
+      "name": "invalid UTF-8 continuation byte",
+      "bytes": [123, 226, 40, 125],
+      "decode_error": "'utf-8' codec can't decode byte 0xe2 in position 1: invalid continuation byte",
+      "error_kind": "read"
+    },
+    {
+      "name": "truncated UTF-8 sequence",
+      "bytes": [123, 226, 130],
+      "decode_error": "'utf-8' codec can't decode bytes in position 1-2: unexpected end of data",
       "error_kind": "read"
     },
     {
       "name": "missing path",
       "missing": true,
       "error_kind": "not_found"
+    },
+    {
+      "name": "directory path",
+      "directory": true,
+      "error_kind": "read",
+      "error_detail": "is_directory"
     }
   ]
 }

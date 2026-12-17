@@ -17,7 +17,9 @@ with tempfile.TemporaryDirectory(prefix="ozagia-read-graph-") as temporary:
     root = Path(temporary)
     for index, case in enumerate(fixture["cases"]):
         path = root / f"case-{index}.json"
-        if not case.get("missing"):
+        if case.get("directory"):
+            path.mkdir()
+        elif not case.get("missing"):
             content = (
                 bytes(case["bytes"])
                 if "bytes" in case
@@ -28,6 +30,13 @@ with tempfile.TemporaryDirectory(prefix="ozagia-read-graph-") as temporary:
             actual = read_graph(path)
         except ViewError as error:
             message = str(error)
+            if "decode_error" in case:
+                assert message.endswith(case["decode_error"]), case["name"]
+            if case.get("error_detail") == "is_directory":
+                assert message == (
+                    f"cannot read graph at {path}: "
+                    f"[Errno 21] Is a directory: '{path}'"
+                ), case["name"]
             if message.startswith("no graph at "):
                 kind = "not_found"
             elif " is not valid JSON:" in message:

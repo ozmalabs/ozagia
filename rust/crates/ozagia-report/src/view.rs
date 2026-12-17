@@ -168,6 +168,43 @@ impl fmt::Display for GraphReadError {
 
 impl std::error::Error for GraphReadError {}
 
+fn python_utf8_error(error: &std::str::Utf8Error, bytes: &[u8]) -> String {
+    let start = error.valid_up_to();
+    let (end, reason) = match error.error_len() {
+        Some(length) => {
+            let end = (start + length).min(bytes.len());
+            let lead = bytes[start];
+            let expected = if (0xC2..=0xDF).contains(&lead) {
+                2
+            } else if (0xE0..=0xEF).contains(&lead) {
+                3
+            } else if (0xF0..=0xF4).contains(&lead) {
+                4
+            } else {
+                1
+            };
+            let reason = if expected == 1 {
+                "invalid start byte"
+            } else {
+                "invalid continuation byte"
+            };
+            (end, reason)
+        }
+        None => (bytes.len(), "unexpected end of data"),
+    };
+    if end - start == 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
+            bytes[start]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{last}: {reason}",
+            last = end - 1
+        )
+    }
+}
+
 fn json_error_byte_offset(text: &str, error: &serde_json::Error) -> usize {
     let line_start = if error.line() <= 1 {
         0
@@ -566,14 +603,21 @@ pub fn read_graph(
                 path: display.clone(),
             }
         }
+        BoundedReadError::IsDirectory { raw_os_error } => GraphReadError::Read {
+            path: display.clone(),
+            message: format!("[Errno {raw_os_error}] Is a directory: '{display}'"),
+        },
         BoundedReadError::Io(error) => GraphReadError::Read {
             path: display.clone(),
             message: error.to_string(),
         },
     })?;
-    let text = String::from_utf8(bytes).map_err(|error| GraphReadError::Read {
-        path: display.clone(),
-        message: error.to_string(),
+    let text = String::from_utf8(bytes).map_err(|error| {
+        let message = python_utf8_error(&error.utf8_error(), error.as_bytes());
+        GraphReadError::Read {
+            path: display.clone(),
+            message,
+        }
     })?;
     let json_whitespace = |character| matches!(character, ' ' | '\t' | '\n' | '\r');
     if matches!(
