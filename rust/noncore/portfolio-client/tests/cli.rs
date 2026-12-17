@@ -85,6 +85,31 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
 }
 
 #[test]
+fn explicit_empty_unknown_dependencies_remain_present() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    value["tasks"][0]["unknown_dependencies"] = json!([]);
+    let input = value.to_string();
+
+    let brief = invoke(&["brief", "sdk:plan:S1"], &input);
+    assert!(
+        brief.status.success(),
+        "{}",
+        String::from_utf8_lossy(&brief.stderr)
+    );
+    let brief: Value = serde_json::from_slice(&brief.stdout).unwrap();
+    assert_eq!(brief["task"]["unknown_dependencies"], json!([]));
+
+    let impact = invoke(&["impact", "SDK stable interface"], &input);
+    assert!(
+        impact.status.success(),
+        "{}",
+        String::from_utf8_lossy(&impact.stderr)
+    );
+    let impact: Value = serde_json::from_slice(&impact.stdout).unwrap();
+    assert_eq!(impact["matched"][0]["unknown_dependencies"], json!([]));
+}
+
+#[test]
 fn brief_and_impact_preserve_source_revision_state() {
     for state in ["dirty", "stale", "partial"] {
         let mut value: Value = serde_json::from_str(&graph()).unwrap();
