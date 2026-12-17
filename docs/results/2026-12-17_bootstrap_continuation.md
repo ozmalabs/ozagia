@@ -2886,6 +2886,25 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B5 split-runner to Rust event-count canary
+
+The producer-consumer split-runner regression now checks the durable outcomes
+journal with three independent readers: the Python outcome CLI, Rust work
+projection, and Rust journal inspector. In addition to work state and cursor,
+the canary compares Rust's full event histogram with the actual journal
+envelopes and checks total records against the Python cursor. No journal writes
+or dispatch are performed by these readers. A first assertion mistakenly used
+the CLI's grouped `event.appended` display rows as a full journal histogram;
+the test exposed that mismatch and now derives the expected histogram directly
+from canonical JSONL envelopes.
+
+Verification after the final test edit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py tests/test_portfolio.py` -> 59 passed.
+- `.venv/bin/ruff check src/ozagia tests/test_split_project_runner.py tests/test_portfolio.py` -> clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` -> 18 passed across two suites.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` -> 27 passed across four suites.
+
 ## MR1 omitted CI metadata parity
 
 The request builder also now rejects malformed task readiness, blockers, and CI

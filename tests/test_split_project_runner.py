@@ -284,6 +284,19 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
     assert set(rust_work) == {producer, consumer, milestone}
     assert all(row['state'] == 'completed' and not row['stale'] for row in rust_work.values())
 
+    journal = subprocess.run(
+        ['cargo', 'run', '--quiet', '--offline', '--locked', '--manifest-path',
+         'rust/noncore/portfolio-client/Cargo.toml', '--', 'journal'],
+        input=store.journal.read_bytes(), capture_output=True, check=True)
+    journal_view = json.loads(journal.stdout)
+    expected_events = {}
+    for line in store.journal.read_text().splitlines():
+        event = json.loads(line)['event']
+        expected_events[event] = expected_events.get(event, 0) + 1
+    assert journal_view['cursor'] == view['cursor']
+    assert journal_view['records'] == view['cursor']
+    assert journal_view['events'] == expected_events
+
 
 def test_dependency_order_serializes_overlapping_split_writers(tmp_path):
     store, intent, policy, first, dependent, _, source = fixture(tmp_path)
