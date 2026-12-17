@@ -390,6 +390,27 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 cmp /tmp/ozagia-b0-repeat-a.json /tmp/ozagia-b0-repeat-b.json
 ```
 
+## B1 consumers accept the rejected-row graph extension
+
+After adding `rejected_rows` to the Python graph JSON, I ran the Rust portfolio client against one new authorized export. Rust view and queue accepted the additive field without a second parser or schema rewrite. On snapshot `a971773da1d00e148976c5edb5fcfa4503225685bbc73ed69a91afaac0171a51` (3 rejected rows), Rust/Python task brief, blockers and consumers matched; the SDK T2 impact matched with 1 matched task and 6 consumers; Rust critical path matched Python as a 13-task `partial` path. Queue retained 84 blocked, 20 unknown, 0 candidates and 0 ambiguous rows. All CLI projection snapshot identities matched the exported graph.
+
+Post-change verification: Python portfolio/CLI tests **56 passed**, scoped Ruff passed; Rust view **10**, queue **5**, client **3** passed.
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-crosslang.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-current-crosslang.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-current-crosslang.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-current-crosslang.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-current-crosslang.json
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+B3 durable admission remains correctly gated: the separate B2 acceptance harness currently fails before journal operations because its fixture omits current source-pin provenance. No coordinator writer or substitute journal was introduced.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
