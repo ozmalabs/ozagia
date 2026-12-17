@@ -323,7 +323,26 @@ Actual graph smoke: authorized `.venv/bin/python -m ozagia portfolio graph
 to `--portfolio-preview` with synthetic route/economics/replay fixtures. SDK
 C0 remained `readiness=unknown`, its snapshot digest and six-project scope were
 preserved, and `selected=null`. This validates graph-schema binding only; the
-route data is synthetic. B1 caller regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
+route data is synthetic.
+
+Current graph and shared-client refresh (2026-12-17): `.venv/bin/python -m
+ ozagia portfolio graph --manifest .ozagia/portfolio.json --json` produced six
+authorized members, 108 tasks, 129 edges, snapshot
+`a531269e3a5df67c6ec16ebc9d13040cd757794c47447f01ce1f267153acc3b7`. Python
+brief/impact output and Rust `portfolio-view` brief/impact plus
+`portfolio-queue` consumed that same JSON snapshot. Both briefs returned
+`ozma-sdk-coherence:interface-intent:T2` with identical blockers I1 and T0;
+Python and Rust impact returned the same six consumers (SDK T3/T4/IQ and
+Ozagia I5/O2/O4). Queue counts: 6 candidates, 80 blocked, 14 unknown, 0
+verified-done, 4 ambiguous. This is a read-only local-plan smoke, not complete
+portfolio coverage or an acceptance decision.
+
+Current B4 offline regression: preserved MR1 CLI canary 1 passed; preserved
+lost-edit-reply recovery canary 1 passed; local `tests/test_harness_native.py`
+64 passed. Commands and outputs were run against current branch `src`; these
+scripted fixtures establish recovery/replay behavior only, not B2 production
+journal authority, coordinator restart, worker transfer, or B5 completion.
+B1 caller regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
 tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live
 coordination workflow.
