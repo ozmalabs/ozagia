@@ -1,7 +1,7 @@
 //! Read-only Ratatui view over the O2 interaction snapshot.
 //!
-//! This crate only draws a snapshot. It has no event handling, dispatch, IO,
-//! or authority-bearing principal/session data.
+//! The optional terminal loop only changes the local mode through Widget IR.
+//! There is no project dispatch or authority-bearing principal/session data.
 
 use crossterm::event::{Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ozagia_interaction::{AppState, Effect, InteractionSnapshot, Mode};
@@ -65,6 +65,24 @@ pub fn reduce_mode_key(
     ozagia_widget_ir::reduce_renderer_event(state, renderer_event, snapshot)
 }
 
+/// Handle a root event without dispatching any application effects.
+pub fn handle_root_event(state: &mut AppState, event: &TerminalEvent) -> bool {
+    if let TerminalEvent::Key(key) = event {
+        if key.kind == KeyEventKind::Press
+            && matches!(
+                (key.code, key.modifiers),
+                (KeyCode::Char('q'), KeyModifiers::NONE)
+                    | (KeyCode::Char('c'), KeyModifiers::CONTROL)
+            )
+        {
+            return false;
+        }
+    }
+    let snapshot = state.snapshot(None);
+    let _ = reduce_mode_key(state, &snapshot, event, FocusOwner::Dashboard);
+    true
+}
+
 fn is_reverse_tab(key: &KeyEvent) -> bool {
     match key.code {
         KeyCode::BackTab => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
@@ -75,6 +93,11 @@ fn is_reverse_tab(key: &KeyEvent) -> bool {
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
+    let area = frame.size();
+    if area.width < 34 || area.height < 13 {
+        frame.render_widget(Paragraph::new("Resize terminal · q exits"), area);
+        return;
+    }
     let widgets = ozagia_widget_ir::project(snapshot);
     let rows = Layout::default()
         .direction(Direction::Vertical)
@@ -449,6 +472,26 @@ mod tests {
 
     fn text(snapshot: &InteractionSnapshot) -> String {
         text_at(snapshot, 100, 30)
+    }
+
+    #[test]
+    fn root_keys_are_local_and_tiny_views_remain_exitable() {
+        let mut state = AppState::default();
+        let next = state.mode.next();
+        assert!(handle_root_event(
+            &mut state,
+            &TerminalEvent::Paste("q".into())
+        ));
+        assert!(handle_root_event(
+            &mut state,
+            &TerminalEvent::Key(KeyEvent::new(KeyCode::BackTab, KeyModifiers::SHIFT))
+        ));
+        assert_eq!(state.mode, next);
+        assert!(text_at(&state.snapshot(None), 28, 8).contains("Resize terminal"));
+        assert!(!handle_root_event(
+            &mut state,
+            &TerminalEvent::Key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE))
+        ));
     }
 
     fn text_at(snapshot: &InteractionSnapshot, width: u16, height: u16) -> String {
