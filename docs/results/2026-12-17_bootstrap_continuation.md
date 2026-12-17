@@ -821,6 +821,8 @@ On the six explicitly authorized local members / seven plans, the corrected impo
 
 The bounded portfolio manifest decoder also rejects duplicate JSON object keys (rather than inheriting last-key-wins parsing, which could silently replace reviewed membership or roots). `test_duplicate_manifest_keys_fail_closed_before_member_reads` confirms a duplicated top-level `members` key returns an error before any declared plan path is read. On the authorized six-member/seven-plan manifest after this change, the graph digest was `641f93742e07e2c22253df6fadc5cd4aba054232069f131bef0c55fefdf9a865`, with 133 tasks. Python/Rust I2 brief parity held at 3 consumers and matching blockers; impact parity held at 7 consumers.
 
+Semantic alias collision handling now covers task identity (`ID`/`Task`/`Node`/`Work Package`), dependency, status, owner, and deliverable/work-detail headers. The regression `test_duplicate_status_aliases_reject_the_table_without_content` confirms conflicting `Status`/`State` declarations are rejected without exposing either row value. After this change the authorized graph digest is `73f2b0bacbe371f65cc0a192854c5067c9e84bb26143890a8239a6d439027901`; coverage remains 6 members, 7 plans, 133 tasks, 3 digest-only malformed rows. Python/Rust brief and impact parity passes (3 and 7 consumers respectively).
+
 ## Current focused verification
 
 After the latest implementation checkpoint:

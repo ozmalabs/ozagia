@@ -103,9 +103,17 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
                 or (not compact_delivery_table and not (has_dependency_column and has_work_column))):
             index += 1
             continue
-        dependency_headers = {"needs", "depends", "dependencies", "blockingdependencies", "blockers"}
+        semantic_header_groups = (
+            {"id", "task", "node", "workpackage"},
+            {"needs", "depends", "dependencies", "blockingdependencies", "blockers"},
+            {"state", "status"},
+            {"owner", "lead", "accountable"},
+            {"deliverableandacceptance", "deliverableandexitcheck", "deliverable",
+             "workanddeliverable", "work", "milestone", "ownerandproofrequired"},
+        )
         if (len(set(normalized)) != len(normalized)
-                or len(dependency_headers.intersection(normalized)) > 1):
+                or any(len(group.intersection(normalized)) > 1
+                       for group in semantic_header_groups)):
             index += 2
             while index < len(lines) and lines[index].lstrip().startswith("|"):
                 line = lines[index]

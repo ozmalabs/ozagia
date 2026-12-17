@@ -94,6 +94,26 @@ def test_duplicate_normalized_task_headers_are_rejected_without_row_content(tmp_
     assert "hidden duplicate-header row" not in json.dumps(graph)
 
 
+def test_duplicate_status_aliases_reject_the_table_without_content(tmp_path):
+    _write_plan(tmp_path, """# Plan
+| ID | Status | State | Needs | Owner | Deliverable |
+|---|---|---|---|---|---|
+| A0 | Done | Open | — | SDK | hidden conflicting status |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+
+    graph = portfolio.load(manifest)
+
+    assert graph["tasks"] == []
+    assert graph["counts"]["rejected_rows"] == 1
+    assert graph["rejected_rows"][0]["reason"] == "ambiguous_table_header"
+    encoded = json.dumps(graph)
+    assert "Done" not in encoded and "Open" not in encoded
+    assert "hidden conflicting status" not in encoded
+
 def test_recognized_dag_table_with_invalid_separator_reports_rows(tmp_path):
     content = """# Plan
 | ID | Needs | Owner | Deliverable |
