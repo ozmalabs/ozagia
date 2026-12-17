@@ -1642,6 +1642,27 @@ Verification after implementation and regression edits:
 
 This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
 
+## Portfolio malformed CI receipt row diagnostics
+
+The graph exporter now reports malformed CI array rows that are not tied to a
+known qualified task as digest-only `rejected_ci` entries. It excludes
+unqualified non-object rows and unknown task IDs; scoped output ignores rows
+without a visible project identity and suppresses hidden-project diagnostics.
+This does not change task readiness or attach invalid receipts to tasks. Tests
+cover repeatable diagnostic output, no payload leakage, scoped filtering, and
+unknown readiness.
+
+Verification:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+```
+Result: 42 Python portfolio tests, 27 queue tests, and 18 admission tests passed;
+Ruff clean.
+
 ## Portfolio malformed CI container diagnostics
 
 A non-array top-level `ci` manifest value now produces a digest-only

@@ -1010,6 +1010,44 @@ def test_non_array_ci_receipts_are_rejected_without_readiness_upgrade(tmp_path):
     assert "PRIVATE-CI-PAYLOAD" not in json.dumps(scoped)
 
 
+def test_malformed_ci_rows_are_digest_only_and_filtered_by_project_scope(tmp_path):
+    root = tmp_path / "sdk"
+    root.mkdir()
+    _write_plan(root, """| ID | Status | Needs | Owner | Deliverable |
+|---|---|---|---|---|
+| D0 | Done | — | SDK | completed contract |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "version": 1,
+        "members": [{"id": "sdk", "root": "sdk", "plans": [
+            {"id": "api", "path": "plan.md"},
+        ]}],
+        "ci": [
+            "PRIVATE-ROW-CONTENT",
+            {"task": "sdk:api:missing", "receipt": "PRIVATE-MISSING-TASK"},
+            {"task": "hidden:plan:task", "receipt": "PRIVATE-HIDDEN-ROW"},
+        ],
+    }), encoding="utf-8")
+
+    graph = portfolio.load(manifest)
+    assert graph["counts"]["rejected_ci"] == 3
+    assert [row["index"] for row in graph["rejected_ci"]] == [0, 1, 2]
+    assert all(row["reason"] == "invalid_ci_receipt_row" for row in graph["rejected_ci"])
+    assert all(len(row["row_digest"]) == 64 for row in graph["rejected_ci"])
+    encoded = json.dumps(graph)
+    for secret in ("PRIVATE-ROW-CONTENT", "PRIVATE-MISSING-TASK", "PRIVATE-HIDDEN-ROW"):
+        assert secret not in encoded
+    assert graph == portfolio.load(manifest)
+
+    scoped = portfolio.load(manifest, allowed_projects={"sdk"})
+    assert scoped["counts"]["rejected_ci"] == 1
+    assert [row["index"] for row in scoped["rejected_ci"]] == [1]
+    assert "PRIVATE-HIDDEN-ROW" not in json.dumps(scoped)
+    assert scoped["tasks"][0]["ci"]["state"] == "unknown"
+    assert scoped["tasks"][0]["readiness"] == "unknown"
+
+
 def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     import subprocess
 

@@ -341,6 +341,23 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
                 ensure_ascii=True, default=str).encode("ascii")),
             "reason": "ci_receipts_must_be_array",
         })
+    if isinstance(ci_value, list):
+        task_ids = {task["id"] for task in tasks}
+        for index, row in enumerate(ci_value):
+            if isinstance(row, dict) and isinstance(row.get("task"), str):
+                if allowed_projects is not None and row["task"].split(":", 1)[0] not in authorized_ids:
+                    continue
+                if row["task"] in task_ids:
+                    continue
+            elif allowed_projects is not None:
+                continue
+            rejected_ci.append({
+                "index": index,
+                "row_digest": _digest(json.dumps(
+                    row, sort_keys=True, separators=(",", ":"),
+                    ensure_ascii=True, default=str).encode("ascii")),
+                "reason": "invalid_ci_receipt_row",
+            })
     evidence = _ci_evidence(ci_value, tasks, source_heads)
     for task in tasks:
         member = member_by_id.get(task["project"], {})
