@@ -293,6 +293,36 @@ def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeyp
     assert valid['test_run'] == dict(runner='sandbox_python', suite='developer_unittest', exit_code=0, timed_out=False)
 
 
+def test_interrupt_during_tool_call_is_recorded_and_never_retried(repo, tmp_path, monkeypatch):
+    effects = []
+
+    def interrupt_after_effect(executor, name, args):
+        effects.append((name, args))
+        (executor.workdir / args["path"]).write_text(args["content"], encoding="utf-8")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(native._Executor, "call", interrupt_after_effect)
+    script = [reply(tool_call("write", {"path": "once.txt", "content": "once"}, "effect-1"),
+                    tool_call("write", {"path": "later.txt", "content": "later"}, "effect-2"))]
+    log = tmp_path / "interrupted-log"
+    with StubLLM(script) as stub:
+        summary = _run(stub, repo, log)
+
+    assert effects == [("write", {"path": "once.txt", "content": "once"})]
+    assert (repo / "once.txt").read_text(encoding="utf-8") == "once"
+    assert not (repo / "later.txt").exists()
+    assert len(stub.posts()) == 1
+    assert summary["stopped"] == "interrupted" and summary["exit_code"] == 1
+    assert summary["tool_calls"] == 1 and summary["error"] is None
+    step = _steps(log)
+    assert len(step) == 1 and len(step[0]["tools"]) == 1
+    tool = step[0]["tools"][0]
+    assert tool["id"] == "effect-1" and tool["effect_uncertain"] is True
+    assert tool["interrupted"] is True and tool["is_error"] is True
+    assert "Reconcile the workspace before retrying" in tool["output"]
+    assert json.loads((log / "summary.json").read_text()) == summary
+
+
 def test_plain_mode_fixes_the_bug_and_ends_on_content(repo, tmp_path):
     log = tmp_path / "log"
     with StubLLM(_fix_script()) as stub:
