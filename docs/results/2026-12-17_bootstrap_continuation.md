@@ -582,7 +582,24 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-companion-a.json
 ```
 
-Results: Python **64 passed**, Ruff clean, repeated graph exports identical, and all Rust projections accepted the export. The parity assertions normalized impact consumers to qualified IDs because Python emits IDs while Rust emits consumer objects.
+Results: Python **64 passed**, Ruff clean, repeated graph exports identical, and all Rust projections accepted the export. The parity assertions normalized impact consumers to qualified IDs because Python emits IDs while Rust emits consumer objects. After commit `8c6707b7a7`, the graph was exported and checked again: digest `7a16518ece26acf2b95a0165d6cbaa31f98ffb481234c0080cda7fff4d90c925`, counts unchanged, and Python/Rust brief, impact, critical-path, queue and snapshot parity still passed. This post-commit graph supersedes the pre-commit digest above for current-state claims.
+
+## B3 admission refuses contradictory task identity fields
+
+The Rust queue projection and admission adapter now cross-check a graph task's optional `plan` and `local_id` fields against `project:plan:local_id`. Queue rows with contradictory identity are classified as ambiguous and cannot be candidates. The admission adapter independently validates the selected row's complete identity against its queue ID and project before constructing or submitting a claim. Tests mutate `plan` and `local_id` independently and verify no journal claim or wire event is produced. This complements the route-preview identity guard recorded above; it does not change authority, add dispatch, or modify the external B2 journal contract.
+
+Verification after the final Rust source edits:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml --all-targets -- -D warnings
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: queue **6 passed**, admission **14 passed**; both format checks and Clippy checks passed. Admission Clippy initially exposed existing MSRV and manual-character-predicate warnings in the touched crate; the two `Option::is_none_or` calls were replaced with Rust-1.70-compatible matches, and the predicate now uses the character-array pattern, preserving behavior.
 
 ## Governance and independent pilots
 

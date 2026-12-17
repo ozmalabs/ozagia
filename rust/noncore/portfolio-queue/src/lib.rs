@@ -31,6 +31,10 @@ fn unknown_state() -> String {
 struct Task {
     id: String,
     project: String,
+    #[serde(default)]
+    plan: Option<String>,
+    #[serde(default)]
+    local_id: Option<String>,
     status: String,
     readiness: String,
     #[serde(default)]
@@ -100,6 +104,12 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
     for task in portfolio.tasks {
         if task.id.trim().is_empty() || !members.contains(task.project.as_str()) {
             return Err("invalid or out-of-scope task");
+        }
+        if let (Some(plan), Some(local_id)) = (&task.plan, &task.local_id) {
+            if task.id != format!("{}:{}:{}", task.project, plan, local_id) {
+                ambiguous.insert(task.id);
+                continue;
+            }
         }
         if id_counts[&task.id] > 1 {
             ambiguous.insert(task.id);

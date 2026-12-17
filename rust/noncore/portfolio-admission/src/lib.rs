@@ -16,6 +16,19 @@ struct GraphSourceRevision {
     observed: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct GraphTaskIdentity {
+    id: String,
+    project: String,
+    plan: String,
+    local_id: String,
+}
+
+#[derive(Deserialize)]
+struct GraphTaskIdentities {
+    tasks: Vec<GraphTaskIdentity>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct TaskAddress {
     pub portfolio_id: String,
@@ -170,20 +183,22 @@ pub fn prepare_claim(
     let queue = ozagia_portfolio_queue::project(graph_json).map_err(|_| Error::InvalidQueue)?;
     let graph_sources: GraphSourceVector =
         serde_json::from_str(graph_json).map_err(|_| Error::InvalidQueue)?;
+    let graph_task_identities: GraphTaskIdentities =
+        serde_json::from_str(graph_json).map_err(|_| Error::InvalidQueue)?;
     let source_count = graph_sources.source_vector.len();
     let graph_revisions = graph_sources
         .source_vector
         .into_iter()
         .map(|source| {
             if source.id.trim().is_empty()
-                || source
-                    .declared
-                    .as_deref()
-                    .is_none_or(|revision| revision.trim().is_empty())
-                || source
-                    .observed
-                    .as_deref()
-                    .is_none_or(|revision| revision.trim().is_empty())
+                || match source.declared.as_deref() {
+                    Some(revision) => revision.trim().is_empty(),
+                    None => true,
+                }
+                || match source.observed.as_deref() {
+                    Some(revision) => revision.trim().is_empty(),
+                    None => true,
+                }
                 || source.declared != source.observed
             {
                 return Err(Error::SourceRevisionsChanged);
@@ -237,6 +252,20 @@ pub fn prepare_claim(
         .iter()
         .find(|task| task.id == approval.task_id)
         .ok_or(Error::TaskNotCandidate)?;
+    let graph_task = graph_task_identities
+        .tasks
+        .iter()
+        .find(|task| task.id == approval.task_id)
+        .ok_or(Error::TaskNotCandidate)?;
+    if graph_task.id
+        != format!(
+            "{}:{}:{}",
+            graph_task.project, graph_task.plan, graph_task.local_id
+        )
+        || graph_task.project != task.project
+    {
+        return Err(Error::TaskNotCandidate);
+    }
     let status = task.status.trim().to_ascii_lowercase();
     if task.project != approval.address.project_id
         || !approval.task_id.starts_with(&format!("{}:", task.project))
@@ -383,7 +412,7 @@ fn valid_paths(paths: &[String]) -> bool {
                     .split('.')
                     .next()
                     .unwrap_or_default()
-                    .trim_end_matches(|c| c == '.' || c == ' ')
+                    .trim_end_matches(['.', ' '])
                     .to_ascii_uppercase();
                 let reserved = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
                     || ["COM", "LPT"].iter().any(|prefix| {

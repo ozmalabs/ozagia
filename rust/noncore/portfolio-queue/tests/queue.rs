@@ -229,6 +229,19 @@ fn dirty_or_stale_source_tasks_are_never_candidates_or_verified() {
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T3"));
 }
 #[test]
+fn qualified_identity_mismatch_is_not_a_queue_candidate() {
+    for (field, value) in [("plan", "wrong-plan"), ("local_id", "wrong-task")] {
+        let mut input = graph();
+        input["tasks"][0]["plan"] = json!("p");
+        input["tasks"][0]["local_id"] = json!("T2");
+        input["tasks"][0][field] = json!(value);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(queue.candidates.iter().all(|task| task.id != "sdk:p:T2"));
+        assert!(queue.ambiguous.contains(&"sdk:p:T2".to_owned()));
+    }
+}
+
+#[test]
 fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
     let mut input = graph();
     let first = project(&input.to_string()).unwrap();
