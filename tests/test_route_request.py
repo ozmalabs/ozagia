@@ -141,13 +141,18 @@ def test_build_portfolio_preview_refuses_unknown_terminal_and_malformed_status(s
 
 
 @pytest.mark.parametrize(('ci', 'error'), [
-    ('unknown', None), ('passed', None), ('stale', 'CI state is not queue-candidate eligible'),
-    ('failed', 'failed CI task'), ('running', 'CI state is unsupported'),
+    ({'state': 'unknown'}, None), ({'state': 'passed'}, None),
+    ({'state': 'stale'}, 'CI state is not queue-candidate eligible'),
+    ({'state': 'failed'}, 'failed CI task'), ({'state': 'running'}, 'CI state is unsupported'),
+    ({}, None), (None, 'CI state is unsupported'),
 ])
 def test_build_portfolio_preview_matches_rust_ci_eligibility(ci, error):
     projection = replay(_events(), scope='scope-a')
     graph = _portfolio()
-    graph['tasks'] = [graph['tasks'][0] | {'status': 'Open', 'ci': {'state': ci}}]
+    if ci is None:
+        graph['tasks'] = [graph['tasks'][0] | {'status': 'Open', 'ci': None}]
+    else:
+        graph['tasks'] = [graph['tasks'][0] | {'status': 'Open', 'ci': ci}]
     call = lambda: build_portfolio_preview(
         projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
         inquiry=_inquiry(), authorized_replay_scope='scope-a')

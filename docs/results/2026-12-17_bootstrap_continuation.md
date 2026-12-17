@@ -2886,6 +2886,22 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## MR1 omitted CI metadata parity
+
+Rust's `PortfolioPreview` defaults omitted task CI metadata, and omitted `ci.state`,
+to `unknown`; the Python request builder used to accept an omitted `ci` field
+but refused an explicit `"ci": {}`. Python now treats the absent state within
+an object as `unknown`, while continuing to reject a null/non-object `ci`.
+Regressions cover missing `ci`, empty CI object, explicit unknown/passed/stale/
+failed and unsupported state, and non-object CI. This keeps absent evidence in
+the unknown bucket instead of assigning a successful state.
+
+Verification after the final Python changes:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py` → 31 passed.
+- `.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml` → 31 passed across five suites.
+
 ## MR1 Python request-gate parity
 
 The MR1 Python request builder previously let status/readiness checks diverge

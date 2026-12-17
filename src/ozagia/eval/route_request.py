@@ -94,12 +94,15 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('task readiness is not queue-candidate eligible')
     if task.get('source_revision_state') != 'current':
         raise ValueError('task source revision is not current')
-    ci = task.get('ci', {'state': 'unknown'})
-    if not isinstance(ci, dict) or ci.get('state') not in {'unknown', 'passed', 'stale', 'failed'}:
+    ci = task.get('ci', {})
+    if not isinstance(ci, dict):
         raise ValueError('task CI state is unsupported')
-    if ci['state'] == 'stale':
+    ci_state = ci.get('state', 'unknown')
+    if ci_state not in {'unknown', 'passed', 'stale', 'failed'}:
+        raise ValueError('task CI state is unsupported')
+    if ci_state == 'stale':
         raise ValueError('task CI state is not queue-candidate eligible')
-    if ci['state'] == 'failed':
+    if ci_state == 'failed':
         raise ValueError('failed CI task cannot produce a routing preview')
     if not isinstance(phase, str) or not phase.strip() or not isinstance(rubric, str) or not rubric.strip():
         raise ValueError('phase and rubric must be nonempty strings')
