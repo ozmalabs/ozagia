@@ -22,6 +22,13 @@ The Python validator also checks
 authoritative built-in catalog. Complete view projections are compared using
 `rust/crates/ozagia-report/fixtures/view/cases.json`, including every built-in
 aperture against both supported graph shapes.
+`project_snapshot` assembles one journal-backed project summary from explicit
+list-view, materialized-state and cursor inputs. Its shared Python oracle
+fixture is `rust/crates/ozagia-report/fixtures/project-workspace/cases.json`;
+it covers linked and standalone intents, current-revision work, dependency
+blockers, attempt evidence, evidence freshness and stale-cursor detection.
+The function does not read or replay the journal; those remain upstream
+dependencies for the future Rust project source.
 
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py

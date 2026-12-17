@@ -8,9 +8,11 @@ use std::{
 use serde_json::{Map, Number, Value};
 
 mod aperture_catalog;
+mod project_workspace;
 mod view;
 
 pub use aperture_catalog::{builtin_apertures, resolve_apertures};
+pub use project_workspace::project_snapshot;
 pub use view::{build_view, ViewError, ViewOptions};
 
 pub const SCHEMA_VERSION: u64 = 1;
