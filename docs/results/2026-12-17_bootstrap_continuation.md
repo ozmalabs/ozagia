@@ -1081,9 +1081,29 @@ owner-approved serial controller. Those claims still require accepted reviewer
 identity and B2/B3 journal/coordinator integration; do not infer them from this
 fixture.
 
+## Current B1 declared-versus-observed source pins
+
+The latest explicit-manifest audit sample, taken before this report refresh,
+reported snapshot
+`d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`, six
+members, seven plans, and 128 task rows. The importer pins Git head, dirty
+content digest, and each declared plan digest separately. Five member HEADs
+differ from their manifest revisions; the remaining Ozagia HEAD matches its
+revision but its worktree is dirty. Consequently queue task source states are
+55 `dirty` and 73 `stale`; none are `current`. No CI receipt source is present,
+so all 128 CI values remain `unknown`. This is enough to show the authorized
+local plans, blockers, dependencies, and SDK impact paths, but insufficient to
+claim current source readiness or verified task completion.
+
+The manifest remains unchanged. Do not silently advance its five source pins
+or call dirty worktrees current: those revisions are owner-controlled input.
+The full revision vector and plan digests remain available in the ignored local
+manifest/export, not committed into this report. No sibling checkout or plan
+was written.
+
 ## Fresh one-snapshot B0/B1 real-plan parity and B3 re-audit
 
-The current local authorized manifest exports snapshot
+The prior local authorized manifest export captured snapshot
 `5fcd403e210e3b7e17de96521d7a3ecea35e4b28c83eaf7a09a281418f022df0`:
 6 declared members, 7 plans, 128 task rows, 149 edges, 3 digest-only rejected
 rows, no recognized omissions, no ambiguous IDs, 1 unresolved impact link, and
@@ -1122,7 +1142,7 @@ Focused checks after recording this current-state audit:
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` → 30 passed.
 - `.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py` → clean.
 - `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed (9 unit, 4 CLI).
-- A repeat exact-byte canary after the plan-document correction passed on the current snapshot `5fcd403e210e3b7e17de96521d7a3ecea35e4b28c83eaf7a09a281418f022df0`: Python and Rust SDK T2 brief, impact and critical-path objects agreed; the queue carried that same digest. The critical path is partial (13 tasks); queue partition remains 0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. Snapshot digests vary as tracked source/dirty state changes; never combine cross-command output into one snapshot.
+- The latest one-export CLI parity check ran on snapshot `d4366993334420886daf3172b757956d0244d41a1cfff8af87ec36aed19427ef`: Python and Rust SDK T2 brief, impact and critical-path matched exactly; queue carried that digest. Counts: 6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link, no omissions or ambiguous IDs; all 128 CI unknown, source states 55 dirty/73 stale; queue was 0 candidates, 76 blocked, 52 unknown, 0 verified-done. T2 owner is `Ozagia + SDK`, blockers are I1/T0, and six consumers include Ozagia I5/O2/O4. Snapshot digests vary as source/dirty state changes; do not combine outputs from separate exports.
 
 ## Current B3 read-only queue and admission boundary
 
