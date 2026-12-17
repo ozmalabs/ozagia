@@ -19,6 +19,7 @@ from typing import Any
 
 import pytest
 
+from ozagia.core import code_review
 from ozagia.core import memory as M
 from ozagia.core import temp_space as TS
 from ozagia.core.memory import DevMemory, build_index
@@ -254,6 +255,47 @@ def test_native_eval_delivers_receipt_after_allowed_edit_batch(repo, tmp_path):
     assert 'return a + b' in observations[0][1]
     assert not (repo / 'unexpected.txt').exists()
     assert _steps(log)[0]['verification_receipt']['verified']
+
+
+def test_scripted_native_change_reaches_disposable_checkpoint_and_review(repo, tmp_path):
+    git = lambda *args: subprocess.check_output(
+        ['git', '-C', str(repo), *args], text=True).strip()
+    base = git('rev-parse', 'HEAD')
+    log = tmp_path / 'review-lifecycle-log'
+    with StubLLM(_fix_script()) as stub:
+        result = _run(stub, repo, log, transactional_edits=True)
+    assert result['stopped'] == 'done'
+    assert (repo / 'pkg/mod.py').read_text(encoding='utf-8') == (
+        'def add(a, b):\n    return a + b\n')
+    assert (repo / 'tests' / 'test_mod.py').is_file()
+
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'scripted native repair checkpoint')
+    head = git('rev-parse', 'HEAD')
+    packet = code_review.review_range(
+        repo, f'{base}..{head}', max_file_bytes=1024, worktree_base='master')
+    assert packet['preflight']['ok']
+    assert packet['truth_assessed'] is False
+    assert {row['path'] for row in packet['files']} >= {'pkg/mod.py'}
+
+    def reviewer(_packet):
+        return [{
+            'type': 'missing_test', 'severity': 'minor', 'file': 'pkg/mod.py',
+            'message': 'scripted reviewer note', 'evidence': ['offline fixture'],
+        }]
+
+    reviewed = code_review.run_injected_reviews(packet, {
+        'offline-reviewer-a': reviewer,
+        'offline-reviewer-b': reviewer,
+    })
+    section = reviewed['model_review']
+    assert section['reviewer_count'] == 2
+    assert section['agreement'] == 1
+    assert section['truth_assessed'] is False
+    assert reviewed['truth_assessed'] is False
+    assert any(row.get('message') == 'scripted reviewer note'
+               for row in reviewed['findings'])
+    assert len(_steps(log)) >= 3
 
 
 def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, monkeypatch):

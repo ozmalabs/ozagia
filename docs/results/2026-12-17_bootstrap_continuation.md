@@ -1005,6 +1005,35 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+## B4 offline agent-to-checkpoint-and-review integration
+
+Added a deterministic end-to-end regression in the native-agent test module. A
+loopback scripted provider fixes the deliberately broken calculator in an
+isolated disposable Git repository using the real transactional edit tool; the
+existing fixed developer test command runs inside that interaction. The test
+then commits the resulting candidate inside the fixture and sends that exact
+base..head range through `code_review.review_range`. Two named scripted
+reviewers pass separate finding objects to `run_injected_reviews`; the merged
+packet records their agreement while leaving `truth_assessed=false`. The
+fixture asserts changed bytes, recorded test interaction, clean review
+preflight, checkpointed diff, and unverified review semantics. No live model,
+external checkout, or production write is involved.
+
+Verification after the test edit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py tests/test_project_runner.py` → 79 passed.
+- `.venv/bin/ruff check tests/test_harness_native.py tests/test_project_runner.py` → clean.
+
+This closes the scripted B4 sequence through inspect/edit/test/checkpoint and
+deterministic review plus an injected reviewer fixture. It does not establish
+independent human/org review, verified model-review correctness, interruption
+recovery in this same entire journey, multiple concurrent native workers,
+B3 authority, or B5's two-worker conflict serialization/stale verification and
+second-client restart/resume. The existing `ProjectRunner` remains a distinct
+owner-approved serial controller. Those claims still require accepted reviewer
+identity and B2/B3 journal/coordinator integration; do not infer them from this
+fixture.
+
 ## Fresh one-snapshot B0/B1 real-plan parity and B3 re-audit
 
 The current local authorized manifest exports snapshot
