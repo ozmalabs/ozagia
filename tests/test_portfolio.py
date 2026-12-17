@@ -360,6 +360,37 @@ def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     assert graph["members"][1]["omissions"][0]["state"] == "missing_or_unreadable"
 
 
+def test_explicit_readable_plan_with_no_recognized_tasks_is_counted(tmp_path):
+    (tmp_path / "tasks.md").write_text(
+        """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| A0 | — | Team | task |
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "narrative.md").write_text(
+        "# Assessment\\n\\nNarrative only; no structured task table.\\n",
+        encoding="utf-8",
+    )
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [
+            {"id": "tasks", "path": "tasks.md"},
+            {"id": "narrative", "path": "narrative.md"},
+        ]
+    }]}), encoding="utf-8")
+
+    graph = portfolio.load(manifest)
+
+    assert graph["counts"]["plans"] == 2
+    assert graph["counts"]["plans_without_tasks"] == 1
+    plans = graph["members"][0]["plans"]
+    assert [(plan["id"], plan["task_count"], plan["coverage_state"]) for plan in plans] == [
+        ("tasks", 1, "tasks_imported"),
+        ("narrative", 0, "no_tasks_recognized"),
+    ]
+
+
 def test_brief_refuses_ambiguous_consumer_identities(tmp_path):
     import pytest
 

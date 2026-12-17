@@ -241,6 +241,8 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             plan_item = {"id": plan["id"], "path": str(candidate), "digest": _digest(content_bytes)}
             member["plans"].append(plan_item)
             parsed_tasks, rejected = _parse_plan(member_id, plan, content)
+            plan_item["task_count"] = len(parsed_tasks)
+            plan_item["coverage_state"] = "tasks_imported" if parsed_tasks else "no_tasks_recognized"
             tasks.extend(parsed_tasks)
             rejected_rows.extend(rejected)
         if member["omissions"]:
@@ -351,7 +353,10 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             "rejected_rows": rejected_rows,
             "ci_evidence": evidence,
             "critical_path": critical,
-            "counts": {"members": len(members), "plans": sum(len(m["plans"]) for m in members),
+            "counts": {"members": len(members),                        "plans": sum(len(m["plans"]) for m in members),
+                       "plans_without_tasks": sum(
+                           plan.get("task_count") == 0
+                           for member in members for plan in member.get("plans", [])),
                        "tasks": len(tasks), "edges": len(edges),
                        "rejected_rows": len(rejected_rows),
                        "omissions": sum(len(m["omissions"]) for m in members),
