@@ -336,7 +336,9 @@ Pause blocks subsequent claims while leaving a current claim live. Steer is
 accepted only while paused and its directive remains after resume. Revoke is
 terminal, cancels the current claim generation, and fences its completion.
 Exact retries return the original event and receipt, including after another
-event advances the task revision. The coordinator state is per task address;
+event advances the task revision. A journal test pauses task A, rejects its
+replacement claim, and admits independent task B on a disjoint path. The
+coordinator state is per task address;
 it is not a portfolio-wide pause, auth grant, lease or dispatch mechanism.
 Pause and revoke remain available when the caller's B1 snapshot has changed;
 steer and resume require the snapshot pinned by the paused state.
@@ -344,7 +346,7 @@ steer and resume require the snapshot pinned by the paused state.
 Fixture:
 `rust/noncore/project-task-journal/fixtures/coordinator-control.v1.json`;
 raw-file SHA-256:
-`3d8f942032eac7ccdef351ebb6eb7d61169dc30158a8dbf898598da4a4aaa245`.
+`61acf095896f6709390c5f88be5b54dae4478b32dc7d0730e6f807432a31c321`.
 The fixture-driven transition test plus a lost-reply-after-revision test cover
 pause, claim refusal, steering, resume, revoke, cancellation, terminal state,
 stale epoch rejection and receipt identity. The complete crate suite now has 50

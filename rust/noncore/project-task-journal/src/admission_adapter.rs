@@ -516,6 +516,7 @@ mod tests {
             control_fixture["fencing"]["stale_snapshot_safety_controls"],
             json!(["pause", "revoke"])
         );
+        assert_eq!(control_fixture["independent_work_while_blocked"], true);
         let queue = fixture["queue"].clone();
         let graph_export = fixture["graph_export"].as_str().unwrap().as_bytes();
         let mut request_value = fixture["base_request"].clone();
@@ -592,8 +593,26 @@ mod tests {
             journal.append(&blocked_claim.event, blocked_claim.decision_time),
             Err(Error::Paused)
         );
+        let mut independent = request.clone();
+        independent.address.task_id = "B".into();
+        independent.paths = vec!["tests/consumer.rs".into()];
+        independent.owner = "worker-independent".into();
+        independent.generation = 1;
+        independent.idempotency = "claim-independent".into();
+        independent.receipt = "claim-independent-receipt".into();
+        independent.decision_time = 11;
+        let independent_claim = prepare_claim(&queue, graph_export, independent).unwrap();
+        journal
+            .append(&independent_claim.event, independent_claim.decision_time)
+            .expect("pause is scoped to task A; independent task B may proceed");
 
         state = journal.replay().unwrap();
+        let task_b = TaskAddress {
+            task_id: "B".into(),
+            ..request.address.clone()
+        }
+        .journal_key();
+        assert!(!state.claims[&task_b].cancelled);
         let steer = prepare_control(
             &state,
             control_request(
@@ -650,6 +669,7 @@ mod tests {
         assert_eq!(transitions[3]["cancels_current_claim"], true);
         assert_eq!(transitions[3]["terminal"], true);
         assert!(state.claims[&task].cancelled);
+        assert!(!state.claims[&task_b].cancelled);
         let old_commit = Event::Commit {
             task: task.clone(),
             revision: 0,

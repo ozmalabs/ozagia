@@ -2,6 +2,7 @@
   "schema": "ozagia.project-task-coordinator-control.v1",
   "scope": "TaskAddress",
   "initial_epoch": 0,
+  "independent_work_while_blocked": true,
   "transitions": [
     {
       "action": "pause",
