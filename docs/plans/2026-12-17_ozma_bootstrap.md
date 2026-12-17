@@ -200,10 +200,11 @@ independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
 this evidence.
 
 MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
-and `cargo test --locked --offline` pass (10 tests total, including four
+and `cargo test --locked --offline` pass (11 tests total, including five
 portfolio binding/risk-gate cases); `cargo run --locked --offline --quiet --
 --portfolio-preview < portfolio-preview.example.json` returns an elevated
-no-fit result because no comparable reviewed outcomes are supplied. B1 caller
+no-fit result because no comparable reviewed outcomes are supplied. Caller
+acceptance thresholds may raise, but not lower, the selected risk-tier floor. B1 caller
 regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
 tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live

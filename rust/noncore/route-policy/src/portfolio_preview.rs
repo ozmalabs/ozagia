@@ -75,6 +75,8 @@ struct PreviewPolicy {
     #[serde(default)]
     deadline_ms: Option<u64>,
     #[serde(default)]
+    min_acceptance: Option<f64>,
+    #[serde(default)]
     min_skills: Map<f64>,
     #[serde(default)]
     max_escape: Map<f64>,
@@ -149,6 +151,10 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         || input.task_id.trim().is_empty()
         || input.phase.trim().is_empty()
         || input.rubric.trim().is_empty()
+        || input
+            .policy
+            .min_acceptance
+            .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
         || input.replay.scope != input.portfolio.snapshot_digest
     {
         return Err("invalid portfolio snapshot, scope, or replay binding");
@@ -174,7 +180,12 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         return Err("blocked task cannot produce a routing preview");
     }
     let tier = task.risk.unwrap_or(input.risk_tier);
-    let min_acceptance = minimum_acceptance(tier);
+    let tier_floor = minimum_acceptance(tier);
+    let min_acceptance = input
+        .policy
+        .min_acceptance
+        .unwrap_or(tier_floor)
+        .max(tier_floor);
     let routes: Vec<Route> = input
         .approved_routes
         .into_iter()
@@ -209,15 +220,17 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         replay: input.replay,
     };
     let route_report = evaluate_parts(request)?;
+    let mut scope: Vec<String> = input
+        .portfolio
+        .members
+        .iter()
+        .map(|member| member.id.clone())
+        .collect();
+    scope.sort();
     Ok(serde_json::to_value(PreviewReport {
         schema: "ozagia.portfolio-route-report.v1",
         task_id: task.id.clone(),
-        scope: input
-            .portfolio
-            .members
-            .into_iter()
-            .map(|member| member.id)
-            .collect(),
+        scope,
         snapshot_digest: input.portfolio.snapshot_digest,
         risk_tier: tier,
         effective_min_acceptance: min_acceptance,

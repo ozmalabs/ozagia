@@ -95,3 +95,20 @@ fn task_risk_overrides_default_and_no_route_candidates_fail_closed() {
     assert_eq!(output["risk_tier"], "critical");
     assert_eq!(output["effective_min_acceptance"], 0.95);
 }
+
+#[test]
+fn caller_threshold_can_raise_but_never_lower_the_risk_floor() {
+    let mut input = fixture();
+    input["policy"]["min_acceptance"] = json!(0.0);
+    let output = preview_json(input).unwrap();
+    assert_eq!(output["effective_min_acceptance"], 0.80);
+
+    let mut input = fixture();
+    input["policy"]["min_acceptance"] = json!(1.0);
+    let output = preview_json(input).unwrap();
+    assert_eq!(output["effective_min_acceptance"], 1.0);
+
+    let mut input = fixture();
+    input["policy"]["min_acceptance"] = json!(1.1);
+    assert!(preview_json(input).is_err());
+}

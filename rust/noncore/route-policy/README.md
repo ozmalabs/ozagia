@@ -64,14 +64,16 @@ requests exit 2. Keep the pinned input alongside the report for replay.
 The crate also exposes `preview_json(Value)` and the one-shot CLI flag
 `--portfolio-preview`. It accepts a bounded `ozagia.portfolio.v1` graph
 projection (the caller must obtain it through the authorized portfolio CLI), one
-qualified task, a pinned snapshot digest, and explicit approved route
-candidates. It binds replay scope to that digest, rejects blocked/out-of-scope
+qualified task, a pinned snapshot digest, and route candidates with an explicit
+caller approval attestation. That attestation is not an authorization grant; the
+caller must validate locality, compatibility, disclosure, quota and cost before
+setting it. It binds replay scope to that digest, rejects blocked/out-of-scope
 tasks, preserves unapproved candidates as excluded assessments, and delegates
 all routing decisions to `evaluate`; it has no provider discovery, grant,
 registry write, or dispatch API. Missing risk metadata defaults to elevated;
-per-task risk can raise or lower the acceptance floor (`routine` 0.80,
-`elevated` 0.90, `critical` 0.95). These are conservative policy defaults,
-not calibration results. Route candidates, cost, deadline, rubric and replay
+per-task risk sets the floor (`routine` 0.80, `elevated` 0.90, `critical`
+0.95); caller policy may raise but cannot lower it. These are conservative
+policy defaults, not calibration results. Route candidates, cost, deadline, rubric and replay
 remain explicit inputs; the preview never infers them from plan prose.
 
 ## Handoff
