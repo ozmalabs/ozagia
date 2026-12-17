@@ -91,6 +91,13 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         if task.status.trim().is_empty() {
             return Err("task status is missing");
         }
+        let terminal = is_terminal(&task.status);
+        if (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
+            || (task.readiness == "verified_done" && !terminal)
+        {
+            ambiguous.insert(task.id);
+            continue;
+        }
         let row = QueueTask {
             id: task.id,
             project: task.project,

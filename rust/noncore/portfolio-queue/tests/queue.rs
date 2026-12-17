@@ -12,7 +12,10 @@ fn graph() -> Value {
             {"id":"sdk:p:T1", "project":"sdk", "status":"Open", "readiness":"unknown", "blockers":[]},
             {"id":"sdk:p:T3", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
             {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
-            {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["unknown"]}
+            {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["unknown"]},
+            {"id":"sdk:p:CONFLICT", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":["dep"]},
+            {"id":"sdk:p:DONE-MISMATCH", "project":"sdk", "status":"Done", "readiness":"unblocked_unknown", "blockers":[]},
+            {"id":"sdk:p:OPEN-MISMATCH", "project":"sdk", "status":"Open", "readiness":"verified_done", "blockers":[]}
         ],
         "edges":[], "cycles":[], "counts":{}
     })
@@ -38,7 +41,15 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
     assert_eq!(queue.blocked[0].blockers, vec!["sdk:p:T1"]);
     assert!(queue.unknown.is_empty());
     assert_eq!(queue.verified_done[0].id, "sdk:p:T0");
-    assert_eq!(queue.ambiguous, vec!["sdk:p:DUP"]);
+    assert_eq!(
+        queue.ambiguous,
+        vec![
+            "sdk:p:CONFLICT",
+            "sdk:p:DONE-MISMATCH",
+            "sdk:p:DUP",
+            "sdk:p:OPEN-MISMATCH"
+        ]
+    );
 }
 
 #[test]
@@ -57,6 +68,12 @@ fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
     input["tasks"][0] = input["tasks"][1].clone();
     assert_eq!(
         project(&input.to_string()).unwrap().ambiguous,
-        vec!["ozagia:p:O1", "sdk:p:DUP"]
+        vec![
+            "ozagia:p:O1",
+            "sdk:p:CONFLICT",
+            "sdk:p:DONE-MISMATCH",
+            "sdk:p:DUP",
+            "sdk:p:OPEN-MISMATCH"
+        ]
     );
 }

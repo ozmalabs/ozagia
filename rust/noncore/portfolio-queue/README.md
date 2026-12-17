@@ -12,8 +12,8 @@ The report binds to `snapshot_digest`, sorts member/task identifiers for
 stable output, and preserves B1 readiness without upgrades. `candidates` are
 nonterminal tasks with no known blockers; their original readiness may remain
 `unknown` when current CI is absent. `blocked`, `unknown`, and `verified_done`
-remain separate. Duplicate qualified task IDs appear only under `ambiguous`
-and are excluded from every actionable category.
+remain separate. Duplicate qualified task IDs and contradictory status/readiness/blocker facts
+appear only under `ambiguous` and are excluded from every queue category.
 
 This is a queue view, not B3 admission: it makes no claim, quota reservation,
 fence, journal write, dispatch, or readiness grant. Durable admission and
