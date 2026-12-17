@@ -3042,6 +3042,19 @@ Checks after the final test edit:
 - `.venv/bin/ruff check tests/test_route_request.py` -> clean.
 - Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
 
+## B0 malformed manifest refusal canary
+
+Ran the graph CLI against a disposable `/tmp` manifest with duplicate `members`
+keys and a sentinel root that must not be read. The command exited 2, emitted a
+JSON refusal (`ok: false`, duplicate-key diagnostic, empty members/tasks/edges),
+produced no stderr, and left the manifest bytes unchanged. No sibling checkout
+or machine-local portfolio manifest was touched.
+
+```sh
+.venv/bin/python -m ozagia portfolio graph \
+  --manifest /tmp/ozagia-bootstrap-invalid-manifest.json --json
+```
+
 ## B0 authorized graph repeat-import determinism
 
 Two consecutive executions of
