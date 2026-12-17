@@ -349,18 +349,35 @@ coordination workflow.
 
 B2 queue-admission boundary checkpoint (atomic event handoff): adapter
 formatting and `cargo test --offline --locked --manifest-path
-rust/noncore/portfolio-admission/Cargo.toml` pass (8 tests). It derives
-candidates from B1 graph JSON via the Rust queue reducer, binds approval to the
-exact export SHA-256 and source revision vector, and rejects invalid scope,
-duplicate qualified tasks, stale snapshot/revisions, absent operator/G2
-approval, terminal/unknown-status work, and unsafe workspace paths. It
-preserves `unblocked_unknown` in the capability. The adapter's
-`ApprovedClaim::qualified_claim_event_json` emits B2's exact tagged
-`QualifiedClaim` shape; the typed `ClaimJournal` contract maps one admission to
-one atomic idempotent event. The regression pins the emitted address, digest,
-revision vector, paths, generation, expiry, idempotency key and receipt.
-Simulated lost claim replies retry the identical event without duplicate
-revision; this is a behavioral adapter fixture, not a concrete journal binding.
+rust/noncore/portfolio-admission/Cargo.toml` pass (9 tests across library,
+CLI binary, integration and doctest targets). It derives candidates from B1
+graph JSON via the Rust queue reducer, binds approval to the exact export
+SHA-256 and source revision vector, and rejects invalid scope, duplicate
+qualified tasks, stale snapshot/revisions, absent operator/G2 approval,
+terminal/unknown-status work, and B2-invalid workspace paths. It preserves
+`unblocked_unknown` in the capability. `prepare_claim` is a pure validator and
+produces the same `ApprovedClaim` used by typed `admit` and the CLI. The
+`ozagia-portfolio-admission` command accepts one bounded JSON envelope on stdin
+and emits a read-only capability plus exact B2 `QualifiedClaim` JSON on stdout;
+it never appends, dispatches, or reserves a host lease. Tests verify success,
+artifact-digest refusal and missing-G2 refusal with no stdout on failure.
+
+The CLI's approval booleans and artifact digest are caller-supplied assertions,
+not authenticated credentials. A trusted host must authenticate and persist
+operator/G2 evidence before using the event. The typed `ClaimJournal` contract
+still has no production host binding; CLI output is a proposal, not admission.
+
+Real-plan CLI smoke: the authorized graph was exported with
+`.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json
+--json`, then classified with the Rust `portfolio-queue`. A proposal for current
+candidate `ozma-sdk-coherence:sdk-coherence-01:C0` passed through
+`cargo run --offline --locked --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml --bin ozagia-portfolio-admission`
+and emitted the same graph snapshot, six source revisions, `kind=qualified_claim`,
+and capability `readiness=unknown`. An attempted proposal for SDK T2 was refused
+because the current graph classifies it as blocked. These are local synthetic
+approval inputs only: the CLI writes no journal, and neither proposal grants a
+worker or host lease.
 
 Current adjacent offline checks pass: portfolio-queue 2, portfolio-view 5,
 route-policy/MR1 16, and external B2 Linux claim harness 6 via

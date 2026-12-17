@@ -96,7 +96,7 @@ pub trait ClaimJournal {
     ) -> Result<(), Error>;
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
 pub struct ApprovedClaim {
     pub task_key: String,
     pub address: TaskAddress,
@@ -134,17 +134,23 @@ impl ApprovedClaim {
     }
 }
 
-/// Bind an explicit approval to one row derived from the supplied B1 graph and
-/// acquire a journal claim.
-/// `unblocked_unknown` remains the returned readiness; the approval does not
-/// rewrite evidence or turn the queue classification into a ready assertion.
-pub fn admit<J: ClaimJournal>(
-    journal: &mut J,
+/// A validated claim proposal. Constructing it is read-only; the approval and
+/// graph bytes remain caller-authorized inputs, not trusted credentials.
+#[derive(Clone, Debug, Serialize, PartialEq, Eq)]
+pub struct PreparedClaim {
+    pub capability: ClaimCapability,
+    pub claim: ApprovedClaim,
+}
+
+/// Validate an explicit approval against one B1 graph row and construct the
+/// B2 event payload without journal writes or dispatch. `unblocked_unknown`
+/// remains unchanged in the returned capability.
+pub fn prepare_claim(
     graph_json: &str,
     current_snapshot_digest: &str,
     current_source_revisions: &SourceRevisions,
     approval: &Approval,
-) -> Result<ClaimCapability, Error> {
+) -> Result<PreparedClaim, Error> {
     let actual_graph_digest = format!("{:x}", Sha256::digest(graph_json.as_bytes()));
     if actual_graph_digest != approval.graph_artifact_digest {
         return Err(Error::GraphChanged);
@@ -198,8 +204,8 @@ pub fn admit<J: ClaimJournal>(
         return Err(Error::TaskNotCandidate);
     }
     let task_key = approval.address.journal_key()?;
-    journal.ensure_qualified_claim(&ApprovedClaim {
-        task_key: task_key.clone(),
+    let claim = ApprovedClaim {
+        task_key,
         address: approval.address.clone(),
         snapshot_digest: approval.snapshot_digest.clone(),
         source_revisions: approval.source_revisions.clone(),
@@ -211,20 +217,39 @@ pub fn admit<J: ClaimJournal>(
         now: approval.now,
         idempotency: approval.idempotency.clone(),
         receipt: approval.receipt.clone(),
-    })?;
-    let preview_revision = approval.expected_journal_revision;
-    Ok(ClaimCapability {
+    };
+    let capability = ClaimCapability {
         address: approval.address.clone(),
         qualified_task_id: approval.task_id.clone(),
         snapshot_digest: approval.snapshot_digest.clone(),
         graph_artifact_digest: approval.graph_artifact_digest.clone(),
         source_revisions: approval.source_revisions.clone(),
-        journal_revision: preview_revision,
+        journal_revision: approval.expected_journal_revision,
         readiness: task.readiness.clone(),
         owner: approval.owner.clone(),
         generation: approval.generation,
         expires_at: approval.expires_at,
-    })
+    };
+    Ok(PreparedClaim { capability, claim })
+}
+
+/// Validate, construct and pass one claim to a B2-backed host. This is still
+/// only as authoritative as the supplied `ClaimJournal` implementation.
+pub fn admit<J: ClaimJournal>(
+    journal: &mut J,
+    graph_json: &str,
+    current_snapshot_digest: &str,
+    current_source_revisions: &SourceRevisions,
+    approval: &Approval,
+) -> Result<ClaimCapability, Error> {
+    let prepared = prepare_claim(
+        graph_json,
+        current_snapshot_digest,
+        current_source_revisions,
+        approval,
+    )?;
+    journal.ensure_qualified_claim(&prepared.claim)?;
+    Ok(prepared.capability)
 }
 
 pub fn cancel<J: ClaimJournal>(journal: &mut J, capability: &ClaimCapability) -> Result<(), Error> {

@@ -54,6 +54,25 @@ claim-check harness exercises its B2 append/replay behavior separately. A
 production host must supply the `ClaimJournal` implementation only after that
 journal contract is accepted; this crate cannot manufacture that authority.
 
+## Read-only CLI
+
+Build and run the proposal command against an authorized B1 graph export and an
+operator-supplied approval envelope:
+
+```sh
+cargo run --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml --bin ozagia-portfolio-admission < admission-input.json
+```
+
+The input is one JSON object with `graph_json`, `current_snapshot_digest`,
+`current_source_revisions`, and `approval` (the serialized `Approval` struct).
+The command validates the exact graph bytes, snapshot, source revisions, task
+scope/readiness, approval flags and paths; stdout contains the prepared
+`QualifiedClaim` event plus a read-only capability. It performs no journal
+append, claim, lease operation or dispatch. The flags in this input are claims
+from the caller, not cryptographically verified approval. A trusted host must
+authenticate and persist operator/G2 evidence before using the emitted event.
+Input is bounded at 20 MiB.
+
 ## Offline checks
 
 ```sh

@@ -396,6 +396,58 @@ fn invalid_workspace_paths_are_rejected_before_journal_writes() {
 }
 
 #[test]
+fn admission_cli_emits_preview_event_without_journal_side_effects() {
+    use std::process::{Command, Stdio};
+    let mut request = serde_json::json!({
+        "graph_json": GRAPH,
+        "current_snapshot_digest": "g1",
+        "current_source_revisions": {"sdk":"rev-1"},
+        "approval": approval("sdk:p:T1"),
+    });
+    let run = |input: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-portfolio-admission"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        use std::io::Write;
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let output = run(&request);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let result: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(result["schema"], "ozagia.portfolio-admission.v1");
+    assert_eq!(result["event"]["kind"], "qualified_claim");
+    assert_eq!(result["capability"]["readiness"], "unblocked_unknown");
+    assert_eq!(
+        result["event"]["task"],
+        r#"{"portfolio_id":"ozma","project_id":"sdk","plan_id":"p","task_id":"T1"}"#
+    );
+
+    request["graph_json"] = serde_json::json!(GRAPH.replace("task one", "tampered graph"));
+    let output = run(&request);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+
+    request["graph_json"] = serde_json::json!(GRAPH);
+    request["approval"]["g2_approved"] = serde_json::json!(false);
+    let output = run(&request);
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+}
+
+#[test]
 fn journal_revision_must_match_approval() {
     let mut journal = Journal {
         revision: 4,
