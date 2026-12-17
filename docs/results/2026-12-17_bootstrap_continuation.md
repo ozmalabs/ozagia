@@ -1450,6 +1450,24 @@ Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 pass
 
 ## Rust satisfaction evidence parity
 
+## B3 queue blocker consistency regression
+
+Qualified rows in a B1 snapshot now require `blockers` to equal the blocker set
+implied by resolved prerequisites that are not uniquely verified done and by
+unresolved dependency IDs. Duplicate, omitted, or invented blocker claims are
+classified as ambiguous and excluded from queue categories. The invariant is
+applied only to qualified plan rows because legacy synthetic fixtures without
+`plan`/`local_id` carry blocker labels with a different contract.
+
+Verification after implementation and regression edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 14 passed.
+- Exported a fresh authorized graph with `.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json` and piped the exact JSON to the Rust queue CLI. Snapshot `658b26f798de00d9cbdb1d0fb426d220d2a07268e72ac4e614e0a4d264c9eca4`: zero candidates, 76 blocked, 52 unknown, zero verified-done, zero ambiguous. The stricter consistency check preserved the graph's existing classification.
+- All graph and queue outputs remained under `/tmp`; no checkout, manifest, journal, or admission state was written.
+
+This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
+
 The Rust read-only work projection now refuses to report an intent as
 `satisfied` unless the transition references prior outcome and decision records
 for that same intent. The outcome must be satisfied, pinned to the current

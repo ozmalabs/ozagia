@@ -211,6 +211,35 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id.clone());
             continue;
         }
+        let expected_blockers = resolved_dependencies
+            .get(&task.id)
+            .into_iter()
+            .flatten()
+            .filter(|dependency| {
+                !tasks_by_id.get(dependency.as_str()).is_some_and(
+                    |(status, ci_state, source_state)| {
+                        id_counts.get(*dependency).copied() == Some(1)
+                            && (status.starts_with("done") || status.starts_with("complete"))
+                            && ci_state == "passed"
+                            && source_state.as_deref() == Some("current")
+                    },
+                )
+            })
+            .map(String::as_str)
+            .chain(task.unknown_dependencies.iter().map(String::as_str))
+            .collect::<BTreeSet<_>>();
+        let declared_blockers = task
+            .blockers
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        if task.plan.is_some()
+            && (declared_blockers != expected_blockers
+                || declared_blockers.len() != task.blockers.len())
+        {
+            ambiguous.insert(task.id.clone());
+            continue;
+        }
         let prerequisites_verified =
             resolved_dependencies
                 .get(&task.id)

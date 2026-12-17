@@ -41,14 +41,54 @@ fn additive_plan_coverage_fields_do_not_change_queue_projection() {
     let covered = project(&enriched.to_string()).unwrap();
 
     assert_eq!(covered.snapshot_digest, baseline.snapshot_digest);
-    assert_eq!(covered.candidates.iter().map(|row| &row.id).collect::<Vec<_>>(),
-               baseline.candidates.iter().map(|row| &row.id).collect::<Vec<_>>());
-    assert_eq!(covered.blocked.iter().map(|row| &row.id).collect::<Vec<_>>(),
-               baseline.blocked.iter().map(|row| &row.id).collect::<Vec<_>>());
-    assert_eq!(covered.unknown.iter().map(|row| &row.id).collect::<Vec<_>>(),
-               baseline.unknown.iter().map(|row| &row.id).collect::<Vec<_>>());
-    assert_eq!(covered.verified_done.iter().map(|row| &row.id).collect::<Vec<_>>(),
-               baseline.verified_done.iter().map(|row| &row.id).collect::<Vec<_>>());
+    assert_eq!(
+        covered
+            .candidates
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>(),
+        baseline
+            .candidates
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        covered
+            .blocked
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>(),
+        baseline
+            .blocked
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        covered
+            .unknown
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>(),
+        baseline
+            .unknown
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        covered
+            .verified_done
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>(),
+        baseline
+            .verified_done
+            .iter()
+            .map(|row| &row.id)
+            .collect::<Vec<_>>()
+    );
     assert_eq!(covered.ambiguous, baseline.ambiguous);
 }
 
@@ -101,6 +141,31 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
             "sdk:p:OPEN-MISMATCH"
         ]
     );
+}
+
+#[test]
+fn blocker_rows_must_match_resolved_and_unknown_dependencies() {
+    let mut input = graph();
+    input["tasks"][1]["plan"] = json!("p");
+    input["tasks"][1]["local_id"] = json!("O1");
+    input["tasks"][1]["readiness"] = json!("blocked");
+    input["tasks"][1]["blockers"] = json!(["forged-prerequisite"]);
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+    assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.blocked.iter().any(|row| row.id == "ozagia:p:O1"));
+
+    input["tasks"][1]["needs"] = json!(["missing"]);
+    input["tasks"][1]["unknown_dependencies"] = json!(["missing"]);
+    input["tasks"][1]["blockers"] = json!(["missing"]);
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.blocked.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+
+    input["tasks"][1]["blockers"] = json!([]);
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
 }
 
 #[test]
