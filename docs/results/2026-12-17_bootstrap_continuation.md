@@ -2915,6 +2915,28 @@ length, and partial/unresolved status. Snapshot
 13 tasks and partial because unresolved dependencies remain. This parity result
 does not imply a complete portfolio ordering.
 
+## B2 qualified admission adapter boundary
+
+The admission crate is implemented through a typed `ClaimJournal` interface and
+serializes the sibling B2 `QualifiedClaim` wire shape. Its current test journal
+is an in-memory contract fake; the disposable external harness independently
+exercises the sibling `FileJournal`, but uses legacy preview/claim events and
+does not implement or invoke `portfolio-admission::ClaimJournal`. Therefore
+there is still no proven end-to-end queue → approval → `FileJournal` adapter
+binding. A direct production bind is not safe: sibling documentation labels
+that journal writer disposable, and it remains outside this branch. Keep the
+boundary explicit; do not duplicate its reducer or promote the file writer into
+a production authority. The next valid step needs an approved host adapter (or
+a jointly owned offline integration fixture) that translates the typed claim
+into exactly one `Event::QualifiedClaim`, calls locked `FileJournal::append`,
+and verifies duplicate/lost-reply and replay semantics while retaining host
+approval and lease responsibilities.
+
+Verification of current constituent contracts:
+
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` -> 18 passed across 4 suites; this covers proposal validation and a fake journal implementation, not the sibling journal binding.
+- `cd /applications/data/projects/ozmadev/integration/ozagia-claim-check && TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-claim-check-target cargo test --offline --locked --manifest-path Cargo.toml` -> 6 passed; separate sibling file-journal contract.
+
 ## B2 external offline claim-journal contract retest
 
 Re-ran the disposable external Linux contract harness against the current
