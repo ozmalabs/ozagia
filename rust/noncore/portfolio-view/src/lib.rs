@@ -121,11 +121,11 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
 
 pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
     let graph = parse(input)?;
-    let task = graph
-        .tasks
-        .iter()
-        .find(|t| t.id == task_id)
-        .ok_or("unknown task")?;
+    let mut matches = graph.tasks.iter().filter(|t| t.id == task_id);
+    let task = matches.next().ok_or("unknown task")?;
+    if matches.next().is_some() {
+        return Err("task ID is ambiguous in portfolio snapshot");
+    }
     let mut consumers = graph
         .tasks
         .iter()
@@ -167,6 +167,13 @@ pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
             terms.iter().all(|term| haystack.contains(term))
         })
         .collect::<Vec<_>>();
+    let mut counts = BTreeMap::<&str, usize>::new();
+    for task in &graph.tasks {
+        *counts.entry(task.id.as_str()).or_default() += 1;
+    }
+    if matched.iter().any(|task| counts[task.id.as_str()] > 1) {
+        return Err("impact match has ambiguous task ID");
+    }
     let ids = matched
         .iter()
         .map(|t| t.id.as_str())
@@ -199,6 +206,12 @@ pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
                 affected.insert(row.id.as_str());
             }
         }
+    }
+    if affected
+        .iter()
+        .any(|id| counts.get(id).copied().unwrap_or(0) > 1)
+    {
+        return Err("impact traversal reaches ambiguous task ID");
     }
     let consumers = graph
         .tasks

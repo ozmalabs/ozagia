@@ -206,15 +206,19 @@ impact traversal agrees with the Python helper for the SDK T2 → Ozagia I5/O2/O
 case. This crate does not read manifests, resolve grants, access checkouts,
 write a journal, or dispatch effects. Authorization remains the Python CLI's
 responsibility before exporting the snapshot. It is a projection/parity surface,
-not a second source of graph authority.
+not a second source of graph authority. The Rust view refuses duplicate qualified
+IDs for requested briefs and refuses impact results when ambiguity affects a
+matched or traversed ID; it never picks a duplicate by input order. Its README
+records the standalone stdin CLI and authorization boundary.
 
-Verification: `cd rust/noncore/portfolio-view && cargo fmt -- --check &&
-cargo test --locked --offline` → 4 passed. Against one actual authorized graph
-snapshot, Rust and Python T2 brief/impact outputs agreed on digest, matched task,
-blockers, same-plan brief consumers, and six impact consumers. Portfolio/CLI
-Python tests → 48 passed; scoped Ruff passed. The Rust view CLI is not yet
-wired as a subcommand of `ozagia`; callers must export the authorized graph
-first and pass that exact snapshot over stdin.
+Verification after ambiguity hardening: `cd rust/noncore/portfolio-view &&
+cargo fmt -- --check && cargo test --locked --offline` → 5 passed, including
+ambiguous brief, impact match and impact consumer cases. Against one actual
+six-member authorized graph, Rust and Python T2 brief/impact outputs agreed on
+digest, matched task, blockers, same-plan brief consumers, and all six impact
+consumers. Rust queue tests → 2 passed; portfolio/CLI tests → 48 passed; scoped
+Ruff passed. The Rust view CLI is not wired as an `ozagia` subcommand; callers
+must authorize/export the graph and pass that snapshot over stdin.
 
 **Read-only B3 queue preview:** `rust/noncore/portfolio-queue` consumes the
 already-authorized `ozagia.portfolio.v1` JSON graph and binds its result to the

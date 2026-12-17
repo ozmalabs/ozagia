@@ -60,6 +60,35 @@ fn impact_refuses_empty_and_punctuation_only_queries() {
 }
 
 #[test]
+fn ambiguous_task_ids_are_never_selected_by_brief_or_impact() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    let duplicate = value["tasks"][0].clone();
+    value["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate.clone());
+    assert_eq!(
+        brief(&value.to_string(), "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
+        "task ID is ambiguous in portfolio snapshot"
+    );
+    assert_eq!(
+        impact(&value.to_string(), "Svelte DOM bridge").unwrap_err(),
+        "impact match has ambiguous task ID"
+    );
+
+    let mut affected_duplicate: Value = serde_json::from_str(&graph()).unwrap();
+    let duplicate_consumer = affected_duplicate["tasks"][1].clone();
+    affected_duplicate["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate_consumer);
+    assert_eq!(
+        impact(&affected_duplicate.to_string(), "Svelte DOM bridge").unwrap_err(),
+        "impact traversal reaches ambiguous task ID"
+    );
+}
+
+#[test]
 fn rejects_bad_schema_and_unknown_brief_task() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     value["schema"] = serde_json::json!("wrong");
