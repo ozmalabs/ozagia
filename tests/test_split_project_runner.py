@@ -187,9 +187,15 @@ def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status
 
 def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path):
     store, intent, policy, producer, consumer, _, source = fixture(tmp_path)
+    consumer_file = store.root / 'consumer.py'
+    consumer_file.write_text('assert False\\n')
+    git(store.root, 'add', 'consumer.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add disposable consumer fixture')
+    policy['baseline'] = candidate(store.root)
     policy['tasks'] = {
         producer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 1},
-        consumer: {'paths': ['source.py'], 'edit_seconds': 2, 'verify_seconds': 1},
+        consumer: {'paths': ['consumer.py'], 'edit_seconds': 2, 'verify_seconds': 1},
     }
     policy.update(inference_slots=1, verifier_slots=1)
     jobs = Jobs()
@@ -200,12 +206,23 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
         if row['work_id'] == producer:
             target.write_text('def ozma_api():\n    return "ready"\n')
         else:
-            seen_consumer_base.append(target.read_text())
-            assert 'def ozma_api()' in seen_consumer_base[-1]
-            target.write_text('from sdk import ozma_api\n\nassert ozma_api() == "ready"\n')
+            producer_text = target.read_text()
+            seen_consumer_base.append(producer_text)
+            assert 'def ozma_api()' in producer_text
+            (checkout / 'consumer.py').write_text('assert ozma_api() == "ready"\n')
 
     def verify(row, _config):
-        return 0, 'producer contract passed' if row['work_id'] == producer else 'consumer integration passed'
+        checkout = runner.checkout(row['attempt_id'])
+        namespace = {}
+        try:
+            exec(compile((checkout / source.name).read_text(), source.name, 'exec'), namespace)
+            if row['work_id'] == consumer:
+                exec(compile((checkout / 'consumer.py').read_text(), 'consumer.py', 'exec'), namespace)
+        except (AssertionError, NameError, SyntaxError, TypeError, ValueError) as exc:
+            return 1, f'{type(exc).__name__}: {exc}'
+        expected = ('producer contract passed' if row['work_id'] == producer
+                    else 'consumer integration passed')
+        return 0, expected
 
     runner = SplitProjectRunner(store, intent, policy, execute, lambda key: [key], jobs)
     try:
@@ -223,6 +240,7 @@ def test_producer_consumer_candidate_is_projected_to_second_cli_client(tmp_path)
         assert work[consumer]['state'] == 'completed'
         assert seen_consumer_base == ['def ozma_api():\n    return "ready"\n']
         assert source.read_text() == 'original\n'
+        assert consumer_file.read_text() == 'assert False\\n'
     finally:
         runner.close()
 

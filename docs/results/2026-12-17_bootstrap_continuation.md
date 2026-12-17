@@ -2759,6 +2759,27 @@ after an explicit journal control event. These are fixture-level native journal
 checks, not evidence of a second independent CLI process or real portfolio
 producer/consumer acceptance.
 
+## MR1 inquiry identity collision refusal
+
+Hardened the Rust read-only route preview so the same affected party or plausible
+case cannot be counted twice, including identifiers that become duplicates only
+after trimming whitespace. This prevents duplicate identity rows from appearing
+to add distinct affected parties or independent uncertainty cases. Added four
+regressions for exact and whitespace-aliased duplicates; existing inquiry
+behavior and route evaluation remain unchanged.
+
+Verification after the final edit:
+
+```sh
+TMPDIR="${TMPDIR:-/tmp}" cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+TMPDIR="${TMPDIR:-/tmp}" cargo clippy --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+```
+
+Result: format clean, 31 tests passed across 5 suites, strict Clippy clean.
+This remains offline input validation; the inquiry is caller-supplied and does
+not establish authorization or actual recipient outcomes.
+
 ## B5 disposable producer-consumer and second-client canary
 
 Added a disposable two-task producer/consumer flow to the split-runner suite.
@@ -2777,11 +2798,14 @@ Reproduction and regression command:
 .venv/bin/ruff check tests/test_split_project_runner.py
 ```
 
-Result: 21 passed in 12.63s; Ruff clean. This establishes a deterministic
-producer→consumer candidate chain and graph-backed second-process read, but uses
-a fixture runner callback and fake verifier jobs—not two live native-model
-workers, nor an independent host/CLI client performing resume or task control.
-It is not a portfolio-authorized project run or release acceptance.
+Result: 21 passed in 10.44s; Ruff clean. The isolated producer and consumer
+programs execute their contract assertions inside the verifier against the
+exact patched candidates; the consumer's passing result depends on the verified
+producer API. This is a deterministic producer→consumer candidate chain and
+graph-backed second-process read, but still uses a fixture runner callback and
+fake verifier jobs—not two live native-model workers, nor an independent
+host/CLI client performing resume or task control. It is not a
+portfolio-authorized project run or release acceptance.
 
 ## Cross-client optional metadata parity
 

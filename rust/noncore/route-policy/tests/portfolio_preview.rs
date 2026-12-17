@@ -140,6 +140,25 @@ fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
 }
 
 #[test]
+fn inquiry_rejects_duplicate_or_whitespace_aliased_party_and_case_ids() {
+    let mut input = fixture();
+    input["inquiry"]["affected_parties"] = json!(["sdk-consumer", "sdk-consumer"]);
+    assert!(preview_json(input).is_err());
+
+    let mut input = fixture();
+    input["inquiry"]["affected_parties"] = json!(["sdk-consumer", " sdk-consumer "]);
+    assert!(preview_json(input).is_err());
+
+    let mut input = fixture();
+    input["inquiry"]["plausible_cases"][1]["id"] = json!("case-a");
+    assert!(preview_json(input).is_err());
+
+    let mut input = fixture();
+    input["inquiry"]["plausible_cases"][1]["id"] = json!(" case-a ");
+    assert!(preview_json(input).is_err());
+}
+
+#[test]
 fn preview_json_preserves_candidate_readiness_refusal() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["readiness"] = json!("verified_done");

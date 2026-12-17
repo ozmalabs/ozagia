@@ -250,6 +250,13 @@ fn assess_inquiry(
             .affected_parties
             .iter()
             .any(|value| value.trim().is_empty())
+        || inquiry
+            .affected_parties
+            .iter()
+            .map(|party| party.trim())
+            .collect::<BTreeSet<_>>()
+            .len()
+            != inquiry.affected_parties.len()
         || inquiry.recipient.id.trim().is_empty()
         || inquiry.recipient.intended_outcome.trim().is_empty()
         || inquiry.recipient.acceptance_evidence.is_empty()
@@ -274,6 +281,13 @@ fn assess_inquiry(
         })
         || inquiry.alternatives.is_empty()
         || inquiry.alternatives.keys().any(|key| key.trim().is_empty())
+        || inquiry
+            .plausible_cases
+            .iter()
+            .map(|case| case.id.trim())
+            .collect::<BTreeSet<_>>()
+            .len()
+            != inquiry.plausible_cases.len()
     {
         return Err("inquiry omits required parties, consequence, recipient, acceptance evidence, cases, alternatives, or snapshot binding");
     }
