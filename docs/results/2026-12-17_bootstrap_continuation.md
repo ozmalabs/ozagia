@@ -2844,6 +2844,33 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## MR1 Python request-gate parity
+
+The MR1 Python request builder previously let status/readiness checks diverge
+from the Rust portfolio-preview queue contract: missing `status` could pass the
+builder, terminal task statuses were not rejected there, and stale/failed or
+unsupported CI states were not classified like the Rust queue. It now requires
+a nonempty nonterminal status, accepts only `unknown`/`unblocked_unknown`
+readiness with no blockers, requires a current source revision, and permits only
+Rust-supported CI states (`unknown`, `passed`, `stale`, `failed`) while refusing
+stale and failed CI. Malformed terminal prefixes fail closed. Added focused
+regressions for unknown/terminal/malformed statuses, readiness, and CI parity.
+
+Checks after the final source and test edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
+.venv/bin/ruff check src/ozagia/eval/route_request.py tests/test_route_request.py
+TMPDIR="${TMPDIR:-/tmp}" cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+```
+
+Results: 26 Python tests passed, Ruff clean, and 31 Rust tests passed across
+five suites. The real-portfolio preview remains intentionally gated: all six
+member checkouts are dirty, task source pins are stale, and no current-source
+tasks exist. Do not change the machine-local revision pins or infer readiness
+from a task's prose status; a positive real-snapshot preview needs genuinely
+current authorized source and task-state evidence.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional

@@ -69,10 +69,31 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('portfolio member scope is invalid or ambiguous')
     if project not in member_ids:
         raise ValueError('task is outside the portfolio member scope')
-    if task.get('readiness') == 'blocked' or task.get('blockers'):
-        raise ValueError('blocked task cannot produce a routing preview')
+    status = task.get('status')
+    if not isinstance(status, str) or not status.strip() or status.strip().casefold() == 'unknown':
+        raise ValueError('task status or readiness is unknown')
+    normalized_status = status.strip().casefold()
+    terminal = ('done', 'complete', 'completed', 'cancelled', 'canceled', 'failed',
+                'rejected', 'abandoned', 'skipped', 'superseded')
+    terminal_match = next((value for value in sorted(terminal, key=len, reverse=True)
+                           if normalized_status.startswith(value)), None)
+    if terminal_match is not None:
+        if normalized_status == terminal_match or (
+                normalized_status[len(terminal_match)].isspace()
+                or normalized_status[len(terminal_match)] in '·:/(['):
+            raise ValueError('terminal task cannot produce a routing preview')
+        raise ValueError('task readiness is not queue-candidate eligible')
+    if task.get('readiness') not in {'unknown', 'unblocked_unknown'} or task.get('blockers'):
+        raise ValueError('task readiness is not queue-candidate eligible')
     if task.get('source_revision_state') != 'current':
         raise ValueError('task source revision is not current')
+    ci = task.get('ci', {'state': 'unknown'})
+    if not isinstance(ci, dict) or ci.get('state') not in {'unknown', 'passed', 'stale', 'failed'}:
+        raise ValueError('task CI state is unsupported')
+    if ci['state'] == 'stale':
+        raise ValueError('task CI state is not queue-candidate eligible')
+    if ci['state'] == 'failed':
+        raise ValueError('failed CI task cannot produce a routing preview')
     if not isinstance(phase, str) or not phase.strip() or not isinstance(rubric, str) or not rubric.strip():
         raise ValueError('phase and rubric must be nonempty strings')
     if not isinstance(policy, dict) or not isinstance(routes, list):

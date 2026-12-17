@@ -12,7 +12,8 @@ def _portfolio():
         'schema': 'ozagia.portfolio.v1', 'snapshot_digest': 'graph-snapshot',
         'members': [{'id': 'sdk'}],
         'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
-                   'readiness': 'unknown', 'source_revision_state': 'current', 'blockers': []}],
+                   'status': 'Open', 'readiness': 'unknown', 'source_revision_state': 'current',
+                   'blockers': [], 'ci': {'state': 'unknown'}}],
     }
 
 
@@ -94,10 +95,10 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
     args = (projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [route])
     with pytest.raises(ValueError, match='outside the portfolio'):
         build_portfolio_preview(projection, _portfolio() | {'members': [{'id': 'other'}]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
-    with pytest.raises(ValueError, match='blocked task'):
+    with pytest.raises(ValueError, match='readiness is not queue-candidate eligible'):
         build_portfolio_preview(projection, _portfolio() | {'tasks': [
             {'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
-             'readiness': 'blocked', 'blockers': ['dep']}
+             'status': 'Open', 'readiness': 'blocked', 'blockers': ['dep']}
         ]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     duplicate = _portfolio()['tasks'][0]
     duplicate_stale = duplicate | {'source_revision_state': 'stale'}
@@ -107,7 +108,7 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
             inquiry=_inquiry(), authorized_replay_scope='scope-a')
     for state in ('dirty', 'stale', 'unavailable', 'unpinned', 'partial', None):
         task = {'id': 'sdk:plan:T0', 'project': 'sdk', 'plan': 'plan', 'local_id': 'T0',
-                'readiness': 'unknown', 'blockers': []}
+                'status': 'Open', 'readiness': 'unknown', 'blockers': []}
         if state is not None:
             task['source_revision_state'] = state
         with pytest.raises(ValueError, match='source revision is not current'):
@@ -119,6 +120,50 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
         build_portfolio_preview(*args[:-1], [{'approved': 1, 'route': {'id': 'loopback'}}],
                                 inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
+
+@pytest.mark.parametrize(('status', 'error'), [
+    ('unknown', 'status or readiness is unknown'),
+    ('Done', 'terminal task'),
+    ('completed (verified)', 'terminal task'),
+    ('Doneish', 'queue-candidate eligible'),
+])
+def test_build_portfolio_preview_refuses_unknown_terminal_and_malformed_status(status, error):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    graph['tasks'] = [graph['tasks'][0] | {'status': status}]
+    with pytest.raises(ValueError, match=error):
+        build_portfolio_preview(
+            projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
+@pytest.mark.parametrize(('ci', 'error'), [
+    ('unknown', None), ('passed', None), ('stale', 'CI state is not queue-candidate eligible'),
+    ('failed', 'failed CI task'), ('running', 'CI state is unsupported'),
+])
+def test_build_portfolio_preview_matches_rust_ci_eligibility(ci, error):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    graph['tasks'] = [graph['tasks'][0] | {'status': 'Open', 'ci': {'state': ci}}]
+    call = lambda: build_portfolio_preview(
+        projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+        inquiry=_inquiry(), authorized_replay_scope='scope-a')
+    if error:
+        with pytest.raises(ValueError, match=error):
+            call()
+    else:
+        assert call()['task_id'] == 'sdk:plan:T0'
+
+
+def test_build_portfolio_preview_rejects_unsupported_readiness_states():
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio()
+    for readiness in ('verified_done', 'blocked', 'invented'):
+        graph['tasks'] = [graph['tasks'][0] | {'status': 'Open', 'readiness': readiness}]
+        with pytest.raises(ValueError, match='readiness is not queue-candidate eligible'):
+            build_portfolio_preview(
+                projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+                inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
 def test_build_portfolio_preview_rejects_ambiguous_member_scope():
