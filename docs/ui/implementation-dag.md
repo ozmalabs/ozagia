@@ -48,3 +48,11 @@ reparse, lock, concurrent writer, replacement, and commit-uncertainty tests.
 Python `OutcomeStore` remains the canonical writer; no graph write, production
 route, or authority change. `journal_windows.rs` SHA-256:
 `5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd`.
+
+Exact-worktree B2/B3 replay retest (December 18) points the disposable six-case
+claim-check directly at this B2 checkout; all 6/6 pass. The checked-in probe
+manifest points at the separate I0o worktree, so that invocation alone is not
+evidence for this branch. See the B2 handoff's exact-worktree and GE12 review
+for the source hash, commands' storage constraints, and recipient outcome,
+contribution, and alternative-cost evidence boundary. Native Windows gates
+remain open.

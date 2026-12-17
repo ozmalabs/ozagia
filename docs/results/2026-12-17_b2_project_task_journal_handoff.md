@@ -372,3 +372,30 @@ Windows backend slice; bootstrap HEAD is
 `941c048c3f60fcdae48e50f860bff2c5e90d79dc` with a docs-only dirty change and
 untracked Cargo targets. This integration evidence exercises Linux behavior;
 it provides no native Windows qualification.
+
+### December 18 exact-worktree retest and GE12 review
+
+The B2/B3 six-case claim-check was rerun from a disposable copy whose journal
+dependency points directly to this `codex/b2-windows-journal` worktree (the
+checked-in integration manifest otherwise points to the separate I0o
+hardening worktree). All six cases pass: preview required, active-claim
+fencing, live-conflict preview refusal, race/restart, expired-overlap replay,
+and cancellation/lost-reply idempotency. The probe source SHA-256 remains
+`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`.
+The journal crate passes 48/48 stable Linux tests, including the B3 public
+contract and GE12 replay fixture. Builds used `TMPDIR=/tmp`,
+`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`,
+and two jobs; `/dev/shm` was not used.
+
+GE12 replay retains operation identity and decisive warnings on the decision
+projection. A lost acknowledgement remains independent from recipient effect:
+the fixture demonstrates both observed and missing effects with explicit
+evidence references. Recipient outcome, contribution, and alternative cost
+remain separate projection dimensions; contribution and alternative cost are
+unknown absent evidence. Where missing recipient evidence could change the
+choice, the B4 inquiry rule applies before rerouting or retrying. This records
+the current evidence boundary and grants no dispatch authority. The GE12
+fixture SHA-256 remains
+`5cd412a116b91b2a0c18ae40b2bcaaf4b4b838230d242a371d3543ea10c19491`; the B3
+public-contract fixture SHA-256 remains
+`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
