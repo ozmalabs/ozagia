@@ -1859,6 +1859,28 @@ and a `partial` critical path. Rust and Python critical-path output agreed for
 snapshot `a65b3cce132fecf416588768ba07e2482f198710df44cec99dc99f3dc8ca2a29`.
 No manifest, plan, journal or sibling checkout was written.
 
+## Consolidated offline Rust portfolio and claim gates
+
+After the identity and preview changes, ran the offline Rust gates for MR1,
+portfolio admission, queue, view, unified client and the disposable B2 claim
+harness:
+
+```sh
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+Results: route-policy 30 passed; admission 16; queue 24; view 13; unified
+client 13; disposable claim/replay harness 6. The external harness remained
+read-only from this branch and writes only its private fixture journal. These
+tests validate bounded offline contracts, not an integrated production
+coordinator. Durable B2 authority, B3 admission/effect recovery and B5
+multi-worker restart acceptance are still gates.
+
 ## Joined B3/B5 read-only portfolio preview boundary
 
 Re-ran the actual authorized portfolio snapshot through Python export and the
