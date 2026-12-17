@@ -20,6 +20,12 @@ explicit local `[patch.crates-io]` override to the unpublished queue crate.
 Without that local patch Cargo cannot resolve `ozagia-portfolio-queue` from
 the offline registry; no crate was published. Cargo still warns that
 documentation, homepage and repository metadata are absent.
+The unpacked package's own full test suite also passes 34/34 on stable and
+Rust 1.70 with the same local dependency patch. Archive SHA-256 is
+`b3c799407c65c6bf3cbf74076d34834af6ed7dc38a3c0710f76a7ae85b1e950e` for
+stable Cargo and
+`bdd88372d8aa1fb0141cacbc97991451fb6ad620e084fd611f70eea923da0c34` for
+Cargo 1.70.
 
 This is a preview contract only. Recipient outcomes remain unverified unless
 reported; contribution remains unestablished by the preview; alternative cost
