@@ -530,18 +530,24 @@ def brief(graph: dict[str, Any], task_id: str) -> dict[str, Any]:
             "source_links": [{"path": task["source"], "line": task["line"]}]}
 
 
+
+def _unicode_lower(text: str) -> str:
+    """Match Rust `char::to_lowercase` without context-sensitive casing."""
+    return "".join(char.lower() for char in text)
+
+
 def impact(graph: dict[str, Any], query: str) -> dict[str, Any]:
     tasks = graph.get("tasks", [])
     exact = [task for task in tasks if task["id"] == query]
     if exact:
         matched = exact
     else:
-        terms = [term.lower() for term in re.findall(r"[\w.-]+", query)
+        terms = [_unicode_lower(term) for term in re.findall(r"[\w.-]+", query)
                  if any(char.isalnum() or char == "_" for char in term)]
         if not terms:
             raise ValueError("impact query must contain at least one searchable term")
         matched = [task for task in tasks
-                   if all(term in (task["summary"] + " " + task["local_id"] + " " + task["plan"]).lower()
+                   if all(term in _unicode_lower(task["summary"] + " " + task["local_id"] + " " + task["plan"])
                           for term in terms)]
     dependency_edges: set[tuple[str, str]] = set()
     for edge in graph.get("edges", []):

@@ -1762,20 +1762,22 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-
 
 ## Impact search Unicode lowercase parity
 
-Python's impact search used Unicode `casefold()`, while Rust uses Unicode
-`to_lowercase()`. For example, casefold maps `ß` to `ss` but lowercase does not;
-queries such as `STRASSE` therefore matched a task containing `Straße` only in
-Python. Python now uses lowercase for both query terms and task text, matching
-the Rust client exactly. The regression checks both the nonmatching `STRASSE`
-case and matching `STRAẞE` case against the Rust CLI on the same generated
-snapshot. This preserves the existing lowercase substring semantics rather
-than introducing transliteration or broader matching.
+Python's impact search used Unicode `casefold()`, while Rust uses per-character
+`char::to_lowercase()`. These operations differ for both `ß` (`casefold` expands
+to `ss`) and context-sensitive Greek final sigma (`ΟΣ`.lower() produces `ος`,
+while Rust's per-character mapping produces `οσ`). Python now lowercases each
+character independently in both query terms and task text, matching the Rust
+client exactly. Regressions compare both clients on a nonmatching `STRASSE`, a
+matching `STRAẞE`, and a matching `οσ` query against `ΟΣ` in the task summary.
+This preserves lowercase substring semantics without transliteration or broader
+matching.
 
 Checks after the final edits:
 
 ```sh
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_impact_search_uses_unicode_lowercase_consistently_with_rust
 .venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
@@ -1784,9 +1786,10 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'SDK interfac
 ```
 
 Results: targeted Unicode parity 1 passed; Python portfolio+CLI 72 passed; Ruff
-clean; Rust portfolio-view 13 passed; Rust portfolio-client 13 passed. The
-current authorized SDK graph loaded and its Rust impact query completed without
-writes to the graph, journal, or sibling checkouts.
+clean; Rust portfolio-view 13 passed; Rust portfolio-client 13 passed; view
+rustfmt check clean. The current authorized SDK graph loaded and the Rust
+`SDK interface contract` impact query completed without writes to the graph,
+journal, or sibling checkouts.
 
 ## Shared views reject duplicate dependency edge identity
 

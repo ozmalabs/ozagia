@@ -498,39 +498,48 @@ def test_python_views_refuse_unsupported_dependency_edge_state(tmp_path):
 
 
 
+
 def test_impact_search_uses_unicode_lowercase_consistently_with_rust(tmp_path):
-     import subprocess
+    import subprocess
 
-     root = tmp_path / "sdk"
-     root.mkdir()
-     _write_plan(root, """| ID | Needs | Owner | Deliverable |
- |---|---|---|---|
- | T0 | — | SDK | Straße contract |
- """)
-     manifest = tmp_path / "manifest.json"
-     manifest.write_text(json.dumps({"version": 1, "members": [
-         {"id": "sdk", "root": "sdk", "plans": [{"id": "api", "path": "plan.md"}]}
-     ]}))
-     graph = portfolio.load(manifest)
-     graph_bytes = json.dumps(graph, ensure_ascii=False, sort_keys=True).encode()
-     rust = subprocess.run(
-         ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
-          "rust/noncore/portfolio-client/Cargo.toml", "--", "impact", "STRASSE"],
-         input=graph_bytes, capture_output=True, check=True,
-     ).stdout
+    root = tmp_path / "sdk"
+    root.mkdir()
+    _write_plan(root, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| T0 | — | SDK | Straße contract ΟΣ contract |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "sdk", "root": "sdk", "plans": [{"id": "api", "path": "plan.md"}]}
+    ]}))
+    graph = portfolio.load(manifest)
+    graph_bytes = json.dumps(graph, ensure_ascii=False, sort_keys=True).encode()
+    rust = subprocess.run(
+        ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+         "rust/noncore/portfolio-client/Cargo.toml", "--", "impact", "STRASSE"],
+        input=graph_bytes, capture_output=True, check=True,
+    ).stdout
 
-     python_result = portfolio.impact(graph, "STRASSE")
-     rust_result = json.loads(rust)
-     assert python_result == rust_result
-     assert python_result["matched"] == []
+    python_result = portfolio.impact(graph, "STRASSE")
+    rust_result = json.loads(rust)
+    assert python_result == rust_result
+    assert python_result["matched"] == []
 
-     rust_folded = subprocess.run(
-         ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
-          "rust/noncore/portfolio-client/Cargo.toml", "--", "impact", "STRAẞE"],
-         input=graph_bytes, capture_output=True, check=True,
-     ).stdout
-     assert portfolio.impact(graph, "STRAẞE") == json.loads(rust_folded)
-     assert portfolio.impact(graph, "STRAẞE")["matched"][0]["id"] == "sdk:api:T0"
+    rust_folded = subprocess.run(
+        ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+         "rust/noncore/portfolio-client/Cargo.toml", "--", "impact", "STRAẞE"],
+        input=graph_bytes, capture_output=True, check=True,
+    ).stdout
+    assert portfolio.impact(graph, "STRAẞE") == json.loads(rust_folded)
+    assert portfolio.impact(graph, "STRAẞE")["matched"][0]["id"] == "sdk:api:T0"
+
+    rust_sigma = subprocess.run(
+        ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+         "rust/noncore/portfolio-client/Cargo.toml", "--", "impact", "οσ"],
+        input=graph_bytes, capture_output=True, check=True,
+    ).stdout
+    assert portfolio.impact(graph, "οσ") == json.loads(rust_sigma)
+    assert portfolio.impact(graph, "οσ")["matched"][0]["id"] == "sdk:api:T0"
 
 
 def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path):

@@ -408,8 +408,10 @@ pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {
             .tasks
             .iter()
             .filter(|task| {
-                let haystack =
-                    format!("{} {} {}", task.summary, task.local_id, task.plan).to_lowercase();
+                let haystack = format!("{} {} {}", task.summary, task.local_id, task.plan)
+                    .chars()
+                    .flat_map(char::to_lowercase)
+                    .collect::<String>();
                 terms.iter().all(|term| haystack.contains(term))
             })
             .collect::<Vec<_>>()
