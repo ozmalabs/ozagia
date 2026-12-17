@@ -1873,10 +1873,18 @@ Three offline cases passed: one approved, pinned candidate appends one B2
 qualified-claim event and replays with its full owner address, source path and
 revision zero; retrying the identical approval is deduplicated after replay;
 a changed claim and a stale source revision are refused before an extra event
-or journal creation; cancellation is replayed and a commit after cancellation
-is refused. The journal's own locked append path remains authoritative. This
-does not prove host lease binding, actual worker effect, production writer
+or journal creation; an overlapping claim on a different qualified task loses
+before append; cancellation is replayed and a commit after cancellation is
+refused. The journal's own locked append path remains authoritative. This does
+not prove host lease binding, actual worker effect, production writer
 hardening, or restart-resume of coordinator execution.
+
+Remaining B3/B5 boundaries: no host lease-to-journal generation binding or
+actual effect reconciliation is wired; B3 admission remains a tested crate
+contract, not a running portfolio coordinator. B5 still needs multiple workers,
+independent verifier binding, interruption/restart and resume evidence, and a
+controlled rollback journey. No production grant or dispatch authority is
+claimed.
 
 Verification from the disposable directory:
 
