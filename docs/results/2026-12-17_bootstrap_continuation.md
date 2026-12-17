@@ -16,6 +16,8 @@ A local assertion script selected the first declared cross-project `impacts` edg
 
 The Rust portfolio client enforces a 16 MiB input bound. B1 real-plan omissions are documented in `docs/plans/2026-12-17_ozma_bootstrap.md`; this smoke does not upgrade incomplete source plans, unknown CI, or unresolved/ambiguous rows into verified work.
 
+A separate current read-only `portfolio impact T2` query over the declared manifest returned six consumers: SDK T3/T4/IQ and Ozagia I5/O2/O4. T2 was blocked by T0/I1; readiness and CI remained unknown/unverified as appropriate. A repeat graph export did not retain the first snapshot digest: the authorized `ozagia` checkout's dirty-tree and plan-content digests changed between reads. No sibling file was inspected beyond the manifest-declared plan or edited; treat exports as individually pinned snapshots, not a stable cross-read proof. No graph code or manifest change was warranted.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
