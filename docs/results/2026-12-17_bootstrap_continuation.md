@@ -2886,6 +2886,24 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B1 current authorized Python/Rust critical-path parity
+
+The fresh authorized graph was regenerated and consumed as the exact input to
+Rust `critical-path`. Python and Rust `critical_path` objects match exactly for
+snapshot `7dc2b07a5510f57ffee68366a94c62dafca77e4c4c3afcf0def0bfef6b7adfe7`:
+13 tasks, state `partial`, unresolved dependencies present. Graph counts:
+6 members, 7 plans, 128 tasks, 149 edges, 4 rejected rows, 1 unresolved link,
+0 ambiguous IDs, 0 omissions, and 128 unknown CI states. Partial is intentional:
+this does not claim a complete portfolio ordering or eligible work. Existing
+synthetic CLI regression also asserts exact critical-path parity.
+
+Exact reproduction:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b1-critical-graph.json
+CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- critical-path < /tmp/ozagia-bootstrap-b1-critical-graph.json > /tmp/ozagia-bootstrap-b1-critical-rust.json
+```
+
 ## B1 current authorized Python/Rust brief and SDK impact parity
 
 Re-exported `.ozagia/portfolio.json` through the read-only graph CLI and passed
