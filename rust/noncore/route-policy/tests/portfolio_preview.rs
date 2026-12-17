@@ -46,6 +46,20 @@ fn preview_binds_scoped_snapshot_and_uses_risk_floor_without_dispatch() {
 }
 
 #[test]
+fn preview_refuses_duplicate_qualified_task_ids() {
+    let mut input = fixture();
+    let duplicate = input["portfolio"]["tasks"][0].clone();
+    input["portfolio"]["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .push(duplicate);
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "task ID is ambiguous in the scoped portfolio snapshot"
+    );
+}
+
+#[test]
 fn preview_rejects_scope_and_snapshot_mismatches_and_blocked_tasks() {
     let mut input = fixture();
     input["portfolio"]["members"] = json!([{"id":"media"}]);

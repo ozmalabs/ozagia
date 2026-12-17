@@ -86,7 +86,9 @@ The crate also exposes `preview_json(Value)` and the one-shot CLI flag
 `--portfolio-preview`. It accepts a bounded `ozagia.portfolio.v1` graph
 projection (the caller must obtain it through the authorized portfolio CLI), one
 qualified task, a pinned snapshot digest, and route candidates with an explicit
-caller approval attestation. That attestation is not an authorization grant; the
+caller approval attestation. It refuses a preview when the requested qualified
+task ID appears more than once; the queue/view projections surface such IDs as
+ambiguous rather than selecting one by row order. That attestation is not an authorization grant; the
 caller must validate locality, compatibility, disclosure, quota and cost before
 setting it. It binds replay scope to that digest, rejects blocked/out-of-scope
 tasks, preserves unapproved candidates as excluded assessments, and delegates

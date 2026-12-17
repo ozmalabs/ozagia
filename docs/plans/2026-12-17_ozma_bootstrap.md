@@ -261,9 +261,11 @@ independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
 this evidence.
 
 MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
-and `cargo test --locked --offline` pass (13 tests total, including five
-portfolio binding/risk-gate and eight replay cases); `cargo run --locked --offline --quiet --
---portfolio-preview < portfolio-preview.example.json` returns an elevated
+and `cargo test --locked --offline` pass (14 tests: six portfolio binding/risk-
+gate cases and eight replay cases). The duplicate-task regression refuses an
+ambiguous qualified task ID instead of routing the first matching row. The
+preserved B4 MR1 canary passes (1 test). `cargo run --locked --offline --quiet
+-- --portfolio-preview < portfolio-preview.example.json` returns an elevated
 no-fit result because no comparable reviewed outcomes are supplied. The B4
 Python `route_evidence.replay` and `route_request` adapters are now integrated;
 8 focused Python adapter tests and Ruff pass. The exact preserved cross-branch

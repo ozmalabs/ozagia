@@ -160,12 +160,17 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     {
         return Err("invalid portfolio snapshot, scope, or replay binding");
     }
-    let task = input
+    let mut tasks = input
         .portfolio
         .tasks
         .iter()
-        .find(|task| task.id == input.task_id)
+        .filter(|task| task.id == input.task_id);
+    let task = tasks
+        .next()
         .ok_or("task is not present in the scoped portfolio snapshot")?;
+    if tasks.next().is_some() {
+        return Err("task ID is ambiguous in the scoped portfolio snapshot");
+    }
     if !input
         .portfolio
         .members
