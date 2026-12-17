@@ -10,6 +10,7 @@ cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- impact 'SDK stable interface' < graph.json
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- critical-path < graph.json
 cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- queue < graph.json
+cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml -- work 'intent:qualified-id' < .ozagia/outcomes/journal.jsonl
 ```
 
 The Python `ozagia portfolio graph --manifest … --json` exporter remains the
