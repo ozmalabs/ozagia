@@ -661,6 +661,20 @@ cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.
 
 Results: route-policy **22 passed** across five suites; formatting and strict Clippy passed.
 
+## MR1 route preview refuses explicit failed CI
+
+The Rust portfolio queue excludes tasks with explicit `ci.state=failed` from its candidate set, even when the graph row claims `unblocked_unknown`. Route preview previously did not deserialize CI and could route that contradictory open task. The task DTO now preserves CI state with an absent-state default of `unknown`; preview refuses explicit `failed` CI while continuing to distinguish unknown CI. A regression uses an open, current-source task with no blockers, `unblocked_unknown` readiness and failed CI, and verifies refusal through `preview_json` before route evaluation.
+
+Verification after the final route-policy code/test edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: route-policy **23 passed** across five suites; formatting and strict Clippy passed. The current authorized graph at digest `fa603e1c202a482172a1424d0c68bb4896d6dbaa7f553da7e469486729b1bc96` had 132 tasks, all CI unknown, and Rust queue partition 93 blocked, 39 unknown, zero candidates. This live graph has no failed-CI task to exercise the new branch; the regression is synthetic and does not grant routing, admission, or dispatch authority.
+
 ## Latest authorized graph and B3 gate
 
 After the evidence-only OS scope correction, the authorized graph refreshed to `a5e63aab567bcb374ad48dc378b572b84ab2e33ba11ab98a6dc3460abf0aebe1`: 6 members, 7 plans, 132 tasks, 154 edges, 3 digest-only rejected rows, no omissions or ambiguous IDs, and 1 unresolved impact. The count increase from 131/153 is the source plan’s newly declared `ozagia:ozagia-ui-001:R5` task and its `R5 → R4` dependency; no code change or inference produced it. The graph preserves 13 OS D0–D13 work packages as unknown. Rust queue partition is 93 blocked, 39 unknown, zero verified-done, zero candidates and zero ambiguous tasks. All 132 CI observations are unknown. The remaining unresolved SDK I2→media R-media.impl relation is a prose gate, intentionally not imported as a task. B3 runtime admission remains gated by the absence of eligible candidates and the lack of an approved production `ClaimJournal` host binding.

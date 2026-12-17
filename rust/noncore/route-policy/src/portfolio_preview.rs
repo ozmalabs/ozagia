@@ -53,7 +53,19 @@ struct Task {
     #[serde(default)]
     blockers: Vec<String>,
     #[serde(default)]
+    ci: Ci,
+    #[serde(default)]
     risk: Option<RiskTier>,
+}
+
+#[derive(Deserialize, Default)]
+struct Ci {
+    #[serde(default = "unknown_ci_state")]
+    state: String,
+}
+
+fn unknown_ci_state() -> String {
+    "unknown".to_owned()
 }
 
 #[derive(Deserialize, Copy, Clone, PartialEq, Eq, Default)]
@@ -361,6 +373,9 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     }
     if task.source_revision_state.as_deref() != Some("current") {
         return Err("task source revision is not current");
+    }
+    if task.ci.state == "failed" {
+        return Err("failed CI task cannot produce a routing preview");
     }
     let inquiry = assess_inquiry(input.inquiry, &input.portfolio.snapshot_digest)?;
     let tier = task.risk.unwrap_or(input.risk_tier);

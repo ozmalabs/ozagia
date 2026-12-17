@@ -223,6 +223,18 @@ fn preview_refuses_unknown_task_status() {
 }
 
 #[test]
+fn preview_refuses_failed_ci_even_when_readiness_is_unblocked() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["readiness"] = json!("unblocked_unknown");
+    input["portfolio"]["tasks"][0]["status"] = json!("Open");
+    input["portfolio"]["tasks"][0]["ci"]["state"] = json!("failed");
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "failed CI task cannot produce a routing preview"
+    );
+}
+
+#[test]
 fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["status"] = json!("Done");
