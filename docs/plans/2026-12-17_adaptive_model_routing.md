@@ -95,6 +95,41 @@ mediocre designs, an inconsistent producer of exceptional designs and a strong
 route whose particular submission fails a critical review. Test that cheap
 fallbacks never lower the bar and that a rejected proposal cannot drive execution.
 
+## Cost of error: when will a mistake be caught, and what will depend on it?
+
+Estimate consequences **before** routing, from the pinned dependency graph and
+the proposed verification plan. For each credible failure mode, distinguish
+the chance of introducing it from the chance that it escapes each check.
+Use mutually exclusive first-detection stages (local, CI, integration, after
+adoption, unresolved at the planning horizon). A green CI run is evidence only
+for properties those checks exercise. A wrong architectural assumption can be
+implemented perfectly and pass every test derived from that same assumption.
+
+`expected loss = sum over scenarios P(error) × sum over stages P(first detected at stage | error) × incremental harm at stage`
+
+Use disjoint scenarios or a joint scenario for correlated failures. For unresolved
+errors estimate remaining exposure, not zero. Include diagnosis, repair, blocked
+work, migration, compatibility and rollback; count each downstream consequence
+once, not once per graph path. Separate user cash, engineering time and external
+impact. Do not silently monetize harm or double-count retries already priced.
+Show ranges, evidence and unknowns, not invented precision. Preserve hard limits
+on irreversible or unacceptable outcomes even when estimated probability is low.
+
+For Auto, compare strategies above both floors on delivery cost plus residual
+loss in comparable units. Include the cost of additional verification. A review,
+prototype or narrower reversible rollout is worthwhile when its expected reduction
+in loss exceeds its cost, or when required by policy. For explicit policies show
+the trade-off and enforce applicable risk limits. Reassess before downstream
+commitment as consumers, rollback options or verification coverage change.
+
+MR1/MR2 paired fixture: hold model error probability constant. Compare a local
+typo reliably rejected by CI with a wrong shared identity assumption that passes
+producer tests and propagates into controller, OS and media. Show why independent
+consumer review before adoption can beat repeated implementation tests. Reverse
+the stakes with a throwaway design sketch and a small irreversible data migration:
+consequences, not role labels or diff size, should drive scrutiny. Record actual
+detection stage and attributable rework as delayed evidence, including near misses.
+
 ## Policy without mandatory configuration
 
 Expose Auto, lowest cost, fastest delivery, highest verified quality, local only,
