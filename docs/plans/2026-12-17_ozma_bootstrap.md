@@ -173,18 +173,24 @@ or readiness.
   lock, local-only, quota exhaustion and unavailable configured route.
 - **Adaptive routing MR0/MR1:** use
   `2026-12-17_adaptive_model_routing.md` as the policy authority. MR0 belongs
-  with B4 scripted run/outcome receipts. MR1 is a read-only offline simulator
-  over pinned route/task/availability/economics snapshots; implement alongside
-  B3 only after its snapshot and outcome interfaces are ready. It must not
-  call `models.resolve` for dispatch or make provider calls. Preserve unknowns,
-  hard constraints, route explanations and reproducible tie-breaks; no
-  hardcoded provider rules.
+  with B4 scripted run/outcome receipts. MR1's standalone Rust crate is
+  `rust/noncore/route-policy`; it owns the sole policy evaluator. B3/B5 adds a
+  read-only `--portfolio-preview` adapter over the authorized B1 JSON graph,
+  pinned task and caller-approved route inputs. It binds MR0 replay scope to
+  `snapshot_digest`, rejects blocked/out-of-scope tasks, applies conservative
+  risk-tier acceptance defaults and delegates selection to the same Rust
+  evaluator. No registry lookup, provider call, grant, dispatch, or alternative
+  ranking logic. Until B4 supplies validated replay and B3 supplies approved
+  availability/economics inputs, use fixtures only; no production route
+  recommendation is established.
 
 **Pilot gate status at B1 checkpoint:** B2 (window 7) owns the canonical Rust
 journal/event and claim-fencing contract; the B1 graph is deliberately
 read-only. No journal snapshot/event schema handoff has landed in this branch,
-so B3 queue admission, durable pause/resume/revoke, and MR1's outcome/snapshot
-simulator remain gated. B4 (window 0) owns native-run receipt integration.
+so B3 queue admission and durable pause/resume/revoke remain gated. MR1's
+portfolio adapter exists as an offline preview, but outcome replay and real
+route/availability/economics sources are still gated on B4/B3 handoffs. B4
+(window 0) owns native-run receipt integration.
 Offline existing verification: `.venv/bin/python -m pytest -q
  tests/test_harness_native.py` → 64 passed. This includes scripted provider
 inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,
@@ -192,6 +198,16 @@ and HTTP deadline interruption. It does not prove a full B4 journey with
 checkpoint persistence, interrupted-tool resume without duplicate effect, or
 independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
 this evidence.
+
+MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
+and `cargo test --locked --offline` pass (10 tests total, including four
+portfolio binding/risk-gate cases); `cargo run --locked --offline --quiet --
+--portfolio-preview < portfolio-preview.example.json` returns an elevated
+no-fit result because no comparable reviewed outcomes are supplied. B1 caller
+regressions: `.venv/bin/python -m pytest -q tests/test_portfolio.py
+tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
+passed. This is simulator evidence only, not route qualification or a live
+coordination workflow.
 
 MR0 handoff: B4 should record role and selected route, attempt/phase, provider
 outage/cancellation, token/time/cost receipt (including unknown cost), and

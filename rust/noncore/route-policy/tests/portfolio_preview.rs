@@ -1,0 +1,97 @@
+use ozagia_route_policy::preview_json;
+use serde_json::{json, Value};
+
+fn fixture() -> Value {
+    let mut routes: Value = serde_json::from_str(include_str!("../example.json")).unwrap();
+    let digest = "scoped-snapshot-01";
+    routes["replay"]["scope"] = json!(digest);
+    json!({
+        "schema": "ozagia.portfolio-route-preview.v1",
+        "portfolio": {
+            "schema": "ozagia.portfolio.v1",
+            "snapshot_digest": digest,
+            "manifest_digest": "manifest-01",
+            "source_vector": [],
+            "members": [{"id": "sdk"}],
+            "tasks": [{
+                "id": "sdk:plan:T1", "project": "sdk", "plan": "plan", "local_id": "T1",
+                "needs": [], "owner": "SDK", "status": "Open", "readiness": "unblocked_unknown",
+                "blockers": [], "ci": {"state": "unknown"}, "risk": "routine"
+            }],
+            "edges": [], "cycles": [], "ci_evidence": {}, "counts": {}
+        },
+        "task_id": "sdk:plan:T1", "phase": "design", "rubric": "identity-design-v1",
+        "risk_tier": "routine",
+        "policy": {"objective":"auto", "confidence":"P95"},
+        "approved_routes": routes["routes"].as_array().unwrap().iter().map(|route| json!({
+            "approved": true, "route": route
+        })).collect::<Vec<_>>(),
+        "replay": routes["replay"]
+    })
+}
+
+#[test]
+fn preview_binds_scoped_snapshot_and_uses_risk_floor_without_dispatch() {
+    let output = preview_json(fixture()).unwrap();
+    assert_eq!(output["schema"], "ozagia.portfolio-route-report.v1");
+    assert_eq!(output["snapshot_digest"], "scoped-snapshot-01");
+    assert_eq!(output["risk_tier"], "routine");
+    assert_eq!(output["effective_min_acceptance"], 0.80);
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert_eq!(
+        output["route_report"]["assessments"][0]["reasons"][0],
+        "acceptance:insufficient_evidence"
+    );
+}
+
+#[test]
+fn preview_rejects_scope_and_snapshot_mismatches_and_blocked_tasks() {
+    let mut input = fixture();
+    input["portfolio"]["members"] = json!([{"id":"media"}]);
+    assert!(preview_json(input).is_err());
+
+    let mut input = fixture();
+    input["replay"]["scope"] = json!("other-snapshot");
+    assert!(preview_json(input).is_err());
+
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["readiness"] = json!("blocked");
+    input["portfolio"]["tasks"][0]["blockers"] = json!(["sdk:plan:T0"]);
+    assert!(preview_json(input).is_err());
+}
+
+#[test]
+fn preview_defaults_to_elevated_and_excludes_unapproved_routes_visibly() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("risk");
+    input.as_object_mut().unwrap().remove("risk_tier");
+    input["approved_routes"][0]["approved"] = json!(false);
+    let output = preview_json(input).unwrap();
+    assert_eq!(output["risk_tier"], "elevated");
+    assert_eq!(output["effective_min_acceptance"], 0.90);
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert!(output["route_report"]["assessments"][0]["reasons"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|reason| reason == "ineligible"));
+}
+
+#[test]
+fn task_risk_overrides_default_and_no_route_candidates_fail_closed() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["risk"] = json!("critical");
+    input["approved_routes"] = json!([]);
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("no approved route candidates"));
+
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["risk"] = json!("critical");
+    let output = preview_json(input).unwrap();
+    assert_eq!(output["risk_tier"], "critical");
+    assert_eq!(output["effective_min_acceptance"], 0.95);
+}

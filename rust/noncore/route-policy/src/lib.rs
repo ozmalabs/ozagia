@@ -20,27 +20,27 @@ pub struct Request {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Policy {
-    objective: Objective,
+pub(crate) struct Policy {
+    pub(crate) objective: Objective,
     #[serde(default)]
-    local_only: bool,
-    lock: Option<String>,
+    pub(crate) local_only: bool,
+    pub(crate) lock: Option<String>,
     #[serde(default)]
-    phase_pins: Map<String>,
-    max_cost: Option<u64>,
-    deadline_ms: Option<u64>,
+    pub(crate) phase_pins: Map<String>,
+    pub(crate) max_cost: Option<u64>,
+    pub(crate) deadline_ms: Option<u64>,
     /// One-sided marginal bounds, not simultaneous coverage across skills.
-    confidence: Confidence,
-    min_acceptance: f64,
+    pub(crate) confidence: Confidence,
+    pub(crate) min_acceptance: f64,
     #[serde(default)]
-    min_skills: Map<f64>,
+    pub(crate) min_skills: Map<f64>,
     #[serde(default)]
-    max_escape: Map<f64>,
+    pub(crate) max_escape: Map<f64>,
 }
 
 #[derive(Deserialize, Serialize, Copy, Clone)]
 #[serde(rename_all = "snake_case")]
-enum Objective {
+pub(crate) enum Objective {
     Auto,
     LowestCost,
     FastestDelivery,
@@ -48,7 +48,7 @@ enum Objective {
 }
 
 #[derive(Deserialize, Copy, Clone, Serialize)]
-enum Confidence {
+pub(crate) enum Confidence {
     P90,
     P95,
     P99,
@@ -380,7 +380,14 @@ fn assess(req: &Request, route: &Route, pin: Option<&String>) -> Result<Assessme
     })
 }
 
+mod portfolio_preview;
+pub use portfolio_preview::{preview, preview_json, PortfolioPreview};
+
 pub fn evaluate(req: Request) -> Result<Report, &'static str> {
+    evaluate_parts(req)
+}
+
+fn evaluate_parts(req: Request) -> Result<Report, &'static str> {
     let p = &req.policy;
     if req.schema != "ozagia.route-request.v1"
         || req.replay.schema != "ozagia.route-evidence.v1"

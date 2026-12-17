@@ -1,0 +1,31 @@
+{
+  "schema": "ozagia.portfolio-route-preview.v1",
+  "portfolio": {
+    "schema": "ozagia.portfolio.v1",
+    "snapshot_digest": "scoped-snapshot-01",
+    "manifest_digest": "manifest-01",
+    "source_vector": [],
+    "members": [{"id": "sdk"}],
+    "tasks": [{
+      "id": "sdk:plan:T1", "project": "sdk", "plan": "plan", "local_id": "T1",
+      "needs": [], "owner": "SDK", "status": "Open", "readiness": "unblocked_unknown",
+      "blockers": [], "ci": {"state": "unknown"}
+    }],
+    "edges": [], "cycles": [], "ci_evidence": {}, "counts": {}
+  },
+  "task_id": "sdk:plan:T1",
+  "phase": "design",
+  "rubric": "identity-design-v1",
+  "policy": {"objective": "auto", "confidence": "P95"},
+  "approved_routes": [{
+    "approved": true,
+    "route": {
+      "id": "draft", "catalog_id": "demo/a", "model_revision": "1",
+      "execution": {"harness": "scripted"},
+      "eligible": true, "available": true, "local": true,
+      "cost": 2, "cost_ceiling": 5, "delivery_ms": 1000,
+      "residual_loss": 0
+    }
+  }],
+  "replay": {"schema": "ozagia.route-evidence.v1", "scope": "scoped-snapshot-01", "attempts": []}
+}

@@ -1,4 +1,4 @@
-use ozagia_route_policy::{evaluate, Request};
+use ozagia_route_policy::{evaluate, preview_json, Request};
 use std::io::{self, Read};
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -8,9 +8,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     if input.len() as u64 > LIMIT {
         return Err("route snapshot exceeds 16 MiB".into());
     }
-    let request: Request = serde_json::from_slice(&input)?;
-    let report = evaluate(request)?;
-    serde_json::to_writer_pretty(io::stdout().lock(), &report)?;
+    let portfolio_preview = std::env::args().nth(1).as_deref() == Some("--portfolio-preview");
+    if portfolio_preview {
+        let value: serde_json::Value = serde_json::from_slice(&input)?;
+        let report = preview_json(value)?;
+        serde_json::to_writer_pretty(io::stdout().lock(), &report)?;
+    } else {
+        let request: Request = serde_json::from_slice(&input)?;
+        let report = evaluate(request)?;
+        serde_json::to_writer_pretty(io::stdout().lock(), &report)?;
+    }
     println!();
     Ok(())
 }
