@@ -261,6 +261,48 @@ fn candidates_require_verified_completed_prerequisites() {
     }
 }
 #[test]
+fn declared_dependency_edges_require_unique_existing_targets() {
+    for target in ["sdk:p:MISSING", "sdk:p:T0"] {
+        let mut input = graph();
+        let candidate = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "sdk:p:T3")
+            .unwrap();
+        candidate["plan"] = json!("p");
+        candidate["local_id"] = json!("T3");
+        candidate["needs"] = json!(["T0"]);
+        input["edges"] = json!([{
+            "from":"sdk:p:T3", "to":target, "kind":"depends_on", "state":"declared"
+        }]);
+        if target == "sdk:p:T0" {
+            let duplicate = input["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|task| task["id"] == target)
+                .unwrap()
+                .clone();
+            input["tasks"].as_array_mut().unwrap().push(duplicate);
+        }
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            queue.ambiguous.iter().any(|id| id == "sdk:p:T3"),
+            "{target}"
+        );
+        assert!(
+            !queue.candidates.iter().any(|row| row.id == "sdk:p:T3"),
+            "{target}"
+        );
+        assert!(
+            !queue.blocked.iter().any(|row| row.id == "sdk:p:T3"),
+            "{target}"
+        );
+    }
+}
+
+#[test]
 fn unknown_status_is_case_and_whitespace_insensitive() {
     for status in ["UNKNOWN", " unknown ", "\tUnKnOwN\n"] {
         let mut input = graph();

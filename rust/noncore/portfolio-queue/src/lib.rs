@@ -228,6 +228,14 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
     for task in &portfolio.tasks {
         *id_counts.entry(task.id.clone()).or_default() += 1;
     }
+    for edge in &portfolio.edges {
+        if edge.kind == "depends_on"
+            && matches!(edge.state.as_str(), "" | "declared" | "resolved")
+            && id_counts.get(&edge.to).copied() != Some(1)
+        {
+            invalid_dependency_sources.insert(edge.from.as_str());
+        }
+    }
     let mut ambiguous = BTreeSet::new();
     let mut candidates = Vec::new();
     let mut blocked = Vec::new();

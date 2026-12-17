@@ -1560,6 +1560,33 @@ outcome following its referenced decision in journal order. This matches the can
 `OutcomeState.resolve_satisfaction` binding requirements and intentionally
 fails closed for malformed or unsupported histories.
 
+## Qualified queue edges require a unique prerequisite identity
+
+The Rust B3 queue now quarantines a dependency source when an establishing
+`depends_on` edge (`state` omitted/empty, `declared`, or `resolved`) points to
+a prerequisite that is absent or whose qualified ID is duplicated. Previously
+a dangling edge could still enter the resolved prerequisite set and be treated
+as merely unverified/blocked; it did not certify the task, but could leave a
+contradictory graph visible as a normal blocker projection. The source task is
+now `ambiguous`, excluded from candidates, blocked, and verified-done.
+`declared_dependency_edges_require_unique_existing_targets` covers both a
+missing target and a duplicate target identity. The guard does not affect
+`unresolved` dependency declarations or non-dependency edges.
+
+Checks after the final Rust edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 21 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 15 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml` → six B2 restart/race, preview, expiry, cancellation, fencing, and lost-reply tests passed.
+- Rebuilt portfolio CLI and exported the authorized manifest read-only; snapshot `1a737a9605c24a86d9a130d2062b11173e6e0a75613e9a744f77da8ad861f3e7` projected to 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous. No task journal or member checkout was written.
+
+This remains a read-only queue correction. Admission still requires exact
+operator/G2 approval and source-vector pins, B2 still owns durable claim
+semantics, and the SDK host lease remains separate; no journal API or write
+authority was introduced.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
