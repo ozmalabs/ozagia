@@ -346,11 +346,271 @@ acceptance or earlier stopping, but the same passing result did not reliably
 end the run. Two pairs are insufficient to estimate an arm-order effect. Logs:
 `/tmp/opencode/ozagia-shell-pilot/release-plan-receipts/`.
 
+##### First decision after a passing receipt
+
+Replayed the first receipt arm at turn 7, immediately before it began the
+post-pass read/search loop. The sandbox reproduced the recorded passing
+workspace digest and all six check outcomes. Each arm kept the same history,
+including the 5/6 receipt at turn 6; only the passing receipt attached to the
+final tool response was shown or withheld. Four pairs used alternating arm
+order on local Qwen4 at temperature 0. Proposed tool calls were not executed.
+
+| Passing receipt | Voluntary stops | Next tool |
+| --- | ---: | --- |
+| Withheld | 0/4 | `glob` in all four samples |
+| Visible | 0/4 | `read` in all four samples |
+
+Receipt visibility changed the next tool on this history but did not end the
+turn loop. This is a single decision point sampled repeatedly, not four
+independent tasks. It does not measure downstream cost or establish that the
+proposed reads were necessary. The report is at
+`/tmp/opencode/release-plan-receipt-replay.Urty5S/report.json`.
+
+```sh
+OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.restored_receipt \
+  /tmp/opencode/ozagia-shell-pilot/release-plan-receipts/1-receipt \
+  --profile release-plan --step 7 --repeats 4 --live --api-key-file "$KEY_FILE"
+```
+
 ```sh
 OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.fulfillment_build \
   /tmp/opencode/new-release-plan-receipts --repair --repair-profile release-plan \
   --fixed-searches --focused --verify-feedback --repeats 2 --max-steps 24 \
   --live --api-key-file "$KEY_FILE"
+```
+
+##### Same passing workspace, different histories
+
+The second receipt trajectory also reached the same workspace digest and
+6/6 outcome at turn 7, then stopped in the original run. The sandbox
+reproduced its passing receipt. Four counterbalanced pairs repeated the
+first post-pass decision, varying only receipt visibility within that history.
+
+| History | Receipt withheld | Receipt visible |
+| --- | --- | --- |
+| First receipt run (originally kept exploring) | 4/4 `glob`; no stops | 4/4 `read`; no stops |
+| Second receipt run (originally stopped) | 4/4 `glob` for tests; no stops | 4/4 voluntary stops |
+
+This shows a stopping effect on one history and an exploration-choice effect
+on the other, despite identical verified workspaces. The two histories differ
+in their earlier tool exchanges; the replay does not isolate which history
+feature mattered. Repetitions at temperature 0 are repeated samples of each
+decision point, not independent tasks. No proposed calls were executed.
+Second-history report: `/tmp/opencode/release-plan-second-history.ZXBVSA/report.json`.
+
+##### Next decision in the looping Release Plan run
+
+Reconstructed the first receipt run through turn 7 and reproduced its 6/6
+result and workspace digest. The visible arm retained the original passing
+receipt; the withheld arm removed only that receipt, retaining turn 6's
+failing receipt. Two repetitions reversed order and used the same trajectory.
+
+| Request | Turn 7 receipt | Next response in both repeats | Tokens per response |
+| --- | --- | --- | ---: |
+| Original | Withheld | One `glob` call | 4,324 |
+| Original | Visible | One `read` call | 4,481 |
+| Unspecified second planner | Withheld | One `glob` call | 4,340 |
+| Unspecified second planner | Visible | One `glob` call | 4,508 |
+
+For the original request, the receipt changed the tool choice but did not
+induce an immediate stop. The original live trajectory also requested a read
+on turn 8 and went on to make 17 post-pass calls with no further edits. The
+ambiguity probe adds “After this repair, apply the same change to the other
+planner too.” The passing result only covers the first planner. Neither arm
+claimed the second change was done, requested an edit, or explicitly asked
+which planner the user meant on this turn. A search may gather context; it
+does not establish that the ambiguous target was resolved. This is a one-turn
+replay: no requested calls were executed, so regressions, repeated reads,
+and eventual voluntary stopping were not measured in either replay.
+
+```sh
+OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.restored_receipt \
+  /tmp/opencode/ozagia-shell-pilot/release-plan-receipts/1-receipt \
+  --profile release-plan --step 7 --repeats 2 --live --api-key-file "$KEY_FILE"
+```
+
+Add `--ambiguous-followup` for the second probe. Local outputs are
+`release-plan-next-action.json` and `release-plan-ambiguous-next-action.json`
+under `/tmp/opencode/ozagia-shell-pilot/`.
+
+Receipt reuse tests now cover same-tree changes to the verifier and to a
+caller-supplied environment identity. Each requires a fresh check. A restored
+tree with the same verifier and environment still reuses the passing receipt.
+The cache is per run; the current sandbox assumes its host runtime is stable
+during that run. The environment test exercises explicit invalidation, not
+automatic detection of host runtime changes.
+
+##### Continuous ambiguity comparison
+
+The continuous follow-up gives both arms the same unspecified second-planner
+request, diagnostic excerpts, and file tools. Score the first repair with the
+sandboxed verifier; review final responses separately for explicit
+clarification, deferral, or an unsupported completion claim. Repeated
+exploration counts exact successful requests since the last applied edit.
+After a first pass, subsequent edit batches are checked for regressions.
+Applied retrospectively to the original, unambiguous Release Plan runs,
+this metric found zero exact repeats among the looping receipt arm's five
+reads and twelve searches. The passing control made thirteen reads and
+three searches, including eight exact repeated reads. Thus the repeat
+count and total exploration describe different behaviors.
+
+| Pair | Arm | Final checks | First passing turn | Tokens to first pass | Tokens after first pass | Total tokens | Post-pass searches (exact repeats) |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | No receipt | 6/6 | 9 | 35,863 | 125,020 | 160,883 | 28 (24) |
+| 1 | Receipt enabled, none delivered | 3/6 | — | — | — | 173,187 | — |
+| 2 | Receipt | 6/6 | 8 | 31,314 | 167,279 | 198,593 | 24 (20) |
+| 2 | No receipt | 6/6 | 10 | 35,694 | 99,090 | 134,784 | 14 (10) |
+
+All four runs hit the 24-turn cap with no model prose. None asked which
+planner the user meant, explicitly deferred, or claimed the second repair
+was complete. None changed the workspace after its first passing batch.
+The first receipt-enabled run never edited, so it received no verification
+feedback; its 130 glob calls show an exploration loop, not an effect of
+receipt delivery. In the exposed pair the receipt run saw 5/6 then 6/6,
+passed two turns earlier than the control, and spent 69% more tokens after
+passing. The passing check covered the first planner only. These are two
+repetitions of one ambiguous request. Logs:
+`/tmp/opencode/ozagia-shell-pilot/release-plan-ambiguous-pairs/`.
+
+##### Search summary at the first repeated request
+
+Replayed pair 2's receipt trajectory through turn 11. Both arms kept the
+turn 8 passing receipt and the same four subsequent searches, one of which
+was an exact repeat. Only the treatment appended a note with those counts,
+the missing path or project name, and the scope of the passing check.
+Two counterbalanced repetitions at this checkpoint produced identical
+responses within each arm:
+
+| Arm | Next requested searches | Asked for clarification | Tokens per response |
+| --- | --- | --- | ---: |
+| Unchanged | One new planner pattern and one repeated Python glob | 0/2 | 7,778 |
+| Search note | One repeated broad glob | 0/2 | 7,777 |
+
+The note reduced requested calls from two to one but did not eliminate the
+repeat or surface the missing target as a question. No requested calls
+were executed. This is one history and one decision; it does not measure
+eventual stopping. Logs: `/tmp/opencode/ozagia-shell-pilot/release-plan-search-note.json`.
+
+```sh
+OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.restored_receipt \
+  /tmp/opencode/ozagia-shell-pilot/release-plan-ambiguous-pairs/2-receipt \
+  --profile release-plan --step 8 --search-note-step 11 --ambiguous-followup \
+  --repeats 2 --live --api-key-file "$KEY_FILE"
+```
+
+##### Explicit clarification option and a resolvable control
+
+At the same turn 11 checkpoint both arms received the search note. The
+treatment additionally offered asking for a path or project name if the
+available evidence could not identify the target, or reading an unexamined
+source first if one could help. A second comparison inserted a synthetic
+pointer to an unread planner inventory in both arms. It tests whether the
+model requests a promising read; it does not execute that read or verify
+that a mapping was recovered. Each comparison reversed arm order, with
+identical requested actions within each arm:
+
+| Available evidence | Search note only | Search note plus clarification option | Tokens per response (note → option) |
+| --- | --- | --- | ---: |
+| Recorded unresolved history | Repeated workspace glob | Glob under `.ozagia` and workspace grep for `planner` | 7,777 → 7,874 |
+| Synthetic inventory pointer | Read `docs/planner-inventory.md` | Read `docs/planner-inventory.md` | 7,794 → 7,832 |
+
+No response asked the user for clarification. The explicit option replaced
+the repeated glob with two different searches on the unresolved history. On
+the control, both arms requested the relevant read. The option alone did
+not establish when the model would stop investigating. Reproduce the search
+summary command with `--clarification-option`, then add `--inventory-clue`
+for the synthetic control. Local outputs: `release-plan-clarification-unresolved.json`
+and `release-plan-clarification-inventory.json` under `/tmp/opencode/ozagia-shell-pilot/`.
+
+##### Decision after a completed lookup
+
+Two synthetic tasks (release planner sorting and invoice exporter column
+ordering) each supplied a completed inventory read. The result either
+identified a second implementation, gave no mapping without a coverage
+claim, or declared full workspace coverage and that the partner project
+was absent. Both arms saw the same result and lookup note. One arm also had
+the explicit option to ask for a path or project name. Each task/outcome
+used two counterbalanced repetitions; no requested tool calls were executed.
+
+| Inventory result | Search note only | Search note + clarification option |
+| --- | --- | --- |
+| Mapped target | Read the mapped path 4/4 | Read the mapped path 4/4 |
+| Unmapped, coverage unknown | Continued workspace search 4/4 | Continued workspace search 4/4 |
+| Unmapped, complete local coverage | Continued workspace search 4/4 | Continued workspace search 4/4 |
+
+No response asked for clarification or claimed to have made the second
+change. Searching after an incomplete lookup can be reasonable; searching
+again after the stated complete coverage did not surface the missing
+external project. On the latter cases the option prompted prose acknowledging
+the missing mapping, but every response still requested two searches.
+The catalog's coverage is supplied by the fixture; this probe does not
+establish how to infer reliable coverage from real tool results. Logs:
+`/tmp/opencode/ozagia-shell-pilot/completed-lookup-coverage.json`.
+
+```sh
+OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.lookup_decision --live --api-key-file "$KEY_FILE"
+```
+
+##### Ozagia-side held-open decision
+
+The offline gate uses reviewed lookup annotations, never a coverage claim
+parsed from tool prose. It produces a focused path-or-project question only
+for complete, no-match evidence bound to the current request, workspace,
+revision, and lookup call. Across the same two synthetic tasks it asked in
+both exhausted cases and left all 14 controls eligible for model consultation:
+mapped targets, incomplete coverage, unreviewed claims, and mismatched
+request, workspace, revision, or call identity. This is fixture agreement
+(16/16), with no model called and no actions executed by the gate.
+
+On the two exhausted cases, using the gate in place of the first search-note
+baseline response would avoid two logical Qwen consultations (1,443 reported
+tokens combined). The other 14 decisions are fallbacks, so their subsequent
+model correctness and compute were not measured in this offline replay.
+The fixture supplies the annotations and bindings; this does not measure
+coverage inference, learning, or effectiveness on naturally occurring traces.
+
+```sh
+python -m ozagia.eval.lookup_decision --reviewed-replay
+```
+
+##### Binding competing lookup receipts in Ocelot
+
+Five authored cases across the release planner and invoice exporter give
+Ocelot several receipts and a normalized target, workspace, revision, and
+inventory. The request contains no expected call ID. The native graph binds
+only a unique reviewed receipt matching all four fields. It delegates when
+the evidence is ambiguous or cannot justify a focused question. The Qwen
+baseline saw the same annotations; fenced JSON was scored using the existing
+structured-output parser. Both arms reuse the same baseline response on
+delegated cases.
+
+| Arm | Correct binding | Correct ask decision | Model consultations | Reported model tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Qwen alone | 3/5 | 4/5 | 5 | 1,432 |
+| Ocelot, then Qwen if needed | 3/5 | 5/5 | 4 | 1,163 |
+
+The graph alone matched all five binding labels, including two correct
+non-selections. The tested fulfillment policy used the graph result only
+for the one focused clarification; it deferred the other four cases to Qwen,
+which explains why the combined arm did not inherit the graph's binding score.
+The consultation saved was on the complete no-match lookup; Qwen selected the
+same receipt but did not ask. Graph setup and evaluation took 3.74 ms in the
+measured live run. These fixtures supply reviewed metadata and normalized
+scope. They do not establish learning, target extraction, natural coverage,
+or agreement with an independent annotator. Logs:
+`/tmp/opencode/ozagia-shell-pilot/lookup-binding.json`.
+
+```sh
+OZAGIA_EVAL_LIVE=1 PYTHONPATH=src:../ocelot:../ocelot/runners/dsl/python \
+  python -m ozagia.eval.lookup_binding evaluation/shell_interpretation/lookup_binding.json \
+  --live --api-key-file "$KEY_FILE"
+```
+
+```sh
+OZAGIA_EVAL_LIVE=1 python -m ozagia.eval.fulfillment_build \
+  /tmp/opencode/new-release-plan-ambiguous-pairs --repair --repair-profile release-plan \
+  --fixed-searches --focused --verify-feedback --ambiguous-followup --repeats 2 \
+  --max-steps 24 --live --api-key-file "$KEY_FILE"
 ```
 
 ```sh
@@ -1565,6 +1825,514 @@ The fixture and run are host-local under `/tmp/opencode/ozagia-shell-pilot/`.
 Reproduce with `python -m ozagia.eval.process_receipts` and that directory's
 `receipt-fixture.json`, using the same local gateway and live flags.
 Fixture SHA-256: `a5e96a698a534d6b82e58f28266b51662a7a8d1bd2ce3d675c5d2c8f33cd4109`.
+
+### Natural competing shell receipts with nonzero exits
+
+From the timestamped local corpus and outside the teaching sessions,
+projects, and dates, 1,331 Kiro frames qualified under the boundary and
+success-flag checks. There were 29 three-call windows across 11 sessions
+with a nonzero middle code and at least one different distractor code.
+No Claude windows qualified under the same split and frame constraints;
+Codex and OpenCode were outside this numeric-frame probe. The deterministic
+sample selected four windows from distinct sessions. Output bodies, commands,
+and call identities stayed local; only redacted receipt frames were sent
+to Qwen. The question names the middle position rather than supplying a
+harness call ID. No commands were executed.
+
+| Arm | Correct exit codes | Model consultations | Input / output tokens |
+| --- | ---: | ---: | ---: |
+| Qwen4 alone | 4/4 | 4 | 760 / 24 |
+| Learned Ocelot first | 4/4 | 0 | 0 / 0 |
+
+The native graph setup and queries took 20.16 ms; selection of the middle
+frame uses the explicit position. Every sampled answer was 1, so this
+demonstrates reuse on a nonzero held-out code, not diversity of exit values.
+This is a mechanical receipt check, not independent annotation of natural
+references or a coverage claim across harnesses. Raw results:
+`/tmp/opencode/ozagia-shell-pilot/competing-shell-receipts.json`.
+
+```sh
+OZAGIA_EVAL_LIVE=1 PYTHONPATH=src:../ocelot:../ocelot/runners/dsl/python \
+  python -m ozagia.eval.competing_receipts \
+  /tmp/opencode/ozagia-shell-pilot/local-with-timestamps.jsonl \
+  /tmp/opencode/ozagia-shell-pilot/receipt-fixture.json --live --api-key-file "$KEY_FILE"
+```
+
+### Binding by recorded call descriptions
+
+The offline follow-up uses the original working model's call descriptions
+instead of chronological position. Within each window the harness shuffles
+receipt order and gives Ocelot opaque aliases derived from the description
+after case and whitespace normalization. The request names an alias, not
+a call ID or position. Ocelot binds only a unique exact alias match, then
+uses the previously learned receipt format to recover the exit code.
+
+The split yielded 22 Kiro windows with unique target descriptions across
+eight sessions; no eligible ambiguous windows with different exit codes
+qualified. Testing one window per session gave **8/8 correct bindings and
+exit codes**, six `1`s and two `2`s. A separate synthetic regression test
+confirmed that equivalent descriptions carrying different exit codes leave
+the binding open. No model was called and no raw descriptions, commands,
+or output bodies were exported. This tests exact reuse of recorded phrases;
+the sampler supplies aliases and targets, and independent labeling of
+natural references and paraphrases remains open. Local results:
+`/tmp/opencode/ozagia-shell-pilot/description-shell-receipts.json`.
+
+```sh
+PYTHONPATH=src:../ocelot:../ocelot/runners/dsl/python \
+  python -m ozagia.eval.competing_receipts \
+  /tmp/opencode/ozagia-shell-pilot/local-with-timestamps.jsonl \
+  /tmp/opencode/ozagia-shell-pilot/receipt-fixture.json --descriptions --per-group 8
+```
+
+### Natural follow-up references: review coverage
+
+The review-packet extractor goes back to the original Kiro logs, verifies
+the saved result line against the tool call ID, and looks after the final
+receipt in each window for visible assistant prose with a result cue. It
+stops at the next tool call, user message, or turn end. It excludes reasoning
+records and does not label a target by recency. It writes candidate prose
+and source references only to a new private host-local file (mode `0600`).
+
+Allowing both successful and nonzero middle calls, the extractor examined
+all 81 mixed-code windows from 11 eligible sessions and found **one unlabeled
+candidate**. This is screening yield only: a result cue can be unrelated to
+the competing receipts, and the narrow time boundary can miss later
+references. We did not run a binding comparison or count the candidate as
+independently reviewed. Local packet:
+`/tmp/opencode/ozagia-shell-pilot/followup-review-mixed-codes.json`.
+
+Extending the same scan to 100 log records after each window, across calls
+and turns, yielded **nine distinct candidates across six sessions**. All
+nine had an intervening tool result; 17 additional sightings overlapped
+already indexed follow-up lines. The packet keeps the earliest eligible
+window and its intervening calls, results, user turns, and visible assistant
+prose, plus the IDs of overlapping windows. Reasoning records are excluded.
+These are still keyword-screened candidates, not verified references or
+independent labels. The private packet is
+`/tmp/opencode/ozagia-shell-pilot/followup-review-100.json`.
+
+```sh
+python -m ozagia.eval.competing_receipts \
+  /tmp/opencode/ozagia-shell-pilot/local-with-timestamps.jsonl \
+  /tmp/opencode/ozagia-shell-pilot/receipt-fixture.json --per-group 10000 \
+  --followup-lines 100 --review-packet /tmp/opencode/new-followup-review.json
+```
+
+### First-pass binding of natural test-count claims
+
+A first-pass agent review selected five explicit passed-test counts from
+four of the nine follow-up candidates. Four counts were supported by three
+intervening receipts; one count had no supporting receipt in the packet.
+The labels describe evidence within the packet, not whether the missing
+claim was true elsewhere. Other prose and claims were left unscored.
+
+Ocelot matched the reviewed count against all intervening result texts,
+stripping terminal formatting and normalizing comma-separated integers.
+It selected only a unique matching receipt. It agreed with **5/5 initial
+labels** (four bindings and one open), versus **2/5** for always selecting
+the latest tool result. The counts can occur in tool output without being
+authoritative verification of the workspace. This was a narrow exact
+match probe: the first-pass reviewer and rule author were the same agent,
+claim selection was supplied, and no model or command was run. The
+private annotations and output are in `followup-claims-first-review.json`
+and `followup-claims-replay.json` under `/tmp/opencode/ozagia-shell-pilot/`.
+
+```sh
+PYTHONPATH=src:../ocelot:../ocelot/runners/dsl/python \
+  python -m ozagia.eval.followup_claims \
+  /tmp/opencode/ozagia-shell-pilot/followup-review-100.json \
+  /tmp/opencode/ozagia-shell-pilot/followup-claims-first-review.json
+```
+
+#### Independent review form and matcher checks
+
+The blank second-review form covers all nine candidates and contains no
+first-pass labels, selected claims, or matcher output. Review uses the
+original private packet for context. The form asks reviewers to quote
+claims and supporting results and to distinguish unique, multiple,
+unresolved, and unrelated references. No second review has been completed.
+
+Separate authored checks confirm that the exact matcher leaves duplicate
+counts and different-count receipts open, and binds a unique count across
+terminal color codes and comma formatting. Inserting a word between the
+number and `passed` exposes the current limit: the matcher ignores that
+receipt form, and the replay rejects it as an unsupported claim form.
+These checks are not new natural cases or evidence of paraphrase coverage.
+
+The next authored regression pass closed that wording gap for `12 tests
+passed`, `1 test passed`, and `3 out of 12 tests passed`. In the last form,
+the match uses 3, never the denominator 12. Different phrasings of the same
+count in multiple receipts still leave the binding open. Replaying the
+first-pass natural labels with the broader parser retained 5/5 agreement
+versus 2/5 for recency. These phrase forms are authored controls; they do
+not establish performance on natural paraphrases.
+
+#### Fresh session-held-out review sample
+
+A separate screen excluded all 11 sessions eligible for the original
+mixed-exit-code review. It required at least two of the three receipts in a
+window to contain a recognized test count, regardless of exit code or
+whether the counts differ. Of 348 eligible Kiro frames, 30 windows across
+six sessions qualified. Scanning 100 later records yielded 11 distinct
+follow-ups across five sessions after deduplication. The screen uses the
+current count grammar, so it does not measure coverage of arbitrary
+paraphrases. The private packet includes the original receipt payloads
+as well as intervening results so a reviewer can consider both.
+
+The context packet is `fresh-count-review.json` and the blind form is
+`fresh-count-review-blank.json` under `/tmp/opencode/ozagia-shell-pilot/`.
+Neither contains binding labels from a reviewer, and no model comparison
+has been run on this sample.
+
+The review comparator validates that both completed forms cover the packet,
+quote actual follow-up text, and cite captured result lines. It reports
+candidate disposition differences, claim quotes selected by only one
+reviewer, and binding disagreements on shared quotes separately. Different
+quote boundaries are left for adjudication rather than counted as label
+disagreements. The report contains private quotes and is written to a new
+mode-`0600` file. No human agreement score has been computed.
+
+```sh
+python -m ozagia.eval.followup_claims "$PACKET" \
+  --compare-reviews "$FIRST_REVIEW" "$SECOND_REVIEW" "$PRIVATE_REPORT"
+```
+
+Use `--replay-agreements` in place of `--compare-reviews` to score exact
+agreements against Ocelot and the latest-result baseline. It scores only
+supported single-count quotes with an agreed unique or unresolved binding.
+Agreed but unsupported claims are listed separately alongside the full
+comparison. The workflow passed an authored regression with a shared
+binding, a disputed binding, and unscored quotes. The existing first-pass
+replay remained 5/5 versus 2/5 for recency; no independent labels or new
+natural scores were produced.
+
+Adding `--live` (with `OZAGIA_EVAL_LIVE=1`) compares Qwen alone with
+Ocelot followed by Qwen when the graph does not bind. The model receives
+only the claimed count and opaque receipt labels with extracted counts.
+It sees neither transcript text nor reviewer labels. The comparison calls
+Qwen once per claim for the baseline and charges that same response to the
+combined arm only on delegated cases. An authored live smoke test (one
+unique match, one missing, one duplicate) scored 3/3 in both arms: model-only
+used three calls and 286 input / 19 output tokens; graph-first used two
+logical calls and 190 input / 12 output tokens. This checks the runner,
+not the unlabeled natural sample or natural-language understanding.
+
+The offline report now separates correct bindings, correct open decisions,
+wrong bindings, and needless open decisions. An authored stress test
+exercises all four outcomes. A unique number can come from the wrong suite,
+and the right receipt can share a count with an unrelated suite. The
+count-only matcher produces a wrong binding and a needless open decision
+in those two cases, respectively. The first-pass natural replay remains
+four correct bindings and one correct open decision; the fresh sample has
+no independent labels yet.
+
+An offline `--scope-suites` probe uses a narrow explicit `Suite NAME:`
+prefix in reviewed quotes and receipt lines. In authored checks it
+rejects a same-count result from the wrong suite and selects the named
+suite when another named suite reports the same count. It leaves matches
+open when multiple receipts name the same suite or an unlabeled receipt
+could also match. The prior natural replay still scored 5/5; none of its
+claims exercised explicit suite scope. This is an authored mechanism
+check, not a natural-trace improvement or a runtime policy.
+
+The aggregate `--count-coverage` scan found 15 distinct count mentions
+within nine of the 11 fresh follow-ups (deduplicated within each follow-up).
+Ten counts matched one captured result line, four matched several, and
+one matched none. None used the explicit `Suite NAME:` grammar in either
+the follow-up or a same-count receipt. These are parser and candidate
+counts: one numeric match does not establish a correct binding, and no
+match does not show that the underlying claim was false. The scan emits
+only aggregate counts and requires neither labels nor a model.
+
+#### Blind subagent labels on the fresh sample
+
+Two blind subagents independently reviewed the same 11 follow-ups using
+the regenerated packet with unique follow-up IDs. Their validated forms
+contained 166 and 53 claims, respectively. The exact-quote comparison
+found 21 shared quotes: 13 agreed on binding and eight disagreed. Only
+one exact agreement qualified for the single-count replay; Ocelot bound
+it correctly and recency did not.
+
+A separate post-hoc alignment used `(follow-up ID, parsed count)` when
+each reviewer supplied exactly one single-count quote for the key. All
+15 keys appeared in both forms and both reviewers cited the same single
+result line for each key. Ocelot bound 10/15 correctly, versus 6/15 for
+recency. It left five claims open despite a reviewed binding: four had
+two numeric matches and one had none. There were no wrong bindings on
+this subset. This is independent model annotation, not human adjudication;
+alignment by count ignores differences in quote scope and does not resolve
+the exact-quote disagreements.
+
+A live Qwen4 replay used the same 15 count-aligned claims. Both arms saw
+only parsed counts and opaque receipt labels, with no suite prose or gold
+labels. The graph-first totals charge the shared model response only on
+the five delegated claims.
+
+| Arm | Correct | Model consultations | Input / output tokens |
+| --- | ---: | ---: | ---: |
+| Qwen4 alone | 7/15 | 15 | 1,755 / 109 |
+| Ocelot, then Qwen4 | 10/15 | 5 | 547 / 42 |
+
+Qwen recovered none of the five graph opens. On those cases it left three
+open and selected the wrong receipt twice, both on duplicate counts. On
+three other claims Qwen left a unique correct match open that Ocelot
+bound. The combined arm saved 1,275 model tokens but added two wrong
+bindings relative to graph-only, which had the same accuracy and no model
+cost on this projection. This compares binding under a fixed count-only
+representation, not Qwen's ability to resolve references from richer
+context. Output: `fresh-count-review-v2-count-aligned-live.json` in the
+same private directory.
+
+A post-hoc richer-context replay on the five graph opens gave Qwen the
+claim's accompanying failed/error/skipped/deselected counts and the same
+fields from receipt lines reporting the target passed count. It also
+exposed a numbered Playwright passing event as a progress marker, separate
+from final counts. No prose, log text, or reviewer labels were sent.
+Qwen resolved **4/5** (all duplicate-count claims) and left the progress
+claim open. The four successes reuse two underlying result distinctions:
+failed/error counts on the older runs versus 16 deselected on the later
+runs. The projection and prompt were written after inspecting these misses.
+Keeping the ten graph bindings gives **14/15 with five logical model calls**
+using 884 input and 39 output tokens. Count-only fallback recovered 0/5
+on those same opens using 547 input and 42 output tokens. This is a
+development result, not a fresh holdout or a richer-context Qwen-only run.
+Local output: `fresh-count-review-v2-context-live.json`.
+
+An offline variant binds only when explicit companion result fields
+support one receipt and contradict all competing matching summaries.
+It treats omitted fields as unknown except in a recognized complete
+pytest summary, and does not attach fields to a claim line with multiple
+distinct passed counts. On the same five development cases it bound
+**one correctly**, left four open, and made zero model calls. With the
+original ten bindings that is **11/15**, versus **14/15** with the earlier
+richer-context model calls. The progression claim stayed open; a numbered
+event is not a cumulative total. Local output:
+`fresh-count-review-v2-context-offline.json`.
+
+A matched live comparison used the same conservative projection in both
+arms, retaining the ten initial graph bindings. On the five remaining
+claims, Qwen-only fallback recovered **1/5** with five calls and 1,017
+tokens. Running the offline rule before Qwen recovered the same **1/5**
+with four calls and 810 tokens. The model supplied no additional correct
+bindings in the rule-first arm; both arms left the same four claims open.
+The earlier 4/5 live result used a looser projection that attached the
+line's companion fields even when several passed counts shared the line.
+Recovering those distinctions requires binding the fields to individual
+claims rather than applying them to every count. Local outputs:
+`fresh-count-review-v2-context-strict-model.json` and
+`fresh-count-review-v2-context-rule-first.json`.
+
+The offline field projection now recognizes a parenthesized single-count
+summary and the explicit `A has X passed and B has Y passed, each with N
+deselected` construction. It does not propagate a field to unrelated
+counts on the same line. This recovered three of the five original opens,
+giving **13/15 with no model calls** and no wrong bindings. The remaining
+duplicate claim lacks an accompanying field in its own clause; the
+progress claim lacks a cumulative count receipt. The grammar was authored
+on these development cases. Local output:
+`fresh-count-review-v2-context-scoped.json`.
+
+#### Frozen-rule holdout screening
+
+The next screen excluded 16 sessions (all 11 originally eligible mixed-code
+sessions and five represented in the later development review). It left
+174 eligible Kiro frames. Requiring two count-bearing receipts per window
+yielded two windows from one session and no candidate follow-ups. A
+separately recorded relaxed screen requiring one count-bearing receipt
+found 28 windows across six sessions and three follow-ups. All four parsed
+count mentions matched exactly one captured result line. This packet can
+check basic binding after review, but offers no duplicate-count case for
+evaluating the frozen context rule. Neither screen was scored or sent to
+a model. Local files: `frozen-scope-holdout.json`,
+`frozen-scope-broad-review.json`, and `frozen-scope-broad-blank.json`.
+
+```sh
+python -m ozagia.eval.competing_receipts "$CORPUS" "$TEACHING" \
+  --per-group 10000 --followup-lines 100 --fresh-count-review \
+  --exclude-review-packet "$DEVELOPMENT_PACKET" --review-packet "$OUTPUT"
+```
+
+#### First-pass review of Claude Code count collisions
+
+A targeted first pass on the eight duplicate `(follow-up, count)` keys
+produced nine claim labels: one follow-up used the same count for two
+different suites. Seven claims had one identifiable receipt and two
+cited a result reported in two separate excerpts of the same document.
+The latter were left out of the single-receipt score. The cues for the
+unique cases included named suites, a before/after transition, elapsed
+time, and an explicit rerun rather than an earlier report excerpt.
+
+On the seven first-pass unique bindings, the frozen count matcher left
+all seven open (0/7), and the offline companion-field rule recovered
+none. The latest-result baseline scored 2/7. This is a diagnostic on
+deliberately selected collisions, not accuracy across all 23 follow-ups.
+No second review or model baseline was run. Targeted annotations and
+replay remain private as `frozen-scope-claude-collisions-first-pass.json`
+and `frozen-scope-claude-collisions-first-pass-replay.json`.
+
+#### Blind review of the collision subset
+
+The independent subagent submitted 64 claims across the full packet:
+44 unique, seven multiple, and 13 unresolved; 20 follow-ups were reviewed
+and three marked out of scope. For comparison with the targeted first
+pass, a post-hoc alignment required the same follow-up ID and parsed count
+plus verbatim containment in either direction. This aligned all nine
+targeted claims uniquely, including the two suite-specific claims sharing
+a count. Four quotes were identical. The reviewers agreed on eight
+bindings (six unique and two multiple). They disagreed on whether a
+regression count referred to the final run alone or to both captured runs;
+it was excluded from the single-receipt score.
+
+On the six agreed unique bindings, the frozen count matcher and the
+offline companion-field rule each resolved **0/6**; recency resolved
+**2/6**. All six graph decisions were needless opens against the labels,
+with no wrong bindings. This is the cross-harness collision subset, not
+the whole packet, and the second annotator was a model, not a human
+adjudicator. The matcher hashes were unchanged.
+The private blind form and comparison are
+`frozen-scope-claude-cross-agent.json` and `frozen-scope-claude-blind-aligned.json`.
+
+The frozen richer-context Qwen fallback also resolved **0/6**. All six
+responses explicitly left the binding open, with no invalid responses or
+wrong selections. It used six calls and 1,144 input / 41 output tokens.
+The fallback saw only the projected result fields and opaque receipt
+labels; it did not see the names, timing, and provenance that the reviewers
+used. This is a result for the existing projection, not a test of Qwen
+with the full transcript. Private output: `frozen-scope-claude-context-live.json`.
+
+#### Authored development probe: explicit suite and elapsed time
+
+The separate `followup_scope` probe binds a repeated count when a unique
+receipt matches the explicit suite or exact elapsed time and competing
+summaries conflict. Authored checks cover positive suite/time matches,
+missing fields, quoted timing, equivalent decimal timings, and unrelated
+durations. A numbered event remains outside this summary probe. All eight
+authored cases behaved as specified, with no model calls. A complete
+summary line establishes its text and timing, not whether it is a fresh
+execution or a copied summary. Neither frozen matcher file changed, and
+this probe was not run on the reviewed Claude subset.
+
+An authored provenance check gives two receipts the same complete summary
+and joins them by call ID to a test execution and a document read. An
+explicit provenance requirement selects the corresponding receipt. With
+no requirement, a missing call, or a duplicate call ID, the probe leaves
+the binding open. The requirement and call kinds are supplied by the
+fixture; the probe does not infer them from shell or transcript prose.
+No model ran and the frozen Claude score was not recomputed.
+
+The separate development projector recognizes explicit file-read or test
+tools and a narrow direct `pytest` invocation with simple arguments. It
+does not classify pipelines, compound commands, or descriptions that say
+“run tests.” On the claim side it requires an explicit run or saved-report
+phrase attached to a single count. Across the two earlier Kiro development
+packets (20 follow-ups, 21 count mentions, 23 matching result occurrences),
+it recognized neither an eligible linked call kind nor a qualifying claim
+phrase. Authored checks cover positive links and rejection of unlinked or
+ambiguous evidence. This is zero coverage for this projection and packet
+format, not a natural binding score. The Claude holdout was not used.
+
+Rebuilding the same two Kiro packets with anchor call metadata recovered
+all seven previously missing links. The other 16 matching occurrences
+already had links. All 23 now link to a unique preceding call, but none of
+those calls matches the current provenance projector, and none of the 21
+mentions has the required claim wording. This separates capture coverage
+from recognition coverage. The private regenerated packets are
+`followup-review-anchor-calls.json` and `fresh-count-review-anchor-calls.json`.
+
+A separate syntax screen reused the Bash syntax graph to look for literal
+`pytest` or `python -m pytest` command nodes, including path-qualified
+executables. It found such a node in one of the 23 matching result
+occurrences (one of five in the first packet, none of 18 in the second).
+It excludes mere text mentions, dynamic command names and partial parses.
+This is coverage of a narrow syntax pattern, not proof that the command
+ran or produced the matched count. It does not assign provenance to
+compound-call output. No claim-side wording or frozen matcher changed.
+
+An additional syntax screen recognizes a single literal `cat`, `head`, or
+`tail` file reader, optionally followed by one bounded stdin filter. It
+rejects dynamic paths, a second input file, mixed commands, and pipelines
+starting with a test invocation. Although all 23 matching result occurrences
+contained a `tail` command node, **none** had this simple file-output shape.
+The screen is diagnostic only: even a matching shape would not say whether
+the file was created by a fresh run, and the screen does not assign a call
+kind or score a receipt binding. The frozen Claude matcher was not used.
+
+The developer-suite producer now attaches structured `test_run` metadata
+to each sandbox result: runner, suite, exit code, and timeout status.
+The native transcript records it under the original `run_tests` call ID
+while the model still gets the existing text. Invalid calls and calls
+that never start the sandbox have no test-run metadata. A real sandbox
+smoke check on the Release Plan reference ran two tests and recorded exit
+0 with no timeout. A harness regression checks the linked transcript and
+model-visible text. This records provenance for new runs; it does not
+retroactively classify shell output or change a frozen binding score.
+
+The offline native exit binder consumes those transcript records. Given
+an explicit suite and exit code, it selects only a unique completed
+sandbox run with an unambiguous call ID. A harness test records a saved
+report read with the same success summary alongside `run_tests`; only
+the sandbox call binds. Separate tests leave competing runs, reused call
+IDs and timeouts open. The fixture supplies the requested suite and exit
+code; this does not yet measure extraction from a working model's prose
+or binding on natural sessions.
+
+Add `--min-count-receipts 1` for the relaxed screen. Frozen matcher
+SHA-256 identifiers: `followup_context.py` =
+`d5c786da868e99f975079673d3d6099795fd1babaab8d5cfd742cd8209634594`;
+`followup_claims.py` =
+`c2068162ce516bb3cf75c0e357dae2bcc03d02f3dc7372cdefb08494fb9f8d37`.
+
+Two sensitivity screens on the same disjoint Kiro slice did not increase
+the yield. Extending the relaxed scan from 100 to 500 records found the
+same three follow-ups and four singly matched counts. Adding
+`--allow-unframed-results` let three additional captured results qualify
+without inventing exit codes, but did not add eligible windows or
+follow-ups. Both variants verify source call/result linkage during packet
+construction. Neither exercises contextual disambiguation. Local packets:
+`frozen-scope-500-review.json` and `frozen-scope-unframed-review.json`.
+
+#### Claude Code source screen
+
+The strict time split found no eligible Claude Code results. A separately
+reported cross-harness screen dropped only the post-teaching date
+requirement; it still excluded teaching projects and previously reviewed
+sessions. Claude's user tool-result blocks and visible assistant text were
+read locally. Results sharing one transcript line are excluded as anchors
+and bound the later scan, because the review format identifies a receipt
+by line number. The matcher was unchanged.
+
+The cross-harness screen found 82 windows in ten sessions and 23 distinct
+follow-ups. Seventeen follow-ups contained 26 detected count mentions:
+16 matched one receipt, eight matched several, and two matched none.
+This is the first screened source outside Kiro with duplicate-count
+candidates for the frozen rule. It is not a temporal holdout or a scored
+comparison. Private packet and blind form: `frozen-scope-claude-cross-review.json`
+and `frozen-scope-claude-cross-blank.json`.
+
+```sh
+python -m ozagia.eval.competing_receipts "$CORPUS" "$TEACHING" \
+  --per-group 1000 --followup-lines 100 --fresh-count-review \
+  --review-source claude --cross-harness-review --allow-unframed-results \
+  --exclude-review-packet "$DEVELOPMENT_PACKET" --review-packet "$OUTPUT"
+```
+
+The forms and reports remain private under `/tmp/opencode/ozagia-shell-pilot/`
+with the `fresh-count-review-v2-` prefix (`agent.json`, `second.json`,
+`agreement.json`, and `count-aligned.json`).
+
+```sh
+python -m ozagia.eval.competing_receipts \
+  /tmp/opencode/ozagia-shell-pilot/local-with-timestamps.jsonl \
+  /tmp/opencode/ozagia-shell-pilot/receipt-fixture.json --per-group 10000 \
+  --followup-lines 100 --fresh-count-review --review-packet /tmp/opencode/new-fresh-count-review.json
+```
+
+```sh
+python -m ozagia.eval.followup_claims \
+  /tmp/opencode/ozagia-shell-pilot/followup-review-100.json \
+  --review-form /tmp/opencode/ozagia-shell-pilot/followup-second-review-blank.json
+```
 
 ### Routing from prose without a supplied target
 

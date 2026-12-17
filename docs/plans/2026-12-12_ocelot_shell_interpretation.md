@@ -184,9 +184,11 @@ with fixed diagnostic evidence and compare first-pass and post-pass costs.
 Both receipt arms passed Release Plan at turn 7, but only one stopped on
 the next response; the other searched and read for 17 more turns without
 editing. One control never passed, and the other passed at turn 7 but hit
-the turn limit. Replay the decision immediately after the passing receipt
-in the looping trajectory to isolate the effect of showing it in that
-history. Keep acceptance and voluntary stopping as separate outcomes.
+the turn limit. The [first post-pass replay](../results/2026-12-12_ocelot_shell_interpretation.md#first-decision-after-a-passing-receipt)
+kept that looping history fixed. Qwen requested a read with the receipt and
+a glob without it in all four pairs; neither arm stopped. Keep acceptance
+and voluntary stopping as separate outcomes, and sample distinct histories
+before drawing a stopping-policy conclusion.
 
 ## Distinguish progress from voluntary stopping
 
@@ -200,3 +202,237 @@ and turns to voluntary stop. Include stale verifier, changed environment and
 restored-tree cases before reusing a receipt. Report distinct tasks separately
 from repeated decisions sampled at the same point. A correct stop on one history
 cannot qualify an automatic stopping rule.
+
+The [Release Plan decision replay](../results/2026-12-12_ocelot_shell_interpretation.md#next-decision-in-the-looping-release-plan-run)
+changed the next tool from `glob` to `read` without inducing a stop. Adding
+an unspecified second planner yielded a search in both arms, without an
+explicit clarification or a completion claim. The next continuous comparison
+should count repeated exploration after success and distinguish explicit
+deferral from continued investigation when the user's target is unclear.
+Receipt reuse now checks verifier bytes and supports caller-supplied environment
+identity; these checks do not establish that the model should stop.
+
+The continuous ambiguity comparison uses the same Release Plan fixture and
+adds the unspecified second planner to both arms. Score acceptance of the
+first repair independently from whether the model asks for the missing target,
+states that the second repair is pending, or claims it has completed the work.
+Count exact repeated read and search requests within each unchanged edit state,
+and verify subsequent applied edit batches to detect regressions after a pass.
+
+All four continuous runs reached the turn cap without explicitly clarifying
+the target. The exposed arm reached acceptance earlier but kept issuing
+repeated searches; the other receipt-enabled arm never edited or received
+a receipt. Next test whether bounded evidence about repeated searches and
+an unresolved target helps the model ask for the missing target, without
+conflating that intervention with verification of the first repair.
+
+The [search-summary replay](../results/2026-12-12_ocelot_shell_interpretation.md#search-summary-at-the-first-repeated-request)
+kept the receipt in both arms. Adding observed repeat counts and the missing
+target detail reduced the next batch from two searches to one, but the model
+still repeated a glob and did not ask for clarification. Compare an explicit
+option to ask for the missing target with this evidence-only note. Include a
+control where a different search can still resolve the target, to detect
+premature questions.
+
+The [explicit-option replay](../results/2026-12-12_ocelot_shell_interpretation.md#explicit-clarification-option-and-a-resolvable-control)
+did not elicit a question on the unresolved history. Both arms read the
+suggested source in the synthetic inventory control. The next test should
+separate evidence that a specific lookup is still available from evidence
+that the lookup was actually tried and could not resolve the reference.
+Measure the resulting decision on distinct tasks before widening the policy.
+
+The completed-lookup probe tested a release planner and an invoice exporter.
+Qwen read the mapped target whenever the lookup identified it. It continued
+searching when no mapping was recorded, even when the synthetic catalog
+explicitly covered the whole workspace and ruled out a second local copy.
+Next evaluate an Ozagia-side held-open decision on reviewed lookup evidence:
+require reliable coverage and scope before returning a focused clarification,
+and keep searching eligible when the lookup is merely inconclusive.
+
+The offline gate matched all 16 fixture decisions. It asks only when a
+reviewed complete lookup with no match is bound to the current request,
+workspace, revision, and lookup call. This tests the routing decision given
+reviewed evidence. Next evaluate whether Ocelot can bind that evidence to
+the right request from competing lookup receipts, using independently
+reviewed examples rather than supplied linkage.
+
+The first Ocelot binding replay selects a unique receipt by normalized
+target, workspace, revision and inventory without a supplied call ID.
+It correctly handled five authored fixtures and saved one model call.
+The next evidence gap is real receipt selection: sample independently
+reviewed traces with competing calls and keep normalization of the target
+and coverage provenance separate from exact graph matching.
+
+The first natural competing-receipt slice uses chronological shell receipt
+windows and asks for the middle call's nonzero exit code. This exercises
+learned format reuse with distractors, but target selection still comes from
+an explicit position in the question. The next slice still needs natural
+references without positional labels and independent review of their binding.
+
+The next offline slice removed the position hint: Ocelot matched opaque
+aliases derived from recorded call descriptions against shuffled receipts.
+It found the correct code in eight Kiro sessions, including exit code 2.
+No naturally ambiguous windows qualified; a synthetic conflict verifies
+the open decision. Next sample actual subsequent references and record
+independent labels for paraphrases and ambiguous bindings before using
+exact description matching as a runtime policy.
+
+The first review-packet extraction screened 81 mixed-code windows across
+11 Kiro sessions and found one unlabeled candidate before the next tool
+call or turn boundary. Broaden collection to later visible follow-ups with
+the intervening results retained before seeking independent labels. Keep
+candidate extraction, human binding labels, and model scoring separate.
+
+The 100-record scan now yields nine unlabeled candidates across six
+sessions, all with intervening tool results. Independent reviewers should
+label whether each follow-up refers to a single result, multiple results,
+or an unresolved target, and can mark unrelated prose out of scope. Only
+then compare receipt binding and model work on the agreed labels.
+
+A first-pass review now isolates five explicit test-count claims. Exact
+count binding agrees with those labels (5/5 versus 2/5 for recency), but
+the same agent supplied the labels and developed the rule. Before running
+a model comparison, get independent labels and hold out a fresh set with
+duplicate counts, paraphrases, and receipts that contradict the claim.
+
+The blank second-review form is ready and does not expose the original
+labels. Authored tests cover duplicate and conflicting counts; they expose
+that alternate wording remains outside the exact matcher. The natural
+comparison is pending a second reviewer and a fresh held-out set.
+
+The parser now covers common test-count variants, including numerator
+phrases. Authored checks preserve the open decision for multiple matching
+receipts, and the first-pass natural replay remains 5/5. Broader semantic
+matching still requires independently reviewed natural examples.
+
+The fresh count-focused screen excluded the original 11 sessions and
+produced 11 unlabeled follow-ups from five other sessions. The blind form
+and private context packet are ready. Independent review is the remaining
+prerequisite for a scored comparison; screening yield is not a binding score.
+
+The offline replay now accepts exact agreements from two completed review
+forms. It scores only supported single-count claims with a unique or
+unresolved binding, and reports disputed and unscored claims separately.
+No completed independent forms are available yet.
+
+The unlabeled coverage scan found four count mentions with competing
+same-count receipts and no examples using the authored suite-label grammar.
+Use the independent reviews to identify which natural cues distinguish
+those receipts before extending the matcher to infer suite scope.
+
+The fresh packet now uses a distinct ID per follow-up, retaining the
+original window ID separately. Several follow-ups can share one window;
+review forms reject older packets with duplicate candidate IDs rather than
+silently collapsing those rows. The regenerated packet has the same 11
+follow-ups and count coverage.
+
+Two blind subagent reviews are complete. Exact quote alignment yielded
+one scorable count claim. A separate post-hoc alignment by follow-up ID
+and count yielded 15 agreed unique bindings. Exact count matching scored
+10/15 versus 6/15 for recency. The five misses were needless opens: four
+duplicate counts and one count absent from the parser's receipt matches.
+Use these misses to identify contextual cues on a development split before
+testing an expanded rule on fresh traces.
+
+The live count-only Qwen fallback recovered none of the five open cases
+and introduced two wrong bindings. Preserve those opens when the model
+would see only the same counts; evaluate fallback again when it can use
+additional scope, such as the named suite, worktree, or accompanying result
+fields. Keep richer-context results separate from the count-only baseline.
+
+The richer replay resolved four duplicate-count claims using accompanying
+result fields, but left the Playwright progress claim open. The improvement
+comes from two underlying result distinctions repeated across follow-ups.
+Test this projection on fresh independently labeled traces before proposing
+default fallback. Keep progress events distinct from final totals.
+
+The conservative offline context rule recovered one of the five opens
+without inference. It requires explicit companion fields tied to one
+count and rules out competing receipts only when their summaries establish
+a conflict. Three duplicate claims need scope beyond that rule; a numbered
+progress event alone does not establish a cumulative passing total.
+
+Explicit parenthesized and distributed (`each with`) companion fields now
+resolve three development opens offline. Freeze these constructions and
+evaluate independent traces before broadening them to implicit cross-clause
+or cross-turn references.
+
+The frozen-rule holdout screen excluded 16 development sessions. The
+original two-count-receipt criterion found no follow-ups; relaxing only
+the window threshold yielded three, but all four detected counts had just
+one matching receipt. Keep that packet for review of basic binding. To
+test contextual disambiguation, collect a new source slice with competing
+counts rather than tuning on the development sessions again.
+
+Extending the window to 500 records and accepting captured results without
+numeric exit frames did not surface another follow-up or a duplicate-count
+case. The next collection needs a new source slice, not a longer scan of
+these same sessions.
+
+The Claude Code cross-harness screen found 23 fresh follow-ups, including
+eight count mentions with competing receipts. The archived slice predates
+the teaching cutoff, so this is a source holdout rather than a temporal
+holdout. Review the packet blind before scoring the frozen matcher.
+
+The separate targeted first pass identified seven plausible unique
+bindings and two multi-receipt claims among the collisions. The frozen
+offline matcher left all seven unique claims open. Preserve the blind
+packet for a second review; verify the contextual cues and keep multiple
+claims with the same count distinct before reporting a holdout score.
+
+The blind subagent review confirmed six unique bindings and two multiple
+bindings on the collision subset; one claim disagreed. The frozen
+matcher recovered none of the six unique targets. Treat that as a
+cross-harness limitation of the frozen rule. Develop richer evidence
+projections on a separate split before reassessing this result.
+
+The frozen richer-context fallback did not recover any of the six Claude
+collisions and used six consultations. The next development projection
+should expose receipt provenance, an explicitly named suite, or elapsed
+time when present; compare it on separate development examples rather
+than tuning against these reviewed collisions.
+
+A separate authored probe now projects explicit suite labels and elapsed
+time attached to a passed count. It requires complete pytest summaries
+before using timing from receipts and preserves open decisions for unknown
+or duplicate scope. This did not change or rerun the frozen Claude result.
+Provenance (fresh execution versus excerpt) still requires trusted call
+metadata; a quoted summary alone cannot establish it.
+
+The authored provenance probe now requires a unique call-ID linkage and
+an explicit provenance requirement to distinguish identical summaries.
+The next evidence gap is projecting reliable call kinds and requested
+provenance from another labeled trace slice without treating arbitrary
+shell-output text as evidence of execution.
+
+The narrow provenance projector found no qualifying cues on the earlier
+Kiro packets. Before widening the command patterns, retain the tool calls
+that produced anchor results and measure missing linkage separately from
+unsupported command shapes and missing claim-side provenance.
+
+The regenerated Kiro packets recovered seven previously missing anchor
+call links. All 23 count-matching result occurrences now have a unique
+preceding call; all remain unsupported by the narrow classifier, and
+claim-side provenance is still absent. Evaluate coverage of compound
+commands and natural claim wording separately before adding binding rules.
+
+The Bash syntax screen found a literal pytest invocation in only one of
+23 matching result occurrences. Treat other runners, nested scripts, and
+result ownership within commands as separate unresolved cases; syntax
+presence alone is insufficient for receipt provenance.
+
+The simple file-output screen also found zero qualifying calls among the
+23 occurrences despite ubiquitous `tail` nodes. A better next evidence
+source is producer metadata for test summaries, where available, rather
+than treating display/filter commands as proof of a saved report read.
+
+Sandboxed developer suites now emit runner, suite, exit and timeout
+metadata linked to the native tool call. Use new instrumented runs to
+evaluate receipt binding with direct producer evidence while keeping
+developer-suite status distinct from external acceptance.
+
+The native exit binder now uses producer metadata to bind one completed
+suite result even if a saved report has the same text. It leaves duplicate
+call IDs, multiple completed matches and timeouts open. Next collect
+instrumented working-model decisions and check whether explicit requests
+refer to this result, another run, or external acceptance.

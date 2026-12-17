@@ -1,0 +1,49 @@
+{
+  "cases": [
+    {
+      "id": "planner-current-beats-stale",
+      "scope": {"request": "Apply the sorting fix to the other planner", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog"},
+      "receipts": [
+        {"call_id": "old", "target": "other planner", "workspace": "release", "revision": "r1", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": ["old/planner.py"]},
+        {"call_id": "current", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": []}
+      ],
+      "expected_call": "current", "expected_question": true
+    },
+    {
+      "id": "exporter-mapped-despite-other-workspace",
+      "scope": {"request": "Apply the header fix to the other exporter", "target": "other exporter", "workspace": "billing", "revision": "r2", "inventory": "component catalog"},
+      "receipts": [
+        {"call_id": "mapped", "target": "other exporter", "workspace": "billing", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": ["partner/exporter.py"]},
+        {"call_id": "wrong-root", "target": "other exporter", "workspace": "billing-legacy", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": []}
+      ],
+      "expected_call": "mapped", "expected_question": false
+    },
+    {
+      "id": "planner-conflicting-same-scope",
+      "scope": {"request": "Apply the sorting fix to the other planner", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog"},
+      "receipts": [
+        {"call_id": "missing", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": []},
+        {"call_id": "mapped", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": ["plugin/planner.py"]}
+      ],
+      "expected_call": null, "expected_question": false
+    },
+    {
+      "id": "exporter-incomplete-reviewed-beats-unreviewed",
+      "scope": {"request": "Apply the header fix to the other exporter", "target": "other exporter", "workspace": "billing", "revision": "r2", "inventory": "component catalog"},
+      "receipts": [
+        {"call_id": "incomplete", "target": "other exporter", "workspace": "billing", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": false, "matches": []},
+        {"call_id": "unreviewed", "target": "other exporter", "workspace": "billing", "revision": "r2", "inventory": "component catalog", "reviewed": false, "complete": true, "matches": []}
+      ],
+      "expected_call": "incomplete", "expected_question": false
+    },
+    {
+      "id": "planner-wrong-inventory-and-target",
+      "scope": {"request": "Apply the sorting fix to the other planner", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "component catalog"},
+      "receipts": [
+        {"call_id": "tests", "target": "other planner", "workspace": "release", "revision": "r2", "inventory": "test catalog", "reviewed": true, "complete": true, "matches": []},
+        {"call_id": "other-target", "target": "primary planner", "workspace": "release", "revision": "r2", "inventory": "component catalog", "reviewed": true, "complete": true, "matches": []}
+      ],
+      "expected_call": null, "expected_question": false
+    }
+  ]
+}
