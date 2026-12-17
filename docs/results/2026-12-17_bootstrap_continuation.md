@@ -1694,7 +1694,10 @@ points.
 
 Checks after the final edits: `tests/test_portfolio.py tests/test_cli.py` → 71
 passed; scoped Ruff clean; Rust portfolio-view tests 12 passed; Rust client
-suite 13 passed; view rustfmt check clean. No graph or journal writes.
+suite 13 passed; view rustfmt check clean. A subsequent read-only SDK T2 canary
+on snapshot `beb5949219f7b9bc0e8ae1e453af4a68b47c21636846d9f515efbca529f8f9a2`
+compared Python and Rust brief and impact JSON exactly; all six impact
+consumers matched. No graph or journal writes.
 
 ## Cross-client optional metadata parity
 
