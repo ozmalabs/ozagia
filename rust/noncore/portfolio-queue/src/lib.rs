@@ -39,6 +39,8 @@ struct Task {
     ci: Ci,
     #[serde(default)]
     blockers: Vec<String>,
+    #[serde(default)]
+    unknown_dependencies: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -107,7 +109,14 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             return Err("task status is missing");
         }
         let terminal = is_terminal(&task.status);
-        if (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
+        let unresolved_is_blocked = task.unknown_dependencies.is_empty()
+            || (task.readiness == "blocked"
+                && task
+                    .unknown_dependencies
+                    .iter()
+                    .all(|dependency| task.blockers.contains(dependency)));
+        if !unresolved_is_blocked
+            || (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
             || (task.readiness == "verified_done" && (!terminal || task.ci.state != "passed"))
             || (terminal && task.ci.state == "failed" && task.readiness != "unknown")
         {

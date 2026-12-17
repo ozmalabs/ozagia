@@ -81,6 +81,45 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
 }
 
 #[test]
+fn unresolved_dependencies_must_be_visible_blockers() {
+    let mut input = graph();
+    let task = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap();
+    task["unknown_dependencies"] = json!(["missing-task"]);
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+
+    let task = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap();
+    task["readiness"] = json!("blocked");
+    task["blockers"] = json!(["missing-task"]);
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.blocked.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+
+    let task = input["tasks"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap();
+    task["blockers"] = json!(["unrelated"]);
+    let queue = project(&input.to_string()).unwrap();
+    assert!(queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"));
+}
+
+#[test]
 fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
     let mut input = graph();
     let tasks = input["tasks"].as_array_mut().unwrap();

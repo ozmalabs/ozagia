@@ -358,6 +358,24 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coher
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-b1-client-parity.json
 ```
 
+## Rust queue refuses unresolved dependencies hidden by readiness
+
+Python's portfolio importer adds each task's `unknown_dependencies` to `blockers`; an unresolved prerequisite makes the task `blocked`, never unblocked. The Rust queue previously ignored the `unknown_dependencies` field. A contradictory or partially migrated snapshot could therefore label a task `unblocked_unknown` with an unresolved prerequisite, allowing it into `candidates`.
+
+Rust now requires every nonempty `unknown_dependencies` list to be represented in full by `blockers` on a `blocked` task. Contradictions are emitted under `ambiguous`, excluded from candidate/blocked/unknown/verified categories, and cannot be admitted through the queue projection. The regression covers the hidden-unresolved case, a correctly represented blocked task, and a blocker list that does not cover the unresolved dependency.
+
+Verification: portfolio-queue tests **5 passed**, portfolio-client **3 passed**, portfolio-admission **13 passed**; queue formatting passed. A fresh authorized export had 104 tasks and every unresolved dependency was represented in blockers. Rebuilt Rust queue CLI retained its existing projection without ambiguity: 84 blocked, 20 unknown, 0 candidates, 0 ambiguous; snapshot `34d96639b6168c102a80d91c8870ed090ebc371a3e9c32a246998f7ed39f9e0a`. No actual current candidate was available; no admission or dispatch was attempted.
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-queue-after-fix.json
+cargo run --locked --offline --quiet --manifest-path rust/noncore/portfolio-queue/Cargo.toml < /tmp/ozagia-queue-after-fix.json > /tmp/ozagia-rust-queue-after-fix.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
