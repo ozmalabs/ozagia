@@ -3159,6 +3159,14 @@ tests in 11.37s; Ruff clean. These are disposable local verifier-process
 integration canaries, not live agent or external model runs, project checkout
 writes, release approvals or production dispatch.
 
+Current portfolio regression rerun:
+`TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-b1-rerun
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py` ->
+38 passed; offline Rust queue suite -> 27 passed across 4 suites; offline Rust
+admission suite -> 18 passed across 4 suites. These exercise projection,
+restricted-scope redaction, consumer parity and admission refusal cases, not
+live source freshness or authorization.
+
 ## B3 authorized graph queue partition and unknown-limits canary
 
 Projected a fresh authorized local portfolio export through the Rust queue and
