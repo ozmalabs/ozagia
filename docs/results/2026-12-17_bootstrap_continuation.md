@@ -932,6 +932,39 @@ Verification after this change: route-policy 28 tests passed, portfolio-queue 12
 
 After the prerequisite gate and the broadened check for all non-blocked readiness states, authorized graph digest `7c475edf2cb44896863321e2215eff8a799fe5a5586ec023733f765bea7611cc`: 6 members, 7 plans, 133 tasks. Queue: 76 blocked, 57 unknown, zero candidates, verified-done, or ambiguous. Python/Rust I2 brief parity held at 3 consumers and identical blockers; cross-project impact parity held at 7 consumers. Commands: `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check`; `cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml`; `cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml --all-targets -- -D warnings`; corresponding locked offline client/admission tests and strict admission Clippy; `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py`; `.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py`. Results: queue 12, client 3, admission 14, Python 27 passed; Clippy, formatting, and Ruff passed.
 
+## Current authorized portfolio projection refresh
+
+The explicitly authorized `.ozagia/portfolio.json` graph was exported at this
+refresh with snapshot `9dd86fd10143a9396bba4be730a7f8885a741661a9f77d4b2b37a1ea5a5e18ff`:
+6 members, 7 plans, 128 tasks, 149 edges, 3 rejected rows, 1 unresolved link,
+0 ambiguous task IDs, 0 omissions, and 0 plans without recognized tasks. All
+128 CI states remain unknown. The Rust queue projected the same snapshot as 76
+blocked, 52 unknown, 0 candidates, 0 verified-done, and 0 ambiguous. The 55
+dirty and 73 stale source-revision rows are not runnable readiness evidence.
+The earlier 133-task / 57-unknown snapshots above are historical exports from
+an earlier state of the local plan sources, not contradictory projections of
+one graph. Plan coverage details now appear on each of the seven plans and are
+ignored by Rust queue categorization; Rust regression
+`additive_plan_coverage_fields_do_not_change_queue_projection` verifies that
+adding `task_count`, `coverage_state`, and `plans_without_tasks` does not alter
+the snapshot binding or any queue category. That test plus the Python/Rust B1
+brief/impact/critical-path parity and zero-task plan coverage tests passed in
+the focused run above. The current queue has no candidate, so B3 admission and
+dispatch remain gated; no task was claimed.
+
+### Verification for this graph refresh
+
+After documenting the graph and queue projection, focused checks were rerun:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_rust_python_parity_for_snapshot_brief_impact_and_critical_path tests/test_portfolio.py::test_explicit_readable_plan_with_no_recognized_tasks_is_counted` → 2 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 13 passed across four suites.
+- `.venv/bin/ruff check tests/test_portfolio.py` → clean.
+
+The live graph/queue projection itself was run read-only: Python exported the
+explicit local manifest to `/tmp/ozagia-bootstrap-current-graph.json`; the Rust
+queue CLI consumed those exact bytes and wrote its projection to
+`/tmp/ozagia-bootstrap-current-queue.json`. Temporary files are not committed.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:
