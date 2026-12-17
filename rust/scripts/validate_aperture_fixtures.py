@@ -11,7 +11,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ozagia.core.apertures import ApertureError, validate_aperture  # noqa: E402
+from ozagia.core.apertures import (  # noqa: E402
+    ApertureError,
+    builtin_apertures,
+    validate_aperture,
+)
 
 
 def main() -> int:
@@ -32,6 +36,14 @@ def main() -> int:
         if case["input"] != original:
             raise AssertionError(f"{case['name']}: input was mutated")
     print(f"validated {len(cases)} aperture cases against Python")
+
+    builtin_fixture = (
+        ROOT / "rust/crates/ozagia-report/fixtures/builtin-apertures.v1.json"
+    )
+    expected_builtins = json.loads(builtin_fixture.read_text(encoding="utf-8"))
+    if builtin_apertures() != expected_builtins:
+        raise SystemExit("built-in aperture catalog differs from Python authority")
+    print(f"validated {len(expected_builtins)} built-in apertures against Python")
     return 0
 
 

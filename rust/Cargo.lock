@@ -166,7 +166,10 @@ version = "0.1.0"
 name = "ozagia-report"
 version = "0.1.0"
 dependencies = [
+ "ryu",
+ "serde",
  "serde_json",
+ "toml",
 ]
 
 [[package]]
