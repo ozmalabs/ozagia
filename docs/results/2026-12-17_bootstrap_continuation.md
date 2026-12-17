@@ -316,6 +316,18 @@ Exact recheck command:
 TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
 ```
 
+## Preserved B4 MR1 cross-branch canary
+
+Ran the exact handoff canary from `/tmp/opencode/ozagia-bootstrap-b4`, with `OZAGIA_MR1_MANIFEST` bound to this branch's `rust/noncore/route-policy/Cargo.toml`: `test_bootstrap_b4_mr1_cli` passed (1 test, 12.88s). This is offline compatibility evidence for the preserved B4 replay/request adapter and joined Rust MR1 evaluator only; it is not a live model result, a production route decision, or dispatch authority. The B2 claim-check is independently blocked by its stale synthetic queue fixture (see above).
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml \
+PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
+/applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q \
+tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
