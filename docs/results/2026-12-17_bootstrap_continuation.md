@@ -1642,6 +1642,25 @@ Verification after implementation and regression edits:
 
 This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
 
+## B3 fresh authorized queue canary
+
+Executed the current explicit local manifest through the Python graph exporter
+and the Rust queue reducer, keeping both JSON artifacts under `/tmp`.
+The exact graph and queue snapshot digests matched:
+`ef56d3a5b04ebf4610670df6582092e54015baa905cbf8762e16c34131c8fa80`.
+Observed projection: 6 members, 127 tasks, 146 edges; 0 candidates, 67
+blocked, 60 unknown, 0 verified-done, 0 ambiguous. This is a local read-only
+snapshot; candidate absence and unverified CI/source status do not authorize
+admission, dispatch, or production writes.
+
+Exact commands:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-portfolio-graph.json
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo run --quiet --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- < /tmp/ozagia-bootstrap-portfolio-graph.json > /tmp/ozagia-bootstrap-portfolio-queue.json
+.venv/bin/python -c 'import json; g=json.load(open("/tmp/ozagia-bootstrap-portfolio-graph.json")); q=json.load(open("/tmp/ozagia-bootstrap-portfolio-queue.json")); assert q["snapshot_digest"] == g["snapshot_digest"]; print(g["snapshot_digest"], g["counts"], {key: len(q[key]) for key in ("candidates", "blocked", "unknown", "verified_done", "ambiguous")})'
+```
+
 ## B3 active-status queue exclusion
 
 Queue status strings are advisory plan fields, not journal claims. To prevent
