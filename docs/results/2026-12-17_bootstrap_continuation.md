@@ -1567,7 +1567,9 @@ Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 pass
 ## Portfolio impact-link diagnostics
 
 The read-only portfolio projector now separates malformed impact relationships
-from unresolved qualified links. Non-string endpoints are rejected into a
+from unresolved qualified links. A non-array `links` value is rejected with a
+digest-only diagnostic; it is not silently treated as an empty relationship
+set. Non-string endpoints are rejected into a
 `rejected_links` digest-only list and count; they cannot enter the graph as
 unresolved edges or leak malformed endpoint payloads. Proper string endpoints
 that do not resolve remain visible as unresolved links. Scoped snapshots filter
@@ -1582,7 +1584,8 @@ Verification after this change:
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py
 .venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py
 ```
-Result: all 39 portfolio tests passed; Ruff clean. The portfolio test file also
+After adding non-array and scoped-container regressions, 40 portfolio tests
+passed and Ruff was clean. The portfolio test file also
 contains the exercised graph/brief/impact CLI and Python/Rust parity regressions.
 
 ## B3 queue blocker consistency regression

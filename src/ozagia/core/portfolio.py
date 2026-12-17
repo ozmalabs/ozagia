@@ -284,6 +284,15 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             task["identity_state"] = "ambiguous"
     edges: list[dict[str, str]] = []
     rejected_links: list[dict[str, Any]] = []
+    links_value = raw.get("links", [])
+    if not isinstance(links_value, list) and allowed_projects is None:
+        rejected_links.append({
+            "index": None,
+            "row_digest": _digest(json.dumps(
+                links_value, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=True, default=str).encode("ascii")),
+            "reason": "impact_links_must_be_array",
+        })
     for task in tasks:
         for dep in task["needs"]:
             targets = by_scope.get((task["project"], task["plan"], dep), [])
@@ -292,7 +301,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             else:
                 edges.append({"from": task["id"], "to": targets[0]["id"], "kind": "depends_on"})
     task_ids = {task["id"] for task in tasks if id_counts[task["id"]] == 1}
-    for index, relation in enumerate(raw.get("links", [])):
+    for index, relation in enumerate(links_value if isinstance(links_value, list) else []):
         if not isinstance(relation, dict) or relation.get("kind") != "impacts":
             continue
         source, target = relation.get("from"), relation.get("to")

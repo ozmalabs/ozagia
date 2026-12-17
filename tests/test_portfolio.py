@@ -951,6 +951,34 @@ def test_malformed_impact_link_endpoints_are_rejected_without_leaking_payload(tm
     assert "PRIVATE-ENDPOINT" not in json.dumps(scoped)
 
 
+def test_non_array_impact_links_are_rejected_and_scoped_diagnostics_stay_private(tmp_path):
+    root = tmp_path / "sdk"
+    root.mkdir()
+    _write_plan(root, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| I0 | — | SDK | public contract |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({
+        "version": 1,
+        "members": [{"id": "sdk", "root": "sdk", "plans": [
+            {"id": "api", "path": "plan.md"},
+        ]}],
+        "links": {"secret": "PRIVATE-LINK-PAYLOAD"},
+    }), encoding="utf-8")
+
+    graph = portfolio.load(manifest)
+    assert graph["counts"]["rejected_links"] == 1
+    assert graph["rejected_links"][0]["reason"] == "impact_links_must_be_array"
+    assert graph["rejected_links"][0]["index"] is None
+    assert len(graph["rejected_links"][0]["row_digest"]) == 64
+    assert "PRIVATE-LINK-PAYLOAD" not in json.dumps(graph)
+
+    scoped = portfolio.load(manifest, allowed_projects={"sdk"})
+    assert scoped["rejected_links"] == []
+    assert "PRIVATE-LINK-PAYLOAD" not in json.dumps(scoped)
+
+
 def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     import subprocess
 
