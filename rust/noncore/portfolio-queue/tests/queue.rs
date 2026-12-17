@@ -478,6 +478,10 @@ fn active_status_rows_are_not_unclaimed_candidates() {
         "Implemented",
         "Implemented · config signatures",
         "Active · worker owns task",
+        "Active / worker owns task",
+        "Claimed: awaiting result",
+        "Running (worker owns task)",
+        "Started by another worker",
     ] {
         let mut input = graph();
         input["tasks"][1]["status"] = json!(status);

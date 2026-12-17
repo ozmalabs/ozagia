@@ -108,7 +108,15 @@ fn is_active(status: &str) -> bool {
         "implemented",
     ]
     .iter()
-    .any(|value| status == *value)
+    .any(|value| {
+        status == *value
+            || status.strip_prefix(value).is_some_and(|suffix| {
+                suffix
+                    .chars()
+                    .next()
+                    .is_some_and(|character| !character.is_alphanumeric())
+            })
+    })
 }
 
 fn is_terminal(status: &str) -> bool {
