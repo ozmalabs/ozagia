@@ -19,6 +19,28 @@ const LAYOUTS: &[&str] = &["force", "layered", "timeline", "matrix", "table"];
 const TRUNCATION: &[&str] = &["degree", "id"];
 const DEFAULT_UNRESOLVED: &str = "other";
 
+/// Return the validated built-in aperture definitions keyed by stable ID.
+///
+/// Definitions are embedded data, generated from the Python oracle and
+/// validated here so callers do not need Python or repository filesystem
+/// access to use the built-in report views.
+pub fn builtin_apertures() -> BTreeMap<String, Value> {
+    let definitions: Value =
+        serde_json::from_str(include_str!("../fixtures/builtin-apertures.json"))
+            .expect("embedded built-in aperture fixture is valid JSON");
+    definitions
+        .as_object()
+        .expect("embedded built-in apertures form an object")
+        .iter()
+        .map(|(id, definition)| {
+            let normalized = validate_aperture(definition)
+                .expect("embedded built-in aperture passes validation");
+            assert_eq!(normalized["id"], id.as_str());
+            (id.clone(), normalized)
+        })
+        .collect()
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ApertureError(String);
 

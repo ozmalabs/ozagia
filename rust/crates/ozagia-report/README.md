@@ -5,6 +5,11 @@ validator from `ozagia.core.apertures`. `validate_aperture` normalizes one
 JSON-compatible definition and returns field-specific errors without changing
 the input.
 
+`builtin_apertures()` returns the five validated built-in definitions from
+embedded data. Its shared fixture is checked against the Python source oracle
+by `rust/scripts/validate_builtin_apertures.py`; it performs no filesystem or
+research-package import at runtime.
+
 `read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
 root-relative path through `ozagia-fs::read_bytes`. It decodes UTF-8 JSON,
 requires an object, and returns typed categories for missing paths, read errors,
