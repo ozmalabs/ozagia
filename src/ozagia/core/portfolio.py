@@ -429,9 +429,13 @@ def brief(graph: dict[str, Any], task_id: str) -> dict[str, Any]:
         return {"ok": False, "error": f"ambiguous task ID: {task_id}"}
     task = matches[0]
     blockers = task.get("blockers", [])
+    consumers = sorted(row["id"] for row in graph["tasks"]
+                       if task["local_id"] in row.get("needs", [])
+                       and row["project"] == task["project"] and row["plan"] == task["plan"])
+    if any(left == right for left, right in zip(consumers, consumers[1:])):
+        raise ValueError("brief consumers contain ambiguous task ID")
     return {"ok": True, "snapshot": graph.get("snapshot_digest"), "task": task,
-            "blockers": blockers, "consumers": sorted(row["id"] for row in graph["tasks"]
-                if task["local_id"] in row.get("needs", []) and row["project"] == task["project"] and row["plan"] == task["plan"]),
+            "blockers": blockers, "consumers": consumers,
             "unknown_dependencies": task.get("unknown_dependencies", []),
             "source_links": [{"path": task["source"], "line": task["line"]}]}
 

@@ -271,7 +271,7 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp
 
 ## Rust briefs refuse ambiguous consumer identities
 
-A Rust `brief` previously rejected a duplicate selected task ID but could still serialize duplicate consumer rows when the selected task was unique. It now refuses that brief if its same-project/same-plan consumer list contains duplicate IDs. A regression supplies one uniquely selected SDK task and a duplicated dependent ID; it asserts `brief consumers contain ambiguous task ID`. This makes brief behavior consistent with impact traversal and avoids exposing order-dependent duplicate identity as a valid consumer list. Python's existing helper remains a simple projection and is not promoted to an authority; the Rust safety behavior is directly covered.
+A Rust `brief` previously rejected a duplicate selected task ID but could still serialize duplicate consumer rows when the selected task was unique. It now refuses that brief if its same-project/same-plan consumer list contains duplicate IDs. A regression supplies one uniquely selected SDK task and a duplicated dependent ID; it asserts `brief consumers contain ambiguous task ID`. This makes brief behavior consistent with impact traversal and avoids exposing order-dependent duplicate identity as a valid consumer list. Python now applies the same refusal to preserve cross-client behavior; both implementations have focused regressions.
 
 Verification after final code edits: portfolio-view tests 10 passed; portfolio-client CLI tests 3 passed; Rust fmt check passed. Read-only authorized graph smoke for SDK T2 on snapshot `772926a80f159ccbcbc0f3ea939cd7dfb5c8a856259a19c6c199ab0a51815447` returned matching Python/Rust brief task, blockers and sole consumer `ozma-sdk-coherence:interface-intent:T3`.
 
@@ -394,7 +394,7 @@ cmp /tmp/ozagia-b0-repeat-a.json /tmp/ozagia-b0-repeat-b.json
 
 After adding `rejected_rows` to the Python graph JSON, I ran the Rust portfolio client against one new authorized export. Rust view and queue accepted the additive field without a second parser or schema rewrite. On snapshot `a971773da1d00e148976c5edb5fcfa4503225685bbc73ed69a91afaac0171a51` (3 rejected rows), Rust/Python task brief, blockers and consumers matched; the SDK T2 impact matched with 1 matched task and 6 consumers; Rust critical path matched Python as a 13-task `partial` path. Queue retained 84 blocked, 20 unknown, 0 candidates and 0 ambiguous rows. All CLI projection snapshot identities matched the exported graph.
 
-Post-change verification: Python portfolio/CLI tests **56 passed**, scoped Ruff passed; Rust view **10**, queue **5**, client **3** passed.
+Post-change verification before Python alignment: Python portfolio/CLI tests **56 passed**, scoped Ruff passed; Rust view **10**, queue **5**, client **3** passed. The matching Python ambiguous-consumer regression is recorded below.
 
 ```sh
 TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-current-crosslang.json
@@ -410,6 +410,20 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Carg
 ```
 
 B3 durable admission remains correctly gated: the separate B2 acceptance harness currently fails before journal operations because its fixture omits current source-pin provenance. No coordinator writer or substitute journal was introduced.
+
+## Python and Rust briefs refuse duplicate consumers consistently
+
+Python `portfolio.brief()` now raises the same `brief consumers contain ambiguous task ID` refusal as Rust when a uniquely selected task has duplicate same-plan consumer identities. The Python regression adds a duplicate dependent row and verifies the selected task is not returned as if its consumer list were unambiguous.
+
+Verification after the Python code edit: portfolio/CLI tests **57 passed**; scoped Ruff passed. On a fresh authorized export, Python and Rust SDK T2 briefs matched on snapshot `c407132509601e6ff2832f5c5445d23fb680bab943793b77e80021e3500f1fad`, task ID, owner, status, readiness, source revision state, blockers and consumer IDs. Python's complete task object and Rust's intentionally reduced serialized task shape are not byte-for-byte equal; the compared client contract fields are equal. The actual row remains `blocked` with `source_revision_state=stale`, blockers I1/T0, and consumer T3; no readiness was upgraded.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-brief-parity-latest.json
+.venv/bin/python -m ozagia portfolio brief ozma-sdk-coherence:interface-intent:T2 --manifest .ozagia/portfolio.json --json > /tmp/ozagia-python-brief-latest.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-brief-parity-latest.json > /tmp/ozagia-rust-brief-latest.json
+```
 
 ## Governance and independent pilots
 

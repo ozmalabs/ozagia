@@ -148,6 +148,25 @@ def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     assert graph["members"][1]["omissions"][0]["state"] == "missing_or_unreadable"
 
 
+def test_brief_refuses_ambiguous_consumer_identities(tmp_path):
+    import pytest
+
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| A0 | — | SDK | selected task |
+| B0 | A0 | Team | first duplicate |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}))
+    graph = portfolio.load(manifest)
+    graph["tasks"].append(dict(graph["tasks"][1]))
+
+    with pytest.raises(ValueError, match="brief consumers contain ambiguous task ID"):
+        portfolio.brief(graph, "repo:plan:A0")
+
+
 def test_impact_relation_cycle_does_not_make_dependency_cycle(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|
