@@ -51,6 +51,50 @@ Use independent tests for patches, seeded defects for review, verified citations
 for research and comparative expert rubrics for design. Do not infer design
 skill from test counts. A model cannot grade itself into a better route.
 
+## Two floors: can it solve this, and is the result good enough?
+
+**Possibility floor (before assignment).** Define what counts as a viable
+solution to this class and scale of problem, independently of polish. Does
+the route have credible evidence that it can find such a solution within the
+available context, tools and effort? Record demonstrated, unproven or below
+the required capability for this scope, with comparable examples. Passing a
+syntax check or supporting a large context window is insufficient. One verified
+success demonstrates possibility in that case, not reliable repeatability.
+No observed success is not proof of impossibility. An unproven route may be
+used for a separately scoped exploratory draft, not silently treated as qualified.
+
+**Output quality floor (set before routing, checked on the artifact).** Define
+the intended use, mandatory rubric items and minimum evidence for each. Predict
+whether the route can meet that bar consistently, then inspect the actual result
+independently. A qualified model can deliver an unacceptable design. Neither
+model identity nor a high average waives a failed or unassessed critical item.
+Use project defaults for sketches, implementation-ready designs and binding
+architecture decisions; never label a sketch as an accepted decision.
+
+For example, a shared graph proposal can support queries across every repository
+and thus solve the basic problem. For an implementation-ready design also require
+an unambiguous writer per fact, visibility boundaries, recovery after a lost
+receipt, compatibility with dirty worktrees and an incremental migration with
+rollback. Ask the reviewer to trace a conflicting claim through a crash and
+restart. An elegant diagram cannot compensate for an ambiguous second writer.
+Use explicit constraints and counterexamples, not similarity to a preferred
+answer. Allow novel solutions. Record delayed rework against the design revision.
+
+Keep separate observations for viability `V` and quality `Q` conditional on a
+viable result. For a fixed task, route and budget, estimate `P(accepted) =
+P(V) × P(Q meets all required criteria | V)` when both are supported. Report
+uncertainty and denominators; don't multiply marginal rubric scores. Failed
+attempts count toward delivery, even if there is no artifact to grade. Reliability
+is the frequency of clearing the floors, not the definition of either floor.
+
+Apply both floors before optimizing cost or speed. If no route qualifies,
+explain the gap and offer a smaller scope, a different budget or an explicit
+exploratory run. A pin cannot turn an inadequate artifact into an accepted one.
+MR1/MR2 replay must distinguish an unproven candidate, a reliable producer of
+mediocre designs, an inconsistent producer of exceptional designs and a strong
+route whose particular submission fails a critical review. Test that cheap
+fallbacks never lower the bar and that a rejected proposal cannot drive execution.
+
 ## Policy without mandatory configuration
 
 Expose Auto, lowest cost, fastest delivery, highest verified quality, local only,
