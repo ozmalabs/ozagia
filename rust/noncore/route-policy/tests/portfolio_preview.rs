@@ -21,6 +21,7 @@ fn fixture() -> Value {
             "edges": [], "cycles": [], "ci_evidence": {}, "counts": {}
         },
         "task_id": "sdk:plan:T1", "phase": "design", "rubric": "identity-design-v1",
+        "replay_scope": digest,
         "risk_tier": "routine",
         "policy": {"objective":"auto", "confidence":"P95"},
         "approved_routes": routes["routes"].as_array().unwrap().iter().map(|route| json!({

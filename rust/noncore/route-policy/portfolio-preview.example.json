@@ -16,6 +16,7 @@
   "task_id": "sdk:plan:T1",
   "phase": "design",
   "rubric": "identity-design-v1",
+  "replay_scope": "scoped-snapshot-01",
   "policy": {"objective": "auto", "confidence": "P95"},
   "approved_routes": [{
     "approved": true,

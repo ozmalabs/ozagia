@@ -49,6 +49,15 @@ commits are in the shared local Git repository, including unmerged branches.
   profile isolation, withdrawal on reopen and no historical inference of current
   price/availability. Never infer unmeasured skills. Port these vectors before
   replacing the Python compatibility route or giving a Rust writer authority.
+  **Joined candidate result:** pass on `feat/ozma-bootstrap` at the B4 branch
+  fixture via `OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml`
+  and `PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_mr1_cli`
+  run from the preserved B4 checkout (`/tmp/opencode/ozagia-bootstrap-b4`).
+  The joined Rust evaluator now consumes MR0's attempt/observation projection;
+  only the matching accepted verdict receives credit, reopened verdicts withdraw
+  credit, corrections supersede them, and historical evidence supplies no route
+  price or delivery time. This is a local cross-branch fixture canary, not a
+  second Rust implementation of MR0 replay or evidence of live qualification.
 - Follow the [reference build plan](2026-12-11_reference_build.md): run a
   medium multi-step change and unseen confirmation case in the same sandbox,
   pin verifier and workspace digests, preserve deadlines and failures, and

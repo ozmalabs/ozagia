@@ -1,0 +1,108 @@
+from __future__ import annotations
+
+import pytest
+
+from ozagia.eval.route_evidence import replay
+from ozagia.eval.route_request import SCHEMA, build_portfolio_preview, build_request, main
+from tests.test_route_evidence import _events
+
+
+def _portfolio():
+    return {
+        'schema': 'ozagia.portfolio.v1', 'snapshot_digest': 'graph-snapshot',
+        'members': [{'id': 'sdk'}],
+        'tasks': [{'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'unknown', 'blockers': []}],
+    }
+
+
+def test_build_request_requires_validated_scope_and_returns_detached_projection():
+    projection = replay(_events(), scope='scope-a')
+    plan = {
+        'snapshot': 'snapshot-1', 'scope': 'scope-a', 'phase': 'implementation',
+        'rubric': 'fixture-v1', 'policy': {'objective': 'highest_quality'},
+        'routes': [{'id': 'loopback'}],
+    }
+    request = build_request(projection, plan)
+    assert request['schema'] == SCHEMA
+    assert request['replay'] == projection
+    request['routes'][0]['id'] = 'mutated'
+    request['replay']['attempts'].clear()
+    assert plan['routes'][0]['id'] == 'loopback'
+    assert projection['attempts']
+
+
+def test_build_request_rejects_raw_replay_mismatched_scope_and_extra_fields():
+    projection = replay(_events(), scope='scope-a')
+    plan = {
+        'snapshot': 'snapshot-1', 'scope': 'scope-a', 'phase': 'implementation',
+        'rubric': 'fixture-v1', 'policy': {}, 'routes': [],
+    }
+    with pytest.raises(ValueError, match='validated MR0 replay projection'):
+        build_request([], plan)
+    with pytest.raises(ValueError, match='scope does not match'):
+        build_request(projection, plan | {'scope': 'scope-b'})
+    with pytest.raises(ValueError, match='plan must supply'):
+        build_request(projection, plan | {'replay': projection})
+
+
+def test_build_portfolio_preview_binds_graph_task_replay_and_approved_routes():
+    projection = replay(_events(), scope='scope-a')
+    routes = [{'approved': True, 'route': {
+        'id': 'loopback', 'catalog_id': 'test/model', 'model_revision': 'rev-1',
+        'execution': {'harness': 'native', 'tool_protocol': 'openai'},
+        'eligible': True, 'available': True, 'local': True,
+    }}]
+    preview = build_portfolio_preview(
+        projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1',
+        {'objective': 'highest_quality', 'confidence': 'P95'}, routes,
+        authorized_replay_scope='scope-a',
+    )
+    assert preview['portfolio']['snapshot_digest'] == 'graph-snapshot'
+    assert preview['replay_scope'] == 'scope-a'
+    assert preview['approved_routes'] == routes
+    preview['replay']['attempts'].clear()
+    preview['approved_routes'][0]['route']['id'] = 'changed'
+    assert projection['attempts'] and routes[0]['route']['id'] == 'loopback'
+
+
+def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval():
+    projection = replay(_events(), scope='scope-a')
+    route = {'approved': True, 'route': {'id': 'loopback'}}
+    args = (projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [route])
+    with pytest.raises(ValueError, match='outside the portfolio'):
+        build_portfolio_preview(projection, _portfolio() | {'members': [{'id': 'other'}]}, *args[2:], authorized_replay_scope='scope-a')
+    with pytest.raises(ValueError, match='blocked task'):
+        build_portfolio_preview(projection, _portfolio() | {'tasks': [
+            {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'blocked', 'blockers': ['dep']}
+        ]}, *args[2:], authorized_replay_scope='scope-a')
+    with pytest.raises(ValueError, match='caller-authorized scope'):
+        build_portfolio_preview(replay(_events(), scope='foreign'), *args[1:], authorized_replay_scope='scope-a')
+    with pytest.raises(ValueError, match='Boolean approved'):
+        build_portfolio_preview(*args[:-1], [{'approved': 1, 'route': {'id': 'loopback'}}],
+                                authorized_replay_scope='scope-a')
+
+
+def test_portfolio_request_cli_emits_rust_preview_envelope(tmp_path, capsys):
+    import json
+
+    projection = replay(_events(), scope='scope-a')
+    replay_path = tmp_path / 'replay.json'
+    graph_path = tmp_path / 'graph.json'
+    plan_path = tmp_path / 'plan.json'
+    replay_path.write_text(json.dumps(projection))
+    graph_path.write_text(json.dumps(_portfolio()))
+    plan_path.write_text(json.dumps({
+        'phase': 'implementation', 'rubric': 'fixture-v1',
+        'policy': {'objective': 'highest_quality', 'confidence': 'P95'},
+        'routes': [{'approved': True, 'route': {
+            'id': 'loopback', 'catalog_id': 'test/model', 'model_revision': 'rev-1',
+            'execution': {'harness': 'native', 'tool_protocol': 'openai'},
+            'eligible': True, 'available': True, 'local': True,
+        }}],
+    }))
+    assert main([str(replay_path), str(plan_path), '--portfolio', str(graph_path),
+                 '--task-id', 'sdk:plan:T0', '--authorized-replay-scope', 'scope-a']) is None
+    emitted = json.loads(capsys.readouterr().out)
+    assert emitted['schema'] == 'ozagia.portfolio-route-preview.v1'
+    assert emitted['portfolio']['snapshot_digest'] == 'graph-snapshot'
+    assert emitted['replay_scope'] == 'scope-a'

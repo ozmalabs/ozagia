@@ -18,6 +18,7 @@ pub struct PortfolioPreview {
     task_id: String,
     phase: String,
     rubric: String,
+    replay_scope: String,
     #[serde(default)]
     risk_tier: RiskTier,
     policy: PreviewPolicy,
@@ -150,11 +151,12 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         || input.task_id.trim().is_empty()
         || input.phase.trim().is_empty()
         || input.rubric.trim().is_empty()
+        || input.replay_scope.trim().is_empty()
         || input
             .policy
             .min_acceptance
             .is_some_and(|value| !value.is_finite() || !(0.0..=1.0).contains(&value))
-        || input.replay.scope != input.portfolio.snapshot_digest
+        || input.replay.scope != input.replay_scope
     {
         return Err("invalid portfolio snapshot, scope, or replay binding");
     }
@@ -200,7 +202,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     let request = Request {
         schema: "ozagia.route-request.v1".into(),
         snapshot: input.portfolio.snapshot_digest.clone(),
-        scope: input.portfolio.snapshot_digest.clone(),
+        scope: input.replay_scope.clone(),
         phase: input.phase,
         rubric: input.rubric,
         policy: Policy {

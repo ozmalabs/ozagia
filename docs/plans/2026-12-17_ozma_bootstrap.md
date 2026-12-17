@@ -204,10 +204,16 @@ independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
 this evidence.
 
 MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
-and `cargo test --locked --offline` pass (11 tests total, including five
-portfolio binding/risk-gate cases); `cargo run --locked --offline --quiet --
+and `cargo test --locked --offline` pass (12 tests total, including five
+portfolio binding/risk-gate and seven replay cases); `cargo run --locked --offline --quiet --
 --portfolio-preview < portfolio-preview.example.json` returns an elevated
-no-fit result because no comparable reviewed outcomes are supplied. Caller
+no-fit result because no comparable reviewed outcomes are supplied. The B4
+Python `route_evidence.replay` and `route_request` adapters are now integrated;
+8 focused Python adapter tests and Ruff pass. The exact preserved cross-branch
+`test_bootstrap_b4_mr1_cli` passes with
+`OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml`.
+The command joins an authorized graph export, caller-authorized MR0 replay scope
+and explicit policy/candidate file into the Rust portfolio-preview envelope. Caller
 acceptance thresholds may raise, but not lower, the selected risk-tier floor.
 Actual graph smoke: authorized `.venv/bin/python -m ozagia portfolio graph
 --manifest .ozagia/portfolio.json --json` output for six local members was piped

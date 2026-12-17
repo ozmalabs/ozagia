@@ -15,6 +15,83 @@ fn trial(i: usize, pass: bool) -> Value {
 }
 
 #[test]
+fn b4_mr0_projection_credits_only_matching_review_and_keeps_unknown_economics() {
+    let mut request = example();
+    request["snapshot"] = json!("b4-cli-v1");
+    request["scope"] = json!("b4-fixture");
+    request["phase"] = json!("implementation");
+    request["rubric"] = json!("calculator-cli-v1");
+    request["policy"] =
+        json!({"objective":"highest_quality", "confidence":"P95", "min_acceptance":0.0});
+    request["routes"] = json!([{
+        "id":"b4-loopback", "catalog_id":"fixture/stub", "model_revision":"fixture-r1",
+        "execution":{"harness":"native", "tool_protocol":"openai"},
+        "eligible":true, "available":true, "local":true
+    }]);
+    request["replay"] = json!({
+        "schema":"ozagia.route-evidence.v1", "scope":"b4-fixture", "events":12,
+        "attempts":[
+            {"task_revision":"calculator-r1", "attempt":"lost-edit", "phase":"implementation", "route_id":"b4-loopback",
+             "decision":{"data":{"route":{"id":"b4-loopback", "catalog_id":"fixture/stub", "model_revision":"fixture-r1", "execution":{"harness":"native", "tool_protocol":"openai"}}}},
+             "status":"interrupted"},
+            {"task_revision":"calculator-r1", "attempt":"resumed", "phase":"implementation", "route_id":"b4-loopback",
+             "decision":{"data":{"route":{"id":"b4-loopback", "catalog_id":"fixture/stub", "model_revision":"fixture-r1", "execution":{"harness":"native", "tool_protocol":"openai"}}}},
+             "status":"completed", "verdict":{"id":"resumed:review-2", "data":{"rubric":"calculator-cli-v1", "result":"accepted", "dimensions":{}}}},
+            {"task_revision":"calculator-r1", "attempt":"cancelled", "phase":"implementation", "route_id":"b4-loopback",
+             "decision":{"data":{"route":{"id":"b4-loopback", "catalog_id":"fixture/stub", "model_revision":"fixture-r1", "execution":{"harness":"native", "tool_protocol":"openai"}}}},
+             "status":"cancelled"},
+            {"task_revision":"calculator-r1", "attempt":"outage", "phase":"implementation", "route_id":"b4-loopback",
+             "decision":{"data":{"route":{"id":"b4-loopback", "catalog_id":"fixture/stub", "model_revision":"fixture-r1", "execution":{"harness":"native", "tool_protocol":"openai"}}}},
+             "status":"provider_outage"}
+        ],
+        "observations":[{"task_revision":"calculator-r1", "attempt":"resumed", "phase":"implementation", "route_id":"b4-loopback",
+            "result":"accepted", "workspace":"workspace-final", "evidence":["review-sha256"], "rubric":"calculator-cli-v1",
+            "dimensions":{}, "supersedes":null, "event_id":"resumed:review-2"}]
+    });
+    let first_report = report(&request);
+    assert_eq!(first_report["selected"], "b4-loopback");
+    assert_eq!(
+        first_report["assessments"][0]["credited"],
+        json!(["resumed:review-2"])
+    );
+    assert_eq!(
+        first_report["assessments"][0]["acceptance"]["count"],
+        json!({"hits":1,"total":1})
+    );
+    assert!(first_report["assessments"][0]["cost"].is_null());
+    assert!(first_report["assessments"][0]["delivery_ms"].is_null());
+
+    request["replay"]["observations"] = json!([]);
+    request["replay"]["attempts"][1]["verdict"] = json!({
+        "id":"reopened:review", "data":{"rubric":"calculator-cli-v1", "result":"reopened", "dimensions":{}}
+    });
+    let reopened_report = report(&request);
+    assert_eq!(reopened_report["assessments"][0]["credited"], json!([]));
+    assert_eq!(
+        reopened_report["assessments"][0]["acceptance"]["count"],
+        json!({"hits":0,"total":0})
+    );
+
+    request["replay"]["observations"] = json!([{
+        "task_revision":"calculator-r1", "attempt":"resumed", "phase":"implementation", "route_id":"b4-loopback",
+        "result":"rejected", "workspace":"workspace-final", "evidence":["review-sha256"],
+        "rubric":"calculator-cli-v1", "dimensions":{}, "supersedes":"reopened:review", "event_id":"rejected:review"
+    }]);
+    request["replay"]["attempts"][1]["verdict"] = json!({
+        "id":"rejected:review", "data":{"rubric":"calculator-cli-v1", "result":"rejected", "dimensions":{}}
+    });
+    let corrected_report = report(&request);
+    assert_eq!(
+        corrected_report["assessments"][0]["credited"],
+        json!(["rejected:review"])
+    );
+    assert_eq!(
+        corrected_report["assessments"][0]["acceptance"]["count"],
+        json!({"hits":0,"total":1})
+    );
+}
+
+#[test]
 fn risk_changes_the_choice_without_changing_model_error_rate() {
     let mut r = example();
     let a = report(&r);

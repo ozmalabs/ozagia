@@ -61,6 +61,24 @@ requests exit 2. Keep the pinned input alongside the report for replay.
 
 ## B3/B5 portfolio preview
 
+Generate a preview request from an authorized graph export plus a validated
+MR0 replay and explicit candidate plan:
+
+```sh
+.venv/bin/python -m ozagia.eval.route_request replay.json plan.json \\
+  --portfolio graph.json --task-id ozma-sdk-coherence:sdk-coherence-01:C0 \\
+  --authorized-replay-scope b4-fixture > preview.json
+cargo run --locked --offline --quiet --manifest-path Cargo.toml -- \\
+  --portfolio-preview < preview.json
+```
+
+The candidate plan is exactly `{phase, rubric, policy, routes}`; each route is
+`{approved: bool, route: ...}`. `--authorized-replay-scope` must come from the
+caller’s access decision. The graph digest and event-export scope are distinct
+pins. Python uses `build_portfolio_preview` to check task membership, readiness,
+and the explicit replay scope before producing this envelope. This boundary
+is not itself an access-control system; callers must authorize both exports.
+
 The crate also exposes `preview_json(Value)` and the one-shot CLI flag
 `--portfolio-preview`. It accepts a bounded `ozagia.portfolio.v1` graph
 projection (the caller must obtain it through the authorized portfolio CLI), one

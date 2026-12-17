@@ -130,7 +130,10 @@ fn expected_loss(route: &Route) -> Result<Option<u64>, &'static str> {
 struct Replay {
     schema: String,
     scope: String,
+    #[serde(default)]
     attempts: Vec<Attempt>,
+    #[serde(default)]
+    observations: Vec<Observation>,
 }
 #[derive(Deserialize)]
 struct Attempt {
@@ -138,10 +141,25 @@ struct Attempt {
     attempt: String,
     phase: String,
     route_id: String,
-    decision: Decision,
+    decision: Option<Decision>,
+    #[serde(default)]
     status: String,
+    #[serde(default)]
     verdict: Option<Verdict>,
 }
+#[derive(Deserialize)]
+struct Observation {
+    task_revision: String,
+    attempt: String,
+    phase: String,
+    route_id: String,
+    event_id: String,
+    rubric: String,
+    result: String,
+    #[serde(default)]
+    dimensions: Map<bool>,
+}
+
 #[derive(Deserialize)]
 struct Decision {
     data: DecisionData,
@@ -304,7 +322,10 @@ fn assess(req: &Request, route: &Route, pin: Option<&String>) -> Result<Assessme
     let mut credited = Vec::new();
     let mut tasks = BTreeSet::new();
     for a in &req.replay.attempts {
-        let p = &a.decision.data.route;
+        let Some(decision) = &a.decision else {
+            continue;
+        };
+        let p = &decision.data.route;
         if a.phase != req.phase
             || a.route_id != route.id
             || p.catalog_id != route.catalog_id
@@ -383,11 +404,75 @@ fn assess(req: &Request, route: &Route, pin: Option<&String>) -> Result<Assessme
 mod portfolio_preview;
 pub use portfolio_preview::{preview, preview_json, PortfolioPreview};
 
+fn normalize_replay(replay: &mut Replay) -> Result<(), &'static str> {
+    if replay.observations.is_empty() {
+        return Ok(());
+    }
+    let mut keys = BTreeSet::new();
+    let mut event_ids = BTreeSet::new();
+    for observation in &replay.observations {
+        if observation.task_revision.is_empty()
+            || observation.attempt.is_empty()
+            || observation.phase.is_empty()
+            || observation.route_id.is_empty()
+            || observation.event_id.is_empty()
+            || observation.rubric.is_empty()
+            || !matches!(observation.result.as_str(), "accepted" | "rejected")
+            || !event_ids.insert(&observation.event_id)
+            || !keys.insert((
+                observation.task_revision.as_str(),
+                observation.attempt.as_str(),
+                observation.phase.as_str(),
+                observation.route_id.as_str(),
+            ))
+        {
+            return Err("invalid or duplicate MR0 observation");
+        }
+    }
+    for observation in replay.observations.drain(..) {
+        let attempt = replay
+            .attempts
+            .iter_mut()
+            .find(|attempt| {
+                attempt.task_revision == observation.task_revision
+                    && attempt.attempt == observation.attempt
+                    && attempt.phase == observation.phase
+                    && attempt.route_id == observation.route_id
+            })
+            .ok_or("MR0 observation has no matching attempt")?;
+        if attempt.status != "completed" {
+            return Err("MR0 observation belongs to a non-completed attempt");
+        }
+        let verdict = Verdict {
+            id: observation.event_id,
+            data: Review {
+                rubric: observation.rubric,
+                result: observation.result,
+                dimensions: observation.dimensions,
+            },
+        };
+        if let Some(existing) = &attempt.verdict {
+            if existing.id != verdict.id
+                || existing.data.rubric != verdict.data.rubric
+                || existing.data.result != verdict.data.result
+                || existing.data.dimensions != verdict.data.dimensions
+            {
+                return Err("conflicting MR0 verdict projection");
+            }
+        } else {
+            attempt.verdict = Some(verdict);
+        }
+    }
+    Ok(())
+}
+
 pub fn evaluate(req: Request) -> Result<Report, &'static str> {
     evaluate_parts(req)
 }
 
 fn evaluate_parts(req: Request) -> Result<Report, &'static str> {
+    let mut req = req;
+    normalize_replay(&mut req.replay)?;
     let p = &req.policy;
     if req.schema != "ozagia.route-request.v1"
         || req.replay.schema != "ozagia.route-evidence.v1"
@@ -406,7 +491,10 @@ fn evaluate_parts(req: Request) -> Result<Report, &'static str> {
     let mut keys = BTreeSet::new();
     let mut verdicts = BTreeSet::new();
     for a in &req.replay.attempts {
-        if a.route_id != a.decision.data.route.id
+        if a.decision
+            .as_ref()
+            .is_some_and(|decision| a.route_id != decision.data.route.id)
+            || (a.verdict.is_some() && a.decision.is_none())
             || a.task_revision.is_empty()
             || a.attempt.is_empty()
             || !keys.insert((&a.task_revision, &a.attempt, &a.phase, &a.route_id))

@@ -1,0 +1,123 @@
+"""Join a validated MR0 replay and an authorized plan snapshot for offline MR1."""
+from __future__ import annotations
+
+import argparse
+import json
+from copy import deepcopy
+from pathlib import Path
+from typing import Any
+
+from ozagia.eval.route_evidence import SCHEMA as REPLAY_SCHEMA
+
+SCHEMA = 'ozagia.route-request.v1'
+PLAN_FIELDS = frozenset({'snapshot', 'scope', 'phase', 'rubric', 'policy', 'routes'})
+MAX_REQUEST_BYTES = 16 * 1024 * 1024
+
+
+def build_request(replay: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
+    """Build a detached request; authorization and replay validation are caller preconditions.
+
+    The plan supplies MR1 policy and candidate facts in Rust request format.
+    Historical measurements do not supply current availability or pricing.
+    """
+    if not isinstance(plan, dict) or plan.keys() != PLAN_FIELDS:
+        raise ValueError('plan must supply snapshot, scope, phase, rubric, policy and routes')
+    for key in ('snapshot', 'scope', 'phase', 'rubric'):
+        if not isinstance(plan[key], str) or not plan[key].strip():
+            raise ValueError(f'plan {key} must be a nonempty string')
+    if not isinstance(plan['policy'], dict) or not isinstance(plan['routes'], list):
+        raise ValueError('plan policy must be an object and routes must be an array')
+    if (not isinstance(replay, dict) or replay.get('schema') != REPLAY_SCHEMA
+            or not isinstance(replay.get('attempts'), list)
+            or not isinstance(replay.get('observations'), list)):
+        raise ValueError('expected the validated MR0 replay projection, not raw events')
+    if plan['scope'] != replay.get('scope'):
+        raise ValueError('plan scope does not match replay scope')
+    return deepcopy({'schema': SCHEMA, **plan, 'replay': replay})
+
+
+def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], task_id: str,
+                            phase: str, rubric: str, policy: dict[str, Any],
+                            routes: list[dict[str, Any]], *, authorized_replay_scope: str,
+                            risk_tier: str | None = None) -> dict[str, Any]:
+    """Bind a validated replay and caller-approved routes to one portfolio task snapshot."""
+    if not isinstance(portfolio, dict) or portfolio.get('schema') != 'ozagia.portfolio.v1':
+        raise ValueError('expected an authorized ozagia.portfolio.v1 snapshot')
+    digest = portfolio.get('snapshot_digest')
+    members, tasks = portfolio.get('members'), portfolio.get('tasks')
+    if not isinstance(digest, str) or not digest or not isinstance(members, list) or not isinstance(tasks, list):
+        raise ValueError('portfolio snapshot is missing its digest, members or tasks')
+    if (not isinstance(authorized_replay_scope, str) or not authorized_replay_scope.strip()
+            or not isinstance(replay, dict) or replay.get('scope') != authorized_replay_scope):
+        raise ValueError('replay scope does not match caller-authorized scope')
+    task = next((row for row in tasks if isinstance(row, dict) and row.get('id') == task_id), None)
+    if task is None:
+        raise ValueError('task is not present in the portfolio snapshot')
+    if not any(isinstance(member, dict) and member.get('id') == task.get('project') for member in members):
+        raise ValueError('task is outside the portfolio member scope')
+    if task.get('readiness') == 'blocked' or task.get('blockers'):
+        raise ValueError('blocked task cannot produce a routing preview')
+    if not isinstance(phase, str) or not phase.strip() or not isinstance(rubric, str) or not rubric.strip():
+        raise ValueError('phase and rubric must be nonempty strings')
+    if not isinstance(policy, dict) or not isinstance(routes, list):
+        raise ValueError('policy must be an object and routes must be an array')
+    if any(not isinstance(candidate, dict) or set(candidate) != {'approved', 'route'}
+           or type(candidate['approved']) is not bool or not isinstance(candidate['route'], dict)
+           for candidate in routes):
+        raise ValueError('route candidates require Boolean approved and route object fields')
+    plan = {'snapshot': digest, 'scope': replay.get('scope') if isinstance(replay, dict) else None,
+            'phase': phase, 'rubric': rubric, 'policy': policy,
+            'routes': [candidate['route'] for candidate in routes]}
+    build_request(replay, plan)
+    preview = {
+        'schema': 'ozagia.portfolio-route-preview.v1', 'portfolio': deepcopy(portfolio),
+        'task_id': task_id, 'phase': phase, 'rubric': rubric,
+        'replay_scope': authorized_replay_scope, 'policy': deepcopy(policy),
+        'approved_routes': [{'approved': candidate['approved'],
+                             'route': deepcopy(candidate['route'])} for candidate in routes],
+        'replay': deepcopy(replay),
+    }
+    if risk_tier is not None:
+        preview['risk_tier'] = risk_tier
+    encoded = json.dumps(preview, allow_nan=False, separators=(',', ':'))
+    if len(encoded) + 1 > MAX_REQUEST_BYTES:
+        raise ValueError('route preview exceeds input limit (16 MiB)')
+    return preview
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('replay', type=Path, help='Validated MR0 projection JSON')
+    parser.add_argument('plan', type=Path, help='MR1 policy and route candidates JSON')
+    parser.add_argument('--portfolio', type=Path, help='Authorized ozagia.portfolio.v1 snapshot JSON')
+    parser.add_argument('--task-id', help='Qualified task ID required with --portfolio')
+    parser.add_argument('--authorized-replay-scope', help='Caller-approved MR0 scope required with --portfolio')
+    parser.add_argument('--risk-tier', choices=('routine', 'elevated', 'critical'))
+    args = parser.parse_args(argv)
+    try:
+        replay = json.loads(args.replay.read_text(encoding='utf-8'))
+        plan = json.loads(args.plan.read_text(encoding='utf-8'))
+        if args.portfolio is None:
+            if args.task_id or args.authorized_replay_scope or args.risk_tier:
+                raise ValueError('--task-id, --authorized-replay-scope and --risk-tier require --portfolio')
+            request = build_request(replay, plan)
+        else:
+            if not args.task_id or not args.authorized_replay_scope:
+                raise ValueError('--portfolio requires --task-id and --authorized-replay-scope')
+            if not isinstance(plan, dict) or set(plan) != {'phase', 'rubric', 'policy', 'routes'}:
+                raise ValueError('portfolio plan must supply phase, rubric, policy and routes')
+            request = build_portfolio_preview(
+                replay, json.loads(args.portfolio.read_text(encoding='utf-8')), args.task_id,
+                plan['phase'], plan['rubric'], plan['policy'], plan['routes'],
+                authorized_replay_scope=args.authorized_replay_scope, risk_tier=args.risk_tier,
+            )
+        encoded = json.dumps(request, allow_nan=False, separators=(',', ':'))
+        if len(encoded) + 1 > MAX_REQUEST_BYTES:
+            raise ValueError('route request exceeds MR1 input limit (16 MiB)')
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    print(encoded)
+
+
+if __name__ == '__main__':
+    main()
