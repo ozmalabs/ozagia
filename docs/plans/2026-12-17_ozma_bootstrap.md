@@ -113,12 +113,21 @@ plans remain members with zero imported rows rather than inferred work. This
 is a B0 omission, not a pass. Plan authority is per source owner; the manifest
 is a local projection only.
 
-Offline regression command:
+Offline regression commands:
 
 ```sh
 .venv/bin/python -m pytest -q tests/test_portfolio.py tests/test_cli.py
 .venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py src/ozagia/cli.py
+.venv/bin/python -m pytest -q tests/test_harness_native.py
 ```
+
+Local checkpoints: `3ad8b5daac6a3b21818190942fac9ab9dde1b169` (B1 graph and
+handoff), `f31d7c4c34155418d10bdfc8d8d2eb46364f4934` (impact regression), and
+`b69d5ddf5c7937f9d548bd4f677a3fb14e99248a` (B2/B4/MR0/MR1 gates). Final
+focused run after the code changes: portfolio + CLI + native-agent cases →
+49 passed; Ruff → clean; real manifest CLI graph/impact/brief assertions passed.
+The whole existing native agent test file → 64 passed. No full repository suite,
+live provider, sibling write, or production graph operation was run.
 
 The real-plan CLI smoke uses `portfolio graph`, `portfolio brief` and
 `portfolio impact`; two clients consume the same `snapshot_digest`. The B1
