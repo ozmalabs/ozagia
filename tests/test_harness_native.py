@@ -232,7 +232,8 @@ def _tool_msgs(body: dict) -> list[dict]:
     return [m for m in body["messages"] if m["role"] == "tool"]
 
 
-def test_bootstrap_b4_lost_edit_reply(tmp_path, layout, monkeypatch):
+@pytest.fixture
+def bootstrap_b4_replay(tmp_path, layout, monkeypatch):
     """Native-only B4 canary: interrupt after commit, reconcile, then repair."""
     from ozagia.edit.code_edit import CodeEditError
     from ozagia.edit.span_edit import apply_span_edit
@@ -504,6 +505,123 @@ native.run(sys.argv[1], 'Inspect, plan and repair addition.', mode='plain',
                    'before': {'workspace': recovery_pin, **before_review},
                    'after': {'workspace': final_pin, **after_review}},
     }, indent=2))
+    return route_file
+
+
+def test_bootstrap_b4_lost_edit_reply(bootstrap_b4_replay):
+    assert bootstrap_b4_replay.is_file()
+
+
+def test_bootstrap_b4_route_request_boundary():
+    from ozagia.eval.route_evidence import replay
+    from ozagia.eval.route_request import build_request
+
+    projection = replay([], scope='authorized')
+    plan = {'snapshot': 'cold-start', 'scope': 'authorized', 'phase': 'implementation',
+            'rubric': 'fixture-v1', 'policy': {}, 'routes': []}
+    assert build_request(projection, plan)['replay'] == projection
+    with pytest.raises(ValueError, match='validated MR0 replay projection'):
+        build_request([], plan)
+    with pytest.raises(ValueError, match='scope does not match'):
+        build_request(projection, plan | {'scope': 'restricted'})
+    with pytest.raises(ValueError, match='plan must supply'):
+        build_request(projection, plan | {'replay': replay([], scope='restricted')})
+
+
+def test_bootstrap_b4_mr1_cli(tmp_path, request):
+    from ozagia.eval.route_evidence import replay
+    from ozagia.eval.route_request import build_request
+
+    manifest_path = os.environ.get('OZAGIA_MR1_MANIFEST')
+    if not manifest_path:
+        pytest.skip('set OZAGIA_MR1_MANIFEST to the external route-policy/Cargo.toml')
+    manifest = Path(manifest_path).resolve(strict=True)
+    events_path = request.getfixturevalue('bootstrap_b4_replay')
+    events = list(map(json.loads, events_path.read_text().splitlines()))
+    projection = replay(events, scope='b4-fixture')
+    candidate = projection['attempts'][0]['decision']['data']['route']
+    plan = {
+        'snapshot': 'b4-cli-v1', 'scope': 'b4-fixture', 'phase': 'implementation', 'rubric': 'calculator-cli-v1',
+        'policy': {'objective': 'highest_quality', 'confidence': 'P95', 'min_acceptance': 0.0},
+        'routes': [{key: candidate[key] for key in ('id', 'catalog_id', 'model_revision', 'execution')}
+                   | {'eligible': True, 'available': True, 'local': True}],
+    }
+
+    plan_path, replay_path = tmp_path / 'plan.json', tmp_path / 'replay.json'
+    plan_path.write_text(json.dumps(plan))
+    replay_path.write_text(json.dumps(projection))
+    adapter = [sys.executable, '-m', 'ozagia.eval.route_request', str(replay_path), str(plan_path)]
+    encoded = subprocess.check_output(adapter, text=True, timeout=10)
+    expected = build_request(projection, plan)
+    assert json.loads(encoded) == expected
+    assert expected['replay'] == projection
+    expected['routes'][0]['execution'].clear()
+    expected['replay']['attempts'].clear()
+    assert plan['routes'][0]['execution'] and projection['attempts']
+
+    target = tmp_path / 'route-policy-target'
+    subprocess.run(['cargo', 'build', '--locked', '--offline', '--quiet', '--manifest-path', str(manifest),
+                    '--target-dir', str(target)], check=True, timeout=120)
+    cli = [str(target / 'debug' / 'ozagia-route-policy')]
+
+    def simulate(payload):
+        result = subprocess.run(cli, input=payload, capture_output=True, text=True, timeout=10, check=True)
+        assert result.stderr == ''
+        return json.loads(result.stdout)
+
+    report = simulate(encoded)
+    assert report['schema'] == 'ozagia.route-report.v1' and report['snapshot'] == plan['snapshot']
+    assert report['selected'] == 'b4-loopback' and report['ranked'] == ['b4-loopback']
+    assessment, = report['assessments']
+    assert assessment['credited'] == ['resumed:review-2']
+    assert assessment['acceptance']['count'] == {'hits': 1, 'total': 1}
+    assert assessment['skills'] == {} and assessment['cost'] is None and assessment['delivery_ms'] is None
+    assert [row['status'] for row in projection['attempts']] == ['interrupted', 'completed', 'cancelled', 'provider_outage']
+
+    # The first reviewed attempt still owns this task's sample if it is reopened.
+    # A later reviewed retry must not refill the sample or increase its support.
+    review = next(event for event in events if event['id'] == 'resumed:review-2')
+    retry = [event | {'attempt': 'retry', 'id': 'retry:' + event['kind']} for event in events
+             if event['attempt'] == 'resumed' and event['kind'] != 'verdict']
+    retry.append(review | {'attempt': 'retry', 'id': 'retry:review',
+                           'data': review['data'] | {'supersedes': None}})
+    reopen = review | {'id': 'resumed:later-reopen', 'data': review['data'] |
+                       {'result': 'reopened', 'supersedes': review['id']}}
+    other_scope = [event | {'scope': 'other-scope', 'task_revision': 'other-task'} for event in retry]
+
+    def assess(events):
+        scoped = replay(events, scope=plan['scope'])
+        return simulate(json.dumps(build_request(scoped, plan)))['assessments'][0]
+
+    assert assess([*events, *retry, *other_scope])['credited'] == ['resumed:review-2']
+    withdrawn = assess([*events, *retry, reopen, *other_scope])
+    assert withdrawn['credited'] == [] and withdrawn['acceptance']['count']['total'] == 0
+    correction = reopen | {'id': 'resumed:review-rejected', 'data': reopen['data'] |
+                           {'result': 'rejected', 'supersedes': reopen['id']}}
+    corrected = assess([*events, *retry, reopen, correction, *other_scope])
+    assert corrected['credited'] == ['resumed:review-rejected']
+    assert corrected['acceptance']['count'] == {'hits': 0, 'total': 1}
+
+    # Historical outages do not overwrite B3's current snapshot; an explicit
+    # unavailable route in that snapshot blocks selection while retaining evidence.
+    unavailable_plan = plan | {'routes': [plan['routes'][0] | {'available': False}]}
+    unavailable = simulate(json.dumps(build_request(projection, unavailable_plan)))
+    assert unavailable['selected'] is None and unavailable['assessments'][0]['reasons'] == ['unavailable']
+    assert unavailable['assessments'][0]['credited'] == ['resumed:review-2']
+
+    changed_profile = plan['routes'][0] | {'execution': candidate['execution'] | {'context_strategy': 'other'}}
+    changed = simulate(json.dumps(build_request(projection, plan | {'routes': [changed_profile]})))
+    assert changed['assessments'][0]['acceptance']['count'] == {'hits': 0, 'total': 0}
+
+    wrong_plan = tmp_path / 'wrong-scope-plan.json'
+    wrong_plan.write_text(json.dumps(plan | {'scope': 'other-scope'}))
+    rejected = subprocess.run([*adapter[:-1], str(wrong_plan)], capture_output=True, text=True, timeout=10)
+    assert rejected.returncode == 2 and rejected.stdout == '' and 'scope does not match' in rejected.stderr
+    wrong_request = json.loads(encoded) | {'scope': 'other-scope'}
+    rejected = subprocess.run(cli, input=json.dumps(wrong_request), capture_output=True, text=True, timeout=10)
+    assert rejected.returncode == 2 and rejected.stdout == '' and 'invalid schema, scope' in rejected.stderr
+    (tmp_path / 'route-request.json').write_text(encoded)
+    (tmp_path / 'route-report.json').write_text(json.dumps(report, indent=2) + '\n')
 
 
 # --------------------------------------------------------------------------- #
