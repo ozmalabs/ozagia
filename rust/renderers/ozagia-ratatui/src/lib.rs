@@ -81,37 +81,58 @@ fn is_quit(event: &TerminalEvent) -> bool {
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
+    let area = frame.size();
+    if area.width < 34 || area.height < 13 {
+        frame.render_widget(
+            Paragraph::new("Resize terminal · q exits").wrap(Wrap { trim: false }),
+            area,
+        );
+        return;
+    }
     let footer_lines = status_lines(snapshot);
-    let footer_height = footer_height(&footer_lines, frame.size().width);
+    let footer_height = footer_height(&footer_lines, area.width);
+    let compact = area.height < 7 + 5 + footer_height;
+    let (mode_height, detail_minimum) = if compact { (3, 3) } else { (7, 5) };
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
-            Constraint::Length(7),
-            Constraint::Min(5),
+            Constraint::Length(mode_height),
+            Constraint::Min(detail_minimum),
             Constraint::Length(footer_height),
         ])
-        .split(frame.size());
+        .split(area);
 
-    let mode_items: Vec<ListItem<'_>> = snapshot
-        .mode_choices
-        .iter()
-        .map(|choice| {
-            let mode = choice.mode;
-            let selected = mode == snapshot.selected_mode;
-            let mut spans = vec![Span::raw(format!("{} ({})", mode.key(), mode.label()))];
-            if selected {
-                spans.push(Span::styled(
-                    " [selected]",
-                    Style::default().fg(Color::Green),
-                ));
-            }
-            ListItem::new(Line::from(spans))
-        })
-        .collect();
-    frame.render_widget(
-        List::new(mode_items).block(Block::default().title("Modes").borders(Borders::ALL)),
-        rows[0],
-    );
+    if compact {
+        frame.render_widget(
+            Paragraph::new(format!(
+                "{} · Shift+Tab cycles",
+                snapshot.selected_mode.key()
+            ))
+            .block(Block::default().title("Mode").borders(Borders::ALL)),
+            rows[0],
+        );
+    } else {
+        let mode_items: Vec<ListItem<'_>> = snapshot
+            .mode_choices
+            .iter()
+            .map(|choice| {
+                let mode = choice.mode;
+                let selected = mode == snapshot.selected_mode;
+                let mut spans = vec![Span::raw(format!("{} ({})", mode.key(), mode.label()))];
+                if selected {
+                    spans.push(Span::styled(
+                        " [selected]",
+                        Style::default().fg(Color::Green),
+                    ));
+                }
+                ListItem::new(Line::from(spans))
+            })
+            .collect();
+        frame.render_widget(
+            List::new(mode_items).block(Block::default().title("Modes").borders(Borders::ALL)),
+            rows[0],
+        );
+    }
 
     let explanation = snapshot
         .mode_summary
@@ -136,17 +157,30 @@ pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
                 snapshot.selected_mode.label()
             )
         });
-    let detail = vec![
-        Line::from(explanation),
-        Line::from(format!("Draft: {}", escape_controls(&snapshot.draft))),
-        Line::from(""),
-    ];
-    frame.render_widget(
-        Paragraph::new(detail)
-            .block(Block::default().title("Interaction").borders(Borders::ALL))
-            .wrap(Wrap { trim: false }),
-        rows[1],
-    );
+    let detail = if compact {
+        vec![
+            Line::from(
+                snapshot
+                    .mode_summary
+                    .as_ref()
+                    .map(|summary| summary.headline())
+                    .unwrap_or_else(|| "Explanation unavailable".to_owned()),
+            ),
+            Line::from(format!("Draft: {}", escape_controls(&snapshot.draft))),
+            Line::from("Shift+Tab changes mode · q exits"),
+        ]
+    } else {
+        vec![
+            Line::from(explanation),
+            Line::from(format!("Draft: {}", escape_controls(&snapshot.draft))),
+            Line::from(""),
+        ]
+    };
+    let mut detail = Paragraph::new(detail).wrap(Wrap { trim: false });
+    if !compact {
+        detail = detail.block(Block::default().title("Interaction").borders(Borders::ALL));
+    }
+    frame.render_widget(detail, rows[1]);
 
     frame.render_widget(
         Paragraph::new(footer_lines)
@@ -355,6 +389,30 @@ mod tests {
         assert!(rendered.contains("reval:1"));
         assert!(rendered.contains("fail:1"), "{rendered:?}");
         assert!(!rendered.contains("SECRET_"));
+    }
+
+    #[test]
+    fn minimum_viewport_compacts_panels_and_keeps_all_status_counts() {
+        for (width, height) in [(34, 13), (52, 16)] {
+            let rendered = text_at(&snapshot(), width, height);
+            assert!(
+                rendered.contains("Shift+Tab cycles"),
+                "{width}x{height}: {rendered:?}"
+            );
+            assert!(rendered.contains("Pending requests: 1"));
+            assert!(rendered.contains("reval:1"));
+            assert!(rendered.contains("fail:1"));
+            assert!(!rendered.contains("SECRET_"));
+        }
+    }
+
+    #[test]
+    fn below_minimum_viewport_shows_resize_and_quit_guidance() {
+        for (width, height) in [(33, 13), (34, 12)] {
+            let rendered = text_at(&snapshot(), width, height);
+            assert!(rendered.contains("Resize terminal"));
+            assert!(rendered.contains("q exits"));
+        }
     }
 
     #[test]
