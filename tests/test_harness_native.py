@@ -289,6 +289,47 @@ def test_transactional_edit_lost_reply_refuses_repeated_effect(repo, tmp_path, m
     assert lost['once'] is False
 
 
+def test_native_agent_repairs_after_failed_developer_tests(repo, tmp_path):
+    results = iter([
+        {'output': 'Developer unittest suite: exit 1\\nFAILED (failures=1)',
+         'test_run': {'runner': 'fixture', 'suite': 'developer_unittest', 'exit_code': 1,
+                      'timed_out': False}},
+        {'output': 'Developer unittest suite: exit 0\\nRan 2 tests',
+         'test_run': {'runner': 'fixture', 'suite': 'developer_unittest', 'exit_code': 0,
+                      'timed_out': False}},
+    ])
+    calls = []
+
+    def run_tests(_remaining):
+        result = next(results)
+        calls.append(result['test_run']['exit_code'])
+        return result
+
+    script = [
+        reply(tool_call('run_tests', {}, 'failed-tests')),
+        reply(tool_call('edit', {'path': 'pkg/mod.py', 'oldString': 'return a - b',
+                                 'newString': 'return a + b'}, 'repair')),
+        reply(tool_call('run_tests', {}, 'passed-tests')),
+        final('Repaired the implementation; the developer suite passes.'),
+    ]
+    log = tmp_path / 'repair-after-failure'
+    with StubLLM(script) as stub:
+        result = _run(stub, repo, log, allowed_tools={'edit'}, transactional_edits=True,
+                      run_tests=run_tests)
+        assert 'exit 1' in _tool_msgs(stub.posts()[1]['body'])[0]['content']
+        assert 'FAILED (failures=1)' in _tool_msgs(stub.posts()[1]['body'])[0]['content']
+        assert 'exit 0' in _tool_msgs(stub.posts()[3]['body'])[2]['content']
+
+    assert calls == [1, 0]
+    assert result['stopped'] == 'done' and result['exit_code'] == 0
+    assert (repo / 'pkg/mod.py').read_text() == "def add(a, b):\n    return a + b\n"
+    entries = _steps(log)
+    assert [tool['name'] for step in entries for tool in step['tools']] == [
+        'run_tests', 'edit', 'run_tests']
+    assert entries[0]['tools'][0]['test_run']['exit_code'] == 1
+    assert entries[2]['tools'][0]['test_run']['exit_code'] == 0
+
+
 def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeypatch):
     from ozagia.eval.fulfillment_build import developer_tests
 
