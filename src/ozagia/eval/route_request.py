@@ -62,7 +62,10 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
             or task_id != f'{project}:{plan}:{local_id}'):
         raise ValueError('task qualified identity does not match portfolio fields')
     member_ids = [member.get('id') for member in members if isinstance(member, dict)]
-    if len(member_ids) != len(members) or len(set(member_ids)) != len(member_ids):
+    if (len(member_ids) != len(members)
+            or any(not isinstance(member_id, str) or not member_id.strip()
+                   or ':' in member_id for member_id in member_ids)
+            or len(set(member_ids)) != len(member_ids)):
         raise ValueError('portfolio member scope is invalid or ambiguous')
     if project not in member_ids:
         raise ValueError('task is outside the portfolio member scope')

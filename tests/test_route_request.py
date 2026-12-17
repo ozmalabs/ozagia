@@ -130,6 +130,21 @@ def test_build_portfolio_preview_rejects_ambiguous_member_scope():
             inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
+@pytest.mark.parametrize('invalid_members', [
+    [{'id': ''}],
+    [{'id': 'sdk:alias'}],
+    [{'id': 'sdk'}, {'id': 'sdk'}],
+    [{'id': 3}],
+])
+def test_build_portfolio_preview_rejects_invalid_member_ids(invalid_members):
+    projection = replay(_events(), scope='scope-a')
+    graph = _portfolio() | {'members': invalid_members}
+    with pytest.raises(ValueError, match='member scope is invalid or ambiguous'):
+        build_portfolio_preview(
+            projection, graph, 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [],
+            inquiry=_inquiry(), authorized_replay_scope='scope-a')
+
+
 @pytest.mark.parametrize('mutated_task', [
     {'plan': 'bad:plan'},
     {'local_id': 'bad:task'},

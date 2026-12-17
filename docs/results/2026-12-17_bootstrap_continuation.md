@@ -1808,9 +1808,11 @@ matching member as sufficient when another namespace collision exists. This
 keeps the CLI adapter aligned with Rust MR1's task identity checks and prevents
 an inconsistent, caller-supplied graph envelope from reaching route evaluation.
 
-Offline regressions mutate each task identity component and provide duplicate
-member IDs. The existing happy-path and refusal cases remain in the same focused
-suite.
+Offline regressions mutate each task identity component and cover empty,
+colon-bearing, duplicated and non-string member IDs. The existing happy-path and
+refusal cases remain in the focused suite. The preserved B4 cross-branch CLI
+canary was rerun after these changes; `test_bootstrap_b4_mr1_cli` passed in
+13.78s.
 
 Verification after the final code edits:
 
@@ -1821,10 +1823,10 @@ TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --
 TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --test portfolio_preview
 ```
 
-Results: Python route request/evidence tests 12 passed; Ruff clean; Rust
-portfolio-preview integration tests 22 passed; format check clean. This is an
-offline preview contract only; it does not authorize, dispatch or select a live
-provider.
+Results after the final source/test edits: Python route request/evidence tests
+16 passed; Ruff clean; Rust portfolio-preview integration tests 22 passed;
+format check clean. This is an offline preview contract only; it does not
+authorize, dispatch or select a live provider.
 
 ## Qualified namespace identity validation
 
