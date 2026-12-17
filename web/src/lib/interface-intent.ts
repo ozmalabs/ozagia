@@ -85,8 +85,8 @@ export class InterfaceIntentAdapter {
   private revision = 0;
   private authorityScope = '';
   private active = false;
-  private readonly keyToId = new Map<string, string>();
-  private readonly idToKey = new Map<string, string>();
+  private keyToId = new Map<string, string>();
+  private idToKey = new Map<string, string>();
   private operations: OwnerOperation[] = [];
   private selectedId: string | null = null;
   private confirmation: ConfirmationState = 'idle';
@@ -143,15 +143,21 @@ export class InterfaceIntentAdapter {
       this.revoke('The owner snapshot could not be verified. Refresh before continuing.');
       throw error;
     }
+    let bindings: { keyToId: Map<string, string>; idToKey: Map<string, string> };
+    try {
+      bindings = this.createBindings(snapshot.operations, false);
+    } catch (error) {
+      this.revoke('The owner snapshot could not be verified. Refresh before continuing.');
+      throw error;
+    }
     const unresolved =
       (this.confirmation === 'sending' || this.confirmation === 'unknown') && this.operationId !== null;
     this.generation += 1;
     this.revision = snapshot.revision;
     this.authorityScope = snapshot.authorityScope;
     this.operations = snapshot.operations.map((operation) => ({ ...operation }));
-    this.keyToId.clear();
-    this.idToKey.clear();
-    for (const operation of this.operations) this.bindId(operation.key);
+    this.keyToId = bindings.keyToId;
+    this.idToKey = bindings.idToKey;
     this.active = true;
     this.selectedId = null;
     if (unresolved) {
@@ -193,20 +199,21 @@ export class InterfaceIntentAdapter {
       return false;
     }
 
+    let bindings: { keyToId: Map<string, string>; idToKey: Map<string, string> };
+    try {
+      bindings = this.createBindings(patch.operations, true);
+    } catch {
+      this.revoke('The operation view could not be verified. Refresh before continuing.');
+      return false;
+    }
     const oldSelectedKey = this.selectedId ? this.idToKey.get(this.selectedId) : undefined;
     const oldSelected = oldSelectedKey
       ? this.operations.find(({ key }) => key === oldSelectedKey)
       : undefined;
     const next = patch.operations.map((operation) => ({ ...operation }));
-    const nextKeys = new Set(next.map(({ key }) => key));
-    for (const [key, id] of this.keyToId) {
-      if (!nextKeys.has(key)) {
-        this.keyToId.delete(key);
-        this.idToKey.delete(id);
-      }
-    }
-    for (const operation of next) this.bindId(operation.key);
     this.operations = next;
+    this.keyToId = bindings.keyToId;
+    this.idToKey = bindings.idToKey;
     this.revision = patch.revision;
     const nextSelected = oldSelectedKey
       ? next.find(({ key }) => key === oldSelectedKey)
@@ -369,12 +376,21 @@ export class InterfaceIntentAdapter {
     );
   }
 
-  private bindId(key: string): void {
-    if (this.keyToId.has(key)) return;
-    const id = this.makeId();
-    if (this.idToKey.has(id)) throw new Error('opaque ID collision');
-    this.keyToId.set(key, id);
-    this.idToKey.set(id, key);
+  private createBindings(
+    operations: OwnerOperation[],
+    reuseExisting: boolean,
+  ): { keyToId: Map<string, string>; idToKey: Map<string, string> } {
+    const keyToId = new Map<string, string>();
+    const idToKey = new Map<string, string>();
+    for (const operation of operations) {
+      const id = reuseExisting && this.keyToId.has(operation.key)
+        ? this.keyToId.get(operation.key)!
+        : this.makeId();
+      if (idToKey.has(id)) throw new Error('opaque ID collision');
+      keyToId.set(operation.key, id);
+      idToKey.set(id, operation.key);
+    }
+    return { keyToId, idToKey };
   }
 
   private validateOperations(operations: OwnerOperation[]): void {

@@ -54,3 +54,21 @@ tests exercise the dedicated fake-owner page. The real Python owner adapter,
 real host event source wiring, captured T2/T3 cross-runtime traces, independent
 review, A4, packaging and rollback remain unverified. No production route,
 authority or effect was changed.
+
+## Atomic binding follow-up (December 18)
+
+The adapter now constructs attach/patch ID maps before replacing the active
+projection. A duplicate generated ID during a patch revokes and hides the
+projection; it cannot leave a partially rewritten key-to-ID map. Regression
+coverage confirms the stale event is rejected and the owner receives no call.
+`svelte-check` reports zero errors/warnings, the focused Vitest suite passes
+5/5, and the four local Firefox Playwright cases pass. Dependencies were reused
+from the main checkout with a local symlink; no network was used.
+
+Source SHA-256: `web/src/lib/interface-intent.ts`
+`d8f2c83e6ff137e9139af06de039b4215d27b6543aa1a07cb243bc1ccfc4e818`;
+`web/tests/interface-intent.test.ts`
+`32f5a50b31f7028d1c82a7d803668c863b8656f49de61e66d0d4ebdb55acce3f`.
+This remains a fake-owner DOM pilot. The real Python owner adapter, host event
+source capture, cross-runtime T2/T3 traces, independent review, A4, packaging
+and rollback remain open.
