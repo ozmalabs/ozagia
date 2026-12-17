@@ -74,3 +74,17 @@ validators, formatting and diff checks pass. Stable package verification and
 Rust 1.70 tests from the unpacked report package pass with the local unpublished
 `ozagia-fs` patch. Runtime integration, non-Unix parity, full parser error
 parity, default graph-path selection and rollback remain open.
+
+## R12 deterministic report HTML renderer (2026-12-17)
+
+`ozagia-report::render_html` ports the Python self-contained report page,
+including deterministic force/layered/timeline/matrix/table output, accessible
+node selection, provenance and omission sections, script-context JSON escaping,
+and no external resources. CSS and JavaScript are embedded from checked-in
+assets; input is the already-built view model. The seven-case shared exact HTML
+fixture covers all layouts, empty views, a custom title and hostile markup/data;
+`rust/scripts/validate_html_fixture.py` verifies the same stored outputs with
+Python. Fixture SHA-256 is
+`f7c0639af7f6f8be1dc9b8f507e2c17c1498414ac9f69493aaf768afc032cc1a`.
+Runtime routing, CLI parity, malformed-view diagnostics, non-Unix filesystem
+support and rollback remain open.

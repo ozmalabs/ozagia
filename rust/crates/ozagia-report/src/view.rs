@@ -120,7 +120,7 @@ const PALETTE: &[&str] = &[
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ViewError(String);
+pub struct ViewError(pub(crate) String);
 
 /// Failure category when reading one explicitly selected graph file.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -176,7 +176,7 @@ impl std::fmt::Display for ViewError {
 
 impl std::error::Error for ViewError {}
 
-fn fail(message: impl Into<String>) -> ViewError {
+pub(crate) fn fail(message: impl Into<String>) -> ViewError {
     ViewError(message.into())
 }
 

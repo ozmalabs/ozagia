@@ -8,8 +8,10 @@ use std::{
 
 use serde_json::{Map, Number, Value};
 
+mod html;
 mod view;
 
+pub use html::render_html;
 pub use view::{
     build_view, graph_kind, node_dates, read_graph, render_json, GraphReadError, ViewError,
     ViewOptions,

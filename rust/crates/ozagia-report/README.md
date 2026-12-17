@@ -28,21 +28,26 @@ differ. The helper does no default-path discovery and is not wired to a runtime
 caller.
 
 The report crate does not infer a root or default graph path, and it does not
-wire repository apertures or graph views into a runtime. Non-Unix filesystem
-support, runtime dispatch and platform packaging remain separate gates.
-Python remains the runtime authority.
+wire graph loading, aperture selection, or rendering into a runtime. The
+`render_html` output is self-contained, uses deterministic force/layered/
+timeline/matrix/table layouts, escapes markup and script JSON, and includes no
+external resources. Non-Unix filesystem support, runtime dispatch and
+platform packaging remain separate gates. Python remains the runtime
+authority.
 
 Normal dependencies are `serde_json`, `toml` and the local `ozagia-fs` crate.
 The Rust tests and Python source validators consume shared corpora, including
 `rust/crates/ozagia-report/fixtures/aperture-validation/cases.json`,
 `rust/crates/ozagia-report/fixtures/builtin-apertures.json`,
 `rust/crates/ozagia-report/fixtures/repo-apertures/cases.json`, and
-`rust/crates/ozagia-report/fixtures/read-graph/cases.json`.
+`rust/crates/ozagia-report/fixtures/read-graph/cases.json`, and
+`rust/crates/ozagia-report/fixtures/html/cases.json`.
 
 ```sh
 python3 rust/scripts/validate_aperture_fixtures.py
 python3 rust/scripts/validate_builtin_apertures.py
 python3 rust/scripts/validate_repo_aperture_fixture.py
+python3 rust/scripts/validate_html_fixture.py
 TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
   CARGO_BUILD_JOBS=2 cargo test --offline --locked -p ozagia-report \
   --manifest-path rust/Cargo.toml
