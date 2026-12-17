@@ -66,6 +66,10 @@ describe('interface intent DOM adapter', () => {
     expect(traceFixture.dom_projection.stable_id_scope).toEqual([
       'application_instance', 'authority_scope', 'binding_generation',
     ]);
+    expect(traceFixture.browser_validation.cases).toBe(4);
+    expect(traceFixture.invalidation_sources_tested).toEqual([
+      'permission-loss', 'focus-change', 'property-change', 'dom-mutation', 'reconnect',
+    ]);
     expect(id).not.toContain(operation.key);
     expect(adapter.applyPatch({
       applicationInstance: 'app-instance-a',

@@ -6,9 +6,16 @@
     "browser": "Firefox 1509",
     "node": "20.5.1",
     "mode": "headless",
-    "cases": 2,
+    "cases": 4,
     "owner": "in-memory fake"
   },
+  "invalidation_sources_tested": [
+    "permission-loss",
+    "focus-change",
+    "property-change",
+    "dom-mutation",
+    "reconnect"
+  ],
   "application_instance": "app-instance-a",
   "authority_scope": "project-scope-a",
   "initial_revision": 4,

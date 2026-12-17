@@ -50,6 +50,12 @@ export interface DomOperation {
 }
 
 export type ConfirmationState = 'idle' | 'sending' | 'unknown' | 'retry-ready' | 'complete';
+export type BindingInvalidationReason =
+  | 'permission-loss'
+  | 'focus-change'
+  | 'property-change'
+  | 'dom-mutation'
+  | 'reconnect';
 
 export interface DomBindingView {
   bindingGeneration: number;
@@ -240,6 +246,17 @@ export class InterfaceIntentAdapter {
       this.message = `${message} A pending owner outcome must be reconciled before retrying.`;
     }
     this.publish();
+  }
+
+  invalidate(reason: BindingInvalidationReason): void {
+    const messages: Record<BindingInvalidationReason, string> = {
+      'permission-loss': 'Permission changed. Refresh the authorized operation view.',
+      'focus-change': 'Focus context changed. Refresh the operation view before continuing.',
+      'property-change': 'A bound property changed. Refresh the operation view before continuing.',
+      'dom-mutation': 'The bound DOM changed unexpectedly. Refresh the operation view before continuing.',
+      reconnect: 'The connection changed. Refresh the operation view before continuing.',
+    };
+    this.revoke(messages[reason]);
   }
 
   select(event: DomEvent): boolean {

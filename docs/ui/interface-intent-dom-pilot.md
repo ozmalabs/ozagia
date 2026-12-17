@@ -37,7 +37,7 @@ same binding revision/scope. A late reply cannot restore a revoked DOM view.
 ## Evidence and limits
 
 `npm run check` passes with zero warnings; all 309 web tests pass, including
-four interface-intent cases. The isolated Playwright run passes two Firefox
+four interface-intent cases. The isolated Playwright run passes four Firefox
 1509 headless browser cases on Node 20.5.1:
 
 ```sh
@@ -45,12 +45,12 @@ web/node_modules/.bin/playwright test --config web/interface-intent.playwright.c
 ```
 
 Machine-readable trace `web/fixtures/interface-intent-dom.v1.json` has
-SHA-256 `61441e6c0d9bce3a8f222e1112522838a098d62435032a6fcb1748a89aae6c71`.
+SHA-256 `8c4b692a2a3c419a31c7bff07f5ab70983afa26027833f10d2c5da2ca23fe429`.
 
 The web dependencies were reused from the adjacent local checkout because the
 pinned `zimmerframe` tarball was missing from the offline npm cache; the
 Firefox binary was already cached. No network access was used. These browser
 tests exercise the dedicated fake-owner page. The real Python owner adapter,
-captured T2/T3 cross-runtime traces, browser permission/focus/property/DOM/
-reconnect invalidation sources, independent review, A4, packaging and rollback
-remain unverified. No production route, authority or effect was changed.
+real host event source wiring, captured T2/T3 cross-runtime traces, independent
+review, A4, packaging and rollback remain unverified. No production route,
+authority or effect was changed.

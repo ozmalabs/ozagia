@@ -47,7 +47,3 @@ document.querySelector<HTMLButtonElement>('#reorder')!.addEventListener('click',
     operations,
   });
 });
-
-document.querySelector<HTMLButtonElement>('#revoke')!.addEventListener('click', () => {
-  adapter.revoke('Permission was removed.');
-});
