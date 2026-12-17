@@ -425,6 +425,56 @@ MSVC-target test code passes `cargo check --tests` on stable and Rust 1.70.
 Linking the MSVC test binary is unavailable because `link.exe` is absent on
 this host.
 
+### December 18 bootstrap checkpoint `25bf4b66563bf5484623721c6ffefcf57f8617e3`
+
+Added `rust/noncore/project-task-journal/src/audit_reader.rs`, a separate
+read-only parser for caller-supplied B2 journal bytes. It independently checks
+v1/v2 canonical record lines, decision-time-aware SHA-256, sequence and
+previous-hash continuity; it reports a torn suffix without truncating it. It
+extracts qualified claim identity, snapshot/source revisions, owner/generation,
+decision time, idempotency key and receipt, plus the route evidence records
+with their sequence and receipt. It neither opens a path nor calls
+`FileJournal::replay`, `append`, or the qualified adapter.
+
+`independent_reader_verifies_qualified_claim_and_recovered_route_outcome_at_one_cursor`
+appends a disposable snapshot-qualified claim, retries after the original
+receipt (lost-reply deduplication), appends GE12 decision/start/finish facts,
+then compares the independent reader's cursor and head hash with
+`FileJournal::replay`. It replays the independently extracted route stream at
+that exact cursor and verifies operation ID, decisive warning, lost
+acknowledgement and observed recipient effect. The test is synthetic: its
+snapshot digest and revisions are fixture references, not an authorized B1
+manifest export or a live eligible task. The independent component is the
+byte reader and chain verifier; outcome semantics still use the existing
+`route_evidence::replay` reducer, so this is not a second reducer or adapter.
+
+The full disposable journal crate suite passes 51/51 on stable and Rust 1.70
+Linux with one Cargo job, disk-backed `/applications/data` target storage and
+`TMPDIR=/tmp`.
+The two new audit-reader tests also verify v1 compatibility, torn-tail
+non-mutation and rejection of a damaged complete-record hash. No bootstrap
+checkout files were changed.
+
+The exact bootstrap integration gap remains: B2 `QualifiedClaim` stores the
+portfolio/project/plan/task address, queue snapshot digest, source revision
+vector, task revision, paths, caller owner, local generation/expiry and
+idempotency receipt, but it carries no host lease ID/fencing token, authorized
+operator/G2 proof, or authenticated digest/reference to the exact graph
+artifact. `RouteOutcomeEvidence` stores task revision, attempt, phase, scope,
+event ID, receipt and structured outcome, but does not bind that outcome to the
+claim receipt/hash or host lease generation. Consequently the independent
+reader can prove what the disposable B2 journal durably recorded at its cursor
+and preserve recipient outcome independently from acknowledgement; it cannot
+prove that a host-authorized, live lease owner performed that effect. The
+bootstrap owner must specify the host lease/epoch binding, approval and graph
+artifact provenance, and claim-to-outcome reference before joining B2 to real
+queue admission. The exact exported candidate, owner, lease, G2 and graph
+artifact are absent from checkpoint `25bf4b66`; the next proof is owned by the
+bootstrap/B3 host integration, not another adapter in Ozagia.
+
+`audit_reader.rs` SHA-256:
+`2f0a9dc7618770de9e420d489e6c01ce0f8c99269c6d5461cd843889cb748b11`.
+
 `src/lib.rs` SHA-256:
 `38a76dd85415fd2708125d4de462dc3a25720190539d1319e45db09321169203`;
 `Cargo.lock` SHA-256 remains

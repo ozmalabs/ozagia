@@ -1,6 +1,7 @@
 //! Bounded, deterministic outcomes list assembly over supplied reader pages.
 
 use crate::outcome_list::compact_outcome_list_row;
+use ozagia_outcome_journal::{JournalScan, MAX_FOLLOW};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
 
@@ -147,6 +148,30 @@ pub fn discover_outcome_intents(active_page: &Value, follow_pages: &[Value]) -> 
     }
 }
 
+/// Discover intents from one validated journal snapshot using the same bounded
+/// follow paging contract as the Python list view. The caller still supplies
+/// the authoritative active-intent projection.
+pub fn discover_outcome_intents_from_journal(
+    active_page: &Value,
+    scan: &JournalScan,
+) -> Result<OutcomeDiscovery, String> {
+    let mut pages = Vec::new();
+    let mut cursor = 0i64;
+    for _ in 0..MAX_LIST_SCAN_PAGES {
+        let page = scan
+            .follow(cursor, None, None, MAX_FOLLOW)
+            .map_err(|error| error.to_string())?;
+        let next = seq(page.get("cursor"));
+        let more = truthy(page.get("more"));
+        pages.push(page);
+        if !more || next <= cursor {
+            break;
+        }
+        cursor = next;
+    }
+    Ok(discover_outcome_intents(active_page, &pages))
+}
+
 /// Assemble `list_view` from reader pages and detail projections keyed by
 /// intent ID. This function performs no journal reads or detail computation.
 pub fn build_outcome_list(
@@ -225,5 +250,31 @@ mod tests {
         let pages = [serde_json::json!({"cursor":1,"more":false,"records":[]})];
         assert!(build_outcome_list(&active, &pages, &BTreeMap::new(), 0).is_err());
         assert!(build_outcome_list(&active, &pages, &BTreeMap::new(), 1).is_err());
+    }
+
+    #[test]
+    fn journal_reader_feeds_bounded_outcome_discovery() {
+        let fixture: Value = serde_json::from_str(include_str!(
+            "../../../noncore/outcome-journal/fixtures/follow.v1.json"
+        ))
+        .unwrap();
+        let journal = fixture["cases"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|case| case["name"] == "paged")
+            .unwrap()["journal"]
+            .as_str()
+            .unwrap();
+        let scan = ozagia_outcome_journal::scan_bytes(Some(journal.as_bytes())).unwrap();
+        let discovery =
+            discover_outcome_intents_from_journal(&serde_json::json!({"intents": []}), &scan)
+                .unwrap();
+        assert_eq!(discovery.candidates.len(), 2);
+        assert_eq!(discovery.candidates[0]["intent_id"], "intent-2");
+        assert_eq!(discovery.candidates[0]["last_seq"], 5);
+        assert_eq!(discovery.candidates[1]["intent_id"], "intent-1");
+        assert_eq!(discovery.candidates[1]["last_seq"], 4);
+        assert!(!discovery.scan_truncated);
     }
 }

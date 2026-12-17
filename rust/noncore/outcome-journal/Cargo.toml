@@ -1,0 +1,12 @@
+[package]
+name = "ozagia-outcome-journal"
+version = "0.1.0"
+description = "Read-only structural scanner for Ozagia outcome journals."
+edition = "2021"
+license = "MIT"
+rust-version = "1.70"
+
+[dependencies]
+serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }
+sha2 = "=0.10.9"
+unicode-normalization = "=0.1.26"

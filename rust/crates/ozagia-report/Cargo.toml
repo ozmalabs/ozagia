@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ozagia-outcome-journal = { path = "../../noncore/outcome-journal" }
 serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }
 # Keep Ryu's standalone resolution within the workspace's Rust 1.70 floor.
 ryu = "=1.0.20"

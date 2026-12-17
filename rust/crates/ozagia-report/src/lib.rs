@@ -8,14 +8,19 @@ use std::{
 use serde_json::{Map, Number, Value};
 
 mod aperture_catalog;
+mod outcome_detail;
 mod outcome_list;
 mod outcome_list_view;
 mod project_workspace;
 mod view;
 
 pub use aperture_catalog::{builtin_apertures, resolve_apertures};
+pub use outcome_detail::build_outcome_detail;
 pub use outcome_list::compact_outcome_list_row;
-pub use outcome_list_view::{build_outcome_list, discover_outcome_intents, OutcomeDiscovery};
+pub use outcome_list_view::{
+    build_outcome_list, discover_outcome_intents, discover_outcome_intents_from_journal,
+    OutcomeDiscovery,
+};
 pub use project_workspace::project_snapshot;
 pub use view::{build_view, ViewError, ViewOptions};
 

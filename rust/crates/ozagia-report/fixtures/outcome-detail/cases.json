@@ -1,0 +1,1918 @@
+{
+  "schema": "ozagia.outcomes.detail-fixtures.v1",
+  "cases": [
+    {
+      "name": "active_work_pending_gate_and_unknown_data",
+      "page": {
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "accepted",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev-1",
+            "criteria": [
+              "works",
+              "reviewed"
+            ]
+          }
+        ],
+        "work": [
+          {
+            "work_id": "work-1",
+            "title": "Build reader",
+            "state": "queued",
+            "revision_hash": "rev-1",
+            "created_at": 3,
+            "last_seq": 4,
+            "depends_on": [
+              "work-missing"
+            ]
+          }
+        ],
+        "attempts": [
+          {
+            "attempt_id": "attempt-1",
+            "work_id": "work-1",
+            "state": "queued",
+            "outcome": null,
+            "revision_hash": "rev-1",
+            "created_at": 5,
+            "last_seq": 6
+          }
+        ],
+        "events": [
+          {
+            "seq": 7,
+            "record_id": "or-00000007-0123456789ab",
+            "event": "event.appended",
+            "timestamp": 7,
+            "actor": "fixture",
+            "intent_id": "intent-1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "ozagia.outcomes.event.v1",
+              "kind": "progress"
+            }
+          },
+          {
+            "seq": 8,
+            "record_id": "or-00000008-1123456789ab",
+            "event": "vendor.notice",
+            "timestamp": 8,
+            "actor": "fixture",
+            "intent_id": "intent-1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "vendor.notice.v9",
+              "opaque": "retained"
+            }
+          }
+        ],
+        "event_count": 10,
+        "events_truncated": true,
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "or-00000003-0123456789ab",
+            "seq": 3,
+            "gate_id": "gate-1",
+            "target": "release",
+            "required": true,
+            "revision_hash": "rev-1"
+          }
+        ],
+        "decisions": [],
+        "evidence": [
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "or-00000004-0123456789ab",
+            "seq": 4,
+            "source": "ci",
+            "freshness": "current",
+            "revision_hash": "rev-1",
+            "evidence_id": "evidence-1"
+          },
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "or-00000005-0123456789ab",
+            "seq": 5,
+            "source": "review",
+            "freshness": "stale",
+            "revision_hash": "rev-1",
+            "evidence_id": "evidence-2"
+          }
+        ],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "or-00000006-0123456789ab",
+            "seq": 6,
+            "effect_key": "deploy:op-1",
+            "state": "uncertain",
+            "revision_hash": "rev-1",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown"
+          }
+        ],
+        "outcomes": [],
+        "outcome": null,
+        "latest_outcome": null,
+        "project_links": [
+          {
+            "schema": "ozagia.outcomes.project_link.v1",
+            "record_id": "or-00000002-0123456789ab",
+            "seq": 2,
+            "project_id": "project-1",
+            "state": "active",
+            "scope_ref": "secret:never-display"
+          }
+        ],
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "operations": [
+          "custom.operation"
+        ],
+        "unknown_collection": [
+          {
+            "opaque": "keep me"
+          },
+          "scalar"
+        ]
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "intent-1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "accepted",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev-1",
+          "criteria": [
+            "works",
+            "reviewed"
+          ]
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [
+          {
+            "criterion": "works",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "reviewed",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "or-00000004-0123456789ab",
+              "seq": 4,
+              "source": "ci",
+              "freshness": "current",
+              "revision_hash": "rev-1",
+              "evidence_id": "evidence-1",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence or-00000004-0123456789ab",
+              "status": "verified",
+              "summary": "ci",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "or-00000004-0123456789ab",
+                "seq": 4,
+                "source": "ci",
+                "freshness": "current",
+                "revision_hash": "rev-1",
+                "evidence_id": "evidence-1"
+              },
+              "verified": true,
+              "reason": null
+            }
+          ],
+          "pending": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "or-00000005-0123456789ab",
+              "seq": 5,
+              "source": "review",
+              "freshness": "stale",
+              "revision_hash": "rev-1",
+              "evidence_id": "evidence-2",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence or-00000005-0123456789ab",
+              "status": "pending",
+              "summary": "review",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "or-00000005-0123456789ab",
+                "seq": 5,
+                "source": "review",
+                "freshness": "stale",
+                "revision_hash": "rev-1",
+                "evidence_id": "evidence-2"
+              },
+              "verified": false,
+              "reason": "freshness is 'stale'"
+            }
+          ]
+        },
+        "current_work": {
+          "work_id": "work-1",
+          "title": "Build reader",
+          "state": "queued",
+          "revision_hash": "rev-1",
+          "created_at": 3,
+          "last_seq": 4,
+          "depends_on": [
+            "work-missing"
+          ],
+          "display_type": "work",
+          "type": "work",
+          "label": "Build reader",
+          "status": "queued",
+          "revision_current": true,
+          "dependencies_ready": false,
+          "blocked_by": [
+            "work-missing"
+          ]
+        },
+        "current_attempt": {
+          "attempt_id": "attempt-1",
+          "work_id": "work-1",
+          "state": "queued",
+          "outcome": null,
+          "revision_hash": "rev-1",
+          "created_at": 5,
+          "last_seq": 6,
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt attempt-1",
+          "status": "queued",
+          "revision_current": true
+        },
+        "active_attempts": [
+          {
+            "attempt_id": "attempt-1",
+            "work_id": "work-1",
+            "state": "queued",
+            "outcome": null,
+            "revision_hash": "rev-1",
+            "created_at": 5,
+            "last_seq": 6,
+            "display_type": "attempt",
+            "type": "attempt",
+            "label": "Attempt attempt-1",
+            "status": "queued",
+            "revision_current": true
+          }
+        ],
+        "work_summary": {
+          "by_state": {
+            "queued": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 1
+        },
+        "pending_decision": {
+          "schema": "ozagia.outcomes.gate.v1",
+          "record_id": "or-00000003-0123456789ab",
+          "seq": 3,
+          "gate_id": "gate-1",
+          "target": "release",
+          "required": true,
+          "revision_hash": "rev-1",
+          "display_type": "gate",
+          "type": "ozagia.outcomes.gate.v1",
+          "label": "Gate gate-1 for release",
+          "status": "pending",
+          "summary": "requires a decision",
+          "data": {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "or-00000003-0123456789ab",
+            "seq": 3,
+            "gate_id": "gate-1",
+            "target": "release",
+            "required": true,
+            "revision_hash": "rev-1"
+          },
+          "decision": null,
+          "revision_current": true,
+          "requires_decision": true
+        },
+        "blocker": {
+          "kind": "decision",
+          "summary": "Decision required for gate gate-1",
+          "gate_id": "gate-1",
+          "gate_ref": "or-00000003-0123456789ab",
+          "next_operation": "decision.record"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "decision.record",
+            "label": "Record decision",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "other",
+            "id": "custom.operation",
+            "label": "Unrecognised operation custom.operation",
+            "enabled": false,
+            "requires_gate": false,
+            "reason": "Unknown operation 'custom.operation'; it is not inferred",
+            "data": {
+              "id": "custom.operation"
+            }
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "or-00000003-0123456789ab",
+            "seq": 3,
+            "gate_id": "gate-1",
+            "target": "release",
+            "required": true,
+            "revision_hash": "rev-1",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate gate-1 for release",
+            "status": "pending",
+            "summary": "requires a decision",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "or-00000003-0123456789ab",
+              "seq": 3,
+              "gate_id": "gate-1",
+              "target": "release",
+              "required": true,
+              "revision_hash": "rev-1"
+            },
+            "decision": null,
+            "revision_current": true,
+            "requires_decision": true
+          }
+        ],
+        "decisions": [],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "or-00000006-0123456789ab",
+            "seq": 6,
+            "effect_key": "deploy:op-1",
+            "state": "uncertain",
+            "revision_hash": "rev-1",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown",
+            "display_type": "effect",
+            "type": "ozagia.outcomes.effect_receipt.v1",
+            "label": "Effect or-00000006-0123456789ab",
+            "status": "uncertain",
+            "summary": "deploy:op-1: uncertain",
+            "data": {
+              "schema": "ozagia.outcomes.effect_receipt.v1",
+              "record_id": "or-00000006-0123456789ab",
+              "seq": 6,
+              "effect_key": "deploy:op-1",
+              "state": "uncertain",
+              "revision_hash": "rev-1",
+              "operation_id": "op-1",
+              "recipient_effect": "unknown"
+            }
+          }
+        ],
+        "outcomes": [],
+        "project_links": [
+          {
+            "project_id": "project-1",
+            "link_id": null,
+            "primary": false,
+            "provenance": null,
+            "record_id": "or-00000002-0123456789ab",
+            "seq": 2
+          }
+        ],
+        "records": [
+          {
+            "display_type": "event",
+            "type": "event.appended",
+            "label": "Event appended",
+            "status": "recorded",
+            "summary": "progress",
+            "record_id": "or-00000007-0123456789ab",
+            "seq": 7,
+            "timestamp": 7,
+            "actor": "fixture",
+            "intent_id": "intent-1",
+            "correlation_id": null,
+            "causation_id": null,
+            "record": {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "ozagia.outcomes.event.v1",
+                "kind": "progress"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.notice",
+            "label": "Unrecognised record or-00000008-1123456789ab",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.notice'; preserved for display",
+            "record_id": "or-00000008-1123456789ab",
+            "seq": 8,
+            "source": null,
+            "data": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            },
+            "event": "vendor.notice",
+            "record": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            }
+          }
+        ],
+        "other": [
+          {
+            "display_type": "other",
+            "type": "vendor.notice",
+            "label": "Unrecognised record or-00000008-1123456789ab",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.notice'; preserved for display",
+            "record_id": "or-00000008-1123456789ab",
+            "seq": 8,
+            "source": null,
+            "data": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            },
+            "event": "vendor.notice",
+            "record": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "unknown",
+            "label": "Unrecognised record",
+            "status": "recorded",
+            "summary": "Unrecognised record type 'unknown'; preserved for display",
+            "record_id": null,
+            "seq": null,
+            "source": "unknown_collection",
+            "data": {
+              "opaque": "keep me"
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "record from unknown_collection",
+            "label": "Unrecognised record from unknown_collection",
+            "status": "unknown",
+            "summary": "Unrecognised record from unknown_collection value preserved for display",
+            "source": "unknown_collection",
+            "data": "scalar"
+          }
+        ],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "or-00000004-0123456789ab",
+              "reference": null,
+              "seq": 4,
+              "source": "ci",
+              "status": "verified"
+            },
+            {
+              "record_id": "or-00000005-0123456789ab",
+              "reference": null,
+              "seq": 5,
+              "source": "review",
+              "status": "pending"
+            }
+          ],
+          "events": [
+            {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7
+            },
+            {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 8,
+          "record_id": "or-00000008-1123456789ab",
+          "event": "vendor.notice",
+          "timestamp": 8
+        },
+        "last_updated_seq": 8,
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "omitted": {
+          "events": 8,
+          "events_truncated": true,
+          "reason": "bounded"
+        }
+      }
+    },
+    {
+      "name": "uncertain_attempt_needs_reconciliation",
+      "page": {
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "running",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev-1",
+            "criteria": [
+              "works",
+              "reviewed"
+            ]
+          }
+        ],
+        "work": [
+          {
+            "work_id": "work-1",
+            "title": "Build reader",
+            "state": "waiting",
+            "revision_hash": "rev-1",
+            "created_at": 3,
+            "last_seq": 4,
+            "depends_on": []
+          }
+        ],
+        "attempts": [
+          {
+            "attempt_id": "attempt-1",
+            "work_id": "work-1",
+            "state": "terminal",
+            "outcome": "uncertain",
+            "revision_hash": "rev-1",
+            "created_at": 5,
+            "last_seq": 6,
+            "evidence_refs": [
+              "evidence:missing",
+              "evidence:missing"
+            ]
+          }
+        ],
+        "events": [],
+        "event_count": 0,
+        "events_truncated": false,
+        "gates": [],
+        "decisions": [],
+        "evidence": [],
+        "effects": [],
+        "outcomes": [],
+        "outcome": null,
+        "latest_outcome": null,
+        "project_links": [],
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "operations": [],
+        "unknown_collection": []
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "intent-1",
+        "status": "running",
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "running",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev-1",
+          "criteria": [
+            "works",
+            "reviewed"
+          ]
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [
+          {
+            "criterion": "works",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "reviewed",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [],
+          "pending": [
+            {
+              "display_type": "evidence",
+              "type": "evidence_reference",
+              "record_id": null,
+              "reference": "evidence:missing",
+              "source": "evidence:missing",
+              "status": "pending",
+              "freshness": "unknown",
+              "verified": false,
+              "reason": "referenced by current work but no evidence record is stored"
+            }
+          ]
+        },
+        "current_work": {
+          "work_id": "work-1",
+          "title": "Build reader",
+          "state": "waiting",
+          "revision_hash": "rev-1",
+          "created_at": 3,
+          "last_seq": 4,
+          "depends_on": [],
+          "display_type": "work",
+          "type": "work",
+          "label": "Build reader",
+          "status": "waiting",
+          "revision_current": true,
+          "dependencies_ready": true,
+          "blocked_by": []
+        },
+        "current_attempt": {
+          "attempt_id": "attempt-1",
+          "work_id": "work-1",
+          "state": "terminal",
+          "outcome": "uncertain",
+          "revision_hash": "rev-1",
+          "created_at": 5,
+          "last_seq": 6,
+          "evidence_refs": [
+            "evidence:missing",
+            "evidence:missing"
+          ],
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt attempt-1",
+          "status": "uncertain",
+          "revision_current": true
+        },
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {
+            "waiting": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": {
+          "kind": "uncertain_attempt",
+          "summary": "The latest attempt finished uncertain; reconcile before retrying",
+          "attempt_id": "attempt-1",
+          "next_operation": "work.transition"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.transition",
+            "label": "Change work state",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          }
+        ],
+        "gates": [],
+        "decisions": [],
+        "effects": [],
+        "outcomes": [],
+        "project_links": [],
+        "records": [],
+        "other": [],
+        "references": {
+          "evidence": [
+            {
+              "record_id": null,
+              "reference": "evidence:missing",
+              "seq": null,
+              "source": "evidence:missing",
+              "status": "pending"
+            }
+          ],
+          "events": []
+        },
+        "last_event": null,
+        "last_updated_seq": 8,
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "approved_gate_and_satisfied_outcome",
+      "page": {
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "waiting_decision",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev-1",
+            "criteria": [
+              "works",
+              "reviewed"
+            ]
+          }
+        ],
+        "work": [],
+        "attempts": [],
+        "events": [],
+        "event_count": 0,
+        "events_truncated": false,
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-record",
+            "seq": 3,
+            "gate_id": "gate-1",
+            "target": "release",
+            "required": true,
+            "revision_hash": "rev-1"
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-record",
+            "seq": 9,
+            "gate_id": "gate-1",
+            "decision": "approved",
+            "revision_hash": "rev-1",
+            "actor": "reviewer",
+            "reason": "approved"
+          }
+        ],
+        "evidence": [
+          {
+            "schema": "ozagia.outcomes.evidence_reference.v1",
+            "record_id": "evidence-record",
+            "seq": 7,
+            "source": "tests",
+            "freshness": "current",
+            "revision_hash": "rev-1"
+          }
+        ],
+        "effects": [],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "outcome-record",
+            "seq": 10,
+            "status": "satisfied",
+            "revision_hash": "rev-1",
+            "evidence_refs": [
+              "evidence-record"
+            ],
+            "decision_ref": "decision-record",
+            "summary": "verified"
+          }
+        ],
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "outcome-record",
+          "seq": 10,
+          "status": "satisfied",
+          "revision_hash": "rev-1",
+          "evidence_refs": [
+            "evidence-record"
+          ],
+          "decision_ref": "decision-record",
+          "summary": "verified"
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "outcome-record",
+          "seq": 10,
+          "status": "satisfied",
+          "revision_hash": "rev-1",
+          "evidence_refs": [
+            "evidence-record"
+          ],
+          "decision_ref": "decision-record",
+          "summary": "verified"
+        },
+        "project_links": [],
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "operations": [],
+        "unknown_collection": []
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "intent-1",
+        "status": "waiting_decision",
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "waiting_decision",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev-1",
+          "criteria": [
+            "works",
+            "reviewed"
+          ]
+        },
+        "outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "outcome-record",
+          "seq": 10,
+          "status": "satisfied",
+          "revision_hash": "rev-1",
+          "evidence_refs": [
+            "evidence-record"
+          ],
+          "decision_ref": "decision-record",
+          "summary": "satisfied: verified",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome outcome-record",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "outcome-record",
+            "seq": 10,
+            "status": "satisfied",
+            "revision_hash": "rev-1",
+            "evidence_refs": [
+              "evidence-record"
+            ],
+            "decision_ref": "decision-record",
+            "summary": "verified"
+          }
+        },
+        "latest_outcome": {
+          "schema": "ozagia.outcomes.outcome.v1",
+          "record_id": "outcome-record",
+          "seq": 10,
+          "status": "satisfied",
+          "revision_hash": "rev-1",
+          "evidence_refs": [
+            "evidence-record"
+          ],
+          "decision_ref": "decision-record",
+          "summary": "satisfied: verified",
+          "display_type": "outcome",
+          "type": "ozagia.outcomes.outcome.v1",
+          "label": "Outcome outcome-record",
+          "data": {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "outcome-record",
+            "seq": 10,
+            "status": "satisfied",
+            "revision_hash": "rev-1",
+            "evidence_refs": [
+              "evidence-record"
+            ],
+            "decision_ref": "decision-record",
+            "summary": "verified"
+          }
+        },
+        "criteria": [
+          {
+            "criterion": "works",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "reviewed",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [
+            {
+              "schema": "ozagia.outcomes.evidence_reference.v1",
+              "record_id": "evidence-record",
+              "seq": 7,
+              "source": "tests",
+              "freshness": "current",
+              "revision_hash": "rev-1",
+              "display_type": "evidence",
+              "type": "ozagia.outcomes.evidence_reference.v1",
+              "label": "Evidence evidence-record",
+              "status": "verified",
+              "summary": "tests",
+              "data": {
+                "schema": "ozagia.outcomes.evidence_reference.v1",
+                "record_id": "evidence-record",
+                "seq": 7,
+                "source": "tests",
+                "freshness": "current",
+                "revision_hash": "rev-1"
+              },
+              "verified": true,
+              "reason": null
+            }
+          ],
+          "pending": []
+        },
+        "current_work": null,
+        "current_attempt": null,
+        "active_attempts": [],
+        "work_summary": {
+          "by_state": {},
+          "queued_ready": 0,
+          "queued_blocked": 0
+        },
+        "pending_decision": null,
+        "blocker": {
+          "kind": "finalize",
+          "summary": "Gate gate-1 is approved; record the verified outcome",
+          "gate_id": "gate-1",
+          "gate_ref": "gate-record",
+          "next_operation": "outcome.record"
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.satisfy",
+            "label": "Mark intent satisfied",
+            "enabled": true,
+            "requires_gate": true,
+            "reason": null
+          }
+        ],
+        "gates": [
+          {
+            "schema": "ozagia.outcomes.gate.v1",
+            "record_id": "gate-record",
+            "seq": 3,
+            "gate_id": "gate-1",
+            "target": "release",
+            "required": true,
+            "revision_hash": "rev-1",
+            "display_type": "gate",
+            "type": "ozagia.outcomes.gate.v1",
+            "label": "Gate gate-1 for release",
+            "status": "approved",
+            "summary": "decision: approved",
+            "data": {
+              "schema": "ozagia.outcomes.gate.v1",
+              "record_id": "gate-record",
+              "seq": 3,
+              "gate_id": "gate-1",
+              "target": "release",
+              "required": true,
+              "revision_hash": "rev-1"
+            },
+            "decision": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "decision-record",
+              "seq": 9,
+              "gate_id": "gate-1",
+              "decision": "approved",
+              "revision_hash": "rev-1",
+              "actor": "reviewer",
+              "reason": "approved",
+              "display_type": "decision",
+              "type": "ozagia.outcomes.decision.v1",
+              "label": "Decision gate-1",
+              "status": "approved",
+              "summary": "gate gate-1: approved",
+              "data": {
+                "schema": "ozagia.outcomes.decision.v1",
+                "record_id": "decision-record",
+                "seq": 9,
+                "gate_id": "gate-1",
+                "decision": "approved",
+                "revision_hash": "rev-1",
+                "actor": "reviewer",
+                "reason": "approved"
+              }
+            },
+            "revision_current": true,
+            "requires_decision": false
+          }
+        ],
+        "decisions": [
+          {
+            "schema": "ozagia.outcomes.decision.v1",
+            "record_id": "decision-record",
+            "seq": 9,
+            "gate_id": "gate-1",
+            "decision": "approved",
+            "revision_hash": "rev-1",
+            "actor": "reviewer",
+            "reason": "approved",
+            "display_type": "decision",
+            "type": "ozagia.outcomes.decision.v1",
+            "label": "Decision gate-1",
+            "status": "approved",
+            "summary": "gate gate-1: approved",
+            "data": {
+              "schema": "ozagia.outcomes.decision.v1",
+              "record_id": "decision-record",
+              "seq": 9,
+              "gate_id": "gate-1",
+              "decision": "approved",
+              "revision_hash": "rev-1",
+              "actor": "reviewer",
+              "reason": "approved"
+            }
+          }
+        ],
+        "effects": [],
+        "outcomes": [
+          {
+            "schema": "ozagia.outcomes.outcome.v1",
+            "record_id": "outcome-record",
+            "seq": 10,
+            "status": "satisfied",
+            "revision_hash": "rev-1",
+            "evidence_refs": [
+              "evidence-record"
+            ],
+            "decision_ref": "decision-record",
+            "summary": "satisfied: verified",
+            "display_type": "outcome",
+            "type": "ozagia.outcomes.outcome.v1",
+            "label": "Outcome outcome-record",
+            "data": {
+              "schema": "ozagia.outcomes.outcome.v1",
+              "record_id": "outcome-record",
+              "seq": 10,
+              "status": "satisfied",
+              "revision_hash": "rev-1",
+              "evidence_refs": [
+                "evidence-record"
+              ],
+              "decision_ref": "decision-record",
+              "summary": "verified"
+            }
+          }
+        ],
+        "project_links": [],
+        "records": [],
+        "other": [],
+        "references": {
+          "evidence": [
+            {
+              "record_id": "evidence-record",
+              "reference": null,
+              "seq": 7,
+              "source": "tests",
+              "status": "verified"
+            }
+          ],
+          "events": []
+        },
+        "last_event": null,
+        "last_updated_seq": 8,
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "omitted": {
+          "events": 0,
+          "events_truncated": false,
+          "reason": "none"
+        }
+      }
+    },
+    {
+      "name": "unfamiliar_payload_and_reserved_schema",
+      "page": {
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "accepted",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revisions": [
+          {
+            "revision": 1,
+            "revision_hash": "rev-1",
+            "criteria": [
+              "works",
+              "reviewed"
+            ]
+          }
+        ],
+        "work": [
+          {
+            "work_id": "work-1",
+            "title": "Build reader",
+            "state": "queued",
+            "revision_hash": "rev-1",
+            "created_at": 3,
+            "last_seq": 4,
+            "depends_on": [
+              "work-missing"
+            ]
+          }
+        ],
+        "attempts": [
+          {
+            "attempt_id": "attempt-1",
+            "work_id": "work-1",
+            "state": "queued",
+            "outcome": null,
+            "revision_hash": "rev-1",
+            "created_at": 5,
+            "last_seq": 6
+          }
+        ],
+        "events": [
+          {
+            "seq": 7,
+            "record_id": "or-00000007-0123456789ab",
+            "event": "event.appended",
+            "timestamp": 7,
+            "actor": "fixture",
+            "intent_id": "intent-1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "vendor.event.payload.v8",
+              "kind": "progress"
+            }
+          },
+          {
+            "seq": 8,
+            "record_id": "or-00000008-1123456789ab",
+            "event": "vendor.notice",
+            "timestamp": 8,
+            "actor": "fixture",
+            "intent_id": "intent-1",
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "schema": "vendor.notice.v9",
+              "opaque": "retained"
+            }
+          }
+        ],
+        "event_count": 10,
+        "events_truncated": true,
+        "gates": [
+          {
+            "schema": "vendor.gate.v3",
+            "record_id": "unknown-gate",
+            "seq": 3,
+            "gate_id": "gate-unknown",
+            "state": "active"
+          }
+        ],
+        "decisions": [],
+        "evidence": [],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "or-00000006-0123456789ab",
+            "seq": 6,
+            "effect_key": "deploy:op-1",
+            "state": "uncertain",
+            "revision_hash": "rev-1",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown"
+          }
+        ],
+        "outcomes": [],
+        "outcome": null,
+        "latest_outcome": null,
+        "project_links": [
+          {
+            "schema": "ozagia.outcomes.project_link.v1",
+            "record_id": "or-00000002-0123456789ab",
+            "seq": 2,
+            "project_id": "project-1",
+            "state": "active",
+            "scope_ref": "secret:never-display"
+          }
+        ],
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "operations": [
+          "work.unknown"
+        ],
+        "unknown_collection": []
+      },
+      "expected": {
+        "schema": "ozagia.outcomes.view.v1",
+        "kind": "intent",
+        "intent_id": "intent-1",
+        "status": "accepted",
+        "intent": {
+          "intent_id": "intent-1",
+          "state": "accepted",
+          "revision_hash": "rev-1",
+          "last_seq": 8,
+          "requested_outcome": "deliver slice"
+        },
+        "revision": {
+          "revision": 1,
+          "revision_hash": "rev-1",
+          "criteria": [
+            "works",
+            "reviewed"
+          ]
+        },
+        "outcome": null,
+        "latest_outcome": null,
+        "criteria": [
+          {
+            "criterion": "works",
+            "status": "pending",
+            "in_current_revision": true
+          },
+          {
+            "criterion": "reviewed",
+            "status": "pending",
+            "in_current_revision": true
+          }
+        ],
+        "criteria_summary": {
+          "total": 2,
+          "satisfied": 0,
+          "pending": 2
+        },
+        "evidence": {
+          "verified": [],
+          "pending": []
+        },
+        "current_work": {
+          "work_id": "work-1",
+          "title": "Build reader",
+          "state": "queued",
+          "revision_hash": "rev-1",
+          "created_at": 3,
+          "last_seq": 4,
+          "depends_on": [
+            "work-missing"
+          ],
+          "display_type": "work",
+          "type": "work",
+          "label": "Build reader",
+          "status": "queued",
+          "revision_current": true,
+          "dependencies_ready": false,
+          "blocked_by": [
+            "work-missing"
+          ]
+        },
+        "current_attempt": {
+          "attempt_id": "attempt-1",
+          "work_id": "work-1",
+          "state": "queued",
+          "outcome": null,
+          "revision_hash": "rev-1",
+          "created_at": 5,
+          "last_seq": 6,
+          "display_type": "attempt",
+          "type": "attempt",
+          "label": "Attempt attempt-1",
+          "status": "queued",
+          "revision_current": true
+        },
+        "active_attempts": [
+          {
+            "attempt_id": "attempt-1",
+            "work_id": "work-1",
+            "state": "queued",
+            "outcome": null,
+            "revision_hash": "rev-1",
+            "created_at": 5,
+            "last_seq": 6,
+            "display_type": "attempt",
+            "type": "attempt",
+            "label": "Attempt attempt-1",
+            "status": "queued",
+            "revision_current": true
+          }
+        ],
+        "work_summary": {
+          "by_state": {
+            "queued": 1
+          },
+          "queued_ready": 0,
+          "queued_blocked": 1
+        },
+        "pending_decision": null,
+        "blocker": {
+          "kind": "work_dependencies",
+          "summary": "Work is waiting for prerequisite work items",
+          "work_id": "work-1",
+          "blocked_by": [
+            "work-missing"
+          ],
+          "next_operation": null
+        },
+        "operations": [
+          {
+            "display_type": "operation",
+            "id": "intent.revise",
+            "label": "Revise intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "intent.cancel",
+            "label": "Cancel intent",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "work.add",
+            "label": "Add work",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "evidence.record",
+            "label": "Record evidence",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "gate.record",
+            "label": "Record gate",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "operation",
+            "id": "outcome.record",
+            "label": "Record outcome",
+            "enabled": true,
+            "requires_gate": false,
+            "reason": null
+          },
+          {
+            "display_type": "other",
+            "id": "work.unknown",
+            "label": "Unrecognised operation work.unknown",
+            "enabled": false,
+            "requires_gate": false,
+            "reason": "Unknown operation 'work.unknown'; it is not inferred",
+            "data": {
+              "id": "work.unknown"
+            }
+          }
+        ],
+        "gates": [
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v3",
+            "label": "Unrecognised gate unknown-gate",
+            "status": "active",
+            "summary": "Unrecognised gate schema 'vendor.gate.v3'; preserved for display",
+            "record_id": "unknown-gate",
+            "seq": 3,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v3",
+              "record_id": "unknown-gate",
+              "seq": 3,
+              "gate_id": "gate-unknown",
+              "state": "active"
+            }
+          }
+        ],
+        "decisions": [],
+        "effects": [
+          {
+            "schema": "ozagia.outcomes.effect_receipt.v1",
+            "record_id": "or-00000006-0123456789ab",
+            "seq": 6,
+            "effect_key": "deploy:op-1",
+            "state": "uncertain",
+            "revision_hash": "rev-1",
+            "operation_id": "op-1",
+            "recipient_effect": "unknown",
+            "display_type": "effect",
+            "type": "ozagia.outcomes.effect_receipt.v1",
+            "label": "Effect or-00000006-0123456789ab",
+            "status": "uncertain",
+            "summary": "deploy:op-1: uncertain",
+            "data": {
+              "schema": "ozagia.outcomes.effect_receipt.v1",
+              "record_id": "or-00000006-0123456789ab",
+              "seq": 6,
+              "effect_key": "deploy:op-1",
+              "state": "uncertain",
+              "revision_hash": "rev-1",
+              "operation_id": "op-1",
+              "recipient_effect": "unknown"
+            }
+          }
+        ],
+        "outcomes": [],
+        "project_links": [
+          {
+            "project_id": "project-1",
+            "link_id": null,
+            "primary": false,
+            "provenance": null,
+            "record_id": "or-00000002-0123456789ab",
+            "seq": 2
+          }
+        ],
+        "records": [
+          {
+            "display_type": "other",
+            "type": "event.appended",
+            "label": "Unrecognised record or-00000007-0123456789ab",
+            "status": "recorded",
+            "summary": "Record 'event.appended' uses unfamiliar payload schema 'vendor.event.payload.v8'; preserved for display",
+            "record_id": "or-00000007-0123456789ab",
+            "seq": 7,
+            "source": null,
+            "data": {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.event.payload.v8",
+                "kind": "progress"
+              }
+            },
+            "event": "event.appended",
+            "record": {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.event.payload.v8",
+                "kind": "progress"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.notice",
+            "label": "Unrecognised record or-00000008-1123456789ab",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.notice'; preserved for display",
+            "record_id": "or-00000008-1123456789ab",
+            "seq": 8,
+            "source": null,
+            "data": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            },
+            "event": "vendor.notice",
+            "record": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            }
+          }
+        ],
+        "other": [
+          {
+            "display_type": "other",
+            "type": "event.appended",
+            "label": "Unrecognised record or-00000007-0123456789ab",
+            "status": "recorded",
+            "summary": "Record 'event.appended' uses unfamiliar payload schema 'vendor.event.payload.v8'; preserved for display",
+            "record_id": "or-00000007-0123456789ab",
+            "seq": 7,
+            "source": null,
+            "data": {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.event.payload.v8",
+                "kind": "progress"
+              }
+            },
+            "event": "event.appended",
+            "record": {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.event.payload.v8",
+                "kind": "progress"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.notice",
+            "label": "Unrecognised record or-00000008-1123456789ab",
+            "status": "recorded",
+            "summary": "Unrecognised event type 'vendor.notice'; preserved for display",
+            "record_id": "or-00000008-1123456789ab",
+            "seq": 8,
+            "source": null,
+            "data": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            },
+            "event": "vendor.notice",
+            "record": {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8,
+              "actor": "fixture",
+              "intent_id": "intent-1",
+              "correlation_id": null,
+              "causation_id": null,
+              "payload": {
+                "schema": "vendor.notice.v9",
+                "opaque": "retained"
+              }
+            }
+          },
+          {
+            "display_type": "other",
+            "type": "vendor.gate.v3",
+            "label": "Unrecognised gate unknown-gate",
+            "status": "active",
+            "summary": "Unrecognised gate schema 'vendor.gate.v3'; preserved for display",
+            "record_id": "unknown-gate",
+            "seq": 3,
+            "source": null,
+            "data": {
+              "schema": "vendor.gate.v3",
+              "record_id": "unknown-gate",
+              "seq": 3,
+              "gate_id": "gate-unknown",
+              "state": "active"
+            }
+          }
+        ],
+        "references": {
+          "evidence": [],
+          "events": [
+            {
+              "seq": 7,
+              "record_id": "or-00000007-0123456789ab",
+              "event": "event.appended",
+              "timestamp": 7
+            },
+            {
+              "seq": 8,
+              "record_id": "or-00000008-1123456789ab",
+              "event": "vendor.notice",
+              "timestamp": 8
+            }
+          ]
+        },
+        "last_event": {
+          "seq": 8,
+          "record_id": "or-00000008-1123456789ab",
+          "event": "vendor.notice",
+          "timestamp": 8
+        },
+        "last_updated_seq": 8,
+        "cursor": 8,
+        "journal": {
+          "state": "current",
+          "torn_bytes": 0
+        },
+        "omitted": {
+          "events": 8,
+          "events_truncated": true,
+          "reason": "bounded"
+        }
+      }
+    }
+  ]
+}

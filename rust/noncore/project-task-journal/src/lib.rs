@@ -20,6 +20,7 @@ pub const RECORD_SCHEMA: &str = RECORD_SCHEMA_V1;
 pub const MAX_RECORD_BYTES: usize = 1024 * 1024;
 pub const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 
+pub mod audit_reader;
 pub mod import_preview;
 pub mod process_intent;
 pub mod qualified_adapter;
@@ -1657,6 +1658,114 @@ mod tests {
         );
         assert_eq!(projection.observations, vec!["v3"]);
         assert_eq!(replayed.receipts["v3"], "receipt-v3");
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn independent_reader_verifies_qualified_claim_and_recovered_route_outcome_at_one_cursor() {
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        let address = TaskAddress {
+            portfolio_id: "ozma".into(),
+            project_id: "test-project".into(),
+            plan_id: "test-plan".into(),
+            task_id: "a".into(),
+        };
+        let source_revisions = [
+            ("ozagia".to_owned(), "25bf4b66".to_owned()),
+            ("ozma-plan".to_owned(), "11d080ad".to_owned()),
+        ]
+        .into_iter()
+        .collect();
+        let claim = Event::QualifiedClaim {
+            task: address.journal_key(),
+            address: address.clone(),
+            snapshot_digest: "sha256:checkpoint-25bf4b66".into(),
+            source_revisions,
+            revision: 0,
+            paths: vec!["docs/plans/2026-12-17_ozma_bootstrap.md".into()],
+            owner: "worker-1".into(),
+            generation: 9,
+            expires_at: 10_000,
+            idempotency: "claim-B2-25bf4b66".into(),
+            receipt: "receipt-B2-25bf4b66".into(),
+        };
+        let first = journal.append(&claim, 100).unwrap();
+        let duplicate = journal.append(&claim, 101).unwrap();
+        assert!(duplicate.duplicate);
+        assert_eq!(duplicate.seq, first.seq);
+        assert_eq!(duplicate.receipt_id.as_deref(), Some("receipt-B2-25bf4b66"));
+
+        for event in [route_decision(), route_start(), route_finish()] {
+            journal.append(&route_outcome_event(event), 102).unwrap();
+        }
+
+        // This parser reads a byte snapshot independently: it never calls
+        // FileJournal::replay and cannot repair the journal or append a record.
+        let bytes = std::fs::read(journal.path()).unwrap();
+        let audited = audit_reader::read_bytes(&bytes).unwrap();
+        let replayed = journal.replay().unwrap();
+        assert_eq!(audited.cursor, replayed.events.len() as u64);
+        assert_eq!(audited.head_hash, replayed.head_hash);
+        assert_eq!(audited.claims.len(), 1);
+        let recovered_claim = &audited.claims[0];
+        assert_eq!(recovered_claim.seq, first.seq);
+        assert_eq!(
+            recovered_claim.address,
+            serde_json::to_value(&address).unwrap()
+        );
+        assert_eq!(
+            recovered_claim.snapshot_digest,
+            "sha256:checkpoint-25bf4b66"
+        );
+        assert_eq!(recovered_claim.generation, 9);
+        assert_eq!(recovered_claim.decision_time, Some(100));
+        assert_eq!(
+            audited
+                .receipts
+                .get("claim-B2-25bf4b66")
+                .map(String::as_str),
+            Some("receipt-B2-25bf4b66")
+        );
+
+        let key = (address.journal_key(), "p1".to_owned());
+        let recovered = route_evidence::replay(&replayed.route_outcomes[&key], "p1").unwrap();
+        let independent_events = audited
+            .route_events
+            .iter()
+            .filter(|event| event.task == key.0 && event.scope == key.1)
+            .collect::<Vec<_>>();
+        assert_eq!(independent_events.len(), 3);
+        assert_eq!(independent_events.last().unwrap().seq, audited.cursor);
+        let independently_recovered = route_evidence::replay(
+            &independent_events
+                .iter()
+                .map(|event| event.evidence.clone())
+                .collect::<Vec<_>>(),
+            "p1",
+        )
+        .unwrap();
+        assert_eq!(independently_recovered, recovered);
+        assert_eq!(
+            independently_recovered.attempts[0].operation_id.as_deref(),
+            Some("op-9")
+        );
+        assert_eq!(
+            independently_recovered.attempts[0]
+                .acknowledgement
+                .as_deref(),
+            Some("lost")
+        );
+        assert_eq!(
+            independently_recovered.attempts[0]
+                .recipient_effect
+                .as_deref(),
+            Some("observed")
+        );
+        assert_eq!(
+            independently_recovered.attempts[0].decisive_warnings[0],
+            "check recipient effect before retry"
+        );
         remove_journal(&journal);
     }
 
