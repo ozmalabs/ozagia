@@ -216,6 +216,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if data.get("revision_hash").and_then(Value::as_str)
                     != Some(row.revision_hash.as_str())
                     || data.get("revision").and_then(Value::as_u64) != Some(row.revision)
+                    || row.revision_hash != current_revision
                     || !matches!(row.state.as_str(), "queued" | "running" | "waiting")
                     || attempts.contains_key(id)
                 {
@@ -250,6 +251,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if data.get("revision_hash").and_then(Value::as_str)
                     != Some(row.revision_hash.as_str())
                     || data.get("revision").and_then(Value::as_u64) != Some(row.revision)
+                    || row.revision_hash != current_revision
                     || !matches!(row.state.as_str(), "queued" | "running" | "waiting")
                 {
                     return Err("attempt start does not match claimable pinned work".into());
@@ -440,7 +442,8 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 "state": attempt.state,
                 "revision": attempt.revision,
                 "revision_hash": attempt.revision_hash,
-                "last_seq": attempt.last_seq
+                "last_seq": attempt.last_seq,
+                "stale": attempt.revision_hash != current_revision
             })).collect::<Vec<_>>(),"authority":"read_only_projection"}),
     )
 }
@@ -1051,6 +1054,64 @@ mod journal_tests {
                 .unwrap_err()
                 .contains("cause and source state")
         );
+    }
+
+    #[test]
+    fn queued_attempt_is_stale_after_intent_revision_changes() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let h1 = required_string(&first, "record_hash").unwrap().to_owned();
+        let second = lifecycle_record(
+            2,
+            Some(&h1),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h2 = required_string(&second, "record_hash").unwrap().to_owned();
+        let third = lifecycle_record(
+            3,
+            Some(&h2),
+            "attempt.queued",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
+                "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h3 = required_string(&third, "record_hash").unwrap().to_owned();
+        let fourth = lifecycle_record(
+            4,
+            Some(&h3),
+            "intent.revised",
+            revision_payload("intent-1", 2, Some(&revision), "changed"),
+        );
+        let h4 = required_string(&fourth, "record_hash").unwrap().to_owned();
+        let projected = project_work(
+            &journal(&[first.clone(), second.clone(), third.clone(), fourth.clone()]),
+            "intent-1",
+        )
+        .unwrap();
+        assert_eq!(projected["work"][0]["stale"], true);
+        assert_eq!(projected["attempts"][0]["stale"], true);
+
+        let started = lifecycle_record(
+            5,
+            Some(&h4),
+            "attempt.started",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1", "work_id":"work-1",
+                "revision":1, "revision_hash":revision, "previous_state":"queued"
+            }),
+        );
+        assert!(project_work(
+            &journal(&[first, second, third, fourth, started]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("claimable pinned work"));
     }
 
     #[test]
