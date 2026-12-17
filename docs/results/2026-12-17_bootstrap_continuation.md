@@ -2457,6 +2457,22 @@ Result: formatting clean; client 18 passed (2 suites); six focused Python dirty,
 stale-CI, revoked-scope, cycle, dangling-edge and missing-member regressions
 passed.
 
+## Fresh B4 replay, request-boundary, and MR1 joined canaries
+
+Ran the preserved branch-join fixtures from the B4 checkout with
+`OZAGIA_MR1_MANIFEST` set to this branch's Rust route-policy crate. The
+lost-edit-reply recovery, route request boundary, and four-attempt MR1 replay
+canaries all passed: 3 tests, 19.02s. These assert the offline replay adapter's
+idempotent recovery, scope/revision/request binding, and accepted/reopened
+review credit behavior on the fixture. They do not bind the B2 journal, invoke a
+live provider, or authorize dispatch.
+
+Exact invocation:
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4 && OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply tests/test_harness_native.py::test_bootstrap_b4_route_request_boundary tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
 ## Fresh B1 Python/Rust parity on identical authorized bytes
 
 Loaded the explicitly authorized machine-local `.ozagia/portfolio.json` once
