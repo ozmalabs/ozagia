@@ -6,7 +6,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-ozagia-config = { path = "../ozagia-config" }
+ozagia-config = { path = "../ozagia-config", version = "0.1.0" }
 toml = "=0.8.19"
 
 [dev-dependencies]
