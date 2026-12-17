@@ -229,6 +229,12 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                     task.status.trim().to_ascii_lowercase(),
                     task.ci.state.clone(),
                     task.source_revision_state.clone(),
+                    matches!((&task.plan, &task.local_id), (Some(plan), Some(local_id))
+                        if !plan.trim().is_empty()
+                            && !local_id.trim().is_empty()
+                            && !plan.contains(':')
+                            && !local_id.contains(':')
+                            && task.id == format!("{}:{}:{}", task.project, plan, local_id)),
                 ),
             )
         })
@@ -337,11 +343,12 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             .flatten()
             .filter(|dependency| {
                 !tasks_by_id.get(dependency.as_str()).is_some_and(
-                    |(status, ci_state, source_state)| {
+                    |(status, ci_state, source_state, identity_valid)| {
                         id_counts.get(*dependency).copied() == Some(1)
                             && is_verified_completion(status)
                             && ci_state == "passed"
                             && source_state.as_deref() == Some("current")
+                            && *identity_valid
                     },
                 )
             })
@@ -367,11 +374,12 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                 .map_or(true, |dependencies| {
                     dependencies.iter().all(|dependency| {
                         tasks_by_id.get(dependency.as_str()).is_some_and(
-                            |(status, ci_state, source_state)| {
+                            |(status, ci_state, source_state, identity_valid)| {
                                 id_counts.get(dependency).copied() == Some(1)
                                     && is_verified_completion(status)
                                     && ci_state == "passed"
                                     && source_state.as_deref() == Some("current")
+                                    && *identity_valid
                             },
                         )
                     })

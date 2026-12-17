@@ -1699,6 +1699,25 @@ on snapshot `beb5949219f7b9bc0e8ae1e453af4a68b47c21636846d9f515efbca529f8f9a2`
 compared Python and Rust brief and impact JSON exactly; all six impact
 consumers matched. No graph or journal writes.
 
+## Verified prerequisites require qualified identity consistency
+
+The Rust B3 queue's prerequisite gate now checks that any task treated as
+`verified_done` has a self-consistent qualified identity (`project:plan:local_id`)
+in addition to unique ID, terminal success status, passed CI, and current source
+pin. Previously the prerequisite lookup used status/CI/source fields without
+considering whether its `plan`/`local_id` fields contradicted its qualified ID;
+a malformed row could therefore release a consumer blocker while itself was
+quarantined later in iteration. The candidate is now also ambiguous. Regression
+`candidates_require_verified_completed_prerequisites` mutates the completed
+prerequisite identity and verifies neither row becomes a candidate/verified
+completion.
+
+Verification after final edits: queue rustfmt check clean; queue tests 24
+passed; admission tests 15 passed; client tests 13 passed. Current authorized
+read-only graph snapshot `383198e46cb008a875b12657bb773ec2fd141e09323bb31304712a9fdfbf81fd`
+remains 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous.
+No journal mutation or admission occurred.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
