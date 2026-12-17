@@ -515,7 +515,7 @@ class Coordinator:
             atomic_write(self.directory / f'{worker_id}.json', json.dumps({
                 'id': worker_id, 'session': state.session, 'title': assignment.title,
                 'state': status, 'detail': detail, 'transcript': transcript,
-                'calls': calls, 'edits': edits, 'failed_calls': failed_calls,
+                'calls': calls, 'edits': edits, 'failed_calls': failed_calls, 'model_turns': steps,
                 'tools_by_name': dict(sorted(tools_by_name.items())),
                 'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
                 'kind': kind, 'changes': changes, 'handovers': handovers,

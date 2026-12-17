@@ -3774,8 +3774,8 @@ TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-pol
 ## B4 worker-level model, tool, latency and failure telemetry
 
 Coordinator worker records now persist the pinned model option, bounded
-elapsed milliseconds, total and failed tool-call counts, and sorted per-tool
-counts. The scripted failure regression proves the partial worklog contains
+elapsed milliseconds, model-turn and total/failed tool-call counts, and sorted
+per-tool counts. The scripted failure regression proves the partial worklog contains
 these fields even when an edit tool fails and the worker needs review. This
 captures failure cost in elapsed time and tool activity without scraping raw
 provider output.

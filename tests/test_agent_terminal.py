@@ -567,6 +567,7 @@ def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monk
     assert status == 'Needs review'
     assert worker['model'] == 'fixture/model-r3'
     assert worker['calls'] == 2 and worker['failed_calls'] == 1
+    assert worker['model_turns'] == 1
     assert worker['tools_by_name'] == {'edit': 1, 'read': 1}
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
 
