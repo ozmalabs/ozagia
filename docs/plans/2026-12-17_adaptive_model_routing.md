@@ -96,6 +96,33 @@ use a broad prior and the existing capability matcher. Discount correlated
 leaderboards and shrink evidence transfer across releases. Keep user preference
 separate from measured ability.
 
+**Release discontinuities:** version numbers are identifiers, not distances
+in ability space. A minor release can change one skill dramatically or regress
+another. Give each resolved revision its own estimates. Transfer family evidence
+only where validated for that skill; never cap the difference between siblings.
+On an unexplained alias change, keep old receipts with the old identity and
+mark the new deployment uncertain until resolved.
+
+Capture user comparisons as scoped, revisable evidence, distinct from a pin
+or a verified trial. Record direction, qualitative magnitude, task, comparator,
+source and any missing details. A strong report can influence a cold-start
+recommendation without inventing a numerical score or extra observations.
+Initial Ozma observations (2026-12-17):
+
+- The operator reports a very large advantage for GPT-6.3 Astra over the 6.2
+  baseline on architecture. Preserve the baseline label until its exact variant
+  is known. Do not extend the advantage to routine coordination or coding.
+- The operator reports an unexpectedly large improvement for DeepSeek 1214.
+  The exact comparison build and skill scope are unresolved; prioritize a
+  matched comparison rather than assigning a boost to every skill.
+
+MR2 regression: replay small version increments with a large design improvement,
+flat coordination and a coding regression. Verify that the estimates diverge
+independently. Compare architectural proposals blind on the same frozen graph,
+constraints and budget; score dependency correctness, trade-offs, migration
+feasibility and later rework. Keep subjective preference and downstream evidence
+visible separately, including cases where they disagree.
+
 **First estimator:** for binary rubric outcomes use a Beta prior per ability,
 task family and difficulty band. For effective successes `s` and failures `f`,
 posterior mean is `(alpha + s)/(alpha + beta + s + f)`. Weight by recency,
