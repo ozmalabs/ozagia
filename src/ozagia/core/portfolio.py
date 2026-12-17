@@ -377,7 +377,7 @@ def _git_state(root: Path, declared_revision: Any) -> dict[str, Any]:
 def _cycles(tasks: list[dict[str, Any]], edges: list[dict[str, str]]) -> list[list[str]]:
     adjacency: dict[str, list[str]] = {task["id"]: [] for task in tasks}
     for edge in edges:
-        if edge.get("state") == "unresolved":
+        if edge.get("kind") != "depends_on" or edge.get("state") == "unresolved":
             continue
         if edge["from"] in adjacency and edge["to"] in adjacency:
             adjacency[edge["from"]].append(edge["to"])

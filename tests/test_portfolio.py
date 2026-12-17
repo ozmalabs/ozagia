@@ -120,6 +120,26 @@ def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     assert graph["members"][1]["omissions"][0]["state"] == "missing_or_unreadable"
 
 
+def test_impact_relation_cycle_does_not_make_dependency_cycle(tmp_path):
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| A | — | Team | task A |
+| B | — | Team | task B |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": ".", "plans": [{"id": "dag", "path": "plan.md"}]
+    }], "links": [
+        {"kind": "impacts", "from": "repo:dag:A", "to": "repo:dag:B"},
+        {"kind": "impacts", "from": "repo:dag:B", "to": "repo:dag:A"}
+    ]}))
+
+    graph = portfolio.load(manifest)
+    assert graph["cycles"] == []
+    assert graph["critical_path"]["state"] == "complete"
+    assert len(graph["critical_path"]["tasks"]) == 1
+
+
 def test_brief_and_impact_share_stable_snapshot(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|

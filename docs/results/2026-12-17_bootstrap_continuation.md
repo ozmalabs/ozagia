@@ -145,6 +145,21 @@ cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Carg
 cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check
 ```
 
+## Graph cycles are dependency cycles only
+
+The Python portfolio graph's cycle detector previously traversed every resolved edge, including `impacts` relationships, while critical-path ordering only uses `depends_on`. It now detects cycles only among dependency edges. Added a regression with reciprocal declared impact links and no task dependencies; graph cycles remain empty and the critical path remains complete with a one-task path. Existing dependency-cycle regression continues to assert the dependency cycle is detected.
+
+Verification: Python portfolio and CLI tests 55 passed; scoped Ruff passed; Rust portfolio-view tests 8 passed; Rust client CLI tests 3 passed. On one authorized `.ozagia/portfolio.json` export, Python `critical_path` and Rust client `critical-path` returned identical outputs for the same snapshot (13-task partial path, zero cycles, unresolved prerequisites retained). No source plan, manifest, or sibling checkout was modified.
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py tests/test_cli.py
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-cycle-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-cycle-parity.json > /tmp/ozagia-cycle-rust.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
