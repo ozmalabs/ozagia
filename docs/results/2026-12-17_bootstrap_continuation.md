@@ -2953,6 +2953,9 @@ The end-to-end B3 coordinator remains gated by an authorized current-source
 queue candidate, accepted B2 journal claim/fencing API, host lease integration,
 and G2 authorization binding. B4 scripted inspect/edit/test/checkpoint/review
 and interrupt/reconcile paths are covered, but do not establish live model
-qualification or independent human/org review. B5 here is a synthetic
-producer-consumer run with independent Python and Rust journal readers, not the
-full two-native-worker portfolio run or production restart/claim coordinator.
+qualification or independent human/org review. The full current scripted native
+agent module also passed: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-native-state
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py`
+→ 69 passed in 30.43s. B5 here is a synthetic producer-consumer run with
+independent Python and Rust journal readers, not the full two-native-worker
+portfolio run or production restart/claim coordinator.
