@@ -201,13 +201,13 @@ pub fn scan_bytes(data: Option<&[u8]>) -> Result<JournalScan, JournalError> {
         let object = parsed.as_object().ok_or_else(|| {
             JournalError::Integrity(format!("line {line_number} is not a JSON object"))
         })?;
-        let canonical = canonical_json(&parsed)?;
+        let canonical = canonical_json(&parsed).map_err(persisted_error)?;
         if canonical != text {
             return Err(JournalError::Integrity(format!(
                 "line {line_number} is not in canonical form"
             )));
         }
-        let record = validate_record(&parsed)?;
+        let record = validate_record(&parsed).map_err(persisted_error)?;
         let sequence = record["seq"].as_i64().expect("validated sequence");
         let previous = record["prev_hash"].as_str().map(str::to_owned);
         if let Some(prior_seq) = previous_seq {
@@ -244,6 +244,16 @@ pub fn scan_bytes(data: Option<&[u8]>) -> Result<JournalScan, JournalError> {
         complete_bytes,
         exists: true,
     })
+}
+
+// A bound violation in bytes already persisted in the journal is corruption,
+// matching Python's OutcomeRecord.from_dict wrapper. Bounds remains distinct
+// for caller-supplied paging arguments.
+fn persisted_error(error: JournalError) -> JournalError {
+    match error {
+        JournalError::Bounds(message) => JournalError::Integrity(message),
+        other => other,
+    }
 }
 
 fn validate_record(record: &Value) -> Result<&Map<String, Value>, JournalError> {
@@ -286,7 +296,7 @@ fn validate_record(record: &Value) -> Result<&Map<String, Value>, JournalError> 
         .as_str()
         .ok_or_else(|| JournalError::Integrity("outcome event must be text".into()))?;
     validate_event_name(event)?;
-    let expected_payload = payload_schema(event)
+    payload_schema(event)
         .ok_or_else(|| JournalError::Unsupported(format!("unknown outcome event {event:?}")))?;
     validate_identifier(
         record["intent_id"].as_str().unwrap_or_default(),
@@ -299,11 +309,6 @@ fn validate_record(record: &Value) -> Result<&Map<String, Value>, JournalError> 
     let payload = record["payload"]
         .as_object()
         .ok_or_else(|| JournalError::Integrity("payload must be a mapping".into()))?;
-    if payload.get("schema").and_then(Value::as_str) != Some(expected_payload) {
-        return Err(JournalError::Integrity(format!(
-            "payload schema must be {expected_payload:?}"
-        )));
-    }
     validate_payload(&Value::Object(payload.clone()))?;
     let key = record["idempotency_key"].as_str().unwrap_or_default();
     if key.is_empty() || key.len() > 192 || !valid_identifier_chars(key, true) {
@@ -704,6 +709,31 @@ mod tests {
                 )
                 .unwrap();
             assert_eq!(actual, case["expected"], "fixture {}", case["name"]);
+        }
+    }
+
+    #[test]
+    fn python_authored_validation_fixtures_match_acceptance_classes() {
+        let fixture: Value =
+            serde_json::from_str(include_str!("../fixtures/validation.v1.json")).unwrap();
+        assert_eq!(
+            fixture["schema"],
+            "ozagia.outcomes.journal-validation-fixtures.v1"
+        );
+        for case in fixture["cases"].as_array().unwrap() {
+            let bytes = case["journal"].as_str().unwrap().as_bytes();
+            let actual = scan_bytes(Some(bytes));
+            let expected = case["expected"].as_str().unwrap();
+            match (expected, actual) {
+                ("accepted", Ok(_)) => {}
+                ("integrity", Err(JournalError::Integrity(_))) => {}
+                ("unsupported", Err(JournalError::Unsupported(_))) => {}
+                ("bounds", Err(JournalError::Bounds(_))) => {}
+                (_, result) => panic!(
+                    "fixture {} expected {expected}, received {result:?}",
+                    case["name"]
+                ),
+            }
         }
     }
 }
