@@ -5,13 +5,21 @@
 //! built-ins using Python's recursive table/list replacement rules, and
 //! validates every resolved definition.
 
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 use serde_json::{Map, Value};
 
 use crate::{validate_aperture, ApertureError};
 
+pub const MAX_APERTURE_SOURCE_FILES: usize = 128;
+pub const MAX_APERTURE_SOURCE_BYTES: usize = 1024 * 1024;
+pub const MAX_APERTURE_TOTAL_SOURCE_BYTES: usize = 4 * 1024 * 1024;
+
 const BUILTINS: &str = include_str!("../fixtures/builtin-apertures.v1.json");
+
+fn error(field: &str, message: impl Into<String>) -> ApertureError {
+    ApertureError(format!("{field}: {}", message.into()))
+}
 
 fn catalog_error(message: impl Into<String>) -> ApertureError {
     ApertureError(message.into())
@@ -94,6 +102,168 @@ pub fn resolve_apertures(
         output.insert(resolved_id.to_owned(), definition);
     }
     Ok(output)
+}
+
+/// Parse and apply repository aperture files supplied as `(path, bytes)`.
+///
+/// The caller owns secure root selection and directory enumeration and should
+/// obtain bytes through a bounded filesystem read. This function filters
+/// `.toml` sources, applies them in path order, fills an omitted ID from the
+/// filename, recursively overlays tables on the matching built-in, and
+/// validates the resulting definition. It caps inputs at 128 files, 1 MiB per
+/// file and 4 MiB total.
+pub fn repo_apertures_from_sources<I, P, B>(
+    sources: I,
+) -> Result<BTreeMap<String, Value>, ApertureError>
+where
+    I: IntoIterator<Item = (P, B)>,
+    P: Into<String>,
+    B: AsRef<[u8]>,
+{
+    let mut sources = sources
+        .into_iter()
+        .map(|(path, bytes)| (path.into(), bytes))
+        .filter(|(path, _)| path.ends_with(".toml"))
+        .collect::<Vec<_>>();
+    sources.sort_by(|left, right| left.0.cmp(&right.0));
+    if sources.len() > MAX_APERTURE_SOURCE_FILES {
+        return Err(error(
+            "apertures",
+            format!("exceeds {MAX_APERTURE_SOURCE_FILES} source files"),
+        ));
+    }
+
+    let builtins = builtin_apertures()?;
+    let mut output = BTreeMap::new();
+    let mut total_bytes = 0usize;
+    for (path, bytes) in sources {
+        let bytes = bytes.as_ref();
+        if bytes.len() > MAX_APERTURE_SOURCE_BYTES {
+            return Err(ApertureError(format!(
+                "{path}: exceeds the {MAX_APERTURE_SOURCE_BYTES}-byte read limit"
+            )));
+        }
+        total_bytes = total_bytes.saturating_add(bytes.len());
+        if total_bytes > MAX_APERTURE_TOTAL_SOURCE_BYTES {
+            return Err(error(
+                "apertures",
+                format!("exceeds the {MAX_APERTURE_TOTAL_SOURCE_BYTES}-byte total limit"),
+            ));
+        }
+        let source = std::str::from_utf8(bytes)
+            .map_err(|error| ApertureError(format!("{path}: {error}")))?;
+        let parsed: toml::Value =
+            toml::from_str(source).map_err(|error| ApertureError(format!("{path}: {error}")))?;
+        let mut definition = toml_to_json(parsed);
+        let data = definition
+            .as_object_mut()
+            .ok_or_else(|| error("aperture", "must be a table/object"))?;
+        if !data.contains_key("id") {
+            let stem = Path::new(&path)
+                .file_stem()
+                .and_then(|stem| stem.to_str())
+                .ok_or_else(|| ApertureError(format!("{path}: invalid aperture filename")))?;
+            data.insert("id".to_owned(), Value::String(stem.to_owned()));
+        }
+        let base = data
+            .get("id")
+            .and_then(Value::as_str)
+            .and_then(|id| builtins.get(id))
+            .cloned()
+            .unwrap_or_else(|| Value::Object(Map::new()));
+        definition = merge_json(&base, &definition);
+        let definition = validate_aperture(&definition)
+            .map_err(|error| ApertureError(format!("{path}: {error}")))?;
+        output.insert(definition["id"].as_str().unwrap().to_owned(), definition);
+    }
+    Ok(output)
+}
+
+/// Discover and load repository apertures below `root` using bounded,
+/// no-follow filesystem operations. A missing aperture directory yields an
+/// empty map. The Unix backend rejects symlinked path components; other
+/// platforms currently fail closed through `ozagia-fs`.
+pub fn repo_apertures(root: impl AsRef<Path>) -> Result<BTreeMap<String, Value>, ApertureError> {
+    use std::ffi::OsStr;
+
+    let root = root.as_ref();
+    let directory = root.join("ozagia/apertures");
+    let names = match ozagia_fs::read_dir_names(root, &directory, 4096) {
+        Ok(names) => names,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return Ok(BTreeMap::new());
+        }
+        Err(error) => {
+            return Err(ApertureError(format!("{}: {error}", directory.display())));
+        }
+    };
+
+    let mut sources = Vec::new();
+    let mut total_bytes = 0usize;
+    for name in names {
+        if Path::new(&name).extension() != Some(OsStr::new("toml")) {
+            continue;
+        }
+        if sources.len() >= MAX_APERTURE_SOURCE_FILES {
+            return Err(error(
+                "apertures",
+                format!("exceeds {MAX_APERTURE_SOURCE_FILES} source files"),
+            ));
+        }
+        name.to_str()
+            .ok_or_else(|| error("apertures", "source filename is not valid UTF-8"))?;
+        let path = directory.join(&name);
+        let bytes = ozagia_fs::read_bytes(root, &path, MAX_APERTURE_SOURCE_BYTES as i64)
+            .map_err(|error| ApertureError(format!("{}: {error}", path.display())))?;
+        total_bytes = total_bytes.saturating_add(bytes.len());
+        if total_bytes > MAX_APERTURE_TOTAL_SOURCE_BYTES {
+            return Err(error(
+                "apertures",
+                format!("exceeds the {MAX_APERTURE_TOTAL_SOURCE_BYTES}-byte total limit"),
+            ));
+        }
+        sources.push((path.to_string_lossy().into_owned(), bytes));
+    }
+    repo_apertures_from_sources(sources)
+}
+
+fn merge_json(base: &Value, override_value: &Value) -> Value {
+    match (base.as_object(), override_value.as_object()) {
+        (Some(base), Some(override_object)) => {
+            let mut merged = base.clone();
+            for (key, value) in override_object {
+                let next = match merged.get(key) {
+                    Some(existing) => merge_json(existing, value),
+                    None => value.clone(),
+                };
+                merged.insert(key.clone(), next);
+            }
+            Value::Object(merged)
+        }
+        _ => override_value.clone(),
+    }
+}
+
+fn toml_to_json(value: toml::Value) -> Value {
+    match value {
+        toml::Value::String(value) => Value::String(value),
+        toml::Value::Integer(value) => Value::Number(value.into()),
+        toml::Value::Float(value) => serde_json::Number::from_f64(value)
+            .map(Value::Number)
+            .unwrap_or_else(|| Value::Object(Map::new())),
+        toml::Value::Boolean(value) => Value::Bool(value),
+        // Python tomllib returns date/time objects, which aperture fields
+        // reject. Keep a non-string/non-number JSON shape instead of turning
+        // them into strings during serde conversion.
+        toml::Value::Datetime(_) => Value::Object(Map::new()),
+        toml::Value::Array(values) => Value::Array(values.into_iter().map(toml_to_json).collect()),
+        toml::Value::Table(values) => Value::Object(
+            values
+                .into_iter()
+                .map(|(key, value)| (key, toml_to_json(value)))
+                .collect(),
+        ),
+    }
 }
 
 fn merge_objects(mut base: Map<String, Value>, overlay: Map<String, Value>) -> Map<String, Value> {

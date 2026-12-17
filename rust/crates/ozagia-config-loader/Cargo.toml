@@ -6,8 +6,8 @@ license = "MIT"
 rust-version = "1.70"
 
 [dependencies]
-ozagia-config = { path = "../ozagia-config" }
-ozagia-security-config = { path = "../ozagia-security-config" }
+ozagia-config = { path = "../ozagia-config", version = "0.1.0" }
+ozagia-security-config = { path = "../ozagia-security-config", version = "0.1.0" }
 toml = "=0.8.19"
 
 [dev-dependencies]

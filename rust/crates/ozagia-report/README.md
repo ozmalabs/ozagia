@@ -73,3 +73,24 @@ TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-t
   CARGO_BUILD_JOBS=1 cargo test --offline --locked -p ozagia-report \
   --manifest-path rust/Cargo.toml
 ```
+
+## O7 graph reader and HTML report
+
+read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
+root-relative path through `ozagia-fs::read_bytes`. It decodes UTF-8 JSON,
+requires an object, and returns typed categories for missing paths, read errors,
+malformed JSON, non-object JSON, root escapes, negative limits and oversized
+files. The Unix backend rejects symlinks and non-regular files. Other platforms
+currently fail closed in `ozagia-fs`. The shared fixture compares ordinary
+success/error categories with Python; Rust security tests cover root escape,
+size limits, negative limits and symlinks. Parser and OS diagnostic text can
+differ. The helper does no default-path discovery and is not wired to a runtime
+caller.
+
+The report crate does not infer a root or default graph path, and it does not
+wire graph loading, aperture selection, or rendering into a runtime. The
+`render_html` output is self-contained, uses deterministic force/layered/
+timeline/matrix/table layouts, escapes markup and script JSON, and includes no
+external resources. Non-Unix filesystem support, runtime dispatch and
+platform packaging remain separate gates. Python remains the runtime
+authority.

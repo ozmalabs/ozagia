@@ -1,0 +1,1664 @@
+[
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>html-force view — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>html-force view</h1><p class=\"meta\">aperture <strong>html-force</strong> · layout <strong>force</strong> · seed 5 · 9 nodes · 12 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"force\"><svg id=\"graph-svg\" viewBox=\"0 0 960 640\" data-layout=\"force\" role=\"img\" aria-label=\"Graph view\">\n<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#8a99a8\"></path></marker></defs>\n<g class=\"edges\">\n<line x1=\"838.3\" y1=\"592.0\" x2=\"592.9\" y2=\"367.8\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:1\"><title>contains: 0 → 1</title></line>\n<line x1=\"838.3\" y1=\"592.0\" x2=\"525.7\" y2=\"592.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:2\"><title>contains: 0 → 2</title></line>\n<line x1=\"592.9\" y1=\"367.8\" x2=\"306.1\" y2=\"592.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:defines:3\"><title>defines: 1 → 3</title></line>\n<line x1=\"592.9\" y1=\"367.8\" x2=\"343.7\" y2=\"326.9\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:has_test:4\"><title>has_test: 1 → 4</title></line>\n<line x1=\"592.9\" y1=\"367.8\" x2=\"525.7\" y2=\"592.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:imports:2\"><title>imports: 1 → 2</title></line>\n<line x1=\"592.9\" y1=\"367.8\" x2=\"912.0\" y2=\"259.7\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:mystery_edge:8\"><title>mystery_edge: 1 → 8</title></line>\n<line x1=\"525.7\" y1=\"592.0\" x2=\"592.9\" y2=\"367.8\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:2:imports:1\"><title>imports: 2 → 1</title></line>\n<line x1=\"343.7\" y1=\"326.9\" x2=\"592.9\" y2=\"367.8\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:mentions_file:1\"><title>mentions_file: 4 → 1</title></line>\n<line x1=\"343.7\" y1=\"326.9\" x2=\"592.9\" y2=\"367.8\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:tests_module:1\"><title>tests_module: 4 → 1</title></line>\n<line x1=\"109.9\" y1=\"592.0\" x2=\"525.7\" y2=\"592.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:in_file:2\"><title>in_file: 5 → 2</title></line>\n<line x1=\"109.9\" y1=\"592.0\" x2=\"343.7\" y2=\"326.9\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:refers_to:4\"><title>refers_to: 5 → 4</title></line>\n<line x1=\"809.8\" y1=\"48.0\" x2=\"592.9\" y2=\"367.8\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:7:changes:1\"><title>changes: 7 → 1</title></line>\n</g><g class=\"nodes\">\n<g class=\"node\" data-node=\"0\" tabindex=\"0\" role=\"button\" aria-label=\"demo\"><circle cx=\"838.3\" cy=\"592.0\" r=\"14.6\" fill=\"#b07d2b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"838.3\" y=\"619.599659991242\" text-anchor=\"middle\" class=\"node-label\">demo</text><title>demo [Repo]</title></g>\n<g class=\"node\" data-node=\"1\" tabindex=\"0\" role=\"button\" aria-label=\"src/app.py\"><circle cx=\"592.9\" cy=\"367.8\" r=\"22.0\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"592.9\" y=\"402.8\" text-anchor=\"middle\" class=\"node-label\">src/app.py</text><title>src/app.py [File]</title></g>\n<g class=\"node\" data-node=\"2\" tabindex=\"0\" role=\"button\" aria-label=\"tests/test_app.py\"><circle cx=\"525.7\" cy=\"592.0\" r=\"17.3\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"525.7\" y=\"622.3333286666655\" text-anchor=\"middle\" class=\"node-label\">tests/test_app.py</text><title>tests/test_app.py [File]</title></g>\n<g class=\"node\" data-node=\"3\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"306.1\" cy=\"592.0\" r=\"12.7\" fill=\"#6b5b95\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"306.1\" y=\"617.6666643333327\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [Symbol]</title></g>\n<g class=\"node\" data-node=\"4\" tabindex=\"0\" role=\"button\" aria-label=\"test_build\"><circle cx=\"343.7\" cy=\"326.9\" r=\"17.3\" fill=\"#2c7a7b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"343.7\" y=\"357.2333286666655\" text-anchor=\"middle\" class=\"node-label\">test_build</text><title>test_build [Test]</title></g>\n<g class=\"node\" data-node=\"5\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"109.9\" cy=\"592.0\" r=\"14.6\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"109.9\" y=\"619.599659991242\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [other]</title></g>\n<g class=\"node\" data-node=\"6\" tabindex=\"0\" role=\"button\" aria-label=\"docs/view.md\"><circle cx=\"48.0\" cy=\"48.0\" r=\"8.0\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"48.0\" y=\"69.0\" text-anchor=\"middle\" class=\"node-label\">docs/view.md</text><title>docs/view.md [other]</title></g>\n<g class=\"node\" data-node=\"7\" tabindex=\"0\" role=\"button\" aria-label=\"abc123\"><circle cx=\"809.8\" cy=\"48.0\" r=\"12.7\" fill=\"#2f7d6d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"809.8\" y=\"73.66666433333275\" text-anchor=\"middle\" class=\"node-label\">abc123</text><title>abc123 [Commit]</title></g>\n<g class=\"node\" data-node=\"8\" tabindex=\"0\" role=\"button\" aria-label=\"not in the aperture\"><circle cx=\"912.0\" cy=\"259.7\" r=\"12.7\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"912.0\" y=\"285.3666643333327\" text-anchor=\"middle\" class=\"node-label\">not in the aperture</text><title>not in the aperture [other]</title></g>\n</g>\n</svg></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>commit</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#c0504d\"></span><strong>file</strong><span class=\"muted\"> (2)</span></li>\n<li><span class=\"swatch\" style=\"background:#3b6ea5\"></span><strong>other</strong><span class=\"muted\"> (3)</span></li>\n<li><span class=\"swatch\" style=\"background:#b07d2b\"></span><strong>repo</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#6b5b95\"></span><strong>symbol</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#2c7a7b\"></span><strong>test</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>/tmp/demo</dd>\n<dt>head</dt><dd>abc123</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>2026-11-16T10:00:00</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"html-force\", \"edges\": [{\"attrs\": {}, \"id\": \"e:0:contains:1\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"1\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:0:contains:2\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"2\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:1:defines:3\", \"raw_type\": \"defines\", \"src\": \"1\", \"tgt\": \"3\", \"type\": \"defines\"}, {\"attrs\": {}, \"id\": \"e:1:has_test:4\", \"raw_type\": \"has_test\", \"src\": \"1\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:1:imports:2\", \"raw_type\": \"imports\", \"src\": \"1\", \"tgt\": \"2\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:1:mystery_edge:8\", \"raw_type\": \"mystery_edge\", \"src\": \"1\", \"tgt\": \"8\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:2:imports:1\", \"raw_type\": \"imports\", \"src\": \"2\", \"tgt\": \"1\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:4:mentions_file:1\", \"raw_type\": \"mentions_file\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:4:tests_module:1\", \"raw_type\": \"tests_module\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:in_file:2\", \"raw_type\": \"in_file\", \"src\": \"5\", \"tgt\": \"2\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:refers_to:4\", \"raw_type\": \"refers_to\", \"src\": \"5\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:7:changes:1\", \"raw_type\": \"changes\", \"src\": \"7\", \"tgt\": \"1\", \"type\": \"changes\"}], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"commit\", \"label\": \"commit\"}, {\"collapsed\": 0, \"count\": 2, \"id\": \"file\", \"label\": \"file\"}, {\"collapsed\": 0, \"count\": 3, \"id\": \"other\", \"label\": \"other\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"repo\", \"label\": \"repo\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"symbol\", \"label\": \"symbol\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"test\", \"label\": \"test\"}], \"layout\": {\"kind\": \"force\", \"seed\": 5}, \"legend\": {\"color\": {\"commit\": \"#2f7d6d\", \"file\": \"#c0504d\", \"other\": \"#3b6ea5\", \"repo\": \"#b07d2b\", \"symbol\": \"#6b5b95\", \"test\": \"#2c7a7b\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"name\": \"demo\", \"root\": \"/tmp/demo\"}, \"group\": \"repo\", \"id\": \"0\", \"key\": \"repo:\", \"label\": \"demo\", \"raw_type\": \"Repo\", \"type\": \"Repo\", \"weight\": 0.222222}, {\"attrs\": {\"language\": \"py\", \"name\": \"src/app.py\", \"path\": \"src/app.py\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"file:src/app.py\", \"label\": \"src/app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 1.0}, {\"attrs\": {\"language\": \"py\", \"name\": \"tests/test_app.py\", \"path\": \"tests/test_app.py\"}, \"group\": \"file\", \"id\": \"2\", \"key\": \"file:tests/test_app.py\", \"label\": \"tests/test_app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.444444}, {\"attrs\": {\"file\": \"src/app.py\", \"kind\": \"function\", \"name\": \"build\"}, \"group\": \"symbol\", \"id\": \"3\", \"key\": \"sym:src/app.py::build\", \"label\": \"build\", \"raw_type\": \"Symbol\", \"type\": \"Symbol\", \"weight\": 0.111111}, {\"attrs\": {\"file\": \"tests/test_app.py\", \"name\": \"test_build\"}, \"group\": \"test\", \"id\": \"4\", \"key\": \"test:tests/test_app.py::test_build\", \"label\": \"test_build\", \"raw_type\": \"Test\", \"type\": \"Test\", \"weight\": 0.444444}, {\"attrs\": {\"class\": \"ValueError\", \"file\": \"src/app.py\", \"last_green_commit\": \"deadbeef\", \"message\": \"boom\", \"name\": \"build\"}, \"group\": \"other\", \"id\": \"5\", \"key\": \"failure:build\", \"label\": \"build\", \"raw_type\": \"Failure\", \"type\": \"other\", \"weight\": 0.222222}, {\"attrs\": {\"name\": \"docs/view.md\", \"path\": \"docs/view.md\", \"title\": \"View\"}, \"group\": \"other\", \"id\": \"6\", \"key\": \"doc:docs/view.md\", \"label\": \"docs/view.md\", \"raw_type\": \"Doc\", \"type\": \"other\", \"weight\": 0.0}, {\"attrs\": {\"date\": \"2026-11-15\", \"hash\": \"abc123\", \"name\": \"abc123\", \"subject\": \"Add view\"}, \"group\": \"commit\", \"id\": \"7\", \"key\": \"commit:abc123\", \"label\": \"abc123\", \"raw_type\": \"Commit\", \"type\": \"Commit\", \"weight\": 0.111111}, {\"attrs\": {\"name\": \"not in the aperture\"}, \"group\": \"other\", \"id\": \"8\", \"key\": \"mystery:one\", \"label\": \"not in the aperture\", \"raw_type\": \"Mystery\", \"type\": \"other\", \"weight\": 0.111111}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"root\": \"/tmp/demo\"}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "force",
+    "title": null,
+    "view": {
+      "aperture": "html-force",
+      "edges": [
+        {
+          "attrs": {},
+          "id": "e:0:contains:1",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "1",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:0:contains:2",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "2",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:defines:3",
+          "raw_type": "defines",
+          "src": "1",
+          "tgt": "3",
+          "type": "defines"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:has_test:4",
+          "raw_type": "has_test",
+          "src": "1",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:imports:2",
+          "raw_type": "imports",
+          "src": "1",
+          "tgt": "2",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:mystery_edge:8",
+          "raw_type": "mystery_edge",
+          "src": "1",
+          "tgt": "8",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:2:imports:1",
+          "raw_type": "imports",
+          "src": "2",
+          "tgt": "1",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:mentions_file:1",
+          "raw_type": "mentions_file",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:tests_module:1",
+          "raw_type": "tests_module",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:in_file:2",
+          "raw_type": "in_file",
+          "src": "5",
+          "tgt": "2",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:refers_to:4",
+          "raw_type": "refers_to",
+          "src": "5",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:7:changes:1",
+          "raw_type": "changes",
+          "src": "7",
+          "tgt": "1",
+          "type": "changes"
+        }
+      ],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "commit",
+          "label": "commit"
+        },
+        {
+          "collapsed": 0,
+          "count": 2,
+          "id": "file",
+          "label": "file"
+        },
+        {
+          "collapsed": 0,
+          "count": 3,
+          "id": "other",
+          "label": "other"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "repo",
+          "label": "repo"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "symbol",
+          "label": "symbol"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "test",
+          "label": "test"
+        }
+      ],
+      "layout": {
+        "kind": "force",
+        "seed": 5
+      },
+      "legend": {
+        "color": {
+          "commit": "#2f7d6d",
+          "file": "#c0504d",
+          "other": "#3b6ea5",
+          "repo": "#b07d2b",
+          "symbol": "#6b5b95",
+          "test": "#2c7a7b"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "generated_at": "2026-11-16T10:00:00",
+            "head": "abc123",
+            "name": "demo",
+            "root": "/tmp/demo"
+          },
+          "group": "repo",
+          "id": "0",
+          "key": "repo:",
+          "label": "demo",
+          "raw_type": "Repo",
+          "type": "Repo",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "src/app.py",
+            "path": "src/app.py"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "file:src/app.py",
+          "label": "src/app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 1.0
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "tests/test_app.py",
+            "path": "tests/test_app.py"
+          },
+          "group": "file",
+          "id": "2",
+          "key": "file:tests/test_app.py",
+          "label": "tests/test_app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "file": "src/app.py",
+            "kind": "function",
+            "name": "build"
+          },
+          "group": "symbol",
+          "id": "3",
+          "key": "sym:src/app.py::build",
+          "label": "build",
+          "raw_type": "Symbol",
+          "type": "Symbol",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "file": "tests/test_app.py",
+            "name": "test_build"
+          },
+          "group": "test",
+          "id": "4",
+          "key": "test:tests/test_app.py::test_build",
+          "label": "test_build",
+          "raw_type": "Test",
+          "type": "Test",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "class": "ValueError",
+            "file": "src/app.py",
+            "last_green_commit": "deadbeef",
+            "message": "boom",
+            "name": "build"
+          },
+          "group": "other",
+          "id": "5",
+          "key": "failure:build",
+          "label": "build",
+          "raw_type": "Failure",
+          "type": "other",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "name": "docs/view.md",
+            "path": "docs/view.md",
+            "title": "View"
+          },
+          "group": "other",
+          "id": "6",
+          "key": "doc:docs/view.md",
+          "label": "docs/view.md",
+          "raw_type": "Doc",
+          "type": "other",
+          "weight": 0.0
+        },
+        {
+          "attrs": {
+            "date": "2026-11-15",
+            "hash": "abc123",
+            "name": "abc123",
+            "subject": "Add view"
+          },
+          "group": "commit",
+          "id": "7",
+          "key": "commit:abc123",
+          "label": "abc123",
+          "raw_type": "Commit",
+          "type": "Commit",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "name": "not in the aperture"
+          },
+          "group": "other",
+          "id": "8",
+          "key": "mystery:one",
+          "label": "not in the aperture",
+          "raw_type": "Mystery",
+          "type": "other",
+          "weight": 0.111111
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": "2026-11-16T10:00:00",
+        "head": "abc123",
+        "root": "/tmp/demo"
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>html-layered view — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>html-layered view</h1><p class=\"meta\">aperture <strong>html-layered</strong> · layout <strong>layered</strong> · seed 5 · 9 nodes · 12 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"layered\"><svg id=\"graph-svg\" viewBox=\"0 0 960 420\" data-layout=\"layered\" role=\"img\" aria-label=\"Graph view\">\n<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#8a99a8\"></path></marker></defs>\n<g class=\"edges\">\n<line x1=\"160.0\" y1=\"367.5\" x2=\"800.0\" y2=\"42.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:1\"><title>contains: 0 → 1</title></line>\n<line x1=\"160.0\" y1=\"367.5\" x2=\"800.0\" y2=\"126.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:2\"><title>contains: 0 → 2</title></line>\n<line x1=\"800.0\" y1=\"42.0\" x2=\"800.0\" y2=\"294.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:defines:3\"><title>defines: 1 → 3</title></line>\n<line x1=\"800.0\" y1=\"42.0\" x2=\"800.0\" y2=\"378.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:has_test:4\"><title>has_test: 1 → 4</title></line>\n<line x1=\"800.0\" y1=\"42.0\" x2=\"800.0\" y2=\"126.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:imports:2\"><title>imports: 1 → 2</title></line>\n<line x1=\"800.0\" y1=\"42.0\" x2=\"800.0\" y2=\"210.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:mystery_edge:8\"><title>mystery_edge: 1 → 8</title></line>\n<line x1=\"800.0\" y1=\"126.0\" x2=\"800.0\" y2=\"42.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:2:imports:1\"><title>imports: 2 → 1</title></line>\n<line x1=\"800.0\" y1=\"378.0\" x2=\"800.0\" y2=\"42.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:mentions_file:1\"><title>mentions_file: 4 → 1</title></line>\n<line x1=\"800.0\" y1=\"378.0\" x2=\"800.0\" y2=\"42.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:tests_module:1\"><title>tests_module: 4 → 1</title></line>\n<line x1=\"160.0\" y1=\"157.5\" x2=\"800.0\" y2=\"126.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:in_file:2\"><title>in_file: 5 → 2</title></line>\n<line x1=\"160.0\" y1=\"157.5\" x2=\"800.0\" y2=\"378.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:refers_to:4\"><title>refers_to: 5 → 4</title></line>\n<line x1=\"160.0\" y1=\"52.5\" x2=\"800.0\" y2=\"42.0\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:7:changes:1\"><title>changes: 7 → 1</title></line>\n</g><g class=\"nodes\">\n<g class=\"node\" data-node=\"0\" tabindex=\"0\" role=\"button\" aria-label=\"demo\"><circle cx=\"160.0\" cy=\"367.5\" r=\"14.6\" fill=\"#b07d2b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"160.0\" y=\"395.099659991242\" text-anchor=\"middle\" class=\"node-label\">demo</text><title>demo [Repo]</title></g>\n<g class=\"node\" data-node=\"1\" tabindex=\"0\" role=\"button\" aria-label=\"src/app.py\"><circle cx=\"800.0\" cy=\"42.0\" r=\"22.0\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"800.0\" y=\"77.0\" text-anchor=\"middle\" class=\"node-label\">src/app.py</text><title>src/app.py [File]</title></g>\n<g class=\"node\" data-node=\"2\" tabindex=\"0\" role=\"button\" aria-label=\"tests/test_app.py\"><circle cx=\"800.0\" cy=\"126.0\" r=\"17.3\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"800.0\" y=\"156.3333286666655\" text-anchor=\"middle\" class=\"node-label\">tests/test_app.py</text><title>tests/test_app.py [File]</title></g>\n<g class=\"node\" data-node=\"3\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"800.0\" cy=\"294.0\" r=\"12.7\" fill=\"#6b5b95\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"800.0\" y=\"319.66666433333273\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [Symbol]</title></g>\n<g class=\"node\" data-node=\"4\" tabindex=\"0\" role=\"button\" aria-label=\"test_build\"><circle cx=\"800.0\" cy=\"378.0\" r=\"17.3\" fill=\"#2c7a7b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"800.0\" y=\"408.3333286666655\" text-anchor=\"middle\" class=\"node-label\">test_build</text><title>test_build [Test]</title></g>\n<g class=\"node\" data-node=\"5\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"160.0\" cy=\"157.5\" r=\"14.6\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"160.0\" y=\"185.09965999124196\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [other]</title></g>\n<g class=\"node\" data-node=\"6\" tabindex=\"0\" role=\"button\" aria-label=\"docs/view.md\"><circle cx=\"160.0\" cy=\"262.5\" r=\"8.0\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"160.0\" y=\"283.5\" text-anchor=\"middle\" class=\"node-label\">docs/view.md</text><title>docs/view.md [other]</title></g>\n<g class=\"node\" data-node=\"7\" tabindex=\"0\" role=\"button\" aria-label=\"abc123\"><circle cx=\"160.0\" cy=\"52.5\" r=\"12.7\" fill=\"#2f7d6d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"160.0\" y=\"78.16666433333275\" text-anchor=\"middle\" class=\"node-label\">abc123</text><title>abc123 [Commit]</title></g>\n<g class=\"node\" data-node=\"8\" tabindex=\"0\" role=\"button\" aria-label=\"not in the aperture\"><circle cx=\"800.0\" cy=\"210.0\" r=\"12.7\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"800.0\" y=\"235.66666433333276\" text-anchor=\"middle\" class=\"node-label\">not in the aperture</text><title>not in the aperture [other]</title></g>\n</g>\n</svg></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>commit</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#c0504d\"></span><strong>file</strong><span class=\"muted\"> (2)</span></li>\n<li><span class=\"swatch\" style=\"background:#3b6ea5\"></span><strong>other</strong><span class=\"muted\"> (3)</span></li>\n<li><span class=\"swatch\" style=\"background:#b07d2b\"></span><strong>repo</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#6b5b95\"></span><strong>symbol</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#2c7a7b\"></span><strong>test</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>/tmp/demo</dd>\n<dt>head</dt><dd>abc123</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>2026-11-16T10:00:00</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"html-layered\", \"edges\": [{\"attrs\": {}, \"id\": \"e:0:contains:1\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"1\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:0:contains:2\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"2\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:1:defines:3\", \"raw_type\": \"defines\", \"src\": \"1\", \"tgt\": \"3\", \"type\": \"defines\"}, {\"attrs\": {}, \"id\": \"e:1:has_test:4\", \"raw_type\": \"has_test\", \"src\": \"1\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:1:imports:2\", \"raw_type\": \"imports\", \"src\": \"1\", \"tgt\": \"2\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:1:mystery_edge:8\", \"raw_type\": \"mystery_edge\", \"src\": \"1\", \"tgt\": \"8\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:2:imports:1\", \"raw_type\": \"imports\", \"src\": \"2\", \"tgt\": \"1\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:4:mentions_file:1\", \"raw_type\": \"mentions_file\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:4:tests_module:1\", \"raw_type\": \"tests_module\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:in_file:2\", \"raw_type\": \"in_file\", \"src\": \"5\", \"tgt\": \"2\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:refers_to:4\", \"raw_type\": \"refers_to\", \"src\": \"5\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:7:changes:1\", \"raw_type\": \"changes\", \"src\": \"7\", \"tgt\": \"1\", \"type\": \"changes\"}], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"commit\", \"label\": \"commit\"}, {\"collapsed\": 0, \"count\": 2, \"id\": \"file\", \"label\": \"file\"}, {\"collapsed\": 0, \"count\": 3, \"id\": \"other\", \"label\": \"other\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"repo\", \"label\": \"repo\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"symbol\", \"label\": \"symbol\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"test\", \"label\": \"test\"}], \"layout\": {\"kind\": \"layered\", \"seed\": 5}, \"legend\": {\"color\": {\"commit\": \"#2f7d6d\", \"file\": \"#c0504d\", \"other\": \"#3b6ea5\", \"repo\": \"#b07d2b\", \"symbol\": \"#6b5b95\", \"test\": \"#2c7a7b\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"name\": \"demo\", \"root\": \"/tmp/demo\"}, \"group\": \"repo\", \"id\": \"0\", \"key\": \"repo:\", \"label\": \"demo\", \"raw_type\": \"Repo\", \"type\": \"Repo\", \"weight\": 0.222222}, {\"attrs\": {\"language\": \"py\", \"name\": \"src/app.py\", \"path\": \"src/app.py\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"file:src/app.py\", \"label\": \"src/app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 1.0}, {\"attrs\": {\"language\": \"py\", \"name\": \"tests/test_app.py\", \"path\": \"tests/test_app.py\"}, \"group\": \"file\", \"id\": \"2\", \"key\": \"file:tests/test_app.py\", \"label\": \"tests/test_app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.444444}, {\"attrs\": {\"file\": \"src/app.py\", \"kind\": \"function\", \"name\": \"build\"}, \"group\": \"symbol\", \"id\": \"3\", \"key\": \"sym:src/app.py::build\", \"label\": \"build\", \"raw_type\": \"Symbol\", \"type\": \"Symbol\", \"weight\": 0.111111}, {\"attrs\": {\"file\": \"tests/test_app.py\", \"name\": \"test_build\"}, \"group\": \"test\", \"id\": \"4\", \"key\": \"test:tests/test_app.py::test_build\", \"label\": \"test_build\", \"raw_type\": \"Test\", \"type\": \"Test\", \"weight\": 0.444444}, {\"attrs\": {\"class\": \"ValueError\", \"file\": \"src/app.py\", \"last_green_commit\": \"deadbeef\", \"message\": \"boom\", \"name\": \"build\"}, \"group\": \"other\", \"id\": \"5\", \"key\": \"failure:build\", \"label\": \"build\", \"raw_type\": \"Failure\", \"type\": \"other\", \"weight\": 0.222222}, {\"attrs\": {\"name\": \"docs/view.md\", \"path\": \"docs/view.md\", \"title\": \"View\"}, \"group\": \"other\", \"id\": \"6\", \"key\": \"doc:docs/view.md\", \"label\": \"docs/view.md\", \"raw_type\": \"Doc\", \"type\": \"other\", \"weight\": 0.0}, {\"attrs\": {\"date\": \"2026-11-15\", \"hash\": \"abc123\", \"name\": \"abc123\", \"subject\": \"Add view\"}, \"group\": \"commit\", \"id\": \"7\", \"key\": \"commit:abc123\", \"label\": \"abc123\", \"raw_type\": \"Commit\", \"type\": \"Commit\", \"weight\": 0.111111}, {\"attrs\": {\"name\": \"not in the aperture\"}, \"group\": \"other\", \"id\": \"8\", \"key\": \"mystery:one\", \"label\": \"not in the aperture\", \"raw_type\": \"Mystery\", \"type\": \"other\", \"weight\": 0.111111}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"root\": \"/tmp/demo\"}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "layered",
+    "title": null,
+    "view": {
+      "aperture": "html-layered",
+      "edges": [
+        {
+          "attrs": {},
+          "id": "e:0:contains:1",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "1",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:0:contains:2",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "2",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:defines:3",
+          "raw_type": "defines",
+          "src": "1",
+          "tgt": "3",
+          "type": "defines"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:has_test:4",
+          "raw_type": "has_test",
+          "src": "1",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:imports:2",
+          "raw_type": "imports",
+          "src": "1",
+          "tgt": "2",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:mystery_edge:8",
+          "raw_type": "mystery_edge",
+          "src": "1",
+          "tgt": "8",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:2:imports:1",
+          "raw_type": "imports",
+          "src": "2",
+          "tgt": "1",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:mentions_file:1",
+          "raw_type": "mentions_file",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:tests_module:1",
+          "raw_type": "tests_module",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:in_file:2",
+          "raw_type": "in_file",
+          "src": "5",
+          "tgt": "2",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:refers_to:4",
+          "raw_type": "refers_to",
+          "src": "5",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:7:changes:1",
+          "raw_type": "changes",
+          "src": "7",
+          "tgt": "1",
+          "type": "changes"
+        }
+      ],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "commit",
+          "label": "commit"
+        },
+        {
+          "collapsed": 0,
+          "count": 2,
+          "id": "file",
+          "label": "file"
+        },
+        {
+          "collapsed": 0,
+          "count": 3,
+          "id": "other",
+          "label": "other"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "repo",
+          "label": "repo"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "symbol",
+          "label": "symbol"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "test",
+          "label": "test"
+        }
+      ],
+      "layout": {
+        "kind": "layered",
+        "seed": 5
+      },
+      "legend": {
+        "color": {
+          "commit": "#2f7d6d",
+          "file": "#c0504d",
+          "other": "#3b6ea5",
+          "repo": "#b07d2b",
+          "symbol": "#6b5b95",
+          "test": "#2c7a7b"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "generated_at": "2026-11-16T10:00:00",
+            "head": "abc123",
+            "name": "demo",
+            "root": "/tmp/demo"
+          },
+          "group": "repo",
+          "id": "0",
+          "key": "repo:",
+          "label": "demo",
+          "raw_type": "Repo",
+          "type": "Repo",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "src/app.py",
+            "path": "src/app.py"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "file:src/app.py",
+          "label": "src/app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 1.0
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "tests/test_app.py",
+            "path": "tests/test_app.py"
+          },
+          "group": "file",
+          "id": "2",
+          "key": "file:tests/test_app.py",
+          "label": "tests/test_app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "file": "src/app.py",
+            "kind": "function",
+            "name": "build"
+          },
+          "group": "symbol",
+          "id": "3",
+          "key": "sym:src/app.py::build",
+          "label": "build",
+          "raw_type": "Symbol",
+          "type": "Symbol",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "file": "tests/test_app.py",
+            "name": "test_build"
+          },
+          "group": "test",
+          "id": "4",
+          "key": "test:tests/test_app.py::test_build",
+          "label": "test_build",
+          "raw_type": "Test",
+          "type": "Test",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "class": "ValueError",
+            "file": "src/app.py",
+            "last_green_commit": "deadbeef",
+            "message": "boom",
+            "name": "build"
+          },
+          "group": "other",
+          "id": "5",
+          "key": "failure:build",
+          "label": "build",
+          "raw_type": "Failure",
+          "type": "other",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "name": "docs/view.md",
+            "path": "docs/view.md",
+            "title": "View"
+          },
+          "group": "other",
+          "id": "6",
+          "key": "doc:docs/view.md",
+          "label": "docs/view.md",
+          "raw_type": "Doc",
+          "type": "other",
+          "weight": 0.0
+        },
+        {
+          "attrs": {
+            "date": "2026-11-15",
+            "hash": "abc123",
+            "name": "abc123",
+            "subject": "Add view"
+          },
+          "group": "commit",
+          "id": "7",
+          "key": "commit:abc123",
+          "label": "abc123",
+          "raw_type": "Commit",
+          "type": "Commit",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "name": "not in the aperture"
+          },
+          "group": "other",
+          "id": "8",
+          "key": "mystery:one",
+          "label": "not in the aperture",
+          "raw_type": "Mystery",
+          "type": "other",
+          "weight": 0.111111
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": "2026-11-16T10:00:00",
+        "head": "abc123",
+        "root": "/tmp/demo"
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>html-timeline view — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>html-timeline view</h1><p class=\"meta\">aperture <strong>html-timeline</strong> · layout <strong>timeline</strong> · seed 5 · 9 nodes · 12 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"timeline\"><svg id=\"graph-svg\" viewBox=\"0 0 960 636\" data-layout=\"timeline\" role=\"img\" aria-label=\"Graph view\">\n<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#8a99a8\"></path></marker></defs>\n<g class=\"edges\">\n<line x1=\"720.0\" y1=\"324\" x2=\"720.0\" y2=\"168\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:1\"><title>contains: 0 → 1</title></line>\n<line x1=\"720.0\" y1=\"324\" x2=\"720.0\" y2=\"194\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:0:contains:2\"><title>contains: 0 → 2</title></line>\n<line x1=\"720.0\" y1=\"168\" x2=\"720.0\" y2=\"402\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:defines:3\"><title>defines: 1 → 3</title></line>\n<line x1=\"720.0\" y1=\"168\" x2=\"720.0\" y2=\"480\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:has_test:4\"><title>has_test: 1 → 4</title></line>\n<line x1=\"720.0\" y1=\"168\" x2=\"720.0\" y2=\"194\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:imports:2\"><title>imports: 1 → 2</title></line>\n<line x1=\"720.0\" y1=\"168\" x2=\"720.0\" y2=\"298\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:1:mystery_edge:8\"><title>mystery_edge: 1 → 8</title></line>\n<line x1=\"720.0\" y1=\"194\" x2=\"720.0\" y2=\"168\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:2:imports:1\"><title>imports: 2 → 1</title></line>\n<line x1=\"720.0\" y1=\"480\" x2=\"720.0\" y2=\"168\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:mentions_file:1\"><title>mentions_file: 4 → 1</title></line>\n<line x1=\"720.0\" y1=\"480\" x2=\"720.0\" y2=\"168\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:4:tests_module:1\"><title>tests_module: 4 → 1</title></line>\n<line x1=\"720.0\" y1=\"246\" x2=\"720.0\" y2=\"194\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:in_file:2\"><title>in_file: 5 → 2</title></line>\n<line x1=\"720.0\" y1=\"246\" x2=\"720.0\" y2=\"480\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:5:refers_to:4\"><title>refers_to: 5 → 4</title></line>\n<line x1=\"240.0\" y1=\"90\" x2=\"720.0\" y2=\"168\" stroke=\"#b7c2cc\" stroke-width=\"1.2\" marker-end=\"url(#arrow)\" data-edge-id=\"e:7:changes:1\"><title>changes: 7 → 1</title></line>\n</g><g class=\"nodes\">\n<g class=\"node\" data-node=\"0\" tabindex=\"0\" role=\"button\" aria-label=\"demo\"><circle cx=\"720.0\" cy=\"324\" r=\"14.6\" fill=\"#b07d2b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"351.599659991242\" text-anchor=\"middle\" class=\"node-label\">demo</text><title>demo [Repo]</title></g>\n<g class=\"node\" data-node=\"1\" tabindex=\"0\" role=\"button\" aria-label=\"src/app.py\"><circle cx=\"720.0\" cy=\"168\" r=\"22.0\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"203.0\" text-anchor=\"middle\" class=\"node-label\">src/app.py</text><title>src/app.py [File]</title></g>\n<g class=\"node\" data-node=\"2\" tabindex=\"0\" role=\"button\" aria-label=\"tests/test_app.py\"><circle cx=\"720.0\" cy=\"194\" r=\"17.3\" fill=\"#c0504d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"224.3333286666655\" text-anchor=\"middle\" class=\"node-label\">tests/test_app.py</text><title>tests/test_app.py [File]</title></g>\n<g class=\"node\" data-node=\"3\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"720.0\" cy=\"402\" r=\"12.7\" fill=\"#6b5b95\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"427.66666433333273\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [Symbol]</title></g>\n<g class=\"node\" data-node=\"4\" tabindex=\"0\" role=\"button\" aria-label=\"test_build\"><circle cx=\"720.0\" cy=\"480\" r=\"17.3\" fill=\"#2c7a7b\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"510.3333286666655\" text-anchor=\"middle\" class=\"node-label\">test_build</text><title>test_build [Test]</title></g>\n<g class=\"node\" data-node=\"5\" tabindex=\"0\" role=\"button\" aria-label=\"build\"><circle cx=\"720.0\" cy=\"246\" r=\"14.6\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"273.599659991242\" text-anchor=\"middle\" class=\"node-label\">build</text><title>build [other]</title></g>\n<g class=\"node\" data-node=\"6\" tabindex=\"0\" role=\"button\" aria-label=\"docs/view.md\"><circle cx=\"720.0\" cy=\"272\" r=\"8.0\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"293.0\" text-anchor=\"middle\" class=\"node-label\">docs/view.md</text><title>docs/view.md [other]</title></g>\n<g class=\"node\" data-node=\"7\" tabindex=\"0\" role=\"button\" aria-label=\"abc123\"><circle cx=\"240.0\" cy=\"90\" r=\"12.7\" fill=\"#2f7d6d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"240.0\" y=\"115.66666433333275\" text-anchor=\"middle\" class=\"node-label\">abc123</text><title>abc123 [Commit]</title></g>\n<g class=\"node\" data-node=\"8\" tabindex=\"0\" role=\"button\" aria-label=\"not in the aperture\"><circle cx=\"720.0\" cy=\"298\" r=\"12.7\" fill=\"#3b6ea5\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"720.0\" y=\"323.66666433333273\" text-anchor=\"middle\" class=\"node-label\">not in the aperture</text><title>not in the aperture [other]</title></g>\n</g>\n<g class=\"axis\">\n<text x=\"240.0\" y=\"618\" text-anchor=\"middle\" class=\"axis-label\">2026-11-15</text>\n</g>\n</svg></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>commit</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#c0504d\"></span><strong>file</strong><span class=\"muted\"> (2)</span></li>\n<li><span class=\"swatch\" style=\"background:#3b6ea5\"></span><strong>other</strong><span class=\"muted\"> (3)</span></li>\n<li><span class=\"swatch\" style=\"background:#b07d2b\"></span><strong>repo</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#6b5b95\"></span><strong>symbol</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#2c7a7b\"></span><strong>test</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>/tmp/demo</dd>\n<dt>head</dt><dd>abc123</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>2026-11-16T10:00:00</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"html-timeline\", \"edges\": [{\"attrs\": {}, \"id\": \"e:0:contains:1\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"1\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:0:contains:2\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"2\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:1:defines:3\", \"raw_type\": \"defines\", \"src\": \"1\", \"tgt\": \"3\", \"type\": \"defines\"}, {\"attrs\": {}, \"id\": \"e:1:has_test:4\", \"raw_type\": \"has_test\", \"src\": \"1\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:1:imports:2\", \"raw_type\": \"imports\", \"src\": \"1\", \"tgt\": \"2\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:1:mystery_edge:8\", \"raw_type\": \"mystery_edge\", \"src\": \"1\", \"tgt\": \"8\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:2:imports:1\", \"raw_type\": \"imports\", \"src\": \"2\", \"tgt\": \"1\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:4:mentions_file:1\", \"raw_type\": \"mentions_file\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:4:tests_module:1\", \"raw_type\": \"tests_module\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:in_file:2\", \"raw_type\": \"in_file\", \"src\": \"5\", \"tgt\": \"2\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:refers_to:4\", \"raw_type\": \"refers_to\", \"src\": \"5\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:7:changes:1\", \"raw_type\": \"changes\", \"src\": \"7\", \"tgt\": \"1\", \"type\": \"changes\"}], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"commit\", \"label\": \"commit\"}, {\"collapsed\": 0, \"count\": 2, \"id\": \"file\", \"label\": \"file\"}, {\"collapsed\": 0, \"count\": 3, \"id\": \"other\", \"label\": \"other\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"repo\", \"label\": \"repo\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"symbol\", \"label\": \"symbol\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"test\", \"label\": \"test\"}], \"layout\": {\"kind\": \"timeline\", \"seed\": 5}, \"legend\": {\"color\": {\"commit\": \"#2f7d6d\", \"file\": \"#c0504d\", \"other\": \"#3b6ea5\", \"repo\": \"#b07d2b\", \"symbol\": \"#6b5b95\", \"test\": \"#2c7a7b\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"name\": \"demo\", \"root\": \"/tmp/demo\"}, \"group\": \"repo\", \"id\": \"0\", \"key\": \"repo:\", \"label\": \"demo\", \"raw_type\": \"Repo\", \"type\": \"Repo\", \"weight\": 0.222222}, {\"attrs\": {\"language\": \"py\", \"name\": \"src/app.py\", \"path\": \"src/app.py\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"file:src/app.py\", \"label\": \"src/app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 1.0}, {\"attrs\": {\"language\": \"py\", \"name\": \"tests/test_app.py\", \"path\": \"tests/test_app.py\"}, \"group\": \"file\", \"id\": \"2\", \"key\": \"file:tests/test_app.py\", \"label\": \"tests/test_app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.444444}, {\"attrs\": {\"file\": \"src/app.py\", \"kind\": \"function\", \"name\": \"build\"}, \"group\": \"symbol\", \"id\": \"3\", \"key\": \"sym:src/app.py::build\", \"label\": \"build\", \"raw_type\": \"Symbol\", \"type\": \"Symbol\", \"weight\": 0.111111}, {\"attrs\": {\"file\": \"tests/test_app.py\", \"name\": \"test_build\"}, \"group\": \"test\", \"id\": \"4\", \"key\": \"test:tests/test_app.py::test_build\", \"label\": \"test_build\", \"raw_type\": \"Test\", \"type\": \"Test\", \"weight\": 0.444444}, {\"attrs\": {\"class\": \"ValueError\", \"file\": \"src/app.py\", \"last_green_commit\": \"deadbeef\", \"message\": \"boom\", \"name\": \"build\"}, \"group\": \"other\", \"id\": \"5\", \"key\": \"failure:build\", \"label\": \"build\", \"raw_type\": \"Failure\", \"type\": \"other\", \"weight\": 0.222222}, {\"attrs\": {\"name\": \"docs/view.md\", \"path\": \"docs/view.md\", \"title\": \"View\"}, \"group\": \"other\", \"id\": \"6\", \"key\": \"doc:docs/view.md\", \"label\": \"docs/view.md\", \"raw_type\": \"Doc\", \"type\": \"other\", \"weight\": 0.0}, {\"attrs\": {\"date\": \"2026-11-15\", \"hash\": \"abc123\", \"name\": \"abc123\", \"subject\": \"Add view\"}, \"group\": \"commit\", \"id\": \"7\", \"key\": \"commit:abc123\", \"label\": \"abc123\", \"raw_type\": \"Commit\", \"type\": \"Commit\", \"weight\": 0.111111}, {\"attrs\": {\"name\": \"not in the aperture\"}, \"group\": \"other\", \"id\": \"8\", \"key\": \"mystery:one\", \"label\": \"not in the aperture\", \"raw_type\": \"Mystery\", \"type\": \"other\", \"weight\": 0.111111}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"root\": \"/tmp/demo\"}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "timeline",
+    "title": null,
+    "view": {
+      "aperture": "html-timeline",
+      "edges": [
+        {
+          "attrs": {},
+          "id": "e:0:contains:1",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "1",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:0:contains:2",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "2",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:defines:3",
+          "raw_type": "defines",
+          "src": "1",
+          "tgt": "3",
+          "type": "defines"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:has_test:4",
+          "raw_type": "has_test",
+          "src": "1",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:imports:2",
+          "raw_type": "imports",
+          "src": "1",
+          "tgt": "2",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:mystery_edge:8",
+          "raw_type": "mystery_edge",
+          "src": "1",
+          "tgt": "8",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:2:imports:1",
+          "raw_type": "imports",
+          "src": "2",
+          "tgt": "1",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:mentions_file:1",
+          "raw_type": "mentions_file",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:tests_module:1",
+          "raw_type": "tests_module",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:in_file:2",
+          "raw_type": "in_file",
+          "src": "5",
+          "tgt": "2",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:refers_to:4",
+          "raw_type": "refers_to",
+          "src": "5",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:7:changes:1",
+          "raw_type": "changes",
+          "src": "7",
+          "tgt": "1",
+          "type": "changes"
+        }
+      ],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "commit",
+          "label": "commit"
+        },
+        {
+          "collapsed": 0,
+          "count": 2,
+          "id": "file",
+          "label": "file"
+        },
+        {
+          "collapsed": 0,
+          "count": 3,
+          "id": "other",
+          "label": "other"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "repo",
+          "label": "repo"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "symbol",
+          "label": "symbol"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "test",
+          "label": "test"
+        }
+      ],
+      "layout": {
+        "kind": "timeline",
+        "seed": 5
+      },
+      "legend": {
+        "color": {
+          "commit": "#2f7d6d",
+          "file": "#c0504d",
+          "other": "#3b6ea5",
+          "repo": "#b07d2b",
+          "symbol": "#6b5b95",
+          "test": "#2c7a7b"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "generated_at": "2026-11-16T10:00:00",
+            "head": "abc123",
+            "name": "demo",
+            "root": "/tmp/demo"
+          },
+          "group": "repo",
+          "id": "0",
+          "key": "repo:",
+          "label": "demo",
+          "raw_type": "Repo",
+          "type": "Repo",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "src/app.py",
+            "path": "src/app.py"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "file:src/app.py",
+          "label": "src/app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 1.0
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "tests/test_app.py",
+            "path": "tests/test_app.py"
+          },
+          "group": "file",
+          "id": "2",
+          "key": "file:tests/test_app.py",
+          "label": "tests/test_app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "file": "src/app.py",
+            "kind": "function",
+            "name": "build"
+          },
+          "group": "symbol",
+          "id": "3",
+          "key": "sym:src/app.py::build",
+          "label": "build",
+          "raw_type": "Symbol",
+          "type": "Symbol",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "file": "tests/test_app.py",
+            "name": "test_build"
+          },
+          "group": "test",
+          "id": "4",
+          "key": "test:tests/test_app.py::test_build",
+          "label": "test_build",
+          "raw_type": "Test",
+          "type": "Test",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "class": "ValueError",
+            "file": "src/app.py",
+            "last_green_commit": "deadbeef",
+            "message": "boom",
+            "name": "build"
+          },
+          "group": "other",
+          "id": "5",
+          "key": "failure:build",
+          "label": "build",
+          "raw_type": "Failure",
+          "type": "other",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "name": "docs/view.md",
+            "path": "docs/view.md",
+            "title": "View"
+          },
+          "group": "other",
+          "id": "6",
+          "key": "doc:docs/view.md",
+          "label": "docs/view.md",
+          "raw_type": "Doc",
+          "type": "other",
+          "weight": 0.0
+        },
+        {
+          "attrs": {
+            "date": "2026-11-15",
+            "hash": "abc123",
+            "name": "abc123",
+            "subject": "Add view"
+          },
+          "group": "commit",
+          "id": "7",
+          "key": "commit:abc123",
+          "label": "abc123",
+          "raw_type": "Commit",
+          "type": "Commit",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "name": "not in the aperture"
+          },
+          "group": "other",
+          "id": "8",
+          "key": "mystery:one",
+          "label": "not in the aperture",
+          "raw_type": "Mystery",
+          "type": "other",
+          "weight": 0.111111
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": "2026-11-16T10:00:00",
+        "head": "abc123",
+        "root": "/tmp/demo"
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>html-matrix view — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>html-matrix view</h1><p class=\"meta\">aperture <strong>html-matrix</strong> · layout <strong>matrix</strong> · seed 5 · 9 nodes · 12 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"matrix\"><svg id=\"graph-svg\" viewBox=\"0 0 410 390\" data-layout=\"matrix\" role=\"img\" aria-label=\"Adjacency matrix\">\n<rect x=\"0\" y=\"0\" width=\"100%\" height=\"100%\" fill=\"#ffffff\"></rect>\n<path d=\"M170.0 150.0V366.0 M170.0 150.0H386.0 M194.0 150.0V366.0 M170.0 174.0H386.0 M218.0 150.0V366.0 M170.0 198.0H386.0 M242.0 150.0V366.0 M170.0 222.0H386.0 M266.0 150.0V366.0 M170.0 246.0H386.0 M290.0 150.0V366.0 M170.0 270.0H386.0 M314.0 150.0V366.0 M170.0 294.0H386.0 M338.0 150.0V366.0 M170.0 318.0H386.0 M362.0 150.0V366.0 M170.0 342.0H386.0 M386.0 150.0V366.0 M170.0 366.0H386.0\" stroke=\"#e3e8ee\" stroke-width=\"0.7\" fill=\"none\"></path>\n<rect x=\"194.0\" y=\"150.0\" width=\"24.0\" height=\"24.0\" fill=\"#b07d2b\" fill-opacity=\"0.9\"><title>contains: 0 → 1</title></rect>\n<rect x=\"218.0\" y=\"150.0\" width=\"24.0\" height=\"24.0\" fill=\"#b07d2b\" fill-opacity=\"0.9\"><title>contains: 0 → 2</title></rect>\n<rect x=\"218.0\" y=\"174.0\" width=\"24.0\" height=\"24.0\" fill=\"#c0504d\" fill-opacity=\"0.9\"><title>imports: 1 → 2</title></rect>\n<rect x=\"242.0\" y=\"174.0\" width=\"24.0\" height=\"24.0\" fill=\"#c0504d\" fill-opacity=\"0.9\"><title>defines: 1 → 3</title></rect>\n<rect x=\"266.0\" y=\"174.0\" width=\"24.0\" height=\"24.0\" fill=\"#c0504d\" fill-opacity=\"0.9\"><title>has_test: 1 → 4</title></rect>\n<rect x=\"362.0\" y=\"174.0\" width=\"24.0\" height=\"24.0\" fill=\"#c0504d\" fill-opacity=\"0.9\"><title>mystery_edge: 1 → 8</title></rect>\n<rect x=\"194.0\" y=\"198.0\" width=\"24.0\" height=\"24.0\" fill=\"#c0504d\" fill-opacity=\"0.9\"><title>imports: 2 → 1</title></rect>\n<rect x=\"194.0\" y=\"246.0\" width=\"24.0\" height=\"24.0\" fill=\"#2c7a7b\" fill-opacity=\"0.9\"><title>mentions_file: 4 → 1 | tests_module: 4 → 1</title></rect>\n<rect x=\"218.0\" y=\"270.0\" width=\"24.0\" height=\"24.0\" fill=\"#3b6ea5\" fill-opacity=\"0.9\"><title>in_file: 5 → 2</title></rect>\n<rect x=\"266.0\" y=\"270.0\" width=\"24.0\" height=\"24.0\" fill=\"#3b6ea5\" fill-opacity=\"0.9\"><title>refers_to: 5 → 4</title></rect>\n<rect x=\"194.0\" y=\"318.0\" width=\"24.0\" height=\"24.0\" fill=\"#2f7d6d\" fill-opacity=\"0.9\"><title>changes: 7 → 1</title></rect>\n<rect x=\"20.0\" y=\"157.0\" width=\"9\" height=\"9\" fill=\"#b07d2b\"></rect>\n<text x=\"162.0\" y=\"162.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"0\">demo</text>\n<text x=\"182.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 182.0 142.0)\" class=\"axis-label\" data-node=\"0\">demo</text>\n<rect x=\"20.0\" y=\"181.0\" width=\"9\" height=\"9\" fill=\"#c0504d\"></rect>\n<text x=\"162.0\" y=\"186.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"1\">src/app.py</text>\n<text x=\"206.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 206.0 142.0)\" class=\"axis-label\" data-node=\"1\">src/app.py</text>\n<rect x=\"20.0\" y=\"205.0\" width=\"9\" height=\"9\" fill=\"#c0504d\"></rect>\n<text x=\"162.0\" y=\"210.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"2\">tests/test_app.py</text>\n<text x=\"230.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 230.0 142.0)\" class=\"axis-label\" data-node=\"2\">tests/test_app.py</text>\n<rect x=\"20.0\" y=\"229.0\" width=\"9\" height=\"9\" fill=\"#6b5b95\"></rect>\n<text x=\"162.0\" y=\"234.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"3\">build</text>\n<text x=\"254.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 254.0 142.0)\" class=\"axis-label\" data-node=\"3\">build</text>\n<rect x=\"20.0\" y=\"253.0\" width=\"9\" height=\"9\" fill=\"#2c7a7b\"></rect>\n<text x=\"162.0\" y=\"258.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"4\">test_build</text>\n<text x=\"278.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 278.0 142.0)\" class=\"axis-label\" data-node=\"4\">test_build</text>\n<rect x=\"20.0\" y=\"277.0\" width=\"9\" height=\"9\" fill=\"#3b6ea5\"></rect>\n<text x=\"162.0\" y=\"282.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"5\">build</text>\n<text x=\"302.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 302.0 142.0)\" class=\"axis-label\" data-node=\"5\">build</text>\n<rect x=\"20.0\" y=\"301.0\" width=\"9\" height=\"9\" fill=\"#3b6ea5\"></rect>\n<text x=\"162.0\" y=\"306.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"6\">docs/view.md</text>\n<text x=\"326.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 326.0 142.0)\" class=\"axis-label\" data-node=\"6\">docs/view.md</text>\n<rect x=\"20.0\" y=\"325.0\" width=\"9\" height=\"9\" fill=\"#2f7d6d\"></rect>\n<text x=\"162.0\" y=\"330.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"7\">abc123</text>\n<text x=\"350.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 350.0 142.0)\" class=\"axis-label\" data-node=\"7\">abc123</text>\n<rect x=\"20.0\" y=\"349.0\" width=\"9\" height=\"9\" fill=\"#3b6ea5\"></rect>\n<text x=\"162.0\" y=\"354.0\" text-anchor=\"end\" dominant-baseline=\"middle\" class=\"axis-label\" data-node=\"8\">not in the aperture</text>\n<text x=\"374.0\" y=\"142.0\" text-anchor=\"start\" transform=\"rotate(-55 374.0 142.0)\" class=\"axis-label\" data-node=\"8\">not in the aperture</text>\n</svg></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>commit</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#c0504d\"></span><strong>file</strong><span class=\"muted\"> (2)</span></li>\n<li><span class=\"swatch\" style=\"background:#3b6ea5\"></span><strong>other</strong><span class=\"muted\"> (3)</span></li>\n<li><span class=\"swatch\" style=\"background:#b07d2b\"></span><strong>repo</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#6b5b95\"></span><strong>symbol</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#2c7a7b\"></span><strong>test</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>/tmp/demo</dd>\n<dt>head</dt><dd>abc123</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>2026-11-16T10:00:00</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"html-matrix\", \"edges\": [{\"attrs\": {}, \"id\": \"e:0:contains:1\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"1\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:0:contains:2\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"2\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:1:defines:3\", \"raw_type\": \"defines\", \"src\": \"1\", \"tgt\": \"3\", \"type\": \"defines\"}, {\"attrs\": {}, \"id\": \"e:1:has_test:4\", \"raw_type\": \"has_test\", \"src\": \"1\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:1:imports:2\", \"raw_type\": \"imports\", \"src\": \"1\", \"tgt\": \"2\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:1:mystery_edge:8\", \"raw_type\": \"mystery_edge\", \"src\": \"1\", \"tgt\": \"8\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:2:imports:1\", \"raw_type\": \"imports\", \"src\": \"2\", \"tgt\": \"1\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:4:mentions_file:1\", \"raw_type\": \"mentions_file\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:4:tests_module:1\", \"raw_type\": \"tests_module\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:in_file:2\", \"raw_type\": \"in_file\", \"src\": \"5\", \"tgt\": \"2\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:refers_to:4\", \"raw_type\": \"refers_to\", \"src\": \"5\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:7:changes:1\", \"raw_type\": \"changes\", \"src\": \"7\", \"tgt\": \"1\", \"type\": \"changes\"}], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"commit\", \"label\": \"commit\"}, {\"collapsed\": 0, \"count\": 2, \"id\": \"file\", \"label\": \"file\"}, {\"collapsed\": 0, \"count\": 3, \"id\": \"other\", \"label\": \"other\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"repo\", \"label\": \"repo\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"symbol\", \"label\": \"symbol\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"test\", \"label\": \"test\"}], \"layout\": {\"kind\": \"matrix\", \"seed\": 5}, \"legend\": {\"color\": {\"commit\": \"#2f7d6d\", \"file\": \"#c0504d\", \"other\": \"#3b6ea5\", \"repo\": \"#b07d2b\", \"symbol\": \"#6b5b95\", \"test\": \"#2c7a7b\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"name\": \"demo\", \"root\": \"/tmp/demo\"}, \"group\": \"repo\", \"id\": \"0\", \"key\": \"repo:\", \"label\": \"demo\", \"raw_type\": \"Repo\", \"type\": \"Repo\", \"weight\": 0.222222}, {\"attrs\": {\"language\": \"py\", \"name\": \"src/app.py\", \"path\": \"src/app.py\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"file:src/app.py\", \"label\": \"src/app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 1.0}, {\"attrs\": {\"language\": \"py\", \"name\": \"tests/test_app.py\", \"path\": \"tests/test_app.py\"}, \"group\": \"file\", \"id\": \"2\", \"key\": \"file:tests/test_app.py\", \"label\": \"tests/test_app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.444444}, {\"attrs\": {\"file\": \"src/app.py\", \"kind\": \"function\", \"name\": \"build\"}, \"group\": \"symbol\", \"id\": \"3\", \"key\": \"sym:src/app.py::build\", \"label\": \"build\", \"raw_type\": \"Symbol\", \"type\": \"Symbol\", \"weight\": 0.111111}, {\"attrs\": {\"file\": \"tests/test_app.py\", \"name\": \"test_build\"}, \"group\": \"test\", \"id\": \"4\", \"key\": \"test:tests/test_app.py::test_build\", \"label\": \"test_build\", \"raw_type\": \"Test\", \"type\": \"Test\", \"weight\": 0.444444}, {\"attrs\": {\"class\": \"ValueError\", \"file\": \"src/app.py\", \"last_green_commit\": \"deadbeef\", \"message\": \"boom\", \"name\": \"build\"}, \"group\": \"other\", \"id\": \"5\", \"key\": \"failure:build\", \"label\": \"build\", \"raw_type\": \"Failure\", \"type\": \"other\", \"weight\": 0.222222}, {\"attrs\": {\"name\": \"docs/view.md\", \"path\": \"docs/view.md\", \"title\": \"View\"}, \"group\": \"other\", \"id\": \"6\", \"key\": \"doc:docs/view.md\", \"label\": \"docs/view.md\", \"raw_type\": \"Doc\", \"type\": \"other\", \"weight\": 0.0}, {\"attrs\": {\"date\": \"2026-11-15\", \"hash\": \"abc123\", \"name\": \"abc123\", \"subject\": \"Add view\"}, \"group\": \"commit\", \"id\": \"7\", \"key\": \"commit:abc123\", \"label\": \"abc123\", \"raw_type\": \"Commit\", \"type\": \"Commit\", \"weight\": 0.111111}, {\"attrs\": {\"name\": \"not in the aperture\"}, \"group\": \"other\", \"id\": \"8\", \"key\": \"mystery:one\", \"label\": \"not in the aperture\", \"raw_type\": \"Mystery\", \"type\": \"other\", \"weight\": 0.111111}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"root\": \"/tmp/demo\"}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "matrix",
+    "title": null,
+    "view": {
+      "aperture": "html-matrix",
+      "edges": [
+        {
+          "attrs": {},
+          "id": "e:0:contains:1",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "1",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:0:contains:2",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "2",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:defines:3",
+          "raw_type": "defines",
+          "src": "1",
+          "tgt": "3",
+          "type": "defines"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:has_test:4",
+          "raw_type": "has_test",
+          "src": "1",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:imports:2",
+          "raw_type": "imports",
+          "src": "1",
+          "tgt": "2",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:mystery_edge:8",
+          "raw_type": "mystery_edge",
+          "src": "1",
+          "tgt": "8",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:2:imports:1",
+          "raw_type": "imports",
+          "src": "2",
+          "tgt": "1",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:mentions_file:1",
+          "raw_type": "mentions_file",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:tests_module:1",
+          "raw_type": "tests_module",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:in_file:2",
+          "raw_type": "in_file",
+          "src": "5",
+          "tgt": "2",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:refers_to:4",
+          "raw_type": "refers_to",
+          "src": "5",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:7:changes:1",
+          "raw_type": "changes",
+          "src": "7",
+          "tgt": "1",
+          "type": "changes"
+        }
+      ],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "commit",
+          "label": "commit"
+        },
+        {
+          "collapsed": 0,
+          "count": 2,
+          "id": "file",
+          "label": "file"
+        },
+        {
+          "collapsed": 0,
+          "count": 3,
+          "id": "other",
+          "label": "other"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "repo",
+          "label": "repo"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "symbol",
+          "label": "symbol"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "test",
+          "label": "test"
+        }
+      ],
+      "layout": {
+        "kind": "matrix",
+        "seed": 5
+      },
+      "legend": {
+        "color": {
+          "commit": "#2f7d6d",
+          "file": "#c0504d",
+          "other": "#3b6ea5",
+          "repo": "#b07d2b",
+          "symbol": "#6b5b95",
+          "test": "#2c7a7b"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "generated_at": "2026-11-16T10:00:00",
+            "head": "abc123",
+            "name": "demo",
+            "root": "/tmp/demo"
+          },
+          "group": "repo",
+          "id": "0",
+          "key": "repo:",
+          "label": "demo",
+          "raw_type": "Repo",
+          "type": "Repo",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "src/app.py",
+            "path": "src/app.py"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "file:src/app.py",
+          "label": "src/app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 1.0
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "tests/test_app.py",
+            "path": "tests/test_app.py"
+          },
+          "group": "file",
+          "id": "2",
+          "key": "file:tests/test_app.py",
+          "label": "tests/test_app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "file": "src/app.py",
+            "kind": "function",
+            "name": "build"
+          },
+          "group": "symbol",
+          "id": "3",
+          "key": "sym:src/app.py::build",
+          "label": "build",
+          "raw_type": "Symbol",
+          "type": "Symbol",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "file": "tests/test_app.py",
+            "name": "test_build"
+          },
+          "group": "test",
+          "id": "4",
+          "key": "test:tests/test_app.py::test_build",
+          "label": "test_build",
+          "raw_type": "Test",
+          "type": "Test",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "class": "ValueError",
+            "file": "src/app.py",
+            "last_green_commit": "deadbeef",
+            "message": "boom",
+            "name": "build"
+          },
+          "group": "other",
+          "id": "5",
+          "key": "failure:build",
+          "label": "build",
+          "raw_type": "Failure",
+          "type": "other",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "name": "docs/view.md",
+            "path": "docs/view.md",
+            "title": "View"
+          },
+          "group": "other",
+          "id": "6",
+          "key": "doc:docs/view.md",
+          "label": "docs/view.md",
+          "raw_type": "Doc",
+          "type": "other",
+          "weight": 0.0
+        },
+        {
+          "attrs": {
+            "date": "2026-11-15",
+            "hash": "abc123",
+            "name": "abc123",
+            "subject": "Add view"
+          },
+          "group": "commit",
+          "id": "7",
+          "key": "commit:abc123",
+          "label": "abc123",
+          "raw_type": "Commit",
+          "type": "Commit",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "name": "not in the aperture"
+          },
+          "group": "other",
+          "id": "8",
+          "key": "mystery:one",
+          "label": "not in the aperture",
+          "raw_type": "Mystery",
+          "type": "other",
+          "weight": 0.111111
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": "2026-11-16T10:00:00",
+        "head": "abc123",
+        "root": "/tmp/demo"
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>&lt;title&gt; &amp; graph — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>&lt;title&gt; &amp; graph</h1><p class=\"meta\">aperture <strong>html-table</strong> · layout <strong>table</strong> · seed 5 · 9 nodes · 12 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"table\"><div class=\"tables\">\n<h3>Nodes</h3>\n<table class=\"node-table\"><thead><tr><th>Type</th><th>Label</th><th>Group</th><th>Weight</th><th>Key</th></tr></thead><tbody>\n<tr data-node=\"0\" tabindex=\"0\"><td>Repo</td><td><span class=\"swatch\" style=\"background:#b07d2b\"></span>demo</td><td>repo</td><td>0.222</td><td><code>repo:</code></td></tr>\n<tr data-node=\"1\" tabindex=\"0\"><td>File</td><td><span class=\"swatch\" style=\"background:#c0504d\"></span>src/app.py</td><td>file</td><td>1.000</td><td><code>file:src/app.py</code></td></tr>\n<tr data-node=\"2\" tabindex=\"0\"><td>File</td><td><span class=\"swatch\" style=\"background:#c0504d\"></span>tests/test_app.py</td><td>file</td><td>0.444</td><td><code>file:tests/test_app.py</code></td></tr>\n<tr data-node=\"3\" tabindex=\"0\"><td>Symbol</td><td><span class=\"swatch\" style=\"background:#6b5b95\"></span>build</td><td>symbol</td><td>0.111</td><td><code>sym:src/app.py::build</code></td></tr>\n<tr data-node=\"4\" tabindex=\"0\"><td>Test</td><td><span class=\"swatch\" style=\"background:#2c7a7b\"></span>test_build</td><td>test</td><td>0.444</td><td><code>test:tests/test_app.py::test_build</code></td></tr>\n<tr data-node=\"5\" tabindex=\"0\"><td>other</td><td><span class=\"swatch\" style=\"background:#3b6ea5\"></span>build</td><td>other</td><td>0.222</td><td><code>failure:build</code></td></tr>\n<tr data-node=\"6\" tabindex=\"0\"><td>other</td><td><span class=\"swatch\" style=\"background:#3b6ea5\"></span>docs/view.md</td><td>other</td><td>0.000</td><td><code>doc:docs/view.md</code></td></tr>\n<tr data-node=\"7\" tabindex=\"0\"><td>Commit</td><td><span class=\"swatch\" style=\"background:#2f7d6d\"></span>abc123</td><td>commit</td><td>0.111</td><td><code>commit:abc123</code></td></tr>\n<tr data-node=\"8\" tabindex=\"0\"><td>other</td><td><span class=\"swatch\" style=\"background:#3b6ea5\"></span>not in the aperture</td><td>other</td><td>0.111</td><td><code>mystery:one</code></td></tr>\n</tbody></table>\n<h3>Edges</h3>\n<table class=\"edge-table\"><thead><tr><th>Type</th><th>Source</th><th>Target</th><th>ID</th></tr></thead><tbody>\n<tr><td>contains</td><td>0</td><td>1</td><td><code>e:0:contains:1</code></td></tr>\n<tr><td>contains</td><td>0</td><td>2</td><td><code>e:0:contains:2</code></td></tr>\n<tr><td>defines</td><td>1</td><td>3</td><td><code>e:1:defines:3</code></td></tr>\n<tr><td>other</td><td>1</td><td>4</td><td><code>e:1:has_test:4</code></td></tr>\n<tr><td>imports</td><td>1</td><td>2</td><td><code>e:1:imports:2</code></td></tr>\n<tr><td>other</td><td>1</td><td>8</td><td><code>e:1:mystery_edge:8</code></td></tr>\n<tr><td>imports</td><td>2</td><td>1</td><td><code>e:2:imports:1</code></td></tr>\n<tr><td>other</td><td>4</td><td>1</td><td><code>e:4:mentions_file:1</code></td></tr>\n<tr><td>other</td><td>4</td><td>1</td><td><code>e:4:tests_module:1</code></td></tr>\n<tr><td>other</td><td>5</td><td>2</td><td><code>e:5:in_file:2</code></td></tr>\n<tr><td>other</td><td>5</td><td>4</td><td><code>e:5:refers_to:4</code></td></tr>\n<tr><td>changes</td><td>7</td><td>1</td><td><code>e:7:changes:1</code></td></tr>\n</tbody></table>\n</div></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>commit</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#c0504d\"></span><strong>file</strong><span class=\"muted\"> (2)</span></li>\n<li><span class=\"swatch\" style=\"background:#3b6ea5\"></span><strong>other</strong><span class=\"muted\"> (3)</span></li>\n<li><span class=\"swatch\" style=\"background:#b07d2b\"></span><strong>repo</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#6b5b95\"></span><strong>symbol</strong><span class=\"muted\"> (1)</span></li>\n<li><span class=\"swatch\" style=\"background:#2c7a7b\"></span><strong>test</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>/tmp/demo</dd>\n<dt>head</dt><dd>abc123</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>2026-11-16T10:00:00</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"html-table\", \"edges\": [{\"attrs\": {}, \"id\": \"e:0:contains:1\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"1\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:0:contains:2\", \"raw_type\": \"contains\", \"src\": \"0\", \"tgt\": \"2\", \"type\": \"contains\"}, {\"attrs\": {}, \"id\": \"e:1:defines:3\", \"raw_type\": \"defines\", \"src\": \"1\", \"tgt\": \"3\", \"type\": \"defines\"}, {\"attrs\": {}, \"id\": \"e:1:has_test:4\", \"raw_type\": \"has_test\", \"src\": \"1\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:1:imports:2\", \"raw_type\": \"imports\", \"src\": \"1\", \"tgt\": \"2\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:1:mystery_edge:8\", \"raw_type\": \"mystery_edge\", \"src\": \"1\", \"tgt\": \"8\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:2:imports:1\", \"raw_type\": \"imports\", \"src\": \"2\", \"tgt\": \"1\", \"type\": \"imports\"}, {\"attrs\": {}, \"id\": \"e:4:mentions_file:1\", \"raw_type\": \"mentions_file\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:4:tests_module:1\", \"raw_type\": \"tests_module\", \"src\": \"4\", \"tgt\": \"1\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:in_file:2\", \"raw_type\": \"in_file\", \"src\": \"5\", \"tgt\": \"2\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:5:refers_to:4\", \"raw_type\": \"refers_to\", \"src\": \"5\", \"tgt\": \"4\", \"type\": \"other\"}, {\"attrs\": {}, \"id\": \"e:7:changes:1\", \"raw_type\": \"changes\", \"src\": \"7\", \"tgt\": \"1\", \"type\": \"changes\"}], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"commit\", \"label\": \"commit\"}, {\"collapsed\": 0, \"count\": 2, \"id\": \"file\", \"label\": \"file\"}, {\"collapsed\": 0, \"count\": 3, \"id\": \"other\", \"label\": \"other\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"repo\", \"label\": \"repo\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"symbol\", \"label\": \"symbol\"}, {\"collapsed\": 0, \"count\": 1, \"id\": \"test\", \"label\": \"test\"}], \"layout\": {\"kind\": \"table\", \"seed\": 5}, \"legend\": {\"color\": {\"commit\": \"#2f7d6d\", \"file\": \"#c0504d\", \"other\": \"#3b6ea5\", \"repo\": \"#b07d2b\", \"symbol\": \"#6b5b95\", \"test\": \"#2c7a7b\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"name\": \"demo\", \"root\": \"/tmp/demo\"}, \"group\": \"repo\", \"id\": \"0\", \"key\": \"repo:\", \"label\": \"demo\", \"raw_type\": \"Repo\", \"type\": \"Repo\", \"weight\": 0.222222}, {\"attrs\": {\"language\": \"py\", \"name\": \"src/app.py\", \"path\": \"src/app.py\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"file:src/app.py\", \"label\": \"src/app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 1.0}, {\"attrs\": {\"language\": \"py\", \"name\": \"tests/test_app.py\", \"path\": \"tests/test_app.py\"}, \"group\": \"file\", \"id\": \"2\", \"key\": \"file:tests/test_app.py\", \"label\": \"tests/test_app.py\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.444444}, {\"attrs\": {\"file\": \"src/app.py\", \"kind\": \"function\", \"name\": \"build\"}, \"group\": \"symbol\", \"id\": \"3\", \"key\": \"sym:src/app.py::build\", \"label\": \"build\", \"raw_type\": \"Symbol\", \"type\": \"Symbol\", \"weight\": 0.111111}, {\"attrs\": {\"file\": \"tests/test_app.py\", \"name\": \"test_build\"}, \"group\": \"test\", \"id\": \"4\", \"key\": \"test:tests/test_app.py::test_build\", \"label\": \"test_build\", \"raw_type\": \"Test\", \"type\": \"Test\", \"weight\": 0.444444}, {\"attrs\": {\"class\": \"ValueError\", \"file\": \"src/app.py\", \"last_green_commit\": \"deadbeef\", \"message\": \"boom\", \"name\": \"build\"}, \"group\": \"other\", \"id\": \"5\", \"key\": \"failure:build\", \"label\": \"build\", \"raw_type\": \"Failure\", \"type\": \"other\", \"weight\": 0.222222}, {\"attrs\": {\"name\": \"docs/view.md\", \"path\": \"docs/view.md\", \"title\": \"View\"}, \"group\": \"other\", \"id\": \"6\", \"key\": \"doc:docs/view.md\", \"label\": \"docs/view.md\", \"raw_type\": \"Doc\", \"type\": \"other\", \"weight\": 0.0}, {\"attrs\": {\"date\": \"2026-11-15\", \"hash\": \"abc123\", \"name\": \"abc123\", \"subject\": \"Add view\"}, \"group\": \"commit\", \"id\": \"7\", \"key\": \"commit:abc123\", \"label\": \"abc123\", \"raw_type\": \"Commit\", \"type\": \"Commit\", \"weight\": 0.111111}, {\"attrs\": {\"name\": \"not in the aperture\"}, \"group\": \"other\", \"id\": \"8\", \"key\": \"mystery:one\", \"label\": \"not in the aperture\", \"raw_type\": \"Mystery\", \"type\": \"other\", \"weight\": 0.111111}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": \"2026-11-16T10:00:00\", \"head\": \"abc123\", \"root\": \"/tmp/demo\"}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "table",
+    "title": "<title> & graph",
+    "view": {
+      "aperture": "html-table",
+      "edges": [
+        {
+          "attrs": {},
+          "id": "e:0:contains:1",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "1",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:0:contains:2",
+          "raw_type": "contains",
+          "src": "0",
+          "tgt": "2",
+          "type": "contains"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:defines:3",
+          "raw_type": "defines",
+          "src": "1",
+          "tgt": "3",
+          "type": "defines"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:has_test:4",
+          "raw_type": "has_test",
+          "src": "1",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:imports:2",
+          "raw_type": "imports",
+          "src": "1",
+          "tgt": "2",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:1:mystery_edge:8",
+          "raw_type": "mystery_edge",
+          "src": "1",
+          "tgt": "8",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:2:imports:1",
+          "raw_type": "imports",
+          "src": "2",
+          "tgt": "1",
+          "type": "imports"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:mentions_file:1",
+          "raw_type": "mentions_file",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:4:tests_module:1",
+          "raw_type": "tests_module",
+          "src": "4",
+          "tgt": "1",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:in_file:2",
+          "raw_type": "in_file",
+          "src": "5",
+          "tgt": "2",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:5:refers_to:4",
+          "raw_type": "refers_to",
+          "src": "5",
+          "tgt": "4",
+          "type": "other"
+        },
+        {
+          "attrs": {},
+          "id": "e:7:changes:1",
+          "raw_type": "changes",
+          "src": "7",
+          "tgt": "1",
+          "type": "changes"
+        }
+      ],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "commit",
+          "label": "commit"
+        },
+        {
+          "collapsed": 0,
+          "count": 2,
+          "id": "file",
+          "label": "file"
+        },
+        {
+          "collapsed": 0,
+          "count": 3,
+          "id": "other",
+          "label": "other"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "repo",
+          "label": "repo"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "symbol",
+          "label": "symbol"
+        },
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "test",
+          "label": "test"
+        }
+      ],
+      "layout": {
+        "kind": "table",
+        "seed": 5
+      },
+      "legend": {
+        "color": {
+          "commit": "#2f7d6d",
+          "file": "#c0504d",
+          "other": "#3b6ea5",
+          "repo": "#b07d2b",
+          "symbol": "#6b5b95",
+          "test": "#2c7a7b"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "generated_at": "2026-11-16T10:00:00",
+            "head": "abc123",
+            "name": "demo",
+            "root": "/tmp/demo"
+          },
+          "group": "repo",
+          "id": "0",
+          "key": "repo:",
+          "label": "demo",
+          "raw_type": "Repo",
+          "type": "Repo",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "src/app.py",
+            "path": "src/app.py"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "file:src/app.py",
+          "label": "src/app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 1.0
+        },
+        {
+          "attrs": {
+            "language": "py",
+            "name": "tests/test_app.py",
+            "path": "tests/test_app.py"
+          },
+          "group": "file",
+          "id": "2",
+          "key": "file:tests/test_app.py",
+          "label": "tests/test_app.py",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "file": "src/app.py",
+            "kind": "function",
+            "name": "build"
+          },
+          "group": "symbol",
+          "id": "3",
+          "key": "sym:src/app.py::build",
+          "label": "build",
+          "raw_type": "Symbol",
+          "type": "Symbol",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "file": "tests/test_app.py",
+            "name": "test_build"
+          },
+          "group": "test",
+          "id": "4",
+          "key": "test:tests/test_app.py::test_build",
+          "label": "test_build",
+          "raw_type": "Test",
+          "type": "Test",
+          "weight": 0.444444
+        },
+        {
+          "attrs": {
+            "class": "ValueError",
+            "file": "src/app.py",
+            "last_green_commit": "deadbeef",
+            "message": "boom",
+            "name": "build"
+          },
+          "group": "other",
+          "id": "5",
+          "key": "failure:build",
+          "label": "build",
+          "raw_type": "Failure",
+          "type": "other",
+          "weight": 0.222222
+        },
+        {
+          "attrs": {
+            "name": "docs/view.md",
+            "path": "docs/view.md",
+            "title": "View"
+          },
+          "group": "other",
+          "id": "6",
+          "key": "doc:docs/view.md",
+          "label": "docs/view.md",
+          "raw_type": "Doc",
+          "type": "other",
+          "weight": 0.0
+        },
+        {
+          "attrs": {
+            "date": "2026-11-15",
+            "hash": "abc123",
+            "name": "abc123",
+            "subject": "Add view"
+          },
+          "group": "commit",
+          "id": "7",
+          "key": "commit:abc123",
+          "label": "abc123",
+          "raw_type": "Commit",
+          "type": "Commit",
+          "weight": 0.111111
+        },
+        {
+          "attrs": {
+            "name": "not in the aperture"
+          },
+          "group": "other",
+          "id": "8",
+          "key": "mystery:one",
+          "label": "not in the aperture",
+          "raw_type": "Mystery",
+          "type": "other",
+          "weight": 0.111111
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": "2026-11-16T10:00:00",
+        "head": "abc123",
+        "root": "/tmp/demo"
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>architecture view — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>architecture view</h1><p class=\"meta\">aperture <strong>architecture</strong> · layout <strong>layered</strong> · seed 7 · 0 nodes · 0 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"layered\"><p class=\"empty\">No nodes in this view.</p></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<p class=\"muted\">No groups.</p>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>not recorded</dd>\n<dt>head</dt><dd>not recorded</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>not recorded</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"architecture\", \"edges\": [], \"groups\": [], \"layout\": {\"kind\": \"layered\", \"seed\": 7}, \"legend\": {\"color\": {}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": null, \"head\": null, \"root\": null}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "empty",
+    "title": null,
+    "view": {
+      "aperture": "architecture",
+      "edges": [],
+      "groups": [],
+      "layout": {
+        "kind": "layered",
+        "seed": 7
+      },
+      "legend": {
+        "color": {},
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": null,
+        "head": null,
+        "root": null
+      }
+    }
+  },
+  {
+    "expected_html": "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>&lt;b&gt;Title&lt;/b&gt; — ozagia view</title>\n<style>\n:root { color-scheme: light; }\n* { box-sizing: border-box; }\nbody { margin: 0; padding: 24px; font-family: system-ui, -apple-system,\n       \"Segoe UI\", sans-serif; color: #1d2733; background: #fbfcfd; }\nheader { max-width: 1280px; margin: 0 auto 18px; }\nh1 { margin: 0 0 6px; font-size: 1.7rem; }\nh2 { margin: 0 0 8px; font-size: 1.05rem; }\nh3 { margin: 12px 0 6px; font-size: .95rem; }\n.meta { margin: 0 0 8px; color: #52616f; font-size: .9rem; }\n.note { margin: 0; padding: 8px 10px; border-left: 3px solid #b07d2b;\n        background: #fff8e8; font-size: .88rem; }\nmain { display: grid; grid-template-columns: minmax(0, 1fr) 300px;\n       gap: 18px; max-width: 1280px; margin: 0 auto 18px; align-items: start; }\n.graph-view { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n              overflow: auto; padding: 8px; min-height: 240px; }\n.graph-view svg { display: block; width: 100%; height: auto; }\n.node { cursor: pointer; }\n.node circle { transition: stroke-width .1s ease; }\n.node:hover circle, .node.selected circle { stroke: #111; stroke-width: 3; }\n.node-label { font-size: 11px; fill: #263645; pointer-events: none; }\n.axis-label { font-size: 10px; fill: #52616f; cursor: pointer; }\n.axis-label:hover, .axis-label.selected { fill: #111; font-weight: 700; }\n#inspector { background: #fff; border: 1px solid #dde4ea; border-radius: 8px;\n             padding: 12px; min-height: 180px; position: sticky; top: 12px; }\n#inspector h2 { margin-top: 0; }\n#inspector dl { display: grid; grid-template-columns: 74px 1fr; gap: 3px 8px;\n                font-size: .88rem; }\n#inspector dt { color: #52616f; }\n#inspector dd { margin: 0; overflow-wrap: anywhere; }\n#inspector pre { max-height: 320px; overflow: auto; font-size: .78rem;\n                 background: #f5f7f9; padding: 8px; border-radius: 5px; }\nsection.legend, section.provenance, section.omitted {\n  max-width: 1280px; margin: 0 auto 18px; background: #fff;\n  border: 1px solid #dde4ea; border-radius: 8px; padding: 12px 14px; }\n.legend-list { list-style: none; padding: 0; margin: 0; display: flex;\n               flex-wrap: wrap; gap: 8px 20px; font-size: .9rem; }\n.legend-list li { display: flex; align-items: center; gap: 6px; }\n.swatch { display: inline-block; width: 12px; height: 12px; border-radius: 3px;\n          margin-right: 6px; vertical-align: -1px; }\n.muted { color: #52616f; }\n.warning { color: #8a1f11; background: #fff1ef; border-left: 3px solid #c0504d;\n           padding: 8px 10px; margin: 0 0 8px; }\n.facts { display: grid; grid-template-columns: 110px 1fr; gap: 3px 10px;\n         font-size: .88rem; }\n.facts dt { color: #52616f; }\n.facts dd { margin: 0; overflow-wrap: anywhere; }\n.facts-list { margin: 6px 0 0; font-size: .86rem; }\npre { background: #f5f7f9; padding: 10px; border-radius: 6px; overflow: auto;\n      font-size: .8rem; }\n.tables { overflow: auto; }\ntable { border-collapse: collapse; width: 100%; font-size: .86rem; }\nth, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid #e7ecf1; }\nth { color: #52616f; font-weight: 600; }\ntbody tr[data-node] { cursor: pointer; }\ntbody tr[data-node]:hover, tbody tr.selected { background: #eef4f8; }\ncode { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }\n.empty { color: #52616f; padding: 18px; }\n@media (max-width: 900px) {\n  main { grid-template-columns: 1fr; }\n  #inspector { position: static; }\n}\n@media print {\n  body { background: #fff; padding: 0; }\n  #inspector { display: none; }\n}\n</style>\n</head>\n<body>\n<header><h1>&lt;b&gt;Title&lt;/b&gt;</h1><p class=\"meta\">aperture <strong>architecture</strong> · layout <strong>layered</strong> · seed 7 · 1 nodes · 0 edges · schema 1</p><p class=\"note\">A view is a projection of the graph, not a truth claim. It does not add support, consensus, freshness or provenance.</p></header>\n<main>\n<section class=\"graph-view\" data-layout=\"layered\"><svg id=\"graph-svg\" viewBox=\"0 0 960 420\" data-layout=\"layered\" role=\"img\" aria-label=\"Graph view\">\n<defs><marker id=\"arrow\" viewBox=\"0 0 10 10\" refX=\"9\" refY=\"5\" markerWidth=\"5\" markerHeight=\"5\" orient=\"auto-start-reverse\"><path d=\"M 0 0 L 10 5 L 0 10 z\" fill=\"#8a99a8\"></path></marker></defs>\n<g class=\"edges\">\n</g><g class=\"nodes\">\n<g class=\"node\" data-node=\"1\" tabindex=\"0\" role=\"button\" aria-label=\"&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;\"><circle cx=\"480.0\" cy=\"210.0\" r=\"8.0\" fill=\"#2f7d6d\" fill-opacity=\"0.88\" stroke=\"#ffffff\" stroke-width=\"1.5\"></circle><text x=\"480.0\" y=\"231.0\" text-anchor=\"middle\" class=\"node-label\">&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt;</text><title>&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt; &amp; &lt;b&gt; [File]</title></g>\n</g>\n</svg></section>\n<aside id=\"inspector\"><h2>Node inspector</h2><div id=\"inspector-body\"><p class=\"muted\">Select a node to inspect its id, type, group and recorded attributes.</p></div></aside>\n</main>\n<section class=\"legend\"><h2>Legend</h2>\n<ul class=\"legend-list\">\n<li><span class=\"swatch\" style=\"background:#2f7d6d\"></span><strong>Files</strong><span class=\"muted\"> (1)</span></li>\n</ul>\n</section>\n<section class=\"provenance\"><h2>Provenance and snapshot</h2>\n<dl class=\"facts\">\n<dt>root</dt><dd>not recorded</dd>\n<dt>head</dt><dd>not recorded</dd>\n<dt>freshness</dt><dd>not recorded</dd>\n<dt>generated_at</dt><dd>not recorded</dd>\n<dt>graph</dt><dd>dev-memory</dd>\n<dt>graph_schema</dt><dd>2</dd>\n</dl>\n<p class=\"muted\">This view does not compute freshness or provenance; it only reports what the graph records.</p>\n<h3>Sources</h3>\n<p class=\"muted\">No source paths were recorded with this view.</p>\n<pre>{\n  &quot;derived&quot;: true,\n  &quot;graph&quot;: &quot;dev-memory&quot;,\n  &quot;graph_schema&quot;: 2,\n  &quot;sources&quot;: []\n}</pre></section>\n<section class=\"omitted\"><h2>Omitted</h2>\n<p class=\"muted\">0 node(s) and 0 edge(s) omitted; nothing was omitted.</p>\n</section>\n<script type=\"application/json\" id=\"view-data\">{\"aperture\": \"architecture\", \"edges\": [], \"groups\": [{\"collapsed\": 0, \"count\": 1, \"id\": \"file\", \"label\": \"Files\"}], \"layout\": {\"kind\": \"layered\", \"seed\": 7}, \"legend\": {\"color\": {\"file\": \"#2f7d6d\"}, \"encoding\": {\"color\": \"group\", \"label\": \"label\", \"size\": \"weight\"}}, \"nodes\": [{\"attrs\": {\"evil\": \"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e\", \"name\": \"\\u003cscript\\u003ealert(\\\"x\\\")\\u003c/script\\u003e \\u0026 \\u003cb\\u003e\"}, \"group\": \"file\", \"id\": \"1\", \"key\": \"1\", \"label\": \"\\u003cscript\\u003ealert(\\\"x\\\")\\u003c/script\\u003e \\u0026 \\u003cb\\u003e\", \"raw_type\": \"File\", \"type\": \"File\", \"weight\": 0.0}], \"omitted\": {\"by\": {}, \"edges\": 0, \"nodes\": 0, \"reason\": \"none\"}, \"provenance\": {\"derived\": true, \"graph\": \"dev-memory\", \"graph_schema\": 2, \"sources\": []}, \"schema\": 1, \"snapshot\": {\"freshness\": null, \"generated_at\": null, \"head\": null, \"root\": null}}</script>\n<script>\n(function () {\n  \"use strict\";\n  var data = JSON.parse(document.getElementById(\"view-data\").textContent);\n  var byId = new Map();\n  data.nodes.forEach(function (node) { byId.set(String(node.id), node); });\n  var body = document.getElementById(\"inspector-body\");\n\n  function row(label, value) {\n    var dt = document.createElement(\"dt\");\n    dt.textContent = label;\n    var dd = document.createElement(\"dd\");\n    dd.textContent = value;\n    var fragment = document.createDocumentFragment();\n    fragment.appendChild(dt);\n    fragment.appendChild(dd);\n    return fragment;\n  }\n\n  function show(id) {\n    var node = byId.get(String(id));\n    if (!node) { return; }\n    document.querySelectorAll(\"[data-node].selected\").forEach(\n      function (element) { element.classList.remove(\"selected\"); });\n    document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n      if (element.getAttribute(\"data-node\") === String(id)) {\n        element.classList.add(\"selected\");\n      }\n    });\n    body.replaceChildren();\n    var dl = document.createElement(\"dl\");\n    dl.appendChild(row(\"ID\", String(node.id)));\n    dl.appendChild(row(\"Type\", String(node.type)));\n    if (node.raw_type && node.raw_type !== node.type) {\n      dl.appendChild(row(\"Raw type\", String(node.raw_type)));\n    }\n    dl.appendChild(row(\"Label\", String(node.label)));\n    dl.appendChild(row(\"Group\", String(node.group)));\n    dl.appendChild(row(\"Key\", String(node.key)));\n    dl.appendChild(row(\"Weight\", String(node.weight)));\n    body.appendChild(dl);\n    var heading = document.createElement(\"h3\");\n    heading.textContent = \"Attributes\";\n    body.appendChild(heading);\n    var pre = document.createElement(\"pre\");\n    pre.textContent = JSON.stringify(node.attrs || {}, null, 2);\n    body.appendChild(pre);\n  }\n\n  function activate(element) {\n    var id = element.getAttribute(\"data-node\");\n    if (id !== null) { show(id); }\n  }\n\n  document.querySelectorAll(\"[data-node]\").forEach(function (element) {\n    element.addEventListener(\"click\", function () { activate(element); });\n    element.addEventListener(\"keydown\", function (event) {\n      if (event.key === \"Enter\" || event.key === \" \") {\n        event.preventDefault();\n        activate(element);\n      }\n    });\n  });\n})();\n</script>\n</body>\n</html>\n",
+    "name": "script-context-escaping",
+    "title": "<b>Title</b>",
+    "view": {
+      "aperture": "architecture",
+      "edges": [],
+      "groups": [
+        {
+          "collapsed": 0,
+          "count": 1,
+          "id": "file",
+          "label": "Files"
+        }
+      ],
+      "layout": {
+        "kind": "layered",
+        "seed": 7
+      },
+      "legend": {
+        "color": {
+          "file": "#2f7d6d"
+        },
+        "encoding": {
+          "color": "group",
+          "label": "label",
+          "size": "weight"
+        }
+      },
+      "nodes": [
+        {
+          "attrs": {
+            "evil": "</script><script>alert(1)</script>",
+            "name": "<script>alert(\"x\")</script> & <b>"
+          },
+          "group": "file",
+          "id": "1",
+          "key": "1",
+          "label": "<script>alert(\"x\")</script> & <b>",
+          "raw_type": "File",
+          "type": "File",
+          "weight": 0.0
+        }
+      ],
+      "omitted": {
+        "by": {},
+        "edges": 0,
+        "nodes": 0,
+        "reason": "none"
+      },
+      "provenance": {
+        "derived": true,
+        "graph": "dev-memory",
+        "graph_schema": 2,
+        "sources": []
+      },
+      "schema": 1,
+      "snapshot": {
+        "freshness": null,
+        "generated_at": null,
+        "head": null,
+        "root": null
+      }
+    }
+  }
+]

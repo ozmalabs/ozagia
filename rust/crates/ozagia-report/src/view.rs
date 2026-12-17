@@ -3,8 +3,11 @@
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
+    fmt,
+    path::Path,
 };
 
+use ozagia_fs::{read_bytes, ReadError as BoundedReadError};
 use serde_json::{Map, Number, Value};
 
 use crate::validate_aperture;
@@ -16,13 +19,539 @@ const RESERVED_EDGE: &[&str] = &["id", "src", "tgt", "type", "attrs"];
 const LABEL_FIELDS: &[&str] = &[
     "label", "name", "title", "wording", "question", "summary", "path", "qualname",
 ];
+const DATE_FIELDS: &[&str] = &[
+    "date",
+    "day",
+    "created_at",
+    "updated_at",
+    "at",
+    "timestamp",
+    "head_date",
+];
+// Unicode 15.0 codepoint ranges for Python's str.isdigit() property.
+const PYTHON_DIGIT_RANGES: &[(u32, u32)] = &[
+    (0x30, 0x39),
+    (0xB2, 0xB3),
+    (0xB9, 0xB9),
+    (0x660, 0x669),
+    (0x6F0, 0x6F9),
+    (0x7C0, 0x7C9),
+    (0x966, 0x96F),
+    (0x9E6, 0x9EF),
+    (0xA66, 0xA6F),
+    (0xAE6, 0xAEF),
+    (0xB66, 0xB6F),
+    (0xBE6, 0xBEF),
+    (0xC66, 0xC6F),
+    (0xCE6, 0xCEF),
+    (0xD66, 0xD6F),
+    (0xDE6, 0xDEF),
+    (0xE50, 0xE59),
+    (0xED0, 0xED9),
+    (0xF20, 0xF29),
+    (0x1040, 0x1049),
+    (0x1090, 0x1099),
+    (0x1369, 0x1371),
+    (0x17E0, 0x17E9),
+    (0x1810, 0x1819),
+    (0x1946, 0x194F),
+    (0x19D0, 0x19DA),
+    (0x1A80, 0x1A89),
+    (0x1A90, 0x1A99),
+    (0x1B50, 0x1B59),
+    (0x1BB0, 0x1BB9),
+    (0x1C40, 0x1C49),
+    (0x1C50, 0x1C59),
+    (0x2070, 0x2070),
+    (0x2074, 0x2079),
+    (0x2080, 0x2089),
+    (0x2460, 0x2468),
+    (0x2474, 0x247C),
+    (0x2488, 0x2490),
+    (0x24EA, 0x24EA),
+    (0x24F5, 0x24FD),
+    (0x24FF, 0x24FF),
+    (0x2776, 0x277E),
+    (0x2780, 0x2788),
+    (0x278A, 0x2792),
+    (0xA620, 0xA629),
+    (0xA8D0, 0xA8D9),
+    (0xA900, 0xA909),
+    (0xA9D0, 0xA9D9),
+    (0xA9F0, 0xA9F9),
+    (0xAA50, 0xAA59),
+    (0xABF0, 0xABF9),
+    (0xFF10, 0xFF19),
+    (0x104A0, 0x104A9),
+    (0x10A40, 0x10A43),
+    (0x10D30, 0x10D39),
+    (0x10E60, 0x10E68),
+    (0x11052, 0x1105A),
+    (0x11066, 0x1106F),
+    (0x110F0, 0x110F9),
+    (0x11136, 0x1113F),
+    (0x111D0, 0x111D9),
+    (0x112F0, 0x112F9),
+    (0x11450, 0x11459),
+    (0x114D0, 0x114D9),
+    (0x11650, 0x11659),
+    (0x116C0, 0x116C9),
+    (0x11730, 0x11739),
+    (0x118E0, 0x118E9),
+    (0x11950, 0x11959),
+    (0x11C50, 0x11C59),
+    (0x11D50, 0x11D59),
+    (0x11DA0, 0x11DA9),
+    (0x11F50, 0x11F59),
+    (0x16A60, 0x16A69),
+    (0x16AC0, 0x16AC9),
+    (0x16B50, 0x16B59),
+    (0x1D7CE, 0x1D7FF),
+    (0x1E140, 0x1E149),
+    (0x1E2F0, 0x1E2F9),
+    (0x1E4F0, 0x1E4F9),
+    (0x1E950, 0x1E959),
+    (0x1F100, 0x1F10A),
+    (0x1FBF0, 0x1FBF9),
+];
 const PALETTE: &[&str] = &[
     "#2f7d6d", "#c0504d", "#3b6ea5", "#b07d2b", "#6b5b95", "#2c7a7b", "#a0522d", "#5b6b73",
     "#8c6d31", "#4a7c59", "#9c4f96", "#4f6d8f", "#bc7a3b", "#6f8f3f", "#8f4f4f",
 ];
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ViewError(String);
+pub struct ViewError(pub(crate) String);
+
+/// Failure category when reading one explicitly selected graph file.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum GraphReadError {
+    NotFound { path: String },
+    Read { path: String, message: String },
+    InvalidJson { path: String, message: String },
+    NotObject { path: String },
+    OutsideRoot { path: String },
+    TooLarge { path: String, limit: i64 },
+    InvalidLimit { path: String },
+}
+
+impl fmt::Display for GraphReadError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotFound { path } => write!(
+                formatter,
+                "no graph at {path}; build the index first or pass --graph"
+            ),
+            Self::Read { path, message } => {
+                write!(formatter, "cannot read graph at {path}: {message}")
+            }
+            Self::InvalidJson { path, message } => {
+                write!(formatter, "graph at {path} is not valid JSON: {message}")
+            }
+            Self::NotObject { path } => {
+                write!(formatter, "graph at {path} must be a JSON object")
+            }
+            Self::OutsideRoot { path } => {
+                write!(formatter, "graph path is outside the selected root: {path}")
+            }
+            Self::TooLarge { path, limit } => {
+                write!(
+                    formatter,
+                    "graph at {path} exceeds the {limit}-byte read limit"
+                )
+            }
+            Self::InvalidLimit { path } => {
+                write!(formatter, "graph at {path} has a negative read limit")
+            }
+        }
+    }
+}
+
+impl std::error::Error for GraphReadError {}
+
+fn python_utf8_error(error: &std::str::Utf8Error, bytes: &[u8]) -> String {
+    let start = error.valid_up_to();
+    let (end, reason) = match error.error_len() {
+        Some(length) => {
+            let end = (start + length).min(bytes.len());
+            let lead = bytes[start];
+            let expected = if (0xC2..=0xDF).contains(&lead) {
+                2
+            } else if (0xE0..=0xEF).contains(&lead) {
+                3
+            } else if (0xF0..=0xF4).contains(&lead) {
+                4
+            } else {
+                1
+            };
+            let reason = if expected == 1 {
+                "invalid start byte"
+            } else {
+                "invalid continuation byte"
+            };
+            (end, reason)
+        }
+        None => (bytes.len(), "unexpected end of data"),
+    };
+    if end - start == 1 {
+        format!(
+            "'utf-8' codec can't decode byte 0x{:02x} in position {start}: {reason}",
+            bytes[start]
+        )
+    } else {
+        format!(
+            "'utf-8' codec can't decode bytes in position {start}-{last}: {reason}",
+            last = end - 1
+        )
+    }
+}
+
+fn json_error_byte_offset(text: &str, error: &serde_json::Error) -> usize {
+    let line_start = if error.line() <= 1 {
+        0
+    } else {
+        text.match_indices('\n')
+            .nth(error.line().saturating_sub(2))
+            .map(|(index, _)| index + 1)
+            .unwrap_or(text.len())
+    };
+    let column = error.column();
+    let offset = if error.is_eof() {
+        line_start.saturating_add(column)
+    } else {
+        line_start.saturating_add(column.saturating_sub(1))
+    };
+    offset.min(text.len())
+}
+
+fn byte_offset_to_char(text: &str, mut offset: usize) -> usize {
+    while !text.is_char_boundary(offset) {
+        offset = offset.saturating_sub(1);
+    }
+    text[..offset].chars().count()
+}
+
+fn container_before(text: &str, position: usize) -> Option<char> {
+    let mut stack = Vec::new();
+    let mut in_string = false;
+    let mut escaped = false;
+    for character in text.chars().take(position) {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match character {
+            '"' => in_string = true,
+            '{' | '[' => stack.push(character),
+            '}' => {
+                if stack.last() == Some(&'{') {
+                    stack.pop();
+                }
+            }
+            ']' => {
+                if stack.last() == Some(&'[') {
+                    stack.pop();
+                }
+            }
+            _ => {}
+        }
+    }
+    stack.last().copied()
+}
+
+fn value_token_start(text: &str, position: usize) -> usize {
+    let mut boundary = 0;
+    let mut in_string = false;
+    let mut escaped = false;
+    for (index, character) in text.chars().take(position).enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+            continue;
+        }
+        match character {
+            '"' => in_string = true,
+            ':' | '[' | ',' => boundary = index + 1,
+            _ => {}
+        }
+    }
+    for character in text
+        .chars()
+        .skip(boundary)
+        .take(position.saturating_sub(boundary))
+    {
+        if !character.is_whitespace() {
+            break;
+        }
+        boundary += 1;
+    }
+    boundary
+}
+
+fn unclosed_string_start(text: &str) -> Option<usize> {
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut start = 0;
+    for (index, character) in text.chars().enumerate() {
+        if in_string {
+            if escaped {
+                escaped = false;
+            } else if character == '\\' {
+                escaped = true;
+            } else if character == '"' {
+                in_string = false;
+            }
+        } else if character == '"' {
+            in_string = true;
+            start = index;
+        }
+    }
+    in_string.then_some(start)
+}
+
+fn invalid_unicode_escape_position(text: &str) -> Option<usize> {
+    let mut in_string = false;
+    let mut characters = text.chars().enumerate().peekable();
+    while let Some((index, character)) = characters.next() {
+        if !in_string {
+            if character == '"' {
+                in_string = true;
+            }
+            continue;
+        }
+        match character {
+            '"' => in_string = false,
+            '\\' => match characters.next() {
+                Some((_, 'u')) => {
+                    for _ in 0..4 {
+                        match characters.next() {
+                            Some((_, digit)) if digit.is_ascii_hexdigit() => {}
+                            _ => return Some(index + 1),
+                        }
+                    }
+                }
+                Some(_) => {}
+                None => return None,
+            },
+            _ => {}
+        }
+    }
+    None
+}
+
+fn malformed_number_suffix(text: &str, start: usize) -> Option<usize> {
+    let mut index = start;
+    let mut characters = text.chars().skip(start).peekable();
+    if characters.peek() == Some(&'-') {
+        characters.next();
+        index += 1;
+    }
+    match characters.next()? {
+        '0' => index += 1,
+        '1'..='9' => {
+            index += 1;
+            while characters
+                .peek()
+                .is_some_and(|character| character.is_ascii_digit())
+            {
+                characters.next();
+                index += 1;
+            }
+        }
+        _ => return None,
+    }
+    if characters.peek() == Some(&'.') {
+        let decimal = index;
+        characters.next();
+        index += 1;
+        let first_fraction_digit = index;
+        while characters
+            .peek()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
+            characters.next();
+            index += 1;
+        }
+        if index == first_fraction_digit {
+            index = decimal;
+            characters = text.chars().skip(index).peekable();
+        }
+    }
+    if matches!(characters.peek(), Some('e' | 'E')) {
+        let exponent = index;
+        characters.next();
+        index += 1;
+        if matches!(characters.peek(), Some('+' | '-')) {
+            characters.next();
+            index += 1;
+        }
+        let first_exponent_digit = index;
+        while characters
+            .peek()
+            .is_some_and(|character| character.is_ascii_digit())
+        {
+            characters.next();
+            index += 1;
+        }
+        if index == first_exponent_digit {
+            index = exponent;
+            characters = text.chars().skip(index).peekable();
+        }
+    }
+    let next = characters.peek().copied()?;
+    if next.is_whitespace() || matches!(next, ',' | ']' | '}') {
+        return None;
+    }
+    Some(index)
+}
+
+fn python_error_at(text: &str, message: &str, position: usize) -> String {
+    let mut line = 1;
+    let mut column = 1;
+    for character in text.chars().take(position) {
+        if character == '\n' {
+            line += 1;
+            column = 1;
+        } else {
+            column += 1;
+        }
+    }
+    format!("{message}: line {line} column {column} (char {position})")
+}
+
+fn python_json_error(text: &str, error: &serde_json::Error) -> String {
+    let raw = error.to_string();
+    let serde_message = raw.split(" at line ").next().unwrap_or(&raw);
+    let mut position = byte_offset_to_char(text, json_error_byte_offset(text, error));
+    if let Some(invalid_escape) = invalid_unicode_escape_position(text) {
+        return python_error_at(text, "Invalid \\uXXXX escape", invalid_escape);
+    }
+    if serde_message == "key must be a string" {
+        return python_error_at(
+            text,
+            "Expecting property name enclosed in double quotes",
+            position,
+        );
+    }
+    if serde_message == "invalid number" {
+        let start = value_token_start(text, position);
+        let mut tail = text.chars().skip(start);
+        if tail.next() == Some('-') && !tail.next().is_some_and(|ch| ch.is_ascii_digit()) {
+            return python_error_at(text, "Expecting value", start);
+        }
+    }
+    if (serde_message.starts_with("EOF while parsing a value") || serde_message == "expected value")
+        && matches!(container_before(text, position), Some('{'))
+        && text
+            .chars()
+            .rev()
+            .find(|ch| !ch.is_whitespace())
+            .is_some_and(|ch| matches!(ch, '{' | ','))
+    {
+        return python_error_at(
+            text,
+            "Expecting property name enclosed in double quotes",
+            position,
+        );
+    }
+    if serde_message == "invalid number"
+        || serde_message == "expected value"
+        || serde_message.starts_with("EOF while parsing a value")
+    {
+        let start = value_token_start(text, position);
+        let tail = text.chars().skip(start).take(5).collect::<String>();
+        if ["n", "nu", "nul", "t", "tr", "tru", "f", "fa", "fal", "fals"].contains(&tail.as_str()) {
+            return python_error_at(text, "Expecting value", start);
+        }
+        if let Some(extra_data_position) = malformed_number_suffix(text, start) {
+            let message = if container_before(text, extra_data_position).is_some() {
+                "Expecting ',' delimiter"
+            } else {
+                "Extra data"
+            };
+            return python_error_at(text, message, extra_data_position);
+        }
+    }
+    let message = if serde_message.starts_with("EOF while parsing a value")
+        || serde_message == "expected value"
+        || serde_message == "expected ident"
+    {
+        if serde_message == "expected ident" {
+            position = value_token_start(text, position);
+        }
+        "Expecting value"
+    } else if serde_message.starts_with("EOF while parsing a string") {
+        position = unclosed_string_start(text).unwrap_or(position);
+        "Unterminated string starting at"
+    } else if serde_message.starts_with("EOF while parsing an object") {
+        let last = text
+            .chars()
+            .rev()
+            .find(|character| !character.is_whitespace());
+        match last {
+            Some('{') | Some(',') if container_before(text, position) == Some('{') => {
+                "Expecting property name enclosed in double quotes"
+            }
+            Some('"') => {
+                let last_boundary = text
+                    .chars()
+                    .take(position)
+                    .enumerate()
+                    .filter(|(_, character)| matches!(character, '{' | ',' | ':'))
+                    .map(|(index, character)| (index, character))
+                    .last();
+                if last_boundary.is_some_and(|(_, character)| character != ':') {
+                    "Expecting ':' delimiter"
+                } else {
+                    "Expecting ',' delimiter"
+                }
+            }
+            _ => "Expecting ',' delimiter",
+        }
+    } else if serde_message.starts_with("EOF while parsing a list") {
+        let last = text
+            .chars()
+            .rev()
+            .find(|character| !character.is_whitespace());
+        if matches!(last, Some('[') | Some(',')) {
+            "Expecting value"
+        } else {
+            "Expecting ',' delimiter"
+        }
+    } else if serde_message == "trailing comma" {
+        if container_before(text, position) == Some('{') {
+            "Expecting property name enclosed in double quotes"
+        } else {
+            "Expecting value"
+        }
+    } else if serde_message == "trailing characters" {
+        "Extra data"
+    } else if serde_message == "expected `:`" {
+        "Expecting ':' delimiter"
+    } else if serde_message == "expected `,` or `}`" || serde_message == "expected `,` or `]`" {
+        "Expecting ',' delimiter"
+    } else if serde_message == "invalid escape" {
+        let mut slash = position;
+        while slash > 0 && text.chars().nth(slash - 1) != Some('\\') {
+            slash -= 1;
+        }
+        position = slash.saturating_sub(1);
+        "Invalid \\escape"
+    } else {
+        return raw;
+    };
+    python_error_at(text, message, position)
+}
 
 impl std::fmt::Display for ViewError {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -32,8 +561,80 @@ impl std::fmt::Display for ViewError {
 
 impl std::error::Error for ViewError {}
 
-fn fail(message: impl Into<String>) -> ViewError {
+pub(crate) fn fail(message: impl Into<String>) -> ViewError {
     ViewError(message.into())
+}
+
+/// Read and decode a graph from an explicit root-relative path and byte limit.
+/// This helper does no default-path discovery or graph store access.
+pub fn read_graph(
+    root: impl AsRef<Path>,
+    relative_path: impl AsRef<Path>,
+    max_bytes: i64,
+) -> Result<Value, GraphReadError> {
+    let root = root.as_ref();
+    let relative_path = relative_path.as_ref();
+    let selected_path = if relative_path.is_absolute() {
+        relative_path.to_path_buf()
+    } else {
+        root.join(relative_path)
+    };
+    let display = selected_path.display().to_string();
+    let bytes = read_bytes(root, &selected_path, max_bytes).map_err(|error| match error {
+        BoundedReadError::NegativeLimit => GraphReadError::InvalidLimit {
+            path: display.clone(),
+        },
+        BoundedReadError::ExceededLimit => GraphReadError::TooLarge {
+            path: display.clone(),
+            limit: max_bytes,
+        },
+        BoundedReadError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            GraphReadError::NotFound {
+                path: display.clone(),
+            }
+        }
+        BoundedReadError::Io(error)
+            if matches!(
+                error.to_string().as_str(),
+                "path outside repository" | "invalid repository path"
+            ) =>
+        {
+            GraphReadError::OutsideRoot {
+                path: display.clone(),
+            }
+        }
+        BoundedReadError::IsDirectory { raw_os_error } => GraphReadError::Read {
+            path: display.clone(),
+            message: format!("[Errno {raw_os_error}] Is a directory: '{display}'"),
+        },
+        BoundedReadError::Io(error) => GraphReadError::Read {
+            path: display.clone(),
+            message: error.to_string(),
+        },
+    })?;
+    let text = String::from_utf8(bytes).map_err(|error| {
+        let message = python_utf8_error(&error.utf8_error(), error.as_bytes());
+        GraphReadError::Read {
+            path: display.clone(),
+            message,
+        }
+    })?;
+    let json_whitespace = |character| matches!(character, ' ' | '\t' | '\n' | '\r');
+    if matches!(
+        text.trim_matches(json_whitespace),
+        "NaN" | "Infinity" | "-Infinity"
+    ) {
+        return Err(GraphReadError::NotObject { path: display });
+    }
+    let graph: Value =
+        serde_json::from_str(&text).map_err(|error| GraphReadError::InvalidJson {
+            path: display.clone(),
+            message: python_json_error(&text, &error),
+        })?;
+    if !graph.is_object() {
+        return Err(GraphReadError::NotObject { path: display });
+    }
+    Ok(graph)
 }
 
 /// Optional caller inputs to the pure projection. `root` is metadata only;
@@ -78,7 +679,8 @@ fn truthy(value: &Value) -> bool {
         Value::Bool(value) => *value,
         Value::Number(value) => value.as_f64().map(|number| number != 0.0).unwrap_or(true),
         Value::String(value) => !value.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
+        Value::Array(values) => !values.is_empty(),
+        Value::Object(values) => !values.is_empty(),
     }
 }
 
@@ -147,6 +749,13 @@ fn id_string(value: &Value) -> String {
     py_string(value)
 }
 
+fn python_is_digit(character: char) -> bool {
+    let codepoint = character as u32;
+    PYTHON_DIGIT_RANGES
+        .iter()
+        .any(|(start, end)| (*start..=*end).contains(&codepoint))
+}
+
 fn id_cmp(left: &str, right: &str) -> Ordering {
     let left_digits = !left.is_empty() && left.bytes().all(|byte| byte.is_ascii_digit());
     let right_digits = !right.is_empty() && right.bytes().all(|byte| byte.is_ascii_digit());
@@ -183,7 +792,11 @@ fn graph_data(graph: &Value) -> Result<&Map<String, Value>, ViewError> {
     }
 }
 
-fn graph_kind(graph: &Map<String, Value>) -> Result<&'static str, ViewError> {
+pub fn graph_kind(graph: &Value) -> Result<&'static str, ViewError> {
+    graph_kind_data(graph_data(graph)?)
+}
+
+fn graph_kind_data(graph: &Map<String, Value>) -> Result<&'static str, ViewError> {
     if graph.contains_key("investigation_id")
         || (graph.contains_key("schema_version") && graph.contains_key("events"))
     {
@@ -534,7 +1147,7 @@ fn group_for(
     if let Some(attribute) = collapse["by_attr"][raw_type].as_str() {
         let value = attrs.get(attribute);
         if value.map_or(true, |value| {
-            !truthy(value) || py_string(value).trim().is_empty()
+            value.is_null() || py_string(value).trim().is_empty()
         }) {
             return (
                 collapse["unresolved"]
@@ -656,7 +1269,7 @@ pub fn build_view(
     let definition = validate_aperture(aperture).map_err(|error| fail(error.to_string()))?;
     let explicit_depth = depth_value(options.depth.as_ref())?;
     let data = graph_data(graph)?;
-    let kind = graph_kind(data)?;
+    let kind = graph_kind_data(data)?;
     let nodes = normalize_nodes(data, &definition)?;
     let all_node_ids = nodes
         .iter()
@@ -920,4 +1533,156 @@ pub fn build_view(
         ),
         ("omitted".to_owned(), omitted),
     ])))
+}
+
+/// Extract the first plausible date from each projected node for timeline
+/// presentation. This is a pure presentation helper and makes no freshness or
+/// chronology claim about the source value.
+pub fn node_dates(nodes: &[Value]) -> Result<BTreeMap<String, String>, ViewError> {
+    let mut output = BTreeMap::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let node = node
+            .as_object()
+            .ok_or_else(|| fail(format!("nodes[{index}] must be an object")))?;
+        let id = node
+            .get("id")
+            .ok_or_else(|| fail(format!("nodes[{index}] has no id")))?;
+        let id = py_string(id);
+        let attrs = match node.get("attrs") {
+            Some(value) if truthy(value) => value
+                .as_object()
+                .ok_or_else(|| fail(format!("nodes[{index}].attrs must be an object")))?,
+            _ => continue,
+        };
+        for field in DATE_FIELDS {
+            let Some(value) = attrs.get(*field).filter(|value| !value.is_null()) else {
+                continue;
+            };
+            let text = py_string(value);
+            let characters = text.chars().collect::<Vec<_>>();
+            if characters.len() >= 10 && characters[4] == '-' && characters[7] == '-' {
+                output.insert(id.clone(), characters[..10].iter().collect());
+                break;
+            }
+            if characters.len() == 8
+                && characters
+                    .iter()
+                    .all(|character| python_is_digit(*character))
+            {
+                let date = format!(
+                    "{}-{}-{}",
+                    characters[..4].iter().collect::<String>(),
+                    characters[4..6].iter().collect::<String>(),
+                    characters[6..8].iter().collect::<String>()
+                );
+                output.insert(id.clone(), date);
+                break;
+            }
+        }
+    }
+    Ok(output)
+}
+
+fn python_float(number: &Number) -> Result<String, ViewError> {
+    let value = number
+        .as_f64()
+        .or_else(|| number.to_string().parse::<f64>().ok())
+        .ok_or_else(|| fail("Out of range float values are not JSON compliant"))?;
+    if !value.is_finite() {
+        let rendered = if value.is_nan() {
+            "NaN"
+        } else if value.is_sign_positive() {
+            "inf"
+        } else {
+            "-inf"
+        };
+        return Err(fail(format!(
+            "Out of range float values are not JSON compliant: {rendered}"
+        )));
+    }
+    let absolute = value.abs();
+    let rust = if absolute != 0.0 && (absolute < 1e-4 || absolute >= 1e16) {
+        format!("{value:e}")
+    } else {
+        Number::from_f64(value)
+            .expect("JSON numbers are finite")
+            .to_string()
+    };
+    let Some((mantissa, exponent)) = rust.split_once('e') else {
+        return Ok(rust);
+    };
+    let exponent = exponent
+        .parse::<i32>()
+        .expect("Ryu emits a numeric exponent");
+    Ok(if exponent < 0 {
+        format!("{mantissa}e-{abs:02}", abs = exponent.unsigned_abs())
+    } else {
+        format!("{mantissa}e+{exponent:02}")
+    })
+}
+
+fn indent(output: &mut String, depth: usize) {
+    output.extend(std::iter::repeat(' ').take(depth * 2));
+}
+
+fn is_float_number(number: &Number) -> bool {
+    number.is_f64()
+        || number
+            .to_string()
+            .chars()
+            .any(|character| matches!(character, '.' | 'e' | 'E'))
+}
+
+fn write_json(value: &Value, depth: usize, output: &mut String) -> Result<(), ViewError> {
+    match value {
+        Value::Null => output.push_str("null"),
+        Value::Bool(value) => output.push_str(if *value { "true" } else { "false" }),
+        Value::Number(number) if is_float_number(number) => output.push_str(&python_float(number)?),
+        Value::Number(number) => output.push_str(&number.to_string()),
+        Value::String(value) => {
+            output.push_str(&serde_json::to_string(value).expect("JSON strings always serialize"))
+        }
+        Value::Array(values) if values.is_empty() => output.push_str("[]"),
+        Value::Array(values) => {
+            output.push_str("[\n");
+            for (index, value) in values.iter().enumerate() {
+                indent(output, depth + 1);
+                write_json(value, depth + 1, output)?;
+                if index + 1 < values.len() {
+                    output.push(',');
+                }
+                output.push('\n');
+            }
+            indent(output, depth);
+            output.push(']');
+        }
+        Value::Object(values) if values.is_empty() => output.push_str("{}"),
+        Value::Object(values) => {
+            let mut keys = values.keys().collect::<Vec<_>>();
+            keys.sort();
+            output.push_str("{\n");
+            for (index, key) in keys.iter().enumerate() {
+                indent(output, depth + 1);
+                output.push_str(&serde_json::to_string(key).expect("JSON keys always serialize"));
+                output.push_str(": ");
+                write_json(&values[*key], depth + 1, output)?;
+                if index + 1 < keys.len() {
+                    output.push(',');
+                }
+                output.push('\n');
+            }
+            indent(output, depth);
+            output.push('}');
+        }
+    }
+    Ok(())
+}
+
+/// Serialize a report view with the Python runtime's sorted-key, two-space
+/// JSON formatting and trailing newline. Input data is never modified.
+pub fn render_json(view: &Value) -> Result<String, ViewError> {
+    let mut output = String::new();
+    write_json(view, 0, &mut output)?;
+    output.push('\n');
+    Ok(output)
 }

@@ -58,5 +58,15 @@
     "id": "invalid-versioned-security-setting-is-rejected",
     "registry": "[security]\nenabled = \"yes\"\n",
     "expected_error": "true or false"
+  },
+  {
+    "id": "malformed-legacy-toml-is-rejected-with-source",
+    "legacy": "[index\nsource_dirs = ['src']\n",
+    "expected_error_kind": "toml"
+  },
+  {
+    "id": "invalid-utf8-legacy-source-is-rejected-with-source",
+    "legacy_bytes": [91, 105, 110, 100, 101, 120, 93, 10, 255],
+    "expected_error_kind": "utf8"
   }
 ]

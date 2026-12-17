@@ -1,0 +1,63 @@
+{
+  "schema": "ozagia.portfolio-allocation-preview-fixture.v1",
+  "queue": {
+    "schema": "ozagia.portfolio-queue.v1",
+    "snapshot_digest": "sha256:allocation-fixture-01",
+    "scope": ["sdk"],
+    "candidates": [
+      {"id":"A","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[]},
+      {"id":"B","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[]},
+      {"id":"C","project":"sdk","status":"open","readiness":"unknown","blockers":[]},
+      {"id":"D","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[]}
+    ],
+    "blocked": [
+      {"id":"X","project":"sdk","status":"blocked","readiness":"blocked","blockers":["A"]}
+    ],
+    "unknown": [
+      {"id":"Y","project":"sdk","status":"unknown","readiness":"unknown","blockers":[]}
+    ],
+    "verified_done": [
+      {"id":"Z","project":"sdk","status":"done","readiness":"verified_done","blockers":[]}
+    ],
+    "ambiguous": ["Q"]
+  },
+  "request": {
+    "expected_snapshot_digest": "sha256:allocation-fixture-01",
+    "budget_available": 5,
+    "budget_unit": "agent-minutes",
+    "capacity_available": 2,
+    "capacity_unit": "worker-slots",
+    "estimates": [
+      {"project":"sdk","task_id":"A","budget":4,"capacity":1},
+      {"project":"sdk","task_id":"B","budget":2,"capacity":1},
+      {"project":"sdk","task_id":"C","budget":1,"capacity":1}
+    ]
+  },
+  "expected": {
+    "schema":"ozagia.portfolio-allocation-preview.v1",
+    "mode":"preview_no_reservation",
+    "snapshot_digest":"sha256:allocation-fixture-01",
+    "budget_unit":"agent-minutes",
+    "budget_available":5,
+    "budget_remaining":0,
+    "capacity_unit":"worker-slots",
+    "capacity_available":2,
+    "capacity_remaining":0,
+    "candidates":[
+      {"id":"A","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[],"budget_required":4,"capacity_required":1,"disposition":"allocated_in_preview"},
+      {"id":"B","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[],"budget_required":2,"capacity_required":1,"disposition":"budget_unavailable"},
+      {"id":"C","project":"sdk","status":"open","readiness":"unknown","blockers":[],"budget_required":1,"capacity_required":1,"disposition":"allocated_in_preview"},
+      {"id":"D","project":"sdk","status":"open","readiness":"unblocked_unknown","blockers":[],"budget_required":null,"capacity_required":null,"disposition":"estimate_unknown"}
+    ],
+    "warnings":[
+      {"code":"allocation_is_preview_only","project":null,"task_id":null},
+      {"code":"budget_unavailable","project":"sdk","task_id":"B"},
+      {"code":"b1_readiness_unknown_preserved","project":"sdk","task_id":"C"},
+      {"code":"resource_estimate_unknown","project":"sdk","task_id":"D"}
+    ],
+    "blocked":[{"id":"X","project":"sdk","status":"blocked","readiness":"blocked","blockers":["A"]}],
+    "unknown":[{"id":"Y","project":"sdk","status":"unknown","readiness":"unknown","blockers":[]}],
+    "verified_done":[{"id":"Z","project":"sdk","status":"done","readiness":"verified_done","blockers":[]}],
+    "ambiguous":["Q"]
+  }
+}

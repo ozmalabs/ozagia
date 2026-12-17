@@ -8,6 +8,7 @@ use std::{
 use serde_json::{Map, Number, Value};
 
 mod aperture_catalog;
+mod html;
 mod outcome_detail;
 mod outcome_history;
 mod outcome_list;
@@ -15,7 +16,11 @@ mod outcome_list_view;
 mod project_workspace;
 mod view;
 
-pub use aperture_catalog::{builtin_apertures, resolve_apertures};
+pub use aperture_catalog::{
+    builtin_apertures, repo_apertures, repo_apertures_from_sources, resolve_apertures,
+    MAX_APERTURE_SOURCE_BYTES, MAX_APERTURE_SOURCE_FILES, MAX_APERTURE_TOTAL_SOURCE_BYTES,
+};
+pub use html::render_html;
 pub use outcome_detail::build_outcome_detail;
 pub use outcome_history::{replay_outcome_history, OutcomeHistoryError};
 pub use outcome_list::compact_outcome_list_row;
@@ -24,7 +29,10 @@ pub use outcome_list_view::{
     OutcomeDiscovery,
 };
 pub use project_workspace::project_snapshot;
-pub use view::{build_view, ViewError, ViewOptions};
+pub use view::{
+    build_view, graph_kind, node_dates, read_graph, render_json, GraphReadError, ViewError,
+    ViewOptions,
+};
 
 pub const SCHEMA_VERSION: u64 = 1;
 const LAYOUTS: &[&str] = &["force", "layered", "timeline", "matrix", "table"];
