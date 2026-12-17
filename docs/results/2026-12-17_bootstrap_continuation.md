@@ -2886,6 +2886,26 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## B5 controller SIGKILL recovery canary
+
+Ran the disposable native split-runner recovery fixture that kills the
+controller with SIGKILL while a pinned verifier is running. The replacement
+controller reuses the in-flight verifier receipt rather than relaunching it,
+completes the producer/independent/dependent work exactly once, preserves
+producer-before-dependent ordering, and leaves the real fixture source checkout
+unchanged. The companion producer-consumer test confirms the same completed
+journal is readable by the Python CLI, Rust work projector, and Rust event
+inspector.
+
+Verification:
+
+- `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-resume-b5-crash-state .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_split_recovery_across_controller_sigkill tests/test_split_project_runner.py::test_producer_consumer_candidate_is_projected_to_second_cli_client` -> 2 passed.
+- `.venv/bin/ruff check tests/test_split_project_runner.py` -> clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` -> 18 passed across two suites.
+
+Synthetic local crash-recovery only; no operator supervisor replacement,
+external checkout, live worker, production claim, or release was exercised.
+
 ## MR1 inquiry evidence sufficiency suppresses model routes
 
 Expanded the Rust inquiry regression to verify that both a common acceptable
