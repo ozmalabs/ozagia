@@ -17,7 +17,7 @@ struct Member {
     id: String,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 struct Ci {
     #[serde(default = "unknown_state")]
     state: String,
@@ -25,6 +25,14 @@ struct Ci {
 
 fn unknown_state() -> String {
     "unknown".to_owned()
+}
+
+impl Default for Ci {
+    fn default() -> Self {
+        Self {
+            state: unknown_state(),
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -122,6 +130,13 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             return Err("task status is missing");
         }
         let terminal = is_terminal(&task.status);
+        if !matches!(
+            task.ci.state.as_str(),
+            "unknown" | "stale" | "passed" | "failed"
+        ) {
+            ambiguous.insert(task.id);
+            continue;
+        }
         let unresolved_is_blocked = task.unknown_dependencies.is_empty()
             || (task.readiness == "blocked"
                 && task

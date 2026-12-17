@@ -661,6 +661,23 @@ cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.
 
 Results: route-policy **22 passed** across five suites; formatting and strict Clippy passed.
 
+## B1 Rust queue rejects unsupported CI states
+
+The Rust queue previously treated any non-`failed` CI string as eligible, so unsupported producer values such as `running` could enter the candidate set. It now accepts only `unknown`, `stale`, `passed`, or `failed`; other values are classified `ambiguous` and excluded from all queue partitions. An absent whole CI object also now defaults to `unknown` (not an empty string), preserving queue eligibility for graph rows without an explicit CI receipt while remaining non-authoritative. Synthetic regressions cover unsupported states and standard current-unknown behavior.
+
+Verification after the final queue code/test edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml --all-targets -- -D warnings
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings
+```
+
+Results: queue **7**, client **3**, and admission **14** tests passed; formatting and strict Clippy passed for queue and admission.
+
 ## MR1 inquiry rejects blank recipient outcome reports
 
 The portfolio inquiry preview previously treated every non-null `recipient.observed_outcome` as a report, including empty or whitespace-only strings, and labeled it `reported_not_independently_verified`. That could make a missing outcome look reported. Inquiry validation now refuses blank reported outcomes; `null` remains the valid unreported state. Regression cases cover empty and whitespace-only strings through `preview_json`. This is evidence-shape validation, not a model decision or route authorization.
