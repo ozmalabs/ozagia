@@ -44,6 +44,7 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
         vec!["ozagia:p:O1", "sdk:p:T1", "sdk:p:T3"]
     );
     assert_eq!(queue.candidates[1].readiness, "unknown");
+    assert_eq!(queue.candidates[1].source_revision_state, "current");
     assert_eq!(queue.blocked[0].id, "sdk:p:T2");
     assert_eq!(queue.blocked[0].blockers, vec!["sdk:p:T1"]);
     assert_eq!(
@@ -85,6 +86,7 @@ fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
         .as_object_mut()
         .unwrap()
         .remove("source_revision_state");
+
     tasks
         .iter_mut()
         .find(|task| task["id"] == "sdk:p:T0")
@@ -96,10 +98,37 @@ fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
 
     let queue = project(&input.to_string()).unwrap();
     assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "ozagia:p:O1")
+            .unwrap()
+            .source_revision_state,
+        "unpinned"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "sdk:p:T0")
+            .unwrap()
+            .source_revision_state,
+        "unpinned"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
     assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "sdk:p:T3")
+            .unwrap()
+            .source_revision_state,
+        "partial"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T3"));
 }
 
@@ -122,10 +151,37 @@ fn dirty_or_stale_source_tasks_are_never_candidates_or_verified() {
 
     let queue = project(&input.to_string()).unwrap();
     assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "ozagia:p:O1")
+            .unwrap()
+            .source_revision_state,
+        "dirty"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
     assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "sdk:p:T0")
+            .unwrap()
+            .source_revision_state,
+        "stale"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
     assert!(!queue.candidates.iter().any(|row| row.id == "sdk:p:T3"));
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .find(|row| row.id == "sdk:p:T3")
+            .unwrap()
+            .source_revision_state,
+        "partial"
+    );
     assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T3"));
 }
 #[test]

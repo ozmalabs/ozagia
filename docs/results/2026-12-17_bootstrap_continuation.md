@@ -64,6 +64,12 @@ Focused verification: `tests/test_portfolio.py tests/test_route_request.py` → 
 
 One current export from `.ozagia/portfolio.json` was written to `$TMPDIR/ozagia-parity-final.json` and the exact same JSON bytes fed to `portfolio.brief`, `portfolio.impact`, and the Rust unified client's `brief` and `impact` commands. For `ozma-sdk-coherence:interface-intent:T2`, both report snapshot `c070c7c7410c2f4d85e1cb346ce0a69db7380823df00eaf0ca4d1de2fcc1e079`, owner `Ozagia + SDK`, blockers I1/T0, readiness `blocked`, and source pin state `stale`. Both `impact T2` match T2/T3 and return the same six consumers: SDK T3/T4/IQ and Ozagia I5/O2/O4. The first attempt used separate Python CLI imports and produced a different digest than the captured Rust input because sources changed between reads; it was discarded as parity evidence. Parity passes only when both clients consume the same pinned export.
 
+## Rust queue provenance output
+
+The Rust queue projection now retains `source_revision_state` in each serialized `QueueTask`. Missing source state is emitted as `unpinned`; explicit current, dirty, stale, and partial values are preserved. Tests assert dirty/stale/partial/missing states remain unknown and non-candidate/non-verified, and current candidates report `current`.
+
+Verification: queue formatting check passed; queue crate 4 tests passed; unified client 3 tests passed; offline client build passed. Rebuilt actual-plan graph→Rust queue smoke: 104 tasks, zero candidates, 20 unknown (14 dirty, six stale), 84 blocked, zero verified-done. No graph, checkout, or task journal writes.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

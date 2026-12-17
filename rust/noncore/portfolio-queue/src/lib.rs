@@ -59,6 +59,7 @@ pub struct QueueTask {
     pub project: String,
     pub status: String,
     pub readiness: String,
+    pub source_revision_state: String,
     pub blockers: Vec<String>,
 }
 
@@ -119,6 +120,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             project: task.project,
             status: task.status,
             readiness: task.readiness.clone(),
+            source_revision_state: task
+                .source_revision_state
+                .unwrap_or_else(|| "unpinned".to_owned()),
             blockers: task.blockers,
         };
         if !source_current && task.readiness != "blocked" {
