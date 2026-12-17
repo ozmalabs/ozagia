@@ -813,6 +813,12 @@ This harness also does not exercise this branch's portfolio-admission adapter: i
 
 No live driver, model call, transfer, sibling write, production graph write, or release action occurred.
 
+## Portfolio importer header ambiguity correction
+
+The Markdown plan importer previously selected the first dependency column when a recognized table declared multiple aliases (for example `Needs` and `Depends`), silently ignoring the other. It now rejects task tables with duplicate normalized headers or multiple dependency aliases, hashes each rejected row, and excludes row content from the graph. Regression: `test_duplicate_normalized_task_headers_are_rejected_without_row_content` uses conflicting `Needs`/`Depends` columns and asserts rejection plus content non-disclosure.
+
+On the six explicitly authorized local members / seven plans, the corrected importer produced 133 tasks and 156 edges. The graph digest was `4a3555b4bb76bcc84d9f01840c1334dd75d187dd5f00b0bb16982f18eb9c88e3`; Python and Rust I2 briefs agreed on 3 consumers and blockers, and impact agreed on 7 consumers. Queue remained 76 blocked, 57 unknown, and zero candidates, verified-done, or ambiguous. Three existing malformed rows remain digest-only `column_count_mismatch` omissions; the header fix did not make them tasks. The new regression and all 25 `tests/test_portfolio.py` tests passed, and Ruff passed for the importer and test file.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:

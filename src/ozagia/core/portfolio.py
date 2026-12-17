@@ -94,6 +94,17 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str
                 or (not compact_delivery_table and not (has_dependency_column and has_work_column))):
             index += 1
             continue
+        dependency_headers = {"needs", "depends", "dependencies", "blockingdependencies", "blockers"}
+        if (len(set(normalized)) != len(normalized)
+                or len(dependency_headers.intersection(normalized)) > 1):
+            index += 2
+            while index < len(lines) and lines[index].lstrip().startswith("|"):
+                line = lines[index]
+                rejected.append({"project": project, "plan": plan["id"], "source": plan["path"],
+                                 "line": index + 1, "row_digest": _digest(line.encode("utf-8")),
+                                 "reason": "ambiguous_table_header"})
+                index += 1
+            continue
         valid_separator = (len(separator) == len(headers)
                            and all(re.fullmatch(r":?-{3,}:?", value) for value in separator))
         if not valid_separator:
