@@ -678,6 +678,22 @@ cargo clippy --locked --offline --manifest-path rust/noncore/portfolio-admission
 
 Results: queue **7**, client **3**, and admission **14** tests passed; formatting and strict Clippy passed for queue and admission.
 
+## MR1 route preview matches queue CI-state contract
+
+The route preview had a separate CI DTO and accepted unsupported values as ordinary nonfailed CI. It now shares the queue's `unknown`, `stale`, `passed`, and `failed` vocabulary, defaults an absent whole CI object to `unknown`, refuses `stale` and `failed`, and keeps `unknown` previewable as non-certifying evidence. Tests reject `running`, `cancelled`, and noncanonical `PASS`, check stale refusal, and compare an omitted CI object with explicit unknown. The B4→MR1 canary continues to pass.
+
+Verification after the final route-policy code/test edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml
+cargo clippy --locked --offline --manifest-path rust/noncore/route-policy/Cargo.toml --all-targets -- -D warnings
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH=/applications/data/projects/ozmadev/ozagia-bootstrap/src PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 /applications/data/projects/ozmadev/ozagia-bootstrap/.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Results: route-policy **26 passed**; formatting and strict Clippy passed; preserved B4 canary **1 passed in 13.51s**.
+
 ## MR1 inquiry rejects blank recipient outcome reports
 
 The portfolio inquiry preview previously treated every non-null `recipient.observed_outcome` as a report, including empty or whitespace-only strings, and labeled it `reported_not_independently_verified`. That could make a missing outcome look reported. Inquiry validation now refuses blank reported outcomes; `null` remains the valid unreported state. Regression cases cover empty and whitespace-only strings through `preview_json`. This is evidence-shape validation, not a model decision or route authorization.
@@ -721,6 +737,21 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
 ```
 
 Result: **1 passed in 13.36s**. No live provider, agent transfer, external source write, or production journal operation. The earlier invocation from the bootstrap root selected a test path absent there and ran no tests; the successful command above runs the preserved test at its actual checkout.
+
+### Current post-queue-guard B0/B1 acceptance
+
+After queue commit `cf4735f14a`, a fresh read-only export from `.ozagia/portfolio.json` produced digest `fc41430c6f4a563a904e4b19521edc93cb9bcb5195546ba36a4f4a54ec61573c`: 6 members, 7 plans, 133 tasks, 156 edges, 3 rejected rows, and 1 unresolved link. On the exact graph bytes, Rust/Python I2 brief consumers and blockers matched, and the seven impact consumer IDs matched. Rust queue partition: 94 blocked, 39 unknown, zero verified-done, zero candidates, zero ambiguous. The count increase is from the refreshed authorized source plans, not a queue inference. This digest supersedes older current-state exports.
+
+Exact verification commands for graph/brief/impact and queue:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-post-ci-graph.json
+.venv/bin/python -m ozagia portfolio brief --manifest .ozagia/portfolio.json --json 'ozma-sdk-coherence:interface-intent:I2' > /tmp/ozagia-post-ci-py-brief.json
+.venv/bin/python -m ozagia portfolio impact --manifest .ozagia/portfolio.json --json 'ozma-sdk-coherence:interface-intent:I2' > /tmp/ozagia-post-ci-py-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-post-ci-graph.json > /tmp/ozagia-post-ci-rs-brief.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-post-ci-graph.json > /tmp/ozagia-post-ci-rs-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-post-ci-graph.json > /tmp/ozagia-post-ci-queue.json
+```
 
 ## Latest authorized graph and B3 gate
 

@@ -58,7 +58,7 @@ struct Task {
     risk: Option<RiskTier>,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Deserialize)]
 struct Ci {
     #[serde(default = "unknown_ci_state")]
     state: String,
@@ -66,6 +66,14 @@ struct Ci {
 
 fn unknown_ci_state() -> String {
     "unknown".to_owned()
+}
+
+impl Default for Ci {
+    fn default() -> Self {
+        Self {
+            state: unknown_ci_state(),
+        }
+    }
 }
 
 #[derive(Deserialize, Copy, Clone, PartialEq, Eq, Default)]
@@ -378,6 +386,15 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     }
     if task.source_revision_state.as_deref() != Some("current") {
         return Err("task source revision is not current");
+    }
+    if !matches!(
+        task.ci.state.as_str(),
+        "unknown" | "stale" | "passed" | "failed"
+    ) {
+        return Err("task CI state is unsupported");
+    }
+    if task.ci.state == "stale" {
+        return Err("task CI state is stale");
     }
     if task.ci.state == "failed" {
         return Err("failed CI task cannot produce a routing preview");

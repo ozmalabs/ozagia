@@ -243,6 +243,39 @@ fn preview_refuses_failed_ci_even_when_readiness_is_unblocked() {
 }
 
 #[test]
+fn preview_refuses_unsupported_ci_state() {
+    for state in ["running", "cancelled", "PASS"] {
+        let mut input = fixture();
+        input["portfolio"]["tasks"][0]["ci"]["state"] = json!(state);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "task CI state is unsupported",
+            "unsupported CI state {state:?} must refuse preview"
+        );
+    }
+}
+
+#[test]
+fn preview_defaults_missing_ci_object_to_unknown() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("ci");
+    assert_eq!(
+        preview_json(input).unwrap(),
+        preview_json(fixture()).unwrap()
+    );
+}
+
+#[test]
+fn preview_refuses_stale_ci() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["ci"]["state"] = json!("stale");
+    assert_eq!(preview_json(input).unwrap_err(), "task CI state is stale");
+}
+
+#[test]
 fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["status"] = json!("Done");
