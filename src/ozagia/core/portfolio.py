@@ -204,7 +204,8 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
         dep_rows = [row for row in tasks if row["id"] in deps]
         blockers = [row["id"] for row in dep_rows
                     if (not row["status"].casefold().startswith(("done", "complete"))
-                        or row.get("ci", {}).get("state") != "passed")]
+                        or row.get("ci", {}).get("state") != "passed"
+                        or row.get("source_revision_state") != "current")]
         blockers.extend(task.get("unknown_dependencies", []))
         task["blockers"] = blockers
         task["readiness"] = ("unknown" if task.get("identity_state") == "ambiguous" else

@@ -70,6 +70,12 @@ The Rust queue projection now retains `source_revision_state` in each serialized
 
 Verification: queue formatting check passed; queue crate 4 tests passed; unified client 3 tests passed; offline client build passed. Rebuilt actual-plan graph→Rust queue smoke: 104 tasks, zero candidates, 20 unknown (14 dirty, six stale), 84 blocked, zero verified-done. No graph, checkout, or task journal writes.
 
+## Dependency blockers inherit prerequisite provenance
+
+Python dependency blockers now require a prerequisite to be explicitly `verified_done`, which entails a current source pin and passing current-revision CI. A regression gives a done prerequisite fresh CI matched to the observed Git HEAD but no declared member pin; its CI remains passed, its source is `unpinned`, and its dependent remains blocked. This prevents passing CI from an unpinned prerequisite from unblocking consumer work.
+
+Verification: portfolio plus route-request tests → 19 passed; scoped Ruff passed; Rust queue tests → 4 passed; Rust unified CLI tests → 3 passed; offline client build passed. Current actual-plan export and Rust queue agree on 64 dirty-source, 40 stale-source tasks and return 0 candidates, 20 unknown, 84 blocked, 0 verified-done. The Rust queue consumes the authorized graph's computed blockers/readiness; it is not an independent validator of raw CI/source provenance.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

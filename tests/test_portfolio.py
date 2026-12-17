@@ -47,6 +47,40 @@ def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_pat
     assert graph["tasks"][0]["summary"] == "real task"
 
 
+def test_dependency_from_unpinned_source_remains_blocking(tmp_path):
+    import subprocess
+    from datetime import datetime, timezone
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    _write_plan(root, """| ID | Status | Needs | Owner | Deliverable |
+|---|---|---|---|---|
+| D0 | Done | — | SDK | prerequisite |
+| D1 | Open | D0 | Consumer | follow-on work |
+""")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "plan.md"], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "plan"], check=True)
+    revision = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
+    manifest = tmp_path / "manifest.json"
+    observed_at = datetime.now(timezone.utc).isoformat()
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": "checkout", "plans": [{"id": "plan", "path": "plan.md"}]
+    }], "ci": [
+        {"task": f"repo:plan:{task_id}", "state": "passed", "revision": revision,
+         "observed_revision": revision, "observed_at": observed_at, "max_age_seconds": 3600}
+        for task_id in ("D0", "D1")
+    ]}), encoding="utf-8")
+
+    tasks = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    assert tasks["D0"]["ci"]["state"] == "passed"
+    assert tasks["D0"]["source_revision_state"] == "unpinned"
+    assert tasks["D1"]["blockers"] == ["repo:plan:D0"]
+    assert tasks["D1"]["readiness"] == "blocked"
+
 def test_tasks_from_partial_member_are_not_readiness_eligible(tmp_path):
     _write_plan(tmp_path, """| ID | Status | Needs | Owner | Deliverable |
 |---|---|---|---|---|
