@@ -1,0 +1,18 @@
+[package]
+name = "ozagia-portfolio-client"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "ozagia-portfolio"
+path = "src/main.rs"
+
+[dependencies]
+ozagia-portfolio-queue = { path = "../portfolio-queue" }
+ozagia-portfolio-view = { path = "../portfolio-view" }
+serde_json = "=1.0.133"
+
+[workspace]

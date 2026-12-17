@@ -325,17 +325,25 @@ C0 remained `readiness=unknown`, its snapshot digest and six-project scope were
 preserved, and `selected=null`. This validates graph-schema binding only; the
 route data is synthetic.
 
-Current graph and shared-client refresh (2026-12-17): `.venv/bin/python -m
- ozagia portfolio graph --manifest .ozagia/portfolio.json --json` produced six
-authorized members, 108 tasks, 129 edges, snapshot
-`a531269e3a5df67c6ec16ebc9d13040cd757794c47447f01ce1f267153acc3b7`. Python
-brief/impact output and Rust `portfolio-view` brief/impact plus
-`portfolio-queue` consumed that same JSON snapshot. Both briefs returned
-`ozma-sdk-coherence:interface-intent:T2` with identical blockers I1 and T0;
-Python and Rust impact returned the same six consumers (SDK T3/T4/IQ and
-Ozagia I5/O2/O4). Queue counts: 6 candidates, 80 blocked, 14 unknown, 0
-verified-done, 4 ambiguous. This is a read-only local-plan smoke, not complete
-portfolio coverage or an acceptance decision.
+Unified read-only Rust portfolio client checkpoint: `rust/noncore/portfolio-client`
+combines the existing Rust brief, impact and queue projections behind one CLI
+(`brief TASK_ID`, `impact QUERY`, `queue`) over an already-authorized B1 JSON
+snapshot. It does not open manifests or checkouts and does not write graphs,
+claims or journal entries. `cargo test --locked --offline --manifest-path
+rust/noncore/portfolio-client/Cargo.toml` covers cross-project brief/impact/
+queue and invalid CLI argument behavior.
+
+Single-artifact parity smoke: exported once with `.venv/bin/python -m ozagia
+portfolio graph --manifest .ozagia/portfolio.json --json` to a private local
+file, then fed those same bytes to Python `portfolio.brief`/`impact` and Rust
+`ozagia-portfolio brief`/`impact`/`queue`. Snapshot:
+`fdaf7322ef4ec6cb85cb46eeee028a83d1c16ae03c2fec6fea6eadbe056d329d`. Python and
+Rust T2 briefs agreed on task and blockers I1/T0; impact matched six consumers
+(SDK T3/T4/IQ and Ozagia I5/O2/O4); Rust queue reported 6 candidates, 80
+blocked, 14 unknown, 0 verified-done and 4 ambiguous. The graph exporter was
+run once because each invocation recomputes a snapshot; comparing separately
+exported digests would not be a parity test. This remains a read-only local-plan
+smoke, not complete portfolio coverage or an acceptance decision.
 
 Current B4 offline regression: preserved MR1 CLI canary 1 passed; preserved
 lost-edit-reply recovery canary 1 passed; local `tests/test_harness_native.py`
