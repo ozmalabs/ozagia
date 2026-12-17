@@ -4,12 +4,12 @@
 
 ## B0/B1 current evidence
 
-The explicit local manifest `.ozagia/portfolio.json` remains the read-only B1 input. The Python importer captures declared member plans and source revision/dirty digests; missing plan rows, unknown prerequisites, stale/missing CI and ambiguous task identities remain non-actionable. A current export was written only to `/tmp/ozagia-bootstrap-parity.json` and consumed byte-for-byte by Python and the existing unified Rust client.
+The explicit local manifest `.ozagia/portfolio.json` remains the read-only B1 input. The Python importer captures declared member plans and source revision/dirty digests; missing plan rows, unknown prerequisites, stale/missing CI and ambiguous task identities remain non-actionable. A current export was written only to a private temporary JSON file and consumed byte-for-byte by Python and the existing unified Rust client.
 
 Exact command:
 
 ```sh
-.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-parity.json
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > "$TMPDIR/ozagia-bootstrap-parity.json"
 ```
 
 A local assertion script selected the first declared cross-project `impacts` edge and compared Python `portfolio.brief`/`portfolio.impact` to `rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief|impact`, with that same exported JSON on stdin. Both carried snapshot `c0346b4eea009418b3ee611c94693403122afd6b5a7f4c203578dd805ee30c6e`; SDK task `ozma-sdk-coherence:interface-intent:T2` brief owner was `Ozagia + SDK` with blockers I1/T0; impact found the same six consumers in both clients (SDK T3/T4/IQ, Ozagia I5/O2/O4). No owner, blocker, matched task, consumer or snapshot mismatch.
@@ -23,7 +23,7 @@ B2 external `FileJournal` remains a disposable acceptance contract; the bootstra
 ```sh
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
 cargo test --locked --offline --manifest-path rust/noncore/portfolio-admission/Cargo.toml
-TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path <read-only-local-claim-check-Cargo.toml>
 ```
 
 Results: queue 2 passed; admission 9 passed; B2 contract harness 6 passed, including race/restart, active-claim conflict, expiry replay, cancellation fencing and lost-reply idempotency. These do not establish B3 coordinator production authority or B5 two-worker restart/resume.

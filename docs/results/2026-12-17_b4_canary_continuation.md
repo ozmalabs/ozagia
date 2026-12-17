@@ -2,15 +2,15 @@
 
 2026-12-17 · `ozagia-bootstrap-01` · verification of the preserved B4 handoff without source changes.
 
-The B4 worktree remains `/tmp/opencode/ozagia-bootstrap-b4` on `feat/ozma-bootstrap-b4`; no files were copied from or edited in that checkout. The canaries run with its own venv, the current bootstrap MR1 manifest, a test-suite loopback scripted provider, disposable test repositories, and local cargo compilation. No external provider or live driver is called.
+The preserved B4 worktree remains on `feat/ozma-bootstrap-b4`; no files were copied from or edited in that checkout. Its checkout path is intentionally not persisted here. The canaries run with its own venv, the current bootstrap MR1 manifest, a test-suite loopback scripted provider, disposable test repositories, and local cargo compilation. No external provider or live driver is called.
 
 Exact command:
 
 ```sh
-cd /tmp/opencode/ozagia-bootstrap-b4
-out=$(mktemp -d /tmp/ozagia-b4-continuation.XXXXXX)
+cd "$B4_WORKTREE"
+out=$(mktemp -d "${TMPDIR:-/tmp}/ozagia-b4-continuation.XXXXXX")
 TMPDIR=/tmp \
-OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml \
+OZAGIA_MR1_MANIFEST="$BOOTSTRAP_WORKTREE/rust/noncore/route-policy/Cargo.toml" \\
 PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 \
 .venv/bin/python -m pytest -q -p no:cacheprovider \
   tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply \
