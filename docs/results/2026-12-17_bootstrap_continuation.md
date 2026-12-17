@@ -3098,6 +3098,29 @@ Disposable fixture only. No live provider, project checkout, real journal
 admission, or production write was exercised; B4 integration remains bounded by
 scripted tool/provider fixtures.
 
+## B3 authorized graph queue partition and unknown-limits canary
+
+Projected a fresh authorized local portfolio export through the Rust queue and
+schedule client. Snapshot
+`2c5ed511abad6b8a4645f9e2e5e7dc4bec5da1ccd06f0da74f305f88bf539603`: 6 members,
+128 task rows. The disjoint queue partition was 0 candidates, 68 blocked, 60
+unknown, 0 verified-done, 0 ambiguous; category counts account for all rows.
+With capacity and budget both unknown (even with explicit unit cost for each
+candidate), schedule preview selected zero and deferred all 128 rows. This is a
+current-snapshot refusal canary, not evidence that no work is possible outside
+the declared graph or that caller-supplied capacities would be authoritative.
+
+Exact reproduction (graph and projections remain in `/tmp`):
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b3-queue-graph.json
+CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- queue < /tmp/ozagia-bootstrap-b3-queue-graph.json > /tmp/ozagia-bootstrap-b3-queue-queue.json
+```
+
+An offline `schedule` request bound to that exact `snapshot_digest` with
+`capacity: null` and `budget_remaining: null` returned no scheduled tasks.
+No journal admission, host lease, model dispatch, or project write occurred.
+
 ## B3 claim is not host lease: boundary regression
 
 Confirmed the Rust admission adapter preserves `unblocked_unknown` as operator-
