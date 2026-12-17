@@ -211,9 +211,17 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                         .get("gate_id")
                         .and_then(Value::as_str)
                         .ok_or("approved decision gate reference missing")?;
+                    let decision_seq = decision_record
+                        .get("seq")
+                        .and_then(Value::as_u64)
+                        .ok_or("approved decision sequence is invalid")?;
                     let gate_exists = prior_records.values().any(|record| {
                         record.get("event").and_then(Value::as_str) == Some("gate.created")
                             && record.get("intent_id").and_then(Value::as_str) == Some(intent_id)
+                            && record
+                                .get("seq")
+                                .and_then(Value::as_u64)
+                                .is_some_and(|seq| seq < decision_seq)
                             && record
                                 .get("payload")
                                 .and_then(|payload| payload.get("gate_id"))
@@ -1449,8 +1457,8 @@ mod journal_tests {
         );
         assert!(project_work(
             &journal(&[
-                first,
-                gate,
+                first.clone(),
+                gate.clone(),
                 rejected,
                 rejected_outcome,
                 invalid_rejection_transition
@@ -1459,6 +1467,75 @@ mod journal_tests {
         )
         .unwrap_err()
         .contains("lacks a current approved decision"));
+
+        let approved_later = lifecycle_record(
+            3,
+            Some(&h_gate),
+            "decision.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.decision.v1", "intent_id":"intent-1",
+                "gate_id":"gate-late", "revision_hash":revision,
+                "decision":"approved", "evidence_refs":[]
+            }),
+        );
+        let approved_later_id = required_string(&approved_later, "record_id")
+            .unwrap()
+            .to_owned();
+        let approved_later_hash = required_string(&approved_later, "record_hash")
+            .unwrap()
+            .to_owned();
+        let gate_late = lifecycle_record(
+            4,
+            Some(&approved_later_hash),
+            "gate.created",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.gate.v1", "intent_id":"intent-1",
+                "gate_id":"gate-late", "revision_hash":revision, "required":true
+            }),
+        );
+        let gate_late_hash = required_string(&gate_late, "record_hash")
+            .unwrap()
+            .to_owned();
+        let outcome_late = lifecycle_record(
+            5,
+            Some(&gate_late_hash),
+            "outcome.recorded",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1",
+                "status":"satisfied", "revision_hash":revision,
+                "evidence_refs":["evidence:verified"], "decision_ref":approved_later_id
+            }),
+        );
+        let outcome_late_id = required_string(&outcome_late, "record_id")
+            .unwrap()
+            .to_owned();
+        let outcome_late_hash = required_string(&outcome_late, "record_hash")
+            .unwrap()
+            .to_owned();
+        let transition_late = lifecycle_record(
+            6,
+            Some(&outcome_late_hash),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"satisfied", "reason":"accepted",
+                "outcome_ref":outcome_late_id, "decision_ref":approved_later_id,
+                "request_hash":"fixture"
+            }),
+        );
+        assert!(project_work(
+            &journal(&[
+                first,
+                gate,
+                approved_later,
+                gate_late,
+                outcome_late,
+                transition_late
+            ]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("no current prior gate"));
     }
 
     #[test]

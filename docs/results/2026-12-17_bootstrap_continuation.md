@@ -1027,15 +1027,18 @@ The Rust read-only work projection now refuses to report an intent as
 for that same intent. The outcome must be satisfied, pinned to the current
 revision, contain evidence references, and point to an approved decision for
 the same current revision. That decision must itself reference a prior gate on
-the same intent and revision. This matches the canonical Python
+the same intent and revision, with the gate record preceding approval in
+journal order. This matches the canonical Python
 `OutcomeState.resolve_satisfaction` binding requirements and intentionally
 fails closed for malformed or unsupported histories.
 
 The regression uses a real offline Python `OutcomeStore` JSONL journal, proves
 the approved/evidenced transition projects as `satisfied`, then rebuilds valid
 record hashes and chain after removing evidence or changing approval to
-rejection. Rust refuses both semantically invalid journals without stdout.
-This is evidence validation for a read-only projection, not authority to mark
+rejection. Rust refuses both semantically invalid journals without stdout. A
+Rust unit regression also rejects a validly chained history whose referenced
+gate was created only after the approval decision. This is evidence validation
+for a read-only projection, not authority to mark
 work complete or execute effects.
 
 Checks after the final source/test edits:
