@@ -16,6 +16,101 @@ const RESERVED_EDGE: &[&str] = &["id", "src", "tgt", "type", "attrs"];
 const LABEL_FIELDS: &[&str] = &[
     "label", "name", "title", "wording", "question", "summary", "path", "qualname",
 ];
+const DATE_FIELDS: &[&str] = &[
+    "date",
+    "day",
+    "created_at",
+    "updated_at",
+    "at",
+    "timestamp",
+    "head_date",
+];
+// Unicode 15.0 codepoint ranges for Python's str.isdigit() property.
+const PYTHON_DIGIT_RANGES: &[(u32, u32)] = &[
+    (0x30, 0x39),
+    (0xB2, 0xB3),
+    (0xB9, 0xB9),
+    (0x660, 0x669),
+    (0x6F0, 0x6F9),
+    (0x7C0, 0x7C9),
+    (0x966, 0x96F),
+    (0x9E6, 0x9EF),
+    (0xA66, 0xA6F),
+    (0xAE6, 0xAEF),
+    (0xB66, 0xB6F),
+    (0xBE6, 0xBEF),
+    (0xC66, 0xC6F),
+    (0xCE6, 0xCEF),
+    (0xD66, 0xD6F),
+    (0xDE6, 0xDEF),
+    (0xE50, 0xE59),
+    (0xED0, 0xED9),
+    (0xF20, 0xF29),
+    (0x1040, 0x1049),
+    (0x1090, 0x1099),
+    (0x1369, 0x1371),
+    (0x17E0, 0x17E9),
+    (0x1810, 0x1819),
+    (0x1946, 0x194F),
+    (0x19D0, 0x19DA),
+    (0x1A80, 0x1A89),
+    (0x1A90, 0x1A99),
+    (0x1B50, 0x1B59),
+    (0x1BB0, 0x1BB9),
+    (0x1C40, 0x1C49),
+    (0x1C50, 0x1C59),
+    (0x2070, 0x2070),
+    (0x2074, 0x2079),
+    (0x2080, 0x2089),
+    (0x2460, 0x2468),
+    (0x2474, 0x247C),
+    (0x2488, 0x2490),
+    (0x24EA, 0x24EA),
+    (0x24F5, 0x24FD),
+    (0x24FF, 0x24FF),
+    (0x2776, 0x277E),
+    (0x2780, 0x2788),
+    (0x278A, 0x2792),
+    (0xA620, 0xA629),
+    (0xA8D0, 0xA8D9),
+    (0xA900, 0xA909),
+    (0xA9D0, 0xA9D9),
+    (0xA9F0, 0xA9F9),
+    (0xAA50, 0xAA59),
+    (0xABF0, 0xABF9),
+    (0xFF10, 0xFF19),
+    (0x104A0, 0x104A9),
+    (0x10A40, 0x10A43),
+    (0x10D30, 0x10D39),
+    (0x10E60, 0x10E68),
+    (0x11052, 0x1105A),
+    (0x11066, 0x1106F),
+    (0x110F0, 0x110F9),
+    (0x11136, 0x1113F),
+    (0x111D0, 0x111D9),
+    (0x112F0, 0x112F9),
+    (0x11450, 0x11459),
+    (0x114D0, 0x114D9),
+    (0x11650, 0x11659),
+    (0x116C0, 0x116C9),
+    (0x11730, 0x11739),
+    (0x118E0, 0x118E9),
+    (0x11950, 0x11959),
+    (0x11C50, 0x11C59),
+    (0x11D50, 0x11D59),
+    (0x11DA0, 0x11DA9),
+    (0x11F50, 0x11F59),
+    (0x16A60, 0x16A69),
+    (0x16AC0, 0x16AC9),
+    (0x16B50, 0x16B59),
+    (0x1D7CE, 0x1D7FF),
+    (0x1E140, 0x1E149),
+    (0x1E2F0, 0x1E2F9),
+    (0x1E4F0, 0x1E4F9),
+    (0x1E950, 0x1E959),
+    (0x1F100, 0x1F10A),
+    (0x1FBF0, 0x1FBF9),
+];
 const PALETTE: &[&str] = &[
     "#2f7d6d", "#c0504d", "#3b6ea5", "#b07d2b", "#6b5b95", "#2c7a7b", "#a0522d", "#5b6b73",
     "#8c6d31", "#4a7c59", "#9c4f96", "#4f6d8f", "#bc7a3b", "#6f8f3f", "#8f4f4f",
@@ -78,7 +173,8 @@ fn truthy(value: &Value) -> bool {
         Value::Bool(value) => *value,
         Value::Number(value) => value.as_f64().map(|number| number != 0.0).unwrap_or(true),
         Value::String(value) => !value.is_empty(),
-        Value::Array(_) | Value::Object(_) => true,
+        Value::Array(values) => !values.is_empty(),
+        Value::Object(values) => !values.is_empty(),
     }
 }
 
@@ -145,6 +241,13 @@ fn python_string_repr(value: &str) -> String {
 
 fn id_string(value: &Value) -> String {
     py_string(value)
+}
+
+fn python_is_digit(character: char) -> bool {
+    let codepoint = character as u32;
+    PYTHON_DIGIT_RANGES
+        .iter()
+        .any(|(start, end)| (*start..=*end).contains(&codepoint))
 }
 
 fn id_cmp(left: &str, right: &str) -> Ordering {
@@ -534,7 +637,7 @@ fn group_for(
     if let Some(attribute) = collapse["by_attr"][raw_type].as_str() {
         let value = attrs.get(attribute);
         if value.map_or(true, |value| {
-            !truthy(value) || py_string(value).trim().is_empty()
+            value.is_null() || py_string(value).trim().is_empty()
         }) {
             return (
                 collapse["unresolved"]
@@ -920,4 +1023,52 @@ pub fn build_view(
         ),
         ("omitted".to_owned(), omitted),
     ])))
+}
+
+/// Extract the first plausible date from each projected node for timeline
+/// presentation. This is a pure presentation helper and makes no freshness or
+/// chronology claim about the source value.
+pub fn node_dates(nodes: &[Value]) -> Result<BTreeMap<String, String>, ViewError> {
+    let mut output = BTreeMap::new();
+    for (index, node) in nodes.iter().enumerate() {
+        let node = node
+            .as_object()
+            .ok_or_else(|| fail(format!("nodes[{index}] must be an object")))?;
+        let id = node
+            .get("id")
+            .ok_or_else(|| fail(format!("nodes[{index}] has no id")))?;
+        let id = py_string(id);
+        let attrs = match node.get("attrs") {
+            Some(value) if truthy(value) => value
+                .as_object()
+                .ok_or_else(|| fail(format!("nodes[{index}].attrs must be an object")))?,
+            _ => continue,
+        };
+        for field in DATE_FIELDS {
+            let Some(value) = attrs.get(*field).filter(|value| !value.is_null()) else {
+                continue;
+            };
+            let text = py_string(value);
+            let characters = text.chars().collect::<Vec<_>>();
+            if characters.len() >= 10 && characters[4] == '-' && characters[7] == '-' {
+                output.insert(id.clone(), characters[..10].iter().collect());
+                break;
+            }
+            if characters.len() == 8
+                && characters
+                    .iter()
+                    .all(|character| python_is_digit(*character))
+            {
+                let date = format!(
+                    "{}-{}-{}",
+                    characters[..4].iter().collect::<String>(),
+                    characters[4..6].iter().collect::<String>(),
+                    characters[6..8].iter().collect::<String>()
+                );
+                output.insert(id.clone(), date);
+                break;
+            }
+        }
+    }
+    Ok(output)
 }

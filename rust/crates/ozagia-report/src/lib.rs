@@ -9,7 +9,7 @@ use serde_json::{Map, Number, Value};
 
 mod view;
 
-pub use view::{build_view, ViewError, ViewOptions};
+pub use view::{build_view, node_dates, ViewError, ViewOptions};
 
 pub const SCHEMA_VERSION: u64 = 1;
 const LAYOUTS: &[&str] = &["force", "layered", "timeline", "matrix", "table"];

@@ -1,0 +1,144 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "a": "2026-12-17"
+      },
+      "name": "iso timestamp takes first ten characters",
+      "nodes": [
+        {
+          "attrs": {
+            "date": "2026-12-17T09:08:07Z"
+          },
+          "id": "a"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "b": "2026-11-04"
+      },
+      "name": "field order prefers day to created_at",
+      "nodes": [
+        {
+          "attrs": {
+            "created_at": "2025-01-01",
+            "date": "unknown",
+            "day": "2026-11-04 note"
+          },
+          "id": "b"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "c": "2026-12-17"
+      },
+      "name": "compact numeric date",
+      "nodes": [
+        {
+          "attrs": {
+            "date": 20261217
+          },
+          "id": "c"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "d": "2026-12-05"
+      },
+      "name": "invalid fields fall through to at",
+      "nodes": [
+        {
+          "attrs": {
+            "at": "2026-12-05T01:00",
+            "created_at": null,
+            "date": "yesterday",
+            "day": 123,
+            "updated_at": "no"
+          },
+          "id": "d"
+        }
+      ]
+    },
+    {
+      "expected": {},
+      "name": "no plausible date omitted",
+      "nodes": [
+        {
+          "attrs": {
+            "date": "2026/12/17",
+            "timestamp": "17 Dec 2026"
+          },
+          "id": "e"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "f": "٢٠٢٦-١٢-١٧"
+      },
+      "name": "unicode digit date",
+      "nodes": [
+        {
+          "attrs": {
+            "head_date": "٢٠٢٦١٢١٧"
+          },
+          "id": "f"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "g": "2026-AB-xx"
+      },
+      "name": "date shape is structural",
+      "nodes": [
+        {
+          "attrs": {
+            "date": "2026-AB-xx trailing"
+          },
+          "id": "g"
+        }
+      ]
+    },
+    {
+      "expected": {
+        "h": "2026-01-02"
+      },
+      "name": "one date per node",
+      "nodes": [
+        {
+          "attrs": {
+            "date": "2026-01-02",
+            "updated_at": "2025-01-01"
+          },
+          "id": "h"
+        }
+      ]
+    },
+    {
+      "expected": {},
+      "name": "numeric unicode symbol is not a digit",
+      "nodes": [
+        {
+          "attrs": {
+            "date": "Ⅷ2026121"
+          },
+          "id": "i"
+        }
+      ]
+    },
+    {
+      "expected": {},
+      "name": "empty attribute list behaves as no attributes",
+      "nodes": [
+        {
+          "attrs": [],
+          "id": "j"
+        }
+      ]
+    }
+  ]
+}
