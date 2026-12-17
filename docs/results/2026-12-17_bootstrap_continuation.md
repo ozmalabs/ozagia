@@ -306,6 +306,16 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-integrated-graph.json
 ```
 
+## B2 external claim harness recheck
+
+A fresh recheck of `/applications/data/projects/ozmadev/integration/ozagia-claim-check` did not reach journal transitions: all six cases panic because the harness helper `approved()` finds no A/B row in `ozagia_portfolio_queue::project(GRAPH)`. The current queue requires `source_revision_state == "current"` for candidates; the harness's synthetic A/B tasks omit that field, so queue classifies them as `unpinned`/unknown and `approved()` returns `None`. The external harness test fixture therefore no longer matches the current queue contract. This is a harness/queue-fixture integration blocker, not fresh evidence of B2 journal failure; the earlier six-pass evidence remains historical only. Do not alter the B2-owned repository from this branch. Next acceptance requires the harness owner to update its synthetic graph with current source pins (or an explicitly valid adapter fixture) and rerun all six tests. Until that passes, B2 remains blocked; no claim, journal write or dispatch was made here.
+
+Exact recheck command:
+
+```sh
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
