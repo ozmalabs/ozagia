@@ -490,7 +490,7 @@ class Coordinator:
         stalled = False
         previous_tool = None
         repeats = 0
-        calls = edits = failed_calls = 0
+        calls = edits = failed_calls = failed_turns = 0
         tools_by_name = {}
         changes = []
         cancellation = WorkerCancellation()
@@ -515,7 +515,8 @@ class Coordinator:
             atomic_write(self.directory / f'{worker_id}.json', json.dumps({
                 'id': worker_id, 'session': state.session, 'title': assignment.title,
                 'state': status, 'detail': detail, 'transcript': transcript,
-                'calls': calls, 'edits': edits, 'failed_calls': failed_calls, 'model_turns': steps,
+                'calls': calls, 'edits': edits, 'failed_calls': failed_calls,
+                'failed_turns': failed_turns, 'model_turns': steps,
                 'tools_by_name': dict(sorted(tools_by_name.items())),
                 'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
                 'kind': kind, 'changes': changes, 'handovers': handovers,
@@ -529,7 +530,7 @@ class Coordinator:
                 persist(status, detail)
 
         def collect(event, value):
-            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, failed_calls, rotate
+            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, failed_calls, failed_turns, rotate
             if event == 'Step':
                 steps += 1
                 if (not rotate and not stalled and threshold and state.session and isinstance(value, dict)
@@ -541,7 +542,9 @@ class Coordinator:
                 notes.append(value)
             if event == 'Agent error' or (event == 'Tool' and value['status'] == 'error'):
                 failed = True
-                if event == 'Tool':
+                if event == 'Agent error':
+                    failed_turns += 1
+                else:
                     failed_calls += 1
                 if event == 'Tool':
                     error = ' '.join(display(value.get('error') or 'No error detail supplied').split())[:320]

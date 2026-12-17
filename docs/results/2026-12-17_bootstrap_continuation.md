@@ -3778,7 +3778,10 @@ elapsed milliseconds, model-turn and total/failed tool-call counts, and sorted
 per-tool counts. The scripted failure regression proves the partial worklog contains
 these fields even when an edit tool fails and the worker needs review. This
 captures failure cost in elapsed time and tool activity without scraping raw
-provider output.
+provider output. Backend/model turn failures are tracked separately from tool
+failures; tests cover both paths. Failed backend calls that never reach a model
+turn still cannot contribute token or cash usage because the current event
+adapter omits provider metering.
 
 Important evidence gap: the coordinator's OpenCode event interface does not
 supply token usage or monetary cost, so those remain unobserved rather than
@@ -3789,7 +3792,7 @@ successful and failed requests before cost comparisons are valid.
 Verification after the final edits:
 
 ```sh
-.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_agent_terminal.py::test_worker_persists_bounded_model_tool_and_failure_telemetry tests/test_agent_terminal.py::test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures tests/test_agent_terminal.py::test_read_only_worker_keeps_tool_error_when_no_report
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_agent_terminal.py::test_worker_persists_bounded_model_tool_and_failure_telemetry tests/test_agent_terminal.py::test_worker_persists_backend_turn_failures tests/test_agent_terminal.py::test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures tests/test_agent_terminal.py::test_read_only_worker_keeps_tool_error_when_no_report
 .venv/bin/ruff check src/ozagia/harness/coordinator.py tests/test_agent_terminal.py
 ```
 The end-to-end B3 coordinator remains gated by an authorized current-source

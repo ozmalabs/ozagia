@@ -572,6 +572,26 @@ def test_worker_persists_bounded_model_tool_and_failure_telemetry(tmp_path, monk
     assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
 
 
+def test_worker_persists_backend_turn_failures(tmp_path, monkeypatch):
+    coordinator = Coordinator('stub', ['--model', 'fixture/model-r3'], lambda *_: None,
+                             WorkerCancellation(), tmp_path)
+
+    def turn(state, exe, options, prompt, emit, **kwargs):
+        emit('Step', {'reason': 'error'})
+        emit('Agent error', 'provider request failed')
+        return 1
+
+    monkeypatch.setattr(coordinator_module, 'run_turn', turn)
+    _, status, _, worker_id = coordinator.run(
+        Assignment('Inspect module', 'Read module.py'), '', 'investigation', None)
+    worker = json.loads((tmp_path / f'{worker_id}.json').read_text())
+    assert status == 'Needs review'
+    assert worker['model'] == 'fixture/model-r3'
+    assert worker['model_turns'] == 1 and worker['failed_turns'] == 1
+    assert worker['failed_calls'] == 0 and worker['calls'] == 0
+    assert isinstance(worker['elapsed_ms'], int) and worker['elapsed_ms'] >= 0
+
+
 def test_worklog_edit_counts_and_agent_report_are_distinct_from_tool_failures(tmp_path, monkeypatch):
     events = []
     coordinator = Coordinator('stub', [], lambda *event: events.append(event), WorkerCancellation(), tmp_path)
