@@ -1564,6 +1564,22 @@ Results: Python 57 passed; unified Rust client 2 passed; route-policy MR 18 pass
 
 ## Rust satisfaction evidence parity
 
+## Rust evidence reference bound parity
+
+The read-only Rust work projection now accepts the canonical maximum of 64
+unique evidence refs and rejects 65. Previously it enforced the general 32-item
+ref-list limit rather than the evidence-specific 64-item journal contract.
+
+Verification after the final Rust edits:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+```
+Result: formatting clean, 19 Rust client tests passed, and the native callback
+SIGKILL/restart evidence canary passed.
+
 ## Rust portfolio-view impact edge validation
 
 The standalone Rust snapshot reader now rejects unsupported impact-edge states

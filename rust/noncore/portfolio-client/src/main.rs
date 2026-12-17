@@ -508,7 +508,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                     .get("refs")
                     .and_then(Value::as_array)
                     .ok_or("evidence refs missing")?;
-                if refs.len() > 32 {
+                if refs.len() > 64 {
                     return Err("evidence refs exceed canonical bound".into());
                 }
                 let mut unique_refs = std::collections::BTreeSet::new();
@@ -1377,6 +1377,40 @@ mod journal_tests {
             project_work(&journal(&[intent.clone(), unknown]), "intent-1")
                 .unwrap_err()
                 .contains("not a known intent revision")
+        );
+
+        let mut valid_refs = serde_json::json!({
+            "schema":"ozagia.outcomes.evidence_reference.v1",
+            "source":"native-worker",
+            "revision_hash":revision.clone(),
+            "refs":(0..64).map(|index| format!("attempt-{index}")).collect::<Vec<_>>(),
+            "detail":"valid"
+        });
+        let refs_at_bound = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            valid_refs.clone(),
+        );
+        let boundary =
+            project_work(&journal(&[intent.clone(), refs_at_bound]), "intent-1").unwrap();
+        assert_eq!(
+            boundary["evidence"][0]["refs"].as_array().unwrap().len(),
+            64
+        );
+        valid_refs["refs"] = serde_json::json!((0..65)
+            .map(|index| format!("attempt-{index}"))
+            .collect::<Vec<_>>());
+        let too_many_refs = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            valid_refs,
+        );
+        assert!(
+            project_work(&journal(&[intent.clone(), too_many_refs]), "intent-1")
+                .unwrap_err()
+                .contains("exceed canonical bound")
         );
 
         for (field, value, message) in [
