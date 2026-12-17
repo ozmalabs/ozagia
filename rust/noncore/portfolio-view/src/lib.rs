@@ -149,6 +149,23 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     {
         return Err("task ID does not match project, plan, and local ID");
     }
+    if graph.tasks.iter().any(|task| {
+        task.plan.trim().is_empty()
+            || task.local_id.trim().is_empty()
+            || task.plan.contains(':')
+            || task.local_id.contains(':')
+    }) {
+        return Err("task plan and local ID must be nonempty and delimiter-safe");
+    }
+    if graph.edges.iter().any(|edge| {
+        edge.kind == "depends_on"
+            && !matches!(
+                edge.state.as_str(),
+                "" | "declared" | "resolved" | "unresolved"
+            )
+    }) {
+        return Err("unsupported dependency edge state");
+    }
     Ok(graph)
 }
 

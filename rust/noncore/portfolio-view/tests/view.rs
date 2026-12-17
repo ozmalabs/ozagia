@@ -227,6 +227,26 @@ fn critical_path_refuses_duplicate_task_identities() {
 }
 
 #[test]
+fn all_view_projections_refuse_unsupported_dependency_edge_state() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    value["edges"][0]["kind"] = Value::String("depends_on".to_owned());
+    value["edges"][0]["state"] = Value::String("unverified".to_owned());
+    let input = value.to_string();
+    assert_eq!(
+        brief(&input, "ozma-sdk-coherence:interface-intent:T2").unwrap_err(),
+        "unsupported dependency edge state"
+    );
+    assert_eq!(
+        impact(&input, "Svelte DOM bridge").unwrap_err(),
+        "unsupported dependency edge state"
+    );
+    assert_eq!(
+        critical_path(&input).unwrap_err(),
+        "unsupported dependency edge state"
+    );
+}
+
+#[test]
 fn all_view_projections_refuse_contradictory_task_fields() {
     for (field, value) in [("plan", "other-plan"), ("local_id", "other-task")] {
         let mut graph_value: Value = serde_json::from_str(&graph()).unwrap();

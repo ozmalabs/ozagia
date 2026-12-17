@@ -841,6 +841,20 @@ Completion parsing now uses the same explicit status-token boundary for both ter
 
 The read-only queue now accepts only the portfolio producer's dependency-edge states: omitted/empty, `declared`, and `resolved` establish the edge; `unresolved` does not; any other state quarantines its source task as ambiguous. This prevents a future producer value such as `unverified` from silently establishing a blocker relation or making the task appear eligible. `unsupported_dependency_edge_state_is_ambiguous_not_authoritative` proves the declared prerequisite cannot be discarded by an unknown edge state. Checks: queue format check; 20 queue tests; 29 route-policy tests. Fresh authorized snapshot `a696526760cf021804841b8d0d77cb60890b13f770787d597f401cae62fd6084` remains 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous.
 
+The shared Rust brief/impact/critical-path view parser now applies the same
+contract before any relationship traversal: only omitted/empty, `declared`,
+`resolved`, or `unresolved` dependency edge states are accepted. Unsupported
+states refuse the graph rather than inflating the cross-project consumer set
+or silently dropping a dependency in critical-path calculation.
+`all_view_projections_refuse_unsupported_dependency_edge_state` exercises all
+three shared projections. `cargo fmt --manifest-path
+rust/noncore/portfolio-view/Cargo.toml -- --check`, the view tests (12 passed),
+and client tests (13 passed) pass. On one fresh authorized graph byte stream
+(`f6543f21eae2f9d7042b24da8f33c5ce1f7d4cfa4540de9a712f9fdb0c28cad3`), the
+Rust and Python brief agreed on task, owner, blockers, direct consumer and
+six transitive impact consumers; Rust and Python impact IDs also agreed. This
+is read-only; the queue still has no eligible candidates.
+
 Route preview now delegates candidate eligibility to the same Rust portfolio-queue projection before evaluating MR1 routes. It retains specific malformed-input/refusal diagnostics, then requires the requested task ID to appear in `queue.candidates`; declared `needs` and `unknown_dependencies` are preserved in the serialized projection. Regression `preview_refuses_task_whose_resolved_prerequisite_is_not_verified` supplies a dependent marked `unblocked_unknown` with a resolved edge to an open prerequisite and confirms no preview is produced. This prevents routing preview from bypassing B3's verified-prerequisite gate. It remains a read-only proposal boundary; no candidate is currently eligible in the authorized live snapshot.
 
 The documented Rust `portfolio-preview.example.json` is now a valid `--portfolio-preview` input: it includes a current source pin and complete inquiry evidence. A route-policy CLI integration regression runs this example through the compiled binary, checks the report schema/task ID and no selected route, then runs a false-ready task with an open resolved prerequisite and checks exit 2, empty stdout, and the shared queue refusal diagnostic. Focused verification: `cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check`; `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml` (29 passed); strict route-policy Clippy; queue tests (12 passed); admission tests (14 passed); direct example CLI produced `ozagia.portfolio-route-report.v1`, `selected: null`, `inquiry: common_action`.
