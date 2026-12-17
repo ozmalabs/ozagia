@@ -82,6 +82,12 @@ The Rust admission fixture now supplies `source_revision_state=current` explicit
 
 Verification: queue fmt check; admission fmt; client fmt check; `cargo test --locked --offline` for portfolio-admission (10 passed), portfolio-queue (4 passed), portfolio-client (3 passed); Python portfolio and route-request tests (19 passed); scoped Ruff passed. No append/dispatch beyond the in-memory test journal.
 
+## Admission binds the graph's source revision vector
+
+Rust admission now parses `source_vector` from the exact artifact-digest-pinned graph. Every member must have a non-empty declared revision equal to its observed HEAD, and the resulting project→revision map must equal the host-provided current revision map before approval validation can construct a claim. Missing vector data fails B1 graph/queue parsing; tampered or mismatched declared/observed revisions fail with `SourceRevisionsChanged`. In every refusal case, tests assert no `ClaimJournal` event.
+
+Verification: admission format check passed; portfolio-admission 11 passed, portfolio-queue 4 passed, portfolio-client 3 passed; Python portfolio plus route-request 19 passed; scoped Ruff passed. This binds the proposal to the exact graph and source commits but does not replace the B2 host journal implementation or production authority. Clean source pins do not attest content beyond the captured graph snapshot; source dirty state remains independently non-actionable through queue readiness.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

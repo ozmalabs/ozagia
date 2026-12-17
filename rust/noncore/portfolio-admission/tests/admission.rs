@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::Digest;
 use std::collections::BTreeMap;
 
-const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
+const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","source_vector":[{"id":"sdk","declared":"rev-1","observed":"rev-1","dirty_digest":"clean-digest","plans":[]}],"members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -281,6 +281,37 @@ fn changed_snapshot_or_source_revision_refuses_before_journal_write() {
         Err(Error::SourceRevisionsChanged)
     );
     assert_eq!(journal.revision, 0);
+}
+
+#[test]
+fn graph_source_vector_must_match_current_revision_map() {
+    for mutation in ["declared", "observed", "missing"] {
+        let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
+        match mutation {
+            "declared" => graph["source_vector"][0]["declared"] = serde_json::json!("other-rev"),
+            "observed" => graph["source_vector"][0]["observed"] = serde_json::json!("other-rev"),
+            "missing" => {
+                graph.as_object_mut().unwrap().remove("source_vector");
+            }
+            _ => unreachable!(),
+        }
+        let graph = graph.to_string();
+        let mut request = approval("sdk:p:T1");
+        request.graph_artifact_digest = format!("{:x}", sha2::Sha256::digest(graph.as_bytes()));
+        let mut journal = Journal::default();
+        let expected = if mutation == "missing" {
+            Error::InvalidQueue
+        } else {
+            Error::SourceRevisionsChanged
+        };
+        assert_eq!(
+            admit(&mut journal, &graph, "g1", &revisions(), &request),
+            Err(expected),
+            "source vector mutation {mutation} must refuse"
+        );
+        assert!(journal.qualified_claim.is_none());
+        assert!(journal.wire_event.is_none());
+    }
 }
 
 #[test]

@@ -4,6 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub type SourceRevisions = BTreeMap<String, String>;
 
+#[derive(Deserialize)]
+struct GraphSourceVector {
+    source_vector: Vec<GraphSourceRevision>,
+}
+
+#[derive(Deserialize)]
+struct GraphSourceRevision {
+    id: String,
+    declared: Option<String>,
+    observed: Option<String>,
+}
+
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
 pub struct TaskAddress {
     pub portfolio_id: String,
@@ -156,6 +168,27 @@ pub fn prepare_claim(
         return Err(Error::GraphChanged);
     }
     let queue = ozagia_portfolio_queue::project(graph_json).map_err(|_| Error::InvalidQueue)?;
+    let graph_sources: GraphSourceVector =
+        serde_json::from_str(graph_json).map_err(|_| Error::InvalidQueue)?;
+    let graph_revisions = graph_sources
+        .source_vector
+        .into_iter()
+        .map(|source| {
+            if source.id.trim().is_empty()
+                || source.declared.as_deref().is_none_or(str::is_empty)
+                || source.declared != source.observed
+            {
+                return Err(Error::SourceRevisionsChanged);
+            }
+            Ok((
+                source.id,
+                source.declared.expect("validated declared revision"),
+            ))
+        })
+        .collect::<Result<SourceRevisions, Error>>()?;
+    if graph_revisions != *current_source_revisions {
+        return Err(Error::SourceRevisionsChanged);
+    }
     validate_approval(approval)?;
     if current_snapshot_digest != queue.snapshot_digest
         || approval.snapshot_digest != queue.snapshot_digest
