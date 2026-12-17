@@ -33,9 +33,9 @@ migration cost is unmeasured. A source failure returns `503` and does not
 claim a usable result. This route pilot does not change the choice between
 implementations or establish comparative value.
 
-Seven in-process HTTP tests cover auth ordering, provider call counts,
+Nine in-process HTTP tests cover auth ordering, provider call counts,
 GET/HEAD, query boundaries, method refusal and provider failure. The aperture
-route tests cover the same transport boundaries with its empty-query contract.
+route cases cover the same transport boundaries with its empty-query contract.
 These tests do not establish parity for the Python status composition,
 credential verification, cookies, OIDC sessions, aperture definition parsing
 or discovery, real server sockets, CORS/proxy behavior, runtime identity,
