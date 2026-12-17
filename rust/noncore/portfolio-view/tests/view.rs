@@ -148,6 +148,25 @@ fn critical_path_is_partial_for_unknown_dependencies_and_unknown_for_cycles() {
 }
 
 #[test]
+fn critical_path_is_partial_for_dangling_dependency_edge() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    value["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "from":"ozma-sdk-coherence:interface-intent:T2",
+            "to":"missing:plan:T0",
+            "kind":"depends_on",
+            "state":"declared"
+        }));
+    value["tasks"][0]["unknown_dependencies"] = serde_json::json!([]);
+
+    let result: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
+    assert_eq!(result["critical_path"]["state"], "partial");
+    assert_eq!(result["critical_path"]["unresolved_dependencies"], true);
+}
+
+#[test]
 fn critical_path_refuses_duplicate_task_identities() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     let duplicate = value["tasks"][0].clone();

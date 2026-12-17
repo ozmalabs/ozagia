@@ -252,6 +252,23 @@ OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/no
 cargo run --locked --offline --quiet --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview < /tmp/ozagia-b4-inquiry-preview.json > /tmp/ozagia-b4-inquiry-report.json
 ```
 
+## Rust critical path marks dangling dependencies partial
+
+The Rust critical-path reducer previously skipped a `depends_on` edge whose source or target was missing from the supplied task array, without recording unresolved evidence. A malformed/incomplete graph could therefore receive `state=complete`. The reducer now marks an unresolved edge or one with a dangling endpoint as unresolved and produces a partial path; only edges with both endpoints present enter topological ordering. A focused regression supplies a declared `depends_on` edge to a missing task and asserts partial state despite an empty task-level `unknown_dependencies` list.
+
+Verification: portfolio-view tests 9 passed; portfolio-client CLI tests 3 passed; Rust format checks passed. Python portfolio + CLI tests 55 passed and scoped Ruff passed before the final Rust-only simplification. On one authorized export, Python and Rust critical-path projections matched exactly: 13-task partial path, unresolved dependencies true; snapshot `f6aca3db9f7bc81669036eef4b04e4c0ca21e2aba880ed939d98f8720f05ce6b`. No portfolio or member checkout writes.
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-view/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py tests/test_cli.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-dangling-dep-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-dangling-dep-parity.json > /tmp/ozagia-dangling-dep-rust.json
+```
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

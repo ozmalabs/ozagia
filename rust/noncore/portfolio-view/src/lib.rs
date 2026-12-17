@@ -209,13 +209,20 @@ fn calculate_critical_path(graph: &Graph) -> CriticalPath {
         unresolved |= !task.unknown_dependencies.is_empty();
     }
     for edge in &graph.edges {
-        if edge.kind != "depends_on" || edge.state == "unresolved" {
+        if edge.kind != "depends_on" {
             continue;
         }
-        if indegree.contains_key(edge.from.as_str()) && indegree.contains_key(edge.to.as_str()) {
-            *indegree.get_mut(edge.from.as_str()).expect("known task") += 1;
-            dependents.entry(&edge.to).or_default().push(&edge.from);
+        if edge.state == "unresolved"
+            || !indegree.contains_key(edge.from.as_str())
+            || !indegree.contains_key(edge.to.as_str())
+        {
+            unresolved = true;
+            continue;
         }
+        *indegree
+            .get_mut(edge.from.as_str())
+            .expect("validated dependency source") += 1;
+        dependents.entry(&edge.to).or_default().push(&edge.from);
     }
     for children in dependents.values_mut() {
         children.sort_unstable();
