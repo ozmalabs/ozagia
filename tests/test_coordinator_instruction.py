@@ -242,6 +242,32 @@ def test_a_goal_revised_after_planning_refuses_the_worker(store, tmp_path, monke
     assert prompts == []
 
 
+def test_a_goal_revised_after_admission_check_but_before_attempt_refuses_dispatch(
+        store, tmp_path, monkeypatch):
+    _confirm(store)
+    revision = _revision(store)
+    original_start_attempt = store.start_attempt
+    prompts, configs = [], []
+    _fake_worker(monkeypatch, prompts, configs)
+
+    def revise_then_start(*args, **kwargs):
+        _revise(store, "Make the retry loop give up after three attempts.", key="race-revision")
+        return original_start_attempt(*args, **kwargs)
+
+    monkeypatch.setattr(store, "start_attempt", revise_then_start)
+    admission = Admission(store, GOAL, revision)
+    reports = _coordinator(tmp_path).batch(
+        (Assignment("Read retry", TASK, 4),), kind="investigation", admission=admission,
+        intent_id=GOAL, revision_hash=revision)
+
+    assert reports[0][1] == "Blocked"
+    assert "stale" in reports[0][2].lower()
+    assert prompts == []
+    work = _worker_work(store)
+    assert len(work) == 1 and work[0]["state"] == "stale"
+    assert store.inspect(GOAL)["attempts"] == []
+
+
 def test_without_a_confirmed_map_the_brief_is_byte_for_byte_the_committed_one(store, tmp_path, monkeypatch):
     prompts, configs = [], []
     _fake_worker(monkeypatch, prompts, configs)

@@ -55,7 +55,13 @@ def test_runner_advances_native_frontier_and_pins_receipts(tmp_path):
     assert {r['work_id']: r['state'] for r in detail['work']} == dict.fromkeys([first, second, milestone], 'completed')
     assert len(detail['evidence']) == 2
     assert len(store.materialize().quota_settlements) == 3
-    restarted = ProjectRunner(store, intent, policy, lambda *_: pytest.fail('must not replay'), verify)
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    replayed = reopened_store.inspect(intent)
+    assert replayed['cursor'] == store.inspect(intent)['cursor']
+    assert {row['work_id']: row['state'] for row in replayed['work']} == dict.fromkeys(
+        [first, second, milestone], 'completed')
+    restarted = ProjectRunner(reopened_store, intent, policy,
+                              lambda *_: pytest.fail('must not replay'), verify)
     assert restarted.tick() == 'complete'
 
 
@@ -92,6 +98,24 @@ def test_failed_verification_blocks_dependency_and_preserves_candidate(tmp_path)
     artifact, = runner.artifacts.glob('*.log')
     artifact.write_text('changed')
     assert runner.prior_verification(first) == ''
+
+
+def test_verifier_mutation_is_not_accepted_as_verified_candidate(tmp_path):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+
+    def verify(_row, _config):
+        source.write_text('verifier mutation\n')
+        return 0, 'verifier reported success after changing the candidate'
+
+    runner = ProjectRunner(store, intent, policy,
+                           lambda *_: source.write_text('worker candidate\n'), verify)
+    assert runner.tick() == 'advanced'
+    attempt, = store.inspect(intent)['attempts']
+    assert attempt['work_id'] == first and attempt['outcome'] == 'failed'
+    assert 'Candidate changed during independent verification.' in attempt['detail']
+    assert source.read_text() == 'verifier mutation\n'
+    assert not attempt['evidence_refs']
+    assert runner.tick() == 'blocked: workspace differs from last verified candidate'
 
 
 def test_no_change_reports_no_change_and_never_launches_verification(tmp_path):
@@ -142,6 +166,174 @@ def test_retry_keys_are_generation_scoped_and_do_not_unpause(tmp_path):
         runner.retry(first)
     assert [a['lease_generation'] for a in store.inspect(intent)['attempts']] == [1, 2, 3]
 
+
+
+def test_overlapping_task_paths_require_dependency_order():
+    from ozagia.harness.project_runner import validate_conflicting_task_paths
+
+    tasks = {
+        'writer-a': {'paths': ['src/lib.rs']},
+        'writer-b': {'paths': ['src/lib.rs/module']},
+    }
+    work = [
+        {'work_id': 'writer-a', 'depends_on': []},
+        {'work_id': 'writer-b', 'depends_on': []},
+    ]
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        validate_conflicting_task_paths(tasks, work)
+
+    work[1]['depends_on'] = ['writer-a']
+    validate_conflicting_task_paths(tasks, work)
+
+    work[0]['depends_on'] = ['writer-b']
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        validate_conflicting_task_paths(tasks, work)
+
+
+def test_overlapping_task_paths_accept_transitive_dependency_order():
+    from ozagia.harness.project_runner import validate_conflicting_task_paths
+
+    tasks = {
+        'writer-a': {'paths': ['src/lib.rs']},
+        'writer-b': {'paths': ['src/lib.rs/module']},
+    }
+    work = [
+        {'work_id': 'writer-a', 'depends_on': []},
+        {'work_id': 'bridge', 'depends_on': ['writer-a']},
+        {'work_id': 'writer-b', 'depends_on': ['bridge']},
+    ]
+    validate_conflicting_task_paths(tasks, work)
+
+
+def test_policy_refuses_identical_worker_and_verifier_bytes(tmp_path):
+    from ozagia.harness.project_runner import validate_distinct_worker_verifier
+    import hashlib
+
+    root = tmp_path / 'checkout'
+    root.mkdir()
+    worker = tmp_path / 'worker'
+    verifier = tmp_path / 'verifier'
+    worker.write_bytes(b'one executable used for both roles')
+    verifier.write_bytes(b'one executable used for both roles')
+    worker.chmod(0o700)
+    verifier.chmod(0o700)
+    policy = {
+        'worker': str(worker),
+        'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest(),
+        'verify': str(verifier),
+        'verify_sha256': hashlib.sha256(verifier.read_bytes()).hexdigest(),
+    }
+
+    with pytest.raises(ValueError, match='must be different approved executables'):
+        validate_distinct_worker_verifier(policy, root)
+
+    verifier.write_bytes(b'different verifier executable')
+    policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
+    validate_distinct_worker_verifier(policy, root)
+
+
+def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    import ozagia.harness.project_runner as module
+
+    root = tmp_path / 'checkout'
+    root.mkdir()
+    worker, verifier = tmp_path / 'worker', tmp_path / 'verifier'
+    worker.write_bytes(b'worker bytes')
+    verifier.write_bytes(b'worker bytes')
+    worker.chmod(0o700)
+    verifier.chmod(0o700)
+    baseline = {'head': 'fixture-head', 'patch': hashlib.sha256(b'').hexdigest()}
+    task_id, sibling_id, milestone_id = 'task-1', 'task-2', 'milestone-1'
+    sibling_dependencies = [task_id]
+    policy = {
+        'root': str(root), 'revision': 'fixture-revision', 'intent': 'intent-1',
+        'baseline': baseline, 'worker': str(worker),
+        'worker_sha256': hashlib.sha256(worker.read_bytes()).hexdigest(),
+        'verify': str(verifier), 'verify_sha256': hashlib.sha256(verifier.read_bytes()).hexdigest(),
+        'milestone': milestone_id, 'max_attempts': 1,
+        'tasks': {
+            task_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1},
+            sibling_id: {'paths': ['source.py'], 'edit_seconds': 1, 'verify_seconds': 1},
+        },
+    }
+    policy_path = tmp_path / 'policy.json'
+    policy_path.write_text(json.dumps(policy), encoding='utf-8')
+    policy_path.chmod(0o600)
+
+    class Store:
+        directory = tmp_path / 'state'
+        events = []
+
+        def __init__(self, *_args, **_kwargs):
+            self.directory = type(self).directory
+
+        def inspect(self, _intent):
+            return {'work': [
+                {'work_id': task_id, 'kind': 'task', 'project_ref': 'project-1',
+                 'details': {'milestone_id': milestone_id}, 'depends_on': []},
+                {'work_id': sibling_id, 'kind': 'task', 'project_ref': 'project-1',
+                 'details': {'milestone_id': milestone_id}, 'depends_on': sibling_dependencies},
+                {'work_id': milestone_id, 'kind': 'milestone', 'project_ref': 'project-1',
+                 'depends_on': [task_id, sibling_id]},
+            ], 'attempts': []}
+
+        def append_event(self, *_args, **_kwargs):
+            self.events.append(_args)
+
+    monkeypatch.setattr(module, 'OutcomeStore', Store)
+    monkeypatch.setattr(module, 'candidate', lambda _root: baseline)
+    monkeypatch.chdir(tmp_path)
+    Store.events.clear()
+
+    with pytest.raises(ValueError, match='must be different approved executables'):
+        module.main(['approve', '--root', str(root), '--policy', str(policy_path)])
+    assert Store.events == []
+
+    verifier.write_bytes(b'different verifier bytes')
+    policy['verify_sha256'] = hashlib.sha256(verifier.read_bytes()).hexdigest()
+    policy_path.write_text(json.dumps(policy), encoding='utf-8')
+    policy_path.chmod(0o600)
+    sibling_dependencies.clear()
+    with pytest.raises(ValueError, match='one-way dependency ordering'):
+        module.main(['approve', '--root', str(root), '--policy', str(policy_path)])
+    assert Store.events == []
+
+    sibling_dependencies.append(task_id)
+    assert module.main(['approve', '--root', str(root), '--policy', str(policy_path)]) == 0
+    assert Store.events and Store.events[-1][1] == 'project.runner.authorization'
+
+
+def test_worker_telemetry_reads_only_summary_fields(tmp_path):
+    import json
+    from ozagia.harness.project_runner import worker_telemetry
+
+    directory = tmp_path / 'workers'
+    directory.mkdir()
+    (directory / 'worker-1.json').write_text(json.dumps({
+        'model': 'fixture/model', 'model_turns': 2, 'tokens_in': 20,
+        'tokens_out': 4, 'input_usage_observations': 1,
+        'output_usage_observations': 1, 'calls': 1, 'failed_calls': 0,
+        'failed_turns': 0, 'tools_by_name': {'edit': 1}, 'elapsed_ms': 7,
+        'transcript': ['must not persist'], 'detail': 'must not persist',
+        'cost_usd': 10.0,
+    }), encoding='utf-8')
+
+    assert worker_telemetry(directory, 'worker-1', 'done') == {
+        'worker_id': 'worker-1', 'status': 'done', 'model': 'fixture/model',
+        'model_turns': 2, 'tokens_in': 20, 'tokens_out': 4,
+        'input_usage_observations': 1, 'output_usage_observations': 1,
+        'calls': 1, 'failed_calls': 0, 'failed_turns': 0,
+        'tools_by_name': {'edit': 1}, 'elapsed_ms': 7,
+    }
+    assert worker_telemetry(directory, 'missing-worker', 'done') is None
+
+    (directory / 'large-worker.json').write_bytes(b' ' * 65_537)
+    assert worker_telemetry(directory, 'large-worker', 'done') is None
+
+    (directory / 'invalid-utf8-worker.json').write_bytes(b'\xff')
+    assert worker_telemetry(directory, 'invalid-utf8-worker', 'done') is None
 
 @pytest.mark.parametrize(('flags', 'live_env'), [([], '1'), (['--live'], '0')])
 def test_live_run_requires_both_switches(tmp_path, monkeypatch, flags, live_env):

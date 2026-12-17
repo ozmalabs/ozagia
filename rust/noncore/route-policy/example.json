@@ -1,0 +1,31 @@
+{
+  "schema": "ozagia.route-request.v1",
+  "snapshot": "synthetic-1",
+  "scope": "demo",
+  "phase": "design",
+  "rubric": "identity-design-v1",
+  "policy": {"objective":"auto", "confidence":"P95", "min_acceptance":0.0},
+  "routes": [
+    {
+      "id":"draft", "catalog_id":"demo/a", "model_revision":"1",
+      "execution":{"harness":"scripted"},
+      "eligible":true, "available":true, "local":true,
+      "cost":2, "cost_ceiling":5, "delivery_ms":1000,
+      "scenarios":[{"error_ppm":100000, "stages":{
+        "review":{"conditional_ppm":100000,"harm":10},
+        "adoption":{"conditional_ppm":900000,"harm":1000}
+      }}]
+    },
+    {
+      "id":"reviewed", "catalog_id":"demo/b", "model_revision":"2",
+      "execution":{"harness":"scripted"},
+      "eligible":true, "available":true, "local":false,
+      "cost":10, "cost_ceiling":15, "delivery_ms":5000,
+      "scenarios":[{"error_ppm":100000, "stages":{
+        "review":{"conditional_ppm":990000,"harm":10},
+        "adoption":{"conditional_ppm":10000,"harm":1000}
+      }}]
+    }
+  ],
+  "replay":{"schema":"ozagia.route-evidence.v1","scope":"demo","attempts":[]}
+}

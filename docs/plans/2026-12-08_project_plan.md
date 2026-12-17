@@ -1,5 +1,9 @@
 # Ozagia project plan
 
+**Current delivery order (December 17):** [Ozagia runs Ozma](2026-12-17_ozma_bootstrap.md).
+Use B0–B6 to join the existing workstreams into one independently verifiable
+workflow. The December 12 demonstration below is the single-task baseline.
+
 Date: 2026-12-08. Status: actionable current-state plan. Supersedes no other
 plan; it consolidates the roadmap (`docs/roadmap.md`), the plan-state audit,
 the feature inventory (`FEATURES.md`), the codebase structure and the delivery
@@ -311,7 +315,8 @@ replacement.
 | Durable database backend | Not started | Only if single-snapshot memory/update measurements demand it |
 | Separate full agent UI or IDE replacement | Deliberately deferred | — |
 | Bundling Ocelot, model, embedding model or vector DB | Deliberately deferred | — |
-| Automatic model routing, blocking review or autonomous remediation | Deliberately deferred | — |
+| [Adaptive routing](2026-12-17_adaptive_model_routing.md) | Bootstrap pilot: measure and replay first | B3–B5; existing routes remain explicit until opt-in |
+| Blocking review or autonomous remediation | Deliberately deferred | — |
 | Hosted review/search service or multi-tenant access control | Deliberately deferred | — |
 | Bulk citation mirroring, paywall bypass, automatic support claims | Deliberately deferred | — |
 | Importing historical Ozma protocol wholesale as normative runtime | Deliberately deferred | — |

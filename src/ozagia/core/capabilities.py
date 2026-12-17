@@ -440,6 +440,7 @@ _TESTS = {
     "status": "test:tests/test_status.py",
     "settings": "test:tests/test_settings.py",
     "federation": "test:tests/test_federation.py",
+    "portfolio": "test:tests/test_portfolio.py",
     "federation_code_search": "test:tests/test_federation_code_search.py",
     "federation_surface": "test:tests/test_federation_surface.py",
     "repo_relations": "test:tests/test_repo_relations.py",
@@ -2014,6 +2015,28 @@ _BUILTIN_DEFINITIONS: tuple[dict[str, Any], ...] = (
         authorization=_STATE,
         tests=_tests("settings"),
         docs=_docs("status"),
+    ),
+    # portfolio ------------------------------------------------------------
+    _def(
+        id="cap:portfolio.graph",
+        domain="graph",
+        purpose=("Read an explicitly authorized multi-repository plan manifest and "
+                 "produce a deterministic portfolio graph, qualified task briefs, "
+                 "and cross-project impact projections."),
+        owner="ozagia.core.portfolio",
+        side_effect="read",
+        exposure=["cli"],
+        impl=["impl:ozagia.core.portfolio.load",
+              "impl:ozagia.core.portfolio.brief",
+              "impl:ozagia.core.portfolio.impact",
+              "impl:ozagia.portfolio_cli.main"],
+        surfaces=["cli:ozagia.portfolio"],
+        prerequisites=["an explicit portfolio manifest and readable member plans"],
+        limits=["reads only declared local plans; never writes member graphs or journals",
+                "task identity and dependency ambiguity are surfaced, not guessed"],
+        authorization=_READ,
+        tests=_tests("portfolio"),
+        docs=_docs("graph"),
     ),
     # federation -----------------------------------------------------------
     _def(

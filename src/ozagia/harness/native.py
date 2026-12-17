@@ -817,27 +817,45 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                          "tool_calls": norm_calls})
         loop_warnings = 0
         stop = False
+        interrupted = False
         for call in norm_calls:
             name = call["function"]["name"]
             summary["tool_calls"] += 1
             by_name[name] = by_name.get(name, 0) + 1
             args, bad = _parse_args(call["function"]["arguments"])
             t1 = time.perf_counter()
-            if name == 'run_tests' and run_tests is not None:
-                rec = ({'output': 'run_tests takes no arguments', 'is_error': True} if bad or args else
-                       run_tests(max(0, deadline - time.monotonic())))
-            elif name not in TOOL_NAMES:
-                rec: dict[str, Any] = {
-                    "output": f"unknown tool: {name}; available: "
-                              + ", ".join(TOOL_NAMES), "is_error": True}
-            elif allowed_tools is not None and name not in enabled_tools:
-                rec = {"output": f"tool not enabled: {name}", "is_error": True}
-            elif bad is not None:
-                rec = {"output": bad, "is_error": True}
-            elif transactional_edits and name == 'edit':
-                rec = transaction_edit(workdir, args or {})
-            else:
-                rec = ex.call(name, args or {})
+            try:
+                if name == 'run_tests' and run_tests is not None:
+                    rec = ({'output': 'run_tests takes no arguments', 'is_error': True} if bad or args else
+                           run_tests(max(0, deadline - time.monotonic())))
+                elif name not in TOOL_NAMES:
+                    rec = {
+                        "output": f"unknown tool: {name}; available: "
+                                  + ", ".join(TOOL_NAMES), "is_error": True}
+                elif allowed_tools is not None and name not in enabled_tools:
+                    rec = {"output": f"tool not enabled: {name}", "is_error": True}
+                elif bad is not None:
+                    rec = {"output": bad, "is_error": True}
+                elif transactional_edits and name == 'edit':
+                    rec = transaction_edit(workdir, args or {})
+                else:
+                    rec = ex.call(name, args or {})
+            except KeyboardInterrupt:
+                out = "Interrupted during tool execution; the effect may have occurred. " \
+                      "Reconcile the workspace before retrying."
+                rec = {"is_error": True, "effect_uncertain": True,
+                       "interrupted": True}
+                messages.append({"role": "tool", "tool_call_id": call["id"],
+                                 "content": f"Error: {out}"})
+                entry["tools"].append({
+                    "id": call["id"], "name": name,
+                    "input": args if args is not None else call["function"]["arguments"],
+                    "output_chars": len(f"Error: {out}"),
+                    "ms": round((time.perf_counter() - t1) * 1000, 1),
+                    **rec, "output": f"Error: {out}"})
+                interrupted = True
+                stopped = "interrupted"
+                break
             out = rec.pop("output")
             if not rec.get('is_error') and name in ('edit', 'write'):
                 delivered_source.clear()
@@ -887,12 +905,14 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                 summary["loop_warned"] = True
                 summary["loop_warn_steps"].extend([step] * loop_warnings)
         _record(transcript, entry, scrub)
+        if interrupted:
+            break
         if stop:
             summary.update(loop_stopped=True, loop_stop_step=step)
             stopped = "loop"
             break
     summary["stopped"] = stopped
-    if stopped == "error":
+    if stopped in ("error", "interrupted"):
         summary["exit_code"] = 1
     summary["cost_usd"] = round(cost, 6) if saw_cost else None
     summary["tools_by_name"] = dict(sorted(by_name.items()))

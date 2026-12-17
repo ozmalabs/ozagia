@@ -613,6 +613,7 @@ class Coordinator:
         worker_id = uuid4().hex
         instruction_digest = None
         state = SimpleNamespace(request=None, session=None)
+        worker_started = monotonic()
         notes, transcript = [], [assignment.task]
         failed = False
         edited = False
@@ -620,7 +621,10 @@ class Coordinator:
         stalled = False
         previous_tool = None
         repeats = 0
-        calls = edits = 0
+        calls = edits = failed_calls = failed_turns = 0
+        tokens_in = tokens_out = 0
+        input_usage_observations = output_usage_observations = 0
+        tools_by_name = {}
         changes = []
         cancellation = WorkerCancellation()
         steps = 0
@@ -644,8 +648,15 @@ class Coordinator:
             atomic_write(self.directory / f'{worker_id}.json', json.dumps({
                 'id': worker_id, 'session': state.session, 'title': assignment.title,
                 'state': status, 'detail': detail, 'transcript': transcript,
-                'calls': calls, 'edits': edits, 'kind': kind, 'changes': changes,
-                'handovers': handovers,
+                'calls': calls, 'edits': edits, 'failed_calls': failed_calls,
+                'failed_turns': failed_turns, 'model_turns': steps,
+                'tokens_in': tokens_in if input_usage_observations else None,
+                'tokens_out': tokens_out if output_usage_observations else None,
+                'input_usage_observations': input_usage_observations,
+                'output_usage_observations': output_usage_observations,
+                'tools_by_name': dict(sorted(tools_by_name.items())),
+                'model': self.model, 'elapsed_ms': max(0, round((monotonic() - worker_started) * 1000)),
+                'kind': kind, 'changes': changes, 'handovers': handovers,
                 **({'instruction_digest': instruction_digest} if instruction_digest else {}),
             }) + '\n')
             last_saved = monotonic()
@@ -656,9 +667,20 @@ class Coordinator:
                 persist(status, detail)
 
         def collect(event, value):
-            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, rotate
+            nonlocal failed, edited, steps, stalled, previous_tool, repeats, calls, edits, failed_calls, failed_turns
+            nonlocal tokens_in, tokens_out, input_usage_observations, output_usage_observations, rotate
             if event == 'Step':
                 steps += 1
+                usage = value.get('tokens') if isinstance(value, dict) else None
+                if isinstance(usage, dict):
+                    input_count = usage.get('input')
+                    if isinstance(input_count, int) and not isinstance(input_count, bool) and input_count >= 0:
+                        tokens_in += input_count
+                        input_usage_observations += 1
+                    output_count = usage.get('output')
+                    if isinstance(output_count, int) and not isinstance(output_count, bool) and output_count >= 0:
+                        tokens_out += output_count
+                        output_usage_observations += 1
                 if (not rotate and not stalled and threshold and state.session and isinstance(value, dict)
                         and value.get('reason') == 'tool-calls' and (occupied_tokens(value) or 0) >= threshold):
                     rotate = True
@@ -668,6 +690,10 @@ class Coordinator:
                 notes.append(value)
             if event == 'Agent error' or (event == 'Tool' and value['status'] == 'error'):
                 failed = True
+                if event == 'Agent error':
+                    failed_turns += 1
+                else:
+                    failed_calls += 1
                 if event == 'Tool':
                     error = ' '.join(display(value.get('error') or 'No error detail supplied').split())[:320]
                     if error not in tool_errors:
@@ -680,6 +706,8 @@ class Coordinator:
                 changes.append(change)
                 self.emit('edit_report', (worker_id, change))
             if event == 'Tool':
+                name = str(value.get('name') or 'unknown')
+                tools_by_name[name] = tools_by_name.get(name, 0) + 1
                 if kind in {'implementation', 'project-plan'}:
                     # Text before a tool call is narration, not a final report.
                     notes.clear()

@@ -57,6 +57,39 @@ def paths(value):
     return frozenset(value)
 
 
+def validate_conflicting_task_paths(tasks, work):
+    """Require overlapping task scopes to be ordered by the durable work DAG."""
+    by_id = {row['work_id']: row for row in work}
+    if not set(tasks) <= by_id.keys():
+        raise ValueError('Task policy references work missing from the approved journal.')
+
+    def ancestors(work_id):
+        seen = set()
+        pending = list(by_id[work_id].get('depends_on', []))
+        while pending:
+            dependency = pending.pop()
+            if dependency in seen:
+                continue
+            seen.add(dependency)
+            if dependency in by_id:
+                pending.extend(by_id[dependency].get('depends_on', []))
+        return seen
+
+    dependencies = {work_id: ancestors(work_id) for work_id in tasks}
+    ordered_paths = {work_id: paths(config['paths']) for work_id, config in tasks.items()}
+    ids = sorted(tasks)
+    for index, left in enumerate(ids):
+        for right in ids[index + 1:]:
+            overlap = any(
+                a == b or a.startswith(b + '/') or b.startswith(a + '/')
+                for a in ordered_paths[left] for b in ordered_paths[right]
+            )
+            ordered = (left in dependencies[right]) != (right in dependencies[left])
+            if overlap and not ordered:
+                raise ValueError(
+                    f'Overlapping task paths require one-way dependency ordering: {left} and {right}.')
+
+
 def changed_paths(root, allowed, before):
     after = file_changes(root)
     changed = {f for f in before.keys() | after.keys() if before.get(f) != after.get(f)}
@@ -72,6 +105,30 @@ def file_changes(root):
     if any(not (root / f).is_file() or (root / f).is_symlink() for f in all_paths):
         raise ValueError('Deletes and symlinks are outside pilot edit policy.')
     return {f: ((root / f).stat().st_mode, digest((root / f).read_bytes())) for f in all_paths}
+
+
+_WORKER_TELEMETRY_FIELDS = (
+    'model', 'model_turns', 'tokens_in', 'tokens_out',
+    'input_usage_observations', 'output_usage_observations',
+    'calls', 'failed_calls', 'failed_turns', 'tools_by_name', 'elapsed_ms',
+)
+
+
+def worker_telemetry(directory, worker_id, status):
+    """Read the bounded summary emitted by Coordinator; never persist prompts or transcripts."""
+    try:
+        path = Path(directory) / f'{worker_id}.json'
+        with path.open('rb') as stream:
+            raw = stream.read(65_537)
+        if len(raw) > 65_536:
+            return None
+        worker = json.loads(raw.decode('utf-8'))
+    except (OSError, UnicodeError, ValueError):
+        return None
+    if not isinstance(worker, dict):
+        return None
+    return {'worker_id': worker_id, 'status': status,
+            **{field: worker.get(field) for field in _WORKER_TELEMETRY_FIELDS}}
 
 
 class ProjectRunner:
@@ -352,6 +409,13 @@ def executable(policy, name, root):
     return str(path)
 
 
+def validate_distinct_worker_verifier(policy, root):
+    worker = executable(policy, 'worker', root)
+    verifier = executable(policy, 'verify', root)
+    if digest(Path(worker).read_bytes()) == digest(Path(verifier).read_bytes()):
+        raise ValueError('Worker and verifier must be different approved executables.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry'])
@@ -404,14 +468,18 @@ def main(argv=None):
                 task += repair_contract.brief(contract)
             if note := runner.approval_note(row['work_id']):
                 task += '\nOperator retry clarification: ' + note
-            coordinator.run(Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
-                            'implementation', None, bounded=True,
-                            edit_paths=tuple(config['paths']), cwd=checkout)
+            _, status, _, worker_id = coordinator.run(
+                Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
+                'implementation', None, bounded=True,
+                edit_paths=tuple(config['paths']), cwd=checkout)
+            telemetry = worker_telemetry(
+                store.directory / 'coordinator-workers', worker_id, status)
         finally:
             done.set()
             timer.cancel()
         if cancellation.requested:
             raise ValueError('Worker stopped before verification; edits require reconciliation.')
+        return telemetry
 
     def verify(row, config):
         command = [executable(policy, 'verify', root), row['work_id']]
@@ -446,6 +514,7 @@ def main(argv=None):
             if candidate(root) != policy['baseline']:
                 raise ValueError('Current checkout does not match the proposed baseline.')
             detail = store.inspect(runner.intent)
+            validate_conflicting_task_paths(policy['tasks'], detail['work'])
             work = {row['work_id']: row for row in detail['work']}
             milestone = work[policy['milestone']]
             if (milestone['kind'] != 'milestone' or set(milestone['depends_on']) != set(runner.tasks)
@@ -453,8 +522,7 @@ def main(argv=None):
                            or work[key]['details'].get('milestone_id') != milestone['work_id']
                            for key in runner.tasks)):
                 raise ValueError('Policy must bind native tasks and their dependent milestone in one project.')
-            for key in ('worker', 'verify'):
-                executable(policy, key, root)
+            validate_distinct_worker_verifier(policy, root)
             prior_policies = []
             prior_verifiers = {}
             if args.renew_from:
