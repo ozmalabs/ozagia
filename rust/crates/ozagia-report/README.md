@@ -5,11 +5,16 @@ validator from `ozagia.core.apertures`. `validate_aperture` normalizes one
 JSON-compatible definition and returns field-specific errors without changing
 the input.
 
-`read_graph` reads one caller-supplied path, decodes UTF-8 JSON, and requires an
-object. It returns typed error categories for missing paths, other read errors,
-malformed JSON, and non-object JSON. The shared fixture compares those
-categories with Python; parser and OS diagnostic text can differ. The helper
-does no default-path discovery and is not wired to a runtime caller.
+`read_graph(root, relative_path, max_bytes)` reads only an explicitly selected
+root-relative path through `ozagia-fs::read_bytes`. It decodes UTF-8 JSON,
+requires an object, and returns typed categories for missing paths, read errors,
+malformed JSON, non-object JSON, root escapes, negative limits and oversized
+files. The Unix backend rejects symlinks and non-regular files. Other platforms
+currently fail closed in `ozagia-fs`. The shared fixture compares ordinary
+success/error categories with Python; Rust security tests cover root escape,
+size limits, negative limits and symlinks. Parser and OS diagnostic text can
+differ. The helper does no default-path discovery and is not wired to a runtime
+caller.
 
 The crate does not load TOML, discover built-in or repository apertures, merge
 overrides, or produce graph views from a filesystem source. Those operations

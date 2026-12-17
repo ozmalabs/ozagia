@@ -3,10 +3,11 @@
 use std::{
     cmp::Ordering,
     collections::{BTreeMap, BTreeSet},
-    fmt, fs, io,
+    fmt,
     path::Path,
 };
 
+use ozagia_fs::{read_bytes, ReadError as BoundedReadError};
 use serde_json::{Map, Number, Value};
 
 use crate::validate_aperture;
@@ -128,6 +129,9 @@ pub enum GraphReadError {
     Read { path: String, message: String },
     InvalidJson { path: String, message: String },
     NotObject { path: String },
+    OutsideRoot { path: String },
+    TooLarge { path: String, limit: i64 },
+    InvalidLimit { path: String },
 }
 
 impl fmt::Display for GraphReadError {
@@ -145,6 +149,18 @@ impl fmt::Display for GraphReadError {
             }
             Self::NotObject { path } => {
                 write!(formatter, "graph at {path} must be a JSON object")
+            }
+            Self::OutsideRoot { path } => {
+                write!(formatter, "graph path is outside the selected root: {path}")
+            }
+            Self::TooLarge { path, limit } => {
+                write!(
+                    formatter,
+                    "graph at {path} exceeds the {limit}-byte read limit"
+                )
+            }
+            Self::InvalidLimit { path } => {
+                write!(formatter, "graph at {path} has a negative read limit")
             }
         }
     }
@@ -164,22 +180,48 @@ fn fail(message: impl Into<String>) -> ViewError {
     ViewError(message.into())
 }
 
-/// Read and decode a graph from the explicit path supplied by the caller.
+/// Read and decode a graph from an explicit root-relative path and byte limit.
 /// This helper does no default-path discovery or graph store access.
-pub fn read_graph(path: impl AsRef<Path>) -> Result<Value, GraphReadError> {
-    let path = path.as_ref();
-    let display = path.display().to_string();
-    let bytes = fs::read(path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
+pub fn read_graph(
+    root: impl AsRef<Path>,
+    relative_path: impl AsRef<Path>,
+    max_bytes: i64,
+) -> Result<Value, GraphReadError> {
+    let root = root.as_ref();
+    let relative_path = relative_path.as_ref();
+    let selected_path = if relative_path.is_absolute() {
+        relative_path.to_path_buf()
+    } else {
+        root.join(relative_path)
+    };
+    let display = selected_path.display().to_string();
+    let bytes = read_bytes(root, &selected_path, max_bytes).map_err(|error| match error {
+        BoundedReadError::NegativeLimit => GraphReadError::InvalidLimit {
+            path: display.clone(),
+        },
+        BoundedReadError::ExceededLimit => GraphReadError::TooLarge {
+            path: display.clone(),
+            limit: max_bytes,
+        },
+        BoundedReadError::Io(error) if error.kind() == std::io::ErrorKind::NotFound => {
             GraphReadError::NotFound {
                 path: display.clone(),
             }
-        } else {
-            GraphReadError::Read {
+        }
+        BoundedReadError::Io(error)
+            if matches!(
+                error.to_string().as_str(),
+                "path outside repository" | "invalid repository path"
+            ) =>
+        {
+            GraphReadError::OutsideRoot {
                 path: display.clone(),
-                message: error.to_string(),
             }
         }
+        BoundedReadError::Io(error) => GraphReadError::Read {
+            path: display.clone(),
+            message: error.to_string(),
+        },
     })?;
     let text = String::from_utf8(bytes).map_err(|error| GraphReadError::Read {
         path: display.clone(),

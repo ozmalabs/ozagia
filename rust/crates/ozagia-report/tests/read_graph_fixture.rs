@@ -23,7 +23,8 @@ fn shared_python_cases_match_graph_file_read_categories() {
     fs::create_dir(&root).unwrap();
     for (index, case) in cases.iter().enumerate() {
         let name = case["name"].as_str().unwrap();
-        let path = root.join(format!("case-{index}.json"));
+        let relative = PathBuf::from(format!("case-{index}.json"));
+        let path = root.join(&relative);
         if !case["missing"].as_bool().unwrap_or(false) {
             let bytes = match case.get("bytes") {
                 Some(bytes) => bytes
@@ -36,7 +37,7 @@ fn shared_python_cases_match_graph_file_read_categories() {
             };
             fs::write(&path, bytes).unwrap();
         }
-        let result = read_graph(&path);
+        let result = read_graph(&root, &relative, 1024);
         if let Some(expected) = case.get("expected") {
             assert_eq!(result.unwrap(), *expected, "case {name}");
         } else {
@@ -46,9 +47,12 @@ fn shared_python_cases_match_graph_file_read_categories() {
                 GraphReadError::Read { .. } => "read",
                 GraphReadError::InvalidJson { .. } => "invalid_json",
                 GraphReadError::NotObject { .. } => "not_object",
+                GraphReadError::OutsideRoot { .. } => "outside_root",
+                GraphReadError::TooLarge { .. } => "too_large",
+                GraphReadError::InvalidLimit { .. } => "invalid_limit",
             };
             assert_eq!(Some(kind), case["error_kind"].as_str(), "case {name}");
         }
     }
-    fs::remove_dir_all(PathBuf::from(root)).unwrap();
+    fs::remove_dir_all(root).unwrap();
 }

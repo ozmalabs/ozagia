@@ -7,4 +7,5 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+ozagia-fs = { path = "../ozagia-fs", version = "0.1.0" }
 serde_json = { version = "=1.0.133", features = ["arbitrary_precision", "preserve_order"] }

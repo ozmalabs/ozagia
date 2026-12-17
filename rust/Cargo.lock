@@ -166,6 +166,7 @@ version = "0.1.0"
 name = "ozagia-report"
 version = "0.1.0"
 dependencies = [
+ "ozagia-fs",
  "serde_json",
 ]
 
