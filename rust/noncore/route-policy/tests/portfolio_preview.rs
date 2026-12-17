@@ -1,5 +1,8 @@
 use ozagia_route_policy::preview_json;
 use serde_json::{json, Value};
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Stdio};
 
 fn fixture() -> Value {
     let mut routes: Value = serde_json::from_str(include_str!("../example.json")).unwrap();
@@ -157,6 +160,69 @@ fn preview_refuses_readiness_outside_queue_candidate_states() {
             "unsupported readiness {readiness:?} must refuse preview"
         );
     }
+}
+
+#[test]
+fn portfolio_preview_cli_returns_report_or_refuses_ineligible_task() {
+    let run = |input: Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-route-policy"))
+            .arg("--portfolio-preview")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    let example: Value = serde_json::from_slice(
+        &std::fs::read(
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("portfolio-preview.example.json"),
+        )
+        .unwrap(),
+    )
+    .unwrap();
+    let valid = run(example);
+    assert!(
+        valid.status.success(),
+        "{}",
+        String::from_utf8_lossy(&valid.stderr)
+    );
+    let report: Value = serde_json::from_slice(&valid.stdout).unwrap();
+    assert_eq!(report["schema"], "ozagia.portfolio-route-report.v1");
+    assert_eq!(report["task_id"], "sdk:plan:T1");
+    assert_eq!(report["route_report"]["selected"], Value::Null);
+
+    let mut blocked = fixture();
+    blocked["portfolio"]["tasks"][0]["id"] = json!("sdk:plan:T2");
+    blocked["portfolio"]["tasks"][0]["local_id"] = json!("T2");
+    blocked["portfolio"]["tasks"][0]["needs"] = json!(["T1"]);
+    let mut prerequisite = blocked["portfolio"]["tasks"][0].clone();
+    prerequisite["id"] = json!("sdk:plan:T1");
+    prerequisite["local_id"] = json!("T1");
+    prerequisite["needs"] = json!([]);
+    prerequisite["status"] = json!("Open");
+    prerequisite["readiness"] = json!("unblocked_unknown");
+    blocked["portfolio"]["tasks"] = json!([prerequisite, blocked["portfolio"]["tasks"][0].clone()]);
+    blocked["portfolio"]["edges"] = json!([{
+        "from": "sdk:plan:T2", "to": "sdk:plan:T1", "kind": "depends_on", "state": "resolved"
+    }]);
+    blocked["task_id"] = json!("sdk:plan:T2");
+    let refused = run(blocked);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(
+        refused.stdout.is_empty(),
+        "refusal must not emit a route report"
+    );
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("task is not queue-candidate eligible")
+    );
 }
 
 #[test]

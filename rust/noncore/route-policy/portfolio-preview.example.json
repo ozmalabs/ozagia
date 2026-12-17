@@ -9,7 +9,7 @@
     "tasks": [{
       "id": "sdk:plan:T1", "project": "sdk", "plan": "plan", "local_id": "T1",
       "needs": [], "owner": "SDK", "status": "Open", "readiness": "unblocked_unknown",
-      "blockers": [], "ci": {"state": "unknown"}
+      "source_revision_state": "current", "blockers": [], "ci": {"state": "unknown"}
     }],
     "edges": [], "cycles": [], "ci_evidence": {}, "counts": {}
   },
@@ -18,6 +18,27 @@
   "rubric": "identity-design-v1",
   "replay_scope": "scoped-snapshot-01",
   "policy": {"objective": "auto", "confidence": "P95"},
+  "inquiry": {
+    "evidence_snapshot_digest": "scoped-snapshot-01",
+    "consequence": "A shared interface may break a downstream consumer",
+    "affected_parties": ["sdk-consumer", "sdk-maintainer"],
+    "recipient": {
+      "id": "sdk-consumer", "intended_outcome": "Preserve the pinned interface",
+      "acceptance_evidence": ["consumer contract tests"], "observed_outcome": null
+    },
+    "plausible_cases": [
+      {"id": "known-compatible", "acceptable_actions": ["reuse-pinned-contract"]},
+      {"id": "unknown-owner", "acceptable_actions": ["reuse-pinned-contract", "clarify-owner"]}
+    ],
+    "evidence_sufficient": false,
+    "model_assistance_permitted": true,
+    "alternatives": {
+      "reuse": {"cash_units": 0, "elapsed_ms": 50, "user_interruptions": 0,
+        "displaced_work_units": 0, "residual_loss_units": 20},
+      "clarify": {"cash_units": 0, "elapsed_ms": 3600000, "user_interruptions": 1,
+        "displaced_work_units": 2, "residual_loss_units": 5}
+    }
+  },
   "approved_routes": [{
     "approved": true,
     "route": {
