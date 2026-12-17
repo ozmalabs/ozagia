@@ -81,8 +81,29 @@ contract. Its SHA-256 is recorded in the B2 handoff. The separate
 `fixtures/import-event.v1.json` and `fixtures/import-preview.v1.json` pin the
 Window 8 import event and canonical preview projection.
 
+`allocation_preview::preview` is a pure deterministic allocation projection
+over the already-authorized B1 queue's sorted candidates. Caller-pinned budget
+and capacity estimates share two explicitly unit-labeled pools; each candidate
+consumes both pools or neither. Unknown estimates and resource refusals remain
+visible as per-task warning codes. The projection carries B1 blocked, unknown,
+verified-done and ambiguous rows unchanged, and retains candidate readiness
+without upgrading it. It does not reserve, persist, dispatch or infer recipient
+effects, contribution or alternative cost. See
+`fixtures/allocation-preview.v1.json` and the allocation section in
+`fixtures/b3-public-contract.v1.json`.
+
+The route replay tests also assert that task/attempt/phase/route identity,
+operation IDs and decisive exclusion reasons survive projection. A lost
+acknowledgement with a verified recipient effect remains distinct from an
+unobserved recipient effect. B4's existing scripted recovery evidence is
+linked in the B2/B3 handoff; B6 still owns measured adequacy, contribution and
+relative cost.
+
 Current raw-file SHA-256 for `fixtures/b3-public-contract.v1.json`:
-`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
+
+Raw-file SHA-256 for `fixtures/allocation-preview.v1.json`:
+`f11f6a789b3b8dfab1c6de932d725c3321faaa14f411d604e89c93ff7bf9fa55`.
 
 The qualified B1 queue adapter fixture is
 `fixtures/qualified-candidate.v1.json`; raw SHA-256:

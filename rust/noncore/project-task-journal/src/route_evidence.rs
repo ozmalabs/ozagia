@@ -79,6 +79,12 @@ pub struct Attempt {
     pub status: String,
     pub verdict_id: Option<String>,
     pub observation_credited: bool,
+    pub decisive_warnings: Vec<Value>,
+    /// Operation identity and recipient-effect observation when the B4
+    /// measurement envelope carries them. These remain distinct from the
+    /// route attempt's own identity above.
+    pub recipient_operation_id: Option<String>,
+    pub recipient_effect: Option<String>,
     /// Original structured events, retaining timestamps, evidence links and
     /// all caller-supplied provenance fields for downstream consumers.
     pub decision_event: Value,
@@ -264,6 +270,22 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
                 "decided"
             })
             .to_owned();
+        let measurements = finish.and_then(|value| value.get("measurements"));
+        let recipient_operation_id = measurements
+            .and_then(|value| value.get("operation_id"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let recipient_effect = measurements
+            .and_then(|value| value.get("recipient_effect"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
+        let decisive_warnings = row.decision["data"]["exclusions"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|item| item.get("decisive").and_then(Value::as_bool) == Some(true))
+            .cloned()
+            .collect();
         let credited = verdict.is_some() && result != Some("reopened");
         if credited {
             observations.push(verdict.unwrap().0.clone());
@@ -276,6 +298,9 @@ pub fn replay(events: &[Value], scope: &str) -> Result<Projection, ReplayError> 
             status,
             verdict_id: verdict.map(|(id, _)| id.clone()),
             observation_credited: credited,
+            decisive_warnings,
+            recipient_operation_id,
+            recipient_effect,
             decision_event: row.decision.clone(),
             start_event: row.start.clone(),
             finish_event: row.finish.clone(),
@@ -424,5 +449,100 @@ mod tests {
         other["scope"] = "p2".into();
         let p = replay(&[other, decision(), decision()], "p1").unwrap();
         assert_eq!(p.event_count, 1);
+    }
+
+    #[test]
+    fn replay_keeps_operation_identity_warnings_and_distinguishes_ack_loss_from_missing_effect() {
+        let mut warned_decision = decision();
+        warned_decision["data"]["exclusions"] = serde_json::json!([
+            {"route_id":"remote","code":"quota_exhausted","decisive":true}
+        ]);
+        let mut committed_without_ack = finish();
+        committed_without_ack["id"] = "f-lost-ack".into();
+        committed_without_ack["data"]["status"] = "interrupted".into();
+        committed_without_ack["data"]["workspace"] = "sha256:w2".into();
+        committed_without_ack["data"]["failure"] = "lost_acknowledgement".into();
+        committed_without_ack["data"]["intervention"] = "recipient_effect_verified_no_retry".into();
+        committed_without_ack["data"]["measurements"]["operation_id"] = "candidate-edit".into();
+        committed_without_ack["data"]["measurements"]["recipient_effect"] = "observed".into();
+
+        let mut no_effect_decision = decision();
+        no_effect_decision["id"] = "d-no-effect".into();
+        no_effect_decision["attempt"] = "attempt-no-effect".into();
+        let mut no_effect_start = start();
+        no_effect_start["id"] = "s-no-effect".into();
+        no_effect_start["attempt"] = "attempt-no-effect".into();
+        let mut missing_recipient_effect = finish();
+        missing_recipient_effect["id"] = "f-no-effect".into();
+        missing_recipient_effect["attempt"] = "attempt-no-effect".into();
+        missing_recipient_effect["data"]["status"] = "runner_failure".into();
+        missing_recipient_effect["data"]["failure"] = "recipient_effect_not_observed".into();
+        missing_recipient_effect["data"]["measurements"]["operation_id"] =
+            "candidate-edit-retry".into();
+        missing_recipient_effect["data"]["measurements"]["recipient_effect"] =
+            "not_observed".into();
+
+        let p = replay(
+            &[
+                warned_decision,
+                start(),
+                committed_without_ack,
+                no_effect_decision,
+                no_effect_start,
+                missing_recipient_effect,
+            ],
+            "p1",
+        )
+        .unwrap();
+        assert_eq!(p.attempts.len(), 2);
+        let lost = p
+            .attempts
+            .iter()
+            .find(|row| row.attempt.as_str() == Some("a1"))
+            .unwrap();
+        assert_eq!(lost.status, "interrupted");
+        assert_eq!(lost.task_revision, "r1");
+        assert_eq!(lost.phase, "implementation");
+        assert_eq!(lost.route_id, "local");
+        assert_eq!(
+            lost.recipient_operation_id.as_deref(),
+            Some("candidate-edit")
+        );
+        assert_eq!(lost.recipient_effect.as_deref(), Some("observed"));
+        assert_eq!(
+            lost.finish_event.as_ref().unwrap()["data"]["measurements"]["operation_id"],
+            "candidate-edit"
+        );
+        assert_eq!(
+            lost.finish_event.as_ref().unwrap()["data"]["measurements"]["recipient_effect"],
+            "observed"
+        );
+        assert_eq!(
+            lost.decision_event["data"]["exclusions"][0]["code"],
+            "quota_exhausted"
+        );
+        assert_eq!(lost.decisive_warnings.len(), 1);
+        assert_eq!(lost.decisive_warnings[0]["code"], "quota_exhausted");
+
+        let absent = p
+            .attempts
+            .iter()
+            .find(|row| row.attempt.as_str() == Some("attempt-no-effect"))
+            .unwrap();
+        assert_eq!(absent.status, "runner_failure");
+        assert_eq!(
+            absent.recipient_operation_id.as_deref(),
+            Some("candidate-edit-retry")
+        );
+        assert_eq!(absent.recipient_effect.as_deref(), Some("not_observed"));
+        assert_eq!(
+            absent.finish_event.as_ref().unwrap()["data"]["measurements"]["operation_id"],
+            "candidate-edit-retry"
+        );
+        assert_eq!(
+            absent.finish_event.as_ref().unwrap()["data"]["measurements"]["recipient_effect"],
+            "not_observed"
+        );
+        assert!(p.observations.is_empty());
     }
 }

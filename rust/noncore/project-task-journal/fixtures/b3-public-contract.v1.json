@@ -150,5 +150,51 @@
       "G3",
       "G4"
     ]
+  },
+  "allocation_preview": {
+    "schema": "ozagia.portfolio-allocation-preview.v1",
+    "input": "already-authorized ozagia.portfolio-queue.v1 projection",
+    "order": "B1 sorted candidate order",
+    "selection_meaning": "queue_order_preview_not_impact_or_contribution_rank",
+    "dependency_policy": "preserve B1 blockers and categories; do not recompute graph dependencies",
+    "resource_facts": "caller-pinned estimates and shared pools with explicit units",
+    "preserves_b1_classes": [
+      "blocked",
+      "unknown",
+      "verified_done",
+      "ambiguous",
+      "candidate readiness"
+    ],
+    "missing_estimate": "estimate_unknown; consumes no pool",
+    "allocation": "greedy preview; item consumes both pools or neither",
+    "warnings": [
+      "allocation_is_preview_only",
+      "b1_readiness_unknown_preserved",
+      "resource_estimate_unknown",
+      "budget_unavailable",
+      "capacity_unavailable"
+    ],
+    "durable_reservation": false,
+    "graph_write": false,
+    "dispatch": false,
+    "recipient_outcome": "not_observed_here",
+    "contribution": "not_estimated_here",
+    "alternative_cost": "not_compared_here"
+  },
+  "b4_replay_boundary": {
+    "operation_identity_restored": true,
+    "projection_fields": [
+      "task_revision",
+      "attempt",
+      "phase",
+      "route_id",
+      "recipient_operation_id",
+      "recipient_effect",
+      "decisive_warnings"
+    ],
+    "lost_acknowledgement_separate_from_missing_recipient_effect": true,
+    "decisive_route_exclusions_retained_in_projection": true,
+    "predicted_allocation_is_not_recipient_outcome": true,
+    "contribution_and_alternative_cost": "deferred_to_B6_observed_evaluation"
   }
 }

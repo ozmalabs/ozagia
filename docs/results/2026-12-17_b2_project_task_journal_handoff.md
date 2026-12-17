@@ -393,3 +393,58 @@ was not modified, and no graph, production authority, release, push or merge
 was performed. G2/G3/G4 remain intact; consumer-owned cross-checkout join,
 native platform qualification, runtime integration, packaging and rollback
 remain open.
+
+## B3 allocation preview and B4 replay alignment (December 17)
+
+`allocation_preview::preview` adds a pure greedy preview over the existing
+`ozagia.portfolio-queue.v1` projection. It requires the caller's expected
+snapshot digest and unit-labeled shared budget/capacity pools, accepts
+caller-pinned estimates keyed by project and task ID, and processes only B1's
+sorted candidate rows. Each candidate consumes both pools or neither. Missing
+estimates, insufficient resources and preserved unknown readiness appear as
+explicit warning codes. Blocked, unknown, verified-done and ambiguous B1
+categories pass through unchanged; dependencies are not recomputed and
+candidate readiness is never upgraded. The result is marked
+`preview_no_reservation`; it does not append, reserve, dispatch or write a graph.
+
+Machine-readable fixture:
+`rust/noncore/project-task-journal/fixtures/allocation-preview.v1.json`;
+raw SHA-256:
+`f11f6a789b3b8dfab1c6de932d725c3321faaa14f411d604e89c93ff7bf9fa55`.
+It covers greedy shared-pool allocation, continuing past an unaffordable
+candidate, preserving an `unknown` readiness, unknown estimates, unchanged
+blocked/unknown/done/ambiguous classifications, stale snapshot refusal,
+unsorted candidates, duplicate estimates and estimates for non-candidates.
+The expanded public contract fixture SHA-256 is
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
+
+For B4 replay, the existing acceptance oracle is
+`feat/ozma-bootstrap-b4@c342d4241af1834c869ed858c22678ca9deb50c0`,
+`tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply`. It interrupts
+after the edit transaction commits but before the tool acknowledgement, checks
+the intended workspace hash and backup, and refuses to replay the stale edit.
+The Rust route projection now restores task revision, attempt, phase, route ID,
+and a structured recipient operation ID from replayed measurements. Tests
+separately represent an acknowledgement lost after a recipient effect was
+observed and a recipient effect not observed; neither earns an independent
+verdict. The projection also retains decisive route exclusion reasons. These
+are caller-supplied observations and are not authenticated by this offline
+reducer.
+
+The bootstrap inquiry rule is preserved from
+`docs/plans/2026-12-17_adaptive_model_routing.md` (raw SHA-256
+`ad66e4c139f9ad7b2a570c5cbb374daa84648c07b764f142eededcdac84c836e`): reuse
+valid task evidence, ask only for missing decisive information, and reopen the
+brief when commitments change. This B3 preview makes no recipient-outcome,
+contribution or alternative-cost claim. B4 records recipient outcomes; B6
+reports adequacy, contribution and relative cost independently. No model
+selection or effect admission is introduced here.
+
+Verification on Linux used `TMPDIR=/tmp`, Cargo target
+`/applications/data/projects/ozmadev/.ozagia-cargo-target`, and two jobs.
+Stable and Rust 1.70 each pass all 53 journal tests; the external B2/B3 claim
+harness passes all 6 cases. The B1 queue source used for the contract is
+`ozagia-bootstrap` commit
+`a9e2af56589a66dba2277a83ffe1de2ee54b1bb8`. No `/dev/shm` use, graph write,
+bootstrap checkout modification, or production authority was added. G2/G3/G4
+and the existing platform, parity, packaging and rollback gates remain open.

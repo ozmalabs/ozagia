@@ -20,6 +20,7 @@ pub const MAX_RECORD_BYTES: usize = 1024 * 1024;
 pub const MAX_JOURNAL_BYTES: u64 = 64 * 1024 * 1024;
 
 pub mod admission_adapter;
+pub mod allocation_preview;
 pub mod import_preview;
 pub mod process_intent;
 pub mod qualified_adapter;
@@ -1600,7 +1601,7 @@ mod tests {
         route_record(
             "d",
             "decision",
-            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[],"predictions":[],"probability":0.5}),
+            serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[{"route_id":"remote","code":"quota_exhausted","decisive":true}],"predictions":[],"probability":0.5}),
         )
     }
 
@@ -1612,7 +1613,7 @@ mod tests {
         route_record(
             "f",
             "finish",
-            serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{},"evidence":[]}),
+            serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{"operation_id":"route-op-1","recipient_effect":"observed"},"evidence":[]}),
         )
     }
 
@@ -1664,6 +1665,18 @@ mod tests {
         )
         .unwrap();
         assert_eq!(projection.attempts[0].verdict_id.as_deref(), Some("v3"));
+        assert_eq!(
+            projection.attempts[0].recipient_operation_id.as_deref(),
+            Some("route-op-1")
+        );
+        assert_eq!(
+            projection.attempts[0].recipient_effect.as_deref(),
+            Some("observed")
+        );
+        assert_eq!(
+            projection.attempts[0].decision_event["data"]["exclusions"][0]["code"],
+            "quota_exhausted"
+        );
         assert_eq!(projection.observations, vec!["v3"]);
         assert_eq!(replayed.receipts["v3"], "receipt-v3");
         remove_journal(&journal);
@@ -1686,6 +1699,11 @@ mod tests {
             0
         );
         assert_eq!(replayed.process_intents.len(), 1);
+        assert!(replayed.process_intents.contains_key("call-1"));
+        assert!(matches!(
+            &replayed.process_intents["call-1"],
+            Event::ProcessIntentEvidence { intent, .. } if intent.call_id == "call-1"
+        ));
         assert_eq!(replayed.events.len(), 1);
         let mut conflict = event.clone();
         if let Event::ProcessIntentEvidence { phase, .. } = &mut conflict {
@@ -1885,6 +1903,25 @@ mod tests {
         assert_eq!(
             fixture["atomic_claim"]["exact_retry"]["same_idempotency_different_event"],
             "idempotency_conflict"
+        );
+        assert_eq!(
+            fixture["allocation_preview"]["schema"],
+            allocation_preview::ALLOCATION_PREVIEW_SCHEMA
+        );
+        assert_eq!(fixture["allocation_preview"]["durable_reservation"], false);
+        assert_eq!(fixture["allocation_preview"]["graph_write"], false);
+        assert_eq!(
+            fixture["allocation_preview"]["selection_meaning"],
+            "queue_order_preview_not_impact_or_contribution_rank"
+        );
+        assert_eq!(
+            fixture["allocation_preview"]["alternative_cost"],
+            "not_compared_here"
+        );
+        assert_eq!(
+            fixture["b4_replay_boundary"]
+                ["lost_acknowledgement_separate_from_missing_recipient_effect"],
+            true
         );
         assert_eq!(
             fixture["atomic_claim"]["higher_generation_displaces_live_claim"],
