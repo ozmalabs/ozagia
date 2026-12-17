@@ -29,8 +29,8 @@ struct Task {
     needs: Vec<String>,
     #[serde(default)]
     blockers: Vec<String>,
-    #[serde(default)]
-    unknown_dependencies: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    unknown_dependencies: Option<Vec<String>>,
     #[serde(default)]
     source: String,
     #[serde(default)]
@@ -178,7 +178,7 @@ pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
         task,
         blockers: &task.blockers,
         consumers,
-        unknown_dependencies: &task.unknown_dependencies,
+        unknown_dependencies: task.unknown_dependencies.as_deref().unwrap_or_default(),
         source_links: [SourceLink {
             path: &task.source,
             line: task.line,
@@ -216,7 +216,10 @@ fn calculate_critical_path(graph: &Graph) -> CriticalPath {
     let mut unresolved = false;
     for task in &graph.tasks {
         indegree.entry(&task.id).or_insert(0);
-        unresolved |= !task.unknown_dependencies.is_empty();
+        unresolved |= task
+            .unknown_dependencies
+            .as_ref()
+            .is_some_and(|values| !values.is_empty());
     }
     for edge in &graph.edges {
         if edge.kind != "depends_on" {
@@ -404,7 +407,9 @@ impl Serialize for Task {
         map.serialize_entry("summary", &self.summary)?;
         map.serialize_entry("needs", &self.needs)?;
         map.serialize_entry("blockers", &self.blockers)?;
-        map.serialize_entry("unknown_dependencies", &self.unknown_dependencies)?;
+        if let Some(unknown_dependencies) = &self.unknown_dependencies {
+            map.serialize_entry("unknown_dependencies", unknown_dependencies)?;
+        }
         map.serialize_entry("source", &self.source)?;
         map.serialize_entry("line", &self.line)?;
         for (key, value) in &self.extra {

@@ -1038,6 +1038,21 @@ journal order. This matches the canonical Python
 `OutcomeState.resolve_satisfaction` binding requirements and intentionally
 fails closed for malformed or unsupported histories.
 
+## Cross-client optional metadata parity
+
+Rust portfolio task serialization now preserves whether optional
+`unknown_dependencies` metadata was absent instead of manufacturing an empty
+array. The synthetic snapshot regression asserts exact Python/Rust brief and
+impact object equality for both absent and nonempty unknown-dependency cases;
+missing metadata remains distinct from an explicitly present empty list.
+
+Fresh authorized local manifest canary: Python and Rust briefs and impacts for
+`ozma-sdk-coherence:interface-intent:T2` agree exactly over snapshot
+`50aff6dd255e03ebf933427c64c3f066d58f97a252ca24c59039de8fa592a3b1`. Both
+preserve owner `Ozagia + SDK`, blockers `I1`/`T0`, and the six declared impact
+consumers including Ozagia O2, O4, and I5. This read-only canary does not imply
+readiness or task acceptance.
+
 The regression uses a real offline Python `OutcomeStore` JSONL journal, proves
 the approved/evidenced transition projects as `satisfied`, then rebuilds valid
 record hashes and chain after removing evidence or changing approval to

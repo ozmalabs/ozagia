@@ -473,7 +473,7 @@ def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path
 """)
     _write_plan(consumer, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|
-| C0 | — | UI | consume contract |
+| C0 | Z9 | UI | consume contract |
 """)
     manifest = tmp_path / "manifest.json"
     manifest.write_text(json.dumps({"version": 1, "members": [
@@ -500,11 +500,15 @@ def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path
     assert py_brief["snapshot"] == rs_brief["snapshot"] == graph["snapshot_digest"]
     assert py_brief["task"]["id"] == rs_brief["task"]["id"] == task_id
     assert py_brief["task"]["owner"] == rs_brief["task"]["owner"] == "SDK"
+    assert py_brief["task"] == rs_brief["task"]
+    assert py_brief == rs_brief
     assert py_brief["blockers"] == rs_brief["blockers"]
     assert py_brief["consumers"] == rs_brief["consumers"] == ["sdk:api:T1"]
     assert {row["id"] for row in py_impact["consumers"]} == {
         row["id"] for row in rs_impact["consumers"]
     } == {"sdk:api:T1", "consumer:ui:C0"}
+    assert py_impact == rs_impact
+    assert py_impact["consumers"][1]["unknown_dependencies"] == ["Z9"]
     assert rs_path["snapshot"] == graph["snapshot_digest"]
     assert rs_path["critical_path"] == graph["critical_path"]
     assert not any(edge["kind"] == "depends_on" and edge["from"] == task_id
