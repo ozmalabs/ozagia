@@ -328,6 +328,31 @@ tests/test_cli.py tests/test_harness_native.py` → 112 passed; scoped Ruff →
 passed. This is simulator evidence only, not route qualification or a live
 coordination workflow.
 
+B2 queue-admission boundary checkpoint: `cargo fmt --manifest-path
+rust/noncore/portfolio-admission/Cargo.toml -- --check` and offline locked tests
+pass (4 adapter tests). The adapter binds explicit operator and G2 approvals to
+qualified `project:plan:local_id`, `TaskAddress`, B1 snapshot digest, source
+revision vector, workspace paths, owner, generation, and expiry. It refuses
+snapshot/revision drift and preserves `unblocked_unknown` rather than asserting
+readiness. It exposes only approval, preview, claim, cancel, and commit through
+a `ClaimJournal` interface; it has no dispatch API. The B2 contract's six-case
+external Linux harness passes via
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path
+/applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`
+(race/restart, durable expired-overlap replay, live-claim fencing, preview
+conflict preservation, preview requirement, cancellation/stale epoch/lost-reply
+deduplication). Adjacent locked Rust tests pass: queue 2, portfolio-view 5,
+route-policy/MR1 16.
+
+This is an isolated adapter contract, not a production journal binding: the
+B2 crate describes its file writer as disposable/not production authority, and
+this adapter deliberately has no machine-specific dependency path to that
+sibling checkout. A host must implement `ClaimJournal` with B2 atomic
+append/replay; the SDK worker remains sole owner of the shared host lease.
+The B2 harness tests journal claims only, not the SDK lease, dispatch, live
+coordination, or production writes. No queue candidate, including
+`unblocked_unknown`, is dispatched by this work.
+
 MR0 handoff: B4 should record role and selected route, attempt/phase, provider
 outage/cancellation, token/time/cost receipt (including unknown cost), and
 independent verdict corrections as bounded events with stable event IDs. Replay
