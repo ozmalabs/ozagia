@@ -4265,6 +4265,29 @@ instead of presenting the computed path as complete. Command:
 TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml -- critical-path < /tmp/ozagia-bootstrap-final-current-graph.json
 ```
 
+## Fresh MR1 and B4 replay join verification
+
+The Rust MR1 route-policy suite passed 32 tests, including the scripted B4
+replay projection case. That case credits exactly the matched
+`resumed:review-2` acceptance; reopening withdraws credit, and a superseding
+rejection is counted as a failed outcome. Missing cost and delivery evidence
+remain null rather than being inferred. MR0's independent replay projector
+passed all three tests. The Python bridge suite passed 41 tests across
+`test_route_request.py` and `test_route_evidence.py`, covering authorization
+scope, snapshot and qualified task binding, and validated projection inputs.
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_evidence.py
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_route_request.py tests/test_route_evidence.py
+```
+
+This is offline policy preview and replay parity, not a production router.
+No route dispatch, registry mutation, quota reservation, provider observation,
+or live inference occurred. Remaining boundaries include a production-approved
+snapshot/replay source, availability and cost freshness, atomic budget/quota
+admission, and verifier-provenance controls at the dispatch host.
+
 Commands:
 
 ```sh
