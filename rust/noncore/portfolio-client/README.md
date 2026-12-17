@@ -16,7 +16,15 @@ cargo run --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo
 The Python `ozagia portfolio graph --manifest … --json` exporter remains the
 explicit manifest/access boundary. Pass its exact JSON bytes to this command;
 brief, impact, critical-path and queue responses carry the same source snapshot
-identity. Critical-path ordering follows only `depends_on` edges; declared
+identity. A `brief` preserves direct same-plan prerequisite consumers in its
+`consumers` array and reports the stable qualified IDs reached through declared
+impact links and resolved dependencies separately in `impact_consumers`.
+Neither array changes task readiness or asserts that a downstream task is
+blocked by an impact-only relation. Both Python and Rust clients fail closed
+when the selected task or any reached consumer identity is ambiguous. Scoped
+Python export filters revoked members and links before the Rust client
+traverses this graph; the Rust client is a read-only reducer, not an
+authorization boundary. Critical-path ordering follows only `depends_on` edges; declared
 impact relations are excluded. Duplicate qualified IDs and known cycles return
 `state=unknown` without an ordered path; unresolved dependencies result in
 `state=partial`, never an asserted complete path. Input

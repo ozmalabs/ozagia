@@ -1,4 +1,9 @@
-"""Read-only explicit portfolio planning graph and bounded task briefs."""
+"""Read-only portfolio graph and bounded task briefs from explicit local plans.
+
+Briefs distinguish direct same-plan ``consumers`` from transitive and
+cross-project ``impact_consumers``. Impact visibility never asserts a blocking
+dependency or changes task readiness; use the exact snapshot for follow-up.
+"""
 from __future__ import annotations
 
 import argparse
