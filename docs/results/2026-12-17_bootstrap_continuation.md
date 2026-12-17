@@ -2986,6 +2986,26 @@ private temporary directories and remove them on teardown. This validates the
 external B2 journal contract only, not integration into the portfolio-admission
 adapter, SDK host lease, G2 grant, or production authority.
 
+## B5 producer-consumer and cross-client replay rerun
+
+Re-ran the synthetic producer→consumer split-runner acceptance test after the
+latest runner and journal changes. Both candidate edits were independently
+verified; the consumer received the exact verified producer API delta, both
+work items completed in dependency order, and the fixture checkout stayed at
+its baseline. A fresh Python CLI process and Rust portfolio client projected
+the same journal cursor and completed work state.
+
+Verification after this rerun:
+
+- `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b5-producer-consumer-state .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_producer_consumer_candidate_is_projected_to_second_cli_client` -> 1 passed.
+- `.venv/bin/ruff check tests/test_split_project_runner.py` -> clean.
+- `TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-b5-client-target cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` -> 18 passed.
+
+Synthetic callback/verifier and disposable checkout only. This remains short of
+B5's required two native workers and independent verifier, coordinator restart
+mid-run, and an independent second CLI client resuming/control from the graph;
+no live run or production authority was exercised.
+
 ## B5 controller SIGKILL recovery canary
 
 Ran the disposable native split-runner recovery fixture that kills the
