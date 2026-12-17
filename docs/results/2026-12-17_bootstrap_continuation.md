@@ -1033,8 +1033,8 @@ The Rust read-only work projection now refuses to report an intent as
 for that same intent. The outcome must be satisfied, pinned to the current
 revision, contain evidence references, and point to an approved decision for
 the same current revision. That decision must itself reference a prior gate on
-the same intent and revision, with the gate record preceding approval in
-journal order. This matches the canonical Python
+the same intent and revision, with the gate record preceding approval and the
+outcome following its referenced decision in journal order. This matches the canonical Python
 `OutcomeState.resolve_satisfaction` binding requirements and intentionally
 fails closed for malformed or unsupported histories.
 

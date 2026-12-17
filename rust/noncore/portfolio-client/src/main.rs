@@ -198,6 +198,17 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                                 && record.get("intent_id").and_then(Value::as_str) == Some(intent_id)
                         })
                         .ok_or("satisfied transition decision is not a prior decision record for this intent")?;
+                    let outcome_seq = outcome_record
+                        .get("seq")
+                        .and_then(Value::as_u64)
+                        .ok_or("satisfied outcome sequence is invalid")?;
+                    let decision_seq = decision_record
+                        .get("seq")
+                        .and_then(Value::as_u64)
+                        .ok_or("approved decision sequence is invalid")?;
+                    if outcome_seq <= decision_seq {
+                        return Err("satisfied outcome does not follow its decision".into());
+                    }
                     let decision = decision_record
                         .get("payload")
                         .ok_or("satisfied transition decision payload is missing")?;
