@@ -2808,6 +2808,42 @@ fake verifier jobs—not two live native-model workers, nor an independent
 host/CLI client performing resume or task control. It is not a
 portfolio-authorized project run or release acceptance.
 
+## MR1 actual portfolio snapshot refusal canary
+
+Exported the current authorized local manifest and built a route-preview
+request for the actual SDK task
+`ozma-sdk-coherence:interface-intent:T2`, binding the request to the fresh
+portfolio snapshot and the preserved validated MR0 fixture scope
+`b4-fixture`. The live graph currently has 6/6 members dirty, with 55 dirty and
+73 stale task source pins; there are zero current-source task rows. T2 is
+`unknown` status, `blocked` readiness, stale source, with blockers I1 and T0.
+The Rust route-policy CLI correctly refused before producing a report: exit 2,
+empty stdout, diagnostic `task status or readiness is unknown`. The request and
+stderr/stdout receipts are under the caller's `$TMPDIR`, not committed.
+
+This is a real-snapshot refusal canary, not a successful route selection. I did
+not rewrite stale task status/revision or pretend an unauthorized source pin was
+current. No eligible task exists in the observed projection for a successful
+actual-portfolio preview; synthetic task fixtures remain the only positive
+preview inputs. Reproduce the fresh graph export with the isolated venv and construct the
+request only from its exact graph JSON plus a caller-authorized MR0 fixture; the
+`--portfolio-preview` command must keep refusing until source pins and task
+state are genuinely current. The exact observed CLI boundary was:
+
+```sh
+TMPDIR="${TMPDIR:-/tmp}" .venv/bin/python -m ozagia portfolio graph \\
+  --manifest .ozagia/portfolio.json --json > "$TMPDIR/ozagia-current-graph.json"
+TMPDIR="${TMPDIR:-/tmp}" cargo run --offline --locked --quiet \\
+  --manifest-path rust/noncore/route-policy/Cargo.toml -- --portfolio-preview \\
+  < "$TMPDIR/ozagia-mr1-authorized-refusal.json" \\
+  > "$TMPDIR/ozagia-mr1-refusal.stdout" 2> "$TMPDIR/ozagia-mr1-refusal.stderr"
+# Expected for this observed stale task: exit 2, empty stdout, refusal on stderr.
+```
+
+The request construction used `ozagia.core.portfolio.load` over the machine-local
+manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
+B4 acceptance fixture, without modifying graph, source, or journal state.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
