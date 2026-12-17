@@ -1298,6 +1298,20 @@ and no accepted shared host lease or authenticated G2/operator approval binding
 is available. There is no candidate in the live portfolio queue. Do not dispatch
 or infer that adapter booleans authenticate authority.
 
+Added an offline binary-level regression around the local admission CLI using
+its approved synthetic graph and caller envelope. It confirms the positive path
+emits the exact qualified task, preserves `unblocked_unknown` rather than
+promoting readiness, and labels the approval envelope as unverified. The same
+CLI refuses when caller capacity is unknown, with exit 2 and empty stdout; it
+has no journal, lease, or dispatch implementation. This proves proposal
+serialization and refusal only—not authorization or actual admission.
+
+Verification after the regression edit:
+
+- `TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 18 passed.
+- `TMPDIR=/tmp cargo clippy --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml --all-targets -- -D warnings` → clean.
+
 The probe is ephemeral, not checked in, and must not be mistaken for a
 production host binding: the sibling journal explicitly remains disposable,
 its directory setup/security limitations and authorization provenance remain

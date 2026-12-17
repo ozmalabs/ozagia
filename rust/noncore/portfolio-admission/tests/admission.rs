@@ -4,6 +4,8 @@ use ozagia_portfolio_admission::{
 use serde::Deserialize;
 use sha2::Digest;
 use std::collections::BTreeMap;
+use std::io::Write;
+use std::process::{Command, Stdio};
 
 const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","source_vector":[{"id":"sdk","declared":"rev-1","observed":"rev-1","dirty_digest":"clean-digest","plans":[]}],"members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
 
@@ -221,6 +223,54 @@ fn scheduled_claim_proposal_is_bound_to_same_graph_and_approved_candidate() {
         ),
         Err(Error::InvalidScheduleInput(_))
     ));
+}
+
+#[test]
+fn admission_cli_emits_unverified_exact_claim_proposal_without_journal_write() {
+    let approval = approval("sdk:p:T1");
+    let input = serde_json::json!({
+        "graph_json": GRAPH,
+        "current_snapshot_digest": "g1",
+        "current_source_revisions": revisions(),
+        "approval": approval,
+        "schedule_inputs": schedule_inputs("g1"),
+    });
+    let run = |input: &serde_json::Value| {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_ozagia-portfolio-admission"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(input.to_string().as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+
+    let accepted = run(&input);
+    assert!(
+        accepted.status.success(),
+        "{}",
+        String::from_utf8_lossy(&accepted.stderr)
+    );
+    let output: serde_json::Value = serde_json::from_slice(&accepted.stdout).unwrap();
+    assert_eq!(output["schema"], "ozagia.portfolio-admission.v1");
+    assert_eq!(output["capability"]["qualified_task_id"], "sdk:p:T1");
+    assert_eq!(output["capability"]["readiness"], "unblocked_unknown");
+    assert_eq!(output["unverified_approval_envelope"]["approved"], true);
+    assert_eq!(output["unverified_approval_envelope"]["g2_approved"], true);
+    assert_eq!(output["event"]["kind"], "qualified_claim");
+
+    let mut deferred = input;
+    deferred["schedule_inputs"]["capacity"] = serde_json::Value::Null;
+    let refused = run(&deferred);
+    assert_eq!(refused.status.code(), Some(2));
+    assert!(refused.stdout.is_empty());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("TaskNotScheduled"));
 }
 
 #[test]
