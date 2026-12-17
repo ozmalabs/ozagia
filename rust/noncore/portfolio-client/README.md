@@ -35,7 +35,9 @@ stdout. Queue rows are projections, not execution authorization.
 `schedule` accepts a JSON request with exactly `graph_json` and `inputs`. The
 embedded graph is the authorized B1 JSON snapshot; `inputs` carries the same
 `snapshot_digest`, optional caller-supplied capacity and remaining budget, a
-budget unit, and optional per-candidate costs. It schedules candidates in
+budget unit, and optional per-candidate costs. Output includes initial and
+remaining input capacity/budget values; these totals are arithmetic projections,
+not acquired or reserved resources. It schedules candidates in
 qualified-ID order, subtracting one capacity slot and the supplied cost for each
 selected row. Missing capacity, budget, or task costs defer rows explicitly;
 blocked, unknown-readiness, and ambiguous rows are never scheduled. It rejects

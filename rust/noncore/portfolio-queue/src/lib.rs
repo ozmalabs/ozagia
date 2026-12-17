@@ -109,7 +109,9 @@ pub struct SchedulePreview {
     pub snapshot_digest: String,
     pub budget_unit: String,
     pub initial_capacity: Option<u32>,
+    pub remaining_capacity: Option<u32>,
     pub initial_budget: Option<u64>,
+    pub remaining_budget: Option<u64>,
     pub scheduled: Vec<ScheduledTask>,
     pub deferred: Vec<DeferredTask>,
 }
@@ -218,7 +220,9 @@ pub fn schedule_preview(
         snapshot_digest: queue.snapshot_digest.clone(),
         budget_unit: inputs.budget_unit,
         initial_capacity: inputs.capacity,
+        remaining_capacity: capacity,
         initial_budget: inputs.budget_remaining,
+        remaining_budget: budget,
         scheduled,
         deferred,
     })

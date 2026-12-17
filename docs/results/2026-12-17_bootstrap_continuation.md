@@ -2181,6 +2181,26 @@ rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coher
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-view-duplicate-edge-parity.json > /tmp/ozagia-view-duplicate-edge-impact.json
 ```
 
+## Scheduler preview reports unreserved remainder
+
+The schedule response now returns `remaining_capacity` and `remaining_budget`
+alongside the original caller inputs. These are the post-selection arithmetic
+remainder only; the preview still has no reservation or exclusion effect.
+Offline fixture with capacity 2 and budget 6 selected the two eligible,
+explicitly costed tasks and returned zero for both remaining resources. Unknown
+resource input stays unknown in the output.
+
+Verification after the final edit:
+
+```sh
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Result: formatting clean; queue 27 passed; unified client 14 passed.
+
 ## B3 deterministic capacity and budget schedule preview
 
 The Rust queue now exposes a separate `schedule_preview` projection and the

@@ -59,7 +59,9 @@ fn schedule_preview_uses_only_pinned_candidates_and_explicit_limits() {
         ["ozagia:p:O1", "sdk:p:T3"]
     );
     assert_eq!(preview.initial_capacity, Some(2));
+    assert_eq!(preview.remaining_capacity, Some(0));
     assert_eq!(preview.initial_budget, Some(6));
+    assert_eq!(preview.remaining_budget, Some(0));
     assert!(preview
         .deferred
         .iter()
