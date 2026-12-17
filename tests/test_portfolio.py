@@ -59,6 +59,9 @@ def test_brief_and_impact_share_stable_snapshot(tmp_path):
     assert brief["snapshot"] == impact["snapshot"]
     assert brief["consumers"] == ["sdk:sdk-dag:I3"]
     assert impact["consumers"][0]["local_id"] == "I3"
+    import pytest
+    with pytest.raises(ValueError, match="at least one searchable term"):
+        portfolio.impact(graph, "   ... --- ")
 
 
 def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
@@ -91,6 +94,11 @@ def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     assert first["snapshot"] == impact["snapshot"]
     assert first["task"]["owner"] == "SDK"
     assert first["task"]["id"] == "sdk:sdk-dag:I0"
+    from ozagia.portfolio_cli import main
+    assert main(["impact", "...", "--manifest", str(manifest), "--json"]) == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "at least one searchable term" in captured.err
 
 
 def test_impact_cli_exposes_consumer_and_shared_snapshot(tmp_path, capsys):

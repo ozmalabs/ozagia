@@ -220,8 +220,9 @@ candidates, 79 blocked, 14 unknown, 0 verified-done, and 4 duplicate IDs under
 ambiguous, bound to its current digest. Combined portfolio, CLI, MR0 replay
 and request adapter tests → 56 passed; scoped Ruff passed. B2's durable
 journal/fencing contract and B3's atomic admission/quota behavior remain
-unimplemented pending handoff. Current authorized CLI smoke (graph, brief and
-impact over SDK T2) shares snapshot
+unimplemented pending handoff. The impact CLI rejects blank and punctuation-only searches instead of treating
+an empty token list as a match-all query. Focused regression covers both helper
+and CLI errors. Current authorized CLI smoke (graph, brief and impact over SDK T2) shares snapshot
 `6e0f39b56e3c42c6e4483d88731e8ca7fd3d26e3a8a77bb8f2346c8e1970aa00`: six
 members, 107 tasks, 135 edges, two unresolved impacts; the declared T2 impact
 includes Ozagia I5, O2 and O4. T2's brief blockers match the graph task.
