@@ -282,6 +282,18 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id);
             continue;
         }
+        if task.plan.is_some()
+            && (task.needs.iter().collect::<BTreeSet<_>>().len() != task.needs.len()
+                || task
+                    .unknown_dependencies
+                    .iter()
+                    .collect::<BTreeSet<_>>()
+                    .len()
+                    != task.unknown_dependencies.len())
+        {
+            ambiguous.insert(task.id.clone());
+            continue;
+        }
         let dependency_edges_match = match (&task.plan, &task.local_id) {
             (Some(plan), Some(local_id))
                 if !plan.trim().is_empty()

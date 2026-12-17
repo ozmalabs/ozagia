@@ -261,6 +261,39 @@ fn candidates_require_verified_completed_prerequisites() {
     }
 }
 #[test]
+fn duplicate_dependency_declarations_are_ambiguous() {
+    for field in ["needs", "unknown_dependencies"] {
+        let mut input = graph();
+        let task = input["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "sdk:p:T3")
+            .unwrap();
+        task["plan"] = json!("p");
+        task["local_id"] = json!("T3");
+        task["needs"] = json!(["missing"]);
+        task["unknown_dependencies"] = json!(["missing"]);
+        task[field] = json!(["missing", "missing"]);
+        if field == "needs" {
+            input["edges"] = json!([{
+                "from":"sdk:p:T3", "to":"sdk:p:MISSING", "kind":"depends_on", "state":"unresolved"
+            }]);
+        }
+        let queue = project(&input.to_string()).unwrap();
+        assert!(queue.ambiguous.iter().any(|id| id == "sdk:p:T3"), "{field}");
+        assert!(
+            !queue.blocked.iter().any(|row| row.id == "sdk:p:T3"),
+            "{field}"
+        );
+        assert!(
+            !queue.candidates.iter().any(|row| row.id == "sdk:p:T3"),
+            "{field}"
+        );
+    }
+}
+
+#[test]
 fn declared_dependency_edges_require_unique_existing_targets() {
     for target in ["sdk:p:MISSING", "sdk:p:T0"] {
         let mut input = graph();

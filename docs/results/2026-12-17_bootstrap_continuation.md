@@ -1587,6 +1587,30 @@ operator/G2 approval and source-vector pins, B2 still owns durable claim
 semantics, and the SDK host lease remains separate; no journal API or write
 authority was introduced.
 
+## Qualified dependency declarations must be unique
+
+The Rust B3 queue now quarantines qualified plan rows whose `needs` or
+`unknown_dependencies` arrays repeat an ID. The earlier set-based comparison
+could collapse repeated declarations and accept a contradictory snapshot (or
+leave duplicate blocker entries to later checks). The new check rejects both
+vectors before edge/blocker reconciliation; `duplicate_dependency_declarations_are_ambiguous`
+exercises repeated `needs` and repeated unresolved IDs. Together with the
+unique-target guard, a candidate cannot be admitted from a dangling, duplicate,
+or contradictory prerequisite declaration.
+
+Checks after the final Rust edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml` → 22 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml` → 15 passed.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed.
+- Disposable B2 claim-check harness with `TMPDIR=/tmp` → six tests passed (race/restart, preview, expiry, cancellation/fence, lost reply).
+- Fresh authorized graph snapshot `3fca157308bc74879fdfd862cd39f754ed02632bd947ae50706d752a285183ff` remains 0 candidates, 68 blocked, 60 unknown, 0 verified-done, 0 ambiguous.
+
+No B2 source or journal was changed. B2 remains the claim authority; G2 and
+explicit operator approvals remain required; queue results are not admission,
+host lease, or dispatch.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
