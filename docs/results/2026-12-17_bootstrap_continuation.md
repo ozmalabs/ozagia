@@ -1005,6 +1005,12 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+Current B2 journal integration retest (read-only external fixture; no sibling
+source edits):
+
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml` → 6 passed: cancellation fencing, lost-reply idempotency, expired-overlap replay, higher-epoch refusal, live-conflict preview, and race/restart.
+- This validates the current B2 journal contract against the external disposable acceptance harness only. It does not authorize dispatch, production claims, or G2 effect execution.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:
