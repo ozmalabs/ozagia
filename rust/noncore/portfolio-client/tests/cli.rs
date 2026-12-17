@@ -43,6 +43,7 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     );
     let brief: Value = serde_json::from_slice(&brief.stdout).unwrap();
     assert_eq!(brief["snapshot"], "shared-snapshot");
+    assert_eq!(brief["task"]["source_revision_state"], "current");
     assert_eq!(brief["consumers"], json!([]));
 
     let impact = invoke(&["impact", "SDK stable interface"], &graph);
@@ -53,6 +54,7 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     );
     let impact: Value = serde_json::from_slice(&impact.stdout).unwrap();
     assert_eq!(impact["snapshot"], "shared-snapshot");
+    assert_eq!(impact["matched"][0]["source_revision_state"], "current");
     assert_eq!(impact["consumers"][0]["id"], "consumer:plan:C1");
 
     let path = invoke(&["critical-path"], &graph);
@@ -79,6 +81,25 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     assert_eq!(queue["scope"], json!(["consumer", "sdk"]));
     assert_eq!(queue["candidates"][0]["id"], "sdk:plan:S1");
     assert_eq!(queue["blocked"][0]["id"], "consumer:plan:C1");
+}
+
+#[test]
+fn brief_and_impact_preserve_source_revision_state() {
+    for state in ["dirty", "stale", "partial"] {
+        let mut value: Value = serde_json::from_str(&graph()).unwrap();
+        value["tasks"][0]["source_revision_state"] = json!(state);
+        let input = value.to_string();
+
+        let brief = invoke(&["brief", "sdk:plan:S1"], &input);
+        assert!(brief.status.success());
+        let brief: Value = serde_json::from_slice(&brief.stdout).unwrap();
+        assert_eq!(brief["task"]["source_revision_state"], state);
+
+        let impact = invoke(&["impact", "SDK stable interface"], &input);
+        assert!(impact.status.success());
+        let impact: Value = serde_json::from_slice(&impact.stdout).unwrap();
+        assert_eq!(impact["matched"][0]["source_revision_state"], state);
+    }
 }
 
 #[test]

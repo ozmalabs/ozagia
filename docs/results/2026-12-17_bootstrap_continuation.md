@@ -56,6 +56,8 @@ Partial-source verification: `tests/test_portfolio.py` → 13 passed; scoped Ruf
 
 CI evidence is now also bound to the task member's currently observed Git HEAD, not only internally consistent receipt fields. A fresh receipt whose `revision` matches its own `observed_revision` but differs from the live member HEAD is projected as stale; it cannot certify a task. Regression covers that case while preserving the independent stale timestamp, failed CI, duplicate receipt, and positive current-revision cases.
 
+The Rust unified CLI already carried arbitrary task fields via its flattened DTO, so it preserves `source_revision_state` without modifying graph bytes or adding another schema field. CLI regression confirms `current` on brief and impact, and `dirty`, `stale`, and `partial` are preserved in both output task rows. `cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check` passed; client CLI tests: 3 passed; Rust portfolio-view tests: 8 passed.
+
 Focused verification: `tests/test_portfolio.py tests/test_route_request.py` → 18 passed; scoped Ruff passed. Current authorized graph: 104 tasks, 64 dirty-source and 40 stale-pin; no CI receipts, so 104 CI unknown; readiness 84 blocked, 20 unknown. No manifest, checkout, or CI record was edited. B2/B4/B3/B5 gates remain open.
 
 ## Governance and independent pilots
