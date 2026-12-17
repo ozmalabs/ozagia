@@ -60,11 +60,42 @@ generation cannot take over an unexpired active claim; a path-changing preview
 is refused while that task has a live claim; and new v2 records hash the
 caller-pinned decision time so expired overlapping claims replay against the
 time at which each event was accepted. The existing v1 schema/hash remains
-readable with its historical replay behavior. The journal suite passes 44/44;
-the stable external claim-check suite passes 6/6, including all four reproductions,
-race/restart, and cancel/lost-reply. Cargo 1.70 cannot parse that external
-crate’s version-4 lockfile, so its cross-version probe stops before compilation;
-the journal crate itself passes all 44 tests on Rust 1.70.
+readable with its historical replay behavior. The current B3 journal suite
+passes 53/53 on stable and Rust 1.70. The stable external claim-check suite
+passes 6/6, including all four reproductions, race/restart, and cancel/lost-
+reply. Its manifest resolves the journal dependency from `ozagia-i0o-hardening`
+commit `2177379f9244e6678fde21b39c5dbdbe3c220601` and the queue from the
+separate `ozagia-bootstrap` checkout at
+`9a758d99b4663b6449c59a4e32e8b239f17c9a88`; it therefore verifies that
+B2/queue join, not the later B3 branch contents. Cargo 1.70 cannot parse that external crate's
+version-4 lockfile, so its cross-version probe stops before compilation.
+B3-specific route, allocation and admission behavior is covered by the current
+branch's own 53 tests on stable and Rust 1.70; a cross-checkout test joining the
+B3 branch to B1 is a separate consumer check.
+
+**GE12 replay/projection checkpoint (December 17).** Route evidence replay
+restores task revision, attempt, phase, route ID and recipient operation ID,
+and retains decisive warning/exclusion codes. It distinguishes a lost
+acknowledgement when a recipient effect is verified from an effect that has
+not been observed. Neither an acknowledgement nor a replayed route decision
+alone proves an effect. The B3 public contract fixture pins these fields and
+distinctions. B3's own tests cover preview requirements, live-claim fencing,
+conflict preservation, restart/race, expired-overlap replay, cancellation,
+lost-reply idempotency, operation identity and warning preservation. The
+separate six-case external claim-check must not be cited as evidence for these
+B3-only projection additions.
+
+Allocation projection does not estimate recipient outcomes, contribution or
+alternative cost; it preserves readiness and decisive warnings without
+claiming fulfilment. Those measures remain explicitly not observed/not
+estimated/not compared in the B3 fixture and are deferred to B6's observed
+evaluation. Before adaptive routing evaluates alternatives or selects
+automatically, honor the inquiry rule: compare against doing nothing and report
+inquiry cost and actual recipient outcomes separately. No outcome inference,
+paid exploration, graph write, dispatch or authority transfer is introduced.
+The checkpoint command used `TMPDIR=/tmp`, a disk-backed
+`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`,
+and `CARGO_BUILD_JOBS=2`.
 
 The disposable `FileJournal` takes an OS-level exclusive lock while it replays,
 validates expected revision and claim/path conflicts, and appends/fsyncs one
@@ -120,7 +151,7 @@ is allowed.
 **B3 public contract fixture:**
 `rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`
 SHA-256 (raw file bytes including final LF):
-`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
 The fixture is loaded by a Rust test and pins `TaskAddress` field order and
 journal key, `SourceRevisionVector`, preview shape and statuses, atomic claim
 invariants, cancellation and fencing outcomes, v1/v2 restart behavior,
@@ -206,52 +237,6 @@ two build jobs; no `/dev/shm` build storage was used.
 
 `Event::RouteOutcomeEvidence` now persists original structured route events under the qualified task and scope, retaining task revision, attempt, phase, event ID and receipt identity. Each append validates the accumulated stream through `route_evidence::replay`; restart reconstructs the projection. Tests prove decision+start remains uncertain after reopen, exact lost-reply retry returns the prior receipt, and accepted → reopened → superseding accepted preserves the final event while crediting only its ID. The journal is still a disposable contract; no production writer or graph is connected.
 
-### GE12 recipient-outcome reconciliation
-
-At a material routing decision, frame the recipient, requested operation,
-acceptance evidence, and alternatives (continue/reconcile, deterministic effect
-inspection, recipient inquiry, or reroute). Assess recipient outcome,
-contribution, and alternative cost separately; do not combine incomparable
-costs into a scalar. A lost acknowledgement and a missing recipient effect are
-separate outcomes. B2 now accepts optional caller-supplied `operation_id` and
-`decisive_warnings` on decision events, plus distinct `acknowledgement`,
-`recipient_effect`, and `recipient_effect_evidence` observations on finish
-events. A non-unknown recipient effect must carry non-empty references in the
-dedicated finish-event field. Replay
-restores the explicit operation ID and warning values; it leaves identity
-absent when older events do not carry an operation ID, instead of misusing the
-event ID. Tests replay a lost acknowledgement alongside both `observed` and
-`missing` effect states and prove neither is inferred from the other. These
-references are caller-supplied provenance, not independently authenticated
-recipient receipts; the journal append receipt also remains separate from
-recipient-effect observation. Process-intent replay retains the original
-`call_id` and receipt. This is a contract improvement and consumer handoff, not
-new dispatch authority. Apply the B4 inquiry rule from
-`ozagia-bootstrap/docs/plans/2026-12-17_adaptive_model_routing.md` when the
-missing recipient evidence could change the choice; preserve original evidence
-and reassess dependent decisions.
-
-**December 18 refresh:** the journal crate passes 48/48 tests on stable and
-Rust 1.70. The external Linux claim-check passes 6/6 against bootstrap
-`242dc14c59f2d1f09a2b77d7ea9ae335e6384a72` and journal branch
-`2177379f9244e6678fde21b39c5dbdbe3c220601`; its disposable
-`tests/claims.rs` SHA-256 is
-`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`. The test
-fixture pins `source_revision_state: current` for candidate queue rows. These
-remain offline contract tests with synthetic approval and private temp state;
-no graph write or production authority.
-
-The GE12 machine-readable replay fixture is
-`rust/noncore/project-task-journal/fixtures/route-outcome-ge12.v1.json`,
-SHA-256 `5cd412a116b91b2a0c18ae40b2bcaaf4b4b838230d242a371d3543ea10c19491`.
-The crate test consumes it and covers both lost-acknowledgement plus
-observed-effect and lost-acknowledgement plus missing-effect cases, preserved
-operation IDs, and decisive warnings. `route_evidence.rs` SHA-256 is
-`0bec6a08f2f4ed798772d70c61d245e9c7034860a65bd6ff1fb62d78fd76f7e9`.
-Stable Cargo verifies the 16-file crate archive and Cargo 1.70 verifies the
-15-file archive from a clean disk-backed scratch copy; both include this
-fixture and use no repository build targets.
-
 The Python oracle at `archive/ozagia-intent-replay@efc6f56` remains the reference.
 This is a candidate projection, not full process-intent parity: broad shell AST
 coverage beyond the 16-case call-kind matrix, complete pipeline/effect
@@ -312,7 +297,7 @@ The authorized snapshot and grant/lease context remain caller responsibilities.
 Machine-readable adapter fixture:
 `rust/noncore/project-task-journal/fixtures/qualified-candidate.v1.json`;
 raw-file SHA-256 (including final LF):
-`dc8808c608ff148067a044009fd7748d7adecc0184b418c664d07ffae4696eb1`.
+`c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b`.
 Its Rust fixture test covers one accepted and five rejected qualifications,
 atomic path reservation, overlapping claim refusal, exact lost-reply receipt
 recovery and conflicting idempotency reuse.
@@ -329,173 +314,231 @@ Checkpoint source commit for the B2 contract:
 follow-up local commit. It does not close B3 admission, G2, or any production
 routing gate. Python `OutcomeStore` remains the canonical writer; the portfolio
 graph remains the existing B1 source.
-## Windows journal backend checkpoint (December 18)
 
-The formerly fail-closed Windows `JournalAccess` now has a separate
-`src/journal_windows.rs` implementation. It accepts drive-letter paths only,
-normalizes traversal without escaping the volume, opens components relative to
-pinned handles with `FILE_OPEN_REPARSE_POINT`, denies delete sharing, rejects
-reparse entries and multiply-linked files, validates every ancestor's owner and
-DACL mutation grants, and does not rewrite parent directory ACLs. Journal and
-lock files are opened relative to the pinned parent and set to protected
-owner-only DACLs. Journal file opens for replay, append and truncation deny
-other handles while the cross-process lock is held; lock-file DACL hardening
-first excludes concurrent writers, then opens the stable handle for
-`LockFileEx`. Append seeks to EOF under that lock, then flushes the file.
-Directory-entry power-loss
-durability is not claimed because Windows lacks a portable parent-directory
-flush here. UNC paths remain unsupported.
+## B3 offline admission preflight checkpoint
 
-Stable and Rust 1.70 each pass 48 Linux journal tests. `cargo check --tests`
-passes for `x86_64-pc-windows-gnu` and `x86_64-pc-windows-msvc` on stable and
-Rust 1.70. Stable `cargo package --offline --locked --allow-dirty` verifies
-18 files. Cargo 1.70 package verification passes with a vendor directory
-generated from the locked dependency set; its 16-file archive contains
-`src/journal_windows.rs`. Two Windows-only tests cover append/replay/idempotent
-retry and hard-link rejection. Stable and Rust 1.70 each pass all 44
-Windows-target tests under Wine, including both Windows-only cases; this is
-supplemental runtime evidence, not native Windows qualification. Native Windows
-ACL inheritance, reparse, lock, concurrent writer, replacement and
-commit-uncertainty tests remain required before platform parity. Windows runtime
-routing remains closed; Python `OutcomeStore` remains the canonical writer and
-no graph state changed.
+`admission_adapter::prepare_claim` consumes a caller-authorized
+`ozagia.portfolio-queue.v1` projection and exact graph-export bytes. It checks
+the graph digest, queue snapshot and task scope through the existing B1-to-B2
+adapter, caller-pinned source and journal revisions, operator and G2 approval
+references, decision expiry, and known sufficient budget and capacity. Resource
+quantities retain caller-supplied units. It returns one `PreparedAdmission`
+with a single atomic `QualifiedClaim` event and the decision time to pass to
+`FileJournal::append`. The journal then performs locked revision, path,
+overlap, expiry and generation checks before writing.
 
-`src/journal_windows.rs` SHA-256:
-`5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd`. A fresh
-disposable copy of `integration/ozagia-claim-check` was retested offline against
-this worktree and the local bootstrap path dependency: 6/6 pass, including
-preview requirement, live-claim fencing, race/restart, expired overlap replay,
-cancellation, and lost-reply deduplication. `tests/claims.rs` SHA-256 remains
-`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`. Journal
-source HEAD is `c2ee8677fe5529b932509ef746c99bfd47253d40` plus this uncommitted
-Windows backend slice; bootstrap HEAD is
-`941c048c3f60fcdae48e50f860bff2c5e90d79dc` with a docs-only dirty change and
-untracked Cargo targets. This integration evidence exercises Linux behavior;
-it provides no native Windows qualification.
+The optional `AdmissionEvidence` on that claim records the approval references,
+graph-export digest, original B1 readiness, and budget/capacity quantities and
+units. It is omitted from ordinary B2 claims, preserving their serialized
+shape and the v1/v2 hash behavior. The machine-readable admission fixture
+contains accepted and rejected cases for stale graph/source/journal pins,
+missing approvals, unknown or insufficient budget/capacity, expiration and
+stale queue snapshots. Its unknown-readiness case proves that operator/G2
+approval does not rewrite B1 readiness.
 
-### December 18 exact-worktree retest and GE12 review
+Fixture:
+`rust/noncore/project-task-journal/fixtures/admission-preflight.v1.json`;
+raw-file SHA-256 (including final LF):
+`a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3`.
+Stable and Rust 1.70 each pass all 48 journal tests. This includes event
+serialization compatibility for B2 claims without admission evidence and
+append/restart/exact-retry reconstruction for a claim carrying approval
+provenance. Formatting and diff checks pass.
 
-The B2/B3 six-case claim-check was rerun from a disposable copy whose journal
-dependency points directly to this `codex/b2-windows-journal` worktree (the
-checked-in integration manifest otherwise points to the separate I0o
-hardening worktree). All six cases pass: preview required, active-claim
-fencing, live-conflict preview refusal, race/restart, expired-overlap replay,
-and cancellation/lost-reply idempotency. The probe source SHA-256 remains
-`e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`.
-The journal crate passes 48/48 stable Linux tests, including the B3 public
-contract and GE12 replay fixture. Builds used `TMPDIR=/tmp`,
-`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`,
-and two jobs; `/dev/shm` was not used.
+This is a deterministic preflight, not an authorization service: approval
+references, the graph export and source revision vector are caller supplied;
+the adapter does not authenticate grants, check host leases, reserve live
+capacity, append, or dispatch. Queue and graph projection remain owned by B1.
+Python `OutcomeStore` remains the canonical writer. Durable pause/steer/resume/
+revoke, B3 runtime integration, native platform qualification and G2/G3/G4
+remain open.
 
-GE12 replay retains operation identity and decisive warnings on the decision
-projection. A lost acknowledgement remains independent from recipient effect:
-the fixture demonstrates both observed and missing effects with explicit
-evidence references. Recipient outcome, contribution, and alternative cost
-remain separate projection dimensions; contribution and alternative cost are
-unknown absent evidence. Where missing recipient evidence could change the
-choice, the B4 inquiry rule applies before rerouting or retrying. This records
-the current evidence boundary and grants no dispatch authority. The GE12
-fixture SHA-256 remains
-`5cd412a116b91b2a0c18ae40b2bcaaf4b4b838230d242a371d3543ea10c19491`; the B3
-public-contract fixture SHA-256 remains
-`d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+## B3 durable coordinator controls
 
-### December 18 Windows test addendum
+`admission_adapter::prepare_control` prepares durable pause, steer, resume and
+revoke transitions for one complete `TaskAddress`. Each `CoordinatorControl`
+event pins the B1 snapshot digest and source revisions, current task revision,
+expected coordinator epoch, next epoch, approval reference, idempotency key and
+receipt. `FileJournal::append` rechecks the task revision, snapshot, source
+vector, status transition and epoch under its lock; replay reconstructs the
+coordinator status and directive.
 
-Added disposable Windows-target tests for rejecting a parent directory that
-grants `FILE_ADD_FILE` to Everyone and for rejecting a directory reparse point
-without creating journal or lock files at its target. The ACL probe saves and
-restores the fixture directory's original DACL. The reparse probe skips with
-an explicit diagnostic when symlink creation or metadata is unavailable; Wine
-reports successful creation but does not expose the symlink through
-`symlink_metadata`, so that assertion did not execute under Wine and still
-requires native Windows evidence.
+Pause blocks subsequent claims while leaving a current claim live. Steer is
+accepted only while paused and its directive remains after resume. Revoke is
+terminal, cancels the current claim generation, and fences its completion.
+Exact retries return the original event and receipt, including after another
+event advances the task revision. A journal test pauses task A, rejects its
+replacement claim, and admits independent task B on a disjoint path. The
+coordinator state is per task address;
+it is not a portfolio-wide pause, auth grant, lease or dispatch mechanism.
+Pause and revoke remain available when the caller's B1 snapshot has changed;
+steer and resume require the snapshot pinned by the paused state.
 
-Stable and Rust 1.70 each pass 46/46 Windows-target tests under Wine; the
-Everyone ACL rejection and append/replay/idempotency/hard-link tests execute.
-An initial Rust 1.70 Wine run encountered leftover fixture state after Wine
-reused a process ID; the contention test now removes stale journal, lock and
-gate files before setup, and the repeated complete run passes. Both toolchains
-pass the 48-test Linux suite. Stable and Rust 1.70 package verification pass
-(18 and 16 packaged files, respectively); Rust 1.70 uses the locked vendor
-directory above. Formatting passes. These Wine runs remain supplemental and
-do not qualify native Windows locking, ACL inheritance, reparse traversal,
-replacement or commit-uncertainty behavior. The Windows backend remains opt-in.
-MSVC-target test code passes `cargo check --tests` on stable and Rust 1.70.
-Linking the MSVC test binary is unavailable because `link.exe` is absent on
-this host.
+Fixture:
+`rust/noncore/project-task-journal/fixtures/coordinator-control.v1.json`;
+raw-file SHA-256:
+`61acf095896f6709390c5f88be5b54dae4478b32dc7d0730e6f807432a31c321`.
+The fixture-driven transition test plus a lost-reply-after-revision test cover
+pause, claim refusal, steering, resume, revoke, cancellation, terminal state,
+stale epoch rejection and receipt identity. The complete crate suite now has 50
+tests on stable and Rust 1.70; Windows GNU and MSVC test targets compile under
+Rust 1.70. The external six-case claim harness passes against this worktree via
+a disposable manifest copy. No external integration checkout was modified.
 
-### December 18 bootstrap checkpoint `25bf4b66563bf5484623721c6ffefcf57f8617e3`
+This advances only the offline B3 contract. B3 scope beyond one task address,
+consumer authorization, native platform behavior, runtime integration,
+production ownership, packaging and rollback remain open. G2/G3/G4 remain
+unchanged.
 
-Added `rust/noncore/project-task-journal/src/audit_reader.rs`, a separate
-read-only parser for caller-supplied B2 journal bytes. It independently checks
-v1/v2 canonical record lines, decision-time-aware SHA-256, sequence and
-previous-hash continuity; it reports a torn suffix without truncating it. It
-extracts qualified claim identity, snapshot/source revisions, owner/generation,
-decision time, idempotency key and receipt, plus the route evidence records
-with their sequence and receipt. It neither opens a path nor calls
-`FileJournal::replay`, `append`, or the qualified adapter.
+## B2/B3 external retest checkpoint (December 17)
 
-`independent_reader_verifies_qualified_claim_and_recovered_route_outcome_at_one_cursor`
-appends a disposable snapshot-qualified claim, retries after the original
-receipt (lost-reply deduplication), appends GE12 decision/start/finish facts,
-then compares the independent reader's cursor and head hash with
-`FileJournal::replay`. It replays the independently extracted route stream at
-that exact cursor and verifies operation ID, decisive warning, lost
-acknowledgement and observed recipient effect. The test is synthetic: its
-snapshot digest and revisions are fixture references, not an authorized B1
-manifest export or a live eligible task. The independent component is the
-byte reader and chain verifier; outcome semantics still use the existing
-`route_evidence::replay` reducer, so this is not a second reducer or adapter.
+The external claim-check suite was rerun against the current B2 journal using
+the fixture's private temporary directories, `TMPDIR=/tmp`, the disk-backed
+Cargo target under `/applications/data`, and two build jobs:
 
-The full disposable journal crate suite passes 51/51 on stable and Rust 1.70
-Linux with one Cargo job, disk-backed `/applications/data` target storage and
-`TMPDIR=/tmp`.
-The two new audit-reader tests also verify v1 compatibility, torn-tail
-non-mutation and rejection of a damaged complete-record hash. No bootstrap
-checkout files were changed.
+```sh
+CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
+CARGO_BUILD_JOBS=2 TMPDIR=/tmp cargo test --offline --locked \
+  --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
 
-The six external B2 claim acceptance cases were copied into a private
-`/applications/data/projects/ozmadev/ozagia-current-claim-check.*` harness
-whose journal dependency points directly to this checkout and whose queue
-dependency points to the pinned bootstrap checkout. The current source passes
-6/6: preview required, live-claim fencing, conflict-preserving re-preview,
-race/restart, expired-overlap replay, and cancellation plus stale-sender
-fencing/lost-reply deduplication. Probe source SHA-256:
-`0947d3160116d0c2272ecd6d71343c31c77fdeaba0851302674fbd3a14377db5`.
-For the requested exact alignment, reran the same probe against
-`portfolio-queue` exported from bootstrap commit
-`25bf4b66563bf5484623721c6ffefcf57f8617e3` into a private scratch directory;
-the journal dependency still points to this checkout. It also passes 6/6 with
-`CARGO_BUILD_JOBS=1`, `TMPDIR=/tmp`, and
-`CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target`.
-The probe source hash is unchanged. No bootstrap checkout files were changed.
-The pre-existing integration manifest was also run and passed 6/6, but its
-journal path dependency targets `ozagia-i0o-hardening@c2ee867`, so that run is
-separate evidence and is not counted as validation of this checkout. No
-checkout outside Ozagia was edited.
+All six external cases pass: preview is required for low-level claims, a higher
+epoch cannot steal an active claim, re-preview cannot remove a live conflict,
+expired overlapping handoffs replay at their authenticated decision time,
+cross-writer race/restart has one winner, and cancellation fences stale senders
+while exact lost-reply retry deduplicates. The journal crate independently
+passes 50/50 tests with `--offline --locked`. The failed-patch residue was
+removed before testing; the tested worktree was clean before this handoff
+update.
 
-The exact bootstrap integration gap remains: B2 `QualifiedClaim` stores the
-portfolio/project/plan/task address, queue snapshot digest, source revision
-vector, task revision, paths, caller owner, local generation/expiry and
-idempotency receipt, but it carries no host lease ID/fencing token, authorized
-operator/G2 proof, or authenticated digest/reference to the exact graph
-artifact. `RouteOutcomeEvidence` stores task revision, attempt, phase, scope,
-event ID, receipt and structured outcome, but does not bind that outcome to the
-claim receipt/hash or host lease generation. Consequently the independent
-reader can prove what the disposable B2 journal durably recorded at its cursor
-and preserve recipient outcome independently from acknowledgement; it cannot
-prove that a host-authorized, live lease owner performed that effect. The
-bootstrap owner must specify the host lease/epoch binding, approval and graph
-artifact provenance, and claim-to-outcome reference before joining B2 to real
-queue admission. The exact exported candidate, owner, lease, G2 and graph
-artifact are absent from checkpoint `25bf4b66`; the next proof is owned by the
-bootstrap/B3 host integration, not another adapter in Ozagia.
+Consumer contract fixture:
+`rust/noncore/project-task-journal/fixtures/b3-public-contract.v1.json`;
+raw SHA-256 (including final LF):
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
+The frozen Rust crate and lockfile are in local history beginning at
+`7886453ce8843dd7513a1e11b9b3e20d36f71154`; latest tested source before this
+handoff-only update is `ffc0162aaef24cc27688616430833f3f23f42b28`.
 
-`audit_reader.rs` SHA-256:
-`2f0a9dc7618770de9e420d489e6c01ce0f8c99269c6d5461cd843889cb748b11`.
+This remains an offline adapter and replay contract. The integration checkout
+was not modified, and no graph, production authority, release, push or merge
+was performed. G2/G3/G4 remain intact; consumer-owned cross-checkout join,
+native platform qualification, runtime integration, packaging and rollback
+remain open.
 
-`src/lib.rs` SHA-256:
-`38a76dd85415fd2708125d4de462dc3a25720190539d1319e45db09321169203`;
-`Cargo.lock` SHA-256 remains
-`421e802c3fcad4fac9c1022fad9f3b50aa1357359696b43f51353c146c3283f7`.
+## B3 allocation preview and B4 replay alignment (December 17)
+
+`allocation_preview::preview` adds a pure greedy preview over the existing
+`ozagia.portfolio-queue.v1` projection. It requires the caller's expected
+snapshot digest and unit-labeled shared budget/capacity pools, accepts
+caller-pinned estimates keyed by project and task ID, and processes only B1's
+sorted candidate rows. Each candidate consumes both pools or neither. Missing
+estimates, insufficient resources and preserved unknown readiness appear as
+explicit warning codes. Blocked, unknown, verified-done and ambiguous B1
+categories pass through unchanged; dependencies are not recomputed and
+candidate readiness is never upgraded. The result is marked
+`preview_no_reservation`; it does not append, reserve, dispatch or write a graph.
+
+Machine-readable fixture:
+`rust/noncore/project-task-journal/fixtures/allocation-preview.v1.json`;
+raw SHA-256:
+`f11f6a789b3b8dfab1c6de932d725c3321faaa14f411d604e89c93ff7bf9fa55`.
+It covers greedy shared-pool allocation, continuing past an unaffordable
+candidate, preserving an `unknown` readiness, unknown estimates, unchanged
+blocked/unknown/done/ambiguous classifications, stale snapshot refusal,
+unsorted candidates, duplicate estimates and estimates for non-candidates.
+The expanded public contract fixture SHA-256 is
+`16f115d4f46b009fb0fa2497574f9886d96ec10c28050e9236f0161ee2ccd7ef`.
+
+For B4 replay, the existing acceptance oracle is
+`feat/ozma-bootstrap-b4@c342d4241af1834c869ed858c22678ca9deb50c0`,
+`tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply`. It interrupts
+after the edit transaction commits but before the tool acknowledgement, checks
+the intended workspace hash and backup, and refuses to replay the stale edit.
+The Rust route projection now restores task revision, attempt, phase, route ID,
+and a structured recipient operation ID from replayed measurements. Tests
+separately represent an acknowledgement lost after a recipient effect was
+observed and a recipient effect not observed; neither earns an independent
+verdict. The projection also retains decisive route exclusion reasons. These
+are caller-supplied observations and are not authenticated by this offline
+reducer.
+
+The bootstrap inquiry rule is preserved from
+`docs/plans/2026-12-17_adaptive_model_routing.md` (raw SHA-256
+`ad66e4c139f9ad7b2a570c5cbb374daa84648c07b764f142eededcdac84c836e`): reuse
+valid task evidence, ask only for missing decisive information, and reopen the
+brief when commitments change. This B3 preview makes no recipient-outcome,
+contribution or alternative-cost claim. B4 records recipient outcomes; B6
+reports adequacy, contribution and relative cost independently. No model
+selection or effect admission is introduced here.
+
+Verification on Linux used `TMPDIR=/tmp`, Cargo target
+`/applications/data/projects/ozmadev/.ozagia-cargo-target`, and two jobs.
+Stable and Rust 1.70 each pass all 53 journal tests; the external B2/B3 claim
+harness passes all 6 cases. The B1 queue source used for the contract is
+`ozagia-bootstrap` commit
+`a9e2af56589a66dba2277a83ffe1de2ee54b1bb8`. No `/dev/shm` use, graph write,
+bootstrap checkout modification, or production authority was added. G2/G3/G4
+and the existing platform, parity, packaging and rollback gates remain open.
+
+## B3 producer-consumer identity correction (December 18)
+
+The B3 qualification fixture had used local IDs such as `A`, while the actual
+B1 `ozagia.portfolio-queue.v1` producer emits candidate IDs as
+`project:plan:local_id` and preserves `source_revision_state`. Comparing only
+the local ID could not bind a real B1 candidate, and could not distinguish the
+same local ID in two plans. `qualified_adapter::qualify_candidate` now forms
+and compares the full canonical B1 ID, rejects delimiter ambiguity in the
+project/plan/local-ID components, and requires current source revision state.
+The admission evidence test also locates rows by canonical identity. Fixtures
+now use B1-shaped candidate IDs and current revision state, including the same
+local ID in two plans; wrong-plan and stale/missing revision cases fail closed.
+
+The disposable cross-check calls `ozagia_portfolio_queue::project` from the
+current bootstrap checkout and feeds its serialized output directly to the
+B3 adapter. It passes 1/1: both same-named tasks from separate plans qualify
+to their exact addresses, while a nonexistent plan is rejected. B1 was at
+`ozagia-bootstrap@3da06ae8a7623aaebbeca5a19460364644d6d1ca` during the fresh
+build; `rust/noncore/portfolio-queue/src/lib.rs` SHA-256 was
+`b179cca0b98bbd920deec45da5d5cda14a196cc8d1efda2b88dc8032e14625e6`.
+The bootstrap checkout's existing dirty files were not modified. The B3
+journal crate passes 54/54 tests on stable and Rust 1.70; formatting passes.
+The updated qualified-candidate and admission fixture SHA-256 values are
+`c192ce2f4720d7e1e4ff47b21bb8aa7affb171be82502f75332875c21c57623b` and
+`a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3`.
+The crate manifest now includes its package description and repository URL;
+offline stable and Rust 1.70 package verification pass with 21 and 19 archived
+files, respectively, without the previous metadata warning. `Cargo.lock` was
+unchanged (SHA-256
+`421e802c3fcad4fac9c1022fad9f3b50aa1357359696b43f51353c146c3283f7`).
+
+This closes a queue-shape contract defect only. B1 remains the queue/graph
+owner; this adapter still cannot authenticate authorization, verify the
+caller-provided revision vector, append, or dispatch. No B1 files, graph state,
+production authority, or branch pins changed. Python `OutcomeStore` remains
+the canonical writer; G2/G3/G4 and packaging/platform/rollback gates remain
+open.
+
+### December 18 integrated O7+B3 retest
+
+O7 and B3 were merged as separate histories in
+integration/ozagia-rust-20261218. B3 source tip
+6b88370cc339932172b76fc15fa2dad124459332 contributes 16 commits from the
+common base. Reconciliation preserves the B3 admission/coordinator/allocation
+contracts alongside O7's independent read-only journal verifier and supports
+both nested B3 recipient measurements and explicit GE12 outcome fields.
+
+The integrated standalone journal tests pass 58/58, and the disposable
+six-case external claim-check passes 6/6 with its dependency redirected to the
+integration journal source. It uses the read-only portfolio queue crate from
+ozagia-bootstrap@a2514c2ecd2c713c9d2937cbd44e040aecf5bf3a; bootstrap files
+were not changed. Config-loader fixtures pass 16/16 and daemon wire fixtures
+pass 8 plus 3 reply-ID cases. All commands were offline, used TMPDIR=/tmp,
+one Cargo job, and disk-backed targets under /applications/data.
+
+Integrated source SHA-256 values: src/lib.rs
+141540f818a38cb42e73f5473c56575665a307c2e6eb02fda6922346dda2359d;
+src/route_evidence.rs
+49273fa226aa5044c8529ce10252efe4810bc9fa578661c9c7edace6946e56f3.
+The fixture hashes are recorded in the implementation DAG. This evidence
+remains contract-level and does not grant graph authority, host leases, runtime
+dispatch, or close G2/G3/G4, package/security, or rollback gates.

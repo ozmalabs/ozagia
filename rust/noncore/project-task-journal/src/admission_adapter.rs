@@ -418,7 +418,13 @@ mod tests {
                         .as_array()
                         .unwrap()
                         .iter()
-                        .find(|row| row["id"] == address.task_id)
+                        .find(|row| {
+                            row["id"]
+                                == format!(
+                                    "{}:{}:{}",
+                                    address.project_id, address.plan_id, address.task_id
+                                )
+                        })
                         .unwrap()["readiness"]
                 );
                 assert_eq!(evidence.budget_required, 3);
