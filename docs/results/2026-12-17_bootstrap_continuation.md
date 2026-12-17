@@ -2413,7 +2413,7 @@ without appending. The separately run sibling B2 six-case acceptance harness
 covers race/restart, preview requirement, higher-epoch fencing, active conflict
 preservation, expired-overlap replay, cancellation, and lost-reply idempotency.
 
-Invocation: `TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml` → 2 passed. This scratch harness is a contract canary, not a committed runtime dependency or production binding: the sibling journal explicitly labels its file writer disposable and non-production; operator/G2 authentication, authority to select its journal path, host leases, coordinator ownership, effect dispatch, and hostile-path production guarantees remain out of scope. Do not promote this local path join into a published dependency without an accepted versioned B2 crate/API and deployment-owned path policy.
+Invocation: `TMPDIR=/tmp cargo test --offline --manifest-path /tmp/ozagia-admission-journal-join/Cargo.toml` → 3 passed. The simultaneous overlapping-claim case was rerun five additional times; each run produced exactly one winner and one replayed event. This scratch harness is a contract canary, not a committed runtime dependency or production binding: the sibling journal explicitly labels its file writer disposable and non-production; operator/G2 authentication, authority to select its journal path, host leases, coordinator ownership, effect dispatch, and hostile-path production guarantees remain out of scope. Do not promote this local path join into a published dependency without an accepted versioned B2 crate/API and deployment-owned path policy.
 
 ## Current B2/B3 handoff gate: replay oracle and no-candidate refusal
 
