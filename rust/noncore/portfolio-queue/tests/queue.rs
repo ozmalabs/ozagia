@@ -416,6 +416,32 @@ fn absent_or_unpinned_source_tasks_are_unknown_not_candidates() {
 }
 
 #[test]
+fn active_status_rows_are_not_unclaimed_candidates() {
+    for status in [
+        "In Progress",
+        "Running",
+        "Claimed",
+        "Active · worker owns task",
+    ] {
+        let mut input = graph();
+        input["tasks"][1]["status"] = json!(status);
+        let queue = project(&input.to_string()).unwrap();
+        assert!(
+            !queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"),
+            "{status}"
+        );
+        assert!(
+            queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"),
+            "{status}"
+        );
+        assert!(
+            !queue.ambiguous.iter().any(|id| id == "ozagia:p:O1"),
+            "{status}"
+        );
+    }
+}
+
+#[test]
 fn dirty_or_stale_source_tasks_are_never_candidates_or_verified() {
     let mut input = graph();
     let tasks = input["tasks"].as_array_mut().unwrap();

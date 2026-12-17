@@ -1487,6 +1487,22 @@ Verification after implementation and regression edits:
 
 This tightens snapshot consistency validation only. It does not make readiness or blocker labels authoritative, verify task outcomes, or clear the B2 journal/G2/host-binding gates.
 
+## B3 active-status queue exclusion
+
+Queue status strings are advisory plan fields, not journal claims. To prevent
+an already-active row from being offered as unclaimed work, the Rust queue now
+classifies explicit `active`, `claimed`, `in progress`, `running`, and `started`
+statuses as `unknown`; it makes no ownership inference. The regression covers
+those spellings, including an `Active · …` annotation. The fresh authorized
+manifest currently has no such queue-eligible tasks. Verification after the
+change: `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml --
+--check` clean; `TMPDIR=/tmp cargo test --offline --locked --manifest-path
+rust/noncore/portfolio-queue/Cargo.toml` → 16 passed; current CLI snapshot
+`b268f540521bf673382711bfbb667c8ad28be6e7ee2ea43f94edc76f67637c0d` remained
+0 candidates, 76 blocked, 52 unknown, 0 verified-done, 0 ambiguous. No claim or
+journal lookup occurs in the queue projection, so this only errs toward less
+automatable work and does not prove ownership availability.
+
 The queue guard was extended to reject a qualified plan row marked `blocked`
 when no resolved prerequisite is unverified and no unresolved dependency
 exists. This prevents a readiness claim from inventing a blocker category even

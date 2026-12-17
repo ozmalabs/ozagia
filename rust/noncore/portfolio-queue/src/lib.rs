@@ -90,6 +90,13 @@ pub struct QueueTask {
     pub blockers: Vec<String>,
 }
 
+fn is_active(status: &str) -> bool {
+    let status = status.trim().to_ascii_lowercase();
+    ["active", "claimed", "in progress", "running", "started"]
+        .iter()
+        .any(|value| status == *value || status.starts_with(&format!("{value} ·")))
+}
+
 fn is_terminal(status: &str) -> bool {
     let status = status.trim().to_ascii_lowercase();
     [
@@ -291,6 +298,10 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             blockers: task.blockers,
         };
         if !source_current && task.readiness != "blocked" {
+            unknown.push(row);
+            continue;
+        }
+        if is_active(&row.status) {
             unknown.push(row);
             continue;
         }
