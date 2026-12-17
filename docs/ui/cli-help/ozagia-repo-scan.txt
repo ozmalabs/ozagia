@@ -1,0 +1,11 @@
+usage: python -m ozagia.repo_scan_cli [-h] {scan,list-categories} ...
+
+advisory, read-only repository scan
+
+positional arguments:
+  {scan,list-categories}
+    scan                rank development opportunities from the existing graph
+    list-categories     list scan categories and their descriptions
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,8 @@
+usage: ozagia job [-h] {wait} ...
+
+positional arguments:
+  {wait}
+    wait      poll one reviewed read-only job
+
+options:
+  -h, --help  show this help message and exit

@@ -1,0 +1,15 @@
+usage: ozagia-eval-benchmarks [-h] {list,fetch,import,convert,verify} ...
+
+Hugging Face benchmark ingestion and retrieval verification (offline by
+default).
+
+positional arguments:
+  {list,fetch,import,convert,verify}
+    list                list the benchmark registry
+    fetch               fetch bounded dataset rows and cache them
+    import              import a local rows JSON file offline
+    convert             convert cached rows to retrieval tasks
+    verify              materialise checkouts and verify retrieval
+
+options:
+  -h, --help            show this help message and exit

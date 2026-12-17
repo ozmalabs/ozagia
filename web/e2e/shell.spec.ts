@@ -15,6 +15,9 @@ const PAGES = [
   '/research',
   '/system',
   '/system/components',
+  '/settings',
+  '/settings/system',
+  '/settings/inference',
   '/no/such/page',
 ];
 
@@ -79,6 +82,80 @@ test('the shell paints projects within a second', async ({ page }) => {
   expect(Date.now() - started).toBeLessThan(1000);
 });
 
+test('System leads with workspace findings and keeps diagnostics behind a disclosure', async ({ page }) => {
+  await page.route('**/api/status', (route) => route.fulfill({ json: {
+    ok: false, root: '/workspace', checked_at: '2026-12-14T15:00:00Z',
+    errors: [{ component: 'doctor', code: 'snapshot_missing', message: 'The graph index is missing.' }], degraded: [],
+    doctor: { state: 'error', report: { snapshot: { state: 'missing' } } },
+  } }));
+  await page.goto('/system');
+  await expect(page.getByText('The graph index is missing.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Graph and indexing · error')).toBeHidden();
+  await page.getByText('Inspect health checks').click();
+  await expect(page.getByText('Graph and indexing · error')).toBeVisible();
+  await expect(page.locator('a[href^="/classic"]')).toHaveCount(0);
+});
+
+test('System reviews a change and previews test selection in place', async ({ page }) => {
+  await page.route('**/api/worktree?*', (route) => route.fulfill({ json: {
+    findings: [], worktrees: [{ path: '/workspace', branch: 'feature', base: { ahead: 2, behind: 0 } }],
+  } }));
+  await page.route('**/api/testing/plan?*', (route) => route.fulfill({ json: {
+    changed_files: ['src/example.py'], selected_tests: [{ file: 'tests/test_example.py' }],
+    omitted: [], not_assessed: [], refused: false, fallback_used: false,
+  } }));
+  await page.goto('/system');
+  await page.getByText('Check worktree state', { exact: true }).click();
+  await page.getByRole('button', { name: 'Check worktrees' }).click();
+  await expect(page.getByText('/workspace · 2 ahead · 0 behind')).toBeVisible();
+  await page.getByText('Preview test selection', { exact: true }).click();
+  await page.getByRole('button', { name: 'Preview tests' }).click();
+  await expect(page.getByText('tests/test_example.py', { exact: true })).toBeVisible();
+  await expect(page).toHaveURL('/system');
+});
+
+test('workspace maintenance shows an effect and its preconditions without applying it', async ({ page }) => {
+  await page.route('**/api/actions?*', (route) => route.fulfill({ json: {
+    action: 'daemon.restart', expected_effect: 'Restart the graph daemon.', current_state: 'Running',
+    preconditions: ['The workspace must be available.'], risks: ['Index reads may be interrupted.'],
+  } }));
+  await page.goto('/system');
+  await page.getByText('Preview workspace maintenance', { exact: true }).click();
+  await page.getByLabel('What would you like to check?').selectOption('daemon.restart');
+  const request = page.waitForRequest((entry) => new URL(entry.url()).searchParams.get('action') === 'daemon.restart');
+  await page.getByRole('button', { name: 'Preview effect' }).click();
+  expect((await request).method()).toBe('GET');
+  await expect(page.getByText('Restart the graph daemon.', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText('The workspace must be available.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Apply', exact: true })).toHaveCount(0);
+});
+
+test('the graph explorer follows relationships and reloads around a node', async ({ page }) => {
+  await page.route('**/api/apertures', (route) => route.fulfill({ json: { architecture: { title: 'Architecture' } } }));
+  await page.route('**/api/view?*', (route) => route.fulfill({ json: {
+    aperture: 'architecture', snapshot: { freshness: 'stale' }, provenance: { sources: ['graph.json'] },
+    nodes: [
+      { id: '1', label: 'Release plan', key: 'file:release.py', raw_type: 'File', attrs: {} },
+      { id: '2', label: 'Publish notes', key: 'symbol:publish', raw_type: 'Function', attrs: {} },
+    ],
+    edges: [{ id: 'edge-1', src: '1', tgt: '2', type: 'Defines' }],
+    omitted: { nodes: 2, edges: 1, reason: 'scope filter' },
+  } }));
+  await page.goto('/system');
+  await page.getByRole('link', { name: 'Explore code relationships' }).first().click();
+  await expect(page.getByText('Snapshot freshness: stale', { exact: false })).toBeVisible();
+  await expect(page.getByText('Outside this view:', { exact: false })).toBeVisible();
+  await page.getByLabel('Filter by name, key, or type').fill('release.py');
+  await page.getByRole('button', { name: 'Release plan File' }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Release plan' })).toBeFocused();
+  await page.getByRole('button', { name: 'Publish notes Defines' }).click();
+  await expect(page.getByRole('heading', { name: 'Incoming relationships (1)' })).toBeVisible();
+  const scoped = page.waitForRequest((request) => new URL(request.url()).searchParams.get('node') === '2');
+  await page.getByRole('button', { name: 'Focus view on this node' }).click();
+  expect(new URL((await scoped).url()).searchParams.get('depth')).toBe('1');
+  await expect(page.getByRole('button', { name: 'Clear node scope' })).toBeVisible();
+});
+
 test('rail to project to goal, with provenance in the inspector', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Site' }).getByRole('link', { name: 'Fixture project' }).click();
@@ -135,6 +212,20 @@ test('palette closes on Escape and returns focus', async ({ page }) => {
   await expect(opener).toBeFocused();
 });
 
+test('the home goal composer is labelled and in view on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
+  await page.goto('/');
+  const form = page.getByRole('main').getByRole('form', { name: 'Composer' });
+  await expect(form.getByText('Describe a goal for Ozagia', { exact: true })).toBeInViewport({ ratio: 1 });
+  await expect(form.getByRole('textbox')).toBeInViewport({ ratio: 1 });
+  const review = form.getByRole('button', { name: 'Review goal' });
+  await expect(review).toBeInViewport({ ratio: 1 });
+  await expect(review).toBeDisabled();
+  await form.getByRole('textbox').fill('Plan the documentation release');
+  await review.click();
+  await expect(page.getByRole('dialog', { name: 'Save as a goal' })).toBeVisible();
+});
+
 test('composer: "/" opens commands; Enter reviews and saves a goal to the journal', async ({ page }) => {
   await settle(page, '/p/fixture');
   const composer = page.getByRole('textbox', { name: 'Describe a goal for Ozagia' });
@@ -185,12 +276,20 @@ test('place: scroll position survives navigation and back', async ({ page }) => 
   await expect.poll(() => page.evaluate(() => Math.round(scrollY))).toBeGreaterThan(300);
 });
 
-test('theme choice persists across reloads', async ({ page }) => {
+test('Settings is visible on a phone and appearance choices persist', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 640 });
   await page.goto('/');
+  const settings = page.getByRole('banner').getByRole('link', { name: 'Settings' });
+  await expect(settings).toBeInViewport({ ratio: 1 });
+  await settings.click();
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeFocused();
   await page.getByLabel('Theme').selectOption('light');
+  await page.getByLabel('Spacing').selectOption('compact');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await expect(page.locator('html')).toHaveAttribute('data-density', 'compact');
+  await expect(page.getByLabel('Spacing')).toHaveValue('compact');
 });
 
 test('narrow screens move the rail into a menu sheet', async ({ page }) => {
@@ -204,9 +303,34 @@ test('narrow screens move the rail into a menu sheet', async ({ page }) => {
   await expect(sheet).toBeHidden();
 });
 
-test('/classic is the classic console', async ({ page }) => {
+test('a retired console bookmark opens System', async ({ page }) => {
   await page.goto('/classic');
-  await expect(page.getByRole('heading', { level: 1, name: 'Ozagia workspace' })).toBeVisible();
+  await expect(page).toHaveURL('/system');
+  await expect(page.getByRole('heading', { level: 1, name: 'System' })).toBeVisible();
+});
+
+test('project goal search filters the loaded journal, including unlinked goals', async ({ page }) => {
+  await settle(page, '/p/fixture');
+  await page.getByLabel('Find a goal').fill('standalone idea');
+  await expect(page.getByText('No linked goals match these filters.')).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Not linked to this project' }).click();
+  await expect(page.getByRole('link', { name: STANDALONE })).toBeVisible();
+});
+
+test('System shows orphaned files from the created-file ledger', async ({ page }) => {
+  await page.route('**/api/status', (route) => route.fulfill({ json: {
+    ok: true, root: '/workspace', checked_at: '2026-12-14T15:00:00Z', errors: [], degraded: [], files: { state: 'ok' },
+  } }));
+  await page.route('**/api/files?*', (route) => route.fulfill({ json: {
+    ledger: { present: true, path: '/workspace/files.jsonl' }, records: [], counts: { records_limit: 50, orphans: 1, orphans_shown: 1 },
+    orphans: [{ path: 'old-report.md', classification: 'artifact', status: 'active', reason: 'No associated session' }],
+  } }));
+  await page.goto('/system');
+  await page.getByText('Inspect health checks', { exact: true }).click();
+  await page.getByText('File ledger · ok', { exact: true }).click();
+  await page.getByText('Inspect created files', { exact: true }).click();
+  await page.getByRole('button', { name: 'Read file ledger' }).click();
+  await expect(page.getByText('old-report.md', { exact: true })).toBeVisible();
 });
 
 for (const width of [320, 768, 1440, 1920]) {
@@ -334,6 +458,79 @@ test.describe('Goal operations', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Index the documentation and the API' })).toBeVisible();
     await page.getByText(/^Earlier revisions/).click();
     await expect(page.getByText('Crawl the docs')).toBeVisible();
+  });
+
+  async function reviewRevision(page: Page, baseURL: string, scenario: string) {
+    const intentId = `intent-e2e-${scenario}-${Date.now()}`;
+    const response = await page.request.post('/api/intent/create', {
+      headers: { Origin: baseURL },
+      data: {
+        project_id: 'fixture', intent_id: intentId, requested_outcome: 'Original outcome', criteria: [],
+        submit_key: `${intentId}-submit`, link_key: `${intentId}-link`,
+      },
+    });
+    expect(response.status()).toBe(201);
+    await settle(page, `/p/fixture/g/${intentId}`);
+    const opener = page.getByText('Goal actions', { exact: true });
+    await opener.press('Enter');
+    await page.getByRole('button', { name: 'Revise goal' }).press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Revise goal' });
+    await dialog.getByLabel('Outcome').fill('Outcome entered in the browser');
+    await dialog.getByLabel('Why is it changing?').fill('Browser recovery rehearsal');
+    await dialog.getByRole('button', { name: 'Review' }).press('Enter');
+    await expect(dialog.getByRole('heading', { name: 'What will be recorded' })).toBeVisible();
+    return { dialog, intentId, opener };
+  }
+
+  test('a stale goal revision is refused and can be refreshed with the keyboard', async ({ page, baseURL }) => {
+    const { dialog, intentId, opener } = await reviewRevision(page, baseURL!, 'stale');
+    const response = await page.request.post('/api/intent/revise', {
+      headers: { Origin: baseURL! },
+      data: {
+        project_id: 'fixture', intent_id: intentId, expected_revision: 1, criteria: [],
+        requested_outcome: 'Outcome recorded elsewhere', reason: 'Another operator revised it',
+        idempotency_key: `${intentId}-concurrent`,
+      },
+    });
+    expect(response.status()).toBe(201);
+
+    const refused = page.waitForResponse((res) => res.url().endsWith('/api/intent/revise'));
+    await dialog.getByRole('button', { name: 'Record revision 2' }).press('Enter');
+    expect((await refused).status()).toBe(409);
+    await expect(dialog.getByRole('alert')).toContainText('Nothing was recorded');
+    const refresh = dialog.getByRole('button', { name: 'Close and refresh goal' });
+    await expect(refresh).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Outcome recorded elsewhere' })).toBeVisible();
+    await expect(page.getByText('Revision 2', { exact: true })).toBeVisible();
+    await expect(opener).toBeFocused();
+  });
+
+  test('retrying a revision after losing its reply records it only once', async ({ page, baseURL }) => {
+    const { dialog, opener } = await reviewRevision(page, baseURL!, 'reconnect');
+    let firstRecord: string | undefined;
+    await page.route('**/api/intent/revise', async (route) => {
+      const response = await route.fetch();
+      expect(response.status()).toBe(201);
+      const result = await response.json();
+      expect(result.duplicate).toBe(false);
+      expect(typeof result.record_id).toBe('string');
+      firstRecord = result.record_id;
+      await route.abort('connectionreset');
+    }, { times: 1 });
+    const confirm = dialog.getByRole('button', { name: 'Record revision 2' });
+    await confirm.press('Enter');
+    await expect(dialog.getByRole('alert')).toContainText('Could not confirm whether this was recorded');
+    await expect(confirm).toBeFocused();
+
+    const retried = page.waitForResponse((res) => res.url().endsWith('/api/intent/revise'));
+    await page.keyboard.press('Enter');
+    expect(await (await retried).json()).toMatchObject({ duplicate: true, revision: 2, record_id: firstRecord });
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('heading', { name: 'Outcome entered in the browser' })).toBeVisible();
+    await expect(page.getByText('Revision 2', { exact: true })).toBeVisible();
+    await expect(opener).toBeFocused();
   });
 
   test('evidence needs the terminal and records nothing without it', async ({ page }) => {

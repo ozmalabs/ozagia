@@ -1,0 +1,14 @@
+usage: ozagia federation relations [-h] [--out OUT] [--write | --cached]
+                                   [--root ROOT] [--repo ROOTS] [--json]
+                                   [--no-sync]
+
+options:
+  -h, --help    show this help message and exit
+  --out OUT     artifact path (default: state dir supergraph.json)
+  --write       write the persisted relationship supergraph and return it
+  --cached      read the persisted relationship supergraph instead of querying
+                live members
+  --root ROOT   discovery anchor (default: current repository)
+  --repo ROOTS  explicit federation member; repeat to select several
+  --json        print the complete JSON result
+  --no-sync     do not update designated reference checkouts

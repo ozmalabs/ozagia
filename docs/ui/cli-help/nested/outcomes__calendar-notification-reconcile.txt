@@ -1,0 +1,20 @@
+usage: ozagia outcomes calendar-notification-reconcile [-h] [--root ROOT]
+                                                       [--state-dir STATE_DIR]
+                                                       [--json]
+                                                       --intent INTENT
+                                                       --notification-id NOTIFICATION_ID
+                                                       --message-id MESSAGE_ID
+                                                       --base-url BASE_URL
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --notification-id NOTIFICATION_ID
+                        journaled notification ID
+  --message-id MESSAGE_ID
+                        exact message ID from local ntfy
+  --base-url BASE_URL   loopback ntfy origin with explicit port

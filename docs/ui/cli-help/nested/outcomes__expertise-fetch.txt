@@ -1,0 +1,39 @@
+usage: ozagia outcomes expertise-fetch [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --scope-ref SCOPE_REF
+                                       --expertise-id EXPERTISE_ID
+                                       --version VERSION --url URL
+                                       --allowed-host ALLOWED_HOST
+                                       --trusted-public-key TRUSTED_PUBLIC_KEY
+                                       [--expected-sha256 EXPECTED_SHA256]
+                                       [--allow-http-loopback]
+                                       [--applicability-file APPLICABILITY_FILE]
+                                       [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       recipient intent ID
+  --scope-ref SCOPE_REF
+                        recipient intent or linked project scope
+  --expertise-id EXPERTISE_ID
+                        exact expertise ID in the remote package
+  --version VERSION     exact immutable package version
+  --url URL             exact package endpoint URL
+  --allowed-host ALLOWED_HOST
+                        exact allowlisted HTTPS hostname; repeat only for
+                        explicit hosts
+  --trusted-public-key TRUSTED_PUBLIC_KEY
+                        local pinned Ed25519 PEM publisher key
+  --expected-sha256 EXPECTED_SHA256
+                        optional lowercase package digest pin (64 hex
+                        characters)
+  --allow-http-loopback
+                        allow insecure HTTP only to an allowlisted loopback
+                        host (tests only)
+  --applicability-file APPLICABILITY_FILE
+                        JSON object describing recipient capabilities
+  --actor ACTOR         audit label only; not authenticated identity

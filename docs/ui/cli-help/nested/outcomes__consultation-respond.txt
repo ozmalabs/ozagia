@@ -1,0 +1,23 @@
+usage: ozagia outcomes consultation-respond [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --work-id WORK_ID
+                                            --policy-file POLICY_FILE
+                                            --response-id RESPONSE_ID
+                                            --outcome OUTCOME
+                                            --observed-at-ms OBSERVED_AT_MS
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     consultation work ID
+  --policy-file POLICY_FILE
+                        JSON consultation_policy.v1 snapshot
+  --response-id RESPONSE_ID
+                        stable idempotent response ID
+  --outcome OUTCOME     one policy outcome label
+  --observed-at-ms OBSERVED_AT_MS
+                        response observation time in epoch ms

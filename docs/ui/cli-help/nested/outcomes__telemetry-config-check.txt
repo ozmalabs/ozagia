@@ -1,0 +1,12 @@
+usage: ozagia outcomes telemetry-config-check [-h] [--root ROOT]
+                                              [--state-dir STATE_DIR] [--json]
+                                              --config-file CONFIG_FILE
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --config-file CONFIG_FILE
+                        explicit bounded local aggregate-download JSON config

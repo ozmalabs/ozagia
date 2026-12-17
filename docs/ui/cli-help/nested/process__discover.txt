@@ -1,0 +1,6 @@
+usage: ozagia process discover [-h] [--json] [--root ROOT]
+
+options:
+  -h, --help   show this help message and exit
+  --json       emit the complete JSON report
+  --root ROOT  repository to inspect (defaults to the current repo)

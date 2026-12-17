@@ -1,0 +1,25 @@
+usage: ozagia outcomes telemetry-estimator-inputs [-h] [--root ROOT]
+                                                  [--state-dir STATE_DIR]
+                                                  [--json] --intent INTENT
+                                                  --config-file CONFIG_FILE
+                                                  --aggregate-file AGGREGATE_FILE
+                                                  --observations-file OBSERVATIONS_FILE
+                                                  --membership-event-ref MEMBERSHIP_EVENT_REF
+                                                  --period PERIOD
+                                                  --gate-id GATE_ID
+                                                  [--now-ms NOW_MS]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT
+  --config-file CONFIG_FILE
+  --aggregate-file AGGREGATE_FILE
+  --observations-file OBSERVATIONS_FILE
+  --membership-event-ref MEMBERSHIP_EVENT_REF
+  --period PERIOD       YYYY-MM
+  --gate-id GATE_ID
+  --now-ms NOW_MS

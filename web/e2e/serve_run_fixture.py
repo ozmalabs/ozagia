@@ -19,6 +19,7 @@ from pathlib import Path
 
 from fake_agent_service import ScriptedWorkflow
 from ozagia import console
+from ozagia.core import agent_bridge
 from ozagia.core.outcomes.project_workspace import ProjectRegistration
 from ozagia.harness import agent_service as service
 
@@ -35,6 +36,8 @@ def main() -> int:
         root.mkdir()
         os.environ["OZAGIA_STATE_DIR"] = str(workdir / "state")
         service.AgentWorkflow = ScriptedWorkflow
+        # The suite shares one token principal across cases; rate limits have their own tests.
+        agent_bridge.SUBMIT_LIMIT = 100
         agent = service.AgentService(root, "fake-opencode", [])
         socket_path = service.service_path(root)
         service.private_directory(socket_path)

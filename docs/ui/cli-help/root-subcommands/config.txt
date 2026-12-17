@@ -1,0 +1,14 @@
+usage: ozagia config [-h] {schema,get,values,set,migrate} ...
+
+inspect the typed settings registry and preview writes
+
+positional arguments:
+  {schema,get,values,set,migrate}
+    schema              print the setting registry
+    get                 print one setting, its value and source
+    values              print every setting and its source
+    set                 validate and write a setting (preview with --dry-run)
+    migrate             preview or apply the .ozagia.toml migration
+
+options:
+  -h, --help            show this help message and exit

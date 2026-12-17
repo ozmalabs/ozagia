@@ -1,0 +1,38 @@
+usage: ozagia assets register [-h] [--root ROOT] [--json] --path P
+                              --kind {dataset,model,corpus,install,cache,tool,other}
+                              --owner {ozagia,ocelot,huggingface,user,upstream,external}
+                              [--scope {user,repo,shared,system}]
+                              [--source-url URL]
+                              [--source-kind {url,huggingface,git,local,manifest,unknown}]
+                              [--dataset D] [--revision R] [--commit C]
+                              [--version V] [--sha256 S] [--license SPDX]
+                              [--pinned] [--deletable | --no-delete] [--mark]
+                              [--id ID] [--from-hf-metadata] [--reason TEXT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --path P
+  --kind {dataset,model,corpus,install,cache,tool,other}
+  --owner {ozagia,ocelot,huggingface,user,upstream,external}
+  --scope {user,repo,shared,system}
+  --source-url URL
+  --source-kind {url,huggingface,git,local,manifest,unknown}
+  --dataset D           dataset identifier (for example a Hugging Face
+                        repository)
+  --revision R
+  --commit C
+  --version V
+  --sha256 S            explicit SHA-256 of a single file
+  --license SPDX        explicit licence identifier; never inferred
+  --pinned              never a GC candidate
+  --deletable           the owner permits explicit deletion
+  --no-delete           explicitly record that deletion is not permitted (the
+                        default)
+  --mark                write .ozagia-asset.json (owned assets only)
+  --id ID
+  --from-hf-metadata    read <path>/.cache/huggingface/download/**/*.metadata
+                        for the revision and per-file etags; never opens or
+                        hashes the data
+  --reason TEXT         short label, never contents or secrets

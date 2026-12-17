@@ -108,7 +108,7 @@ def test_an_older_service_sends_no_turn_id_and_replays_by_the_message_check(serv
     _ambiguous_submit(bridge, alice, service, key, lost_before_service=False)
     session = next(iter(bridge.map.read()["sessions"]))
     wait_for(lambda: service.turns.count(session) == 1)
-    submits = [data for op, data in rpc_ops if op == "submit"]
+    submits = [data for op, data in rpc_ops if op in {"submit", "submit_bound"}]
     assert submits and all("turn_id" not in data for data in submits)
     assert submits[0]["requested_by"] == ALICE_ATTRIBUTION
     result, facts = _retry_with(bridge, alice, service, key)
@@ -125,7 +125,7 @@ def _ambiguous_submit(bridge, who, service, key, *, lost_before_service: bool):
     real = bridge._rpc
 
     def lossy(op, **data):
-        if op != "submit":
+        if op not in {"submit", "submit_bound"}:
             return real(op, **data)
         if not lost_before_service:
             real(op, **data)  # the service accepts the turn, then the reply is lost

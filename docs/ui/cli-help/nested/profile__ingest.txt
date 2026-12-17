@@ -1,0 +1,33 @@
+usage: ozagia profile ingest [-h] [--root ROOT]
+                             [--format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}]
+                             [--weight-unit {auto,samples,microseconds,milliseconds,seconds}]
+                             [--interval-us INTERVAL_US] [--baseline BASELINE]
+                             [--top TOP]
+                             [--sort {self,inclusive,calls,impact}]
+                             [--no-graph] [--refresh] [--include-profile]
+                             [--out OUT] [--json]
+                             path
+
+Read one profiler or OTLP JSON artifact; never runs it.
+
+positional arguments:
+  path                  profile artifact
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}
+                        artifact format (default: detect from content)
+  --weight-unit {auto,samples,microseconds,milliseconds,seconds}
+                        collapsed-stack weight unit
+  --interval-us INTERVAL_US
+                        microseconds per sample when the artifact uses counts
+  --baseline BASELINE   earlier artifact to compare against
+  --top TOP             hotspots to report (1..200; default 25)
+  --sort {self,inclusive,calls,impact}
+                        hotspot order (default: self)
+  --no-graph            skip the tag-cache/symbol-graph join
+  --refresh             refresh the tag cache before joining
+  --include-profile     include the normalized profile in JSON output
+  --out OUT             write profile.json and profile.md to this directory
+  --json                emit JSON

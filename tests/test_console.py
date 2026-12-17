@@ -143,7 +143,7 @@ def test_live_runner_snapshot_refreshes_without_mutating_journal(repo, tmp_path)
         assert snapshot()["runs"][0]["attempts"][0]["phase"] == "verifier result unknown"
         assert not (job / "receipt.json").exists()
         assert store.journal.read_bytes() == before
-        assert b'aria-controls="panel-live-runs"' in _request(instance, "/")[2]
+        assert _request(instance, "/runs")[0] == 200
     finally:
         instance.shutdown()
         instance.server_close()
@@ -164,6 +164,8 @@ def test_proxy_live_runs_requires_actual_proxy_peer_and_hostname(repo, tmp_path)
         status, _, body = _request(instance, path, headers={"Host": "console.example.test"})
         assert status == 200
         assert _json(body)["projects"] == [{"id": "private", "name": "Private run"}]
+        assert _json(_request(instance, "/api/session", headers={"Host": "console.example.test"})[2])["runner_access"]
+        assert not _json(_request(instance, "/api/session", headers={"Host": "other.example.test"})[2])["runner_access"]
         assert _request(instance, path + "?project_id=local",
                         headers={"Host": "console.example.test"})[0] == 404
         project_response = _request(instance, "/api/projects")[2]
@@ -299,24 +301,16 @@ def test_explicit_token_and_port_validation(tmp_path: Path):
 # --------------------------------------------------------------------------- #
 # HTML and authentication
 # --------------------------------------------------------------------------- #
-def test_html_is_self_contained_and_has_every_tab(server: console.ConsoleServer):
+def test_default_html_loads_the_packaged_site(server: console.ConsoleServer):
     status, headers, body = _request(server, "/")
     assert status == 200
     assert "text/html" in headers["Content-Type"]
     assert headers["X-Ozagia-Workflow-Mutation"] == "reviewed-local-project-workflow"
     text = body.decode("utf-8")
     assert text.lower().startswith("<!doctype html>")
-    for tab in ("Projects", "Graph", "Status", "Worktree", "Testing", "Research", "Actions"):
-        assert f">{tab}<" in text or tab in text
-    assert "<script src" not in text.lower()
-    assert "<link " not in text.lower()
-    assert "https://" not in text
-    assert "http://" not in text
-    assert "@import" not in text
-    assert "url(" not in text
-    assert "cdn." not in text.lower()
-    assert "Other views are read-only" in text
-    assert "No external assets" in text
+    assert '<div id="app">' in text
+    assert '/assets/index-' in text
+    assert 'unsafe-inline' not in headers['Content-Security-Policy']
 
 
 def test_auth_token_cookie_and_cors(server: console.ConsoleServer, monkeypatch):

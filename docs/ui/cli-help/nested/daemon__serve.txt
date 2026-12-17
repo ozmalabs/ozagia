@@ -1,0 +1,16 @@
+usage: python -m ozagia.daemon serve [-h] [--root ROOT] [--dump DUMP]
+                                     [--journal JOURNAL] [--sock SOCK]
+                                     [--no-build] [--parent-pid PARENT_PID]
+                                     [--idle-timeout S]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --dump DUMP
+  --journal JOURNAL
+  --sock SOCK
+  --no-build            fail instead of building a missing snapshot
+  --parent-pid PARENT_PID
+                        shut down when this process (the harness) is gone
+  --idle-timeout S      shut down after S seconds without a request (default:
+                        never)

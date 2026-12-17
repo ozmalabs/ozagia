@@ -1,0 +1,9 @@
+usage: ozagia access system [-h] --issuer ISSUER --subject SUBJECT (--allow |
+                            --deny)
+
+options:
+  -h, --help         show this help message and exit
+  --issuer ISSUER
+  --subject SUBJECT
+  --allow
+  --deny

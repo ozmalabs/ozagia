@@ -1,0 +1,17 @@
+usage: ozagia mesh lease acquire [-h] [--root ROOT] [--json]
+                                 [--harness HARNESS] [--session SESSION]
+                                 --kind {worktree,branch,merge,path,grant,other}
+                                 --id RESOURCE --mode {read,write,merge}
+                                 [--ttl TTL] [--reason REASON]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --harness HARNESS     harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION     session id (default: OZAGIA_MESH_SESSION)
+  --kind {worktree,branch,merge,path,grant,other}
+  --id RESOURCE
+  --mode {read,write,merge}
+  --ttl TTL
+  --reason REASON

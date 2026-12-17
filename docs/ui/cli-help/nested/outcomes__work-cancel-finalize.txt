@@ -1,0 +1,14 @@
+usage: ozagia outcomes work-cancel-finalize [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT
+                                            --request-ref REQUEST_REF
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --request-ref REQUEST_REF
+                        cancellation request record ID

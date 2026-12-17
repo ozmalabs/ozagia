@@ -1,0 +1,11 @@
+usage: ozagia mesh delegation [-h] {grant,revoke,list,show} ...
+
+positional arguments:
+  {grant,revoke,list,show}
+    grant               grant a bounded delegation to a linked peer
+    revoke              revoke a delegation as its grantor
+    list                list visible delegations
+    show                show one delegation
+
+options:
+  -h, --help            show this help message and exit

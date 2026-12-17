@@ -1,0 +1,136 @@
+module_path	proposed_crate	confidence	rationale
+core/__init__.py	compat-marker	high	Empty package marker; no Rust implementation crate; retain only if legacy imports require it.
+core/access.py	ozagia-security	high	Principal and project access policy.
+core/action_readiness.py	ozagia-process	high	Readiness checks for process and tunnel actions.
+core/actions.py	ozagia-process	medium	Preview-first process and connection actions.
+core/adapter_state.py	ozagia-store	high	Persisted adapter indexer state used during reingest.
+core/agent_bridge.py	ozagia-coordinator	medium	Console bridge to agent service and run authorization; outcomes/run stores are dependencies.
+core/apertures.py	ozagia-report	high	Data-defined graph view projections.
+core/api_mappings.py	ozagia-index	high	Explicit API contract to code-location mappings.
+core/api_relationships.py	ozagia-index	high	Repository API relationship graph.
+core/architecture.py	ozagia-index	medium	Deterministic architecture summary built from repo-map data.
+core/arm_graph.py	ozagia-index	high	Bounded ARM template graph extraction.
+core/assets.py	ozagia-assets	medium	Durable external asset catalog and safe discovery policy backed by state storage.
+core/attention.py	ozagia-outcomes	low	Attention projections derived from outcomes journals.
+core/auto_gates.py	ozagia-work	high	Automatic gate decisions based on policy and conditions.
+core/bounded_read.py	ozagia-index	high	Bounded root-relative reads supporting repository analysis.
+core/capabilities.py	ozagia-security	high	Authoritative catalogue of declared capabilities.
+core/cbor.py	ozagia-security	high	Strict CBOR decoding for WebAuthn structures.
+core/cdk_graph.py	ozagia-index	high	Offline AWS CDK assembly graph extraction.
+core/cgroup.py	ozagia-process	high	Resource enforcement for Ozagia-owned jobs.
+core/cloudformation_graph.py	ozagia-index	high	Bounded CloudFormation graph extraction.
+core/code_review.py	ozagia-review	high	Deterministic review of Git changes.
+core/contracts.py	ozagia-store	high	Canonical self-graph data contracts and identities.
+core/critical_path.py	ozagia-work	medium	Task timing DAG and scheduling analysis.
+core/cross_config.py	ozagia-index	low	Static checks across explicitly linked configuration.
+core/cross_repo.py	ozagia-federation	medium	Analysis across explicitly linked repository snapshots.
+core/delta.py	ozagia-store	high	Graph change records produced by reingest and edits.
+core/dependency_links.py	ozagia-federation	high	Declared dependency relationships between federation members.
+core/deployment_graph.py	ozagia-index	high	Helm and Kustomize structural graph extraction.
+core/environments.py	ozagia-process	high	Interpreter and environment capability discovery.
+core/evidence.py	ozagia-store	medium	Read-side evidence joining for goals, runs, and tests.
+core/evidence_store.py	ozagia-store	medium	Canonical durable evidence references and writes.
+core/failures.py	ozagia-work	high	Deterministic classification of task and test failures.
+core/federation.py	ozagia-federation	high	Queries across indexed repository snapshots.
+core/federation_code.py	ozagia-federation	high	Code search across federation members.
+core/files.py	ozagia-store	medium	Created-file ledger, manifests, routing, and cleanup state.
+core/fingerprint.py	ozagia-store	high	Repository fingerprints used to track run freshness.
+core/gate_policy.py	ozagia-security	high	Per-project assurance requirements for gates and evidence.
+core/git_safety.py	ozagia-process	high	Fail-closed Git invocation for repository inspection.
+core/gitops_graph.py	ozagia-index	high	Bounded Argo CD and Flux declaration extraction.
+core/goals.py	ozagia-store	medium	Persisted repository goals addressed by graph keys.
+core/grant_lifecycle.py	ozagia-security	high	Host-side lifecycle and validation of resource grants.
+core/graph_engine.py	ozagia-graph-engine	medium	Graph query protocol, session cache and async speculation service consuming index surfaces.
+core/hooks.py	ozagia-process	high	Explicit, reversible Git hook installation and removal.
+core/iac_check.py	ozagia-index	high	Offline Terraform/OpenTofu source checks.
+core/iac_findings.py	ozagia-security	low	Bounded import of untrusted SARIF findings.
+core/inference_profiles.py	ozagia-config	low	Operator-defined launch profile configuration; file is untracked.
+core/infra_discovery.py	ozagia-index	high	Bounded infrastructure source discovery.
+core/infra_query.py	ozagia-index	high	Source-attributed queries over infrastructure graph nodes.
+core/instruction_map.py	ozagia-store	high	Canonical structured instruction maps.
+core/instruction_store.py	ozagia-store	high	Instruction map objects and outcome-journal references.
+core/inventory.py	ozagia-index	high	Inventory of Ozagia's declared surfaces.
+core/jq.py	ozagia-intent	low	Bounded JSON query support for repository questions.
+core/keys.py	ozagia-store	high	Stable graph node key definitions.
+core/kubernetes_graph.py	ozagia-index	high	Bounded Kubernetes manifest graph extraction.
+core/library_hints.py	ozagia-review	medium	Changed-symbol/library-first advisory consumed by code review, repo scan, CLI and daemon.
+core/live.py	ozagia-process	high	Strict handling of supplied local live-state artifacts.
+core/local_capacity.py	ozagia-work	low	Capacity fixture used for work admission and orchestration.
+core/log_inspect.py	ozagia-report	high	Bounded, redacted inspection of caller-selected logs.
+core/manifests.py	ozagia-index	high	Dependency manifest parsing shared by repository analysis.
+core/memory.py	ozagia-store	medium	Graph snapshot construction, query, and journal facade.
+core/mesh.py	ozagia-mesh	medium	Local session, lease, mail, link and delegation coordination state.
+core/migrate.py	ozagia-config	high	Legacy project settings migration.
+core/model_graph.py	ozagia-model-api	high	Model profile matching and model-space relationships.
+core/model_sources.py	ozagia-model-api	high	Cached model metadata source handling.
+core/models.py	ozagia-model-api	high	Model registry, configuration overlay, and resolution.
+core/module_build.py	ozagia-work	low	Preview-first project module scaffolding workflow.
+core/ocelot_code.py	ozagia-review	high	Optional structural clustering for review findings.
+core/oidc.py	ozagia-security	high	OIDC sign-in and PKCE handling.
+core/openapi.py	ozagia-index	high	OpenAPI document graph indexing.
+core/ops.py	ozagia-store	high	Append-only resumable-work operation receipts.
+core/ops_graph.py	ozagia-index	high	Static graph extraction for local operations declarations.
+core/owners.py	ozagia-coordinator	medium	Session ownership derived from liveness and Git state; journals are inputs.
+core/ozma_bridge.py	ozagia-federation	low	Typed messages and bounded inbox for the Ozma mesh bridge.
+core/ozma_mesh.py	ozagia-federation	low	Read-only identity mapping for mesh federation.
+core/prefetch.py	ozagia-intent	high	Offline context prefetch planning and accounting.
+core/preflight.py	ozagia-work	low	Planning for an optional isolated infrastructure task pass.
+core/proactive_context.py	ozagia-intent	high	Freshness-aware context retrieval orchestration.
+core/process_discovery.py	ozagia-process	high	Read-only discovery of local development and release processes.
+core/process_interop.py	ozagia-process	high	Interoperability reports for process planning.
+core/process_organisation.py	ozagia-process	high	Parsing and resolving process-organization manifests.
+core/process_planner.py	ozagia-process	high	Advisory plans composed from process discovery and configuration.
+core/process_platform.py	ozagia-process	high	Process plan and platform receipt exchange.
+core/project_backup.py	ozagia-store	low	Backups of project registry and outcomes state.
+core/project_invariants.py	ozagia-config	high	Project-declared behavioral invariants.
+core/project_registry.py	ozagia-store	medium	Owner-local persisted project metadata.
+core/pulumi_graph.py	ozagia-index	high	Bounded Pulumi resource graph extraction.
+core/reference_sync.py	ozagia-federation	high	Fast-forward synchronization of designated federation references.
+core/reingest.py	ozagia-store	high	Incremental graph snapshot updates.
+core/relay.py	ozagia-process	high	Policy-gated process relays and loopback forwarding.
+core/repo_bridges.py	ozagia-federation	medium	Adapter-declared relationships between repositories.
+core/repo_map.py	ozagia-index	medium	Ranked repository maps and impact queries.
+core/repo_relations.py	ozagia-federation	high	Relationships between federation members.
+core/repo_review.py	ozagia-review	high	Deterministic whole-repository review.
+core/repo_scan.py	ozagia-report	high	Advisory repository scan and opportunity reporting.
+core/repo_shape.py	ozagia-index	high	Deterministic repository shape projection.
+core/research_index.py	ozagia-research	high	Read-only listing and bounded reads of research records.
+core/research_links.py	ozagia-outcomes	low	Research-to-goal links persisted in the outcomes journal.
+core/research_projection.py	ozagia-research	high	Read-only projection of retained research records.
+core/research_ui.py	ozagia-research	high	Read-only presentation views over research records.
+core/resource_grants.py	ozagia-process	high	Grant availability and readiness for resource use.
+core/resources.py	ozagia-process	medium	Host resource observation, admission, and enforcement.
+core/run_requests.py	ozagia-store	high	Persisted approval requests for runs.
+core/runtime.py	ozagia-process	high	Observed runtime state for configured processes and tunnels.
+core/rust_modules.py	ozagia-index	high	Cargo workspace module and import resolution.
+core/rust_tests.py	ozagia-index	high	Cargo test target and source mapping.
+core/search.py	ozagia-index	high	Lexical and graph-ranked code search.
+core/secrets.py	ozagia-security	high	Secret reference resolution and redaction at execution boundaries.
+core/sections.py	ozagia-index	high	Markdown and TeX section extraction and keys.
+core/security.py	ozagia-security	high	Offline security and antipattern scanning.
+core/self_graph.py	ozagia-capabilities	medium	System capability projection over declarations, inventory and daemon operations.
+core/services.py	ozagia-contracts	medium	Pure shared service contracts; opens no files, sockets or processes.
+core/session.py	ozagia-store	high	Replayable development-session state records.
+core/settings.py	ozagia-config	medium	Typed settings registry and repository configuration.
+core/status.py	ozagia-report	medium	Composed read-only repository status snapshot.
+core/structural_intent.py	ozagia-intent	high	High-confidence structural question classification.
+core/structured.py	ozagia-index	high	Structured file lookup and graph indexing.
+core/supergraph.py	ozagia-federation	high	Persisted cross-repository relationship graph.
+core/supply_chain.py	ozagia-supply-chain	high	Dependency supply-chain analysis exposed by dedicated CLI/MCP surfaces.
+core/symbol_graph.py	ozagia-index	high	Symbol caller, callee, and impact graph.
+core/task_exec.py	ozagia-work	high	Opt-in local executor for bounded task steps.
+core/task_library.py	ozagia-work	high	Versioned task-class catalog and repository overrides.
+core/task_preflight.py	ozagia-work	high	Read-only readiness checks for goal work.
+core/task_profile.py	ozagia-work	high	Canonical task profile assembly.
+core/tasks.py	ozagia-work	medium	Bounded task specifications, runner, gates, and evidence.
+core/temp_space.py	ozagia-process	high	Managed temporary space, accounting, and cleanup.
+core/terraform_graph.py	ozagia-index	high	Bounded Terraform/OpenTofu structure extraction.
+core/test_coverage.py	ozagia-work	high	Test-link coverage projections from plans.
+core/testing.py	ozagia-work	high	Affected-test planning and deterministic test policy.
+core/toolchain.py	ozagia-process	high	External tool requirements and approval planning.
+core/trust_boundary.py	ozagia-security	high	Offline source trust-boundary flow analysis.
+core/upstream.py	ozagia-report	high	Consent-based diagnostic bundle generation.
+core/view.py	ozagia-report	high	Deterministic graph view model projection.
+core/webauthn.py	ozagia-security	high	WebAuthn credential and assurance handling.
+core/working_set.py	ozagia-store	medium	Persisted agent working-set state and handover text.
+core/worktree.py	ozagia-process	high	Read-only Git worktree and branch policy checks.

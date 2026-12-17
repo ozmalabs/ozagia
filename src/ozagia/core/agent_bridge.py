@@ -56,6 +56,7 @@ from ozagia.core.outcomes.project_workspace import ProjectRegistration
 from ozagia.core.outcomes.quota import active_hard_window_ids
 from ozagia.core.outcomes.store import OutcomeStore
 from ozagia.harness.agent_service import PROTOCOL, call as service_call
+from ozagia.core.inference_profiles import MODEL_ROLES
 from ozagia.harness.coordinator import Plan, useful_goal
 
 LOGGER = logging.getLogger(__name__)
@@ -188,7 +189,8 @@ def may_use(actor: Actor, project_id: str, entry: dict[str, Any] | None) -> bool
 
 
 def run_binding(project_id: str, session: str | None, text_sha: str, timeout: int,
-                policy_version: str, instruction_digest: str | None = None) -> dict[str, Any]:
+                policy_version: str, instruction_digest: str | None = None,
+                inference: dict[str, Any] | None = None) -> dict[str, Any]:
     """What a run start is bound to. A change to any field makes the digest stale.
 
     ``instruction_digest`` is the goal's confirmed instruction map. It is included only when the
@@ -199,6 +201,8 @@ def run_binding(project_id: str, session: str | None, text_sha: str, timeout: in
                "runs_policy_version": policy_version}
     if instruction_digest is not None:
         binding["instruction_digest"] = instruction_digest
+    if inference is not None:
+        binding["inference"] = inference
     return binding
 
 
@@ -209,7 +213,7 @@ def decision_binding(record: dict[str, Any], decision: str, project_id: str, pol
     digest of a direct start of the same text.
     """
     run = run_binding(project_id, record["session"], record["text_sha256"], record["timeout_seconds"],
-                      policy_version, instruction_digest=record.get("instruction_digest"))
+                      policy_version, instruction_digest=record.get("instruction_digest"), inference=record.get("inference"))
     return {"kind": "run_decision", "purpose": decision, "request_id": record["id"],
             "requester_key": record["requester_key"], "run": run}
 
@@ -564,7 +568,8 @@ class RunBridge:
     # -- service access -------------------------------------------------- #
     def _rpc(self, op: str, **data: Any) -> dict[str, Any]:
         try:
-            reply = service_call(self.socket, op, timeout=RPC_TIMEOUT_S, **data)
+            timeout = 26 if op == "opencode_inference" else RPC_TIMEOUT_S
+            reply = service_call(self.socket, op, timeout=timeout, **data)
         except FileNotFoundError as exc:
             raise RunError(503, "agent_service_unavailable",
                            "The agent service is not running: its socket is missing.",
@@ -604,6 +609,87 @@ class RunBridge:
             raise RunError(503, "agent_service_unavailable",
                            "The agent service works on another workspace.", reason="root_mismatch")
         return reply
+
+    def inference_status(self) -> dict[str, Any]:
+        status = self._status()
+        inference = status.get("inference")
+        model = inference.get("model_override") if isinstance(inference, dict) else None
+        profiles = status.get("inference_profiles")
+        return {"state": "draining" if status.get("draining") else "busy" if status.get("active_session") else "ready",
+                "release": _text(status.get("release"), 120),
+                "model_source": "override" if isinstance(model, str) and model else
+                "backend_default" if isinstance(inference, dict) else "unreported",
+                "model": _text(model, 200) if isinstance(model, str) else None,
+                "active_profile": inference.get("profile_id") if isinstance(inference, dict) else None,
+                "startup": _inference_view(status.get("startup_inference")),
+                "selection": _inference_view(inference),
+                "opencode_model_editable": status.get("opencode_model_editable") is True,
+                "active_session": status.get("active_session") if isinstance(status.get("active_session"), str)
+                and _SESSION_RE.fullmatch(status["active_session"]) else None,
+                "catalog_reported": isinstance(profiles, list),
+                "previous_profile": _text(status.get("previous_inference_profile"), 48) or None,
+                "profiles": [{"id": _text(row.get("id"), 48), "label": _text(row.get("label"), 100),
+                              "model": _text(row.get("model"), 200) or None,
+                              "revision": _text(row.get("revision"), 64)}
+                             for row in profiles[:32] if isinstance(row, dict)] if isinstance(profiles, list) else []}
+
+    def opencode_inference(self) -> dict[str, Any]:
+        reply = self._rpc("opencode_inference")
+        if reply.get("ok") is not True:
+            raise RunError(503, "opencode_unavailable", "Could not read inference configuration from OpenCode.")
+        return {key: reply.get(key) for key in ("default_model", "configured_compaction_model", "models")}
+
+    def opencode_model_plan(self, role: str, model: str | None) -> dict[str, Any]:
+        if role not in MODEL_ROLES:
+            raise RunError(400, "invalid_model_role", "Select a planner, reviewer, or worker role.")
+        status = self._status()
+        current = self._inference_binding(status)
+        if current is None or status.get("opencode_model_editable") is not True:
+            raise RunError(403, "opencode_model_managed", "The host manages the model selection.")
+        if status.get("active_session"):
+            raise RunError(409, "agent_busy", "Wait for the active turn to finish before changing the model.")
+        inventory = self.opencode_inference()
+        if model is not None and not any(row["id"] == model for row in inventory["models"]):
+            raise RunError(400, "model_unavailable", "Select a chat model available in OpenCode.")
+        return {"kind": "opencode_model", "role": role, "model": model, "current": current,
+                "default_model": inventory["default_model"]}
+
+    def set_opencode_model(self, plan: dict[str, Any]) -> dict[str, Any]:
+        reply = self._rpc("set_opencode_model", role=plan["role"], model=plan["model"], expected_inference=plan["current"])
+        if reply.get("ok") is not True:
+            raise RunError(409, "inference_changed", "The agent refused the change. Refresh and review again.")
+        return {"role": plan["role"], "model": plan["model"], "inference": _inference_view(reply.get("inference"))}
+
+    def inference_plan(self, profile_id: str) -> dict[str, Any]:
+        status = self._status()
+        current = self._inference_binding(status)
+        entries = status.get("inference_profiles")
+        profile = next((row for row in entries if isinstance(row, dict) and row.get("id") == profile_id), None) \
+            if isinstance(entries, list) else None
+        if current is None or profile is None or not isinstance(profile.get("revision"), str):
+            raise RunError(404, "inference_profile_unavailable", "This inference profile is not available.")
+        if status.get("active_session"):
+            raise RunError(409, "agent_busy", "Wait for the active turn to finish before switching profiles.")
+        return {"kind": "inference_switch", "current": current, "profile_id": profile_id,
+                "profile_revision": profile["revision"], "model": profile.get("model")}
+
+    def select_inference(self, plan: dict[str, Any]) -> dict[str, Any]:
+        reply = self._rpc("select_inference", profile_id=plan["profile_id"],
+                          profile_revision=plan["profile_revision"], expected_inference=plan["current"])
+        if reply.get("ok") is not True:
+            raise RunError(409, "inference_changed", "The service refused the switch. Refresh and review again.")
+        return {"active_profile": plan["profile_id"], "profile_revision": plan["profile_revision"]}
+
+    @staticmethod
+    def _inference_binding(status: dict[str, Any]) -> dict[str, Any] | None:
+        if "inference_binding" not in _features(status):
+            return None
+        inference = status.get("inference")
+        if (not isinstance(inference, dict) or set(inference) - {"selection_epoch", "role_models"} not in (
+                {"model_override"}, {"model_override", "profile_id", "profile_revision"})
+                or (inference["model_override"] is not None and not isinstance(inference["model_override"], str))):
+            raise RunError(503, "agent_service_unavailable", "The agent service did not report its inference configuration.")
+        return inference
 
     def _project(self, projects: tuple[ProjectRegistration, ...]) -> ProjectRegistration:
         """The one registered project whose root is the owner's workspace (no service call)."""
@@ -772,6 +858,7 @@ class RunBridge:
                 "draining": link.status.get("draining") is True,
                 "busy": isinstance(active, str),
                 "active_session": active_visible,
+                "inference": _inference_view(link.status.get("inference")),
             },
             "limits": {"request_max": REQUEST_MAX, "timeout_default_s": TIMEOUT_DEFAULT_S,
                        "timeout_max_s": TIMEOUT_MAX_S, "submits_per_hour": SUBMIT_LIMIT},
@@ -884,14 +971,16 @@ class RunBridge:
     def _fetch(self, session: str) -> dict[str, Any]:
         """One read of a session from the service: its record and the active session. Not access-checked."""
         status = self._status()
-        return {"record": self._record(session), "active": status.get("active_session")}
+        return {"record": self._record(session), "active": status.get("active_session"),
+                "inference": _inference_view(status.get("inference"))}
 
     def _render_fetched(self, actor: Actor, project: ProjectRegistration, session: str,
                         entry: dict[str, Any] | None, fetched: dict[str, Any]) -> dict[str, Any]:
         owner_known = entry is not None or self._record_mtime(session) > self._history_floor()
-        return _render(fetched["record"], session=session, project=project, entry=entry, actor=actor,
+        view = _render(fetched["record"], session=session, project=project, entry=entry, actor=actor,
                        busy=session == fetched["active"], owner_known=owner_known,
                        may_start=self._may_start(actor, project.project_id))
+        return {**view, "inference": fetched.get("inference")}
 
     def _record_mtime(self, session: str) -> int:
         try:
@@ -1016,7 +1105,7 @@ class RunBridge:
                                   and not actor.grants.allows(project_id, "approver"))
         text_sha = hashlib.sha256(text.encode("utf-8")).hexdigest()
         binding = run_binding(project_id, requested, text_sha, timeout, version,
-                              instruction_digest=instruction_digest)
+                              instruction_digest=instruction_digest, inference=self._inference_binding(link.status))
         return StartPlan(project_id=project_id, link=link, governed=actor.governed, runs=runs,
                          policy_version=version, session=requested, text=text, text_sha=text_sha,
                          timeout=timeout, key=key, key_sha=hashlib.sha256(key.encode("utf-8")).hexdigest(),
@@ -1062,7 +1151,7 @@ class RunBridge:
                 "level": plan.level if plan.governed else None, "binding_digest": plan.digest,
                 "policy_version": plan.policy_version, "approval": plan.approval, "requires": requires,
                 "session": plan.session or "new", "timeout_seconds": plan.timeout,
-                "instruction": plan.instruction}
+                "instruction": plan.instruction, "inference": plan.binding.get("inference")}
 
     def submit(self, actor: Actor, projects: tuple[ProjectRegistration, ...], payload: Any,
                facts: dict[str, Any], *, now_ms: int | None = None,
@@ -1137,6 +1226,8 @@ class RunBridge:
                 turn["turn_id"] = turn_id
             if plan.instruction_digest is not None:
                 turn["instruction_digest"] = plan.instruction_digest
+            if "inference" in plan.binding:
+                turn["inference"] = plan.binding["inference"]
             if entry is None:
                 entry = {"session": session, "project_id": plan.project_id,
                          "issuer": requester.issuer if creator else None,
@@ -1153,8 +1244,11 @@ class RunBridge:
             extra: dict[str, Any] = {"requested_by": _requested_by(requester)}
             if turn_id is not None:
                 extra["turn_id"] = turn_id
+            if "inference" in plan.binding:
+                extra["expected_inference"] = plan.binding["inference"]
             try:
-                reply = self._rpc("submit", session=session, request=plan.text, timeout_seconds=plan.timeout,
+                operation = "submit_bound" if "expected_inference" in extra else "submit"
+                reply = self._rpc(operation, session=session, request=plan.text, timeout_seconds=plan.timeout,
                                   **extra)
             except RunError as exc:
                 if exc.reason in {"socket_missing", "refused"}:
@@ -1171,6 +1265,9 @@ class RunBridge:
             if reply.get("ok") is not True:
                 message = str(reply.get("error", ""))
                 facts.update(outcome="refused")
+                if message == "Inference configuration changed." or (operation == "submit_bound" and
+                        message == "Unknown agent service operation."):
+                    raise RunError(409, "inference_changed", "The model selection changed. Review and send the run again.")
                 # The service's one message covers both drain and busy, so the status check decides.
                 if status.get("draining") is True:
                     raise RunError(409, "agent_draining", "the agent service is draining and takes no new runs")
@@ -1254,13 +1351,15 @@ class RunBridge:
                   "policy_version": plan.policy_version}
         if plan.instruction_digest is not None:
             record["instruction_digest"] = plan.instruction_digest
+        if "inference" in plan.binding:
+            record["inference"] = plan.binding["inference"]
         try:
             with self.request_store.transaction(now) as txn:
                 row, duplicate = requests_store.create(
                     txn.data, record=record, requester_key=_principal_key(actor), key_sha=plan.key_sha,
                     text_sha=plan.text_sha, now=now, max_pending=MAX_PENDING_PER_REQUESTER,
                     recent_limit=SUBMIT_LIMIT, window_ms=SUBMIT_WINDOW_S * 1000)
-                if duplicate and row["text_sha256"] != plan.text_sha:
+                if duplicate and (row["text_sha256"] != plan.text_sha or row.get("inference") != record.get("inference")):
                     raise RunError(409, "idempotency_conflict",
                                    "this idempotency key was used for another request")
                 if not duplicate:
@@ -1281,7 +1380,7 @@ class RunBridge:
         timeout = record["timeout_seconds"]
         digest = record.get("instruction_digest")
         binding = run_binding(project_id, record["session"], text_sha, timeout, governed_version,
-                              instruction_digest=digest)
+                              instruction_digest=digest, inference=record.get("inference"))
         # Each request is its own start: its replay key is the request ID, so two
         # requests with the same text from one requester never replay each other.
         key = f"request-{record['id']}"
@@ -1349,6 +1448,7 @@ class RunBridge:
             "text": record["text"], "text_sha256": record["text_sha256"],
             "hidden_characters": HIDDEN_CHARS_RE.search(record["text"]) is not None,
             "timeout_seconds": record["timeout_seconds"], "session": session or "new", "target": target,
+            "inference": record.get("inference"),
             "created_at": record["created_at"], "expires_at": record["expires_at"],
             "decided_at": record["decided_at"], "run_session": record["run_session"],
             "decided_by": _text(decided_by.get("label"), TITLE_MAX) or None,
@@ -1446,6 +1546,9 @@ class RunBridge:
                     facts.update(outcome="rejected")
                     return {"schema": SCHEMA_DECISION, "id": rid, "status": requests_store.REJECTED,
                             "run_session": None, "replayed": False}
+                if row.get("inference") != self._inference_binding(status):
+                    raise RunError(409, "inference_changed",
+                                   "The model selection changed since this request was queued. Ask for a new request.")
                 requester = self._requester_now(row)
                 runs = effective.runs
                 if (not requester.grants.allows(project_id, runs.start)
@@ -2095,6 +2198,17 @@ def _render_plan(data: Any) -> dict[str, Any] | None:
             "follow_up": assignment(plan.follow_up) if plan.follow_up else None}
 
 
+def _inference_view(selection: Any) -> dict[str, Any] | None:
+    if not isinstance(selection, dict) or "model_override" not in selection:
+        return None
+    result = {"model_override": _text(selection["model_override"], 200) or None,
+              "profile_id": _text(selection.get("profile_id"), 48) or None}
+    roles = selection.get("role_models")
+    if isinstance(roles, dict):
+        result["role_models"] = {role: _text(roles[role], 200) for role in MODEL_ROLES if role in roles}
+    return result
+
+
 def _render(record: dict[str, Any], *, session: str, project: ProjectRegistration,
             entry: dict[str, Any] | None, actor: Actor, busy: bool, owner_known: bool = True,
             may_start: bool = True) -> dict[str, Any]:
@@ -2142,6 +2256,7 @@ def _render(record: dict[str, Any], *, session: str, project: ProjectRegistratio
             continue
         messages.append({"role": role, "text": text})
     turns = [{"at": turn["at"], "by": _text(turn.get("label"), TITLE_MAX),
+              "inference": _inference_view(turn.get("inference")),
               "mine": actor.owns({"issuer": turn.get("issuer"), "subject": turn.get("subject")}),
               "length": _int(turn.get("length")), "sha256": _text(turn.get("sha256"), 64),
               "approved_by": _text((turn.get("approved_by") or {}).get("label"), TITLE_MAX)

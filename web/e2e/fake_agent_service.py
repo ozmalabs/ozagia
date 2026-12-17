@@ -30,6 +30,10 @@ class ScriptedWorkflow:
         self.emit("worker", (worker, "Survey release notes", "Running", "reading CHANGELOG", None))
         self.emit("worker_role", (worker, "investigation"))
         self.emit("worker_counts", (worker, 1, 0))
+        second = None
+        if "two workers" in request.lower():
+            second = secrets.token_hex(16)
+            self.emit("worker", (second, "Check migration notes", "Running", "reading the migration guide", None))
         self.emit("plan", Plan("Keep the release notes current",
                                (Assignment("Survey release notes", "read the changelog"),), None))
         self.emit("message", ("Coordinator", "Reading the request."))
@@ -39,4 +43,6 @@ class ScriptedWorkflow:
         self.emit("message", ("Coordinator", "Checking the notes."))
         self.stop.wait(60 if "slow" in request.lower() else 2.0)
         self.emit("worker", (worker, "Survey release notes", "Finished", "notes checked", None))
+        if second is not None:
+            self.emit("worker", (second, "Check migration notes", "Finished", "guide checked", None))
         self.emit("message", ("Coordinator report", "Notes checked. Worker observations are unverified."))

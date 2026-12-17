@@ -1,0 +1,24 @@
+usage: ozagia assets [-h]
+                     {list,status,scan,discover,register,adopt,verify,pin,unpin,forget,gc,policy} ...
+
+Record external durable assets with ownership, provenance, size, licence and
+verification state. Assets are separate from temporary space; GC is a dry run
+and never deletes.
+
+positional arguments:
+  {list,status,scan,discover,register,adopt,verify,pin,unpin,forget,gc,policy}
+    list                list cataloged assets
+    status              totals, or one asset
+    scan                register only explicit paths or asset markers
+    discover            register known Ozagia-owned roots and manifests
+    register            record an existing durable asset
+    adopt               record an owned asset (register with owner=ozagia)
+    verify              recheck existence, size and optional hashes
+    pin                 never a GC candidate
+    unpin               allow GC planning again
+    forget              remove only the registry record
+    gc                  plan safe deletion (dry run only)
+    policy              show the ownership, reference and GC policy matrix
+
+options:
+  -h, --help            show this help message and exit

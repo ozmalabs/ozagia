@@ -18,12 +18,14 @@ from pathlib import Path
 from uuid import uuid4
 
 from ozagia.config import state_dir
+from ozagia.core.inference_profiles import MODEL, MODEL_ROLES, load_profiles
 from ozagia.core.mesh import MeshError
 from ozagia.core.outcomes import OutcomeError
 from ozagia.harness.agent_workflow import AgentWorkflow
 from ozagia.harness.coordinator import WorkerCancellation
 from ozagia.harness.terminal_catalog import read_record, save_record
 from ozagia.harness.terminal_workspace import Workspace
+from ozagia.integrations.opencode.inference import inventory
 
 PROTOCOL = 1
 LIMIT = 256 * 1024
@@ -39,7 +41,7 @@ MAX_TURN_SECONDS = 3600
 #                 has starts nothing and replies `duplicate: true`.
 #   requested_by  an optional attribution text on submit, recorded on the turn and used as the
 #                 journal actor of the workflow's writes for that turn.
-FEATURES = ('list', 'turn_id', 'requested_by')
+FEATURES = ('list', 'turn_id', 'requested_by', 'inference_binding')
 TURN_HISTORY_LIMIT = 200
 LIST_LIMIT = 100
 REQUESTED_BY_MAX = 200
@@ -56,8 +58,16 @@ def worker_activity(activity):
 
 
 class AgentService:
-    def __init__(self, root, exe, options):
+    def __init__(self, root, exe, options, *, profiles=None, profile=None, model_path=None):
         self.root, self.exe, self.options = root, exe, options
+        self.profiles = profiles or {}
+        self.model_path = model_path
+        self.launch_options = options
+        self.role_models = {}
+        self.profile = profile
+        self.previous_profile = None
+        self.selection_epoch = uuid4().hex if profile is not None else None
+        self.startup_inference = self.inference()
         self.directory = state_dir(root) / 'agent-service'
         self.lock = threading.Lock()
         self.active = None
@@ -76,10 +86,15 @@ class AgentService:
         workspace = Workspace(self.root, actor=requested_by)
         workspace.intent = record.get('intent')
         workspace.request = record.get('request')
+        workspace.pending_plan = record.get('pending_plan') if isinstance(record.get('pending_plan'), dict) else None
         messages = record['messages']
 
         def persist():
             record.update(intent=workspace.intent, request=workspace.request, messages=messages[-50:])
+            if workspace.pending_plan is None:
+                record.pop('pending_plan', None)
+            else:
+                record['pending_plan'] = workspace.pending_plan
             save_record(self._record(session), record)
 
         def emit(kind, data):
@@ -130,7 +145,7 @@ class AgentService:
             timer.daemon = True
             timer.start()
         try:
-            AgentWorkflow(workspace, self.exe, self.options, emit, session_id=session,
+            AgentWorkflow(workspace, self.exe, self.role_models or self.options, emit, session_id=session,
                           cancellation=cancellation, messages=tuple(messages)).submit(request, prompt=prompt)
             record['state'] = 'interrupted' if cancellation.requested else 'finished'
         except (OSError, ValueError, OutcomeError) as exc:
@@ -194,6 +209,37 @@ class AgentService:
                          'turns': self._turn_count(record), 'title': first[:TITLE_MAX]})
         return {'sessions': rows, 'truncated': len(found) > LIST_LIMIT}
 
+    def inference(self):
+        selection = {'model_override': next((value for flag, value in
+                                            zip(self.options, self.options[1:]) if flag == '--model'), None)}
+        if self.profile is not None:
+            selection.update(profile_id=self.profile['id'], profile_revision=self.profile['revision'])
+        if self.selection_epoch is not None:
+            selection['selection_epoch'] = self.selection_epoch
+        if self.role_models:
+            selection['role_models'] = self.role_models.copy()
+        return selection
+
+    def load_model_selection(self):
+        if self.model_path is None or not self.model_path.exists():
+            return
+        data = read_record(self.model_path)
+        if (not isinstance(data, dict) or not isinstance(data.get('revision'), str)
+                or not SESSION_ID.fullmatch(data['revision']) or 'model' not in data):
+            raise ValueError('Invalid saved OpenCode model selection.')
+        model = data['model']
+        if model is not None and (not isinstance(model, str) or not MODEL.fullmatch(model) or '/' not in model):
+            raise ValueError('Invalid saved OpenCode model ID.')
+        self.options = ['--model', model] if model else self.launch_options
+        roles = data.get('role_models', {})
+        if (not isinstance(roles, dict) or set(roles) - set(MODEL_ROLES)
+                or any(not isinstance(value, str) or not MODEL.fullmatch(value) or '/' not in value
+                       for value in roles.values())):
+            raise ValueError('Invalid saved OpenCode role assignments.')
+        self.role_models = roles
+        self.selection_epoch = data['revision']
+        self.startup_inference = self.inference()
+
     def handle(self, request):
         op = request.get('op')
         if type(request.get('protocol')) is not int or request['protocol'] != PROTOCOL:
@@ -210,9 +256,53 @@ class AgentService:
             return {'cancelled': False}
         if op == 'list':
             return self._list()
+        if op == 'opencode_inference':
+            return inventory(self.exe, self.root)
+        bound = op == 'submit_bound'
+        if bound:
+            if 'expected_inference' not in request:
+                raise ValueError('Inference configuration is required.')
+            op = 'submit'
         with self.lock:
             if self.stopping:
                 raise ValueError('Service is stopping.')
+            if op == 'set_opencode_model':
+                if self.model_path is None or self.profiles:
+                    raise ValueError('The host manages the model selection.')
+                if self.active or request.get('expected_inference') != self.inference():
+                    raise ValueError('Inference configuration changed or a turn is active.')
+                if 'model' not in request:
+                    raise ValueError('Model selection is required.')
+                model = request['model']
+                if model is not None and (not isinstance(model, str) or not MODEL.fullmatch(model) or '/' not in model):
+                    raise ValueError('Invalid OpenCode model ID.')
+                role = request.get('role')
+                if role not in MODEL_ROLES:
+                    raise ValueError('Select a planner, reviewer, or worker role.')
+                common = self.inference()['model_override']
+                roles = dict.fromkeys(MODEL_ROLES, common) if common else {}
+                roles.update(self.role_models)
+                if model is None:
+                    roles.pop(role, None)
+                else:
+                    roles[role] = model
+                save_record(self.model_path, {'model': None, 'role_models': roles, 'revision': uuid4().hex})
+                self.load_model_selection()
+                return {'inference': self.inference()}
+            if op == 'select_inference':
+                target = request.get('profile_id')
+                profile = self.profiles.get(target) if isinstance(target, str) else None
+                if (profile is None or request.get('profile_revision') != profile['revision']
+                        or request.get('expected_inference') != self.inference()):
+                    raise ValueError('Inference configuration changed.')
+                if self.active:
+                    raise ValueError('Wait for the active turn to finish before switching profiles.')
+                if self.profile != profile:
+                    self.previous_profile = self.profile
+                    self.profile = profile
+                    self.selection_epoch = uuid4().hex
+                    self.options = ['--model', profile['model']] if profile['model'] else []
+                return {'inference': self.inference()}
             if op == 'resume':
                 self.draining = False
             if op == 'drain':
@@ -224,6 +314,11 @@ class AgentService:
                     self.stopping = True
                 return {'protocol': PROTOCOL, 'release': self.release, 'draining': self.draining,
                         'root': str(self.root), 'active_session': self.active[0] if self.active else None,
+                        'inference': self.inference(),
+                        'startup_inference': self.startup_inference,
+                        'inference_profiles': list(self.profiles.values()),
+                        'opencode_model_editable': self.model_path is not None and not self.profiles,
+                        'previous_inference_profile': self.previous_profile['id'] if self.previous_profile else None,
                         'features': list(FEATURES)}
             if op not in {'submit', 'session'}:
                 raise ValueError('Unknown agent service operation.')
@@ -253,6 +348,8 @@ class AgentService:
                     isinstance(item, dict) and item.get('turn_id') == turn_id for item in record.get('turns') or []):
                 # The turn was accepted before: start nothing, and say so.
                 return {'session': session, 'state': record['state'], 'turn_id': turn_id, 'duplicate': True}
+            if bound and request['expected_inference'] != self.inference():
+                raise ValueError('Inference configuration changed.')
             if self.draining or self.active:
                 raise ValueError('Service is draining or already has an active turn.')
             text = request.get('request')
@@ -269,7 +366,8 @@ class AgentService:
             record['activity'] = worker_activity(record.get('activity', {}))
             record['turn_count'] = turn_count + 1
             record['turns'] = (list(record.get('turns') or []) + [
-                {'turn_id': turn_id, 'requested_by': requested_by, 'at': int(time.time() * 1000)}])[-TURN_HISTORY_LIMIT:]
+                {'turn_id': turn_id, 'requested_by': requested_by, 'at': int(time.time() * 1000),
+                 'inference': self.inference()}])[-TURN_HISTORY_LIMIT:]
             save_record(self._record(session), record)
             cancellation = WorkerCancellation()
             self.active = (session, cancellation)
@@ -315,11 +413,15 @@ def serve(path, service):
     directory = private_directory(path)
     with (directory / 'service.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        service.load_model_selection()
         if path.exists() or path.is_symlink():
             if not stat.S_ISSOCK(path.lstat().st_mode):
                 raise ValueError('Refusing to replace a non-socket service path.')
             path.unlink()
-        with socketserver.ThreadingUnixStreamServer(str(path), _Handler) as server:
+        class AgentServer(socketserver.ThreadingUnixStreamServer):
+            daemon_threads = True
+
+        with AgentServer(str(path), _Handler) as server:
             server.service = service
             path.chmod(0o600)
             previous = signal.signal(signal.SIGTERM, lambda *_: threading.Thread(target=server.shutdown).start())
@@ -389,11 +491,20 @@ def main(argv=None):
     parser.add_argument('--session')
     parser.add_argument('--opencode')
     parser.add_argument('--model')
+    parser.add_argument('--inference-profiles', type=Path, help='operator-defined inference profile catalog (JSON)')
+    parser.add_argument('--inference-profile', help='profile ID to select at launch')
+    parser.add_argument('--manage-opencode-model', action='store_true',
+                        help='allow reviewed OpenCode model selection for this Ozagia service')
     parser.add_argument('--timeout-seconds', type=int, help='cancel a submitted turn after this many seconds')
     args = parser.parse_args(argv)
     root = args.root.resolve()
     path = service_path(root)
     try:
+        if args.manage_opencode_model and (args.op != 'serve' or args.inference_profiles or args.inference_profile or args.model):
+            raise ValueError('Browser model selection requires serve without host model or catalog flags.')
+        if args.inference_profiles is not None or args.inference_profile is not None:
+            if args.op != 'serve' or args.inference_profiles is None or not args.inference_profile or args.model is not None:
+                raise ValueError('Select a launch profile with both inference flags on serve, without --model.')
         if args.timeout_seconds is not None and args.op != 'submit':
             raise ValueError('--timeout-seconds applies only to submit.')
         if args.op == 'tui':
@@ -411,7 +522,14 @@ def main(argv=None):
             if not exe:
                 raise ValueError('OpenCode not found; pass --opencode.')
             os.chdir(root)
-            serve(path, AgentService(root, exe, ['--model', args.model] if args.model else []))
+            profiles = load_profiles(args.inference_profiles) if args.inference_profiles is not None else {}
+            profile = profiles.get(args.inference_profile)
+            if args.inference_profile and profile is None:
+                raise ValueError('The selected inference profile is not in the catalog.')
+            model = profile['model'] if profile is not None else args.model
+            model_path = path.parent / 'opencode-model.json' if args.manage_opencode_model else None
+            serve(path, AgentService(root, exe, ['--model', model] if model else [], profiles=profiles,
+                                     profile=profile, model_path=model_path))
             return 0
         reply = call(path, args.op, session=args.session, request=args.text, timeout_seconds=args.timeout_seconds)
     except (OSError, ValueError) as exc:

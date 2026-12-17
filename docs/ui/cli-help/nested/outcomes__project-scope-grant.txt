@@ -1,0 +1,20 @@
+usage: ozagia outcomes project-scope-grant [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --link LINK
+                                           --capability {read,write}
+                                           [--actor ACTOR]
+                                           [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --link LINK           exact project link ID
+  --capability {read,write}
+                        capability to grant; repeat for read and write
+  --actor ACTOR         audit label only; not authenticated identity
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

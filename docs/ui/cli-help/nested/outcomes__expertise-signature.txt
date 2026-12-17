@@ -1,0 +1,19 @@
+usage: ozagia outcomes expertise-signature [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --input INPUT
+                                           --private-key PRIVATE_KEY
+                                           --output OUTPUT [--overwrite]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --input INPUT         bounded expertise package JSON file
+  --private-key PRIVATE_KEY
+                        explicit unencrypted Ed25519 PEM key file; POSIX
+                        requires a regular, non-symlink file with no
+                        group/other permissions
+  --output OUTPUT       explicit sidecar output path
+  --overwrite           replace an existing sidecar file

@@ -1,0 +1,57 @@
+usage: ozagia-memory [-h] [--dump DUMP] [--journal JOURNAL]
+                     {build,search,show,neighbours,file,symbol,seed,rule,tests,context,outline,brief,repo-map,lsp-status,definition,references,callers,callees,symbol-impact,hover,rename-preview,diagnostics,document-symbols,symbol-callers,symbol-callees,symbol-graph-impact,symbol-resolve,repo-map-eval,code-search,scip,architecture,impact,ast,edit,stats,record,changed,session-start,session-record,session-state,session-next,session-finish,session-list,recent} ...
+
+ozagia.core.memory — a mechanical repo-memory index and query layer.
+
+positional arguments:
+  {build,search,show,neighbours,file,symbol,seed,rule,tests,context,outline,brief,repo-map,lsp-status,definition,references,callers,callees,symbol-impact,hover,rename-preview,diagnostics,document-symbols,symbol-callers,symbol-callees,symbol-graph-impact,symbol-resolve,repo-map-eval,code-search,scip,architecture,impact,ast,edit,stats,record,changed,session-start,session-record,session-state,session-next,session-finish,session-list,recent}
+    build               build/refresh the snapshot
+    search              find nodes by name/path/title
+    show                show one node by id
+    neighbours          show a node's edges
+    file                file details
+    symbol              symbol details
+    seed                seed details (Seed nodes from an adapter)
+    rule                rule details (Rule nodes from an adapter)
+    tests               tests covering a file/symbol/seed
+    context             build a cited context pack for a task
+    outline             signatures/headings, no bodies
+    brief               pre-loaded repo brief
+    repo-map            ranked, token-budgeted repo map
+    lsp-status          LSP server availability
+    definition          LSP definition at FILE LINE CHARACTER (0-based)
+    references          LSP references at FILE LINE CHARACTER (0-based)
+    callers             LSP callers at FILE LINE CHARACTER (0-based)
+    callees             LSP callees at FILE LINE CHARACTER (0-based)
+    symbol-impact       LSP symbol-impact at FILE LINE CHARACTER (0-based)
+    hover               LSP hover at FILE LINE CHARACTER (0-based)
+    rename-preview      LSP rename preview (review-only)
+    diagnostics         LSP diagnostics for FILE
+    document-symbols    LSP document-symbols for FILE
+    symbol-callers      symbol graph callers (syntactic; lines 1-based)
+    symbol-callees      symbol graph callees (syntactic; lines 1-based)
+    symbol-graph-impact
+                        symbol graph graph-impact (syntactic; lines 1-based)
+    symbol-resolve      symbol graph resolve (syntactic; lines 1-based)
+    repo-map-eval       deterministic repo-map retrieval evaluation
+    code-search         lexical BM25 + graph PageRank search
+    scip                import a SCIP JSON export
+    architecture        deterministic architecture summary
+    impact              transitive dependents of a file
+    ast                 the Python AST graph (paths + spans)
+    edit                graph-addressed structural edit (diff is only a view)
+    stats               snapshot histograms
+    record              append a decision/verification entry
+    changed             working-tree changes
+    session-start       start a dev-session graph
+    session-record      append a session node
+    session-state       session graph snapshot
+    session-next        next workflow action
+    session-finish      close a session
+    session-list        list sessions
+    recent              recent journal entries
+
+options:
+  -h, --help            show this help message and exit
+  --dump DUMP           dev-memory snapshot path
+  --journal JOURNAL     decision/verification journal path

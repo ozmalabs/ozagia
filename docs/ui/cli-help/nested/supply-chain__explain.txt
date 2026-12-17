@@ -1,0 +1,8 @@
+usage: ozagia supply-chain explain [-h] [--json] RULE
+
+positional arguments:
+  RULE
+
+options:
+  -h, --help  show this help message and exit
+  --json      print JSON

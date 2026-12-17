@@ -1,0 +1,10 @@
+usage: ozagia languages ensure [-h] [--root ROOT] [--json] [--no-install]
+                               [--no-network] [--require-ready]
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT      checkout to inspect (default: the repo root)
+  --json           print JSON
+  --no-install     report missing components without installing anything
+  --no-network     refuse installs that need the network
+  --require-ready  exit 1 when a required component is still missing

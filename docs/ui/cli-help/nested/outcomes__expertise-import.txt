@@ -1,0 +1,32 @@
+usage: ozagia outcomes expertise-import [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT --scope-ref SCOPE_REF
+                                        --input INPUT
+                                        [--signature-file SIGNATURE_FILE]
+                                        [--trusted-public-key TRUSTED_PUBLIC_KEY]
+                                        [--require-signature]
+                                        [--applicability-file APPLICABILITY_FILE]
+                                        [--expertise-id EXPERTISE_ID]
+                                        [--version VERSION] [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       recipient intent ID
+  --scope-ref SCOPE_REF
+                        recipient intent or linked project scope
+  --input INPUT         bounded expertise package JSON file
+  --signature-file SIGNATURE_FILE
+                        detached Ed25519 signature sidecar
+  --trusted-public-key TRUSTED_PUBLIC_KEY
+                        explicit pinned Ed25519 PEM publisher key
+  --require-signature   refuse unsigned packages
+  --applicability-file APPLICABILITY_FILE
+                        JSON object describing recipient capabilities
+  --expertise-id EXPERTISE_ID
+                        recipient expertise ID (defaults to package ID)
+  --version VERSION     recipient version (defaults to next version)
+  --actor ACTOR         audit label only; not authenticated identity

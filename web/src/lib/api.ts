@@ -12,6 +12,8 @@ export class ApiError extends Error {
   }
 }
 
+export class WriteReplyLost extends Error {}
+
 type Params = Record<string, string | number | undefined>;
 
 let csrf: string | null = null;
@@ -65,11 +67,14 @@ export async function getJson<T>(path: string, params?: Params, signal?: AbortSi
 }
 
 export async function postJson<T>(path: string, body: unknown): Promise<T> {
+  const payload = JSON.stringify(body);
   const response = await fetch(path, {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'Content-Type': 'application/json', ...(csrf ? { 'X-Ozagia-CSRF': csrf } : {}) },
-    body: JSON.stringify(body),
+    body: payload,
+  }).catch((error: unknown) => {
+    throw new WriteReplyLost('The browser did not receive a reply from the console.', { cause: error });
   });
   return parse<T>(response);
 }

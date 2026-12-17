@@ -1,0 +1,12 @@
+usage: ozagia mesh ozma check [-h] [--root ROOT] [--json] [--harness HARNESS]
+                              [--session SESSION] [--require-ready] [--live]
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)
+  --require-ready    exit 1 when the configured mode is not ready
+  --live             request a live check; unavailable in this slice and never
+                     contacts the network

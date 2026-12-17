@@ -4,7 +4,19 @@
  * Worklog (terminal_screen.py) where the TUI has a term for it.
  */
 import type { Tone } from './attention';
-import type { RunState, RunsOverview, RunView } from './types';
+import type { InferenceRole, InferenceSelection, RunState, RunsOverview, RunView } from './types';
+
+export const INFERENCE_ROLES: Record<InferenceRole, string> = {
+  planner: 'Planning', reviewer: 'Review', worker: 'Workers',
+};
+
+export function modelSelection(selection: InferenceSelection | null | undefined): string {
+  if (!selection) return 'Not reported';
+  if (selection.role_models) return (Object.keys(INFERENCE_ROLES) as InferenceRole[])
+    .map((role) => `${INFERENCE_ROLES[role]}: ${selection.role_models?.[role] ?? 'OpenCode default'}`).join(' · ');
+  const model = selection.model_override ?? 'Backend chooses the model';
+  return selection.profile_id ? `${selection.profile_id} · ${model}` : model;
+}
 
 /** The most a follow-up's time limit may be: the console's TIMEOUT_MAX_S. */
 export const FOLLOW_UP_TIMEOUT_MAX_S = 3600;

@@ -1,0 +1,14 @@
+usage: ozagia bg wait [-h] [--root ROOT] [--json] [--until UNTIL]
+                      [--deadline S] [--cursor CURSOR]
+                      [job]
+
+positional arguments:
+  job
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --json           print the daemon's reply
+  --until UNTIL
+  --deadline S
+  --cursor CURSOR

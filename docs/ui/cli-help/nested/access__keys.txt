@@ -1,0 +1,9 @@
+usage: ozagia access keys [-h] {list,remove} ...
+
+positional arguments:
+  {list,remove}
+    list         every principal's security keys
+    remove       remove a lost key; needs a terminal and a typed phrase
+
+options:
+  -h, --help     show this help message and exit

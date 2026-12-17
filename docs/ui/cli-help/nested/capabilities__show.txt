@@ -1,0 +1,12 @@
+usage: ozagia capabilities show [-h] [--json] [--limit LIMIT]
+                                [--cursor CURSOR]
+                                id
+
+positional arguments:
+  id               capability id, e.g. cap:graph.context
+
+options:
+  -h, --help       show this help message and exit
+  --json           print JSON
+  --limit LIMIT    page size (default 25, max 200)
+  --cursor CURSOR  opaque page cursor from a previous call

@@ -1,0 +1,19 @@
+usage: ozagia assets adopt [-h] [--root ROOT] [--json]
+                           --kind {dataset,model,corpus,install,cache,tool,other}
+                           [--owner {ozagia,ocelot,huggingface,user,upstream,external}]
+                           [--scope {user,repo,shared,system}] [--reason TEXT]
+                           [--mark]
+                           PATH
+
+positional arguments:
+  PATH
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --kind {dataset,model,corpus,install,cache,tool,other}
+  --owner {ozagia,ocelot,huggingface,user,upstream,external}
+  --scope {user,repo,shared,system}
+  --reason TEXT
+  --mark                write .ozagia-asset.json (owner=ozagia only)

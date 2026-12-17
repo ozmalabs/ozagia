@@ -1,0 +1,115 @@
+usage: ozagia outcomes [-h]
+                       {recover,show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
+
+Inspect the durable outcome journal, validate an applied Python effect,
+reconcile an uncertain effect, or submit one explicit local or host-authorized
+edit.
+
+positional arguments:
+  {recover,show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure}
+    recover             preview journal recovery; use --apply to truncate a
+                        torn tail
+    show                show one intent as ozagia.outcomes.view.v1
+    list                list bounded intent rows
+    events              read the journal event cursor for one intent
+    evidence            record locally confirmed outcome evidence
+    attempt             queue, start and finish canonical work attempts
+    quota               admit, inspect and settle bounded local quota
+                        reservations
+    telemetry-config-check
+                        validate and inspect a local aggregate download config
+    telemetry-baseline-review
+                        compare local telemetry and request the exact review
+                        gate
+    telemetry-estimator-inputs
+                        build reviewed local estimator inputs after exact
+                        approval
+    return-to-work      summarize bounded progress since a journal cursor
+    advisory-timeout    record a due notify occurrence's conservative timeout
+                        hold
+    advisory-timeout-scan
+                        catch up overdue advisory holds from a local
+                        supervisor
+    calendar-import     import a bounded one-shot local iCalendar export
+    calendar-due        list a bounded snapshot of due occurrences without
+                        dispatch
+    calendar-notify-local
+                        send one explicit advisory to a loopback ntfy service
+    calendar-notify-due-local
+                        hold one due notify occurrence and send one loopback
+                        advisory
+    calendar-notify-supervise-local
+                        poll one local or allowlisted HTTPS ICS snapshot and
+                        send a bounded page of explicitly routed loopback
+                        advisories
+    calendar-notification-reconcile
+                        reconcile a pending local notice from its exact cached
+                        ntfy message receipt; never sends
+    forecast            record or replay local empirical forecasts
+    work-add            add one work item to the current intent revision
+    work-interrupt      stop one active work item through the canonical
+                        journal
+    work-cancel-request
+                        journal a nonterminal request to cancel one active
+                        effect
+    work-cancel-finalize
+                        finish a cancellation request after effect receipt
+                        reconciliation
+    work-retry          requeue one failed work item on the current revision
+    workflow-set        validate and persist the current revision's complete
+                        work graph
+    workflow-branch-gate
+                        record a required gate for one declared branch outcome
+    consultation-respond
+                        journal one advisory response for a consultation work
+                        item
+    consultation-status
+                        read consultation status without changing the journal
+    consultation-gate   request approval for a threshold-ready consultation
+                        outcome
+    decision-record     record an explicit decision for an existing gate
+    workflow-branch-select
+                        record a declared branch outcome using an approved
+                        decision
+    consultation-resolve
+                        resolve consultation work using its exact approved
+                        gate
+    expertise-define    record one immutable, manually authored expertise
+                        version
+    expertise-export    export one immutable expertise version as a bounded
+                        package
+    expertise-signature
+                        sign an exported expertise package into a detached
+                        sidecar
+    expertise-import    import a package as inactive expertise in the
+                        recipient intent
+    expertise-fetch     fetch a pinned signed package and import it inactive
+    expertise-list      read current expertise definitions and activation
+                        status
+    expertise-check     report missing expertise dependencies for one work
+                        item
+    expertise-activate  activate an exact imported expertise version
+    expertise-revoke    revoke an exact active expertise version
+    expertise-score     score caller-supplied held-out comparison cases
+                        offline
+    project-scope-grant
+                        grant this local OS user capabilities on one exact
+                        project link
+    project-scope-revoke
+                        revoke the active scope on one exact project link
+    settings-preview    preview typed repository settings and journal only
+                        hashes/references
+    settings-gate       create an exact apply or rollback gate; decide it
+                        separately
+    settings-apply      apply an approved exact settings preview
+    settings-rollback   restore an approved exact settings preimage
+    effect              apply one exact edit through a host-issued capability
+    effect-local        apply one exact edit through Ozagia locally
+    reconcile           resolve an uncertain effect without rewriting its
+                        target
+    validate            validate an applied Python effect
+    measurement (measure)
+                        record or summarize bounded operator measurements
+
+options:
+  -h, --help            show this help message and exit

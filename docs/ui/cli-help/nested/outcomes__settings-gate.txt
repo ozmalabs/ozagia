@@ -1,0 +1,19 @@
+usage: ozagia outcomes settings-gate [-h] [--root ROOT]
+                                     [--state-dir STATE_DIR] [--json]
+                                     --intent INTENT --transaction TRANSACTION
+                                     --gate-id GATE_ID
+                                     --operation {apply,rollback}
+                                     [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --transaction TRANSACTION
+                        settings transaction ID
+  --gate-id GATE_ID     stable gate ID
+  --operation {apply,rollback}
+  --actor ACTOR         audit label only; not authenticated identity

@@ -204,7 +204,12 @@
     <p class="muted readonly">This console is read-only. Changes are made from a local workspace.</p>
   {/if}
 
-  <ReviseGoal bind:open={reviseOpen} {goal} ondone={() => refresh('The revision was recorded.')} />
+  <ReviseGoal
+    bind:open={reviseOpen}
+    {goal}
+    ondone={() => refresh('The revision was recorded.')}
+    onstale={() => refresh('This draft was not recorded. Review the current goal before revising it again.')}
+  />
   <AddWork bind:open={addOpen} {goal} ondone={() => refresh('The work was added.')} />
   <EvidenceAndGates
     bind:open={gateOpen}

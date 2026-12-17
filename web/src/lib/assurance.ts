@@ -66,7 +66,7 @@ export const REFUSAL_TEXT: Record<string, string> = {
 };
 
 export interface ParkedAssurance {
-  kind: 'decision' | 'evidence' | 'policy' | 'run' | 'run-decision';
+  kind: 'decision' | 'evidence' | 'policy' | 'run' | 'run-decision' | 'inference';
   scope: string;
   digest: string;
   endpoint: string;

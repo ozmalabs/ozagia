@@ -1,0 +1,9 @@
+usage: ozagia who [-h] [--root ROOT] [--json] path
+
+positional arguments:
+  path         file (relative to the cwd, or absolute)
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository root
+  --json       print the report as JSON

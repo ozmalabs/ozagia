@@ -1,0 +1,7 @@
+usage: ozagia migration tasks [-h] [--root ROOT] [--limit LIMIT] [--json]
+
+options:
+  -h, --help     show this help message and exit
+  --root ROOT    repository root (default: the repo root)
+  --limit LIMIT  maximum tasks (default 50, max 500)
+  --json         print JSON

@@ -29,3 +29,25 @@ test('the owner sends a follow-up to a finished run, which takes the turn', asyn
   await expect(page.locator('header .chip', { hasText: 'Running' })).toBeVisible({ timeout: 15_000 });
   await expect(page.locator('header .chip', { hasText: 'Finished' })).toBeVisible({ timeout: 15_000 });
 });
+
+test('an operator switches and rolls back a profile after fresh sign-in and explicit confirmation', async ({ page }) => {
+  await page.goto('/settings/inference');
+  const standard = page.getByRole('listitem').filter({ has: page.getByText('Standard', { exact: true }) });
+  const codeReview = page.getByRole('listitem').filter({ has: page.getByText('Code review', { exact: true }) });
+  await expect(standard).toContainText('· Active');
+  await page.getByRole('button', { name: 'Review switch to Code review' }).click();
+  await expect(page.getByRole('heading', { name: 'Review profile selection' })).toBeVisible();
+  await expect(page.getByText('fixture/review', { exact: false }).last()).toBeVisible();
+  await page.getByRole('button', { name: 'Sign in again to continue' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm profile switch' })).toBeVisible();
+  await expect(standard).toContainText('· Active');
+  await page.getByRole('button', { name: 'Confirm profile switch' }).click();
+  await expect(codeReview).toContainText('· Active');
+  await expect(page.getByText('standard · Backend chooses the model · Host configuration')).toBeVisible();
+  await page.getByRole('button', { name: 'Review rollback to Standard' }).click();
+  await page.getByRole('button', { name: 'Sign in again to continue' }).click();
+  await expect(page.getByRole('button', { name: 'Confirm profile switch' })).toBeVisible();
+  await expect(codeReview).toContainText('· Active');
+  await page.getByRole('button', { name: 'Confirm profile switch' }).click();
+  await expect(standard).toContainText('· Active');
+});

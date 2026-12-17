@@ -1,0 +1,11 @@
+usage: python -m ozagia.deepseek_recipe [-h] {render,convert} ...
+
+Convert DeepSeek API requests and render V4/V4.1 prompts.
+
+positional arguments:
+  {render,convert}
+    render          render a request into a DeepSeek prompt
+    convert         show the converted conversation and request options
+
+options:
+  -h, --help        show this help message and exit

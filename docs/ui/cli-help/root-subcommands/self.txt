@@ -1,0 +1,13 @@
+usage: ozagia self [-h] {info,check,upgrade,uninstall} ...
+
+The installed ozagia.
+
+positional arguments:
+  {info,check,upgrade,uninstall}
+    info                version, target, runtime, OpenCode
+    check               verify the install
+    upgrade             install the latest (or --version) release
+    uninstall           remove the installed ozagia
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,5 @@
+usage: ozagia self upgrade [-h] [--version VERSION]
+
+options:
+  -h, --help         show this help message and exit
+  --version VERSION

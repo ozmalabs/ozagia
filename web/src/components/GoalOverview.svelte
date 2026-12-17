@@ -149,10 +149,28 @@
             {:else}
               {ref.title ?? ref.item} ({ref.tracker})
             {/if}
-            {#if ref.post_history_count}
+            {#if ref.post_history.length}
               · {ref.post_history_count} recorded post{ref.post_history_count === 1 ? '' : 's'}, last {absoluteTime(ref.post_history[ref.post_history.length - 1].timestamp)}
             {/if}
           </span>
+          {#if ref.post_history.length}
+            <details>
+              <summary>Recorded tracker evidence</summary>
+              <ul>
+                {#each [...ref.post_history].reverse() as entry (entry.record_id)}
+                  {@const comment = entry.comment_id ? trackerUrl(entry.permalink, ref.tracker, { comment: true }) : null}
+                  <li>
+                    {entry.source === 'manual-tracker-post' ? 'Operator-reported post; remote content not verified' : `Comment check: ${entry.result ?? 'result not recorded'}`}
+                    · {absoluteTime(entry.timestamp)}{#if entry.draft} · Draft {entry.draft}{/if}
+                    {#if comment} · <a href={comment.href} target="_blank" rel="noopener noreferrer">Open comment {entry.comment_id}<span class="visually-hidden"> (opens in a new tab)</span></a>{/if}
+                  </li>
+                {/each}
+              </ul>
+              {#if ref.post_history_count > ref.post_history.length}
+                <p>Showing the latest {ref.post_history.length} of {ref.post_history_count} tracker records.</p>
+              {/if}
+            </details>
+          {/if}
         </li>
       {/each}
     </ul>

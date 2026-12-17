@@ -1,0 +1,22 @@
+usage: ozagia tmp adopt [-h] [--root ROOT] [--json] --reason REASON
+                        [--kind {scratch,agent,check,eval,engine,cache,other}]
+                        [--session S] [--harness H] [--ttl-s TTL_S] [--owned]
+                        [--mark] [--model NAME] [--run-id ID]
+                        PATH
+
+positional arguments:
+  PATH
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --reason REASON       short label (at most 200 characters)
+  --kind {scratch,agent,check,eval,engine,cache,other}
+  --session S           session id (never invented when omitted)
+  --harness H           harness name for --session
+  --ttl-s TTL_S         expiry in seconds (60 to 90 days)
+  --owned               allow cleanup of this entry
+  --mark                write the ownership marker (needs --owned)
+  --model NAME          optional model label for provenance
+  --run-id ID           optional run identifier for provenance

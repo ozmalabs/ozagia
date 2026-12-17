@@ -1,0 +1,14 @@
+usage: ozagia tunnel start [-h] [--root ROOT] [--allow-live] [--allow-network]
+                           [--once] [--json]
+                           name
+
+positional arguments:
+  name
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --allow-live
+  --allow-network
+  --once           open, report and close it immediately
+  --json

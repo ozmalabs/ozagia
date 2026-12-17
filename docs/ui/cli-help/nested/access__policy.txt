@@ -1,0 +1,14 @@
+usage: ozagia access policy [-h] {show,set,repair,decide} ...
+
+positional arguments:
+  {show,set,repair,decide}
+    show                the policy in force, for one project or all
+    set                 change a project's policy; needs a terminal and a
+                        typed phrase
+    repair              rebuild the reference copy from the journal
+    decide              approve pending gates whose policy is automatic and
+                        whose conditions hold; needs no terminal, and only
+                        acts where the policy already says automatic
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,14 @@
+usage: ozagia config set [-h] [--scope {repo,user}] [--root ROOT] [--dry-run]
+                         [--json]
+                         key value
+
+positional arguments:
+  key
+  value
+
+options:
+  -h, --help           show this help message and exit
+  --scope {repo,user}
+  --root ROOT
+  --dry-run
+  --json

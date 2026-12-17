@@ -1,0 +1,14 @@
+usage: python -m ozagia.research_ui_cli [-h] [--root ROOT] --investigation ID
+                                        --view {library,fetch,screening,evidence,consensus,citation}
+                                        [--format {json,html}] [--out OUT]
+
+render a recorded research investigation as a read-only JSON or HTML view
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root (default: the current git root)
+  --investigation ID    research investigation id
+  --view {library,fetch,screening,evidence,consensus,citation}
+                        view to project
+  --format {json,html}  output format (default: json)
+  --out OUT             write to this file instead of stdout

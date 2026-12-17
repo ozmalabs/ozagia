@@ -1,0 +1,22 @@
+usage: ozagia-bench [-h] [--root ROOT] [--cache CACHE] [--cold]
+                    [--workers WORKERS] [--check]
+                    [--preset {generic,ocelot,ozagia}] [--task TASK]
+                    [--query QUERY] [--impact-file IMPACT_FILE]
+
+ozagia.eval.bench — timing bench for the warm repo index.
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root to index (default: this repo)
+  --cache CACHE         tag cache path; the bench writes only here
+  --cold                delete the tag cache before the first update
+  --workers WORKERS     sets OZAGIA_INDEX_WORKERS for this process
+  --check               exit 1 when any target is missed
+  --preset {generic,ocelot,ozagia}
+                        named tasks/queries/impact files (default generic;
+                        ocelot keeps the Ocelot bench set)
+  --task TASK           repo-map task (repeatable; replaces the preset's)
+  --query QUERY         code_search query (repeatable; replaces the preset's)
+  --impact-file IMPACT_FILE
+                        repo-relative file for impact (repeatable; replaces
+                        the preset's)

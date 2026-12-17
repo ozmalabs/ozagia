@@ -1,0 +1,11 @@
+usage: ozagia-testing [-h] {policy,plan} ...
+
+inspect the test policy and plan affected tests
+
+positional arguments:
+  {policy,plan}
+    policy       print the resolved test policy
+    plan         plan the tests for a change
+
+options:
+  -h, --help     show this help message and exit

@@ -191,7 +191,7 @@ def test_access_is_default_deny_then_follows_grants(site, idp):
     assert summary["projects"] == []
     assert request(site, "GET", "/api/goal?project_id=proj&intent_id=goal", cookies=cookies)[0] == 403
     assert request(site, "GET", "/api/status", cookies=cookies)[0] == 403
-    assert request(site, "GET", "/classic", cookies=cookies)[0] == 403
+    assert request(site, "GET", "/classic", cookies=cookies)[0] == 302
 
     access.grant(site.state.root, idp.issuer, "user-1", "proj", "viewer")
     summary = json.loads(request(site, "GET", "/api/site/summary", cookies=cookies)[2])

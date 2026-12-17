@@ -27,7 +27,7 @@ def _run_to_finish(service, reply):
 def test_status_reports_the_protocol_one_additions_and_the_protocol_is_still_one(service):
     reply = service.send("status")
     assert reply["ok"] is True and reply["protocol"] == 1
-    assert set(reply["features"]) == {"list", "turn_id", "requested_by"}
+    assert set(reply["features"]) == {"list", "turn_id", "requested_by", "inference_binding"}
 
 
 def test_a_submit_from_an_old_client_is_accepted_and_attributed_to_the_terminal(service):

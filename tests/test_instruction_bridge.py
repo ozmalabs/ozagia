@@ -108,7 +108,7 @@ def test_a_run_for_a_goal_with_a_confirmed_map_gets_the_person_message_then_the_
     finish_and_wait(service, session)
 
 
-def test_a_goal_without_a_map_sends_the_message_unchanged_and_keeps_the_old_binding(service):
+def test_a_goal_without_a_map_sends_the_message_unchanged_and_binds_like_a_standalone_run(service):
     _goal(service)
     bridge = _bridge(service)
     who = actor("owner", "owner")
@@ -116,7 +116,7 @@ def test_a_goal_without_a_map_sends_the_message_unchanged_and_keeps_the_old_bind
     no_goal = bridge.plan_start(who, _projects(service), _payload(USER_TEXT, intent=None))
     assert plan.digest == no_goal.digest == gate_policy.digest(bridge_module.run_binding(
         PROJECT, None, hashlib.sha256(USER_TEXT.encode()).hexdigest(), bridge_module.TIMEOUT_DEFAULT_S,
-        plan.policy_version))
+        plan.policy_version, inference={"model_override": None}))
     result = _start(bridge, who, service)
     session = result["session"]
     wait_for(lambda: service.turns.count(session) == 1)

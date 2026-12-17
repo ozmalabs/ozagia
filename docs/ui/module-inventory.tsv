@@ -1,0 +1,556 @@
+module_path	area	disposition	rust_target_or_notes
+__init__.py	package-root	package marker/facade; shipped	ozagia-cli/package
+__main__.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-cli
+access_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-security
+actions_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+adapters.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-extension-api
+assets_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-files
+aws_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-supply-chain
+brand/__init__.py	brand	shipped; support/runtime status unresolved	ozagia-brand/static assets (disposition unresolved)
+brand/terminal/__init__.py	brand	shipped; support/runtime status unresolved	ozagia-brand/static assets (disposition unresolved)
+capabilities_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-capabilities
+check.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-check
+cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-cli
+code_review_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-quality
+config.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-config
+console.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-console
+core/__init__.py	core	shipped; candidate runtime module	compatibility package marker (no Rust crate) — empty initializer; preserve only if Python compatibility needs the package path.
+core/access.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Principal and project access policy.
+core/action_readiness.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Readiness checks for process and tunnel actions.
+core/actions.py	core	shipped; candidate runtime module	ozagia-process (candidate; medium confidence) — Preview-first process and connection actions.
+core/adapter_state.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Persisted adapter indexer state used during reingest.
+core/agent_bridge.py	core	shipped; candidate runtime module	ozagia-coordinator (candidate; medium confidence) — Console bridge to agent service and run authorization; outcomes/run stores are dependencies.
+core/apertures.py	core	shipped; candidate runtime module	ozagia-report (candidate; high confidence) — Data-defined graph view projections.
+core/api_mappings.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Explicit API contract to code-location mappings.
+core/api_relationships.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Repository API relationship graph.
+core/architecture.py	core	shipped; candidate runtime module	ozagia-index (candidate; medium confidence) — Deterministic architecture summary built from repo-map data.
+core/arm_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded ARM template graph extraction.
+core/assets.py	core	shipped; candidate runtime module	ozagia-assets (candidate; medium confidence) — Durable external asset catalog and safe discovery policy backed by state storage.
+core/attention.py	core	shipped; candidate runtime module	ozagia-outcomes (candidate; low confidence) — Attention projections derived from outcomes journals.
+core/auto_gates.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Automatic gate decisions based on policy and conditions.
+core/bounded_read.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded root-relative reads supporting repository analysis.
+core/capabilities.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Authoritative catalogue of declared capabilities.
+core/cbor.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Strict CBOR decoding for WebAuthn structures.
+core/cdk_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Offline AWS CDK assembly graph extraction.
+core/cgroup.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Resource enforcement for Ozagia-owned jobs.
+core/cloudformation_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded CloudFormation graph extraction.
+core/code_review.py	core	shipped; candidate runtime module	ozagia-review (candidate; high confidence) — Deterministic review of Git changes.
+core/contracts.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Canonical self-graph data contracts and identities.
+core/critical_path.py	core	shipped; candidate runtime module	ozagia-work (candidate; medium confidence) — Task timing DAG and scheduling analysis.
+core/cross_config.py	core	shipped; candidate runtime module	ozagia-index (candidate; low confidence) — Static checks across explicitly linked configuration.
+core/cross_repo.py	core	shipped; candidate runtime module	ozagia-federation (candidate; medium confidence) — Analysis across explicitly linked repository snapshots.
+core/deep_review/__init__.py	core	shipped package marker/facade; runtime role varies	ozagia-review
+core/deep_review/analyzers/__init__.py	core	shipped package marker/facade; runtime role varies	ozagia-review
+core/deep_review/analyzers/_bounded_read.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/data.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/dependencies.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/docs_api.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/failure_modes.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/license_policy.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/local_advisories.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/operations.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/profiles.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/analyzers/static.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/baseline.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/bench.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/collect.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/contract.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/model_pass.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/orchestrator.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/prioritization.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/range_review.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/reports.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/deep_review/verification.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-review
+core/delta.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Graph change records produced by reingest and edits.
+core/dependency_links.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Declared dependency relationships between federation members.
+core/deployment_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Helm and Kustomize structural graph extraction.
+core/environments.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Interpreter and environment capability discovery.
+core/evidence.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Read-side evidence joining for goals, runs, and tests.
+core/evidence_store.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Canonical durable evidence references and writes.
+core/failures.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Deterministic classification of task and test failures.
+core/federation.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Queries across indexed repository snapshots.
+core/federation_code.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Code search across federation members.
+core/files.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Created-file ledger, manifests, routing, and cleanup state.
+core/fingerprint.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Repository fingerprints used to track run freshness.
+core/gate_policy.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Per-project assurance requirements for gates and evidence.
+core/git_safety.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Fail-closed Git invocation for repository inspection.
+core/gitops_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded Argo CD and Flux declaration extraction.
+core/goals.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Persisted repository goals addressed by graph keys.
+core/grant_lifecycle.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Host-side lifecycle and validation of resource grants.
+core/graph_engine.py	core	shipped; candidate runtime module	ozagia-graph-engine (candidate; medium confidence) — Graph query protocol, session cache and async speculation service consuming index surfaces.
+core/hooks.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Explicit, reversible Git hook installation and removal.
+core/iac_check.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Offline Terraform/OpenTofu source checks.
+core/iac_findings.py	core	shipped; candidate runtime module	ozagia-security (candidate; low confidence) — Bounded import of untrusted SARIF findings.
+core/inference_profiles.py	core	shipped; candidate runtime module	ozagia-config (candidate; low confidence) — Operator-defined launch profile configuration; file is untracked.
+core/infra_discovery.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded infrastructure source discovery.
+core/infra_query.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Source-attributed queries over infrastructure graph nodes.
+core/instruction_map.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Canonical structured instruction maps.
+core/instruction_store.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Instruction map objects and outcome-journal references.
+core/inventory.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Inventory of Ozagia's declared surfaces.
+core/jq.py	core	shipped; candidate runtime module	ozagia-intent (candidate; low confidence) — Bounded JSON query support for repository questions.
+core/keys.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Stable graph node key definitions.
+core/kubernetes_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded Kubernetes manifest graph extraction.
+core/library_hints.py	core	shipped; candidate runtime module	ozagia-review (candidate; medium confidence) — Changed-symbol/library-first advisory consumed by code review, repo scan, CLI and daemon.
+core/live.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Strict handling of supplied local live-state artifacts.
+core/local_capacity.py	core	shipped; candidate runtime module	ozagia-work (candidate; low confidence) — Capacity fixture used for work admission and orchestration.
+core/log_inspect.py	core	shipped; candidate runtime module	ozagia-report (candidate; high confidence) — Bounded, redacted inspection of caller-selected logs.
+core/manifests.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Dependency manifest parsing shared by repository analysis.
+core/memory.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Graph snapshot construction, query, and journal facade.
+core/mesh.py	core	shipped; candidate runtime module	ozagia-mesh (candidate; medium confidence) — Local session, lease, mail, link and delegation coordination state.
+core/migrate.py	core	shipped; candidate runtime module	ozagia-config (candidate; high confidence) — Legacy project settings migration.
+core/model_graph.py	core	shipped; candidate runtime module	ozagia-model-api (candidate; high confidence) — Model profile matching and model-space relationships.
+core/model_sources.py	core	shipped; candidate runtime module	ozagia-model-api (candidate; high confidence) — Cached model metadata source handling.
+core/models.py	core	shipped; candidate runtime module	ozagia-model-api (candidate; high confidence) — Model registry, configuration overlay, and resolution.
+core/module_build.py	core	shipped; candidate runtime module	ozagia-work (candidate; low confidence) — Preview-first project module scaffolding workflow.
+core/ocelot_code.py	core	shipped; candidate runtime module	ozagia-review (candidate; high confidence) — Optional structural clustering for review findings.
+core/oidc.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — OIDC sign-in and PKCE handling.
+core/openapi.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — OpenAPI document graph indexing.
+core/ops.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Append-only resumable-work operation receipts.
+core/ops_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Static graph extraction for local operations declarations.
+core/outcomes/__init__.py	core	shipped package marker/facade; runtime role varies	ozagia-outcomes
+core/outcomes/backend_effects.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/calendar_events.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/calendar_notifications.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/capacity.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/consultations.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/effects.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/errors.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/expertise.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/expertise_eval.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/expertise_package.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/expertise_package_signing.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/forecast.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/gates.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/inference.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/local_provider_fixture.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/measurements.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/operator_confirmation.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/peer_dispatch.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/portable_checkpoint.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/project_workspace.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/quota.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/reachability.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/records.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/return_summary.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/state.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/store.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/study_protocol_v4.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/telemetry_baseline.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/telemetry_membership.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/telemetry_queue.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/validation.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/view.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/worker.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/outcomes/workflow_contracts.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes
+core/owners.py	core	shipped; candidate runtime module	ozagia-coordinator (candidate; medium confidence) — Session ownership derived from liveness and Git state; journals are inputs.
+core/ozma_bridge.py	core	shipped; candidate runtime module	ozagia-federation (candidate; low confidence) — Typed messages and bounded inbox for the Ozma mesh bridge.
+core/ozma_mesh.py	core	shipped; candidate runtime module	ozagia-federation (candidate; low confidence) — Read-only identity mapping for mesh federation.
+core/prefetch.py	core	shipped; candidate runtime module	ozagia-intent (candidate; high confidence) — Offline context prefetch planning and accounting.
+core/preflight.py	core	shipped; candidate runtime module	ozagia-work (candidate; low confidence) — Planning for an optional isolated infrastructure task pass.
+core/proactive_context.py	core	shipped; candidate runtime module	ozagia-intent (candidate; high confidence) — Freshness-aware context retrieval orchestration.
+core/process_discovery.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Read-only discovery of local development and release processes.
+core/process_interop.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Interoperability reports for process planning.
+core/process_organisation.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Parsing and resolving process-organization manifests.
+core/process_planner.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Advisory plans composed from process discovery and configuration.
+core/process_platform.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Process plan and platform receipt exchange.
+core/profile/__init__.py	core	shipped package marker/facade; runtime role varies	ozagia-profile
+core/profile/analyze.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/profile/collect.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/profile/graph.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/profile/ingest.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/profile/model.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/profile/report.py	core	shipped; runtime capability (support exceptions individually unresolved)	ozagia-profile
+core/project_backup.py	core	shipped; candidate runtime module	ozagia-store (candidate; low confidence) — Backups of project registry and outcomes state.
+core/project_invariants.py	core	shipped; candidate runtime module	ozagia-config (candidate; high confidence) — Project-declared behavioral invariants.
+core/project_registry.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Owner-local persisted project metadata.
+core/pulumi_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded Pulumi resource graph extraction.
+core/reference_sync.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Fast-forward synchronization of designated federation references.
+core/reingest.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Incremental graph snapshot updates.
+core/relay.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Policy-gated process relays and loopback forwarding.
+core/repo_bridges.py	core	shipped; candidate runtime module	ozagia-federation (candidate; medium confidence) — Adapter-declared relationships between repositories.
+core/repo_map.py	core	shipped; candidate runtime module	ozagia-index (candidate; medium confidence) — Ranked repository maps and impact queries.
+core/repo_relations.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Relationships between federation members.
+core/repo_review.py	core	shipped; candidate runtime module	ozagia-review (candidate; high confidence) — Deterministic whole-repository review.
+core/repo_scan.py	core	shipped; candidate runtime module	ozagia-report (candidate; high confidence) — Advisory repository scan and opportunity reporting.
+core/repo_shape.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Deterministic repository shape projection.
+core/research_index.py	core	shipped; candidate runtime module	ozagia-research (candidate; high confidence) — Read-only listing and bounded reads of research records.
+core/research_links.py	core	shipped; candidate runtime module	ozagia-outcomes (candidate; low confidence) — Research-to-goal links persisted in the outcomes journal.
+core/research_projection.py	core	shipped; candidate runtime module	ozagia-research (candidate; high confidence) — Read-only projection of retained research records.
+core/research_ui.py	core	shipped; candidate runtime module	ozagia-research (candidate; high confidence) — Read-only presentation views over research records.
+core/resource_grants.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Grant availability and readiness for resource use.
+core/resources.py	core	shipped; candidate runtime module	ozagia-process (candidate; medium confidence) — Host resource observation, admission, and enforcement.
+core/run_requests.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Persisted approval requests for runs.
+core/runtime.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Observed runtime state for configured processes and tunnels.
+core/rust_modules.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Cargo workspace module and import resolution.
+core/rust_tests.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Cargo test target and source mapping.
+core/search.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Lexical and graph-ranked code search.
+core/secrets.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Secret reference resolution and redaction at execution boundaries.
+core/sections.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Markdown and TeX section extraction and keys.
+core/security.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Offline security and antipattern scanning.
+core/self_graph.py	core	shipped; candidate runtime module	ozagia-capabilities (candidate; medium confidence) — System capability projection over declarations, inventory and daemon operations.
+core/services.py	core	shipped; candidate runtime module	ozagia-contracts (candidate; medium confidence) — Pure shared service contracts; opens no files, sockets or processes.
+core/session.py	core	shipped; candidate runtime module	ozagia-store (candidate; high confidence) — Replayable development-session state records.
+core/settings.py	core	shipped; candidate runtime module	ozagia-config (candidate; medium confidence) — Typed settings registry and repository configuration.
+core/status.py	core	shipped; candidate runtime module	ozagia-report (candidate; medium confidence) — Composed read-only repository status snapshot.
+core/structural_intent.py	core	shipped; candidate runtime module	ozagia-intent (candidate; high confidence) — High-confidence structural question classification.
+core/structured.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Structured file lookup and graph indexing.
+core/supergraph.py	core	shipped; candidate runtime module	ozagia-federation (candidate; high confidence) — Persisted cross-repository relationship graph.
+core/supply_chain.py	core	shipped; candidate runtime module	ozagia-supply-chain (candidate; high confidence) — Dependency supply-chain analysis exposed by dedicated CLI/MCP surfaces.
+core/symbol_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Symbol caller, callee, and impact graph.
+core/task_exec.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Opt-in local executor for bounded task steps.
+core/task_library.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Versioned task-class catalog and repository overrides.
+core/task_preflight.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Read-only readiness checks for goal work.
+core/task_profile.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Canonical task profile assembly.
+core/tasks.py	core	shipped; candidate runtime module	ozagia-work (candidate; medium confidence) — Bounded task specifications, runner, gates, and evidence.
+core/temp_space.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Managed temporary space, accounting, and cleanup.
+core/terraform_graph.py	core	shipped; candidate runtime module	ozagia-index (candidate; high confidence) — Bounded Terraform/OpenTofu structure extraction.
+core/test_coverage.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Test-link coverage projections from plans.
+core/testing.py	core	shipped; candidate runtime module	ozagia-work (candidate; high confidence) — Affected-test planning and deterministic test policy.
+core/toolchain.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — External tool requirements and approval planning.
+core/trust_boundary.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — Offline source trust-boundary flow analysis.
+core/upstream.py	core	shipped; candidate runtime module	ozagia-report (candidate; high confidence) — Consent-based diagnostic bundle generation.
+core/view.py	core	shipped; candidate runtime module	ozagia-report (candidate; high confidence) — Deterministic graph view model projection.
+core/webauthn.py	core	shipped; candidate runtime module	ozagia-security (candidate; high confidence) — WebAuthn credential and assurance handling.
+core/working_set.py	core	shipped; candidate runtime module	ozagia-store (candidate; medium confidence) — Persisted agent working-set state and handover text.
+core/worktree.py	core	shipped; candidate runtime module	ozagia-process (candidate; high confidence) — Read-only Git worktree and branch policy checks.
+daemon/__init__.py	daemon	shipped package marker/facade; runtime role varies	ozagia-daemon
+daemon/__main__.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/autostart.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/client.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/jobcli.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/jobs.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/protocol.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+daemon/server.py	daemon	shipped; runtime capability (support exceptions individually unresolved)	ozagia-daemon
+deepseek_recipe/__init__.py	deepseek_recipe	shipped package marker/facade; runtime role varies	ozagia-recipe
+deepseek_recipe/__main__.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/core.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/encoding.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/images.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/request.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/responses.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/stream.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/tokenizer.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+deepseek_recipe/tokens.py	deepseek_recipe	shipped; runtime capability (support exceptions individually unresolved)	ozagia-recipe
+doctor.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-diagnostics
+edit/__init__.py	edit	shipped package marker/facade; runtime role varies	ozagia-edit
+edit/code_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/cst.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/dispatch.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/hcl.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/json_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/key_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/lossless.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/markdown.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/py_tokens.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/replace.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/replace_worker.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/rust_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/span_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/txn.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+edit/yaml_edit.py	edit	shipped; runtime capability (support exceptions individually unresolved)	ozagia-edit
+engine_client.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-engine-protocol
+engine_http.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-engine-protocol
+eval/__init__.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/_safe_git.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/agent.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/ballot_repair.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/bench.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/compare.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/competing_receipts.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/context_continuity.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/coordinator_ablation.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/coordinator_forks.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_comparison.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_corpus.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_corpus_labels.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_corpus_score.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_fixture.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_labels.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_report.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/deep_review_static.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/developer_check.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/followup_claims.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/followup_context.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/followup_scope.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/fulfillment_build.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/hf_benchmarks.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/iac.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/iac_bench.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir_i1.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir_i1b.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir_l2_data.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir_primer02.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/instruction_ir_swe.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/lookup_binding.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/lookup_decision.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/outcomes_quota_calibration.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/process_effects.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/process_receipts.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/process_tree.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/reference_build.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/repair_source.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/research_paper.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/restored_receipt.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/resumption.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/retrieval.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/retrieval_ablation.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/search_fulfillment.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/shell_corpus.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/shell_interpretation.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/timing.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+eval/workboard_checks.py	eval	support/evaluation; public commands and effects retained	ozagia-eval
+federation_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-federation
+files_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-files
+goals_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+harness/__init__.py	harness	shipped package marker/facade; runtime role varies	ozagia-coordinator/runner (subunit mapping review required)
+harness/agent_service.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/agent_service_client.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/agent_workflow.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/context_cost.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/context_handover.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/coordinator.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/coordinator_admission.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/launch_status.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/native.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/opencode.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/paper_review.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/parked_verifier.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/progress.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/project_runner.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/repair_contract.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/review.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/roadmap_import.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/runner_activity.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/search_fulfillment.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/session.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/split_project_runner.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/structured_output.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_catalog.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_layout.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_logo.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_project_plan.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_reports.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_screen.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/terminal_workspace.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/tools.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+harness/workspace_brief.py	harness	shipped; runtime capability (support exceptions individually unresolved)	ozagia-coordinator/runner (subunit mapping review required)
+hooks_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-host-hook
+index/__init__.py	index	shipped package marker/facade; runtime role varies	ozagia-index
+index/rust_symbols.py	index	shipped; runtime capability (support exceptions individually unresolved)	ozagia-index
+index/scip.py	index	shipped; runtime capability (support exceptions individually unresolved)	ozagia-index
+index/tag_languages.py	index	shipped; runtime capability (support exceptions individually unresolved)	ozagia-index
+index/text_nodes.py	index	shipped; runtime capability (support exceptions individually unresolved)	ozagia-index
+instruction_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-instruction
+integrations/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-host-hook/extension (subunit review required)
+integrations/claude_code/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-host-claude
+integrations/claude_code/__main__.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-claude
+integrations/claude_code/hook.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-claude
+integrations/claude_code/install.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-claude
+integrations/codex/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-host-codex
+integrations/codex/__main__.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-codex
+integrations/codex/hook.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-codex
+integrations/codex/install.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-codex
+integrations/hookcore.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-hook/extension (subunit review required)
+integrations/iac/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-iac
+integrations/iac/adapter.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-iac
+integrations/iac/ops.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-iac
+integrations/kiro/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-host-kiro
+integrations/kiro/__main__.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-kiro
+integrations/kiro/hook.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-kiro
+integrations/kiro/install.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-kiro
+integrations/mcp/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-mcp
+integrations/mcp/graph_surface.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-mcp
+integrations/mcp/outcomes.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-mcp
+integrations/mcp/project_tests.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-mcp
+integrations/mcp/server.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-mcp
+integrations/mcp/sre.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-mcp
+integrations/ocelot/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-ocelot
+integrations/ocelot/__main__.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_boot.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_cli.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_context.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_doctor.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_engine.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_eval.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_hook.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_research.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_seed_edit.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/ocelot/workspace_validate.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ocelot
+integrations/opencode/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-host-opencode
+integrations/opencode/__main__.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-opencode
+integrations/opencode/inference.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-opencode
+integrations/opencode/install.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-opencode
+integrations/outcomes/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-outcomes/backends
+integrations/outcomes/aws_ec2_emulator.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/backend_adapter.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/calendar_file_source.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/calendar_ics.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/calendar_notification_dispatch.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/calendar_notify_supervisor.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/calendar_url_source.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/dev_manager.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/effect_validation.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/evidence_import.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/expertise_fetch.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/host_client.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/local_ntfy.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/local_policy.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/manual.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/podman_local.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/settings_skill.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/ssh_backend_adapter.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/ssh_executor.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/ssh_worker.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/telemetry_baseline_config.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/outcomes/tracker.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-outcomes/backends
+integrations/ozma/__init__.py	integrations	shipped package marker/facade; runtime role varies	ozagia-ozma
+integrations/ozma/context.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ozma
+integrations/ozma/inference_contract.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-ozma
+integrations/presence.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-hook/extension (subunit review required)
+integrations/session_profile.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-hook/extension (subunit review required)
+integrations/tenet.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-hook/extension (subunit review required)
+integrations/versions.py	integrations	shipped; runtime capability (support exceptions individually unresolved)	ozagia-host-hook/extension (subunit review required)
+intent/__init__.py	intent	shipped package marker/facade; runtime role varies	ozagia-intent
+intent/affected.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/affected_cargo.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/call_paths.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/cargo.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/common.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/compound.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/edit.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/ledger.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/lint.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/live_hints.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/ops_logs.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/patch.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/paths.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/process_graph.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/read.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/replace.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/run.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/search.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/shell.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/shell_graph.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/shellfs.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+intent/structural.py	intent	shipped; runtime capability (support exceptions individually unresolved)	ozagia-intent
+jobs.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-process
+languages/__init__.py	languages	shipped package marker/facade; runtime role varies	ozagia-language-support
+languages/c.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/cpp.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/go.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/java.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/kotlin.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/lua.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/model.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/python.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/rust.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/swift.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages/typescript.py	languages	shipped; runtime capability (support exceptions individually unresolved)	ozagia-language-support
+languages_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-language-support
+library_hints_cli.py	package-root	shipped; candidate runtime module	ozagia-intent (candidate; medium confidence) — CLI surface for advisory library hints.
+log_inspect_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-diagnostics
+lsp.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-lsp
+mesh_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-federation
+migration/__init__.py	migration	shipped package marker/facade; runtime role varies	ozagia-migration
+migration/hints.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration/inventory.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration/match.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration/report.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration/scaffold.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration/tasks.py	migration	shipped; runtime capability (support exceptions individually unresolved)	ozagia-migration
+migration_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-lifecycle
+model_api/__init__.py	model_api	shipped package marker/facade; runtime role varies	ozagia-model-api
+model_api/cache.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/edit.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/errors.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/interact.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/negotiate.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/policy.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/project.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+model_api/schema.py	model_api	shipped; runtime capability (support exceptions individually unresolved)	ozagia-model-api
+models_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-model-api
+module_build_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-devtools
+ocelot_code_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-index
+outcomes_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-outcomes
+overview_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-report
+process_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-process
+profile_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-profile
+relay_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-federation
+repo_scan_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-index
+research/__init__.py	research	shipped package marker/facade; runtime role varies	ozagia-research
+research/appraisal.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/argument.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/checks.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/citation_graph.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/citation_resolution.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/construction.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/contradiction.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/document_claims.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/document_ingest.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/extraction.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/fallback.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/fetch.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/finite_formula.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/formula.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/formula_resolution.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/formula_sympy.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/graph.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/holdings.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/latex_render.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/lean.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/living_review.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/manuscript.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/markdown_reader.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/mcp.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/membership.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/model.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/native.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/ocelot_projection.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/ocelot_reconcile.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/ocr.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/paper.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/paper_review.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/pdf.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/pdf_claims.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/positions.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/provenance.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/providers.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/references.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/review.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/review_ledger.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/runtime.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/search.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/semantic.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/semantic_reconcile.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/service.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/source_formats.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/sources.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/structured_review.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/tei.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/terms.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/tex_reader.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/theory.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/trace.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research/zotero.py	research	shipped; runtime capability (support exceptions individually unresolved)	ozagia-research
+research_ui_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-research
+resources_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-files
+secrets_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-security
+security_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-security
+selfinstall.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-lifecycle
+session_profile_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-profile
+settings_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-settings
+status_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-report
+supply_chain_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-supply-chain
+task_library_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+task_preflight_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+tasks_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+temp_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work
+testing_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-quality
+toolchain_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-language-support
+upstream_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-supply-chain
+view_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-report
+view_html.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-report
+worktree_cli.py	package-root	shipped; runtime/support by entrypoint/import	ozagia-work

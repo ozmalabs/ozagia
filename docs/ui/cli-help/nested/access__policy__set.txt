@@ -1,0 +1,41 @@
+usage: ozagia access policy set [-h] --project PROJECT
+                                [--decision {automatic,confirm,reauthenticate,physical,terminal}]
+                                [--evidence {automatic,confirm,reauthenticate,physical,terminal}]
+                                [--gate GATE=LEVEL] [--clear-gate GATE]
+                                [--runs-preset {open,single-user,team}]
+                                [--runs-start {owner,approver,contributor}]
+                                [--runs-approval {none,approver}]
+                                [--runs-level {confirm,reauthenticate,physical}]
+                                [--runs-quota-required |
+                                --no-runs-quota-required]
+
+options:
+  -h, --help            show this help message and exit
+  --project PROJECT
+  --decision {automatic,confirm,reauthenticate,physical,terminal}
+                        level for gate decisions
+  --evidence {automatic,confirm,reauthenticate,physical,terminal}
+                        level for evidence records
+  --gate GATE=LEVEL     override the level for one gate (repeatable)
+  --clear-gate GATE     remove a gate's override (repeatable)
+  --runs-preset {open,single-user,team}
+                        set every run field to a preset; field flags below
+                        then override it. single-user: Only the owner starts
+                        runs from the site. Each run asks for a Confirm step,
+                        which is one click.; team: Contributors send run
+                        requests for an approver to decide; approvers and
+                        owners start runs directly, with a Confirm step.;
+                        open: Any contributor starts a run from the site
+                        directly, with a Confirm step.
+  --runs-start {owner,approver,contributor}
+                        the lowest role that may start or continue runs from
+                        the site
+  --runs-approval {none,approver}
+                        approver: a start waits for an approver's decision
+  --runs-level {confirm,reauthenticate,physical}
+                        the assurance the starter (or the approver) meets to
+                        send a run
+  --runs-quota-required
+                        refuse site runs unless a quota window is active
+  --no-runs-quota-required
+                        do not require an active quota window for site runs

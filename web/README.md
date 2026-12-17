@@ -10,12 +10,12 @@ runtime. The plan is
 ```
 npm --prefix web ci
 npm --prefix web run build
-.venv/bin/python -m ozagia.console --ui next --open
+.venv/bin/python -m ozagia.console --open
 ```
 
-`--ui next` serves this site at `/` and at every app path. Without it the
-console serves the classic UI at `/`. `/classic` always serves the classic
-console.
+The console serves this site at `/` and at every app path. The old
+`/classic` URL redirects to `/system`, and `--ui next` is still accepted for
+existing deployments.
 
 For live reload, start a console on port 8765 (`--port 8765 --token dev`), open
 `http://127.0.0.1:8765/?token=dev` once to set the cookie, then run

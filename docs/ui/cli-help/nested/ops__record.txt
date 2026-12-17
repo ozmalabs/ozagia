@@ -1,0 +1,9 @@
+usage: ozagia ops record [-h] [--record RECORD] [--record-file RECORD_FILE]
+                         [--root ROOT] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --record RECORD       JSON object, or - for stdin
+  --record-file RECORD_FILE
+  --root ROOT
+  --json

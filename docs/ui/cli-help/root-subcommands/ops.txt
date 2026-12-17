@@ -1,0 +1,9 @@
+usage: ozagia ops [-h] {record,resume} ...
+
+positional arguments:
+  {record,resume}
+    record         append one redacted ops receipt
+    resume         show a bounded ops handoff
+
+options:
+  -h, --help       show this help message and exit

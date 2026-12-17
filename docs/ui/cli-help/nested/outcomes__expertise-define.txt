@@ -1,0 +1,31 @@
+usage: ozagia outcomes expertise-define [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --expertise-id EXPERTISE_ID
+                                        --version VERSION
+                                        --scope-ref SCOPE_REF
+                                        --content-file CONTENT_FILE
+                                        --provenance-ref PROVENANCE_REF
+                                        [--applicability-file APPLICABILITY_FILE]
+                                        [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --expertise-id EXPERTISE_ID
+                        stable expertise identifier
+  --version VERSION     next immutable version number
+  --scope-ref SCOPE_REF
+                        intent or linked project scope
+  --content-file CONTENT_FILE
+                        UTF-8 expertise content file (max 8000 chars)
+  --provenance-ref PROVENANCE_REF
+                        source/evidence reference; repeat to provide multiple
+                        sources
+  --applicability-file APPLICABILITY_FILE
+                        JSON object describing when this expertise applies
+  --actor ACTOR         audit label only; not authenticated identity

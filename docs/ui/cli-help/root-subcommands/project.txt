@@ -1,0 +1,30 @@
+usage: ozagia project [-h] [--root ROOT] [--name NAME]
+                      [--repository REPOSITORY] [--state-dir STATE_DIR]
+                      [--default-state-dir] [--include-archived]
+                      [--limit LIMIT] [--input INPUT] [--output OUTPUT]
+                      [--verify VERIFY] [--apply] [--json]
+                      {list,history,add,update,archive,restore,export,import,backup}
+                      [project_id]
+
+positional arguments:
+  {list,history,add,update,archive,restore,export,import,backup}
+  project_id
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           owner repository/state root
+  --name NAME
+  --repository REPOSITORY
+                        project repository path
+  --state-dir STATE_DIR
+                        project outcomes state directory
+  --default-state-dir   explicitly use the repository's default outcomes
+                        directory
+  --include-archived
+  --limit LIMIT         maximum audit entries to show (1-500)
+  --input INPUT         project export JSON to review/import
+  --output OUTPUT       new destination directory for a project state backup
+  --verify VERIFY       verify an existing backup directory against its
+                        manifest
+  --apply               apply a validated import preview
+  --json

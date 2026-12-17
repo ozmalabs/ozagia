@@ -1,0 +1,24 @@
+usage: ozagia outcomes expertise-score [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --cases-file CASES_FILE
+                                       [--authoring-ms AUTHORING_MS]
+                                       [--review-ms REVIEW_MS]
+                                       [--maintenance-ms MAINTENANCE_MS]
+                                       [--authoring-cost-microusd AUTHORING_COST_MICROUSD]
+                                       [--review-cost-microusd REVIEW_COST_MICROUSD]
+                                       [--maintenance-cost-microusd MAINTENANCE_COST_MICROUSD]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --cases-file CASES_FILE
+                        bounded JSON array of paired cases
+  --authoring-ms AUTHORING_MS
+  --review-ms REVIEW_MS
+  --maintenance-ms MAINTENANCE_MS
+  --authoring-cost-microusd AUTHORING_COST_MICROUSD
+  --review-cost-microusd REVIEW_COST_MICROUSD
+  --maintenance-cost-microusd MAINTENANCE_COST_MICROUSD

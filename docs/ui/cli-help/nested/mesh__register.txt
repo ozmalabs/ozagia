@@ -1,0 +1,19 @@
+usage: ozagia mesh register [-h] [--root ROOT] [--json] [--harness HARNESS]
+                            [--session SESSION] [--pid PID]
+                            [--worktree WORKTREE] [--branch BRANCH]
+                            [--exposure {none,read,coordinate,supervise}]
+                            [--source {cli,harness,host,model,other}]
+                            [--capability CAPABILITY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --harness HARNESS     harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION     session id (default: OZAGIA_MESH_SESSION)
+  --pid PID
+  --worktree WORKTREE
+  --branch BRANCH
+  --exposure {none,read,coordinate,supervise}
+  --source {cli,harness,host,model,other}
+  --capability CAPABILITY

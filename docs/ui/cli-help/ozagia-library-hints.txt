@@ -1,0 +1,12 @@
+usage: python -m ozagia.library_hints_cli [-h] {detect,explain,feedback} ...
+
+advisory library-first hints for a diff or changed list
+
+positional arguments:
+  {detect,explain,feedback}
+    detect              detect hints for a diff or paths
+    explain             explain a symbol, capability or package
+    feedback            record local accepted/ignored feedback
+
+options:
+  -h, --help            show this help message and exit

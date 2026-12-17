@@ -1,0 +1,22 @@
+usage: ozagia outcomes settings-preview [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --transaction TRANSACTION
+                                        --values-file VALUES_FILE
+                                        [--policy-ref {ozagia.settings.operator-approval.v1}]
+                                        [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --transaction TRANSACTION
+                        stable settings transaction ID
+  --values-file VALUES_FILE
+                        JSON object of typed registry values
+  --policy-ref {ozagia.settings.operator-approval.v1}
+                        trusted code-owned operator approval policy
+  --actor ACTOR         audit label only; not authenticated identity

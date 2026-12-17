@@ -104,7 +104,8 @@ def test_a_run_for_a_goal_whose_map_is_carried_says_so_in_the_text_and_binds_no_
     assert plan.instruction_digest is None and plan.instruction["state"] == "carried"
     no_goal = bridge.plan_start(who, _projects(service), _payload(USER_TEXT, intent=None))
     assert plan.digest == gate_policy.digest(bridge_module.run_binding(
-        PROJECT, None, plan.text_sha, bridge_module.TIMEOUT_DEFAULT_S, plan.policy_version))
+        PROJECT, None, plan.text_sha, bridge_module.TIMEOUT_DEFAULT_S, plan.policy_version,
+        inference={"model_override": None}))
     assert no_goal.digest != plan.digest  # the note is in the text, so the text digest differs
     result = _start(bridge, who, service, _payload(USER_TEXT))
     session = result["session"]

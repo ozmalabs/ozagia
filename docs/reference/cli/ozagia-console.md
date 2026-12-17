@@ -17,7 +17,7 @@ usage: ozagia-console [-h] [--root ROOT] [--host HOST] [--port PORT] [--open]
                       [--oidc-client-id ID] [--oidc-client-secret-file PATH]
                       [--public-url URL] [--allow-remote-writes]
                       [--auto-decide-interval SECONDS] [--agent-service PATH]
-                      [--ui {classic,next}]
+                      [--ui {next}]
 ```
 
 | option | type | values | default | help |
@@ -39,4 +39,4 @@ usage: ozagia-console [-h] [--root ROOT] [--host HOST] [--port PORT] [--open]
 | `--allow-remote-writes` |  |  |  | accept writes from signed-in principals on a non-loopback bind (requires --oidc-issuer; roles still apply) |
 | `--auto-decide-interval` | int |  |  | let the gate policy decide pending gates whose automatic-v1 conditions hold, checking every SECONDS (at least 15). Off by default. Needs a console that accepts writes: a local token console, or --oidc-issuer with --allow-remote-writes |
 | `--agent-service` |  |  |  | the owner's agent service socket. The Run lens uses it on request and never starts it; refused with --public-read-only |
-| `--ui` |  |  | `classic` | site served at / (default: classic). 'next' serves the new site built from web/; /classic always serves the classic console |
+| `--ui` |  |  | `next` | compatibility flag for existing deployments; the site is served at / |

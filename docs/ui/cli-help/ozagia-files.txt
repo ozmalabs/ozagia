@@ -1,0 +1,18 @@
+usage: ozagia-files [-h]
+                    {list,scan,explain,orphans,cleanup,trash,restore,route} ...
+
+track created files and route Markdown without deleting
+
+positional arguments:
+  {list,scan,explain,orphans,cleanup,trash,restore,route}
+    list                list ledger records
+    scan                record current untracked/added files
+    explain             why does this file exist?
+    orphans             unreferenced notes/scratch/unknown files
+    cleanup             dry-run cleanup, or apply a token
+    trash               list trash runs or purge old ones
+    restore             restore files from a trash run
+    route               classify a Markdown path
+
+options:
+  -h, --help            show this help message and exit

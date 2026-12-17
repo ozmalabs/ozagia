@@ -4,7 +4,9 @@
   import type { GoalPayload } from '../../lib/types';
   import OperationDialog from '../OperationDialog.svelte';
 
-  let { open = $bindable(false), goal, ondone }: { open?: boolean; goal: GoalPayload; ondone: () => void } = $props();
+  let { open = $bindable(false), goal, ondone, onstale }: {
+    open?: boolean; goal: GoalPayload; ondone: () => void; onstale: () => void;
+  } = $props();
 
   let outcome = $state('');
   let criteriaText = $state('');
@@ -53,6 +55,7 @@
   intro="A revision replaces the goal's current wording. The journal keeps every earlier revision."
   {problem}
   {problemField}
+  conflictRecovery={{ code: 'stale_intent_revision', label: 'Close and refresh goal', refresh: onstale }}
   confirmLabel="Record revision {goal.revision.revision + 1}"
   effects={[
     { label: 'Journal', value: `${goal.project_name} outcomes journal` },

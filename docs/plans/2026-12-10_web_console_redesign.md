@@ -1,7 +1,6 @@
 # Ozagia site: one workspace for projects, agents and research
 
-Status: **direction agreed 2026-12-10; R0 to R6 implemented; R7 acceptance remains.** Owner decisions are recorded below. Remaining questions are
-listed at the end. See [R0 checkpoint](#r0-checkpoint-2026-12-10).
+Status: **R0–R6 implemented; R7 automated checks and hosted recovery rehearsed; human acceptance remains.** Owner decisions are recorded below. See [R7 checkpoint](#r7-checkpoint-2026-12-11) and [Finish R7 with representative decisions](#finish-r7-with-representative-decisions).
 
 Builds on the [website and project management stream](2026-12-04_website_project_management_stream.md)
 (Stream B) and replaces its current console UI. It keeps Stream B's authority
@@ -212,6 +211,8 @@ association and who made it.
 
 - **Home is "Needs you":** the ranked attention inbox across the projects the
   viewer can see, followed by the Running strip.
+  People who can create goals have a labelled **Describe a goal** composer
+  directly below the page heading, visible without scrolling.
 - **Left rail:** scope (projects, goals, investigations) and System. It
   collapses to icons on narrow screens and becomes a sheet on mobile.
 - **Goal view:** one header (outcome, state, project, last change) and the
@@ -229,7 +230,8 @@ association and who made it.
 - **Inspector:** a right-hand drawer for anything that explains or proves:
   evidence, revision diff, journal events, tracker history, provenance.
 - **Composer:** creates a standalone goal or messages the coordinator for the
-  open goal. Same commands as the TUI.
+  open goal. On pages other than Home, it stays in the bottom dock. Same
+  commands as the TUI.
 - **Command palette (⌘K / Ctrl+K, `/` in the composer):** TUI command names
   (`/scope`, `/link`, `/draft`, `/review-draft`, `/open`, `/coordinate` …)
   plus navigation.
@@ -995,14 +997,15 @@ Open:
    them later.
 2. **A human screen-reader pass**, using the checklist in the R7
    accessibility report.
-3. **System section.** After the sessions, move the classic operator views
-   (graph, status, worktree, testing, actions) under System, then retire
-   `/classic`.
+3. **System section.** The native System page starts with workspace health,
+   puts diagnostics behind a disclosure, and groups worktree checks and test
+   selection under **Review a change**. The packaged site is now the only UI;
+   `/classic` redirects to System. The operator workflows are mapped below.
 4. **Runs started in the terminal** are not in the inbox, and the bridge
    cannot see continuations sent from the terminal (see follow-ups).
-5. **CI on `05f8522` is red.** `REPO_SHAPE.md` was not regenerated, and
-   `test_graph_surface.py::test_full_surface_unchanged` needs its expected
-   surface updated if the new tools are intended.
+
+The repository shape and expected MCP surface failures noted at `05f8522`
+were addressed on main (`8625d60`, `c15dba1`).
 
 ## Open questions
 
@@ -1022,7 +1025,27 @@ goal, inspect supporting evidence, correct the scope and recover a draft without
 coaching. Record success, time, misleading labels and keyboard or
 assistive-technology barriers per task.
 
-Retain the December 11 restore and failure drills as separate evidence. Rehearse a
-stale browser revision and reconnect during an acknowledgement. Require accessible
-focus recovery and an unambiguous journal result. Check operator-view parity
-before retiring the classic route.
+Retain the December 11 restore and failure drills as separate evidence.
+[The December 14 browser recovery rehearsal](../results/2026-12-14_r7_browser_recovery.md)
+covers a stale goal revision and a lost response to a committed revision. Reconnect
+during a journaled acknowledgement still depends on the Stream A event review
+and implementation. Representative hosted acceptance remains open.
+
+### Operator workflows for classic retirement
+
+| Operator question | Where it belongs | Remaining work |
+|---|---|---|
+| Is the workspace healthy? | System → Workspace health | Findings first; graph, resource, and created-file reports are available under health checks. |
+| What changed, and what should I test? | System → Review a change | Worktree findings and test selection are available. Verify parity for comparison metadata and selection limits. |
+| Which code and relationships explain this change? | System → Explore code relationships | Filter nodes by label, key or type, follow incoming and outgoing relationships, and narrow the aperture around a node. Verify behavior with representative graph snapshots. |
+| What is running, and what is waiting? | Runs → Project runner activity | Project selection, current phases, blockers and attempt history are available alongside agent sessions. The view distinguishes journal records from process observations. Verify hosted access and representative run data. |
+| What would this maintenance action do? | System → Workspace health → Preview workspace maintenance | Choose a component and see the expected effect, observed state, preconditions, and risks. The interface is preview-only. |
+
+For individual coordinator sessions, **Run → Activity graph** follows the
+live worker feed in the browser. In the terminal, `/activity` opens the same
+kind of view as a tree of the coordinator, workers, and reported edits. Use
+Ctrl+T to cycle worklog tabs, Page Up/Down to scroll, and Ctrl+W to inspect
+worker sessions. Active lanes carry a quiet signal, with a brighter packet
+when a worker reports new calls or edits. Signals stop on cancellation and
+become static with `OZAGIA_REDUCED_MOTION=1`. Motion does not represent tool
+throughput, and a reported edit does not establish that the outcome was verified.

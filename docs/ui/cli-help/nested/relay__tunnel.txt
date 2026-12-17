@@ -1,0 +1,16 @@
+usage: ozagia relay tunnel [-h] --spec SPEC --target TARGET
+                           [--local-port LOCAL_PORT] [--allow-live]
+                           [--allow-network] [--ephemeral] [--hold]
+                           [--timeout-s TIMEOUT_S] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --spec SPEC           JSON chain spec, or - for stdin
+  --target TARGET       HOST:PORT
+  --local-port LOCAL_PORT
+  --allow-live
+  --allow-network
+  --ephemeral
+  --hold
+  --timeout-s TIMEOUT_S
+  --json

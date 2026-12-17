@@ -1,0 +1,20 @@
+usage: ozagia outcomes quota settle [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    --reservation-id RESERVATION_ID
+                                    --disposition {settled,released}
+                                    [--actual-units ACTUAL_UNITS]
+                                    [--now-ms NOW_MS]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --reservation-id RESERVATION_ID
+                        reservation to settle
+  --disposition {settled,released}
+  --actual-units ACTUAL_UNITS
+                        measured actual units (default 0)
+  --now-ms NOW_MS       settlement time override for fixtures

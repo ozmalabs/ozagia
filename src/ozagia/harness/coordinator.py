@@ -8,7 +8,7 @@ import subprocess
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from time import monotonic
 from types import SimpleNamespace
 from pathlib import Path
@@ -25,6 +25,8 @@ from ozagia.core.log_inspect import LogInspectError, atomic_write
 from ozagia.core.outcomes.errors import OutcomeError
 
 MAX_WORKER_STEPS = 8
+MAX_PLAN_WORKERS = 12
+_WORKER_ID_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}')
 TEST_PLAN_NOTE = (
     ' Before editing, use ozagia_checks_dev_plan_tests for the proposed source paths. '
     'Match relevant test cases to the requested behavior and public examples. '
@@ -131,11 +133,40 @@ def _structured_json(text):
         raise
 
 
+_REAL_BOUNDARY_RE = re.compile(
+    r'(?i)\b(?:external|network|internet|remote|credentials?|secrets?|sensitive|'
+    r'deploy|push|publish|download|fetch|permissions?|unauthori[sz]ed|privileges?|'
+    r'shell|api keys?|live services?|outside (?:the )?(?:workspace|repository|repo|sandbox))\b'
+)
+_STAGED_SCOPE_RE = re.compile(
+    r'(?i)(?:'
+    r'more than one (?:bounded )?(?:editing )?assignments?|'
+    r'multiple (?:bounded )?(?:editing )?assignments?|'
+    r'(?:cannot|can not|won\'t|does not) fit (?:in|into) (?:one|a single) (?:bounded )?(?:editing )?assignment|'
+    r'(?:later|subsequent|remaining|future) (?:sequential )?(?:bounded )?(?:editing )?assignments?|'
+    r'(?:multi[- ]?stage|staged|(?:several|multiple|later|subsequent|remaining) stages?)|'
+    r'(?:this|the) (?:assignment|stage) covers only (?:stage \d+|\b)|'
+    r'covers only stage \d+|'
+    r'stage \d+ of \d+|'
+    r'full [^.\n]{0,80} requires (?:later|subsequent|remaining)|'
+    r'(?:build|test|verification|cargo)[^.\n]{0,60}(?:remain|remains|is|are) pending locally|'
+    r'pending local verification'
+    r')'
+)
+
+
+def _scope_only_boundary(boundary):
+    """True when a model used boundary for staged scope rather than blocked access."""
+    return bool(boundary and _STAGED_SCOPE_RE.search(boundary) and not _REAL_BOUNDARY_RE.search(boundary))
+
+
 @dataclass(frozen=True)
 class Assignment:
     title: str
     task: str
     steps: int = 4
+    id: str = ''
+    depends_on: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -152,8 +183,12 @@ class Plan:
         return sum(step.steps for step in self.workers) + (self.follow_up.steps if self.follow_up else 0)
 
     def payload(self):
-        return {'goal': self.goal, 'kind': self.kind, 'workers': [vars(step) for step in self.workers],
-                 'follow_up': vars(self.follow_up) if self.follow_up else None, 'model': self.model}
+        return {'goal': self.goal, 'kind': self.kind,
+                'workers': [{'id': step.id, 'title': step.title, 'task': step.task, 'steps': step.steps,
+                             'depends_on': list(step.depends_on)} for step in self.workers],
+                'follow_up': ({'title': self.follow_up.title, 'task': self.follow_up.task,
+                               'steps': self.follow_up.steps} if self.follow_up else None),
+                'model': self.model}
 
     @classmethod
     def local_edit(cls, request, *, model=None):
@@ -170,27 +205,77 @@ class Plan:
                 raise ValueError(f'{name} exceeds {limit} characters.')
             return display(value.strip())
 
-        def assignment(value):
+        def assignment(value, index):
             steps = value.get('steps', 4)
             if type(steps) is not int or not 1 <= steps <= MAX_WORKER_STEPS:
                 raise ValueError('Invalid worker step budget.')
+            node_id = value.get('id')
+            if node_id in (None, ''):
+                node_id = f'task-{index + 1}'
+            if not isinstance(node_id, str) or not _WORKER_ID_RE.fullmatch(node_id):
+                raise ValueError('Assignment id must be 1–64 letters, digits, or ._:-.')
+            raw_deps = value.get('depends_on', [])
+            if raw_deps is None:
+                raw_deps = []
+            if not isinstance(raw_deps, list) or any(not isinstance(dep, str) for dep in raw_deps):
+                raise ValueError('Assignment depends_on must be a list of ids.')
+            dependencies = tuple(raw_deps)
+            if len(set(dependencies)) != len(dependencies):
+                raise ValueError('Assignment depends_on contains duplicates.')
             return Assignment(field(value['title'], 'Assignment title', ASSIGNMENT_TITLE_LIMIT),
-                              field(value['task'], 'Assignment task', ASSIGNMENT_TASK_LIMIT), steps)
+                              field(value['task'], 'Assignment task', ASSIGNMENT_TASK_LIMIT), steps,
+                              id=node_id, depends_on=dependencies)
+
+        def validate_graph(items):
+            by_id = {}
+            for item in items:
+                if item.id in by_id:
+                    raise ValueError(f'Duplicate assignment id {item.id!r}.')
+                by_id[item.id] = item
+            children = {item.id: [] for item in items}
+            for item in items:
+                for dependency in item.depends_on:
+                    if dependency == item.id:
+                        raise ValueError('Assignment cannot depend on itself.')
+                    if dependency not in by_id:
+                        raise ValueError(f'Unknown assignment dependency {dependency!r}.')
+                    children[dependency].append(item.id)
+            indegree = {item.id: len(item.depends_on) for item in items}
+            queue = [item.id for item in items if indegree[item.id] == 0]
+            visited = 0
+            while queue:
+                node = queue.pop(0)
+                visited += 1
+                for child in children[node]:
+                    indegree[child] -= 1
+                    if indegree[child] == 0:
+                        queue.append(child)
+            if visited != len(items):
+                raise ValueError('Assignment dependencies must be acyclic.')
 
         try:
             data = _structured_json(text)
             workers = data['workers']
-            if not isinstance(workers, list) or not 1 <= len(workers) <= 3:
-                raise ValueError('Expected one to three workers.')
+            if not isinstance(workers, list) or not 1 <= len(workers) <= MAX_PLAN_WORKERS:
+                raise ValueError('Expected one to twelve workers.')
             follow_up = data.get('follow_up')
             kind = data.get('kind', 'investigation')
             if kind not in {'estimate', 'investigation', 'implementation'}:
                 raise ValueError('Unknown requested outcome.')
-            if kind == 'implementation' and len(workers) != 1:
-                raise ValueError('Only one worker may edit a workspace in a plan.')
+            if kind != 'implementation' and len(workers) > 3:
+                raise ValueError('Expected one to three workers.')
+            items = [assignment(value, index) for index, value in enumerate(workers)]
+            explicit_graph = any(isinstance(value, dict)
+                                 and ('depends_on' in value or value.get('id') not in (None, ''))
+                                 for value in workers)
+            if kind == 'implementation' and len(items) > 1 and not explicit_graph:
+                items = [item if index == 0 else Assignment(
+                    item.title, item.task, item.steps, id=item.id, depends_on=(items[index - 1].id,))
+                    for index, item in enumerate(items)]
+            validate_graph(items)
             boundary = data.get('boundary')
-            return cls(field(data['goal'], 'Goal', PLAN_GOAL_LIMIT), tuple(map(assignment, workers)),
-                       assignment(follow_up) if follow_up is not None else None,
+            return cls(field(data['goal'], 'Goal', PLAN_GOAL_LIMIT), tuple(items),
+                       assignment(follow_up, 0) if follow_up is not None else None,
                        kind, field(boundary, 'Boundary', PLAN_BOUNDARY_LIMIT) if boundary else '')
         except (AttributeError, KeyError, TypeError, ValueError) as exc:
             reason = ('not a single JSON plan' if isinstance(exc, json.JSONDecodeError) else
@@ -262,6 +347,9 @@ class Coordinator:
     def __init__(self, exe, options, emit, cancellation, directory: Path):
         self.exe, self.emit, self.cancellation = exe, emit, cancellation
         self.directory = directory
+        self.role_models = options if isinstance(options, dict) else {}
+        if isinstance(options, dict):
+            options = []
         self.options = []
         for index, option in enumerate(options[:-1]):
             if option in {'--model', '-m'} and not options[index + 1].startswith('-'):
@@ -270,9 +358,16 @@ class Coordinator:
         self.options.extend(['--agent', name])
         self.planner = name + '-plan'
         self.reviewer = name + '-budget-review'
-        self.model = self.options[1] if self.options[0] == '--model' else None
+        self.model = self.role_models.get('worker') or (self.options[1] if self.options[0] == '--model' else None)
         self.context_limit = context_limit()
         self.planning_checkpoint = None
+
+    def model_options(self, agent):
+        if self.role_models:
+            role = 'planner' if agent == self.planner else 'reviewer' if agent == self.reviewer else 'worker'
+            model = self.role_models.get(role)
+            return ['--model', model, '--agent', agent] if model else ['--agent', agent]
+        return [*self.options[:-1], agent]
     def environment(self, agent, steps, *, kind, edit_paths=()):
         actions = () if kind in {'plan', 'roadmap-review'} else ('read', 'glob', 'grep')
         if kind == 'implementation':
@@ -310,7 +405,7 @@ class Coordinator:
                 peak = max(peak, occupied_tokens(value) or 0)
 
         state = SimpleNamespace(request=None, session=None)
-        code = run_turn(state, self.exe, [*self.options[:-1], agent], prompt, collect,
+        code = run_turn(state, self.exe, self.model_options(agent), prompt, collect,
                         env=self.environment(agent, DECISION_STEPS, kind='plan'),
                         cancellation=self.cancellation, finish_reasons=finish_reasons)
         if code or backend_failed:
@@ -335,7 +430,7 @@ class Coordinator:
                   f'assignment task {ASSIGNMENT_TASK_LIMIT}, boundary {PLAN_BOUNDARY_LIMIT}. ')
         prompt = ('Plan the requested outcome. Do not run tools. Return only JSON: '
                   '{"goal":"<specific intended result>","kind":"implementation",'
-                  '"workers":[{"title":"...","task":"...","steps":4}],'
+                  '"workers":[{"id":"core","title":"...","task":"...","steps":4,"depends_on":[]}],'
                   '"follow_up":null,"boundary":null}. ' + limits +
                   'Use goal for a concise, standalone statement of the intended result in your own words, '
                   'not a copy of the user message. Name the thing being changed or investigated and the '
@@ -344,19 +439,27 @@ class Coordinator:
                   'estimate, implementation, or investigation. Choose estimate for an estimate, '
                   'implementation for explicit requests to add, change, fix, or remove project functionality '
                   '(for example, add a logo to a UI), and investigation for read-only questions. '
-                  'Use one editing worker for implementation or 1–3 independent read-only workers otherwise. '
-                  'Estimate model steps as an integer 1–8 per worker. If implementation needs more than '
-                  'one bounded editing assignment, state that in boundary rather than underestimating. '
+                  'Use one editing worker for a simple implementation. For a large or multi-stage implementation, '
+                  'return a dependency graph (DAG) of workers: 2–12 nodes, each with a short unique id, title, task, '
+                  'steps, and depends_on listing the ids that must finish first. Use parallel branches for '
+                  'independent work that can run after the same prerequisites, and a node with several depends_on '
+                  'entries for work that needs all of them. Do not flatten branching work into a linear list of '
+                  'stages, and do not narrow the request to only its first task: include the full graph, and the '
+                  'terminal will ask the person to confirm the full graph before starting it. '
+                  'Use 1–3 independent read-only workers for investigations. '
+                  'Estimate model steps as an integer 1–8 per worker as a planning estimate; the terminal does not '
+                  'impose a fixed model-step cap on a local implementation unless a hard quota applies. '
                   'An optional follow_up is one '
                   'read-only cross-check. Workers can inspect local source with read, glob, and grep; '
                   'editing workers also have edit tools. These tools do not require shell. '
                   'Workers may use the exact local Git inspection commands ' + ', '.join(LOCAL_INSPECTION_COMMANDS) + '. '
                   'Set boundary only if the core deliverable cannot proceed without external access, sensitive '
-                  'paths, or a command outside that allowance. Never set boundary merely because running tests, '
-                  'building, or previewing terminal output would verify a local implementation. Assign the local '
-                  'implementation and report that verification as pending instead. '
+                  'paths, or a command outside that allowance. Never set boundary merely because the work is large, '
+                  'spans several stages or files, needs more than one editing pass, or because running tests, '
+                  'building, or previewing terminal output would verify a local implementation. For a multi-stage '
+                  'local request, include the full dependency graph in workers with ids and depends_on, and leave '
+                  'boundary null. Assign the local implementation and report that verification as pending instead. '
                   'Assign the requested deliverable, not merely planning it.\n\nRequest:\n' + request)
-        from dataclasses import replace
         try:
             plan = Plan.parse(self.structured_turn(self.planner, prompt))
         except ValueError as exc:
@@ -367,10 +470,14 @@ class Coordinator:
                 raise
             try:
                 retry = ('Return one raw JSON object, no tools or Markdown. Fields: goal (specific short '
-                         'outcome), kind (implementation, investigation, or estimate), workers (1–3 objects '
-                         'with title, task, and steps from 1 to 8), follow_up (null), boundary (null or '
-                         'explanation of required additional access). Use one worker for edits. '
-                         'Preserve all requested deliverables; unavailable test execution alone is not a boundary. '
+                         'outcome), kind (implementation, investigation, or estimate), workers (for implementation '
+                         '1–12 DAG nodes with id, title, task, steps from 1 to 8, and depends_on ids; for '
+                         'investigation or estimate 1–3 objects with title, task, and steps), follow_up (null), '
+                         'boundary (null or explanation of required additional access). Preserve all requested '
+                         'deliverables; a large or multi-stage implementation must include the full acyclic '
+                         'dependency graph, with parallel branches and join dependencies where appropriate, not '
+                         'only the first task or a flattened list of stages. Large or multi-stage local work and '
+                         'pending local verification are not boundaries. '
                          + limits +
                           '\n\nRequest:\n' + request if isinstance(exc, EmptyDecision) else
                           f'The previous response was rejected: {exc}\nProduce one raw JSON object '
@@ -381,6 +488,29 @@ class Coordinator:
                     raise
                 self.planning_checkpoint = None
                 return Plan.local_edit(local_edit, model=self.model)
+        if (plan.boundary and _scope_only_boundary(plan.boundary)
+                and plan.kind == 'implementation' and len(plan.workers) == 1):
+            if self.cancellation.requested:
+                raise ValueError('The planner narrowed a multi-stage local request to one task. '
+                                 'No workers started. Retry.')
+            retry_scope = ('Return one raw JSON object, no tools or Markdown. List the full dependency graph (DAG) '
+                           'of the requested local implementation as workers with unique ids, titles, tasks, steps, '
+                           'and depends_on ids (2–12 workers), including parallel branches and join dependencies, '
+                           'instead of narrowing to the first task. Do not use boundary for scope, size, multiple '
+                           'tasks, or pending local verification. Fields: goal, kind, workers, follow_up, boundary. '
+                           + limits + '\n\nRequest:\n' + request)
+            try:
+                plan = Plan.parse(self.structured_turn(self.planner, retry_scope))
+            except ValueError:
+                if local_edit is None:
+                    raise
+                self.planning_checkpoint = None
+                return Plan.local_edit(local_edit, model=self.model)
+        if plan.boundary and _scope_only_boundary(plan.boundary):
+            if plan.kind == 'implementation' and len(plan.workers) == 1:
+                raise ValueError('The planner narrowed a multi-stage local request to one task. '
+                                 'No workers started. Retry.')
+            plan = replace(plan, boundary='')
         if local_edit is not None and not self.cancellation.requested:
             # A verified narrow edit request can proceed even if the planner
             # confuses optional terminal verification with a prerequisite.
@@ -405,7 +535,8 @@ class Coordinator:
                   'The hard cap and permission scope cannot change. Preserve the requested outcome and criteria. '
                   'Return JSON only: {"decision":"approve|replan|escalate|reject","reason":"...",'
                   '"plan":null}. For replan, include the revised plan with goal, kind, workers '
-                  '(title, task, steps), and optional follow_up.\n\n' + json.dumps(context, ensure_ascii=False))
+                  '(id, title, task, steps, depends_on), and optional follow_up.\n\n'
+                  + json.dumps(context, ensure_ascii=False))
         text = self.structured_turn(self.reviewer, prompt)
         envelope = _structured_json(text)
         if not isinstance(envelope, dict) or envelope.get('decision') not in {'approve', 'replan', 'escalate', 'reject'}:
@@ -453,7 +584,7 @@ class Coordinator:
         config = json.loads(env['OPENCODE_CONFIG_CONTENT'])
         config['compaction'] = {'auto': False}
         env['OPENCODE_CONFIG_CONTENT'] = json.dumps(config)
-        code = run_turn(state, self.exe, [*self.options[:-1], self.reviewer], prompt, collect, env=env,
+        code = run_turn(state, self.exe, self.model_options(self.reviewer), prompt, collect, env=env,
                         cancellation=self.cancellation)
         if code or failed or self.cancellation.requested:
             raise ValueError('Could not produce a tools-off progress handover.')
@@ -672,7 +803,7 @@ class Coordinator:
                 stop_worker = cancellation.cancel
                 self.cancellation.bind(stop_worker)
                 try:
-                    code = run_turn(state, self.exe, self.options, next_prompt, collect, env=env,
+                    code = run_turn(state, self.exe, self.model_options(self.options[-1]), next_prompt, collect, env=env,
                                     cancellation=cancellation, **({'cwd': cwd} if cwd is not None else {}),
                                     **({'fork': True} if checkpoint and not evidence_retry else {}))
                 finally:

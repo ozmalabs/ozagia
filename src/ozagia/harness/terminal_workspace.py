@@ -83,6 +83,7 @@ class Workspace:
         self.session: str | None = None
         self.request: str | None = None
         self.intent: str | None = None
+        self.pending_plan: dict | None = None
 
     def projects(self) -> list[dict]:
         return [row for row in list_projects(self.root)

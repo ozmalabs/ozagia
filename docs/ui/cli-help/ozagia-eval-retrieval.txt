@@ -1,0 +1,31 @@
+usage: ozagia-eval-retrieval [-h] [--root ROOT] [--tasks TASKS]
+                             [--budgets BUDGETS] [--arms ARMS] [--cache CACHE]
+                             [--memory MEMORY] [--allow-stale] [--limit LIMIT]
+                             [--out-json JSON_OUT] [--out-md MARKDOWN_OUT]
+                             [--json] [--quiet]
+
+Deterministic, offline repo-map retrieval evaluation.
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root to evaluate (default: ocelot)
+  --tasks TASKS         explicit task JSON (default:
+                        evaluation/repo_map/tasks.json; v2 is
+                        evaluation/repo_map/tasks_v2.json)
+  --budgets BUDGETS     comma-separated token budgets (default: 500,900,1500)
+  --arms ARMS           comma-separated arms: baseline,dev_context,dev_repo_ma
+                        p,both,grep,code_search
+  --cache CACHE         repo-map tag cache path (default: <state
+                        dir>/eval_tags.json)
+  --memory MEMORY       dev-memory snapshot path (default:
+                        <root>/.ozagia/graph.json)
+  --allow-stale         evaluate dev_context/both even when the dev-memory
+                        snapshot is stale (the report records it)
+  --limit LIMIT         evaluate only the first N tasks (deterministic)
+  --out-json, --json-out JSON_OUT
+                        write the full JSON report to this path
+  --out-md, --markdown-out MARKDOWN_OUT
+                        write the markdown report to this path
+  --json                print JSON instead of markdown when no output path is
+                        given
+  --quiet               suppress stdout

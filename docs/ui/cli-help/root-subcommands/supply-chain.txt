@@ -1,0 +1,10 @@
+usage: ozagia supply-chain [-h] {check,rules,explain} ...
+
+positional arguments:
+  {check,rules,explain}
+    check               inventory dependencies and run the offline rules
+    rules               list the rule catalogue
+    explain             explain one rule
+
+options:
+  -h, --help            show this help message and exit

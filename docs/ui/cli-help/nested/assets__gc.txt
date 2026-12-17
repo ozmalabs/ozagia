@@ -1,0 +1,11 @@
+usage: ozagia assets gc [-h] [--root ROOT] [--json] [--max-bytes B]
+                        [--max-inodes N] [--older-than D] [--apply]
+
+options:
+  -h, --help      show this help message and exit
+  --root ROOT     repository root
+  --json          print JSON
+  --max-bytes B
+  --max-inodes N
+  --older-than D  only unused for D (bare = days; s/m/h/d suffixes accepted)
+  --apply         refused in this stage; the plan is dry-run only

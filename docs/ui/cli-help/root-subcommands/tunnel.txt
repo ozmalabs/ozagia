@@ -1,0 +1,11 @@
+usage: ozagia tunnel [-h] {status,list,start,stop} ...
+
+positional arguments:
+  {status,list,start,stop}
+    status              show configured and observed tunnels
+    list                list configured tunnels
+    start               open one configured tunnel and hold it in this process
+    stop                stop a tunnel held by this process
+
+options:
+  -h, --help            show this help message and exit

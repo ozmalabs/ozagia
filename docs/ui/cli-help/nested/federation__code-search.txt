@@ -1,0 +1,14 @@
+usage: ozagia federation code-search [-h] [--limit LIMIT] [--root ROOT]
+                                     [--repo ROOTS] [--json] [--no-sync]
+                                     query
+
+positional arguments:
+  query
+
+options:
+  -h, --help     show this help message and exit
+  --limit LIMIT
+  --root ROOT    discovery anchor (default: current repository)
+  --repo ROOTS   explicit federation member; repeat to select several
+  --json         print the complete JSON result
+  --no-sync      do not update designated reference checkouts

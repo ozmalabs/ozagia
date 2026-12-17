@@ -1,0 +1,9 @@
+usage: ozagia goal show [-h] [--root ROOT] [--json] id
+
+positional arguments:
+  id
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository root
+  --json       print JSON

@@ -1,0 +1,19 @@
+usage: ozagia mesh ozma ack [-h] [--root ROOT] [--json] [--harness HARNESS]
+                            [--session SESSION] [--accepted | --rejected]
+                            [--reason REASON]
+                            msg_id
+
+positional arguments:
+  msg_id
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)
+  --accepted         also queue a typed ack{accepted:true} (requires
+                     host/coordinate)
+  --rejected         also queue a typed ack{accepted:false} (requires
+                     host/coordinate)
+  --reason REASON

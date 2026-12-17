@@ -1,0 +1,13 @@
+usage: ozagia-profile [-h] {ingest,run,compare,formats} ...
+
+Join profiler/telemetry artifacts to the repository graph
+
+positional arguments:
+  {ingest,run,compare,formats}
+    ingest              read one artifact and report hotspots
+    run                 run an explicitly allowed profiler command
+    compare             compare two profile artifacts
+    formats             list supported artifacts
+
+options:
+  -h, --help            show this help message and exit

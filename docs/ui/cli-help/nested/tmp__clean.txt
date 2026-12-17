@@ -1,0 +1,14 @@
+usage: ozagia tmp clean [-h] [--root ROOT] [--json] [--apply] [--expired]
+                        [--older-than D] [--max-total-bytes B] [--id ID]
+
+options:
+  -h, --help           show this help message and exit
+  --root ROOT          repository root
+  --json               print JSON
+  --apply              perform the plan (the default is a dry run)
+  --expired            select entries whose TTL has elapsed
+  --older-than D       select entries unused for D (bare = days; s/m/h/d
+                       suffixes accepted)
+  --max-total-bytes B  delete oldest eligible entries until the total is at
+                       most B bytes
+  --id ID              restrict to ID (repeatable)

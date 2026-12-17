@@ -413,7 +413,7 @@ def test_an_unconfirmed_follow_up_is_not_reported_as_replayed(service, monkeypat
     real = bridge._rpc
 
     def timed_out(op, **data):
-        if op == "submit":
+        if op in {"submit", "submit_bound"}:
             raise RunError(503, "agent_service_unavailable", "timed out", reason="timeout")
         return real(op, **data)
 
@@ -438,7 +438,7 @@ def test_a_turn_the_service_has_is_reported_as_replayed(service, monkeypatch):
 
     def accepted_then_timed_out(op, **data):
         reply = real(op, **data)
-        if op == "submit":
+        if op in {"submit", "submit_bound"}:
             raise RunError(503, "agent_service_unavailable", "timed out", reason="timeout")
         return reply
 

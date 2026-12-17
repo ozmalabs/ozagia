@@ -1,0 +1,19 @@
+usage: ozagia outcomes decision-record [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --gate-id GATE_ID
+                                       --decision {approved,rejected}
+                                       [--detail DETAIL]
+                                       [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --gate-id GATE_ID     gate ID
+  --decision {approved,rejected}
+  --detail DETAIL       bounded audit note
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

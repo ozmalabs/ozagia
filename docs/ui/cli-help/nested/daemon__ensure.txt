@@ -1,0 +1,10 @@
+usage: python -m ozagia.daemon ensure [-h] [--root ROOT] [--sock SOCK]
+                                      [--wait S] [--idle-timeout S]
+
+options:
+  -h, --help        show this help message and exit
+  --root ROOT
+  --sock SOCK
+  --wait S          seconds to wait for the daemon to answer (default: 10)
+  --idle-timeout S  the started daemon's idle timeout (default: 1800; 0:
+                    never)

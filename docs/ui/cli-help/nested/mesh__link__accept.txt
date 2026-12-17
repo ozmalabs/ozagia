@@ -1,0 +1,13 @@
+usage: ozagia mesh link accept [-h] [--root ROOT] [--json] [--harness HARNESS]
+                               [--session SESSION]
+                               link_id
+
+positional arguments:
+  link_id
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)

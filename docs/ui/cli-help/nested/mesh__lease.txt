@@ -1,0 +1,13 @@
+usage: ozagia mesh lease [-h] {list,status,acquire,renew,release,takeover} ...
+
+positional arguments:
+  {list,status,acquire,renew,release,takeover}
+    list                list leases
+    status              lease or mesh status
+    acquire             acquire or queue a lease
+    renew               renew a held lease
+    release             release a held lease
+    takeover            take over an explicitly expired lease
+
+options:
+  -h, --help            show this help message and exit

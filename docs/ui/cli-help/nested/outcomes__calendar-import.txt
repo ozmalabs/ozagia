@@ -1,0 +1,23 @@
+usage: ozagia outcomes calendar-import [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --ics-file ICS_FILE
+                                       --source-id SOURCE_ID
+                                       [--policy {inspect,notify,proceed}]
+                                       [--default-timezone DEFAULT_TIMEZONE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --ics-file ICS_FILE   local .ics file to read
+  --source-id SOURCE_ID
+                        stable private label for this calendar source
+  --policy {inspect,notify,proceed}
+                        scheduled policy (default inspect; no work runs during
+                        import)
+  --default-timezone DEFAULT_TIMEZONE
+                        IANA timezone for DATE-only events (default UTC;
+                        pinned in the import fact)

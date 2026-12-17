@@ -1,0 +1,18 @@
+usage: ozagia tmp list [-h] [--root ROOT] [--json] [--all]
+                       [--kind {scratch,agent,check,eval,engine,cache,other}]
+                       [--session SESSION] [--owned | --unowned]
+                       [--sort {allocated,apparent,files,inodes,age}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --all                 include released and expired records
+  --kind {scratch,agent,check,eval,engine,cache,other}
+                        only this kind
+  --session SESSION     only this session id, or HARNESS:ID
+  --owned               only owned entries
+  --unowned             only unowned entries
+  --sort {allocated,apparent,files,inodes,age}
+                        order: largest allocated/apparent/files/inodes, or
+                        least recently used (age); default created-at

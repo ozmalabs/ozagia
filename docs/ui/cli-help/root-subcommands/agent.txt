@@ -1,0 +1,88 @@
+usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT |
+                    --opencode-ui | --prompt-file PROMPT_FILE] [--model MODEL]
+                    [--opencode-config PATH] [--clone] [--base BASE]
+                    [--keep-plugin] [--timeout TIMEOUT]
+                    [--sample-process-tree] [--python PYTHON]
+                    [--opencode OPENCODE] [--mcp {coding,research,combined}]
+                    [--mcp-tool-allow NAME | --mcp-tool-deny-all] [--research]
+                    [--runs-dir RUNS_DIR] [--no-managed-tmp] [--tmp-ttl D]
+                    [--clean-logs] [--resource-grant ID] [--approve-grant]
+                    [--allow-unbounded-grant] [--allow-keep-grant]
+                    [--grant-reason GRANT_REASON] [--repo-map]
+                    [--repo-map-tokens N] [--mesh | --no-mesh]
+                    [--mesh-model {none,read,coordinate,supervise}]
+
+Run OpenCode on a repository with the ozagia plugin and graph daemon. With a
+prompt: `opencode run`; without: the interactive TUI. Arguments after `--` go
+to opencode.
+
+options:
+  -h, --help            show this help message and exit
+  --workdir, --root WORKDIR
+                        repository (default: OZAGIA_ROOT or the git top level
+                        of the cwd)
+  --prompt PROMPT       run non-interactively with this prompt (sent on stdin,
+                        never in opencode's argv)
+  --opencode-ui         open OpenCode's own terminal interface
+  --prompt-file PROMPT_FILE
+                        read the prompt from a file (its contents go to stdin;
+                        the path is not passed to opencode)
+  --model, -m MODEL     provider/model, e.g. vllm/qwen3.8-27b
+  --opencode-config PATH
+                        layer provider settings from this OpenCode JSON config
+                        (provider, providers, model, small_model only) into
+                        the generated harness config; --model wins. Plugins,
+                        MCP servers, permissions, agents and tools are never
+                        copied, and the global config is not read implicitly
+  --clone               run in an isolated clone under the temp dir (kept)
+  --base BASE           with --clone: commit to check out (default HEAD)
+  --keep-plugin         leave .opencode/plugins/ozagia.js in the workdir
+  --timeout TIMEOUT     seconds before the session is killed (default: none)
+  --sample-process-tree
+                        sample this CLI process and all descendants once per
+                        second; write bounded RSS/PSS/process/thread peaks and
+                        samples to <run logs>/process_tree.json (up to one
+                        hour)
+  --python PYTHON       interpreter that `python` names in the agent's shell
+                        commands
+  --opencode OPENCODE   opencode executable (default: $OZAGIA_OPENCODE, which
+                        the installer sets to its pinned OpenCode; `system` or
+                        unset: `opencode` on PATH)
+  --mcp {coding,research,combined}
+                        also give the session the ozagia MCP server in this
+                        mode (research: the research tools; combined: coding
+                        and research)
+  --mcp-tool-allow NAME
+                        restrict the MCP server to this tool; repeat for each
+                        allowed tool
+  --mcp-tool-deny-all   expose no MCP tools in this session
+  --research            same as --mcp combined
+  --runs-dir RUNS_DIR   where run roots (logs, clones) go (default:
+                        <tmp>/ozagia_agent)
+  --no-managed-tmp      do not register the run root in the managed temp
+                        registry
+  --tmp-ttl D           managed run-root lifetime (default: 7 days; a bare
+                        number is days, or use an s/m/h/d suffix)
+  --clean-logs          after a successful run with no kept clone, delete the
+                        run root and scratch workspace (default: keep the
+                        logs)
+  --resource-grant ID   claim this resource grant for the session; repeatable
+  --approve-grant       host approval for the declared resource grants
+  --allow-unbounded-grant
+                        also allow an admin or unbounded resource grant
+  --allow-keep-grant    also allow a grant whose cleanup keeps resources
+  --grant-reason GRANT_REASON
+                        host reason recorded in each resource-grant claim
+  --repo-map            send a bounded, task-ranked repository map in the
+                        first model request (off by default)
+  --repo-map-tokens N   repo-map token budget with --repo-map, 200..8000
+                        (default: 1500)
+  --mesh                register this agent run in the local session mesh and
+                        pass a bounded metadata summary to the model context
+                        (default: [mesh] enabled or OZAGIA_MESH)
+  --no-mesh             do not join the session mesh, even when [mesh] enabled
+                        or OZAGIA_MESH says so
+  --mesh-model {none,read,coordinate,supervise}
+                        model exposure for the session mesh (default: [mesh]
+                        model, OZAGIA_MESH_MODEL, else read); coordinate adds
+                        the bounded ozagia_mesh tool

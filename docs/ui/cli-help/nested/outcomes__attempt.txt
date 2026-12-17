@@ -1,0 +1,16 @@
+usage: ozagia outcomes attempt [-h] [--root ROOT] [--state-dir STATE_DIR]
+                               [--json]
+                               {queue,start,finish} ...
+
+positional arguments:
+  {queue,start,finish}
+    queue               reserve one claimable work item as a queued attempt
+    start               start one ready work item as a durable attempt
+    finish              finish one running attempt with an explicit outcome
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON

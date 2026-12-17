@@ -1,0 +1,11 @@
+usage: ozagia assets verify [-h] [--root ROOT] [--json] [--all] [--hash] [ID]
+
+positional arguments:
+  ID
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository root
+  --json       print JSON
+  --all        verify every asset
+  --hash       also read and hash the file or declared digests

@@ -4,6 +4,7 @@ const port = Number(process.env.OZAGIA_E2E_PORT ?? 18780);
 const signinPort = port + 1;
 const runPort = port + 2;
 const signedSinglePort = port + 3;
+const signedModelPort = port + 14;
 const signedTeamPort = port + 4;
 const researchPort = port + 5;
 // Dedicated servers for the accessibility matrix, so its tests never share state with the mutating suites.
@@ -52,8 +53,15 @@ export default defineConfig({
     },
     {
       // Signed in, with a fake agent service, under the single-user default run policy.
-      command: `${python} serve_signed_run_fixture.py --port ${signedSinglePort} --seed-run`,
+      command: `${python} serve_signed_run_fixture.py --port ${signedSinglePort} --seed-run --inference-profiles`,
       url: `http://127.0.0.1:${signedSinglePort}/auth/login`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      stdout: 'pipe',
+    },
+    {
+      command: `${python} serve_signed_run_fixture.py --port ${signedModelPort} --opencode-models`,
+      url: `http://127.0.0.1:${signedModelPort}/auth/login`,
       reuseExistingServer: false,
       timeout: 30_000,
       stdout: 'pipe',
@@ -156,6 +164,11 @@ export default defineConfig({
       name: 'firefox-signed-single',
       testMatch: 'signed-runs.spec.ts',
       use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedSinglePort}` },
+    },
+    {
+      name: 'firefox-signed-model',
+      testMatch: 'inference-model.spec.ts',
+      use: { ...devices['Desktop Firefox'], baseURL: `http://127.0.0.1:${signedModelPort}` },
     },
     {
       name: 'firefox-research',

@@ -1,0 +1,15 @@
+usage: ozagia supply-chain check [-h] [--root ROOT] [--json] [--policy POLICY]
+                                 [--budget-s BUDGET_S]
+                                 [--max-findings MAX_FINDINGS]
+                                 [--fail-on {none,note,low,medium,high,critical}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           checkout to inspect (default: the repo root)
+  --json                print JSON
+  --policy POLICY       explicit supply-chain policy JSON path
+  --budget-s BUDGET_S   total time budget in seconds (default 30)
+  --max-findings MAX_FINDINGS
+                        finding cap (default 200)
+  --fail-on {none,note,low,medium,high,critical}
+                        exit 1 when a finding reaches this severity

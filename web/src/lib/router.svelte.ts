@@ -2,7 +2,7 @@
  * A small history router. Every view has a stable URL; the console serves the
  * app for any page path, so deep links and refresh work.
  *
- * Paths that belong to the server (/api, /classic, /assets) always load
+ * API paths, assets, and the legacy redirect always load
  * normally and are never intercepted.
  */
 import { savedScroll, saveScroll } from './place';

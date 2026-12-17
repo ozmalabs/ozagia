@@ -1,0 +1,16 @@
+usage: ozagia outcomes consultation-status [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --work-id WORK_ID
+                                           [--policy-file POLICY_FILE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     consultation work ID
+  --policy-file POLICY_FILE
+                        JSON consultation_policy.v1 snapshot; required before
+                        the first response

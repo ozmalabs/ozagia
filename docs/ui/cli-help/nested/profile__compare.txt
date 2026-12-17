@@ -1,0 +1,23 @@
+usage: ozagia profile compare [-h] [--root ROOT]
+                              [--format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}]
+                              [--weight-unit {auto,samples,microseconds,milliseconds,seconds}]
+                              [--interval-us INTERVAL_US] [--top TOP]
+                              [--no-graph] [--refresh] [--json]
+                              baseline current
+
+Ingest two artifacts and report measured self-time changes.
+
+positional arguments:
+  baseline              earlier artifact
+  current               later artifact
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}
+  --weight-unit {auto,samples,microseconds,milliseconds,seconds}
+  --interval-us INTERVAL_US
+  --top TOP             regressions/improvements to show (default 10)
+  --no-graph
+  --refresh
+  --json

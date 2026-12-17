@@ -1,0 +1,16 @@
+usage: ozagia outcomes quota [-h] [--root ROOT] [--state-dir STATE_DIR]
+                             [--json]
+                             {admit,settle,list} ...
+
+positional arguments:
+  {admit,settle,list}
+    admit               reserve work against caller-supplied quota windows
+    settle              settle a completed reservation or release unused work
+    list                read replay-validated quota reservations
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON

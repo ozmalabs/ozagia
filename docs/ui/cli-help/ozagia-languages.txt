@@ -1,0 +1,12 @@
+usage: ozagia languages [-h] {list,detect,ensure} ...
+
+per-language support packages, detection and installs
+
+positional arguments:
+  {list,detect,ensure}
+    list                list the per-language support packages
+    detect              detect languages and report component readiness
+    ensure              report and install missing language components
+
+options:
+  -h, --help            show this help message and exit

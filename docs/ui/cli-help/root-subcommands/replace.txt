@@ -1,0 +1,35 @@
+usage: ozagia replace [-h] [--glob GLOB] [--key KEY] [--regex] [--flags FLAGS]
+                      [--expect EXPECT] [--max-files MAX_FILES]
+                      [--max-matches MAX_MATCHES] [--apply]
+                      [--plan-id PLAN_ID] [--any-suffix]
+                      [--allow-parse-errors] [--no-gitignore] [--task TASK]
+                      [--root ROOT] [--json]
+                      pattern replacement
+
+Replace a literal (or with --regex, a Python re) pattern across the files of a
+scope, through the edit transaction. Preview by default; --apply writes each
+file with a backup and journals one entry.
+
+positional arguments:
+  pattern
+  replacement
+
+options:
+  -h, --help            show this help message and exit
+  --glob GLOB           root-relative glob (repeatable; ** crosses dirs)
+  --key KEY             node key whose span restricts matches (repeatable)
+  --regex               PATTERN is a Python re; REPLACEMENT may use \1,
+                        \g<name>
+  --flags FLAGS         regex flags: letters i,m,s,x,a
+  --expect EXPECT       refuse unless there are exactly N matches
+  --max-files MAX_FILES
+  --max-matches MAX_MATCHES
+  --apply               write the change (needs --plan-id)
+  --plan-id PLAN_ID     the preview's plan_id; --apply refuses unless the plan
+                        is still the preview's
+  --any-suffix          every file, not only text suffixes (dotfiles too)
+  --allow-parse-errors
+  --no-gitignore        also files .gitignore excludes
+  --task TASK           journal task label
+  --root ROOT           repository root
+  --json                print the result as JSON

@@ -1,0 +1,44 @@
+usage: ozagia outcomes measurement record [-h] [--root ROOT]
+                                          [--state-dir STATE_DIR] [--json]
+                                          --intent INTENT
+                                          --revision-hash REVISION_HASH
+                                          --kind {run_started,run_finished,decision_requested,decision_recorded,interruption,resume,rescue_steering,run_verified,first_useful_action,operator_attention,perceived_cognitive_load}
+                                          --measurement-id MEASUREMENT_ID
+                                          --run-id RUN_ID
+                                          --observed-at OBSERVED_AT
+                                          [--duration-ms DURATION_MS]
+                                          [--input-tokens INPUT_TOKENS]
+                                          [--output-tokens OUTPUT_TOKENS]
+                                          [--cost-microusd COST_MICROUSD]
+                                          [--related-id RELATED_ID]
+                                          [--rating RATING]
+                                          [--work-context {planning,implementation,review,recovery,other}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --revision-hash REVISION_HASH
+                        current intent revision hash
+  --kind {run_started,run_finished,decision_requested,decision_recorded,interruption,resume,rescue_steering,run_verified,first_useful_action,operator_attention,perceived_cognitive_load}
+  --measurement-id MEASUREMENT_ID
+                        stable idempotency ID for this event
+  --run-id RUN_ID       opaque run ID
+  --observed-at OBSERVED_AT
+                        observation time in epoch milliseconds
+  --duration-ms DURATION_MS
+                        elapsed run time or directly observed operator-
+                        attention time
+  --input-tokens INPUT_TOKENS
+  --output-tokens OUTPUT_TOKENS
+  --cost-microusd COST_MICROUSD
+  --related-id RELATED_ID
+                        related decision/evidence ID, or work/attempt ID for
+                        perceived_cognitive_load; resume measurement ID for
+                        first_useful_action
+  --rating RATING       optional 1–7 perceived cognitive-load self-rating
+  --work-context {planning,implementation,review,recovery,other}
+                        task context for perceived_cognitive_load

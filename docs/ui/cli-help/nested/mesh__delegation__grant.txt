@@ -1,0 +1,20 @@
+usage: ozagia mesh delegation grant [-h] [--root ROOT] [--json]
+                                    [--harness HARNESS] [--session SESSION]
+                                    --to H:S
+                                    --action {lease_release,mailbox_read,merge_on_behalf}
+                                    [--lease ID] [--mailbox] [--ttl TTL]
+                                    [--max-uses MAX_USES] [--reason REASON]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --harness HARNESS     harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION     session id (default: OZAGIA_MESH_SESSION)
+  --to H:S
+  --action {lease_release,mailbox_read,merge_on_behalf}
+  --lease ID
+  --mailbox
+  --ttl TTL
+  --max-uses MAX_USES
+  --reason REASON

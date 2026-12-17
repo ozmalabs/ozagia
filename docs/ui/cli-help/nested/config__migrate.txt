@@ -1,0 +1,10 @@
+usage: ozagia config migrate [-h] [--root ROOT] [--dry-run | --apply]
+                             [--confirm TOKEN] [--json]
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --dry-run        preview only (the default)
+  --apply          write the previewed values; needs --confirm
+  --confirm TOKEN  the token printed by a previous dry run
+  --json

@@ -1,0 +1,11 @@
+usage: ozagia instruction check [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json] (--file FILE | --goal ID)
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           owner repository root
+  --state-dir STATE_DIR
+                        journal directory (default: the root's state dir)
+  --json                print JSON
+  --file FILE           the map, as JSON
+  --goal ID             the goal whose map to check

@@ -1,0 +1,27 @@
+usage: ozagia tmp [-h]
+                  {list,status,audit,create,adopt,release,pin,unpin,touch,run,clean,gc,clean-legacy,path} ...
+
+Create, adopt, inspect, release and clean managed temporary directories. Paths
+are tracked in <state dir>/tmp/registry; cleanup is a dry run unless --apply
+is given.
+
+positional arguments:
+  {list,status,audit,create,adopt,release,pin,unpin,touch,run,clean,gc,clean-legacy,path}
+    list                list managed entries
+    status              usage and filesystem capacity
+    audit               read-only scan for untracked legacy temp artifacts
+    create              create one entry
+    adopt               track an existing path
+    release             release one entry
+    pin                 protect one entry
+    unpin               remove a pin
+    touch               move an entry's last-used time for LRU
+    run                 run a command with a managed entry as its temp dir
+    clean               plan or apply cleanup
+    gc                  plan or apply budget-driven garbage collection
+    clean-legacy        plan or apply cleanup of untracked legacy temp
+                        artifacts
+    path                print (and create) the default managed scratch root
+
+options:
+  -h, --help            show this help message and exit

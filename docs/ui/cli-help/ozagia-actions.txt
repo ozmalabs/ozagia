@@ -1,0 +1,12 @@
+usage: python -m ozagia.actions_cli [-h] {list,preview,apply} ...
+
+Preview, confirm and audit process/connection actions.
+
+positional arguments:
+  {list,preview,apply}
+    list                show supported actions
+    preview             describe an action without changing anything
+    apply               perform a previewed action with its confirmation token
+
+options:
+  -h, --help            show this help message and exit

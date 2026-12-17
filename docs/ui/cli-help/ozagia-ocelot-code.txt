@@ -1,0 +1,16 @@
+usage: python -m ozagia.ocelot_code_cli [-h]
+                                        {cluster,impact,patterns,status} ...
+
+optional Ocelot structural clustering for code findings; Ocelot is never
+installed or downloaded
+
+positional arguments:
+  {cluster,impact,patterns,status}
+    cluster             cluster findings from a JSON file
+    impact              cluster similar change shapes into candidate tests
+    patterns            cluster opportunities or graph file shapes into
+                        candidate architecture patterns
+    status              show the installer's resolved Ocelot status
+
+options:
+  -h, --help            show this help message and exit

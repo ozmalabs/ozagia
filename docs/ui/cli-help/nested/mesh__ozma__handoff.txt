@@ -1,0 +1,12 @@
+usage: ozagia mesh ozma handoff [-h] {list,show,accept,reject,complete} ...
+
+positional arguments:
+  {list,show,accept,reject,complete}
+    list                list handoffs
+    show                show one handoff
+    accept              accept an inbound handoff and queue an ack
+    reject              reject an inbound handoff and queue an ack
+    complete            mark a handoff complete and queue a handoff
+
+options:
+  -h, --help            show this help message and exit

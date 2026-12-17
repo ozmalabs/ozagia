@@ -1,0 +1,9 @@
+usage: ozagia mesh worktree [-h] {request,offer} ...
+
+positional arguments:
+  {request,offer}
+    request        lease an existing matching worktree and branch
+    offer          validate and optionally advertise a free worktree
+
+options:
+  -h, --help       show this help message and exit

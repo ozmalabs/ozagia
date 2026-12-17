@@ -1,0 +1,19 @@
+usage: ozagia outcomes advisory-timeout-scan [-h] [--root ROOT]
+                                             [--state-dir STATE_DIR] [--json]
+                                             --intent INTENT
+                                             --work-map-file WORK_MAP_FILE
+                                             --timeout-ms TIMEOUT_MS
+                                             [--limit LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-map-file WORK_MAP_FILE
+                        bounded JSON object mapping occurrence IDs to work IDs
+  --timeout-ms TIMEOUT_MS
+                        advisory timeout duration in milliseconds
+  --limit LIMIT         maximum due schedules to scan (maximum 1000)

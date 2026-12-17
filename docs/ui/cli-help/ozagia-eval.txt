@@ -1,0 +1,13 @@
+usage: ozagia-eval [-h] {validate,run,report} ...
+
+ozagia.eval.agent — end-to-end task-success harness for coding agents.
+
+positional arguments:
+  {validate,run,report}
+    validate            check pass-on-base and fail-after-break
+    run                 run drivers over tasks and arms
+    report              recompute timing and the report from a run JSON and
+                        its logs
+
+options:
+  -h, --help            show this help message and exit

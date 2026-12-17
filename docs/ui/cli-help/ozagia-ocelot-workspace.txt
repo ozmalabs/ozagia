@@ -1,0 +1,25 @@
+usage: ozagia-ocelot-workspace [-h]
+                               {status,doctor,seed,seeds,research,engine,validate,claim,edit,boot-edit,context,plan} ...
+
+query an indexed Ocelot checkout: seed impact, a scoped test plan, agent
+context, the Rust/Python/seed bridge, research links, validation, preview-
+first seed/boot editing, and a read-only engine/worktree doctor
+
+positional arguments:
+  {status,doctor,seed,seeds,research,engine,validate,claim,edit,boot-edit,context,plan}
+    status              engine, worktree and dataset readiness (no graph
+                        needed)
+    doctor              alias for status
+    seed                one seed with dependencies, tests and docs
+    seeds               census of indexed seeds and their test/boot coverage
+    research            research/evidence chain or research census
+    engine              Rust/Python/seed bridge query
+    validate            structural seed-manifest validation
+    claim               advisory burned-seed ledger overlap check
+    edit                preview-first semantic seed editing
+    boot-edit           explicit boot-list / seed-registry editing
+    context             compact agent context for this checkout
+    plan                affected-test plan or conservative full-gate fallback
+
+options:
+  -h, --help            show this help message and exit

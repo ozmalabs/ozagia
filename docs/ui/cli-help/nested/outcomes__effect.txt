@@ -1,0 +1,18 @@
+usage: ozagia outcomes effect [-h] [--root ROOT] [--state-dir STATE_DIR]
+                              [--json] --intent INTENT --attempt ATTEMPT
+                              --target TARGET --expected-base EXPECTED_BASE
+                              --new-text-file NEW_TEXT_FILE
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound outcome intent ID
+  --attempt ATTEMPT     bound attempt ID
+  --target TARGET       workspace-relative target
+  --expected-base EXPECTED_BASE
+                        expected target SHA-256
+  --new-text-file NEW_TEXT_FILE
+                        file containing exact replacement text

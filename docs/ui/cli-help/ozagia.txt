@@ -1,0 +1,74 @@
+usage: ozagia [-h] [--version] COMMAND ...
+
+The ozagia command: the graph, the daemon, the integrations and the agent.
+
+positional arguments:
+  COMMAND
+    project           manage local project registrations
+    doctor            inspect snapshot and optional tool availability
+    index             build or refresh the graph snapshot
+    agent             run an OpenCode session with the graph daemon
+    access            who may see and change which projects on a signed-in
+                      console (list|grant|revoke|system)
+    agent-service     local persistent agent service:
+                      serve|status|submit|session|drain|stop
+    daemon            the graph daemon: serve|ensure|ping|stats|shutdown
+                      (python -m ozagia.daemon)
+    bg                background jobs in the daemon: run|wait|list|log|stop
+                      (ozagia.daemon.jobcli)
+    mcp               the MCP server (ozagia.integrations.mcp.server)
+    eval              the break/fix agent eval (python -m ozagia.eval.agent)
+    check             run tests, report graph keys (python -m ozagia.check)
+    self              the installed ozagia: info|check|upgrade|uninstall
+    config            inspect settings, preview config writes and migrate
+                      .ozagia.toml (schema|get|values|set|migrate)
+    hooks             opt-in Git commit/push hooks (install|uninstall|status)
+    federation        read-only federated graph queries (status|search|node)
+    profile           ingest profiler/telemetry artifacts and join them to the
+                      graph (ingest|compare|formats)
+    profile-run       ==SUPPRESS==
+    install           install an integration into a workdir
+    job               wait for an explicitly named infrastructure job
+    ops               append-only ops receipts and handoffs
+    live              import/diff supplied live-state snapshots
+    iac               offline Terraform/OpenTofu checks
+    env               Python environments: which interpreter can run what
+                      (docs/environments.md); `env list|show`: declarative
+                      environment profiles
+    relay             policy-gated command and TCP relays
+    runtime           configured services, processes and tunnels
+    service           manage configured local services
+    process           manage local processes or plan project workflows
+    tunnel            configured relay tunnels and their live state
+    goal              graph-addressed goals:
+                      add|list|show|check|claim|drop|block|from-review
+    instruction       a goal's instruction map:
+                      show|set|confirm|render|validate
+    who               sessions that edited a file, and whether their edits are
+                      committed
+    replace           replace a pattern across files (preview unless --apply)
+    review-repo       deterministic review of the whole repository
+                      (docs/repo_review.md)
+    deep-review       compose an offline subject-based review report
+    preflight         dry-run IaC emulator plan
+    capabilities      list, show and audit declared capabilities (read-only)
+    engine            local read-only graph HTTP transport (serve/token)
+    task-preflight    read-only goal/task preflight (assessment, criteria,
+                      evidence)
+    overview (shape)  one deterministic source-shape reference: identity,
+                      layout, modules, docs, entry points, tests and commands,
+                      plus a labelled observed environment
+    languages         detect, report and install per-language support packages
+    supply-chain      offline supply-chain attack detection for dependency
+                      inputs
+    migration         Python-to-Rust migration status, tasks and scaffold
+                      preview
+    tmp               manage provenanced temporary space and clean it safely
+    assets            catalog durable datasets, models, corpora and caches;
+                      plan safe GC
+    mesh              local session peers, messages and advisory leases
+    outcomes          inspect, validate, reconcile or submit an outcome effect
+
+options:
+  -h, --help          show this help message and exit
+  --version           show program's version number and exit

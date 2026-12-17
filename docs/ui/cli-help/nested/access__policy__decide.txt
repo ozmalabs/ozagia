@@ -1,0 +1,6 @@
+usage: ozagia access policy decide [-h] [--project PROJECT] [--dry-run]
+
+options:
+  -h, --help         show this help message and exit
+  --project PROJECT  only this registered project (default: all)
+  --dry-run          report what would be approved; record nothing

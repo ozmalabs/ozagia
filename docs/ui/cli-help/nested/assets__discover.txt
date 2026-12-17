@@ -1,0 +1,9 @@
+usage: ozagia assets discover [-h] [--root ROOT] [--json] [--limit N]
+                              [--no-research]
+
+options:
+  -h, --help     show this help message and exit
+  --root ROOT    repository root
+  --json         print JSON
+  --limit N      most candidate entries to examine
+  --no-research  skip the research cache/fetch roots

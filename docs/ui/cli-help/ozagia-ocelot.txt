@@ -1,0 +1,15 @@
+usage: python -m ozagia.integrations.ocelot [-h]
+                                            {resolve,status,install,verify} ...
+
+resolve, install and verify a separate Ocelot checkout; Ocelot is not bundled
+and is never downloaded implicitly
+
+positional arguments:
+  {resolve,status,install,verify}
+    resolve             show the resolved Ocelot path
+    status              path, version, source, manifest and licence
+    install             install a pinned archive (dry run unless --apply)
+    verify              verify an installed manifest and files
+
+options:
+  -h, --help            show this help message and exit

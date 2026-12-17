@@ -1,0 +1,16 @@
+usage: ozagia outcomes work-retry [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                  [--json] --intent INTENT --work-id WORK_ID
+                                  [--reason REASON]
+                                  --idempotency-key IDEMPOTENCY_KEY
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     failed work ID
+  --reason REASON       bounded retry reason
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

@@ -1,0 +1,8 @@
+usage: ozagia iac [-h] {check} ...
+
+positional arguments:
+  {check}
+    check     source-only pre-plan checks
+
+options:
+  -h, --help  show this help message and exit

@@ -1,4 +1,4 @@
-"""Serving the built site (``--ui next``) beside the classic console."""
+"""Serving the packaged Ozagia site and its compatibility redirect."""
 from __future__ import annotations
 
 import http.client
@@ -47,15 +47,6 @@ def next_server(tmp_path: Path, web_dir: Path):
     thread.join(timeout=3)
 
 
-@pytest.fixture()
-def classic_server(tmp_path: Path, web_dir: Path):
-    server, thread = _start(tmp_path / "project", "classic")
-    yield server
-    server.shutdown()
-    server.server_close()
-    thread.join(timeout=3)
-
-
 def _get(server: console.ConsoleServer, target: str, *, method: str = "GET"):
     connection = http.client.HTTPConnection(
         server.server_address[0], server.server_port, timeout=5)
@@ -65,15 +56,6 @@ def _get(server: console.ConsoleServer, target: str, *, method: str = "GET"):
         return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
     finally:
         connection.close()
-
-
-def test_default_ui_is_classic_at_root(classic_server):
-    status, headers, body = _get(classic_server, "/")
-    assert status == 200
-    assert b"Ozagia workspace" in body
-    assert "'unsafe-inline'" in headers["content-security-policy"]
-    status, _, _ = _get(classic_server, "/system/components")
-    assert status == 404
 
 
 def test_next_ui_serves_site_at_root_and_app_paths(next_server):
@@ -88,11 +70,11 @@ def test_next_ui_serves_site_at_root_and_app_paths(next_server):
         assert "unsafe-inline" not in csp
 
 
-def test_classic_console_stays_available_under_next(next_server):
-    status, headers, body = _get(next_server, "/classic")
-    assert status == 200
-    assert b"Ozagia workspace" in body
-    assert "'unsafe-inline'" in headers["content-security-policy"]
+def test_retired_classic_bookmark_redirects_without_exposing_the_token(next_server):
+    status, headers, body = _get(next_server, f"/classic?token={next_server.state.token}")
+    assert status == 302 and body == b""
+    assert headers["location"] == "/system"
+    assert "HttpOnly" in headers["set-cookie"]
 
 
 def test_static_files_have_types_and_cache_rules(next_server):
@@ -166,7 +148,7 @@ def test_missing_build_reports_how_to_build(next_server, web_dir):
     (web_dir / "index.html").unlink()
     status, _, body = _get(next_server, "/")
     assert status == 503
-    assert b"web_ui_unavailable" in body and b"--ui classic" in body
+    assert b"web_ui_unavailable" in body and b"npm --prefix web run build" in body
 
 
 def test_unknown_ui_is_rejected(tmp_path):
@@ -176,7 +158,7 @@ def test_unknown_ui_is_rejected(tmp_path):
 
 def test_cli_accepts_ui_choice():
     assert console.build_parser().parse_args(["--ui", "next"]).ui == "next"
-    assert console.build_parser().parse_args([]).ui == "classic"
+    assert console.build_parser().parse_args([]).ui == "next"
 
 
 def test_committed_build_references_existing_assets():

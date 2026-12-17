@@ -1,0 +1,9 @@
+usage: ozagia config get [-h] [--root ROOT] [--json] key
+
+positional arguments:
+  key
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT
+  --json

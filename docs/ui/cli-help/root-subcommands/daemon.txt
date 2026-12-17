@@ -1,0 +1,11 @@
+usage: python -m ozagia.daemon [-h] {serve,ensure,ping,stats,shutdown} ...
+
+The ozagia graph daemon.
+
+positional arguments:
+  {serve,ensure,ping,stats,shutdown}
+    serve               load the graph and listen
+    ensure              start the daemon detached unless one answers
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,13 @@
+usage: ozagia hooks install [-h] [--pre-commit] [--pre-push] [--all] [--force]
+                            [--python PYTHON] [--root ROOT] [--json]
+
+options:
+  -h, --help       show this help message and exit
+  --pre-commit     the pre-commit hook (commit policy)
+  --pre-push       the pre-push hook (push policy)
+  --all            both hooks
+  --force          replace a hook that was not installed by ozagia
+  --python PYTHON  interpreter for the hook (default: the interpreter running
+                   ozagia, or $OZAGIA_HOOK_PYTHON)
+  --root ROOT
+  --json

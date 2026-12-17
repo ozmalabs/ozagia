@@ -1,0 +1,5 @@
+usage: ozagia process catalog [-h] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --json      emit the complete JSON report

@@ -1,0 +1,20 @@
+usage: ozagia task-preflight [-h] [--json] [--limit LIMIT] [--cursor CURSOR]
+                             [--root ROOT] [--checkout DIR] [--scope ENTRY]
+                             [--base BASE] [--timeout-s TIMEOUT_S]
+                             goal
+
+positional arguments:
+  goal                  goal id (g1 or goal:g1)
+
+options:
+  -h, --help            show this help message and exit
+  --json                print JSON
+  --limit LIMIT         criteria page size (default 25, max 200)
+  --cursor CURSOR       opaque criteria page cursor from a previous call
+  --root ROOT           repository root
+  --checkout DIR        additional checkout to include (repeatable)
+  --scope ENTRY         scope entry (repeatable; default: the goal's)
+  --base BASE           revision for changed-file discovery (default HEAD)
+  --timeout-s TIMEOUT_S
+                        caller-owned preflight timeout in seconds (default 30,
+                        max 600)

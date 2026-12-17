@@ -2,6 +2,7 @@
 import json
 import re
 import time
+from dataclasses import replace
 from uuid import uuid4
 
 from ozagia.core.outcomes.quota import active_hard_window_ids
@@ -13,6 +14,22 @@ from ozagia.harness.roadmap_import import pinned_excerpts
 from ozagia.harness.terminal_project_plan import is_project_plan_request, parse_proposal, record_plan
 from ozagia.harness.terminal_reports import implementation_lines, report_lines
 from ozagia.harness.terminal_workspace import display
+
+_CONFIRM_YES_RE = re.compile(
+    r'(?i)^\s*(?:yes|y|yeah|yep|sure|confirm(?:ed)?|proceed|go\s+ahead|ok(?:ay)?|'
+    r'start(?:\s+(?:it|the\s+chain|all(?:\s+stages)?))?)\b')
+_CONFIRM_NO_RE = re.compile(r'(?i)^\s*(?:no|n|nope|stop|cancel|don\'t|do\s+not|abort)\b')
+_CONFIRM_BLOCK_RE = re.compile(r'(?i)\b(?:no|not|don\'t|do\s+not|stop|cancel|but|except|instead|only)\b')
+
+
+def confirmation_reply(text):
+    """Classify a reply to a full-chain confirmation request."""
+    text = text.strip()
+    if _CONFIRM_YES_RE.match(text):
+        return True if not _CONFIRM_BLOCK_RE.search(text) else None
+    if _CONFIRM_NO_RE.match(text):
+        return False
+    return None
 
 
 class AgentWorkflow:
@@ -73,61 +90,93 @@ class AgentWorkflow:
             return
         explicit_edit = request.startswith('/implement ')
         goal = request.removeprefix('/implement ' if explicit_edit else '/coordinate ').strip()
-        local_edit = local_ui_edit(goal)
-        auto_edit = local_edit is not None and not request.startswith('/coordinate ')
-        direct = explicit_edit or auto_edit
         store = self.workspace.store
-        if not direct and (review := re.fullmatch(
-                r'(?is)review (?:roadmap item )?([a-z]+\d+)(?: using ([^:\n—]+))?(?:\s*[:—]\s*(.+))?', goal)):
-            paths = [part.strip() for part in review[2].split(',')] if review[2] else []
-            self.review_roadmap(coordinator, review[1].upper(), review[3], emit, paths=paths)
-            return
-        if goal == 'estimate' and self.workspace.intent:
-            duration = recorded_duration(forecast_for_goal(store, self.workspace.intent))
-            if duration:
-                emit('Estimate', duration)
+        pending = getattr(self.workspace, 'pending_plan', None)
+        confirmed = None
+        if pending is not None and not explicit_edit:
+            if not isinstance(pending, dict):
+                self.workspace.pending_plan = None
+            else:
+                answer = confirmation_reply(goal)
+                if answer is False:
+                    self.workspace.pending_plan = None
+                    emit('Coordinator', 'Cancelled. No workers started.')
+                    return
+                if answer is True:
+                    try:
+                        confirmed = Plan.parse(json.dumps(pending['plan']))
+                    except (KeyError, TypeError, ValueError) as exc:
+                        self.workspace.pending_plan = None
+                        raise ValueError('The saved staged plan could not be read. No workers started.') from exc
+                    self.workspace.pending_plan = None
+                    plan_request = pending.get('request')
+                    if isinstance(plan_request, str) and plan_request.strip():
+                        goal = plan_request
+                    confirmed = replace(confirmed, model=coordinator.model)
+                else:
+                    self.workspace.pending_plan = None
+        local_edit = local_ui_edit(goal)
+        auto_edit = local_edit is not None and not request.startswith('/coordinate ') and confirmed is None
+        direct = explicit_edit or auto_edit
+        if confirmed is None:
+            if not direct and (review := re.fullmatch(
+                    r'(?is)review (?:roadmap item )?([a-z]+\d+)(?: using ([^:\n—]+))?(?:\s*[:—]\s*(.+))?', goal)):
+                paths = [part.strip() for part in review[2].split(',')] if review[2] else []
+                self.review_roadmap(coordinator, review[1].upper(), review[3], emit, paths=paths)
                 return
-        if self.workspace.request is None:
-            self.workspace.request = goal
-        if subject := self.workspace.progress_subject(goal):
-            rows = self.workspace.progress_rows(subject)
-            emit('Workspace', '\n'.join(rows) if rows else (
-                f'No matching active saved goal for “{display(subject)}”. '
-                'Use /work to see saved goals or ask for a repository investigation.'))
-            return
-        if not direct and is_project_plan_request(goal):
-            self.create_project_plan(coordinator, goal, emit)
-            return
-        if self.workspace.intent:
-            revision_hash = store.inspect(self.workspace.intent)['intent']['revision_hash']
-            Admission(store, self.workspace.intent, revision_hash).check()
-        emit('Coordinator', 'Preparing a local editing worker.' if direct else 'Preparing a plan to delegate this request.')
-        self.publish(('activity_phase', 'Preparing the local edit' if direct else 'Planning how to do the requested work'))
-        context = '\n'.join(f'{kind}: {text[:750]}' for kind, text in list(self.messages)[-8:]
-                            if kind in {'You', 'Plan', 'Coordinator report'})
-        contents = goal + ('\n\nRecent coordinator context:\n' + context if context else '')
-        had_intent = self.workspace.intent is not None
-        state = store.materialize()
-        active_caps = active_hard_window_ids(state, at_ms=int(time.time() * 1000))
-        if direct:
-            if not goal or len(goal) > 400:
-                raise ValueError('Use /implement followed by a task of 1–400 characters.')
-            plan = Plan.local_edit(goal, model=coordinator.model)
-        elif active_caps:
-            if not self.workspace.intent:
-                self.workspace.intent = store.submit_intent(goal)['intent_id']
-            revision_hash = store.inspect(self.workspace.intent)['intent']['revision_hash']
-            admission = Admission(store, self.workspace.intent, revision_hash)
-            planning = Assignment('Plan coordinator request', goal[:600], DECISION_STEPS * 2)
-            attempt = admission.start(self.session_id, planning, 'plan')
-            status = 'Needs review'
-            try:
+            if goal == 'estimate' and self.workspace.intent:
+                duration = recorded_duration(forecast_for_goal(store, self.workspace.intent))
+                if duration:
+                    emit('Estimate', duration)
+                    return
+            if self.workspace.request is None:
+                self.workspace.request = goal
+            if subject := self.workspace.progress_subject(goal):
+                rows = self.workspace.progress_rows(subject)
+                emit('Workspace', '\n'.join(rows) if rows else (
+                    f'No matching active saved goal for “{display(subject)}”. '
+                    'Use /work to see saved goals or ask for a repository investigation.'))
+                return
+            if not direct and is_project_plan_request(goal):
+                self.create_project_plan(coordinator, goal, emit)
+                return
+            if self.workspace.intent:
+                revision_hash = store.inspect(self.workspace.intent)['intent']['revision_hash']
+                Admission(store, self.workspace.intent, revision_hash).check()
+            emit('Coordinator', 'Preparing a local editing worker.' if direct else 'Preparing a plan to delegate this request.')
+            self.publish(('activity_phase', 'Preparing the local edit' if direct else 'Planning how to do the requested work'))
+            context = '\n'.join(f'{kind}: {text[:750]}' for kind, text in list(self.messages)[-8:]
+                                if kind in {'You', 'Plan', 'Coordinator report'})
+            contents = goal + ('\n\nRecent coordinator context:\n' + context if context else '')
+            had_intent = self.workspace.intent is not None
+            state = store.materialize()
+            active_caps = active_hard_window_ids(state, at_ms=int(time.time() * 1000))
+            if direct:
+                if not goal or len(goal) > 400:
+                    raise ValueError('Use /implement followed by a task of 1–400 characters.')
+                plan = Plan.local_edit(goal, model=coordinator.model)
+            elif active_caps:
+                if not self.workspace.intent:
+                    self.workspace.intent = store.submit_intent(goal)['intent_id']
+                revision_hash = store.inspect(self.workspace.intent)['intent']['revision_hash']
+                admission = Admission(store, self.workspace.intent, revision_hash)
+                planning = Assignment('Plan coordinator request', goal[:600], DECISION_STEPS * 2)
+                attempt = admission.start(self.session_id, planning, 'plan')
+                status = 'Needs review'
+                try:
+                    plan = coordinator.plan(contents, local_edit=local_edit)
+                    status = 'Reported'
+                finally:
+                    admission.finish(attempt, planning, 'Stopped' if self.cancellation.requested else status)
+            else:
                 plan = coordinator.plan(contents, local_edit=local_edit)
-                status = 'Reported'
-            finally:
-                admission.finish(attempt, planning, 'Stopped' if self.cancellation.requested else status)
         else:
-            plan = coordinator.plan(contents, local_edit=local_edit)
+            plan = confirmed
+            had_intent = self.workspace.intent is not None
+            state = store.materialize()
+            active_caps = active_hard_window_ids(state, at_ms=int(time.time() * 1000))
+            context = '\n'.join(f'{kind}: {text[:750]}' for kind, text in list(self.messages)[-8:]
+                                if kind in {'You', 'Plan', 'Coordinator report'})
         if self.cancellation.requested:
             return
         self.publish(('plan', plan))
@@ -137,17 +186,32 @@ class AgentWorkflow:
         revision = workspace_revision(self.workspace.root)
         step_note = ('No fixed Ozagia editing step limit' if plan.kind == 'implementation' and not active_caps
                      else f'up to {plan.steps} worker steps')
+        if plan.kind == 'implementation' and len(plan.workers) > 1:
+            stage_lines = '\n'.join(
+                f'{step.id}: {step.title} — {step.task}'
+                + (f' (after: {", ".join(step.depends_on)})' if step.depends_on else '')
+                for step in plan.workers)
+        else:
+            stage_lines = '\n'.join(f'{step.title} — {step.task}' for step in plan.workers)
         emit('Plan', f'{plan.kind.capitalize()} · {plan.goal}\nWorkspace: {self.workspace.root}'
-             f' · {step_note}\n' + '\n'.join(
-                 f'{step.title} — {step.task}' for step in plan.workers))
-        if plan.follow_up:
-            emit('Proposed continuation', f'{plan.follow_up.title} — {plan.follow_up.task}')
-            if revision is None:
-                emit('Continuation', 'Automatic continuation requires a clean Git checkout.')
+             f' · {step_note}\n' + stage_lines)
         if plan.boundary:
             emit('Coordinator', 'Needs a scope decision: ' + plan.boundary +
                  '\nNo workers started. Reply with a narrower request or use an interface that supports the required permission.')
             return
+        if confirmed is None and plan.kind == 'implementation' and len(plan.workers) > 1:
+            self.workspace.pending_plan = {
+                'request': goal,
+                'plan': dict(plan.payload(), boundary=plan.boundary),
+            }
+            emit('Coordinator', f'Are you sure? This starts the full plan graph of {len(plan.workers)} '
+                 f'implementation tasks. No workers started. Reply yes to run all {len(plan.workers)} tasks, '
+                 'or send a narrower request.')
+            return
+        if plan.follow_up:
+            emit('Proposed continuation', f'{plan.follow_up.title} — {plan.follow_up.task}')
+            if revision is None:
+                emit('Continuation', 'Automatic continuation requires a clean Git checkout.')
         if not self.workspace.intent:
             self.workspace.intent = store.submit_intent(goal, interpretation=plan.goal)['intent_id']
         if not had_intent:
@@ -170,7 +234,8 @@ class AgentWorkflow:
         baseline = admission.budget(plan)['upper_per_worker'] if plan.follow_up else None
         recorded = store.append_event(self.workspace.intent, 'terminal.coordinator_plan', {
             'request': goal, 'outcome': plan.goal, 'kind': plan.kind,
-            'workers': [{'title': item.title, 'task': item.task, 'steps': item.steps} for item in plan.workers],
+            'workers': [{'id': item.id, 'title': item.title, 'task': item.task, 'steps': item.steps,
+                         'depends_on': list(item.depends_on)} for item in plan.workers],
             'follow_up': ({'title': plan.follow_up.title, 'task': plan.follow_up.task, 'steps': plan.follow_up.steps}
                           if plan.follow_up else None),
             'workspace_revision': revision.decode('ascii') if revision else None,
@@ -181,10 +246,68 @@ class AgentWorkflow:
                        if plan.kind == 'implementation' and (not direct or plan != original) else {})
         if auto_edit and not explicit_edit and context:
             constraints['context'] = context
-        reports = coordinator.batch(plan.workers, kind=plan.kind, admission=admission,
-                                    intent_id=admission.intent_id, revision_hash=admission.revision, **constraints)
-        self.report(reports, emit, kind=plan.kind)
-        if (plan.follow_up and revision and not self.cancellation.requested
+        reports = []
+        chain_complete = True
+        steps_by_id = {step.id: step for step in plan.workers}
+        has_graph = any(step.depends_on for step in plan.workers)
+        if has_graph or (plan.kind == 'implementation' and len(plan.workers) > 1):
+            remaining = {step.id: step for step in plan.workers}
+            completed = {}
+            total = len(plan.workers)
+            while remaining:
+                if self.cancellation.requested:
+                    chain_complete = False
+                    break
+                ready = [step for step in plan.workers
+                         if step.id in remaining
+                         and all(dep in completed for dep in step.depends_on)]
+                if not ready:
+                    chain_complete = False
+                    emit('Coordinator', f'Stopped the full plan: {len(remaining)} task(s) have unmet dependencies '
+                                        'and were not started.')
+                    break
+                wave = [ready[0]] if plan.kind == 'implementation' else ready
+                if plan.kind == 'implementation':
+                    dep_context = '\n\n'.join(
+                        f'{dep} · {steps_by_id[dep].title} · Reported:\n'
+                        f'{display(completed[dep][1])[:1500]}'
+                        for dep in wave[0].depends_on if dep in completed)
+                    combined_context = '\n\n'.join(
+                        part for part in (dep_context, constraints.get('context', '')) if part)
+                else:
+                    completed_context = '\n\n'.join(
+                        f'{step.id} · {step.title} · Reported:\n'
+                        f'{display(completed[step.id][1])[:1500]}'
+                        for step in plan.workers if step.id in completed)
+                    combined_context = '\n\n'.join(
+                        part for part in (completed_context, constraints.get('context', '')) if part)
+                label = (wave[0].title if len(wave) == 1 else f'{len(wave)} ready tasks')
+                self.publish(('activity_phase', f'Task {total - len(remaining) + 1} of {total} · {label}'))
+                wave_constraints = dict(constraints)
+                if combined_context:
+                    wave_constraints['context'] = combined_context[-6000:]
+                stage_reports = coordinator.batch(
+                    tuple(wave), kind=plan.kind, admission=admission,
+                    intent_id=admission.intent_id, revision_hash=admission.revision, **wave_constraints)
+                self.report(stage_reports, emit, kind=plan.kind)
+                reports.extend(stage_reports)
+                for step in wave:
+                    remaining.pop(step.id, None)
+                failed = next(((step, row) for step, row in zip(wave, stage_reports)
+                               if row[1] != 'Reported'), None)
+                if len(stage_reports) != len(wave) or failed is not None:
+                    step, row = failed if failed is not None else (wave[0], ('', 'Needs review', '', ''))
+                    chain_complete = False
+                    emit('Coordinator', f'Stopped the full plan after {step.title} ({row[1]}). '
+                                        f'{len(remaining)} remaining task(s) were not started.')
+                    break
+                for step, row in zip(wave, stage_reports):
+                    completed[step.id] = (row[0], row[2])
+        else:
+            reports = coordinator.batch(plan.workers, kind=plan.kind, admission=admission,
+                                        intent_id=admission.intent_id, revision_hash=admission.revision, **constraints)
+            self.report(reports, emit, kind=plan.kind)
+        if (plan.follow_up and revision and chain_complete and not self.cancellation.requested
                 and all(status == 'Reported' for _, status, _, _ in reports)):
             context = '\n'.join(f'{title}: {answer}' for title, _, answer, _ in reports)
             observed = (admission.observed_peak(recorded['record']['seq'], {row[3] for row in reports})

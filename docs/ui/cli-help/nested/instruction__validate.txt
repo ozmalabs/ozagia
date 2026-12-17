@@ -1,0 +1,11 @@
+usage: ozagia instruction validate [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                   [--json] --file FILE [--proposal]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           owner repository root
+  --state-dir STATE_DIR
+                        journal directory (default: the root's state dir)
+  --json                print JSON
+  --file FILE           the map, as JSON
+  --proposal            use the proposal rule (no check needed per criterion)

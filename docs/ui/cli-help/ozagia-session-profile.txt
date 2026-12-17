@@ -1,0 +1,9 @@
+usage: ozagia-session-profile [-h] [--root ROOT] [--json] [--session SESSION]
+
+Read-only, metadata-only aggregation of daemon session activity.
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT
+  --json
+  --session SESSION  show only this session ID

@@ -1,0 +1,13 @@
+usage: ozagia mesh link [-h] {request,accept,decline,revoke,list,show} ...
+
+positional arguments:
+  {request,accept,decline,revoke,list,show}
+    request             request a 1:1 link with another live session
+    accept              accept a pending link as its target
+    decline             decline a pending link as its target
+    revoke              unilaterally revoke a link from either side
+    list                list visible links
+    show                show one link
+
+options:
+  -h, --help            show this help message and exit

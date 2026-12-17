@@ -1,0 +1,12 @@
+usage: ozagia outcomes forecast list [-h] [--root ROOT]
+                                     [--state-dir STATE_DIR] [--json]
+                                     --intent INTENT [--limit LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --limit LIMIT         maximum returned forecasts (default 100)

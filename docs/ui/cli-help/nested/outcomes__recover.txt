@@ -1,0 +1,10 @@
+usage: ozagia outcomes recover [-h] [--root ROOT] [--state-dir STATE_DIR]
+                               [--json] [--apply]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --apply               apply recovery after reviewing the preview

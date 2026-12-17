@@ -1,0 +1,13 @@
+usage: ozagia preflight plan [-h] --root ROOT [--dependency DEPENDENCY]
+                             --emulator-bin EMULATOR_BIN
+                             [--provider-version PROVIDER_VERSION] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --dependency DEPENDENCY
+                        ROOT:ROOT (repeatable)
+  --emulator-bin EMULATOR_BIN
+  --provider-version PROVIDER_VERSION
+                        NAME=VERSION (repeatable)
+  --json

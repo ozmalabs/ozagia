@@ -1,0 +1,8 @@
+usage: ozagia preflight [-h] {plan} ...
+
+positional arguments:
+  {plan}
+    plan      print an ordered, scrubbed plan
+
+options:
+  -h, --help  show this help message and exit

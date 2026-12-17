@@ -1,0 +1,14 @@
+usage: ozagia-worktree [-h] {list,status,check,policy,prune} ...
+
+read-only worktree, branch, drift and policy checks
+
+positional arguments:
+  {list,status,check,policy,prune}
+    list                list worktrees and branches
+    status              status for one worktree
+    check               check every worktree for wrong branch/drift
+    policy              check commit/merge/push policy
+    prune               show what git worktree prune would do
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,26 @@
+usage: ozagia mesh ozma [-h]
+                        {status,map,check,outbox,inbox,read,ack,flight,handoff,block,unblock,blockers,wake,claims,enqueue,claim,sync} ...
+
+positional arguments:
+  {status,map,check,outbox,inbox,read,ack,flight,handoff,block,unblock,blockers,wake,claims,enqueue,claim,sync}
+    status              report Ozma bridge readiness without the network
+    map                 show the Ozagia to Ozma identity mapping
+    check               validate readiness for the configured mode
+    outbox              list queued, sent, failed or expired bridge messages
+    inbox               list bridge inbox metadata (merged with the local
+                        mailbox)
+    read                explicitly read one bridge inbox body
+    ack                 mark one bridge inbox message read and acked
+    flight              read-only flight members, labels and counts
+    handoff             handoff lifecycle metadata and acknowledgement
+    block               add one advisory blocker edge
+    unblock             clear advisory blocker edges
+    blockers            list advisory blocker edges
+    wake                host-approved wake approvals and requests
+    claims              list outbound claim refs, remote claims and conflicts
+    enqueue             queue one existing local mailbox message for Ozma
+    claim               queue an advisory claim for one local lease
+    sync                deliver and poll through a shim; unavailable locally
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,18 @@
+usage: ozagia outcomes forecast [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json]
+                                {from-measurements,from-attempts,list} ...
+
+positional arguments:
+  {from-measurements,from-attempts,list}
+    from-measurements   record from an explicitly selected journaled
+                        measurement cohort
+    from-attempts       record from an explicitly selected canonical attempt
+                        cohort
+    list                replay and list saved forecasts for one intent
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON

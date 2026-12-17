@@ -1,0 +1,15 @@
+usage: ozagia outcomes evidence [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json]
+                                {record} ...
+
+positional arguments:
+  {record}
+    record              record a bounded evidence claim after exact
+                        interactive terminal confirmation
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON

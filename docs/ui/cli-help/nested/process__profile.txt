@@ -1,0 +1,18 @@
+usage: ozagia process profile [-h] [--json] --manifest MANIFEST
+                              [--project PROJECT]
+                              [--organisation ORGANISATION] [--unit UNIT]
+                              [--project-type PROJECT_TYPE]
+                              [--host-evidence HOST_EVIDENCE]
+
+options:
+  -h, --help            show this help message and exit
+  --json                emit the complete JSON report
+  --manifest MANIFEST   explicitly selected organisation profile TOML
+  --project PROJECT     existing or proposed project ID
+  --organisation ORGANISATION
+                        organisation ID
+  --unit UNIT           organisation unit ID
+  --project-type PROJECT_TYPE
+                        project type ID
+  --host-evidence HOST_EVIDENCE
+                        local evidence of host rule enforcement

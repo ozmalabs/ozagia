@@ -1,0 +1,16 @@
+usage: ozagia instruction [-h] {show,set,confirm,render,check,validate} ...
+
+Show, set, confirm or render a goal's instruction map, or validate a map file.
+
+positional arguments:
+  {show,set,confirm,render,check,validate}
+    show                the goal's map: status, digests and the text people
+                        read
+    set                 record a map at the goal's current revision
+    confirm             confirm the pending proposal by its digest
+    render              the requirements text a run receives, or of a map file
+    check               run the dispatch checks on a map file or a goal's map
+    validate            check a map file against the schema, without a goal
+
+options:
+  -h, --help            show this help message and exit

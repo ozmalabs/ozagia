@@ -1,0 +1,29 @@
+usage: ozagia tmp run [-h] [--root ROOT] [--json] --reason REASON
+                      [--kind {scratch,agent,check,eval,engine,cache,other}]
+                      [--ttl-s TTL_S] [--keep] [--timeout S]
+                      [--max-total-bytes B] [--max-inodes N]
+                      [--max-session-bytes B] [--max-session-inodes N]
+                      [--min-free B]
+                      ...
+
+positional arguments:
+  CMD                   command and arguments after --
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --reason REASON       short label (at most 200 characters)
+  --kind {scratch,agent,check,eval,engine,cache,other}
+  --ttl-s TTL_S         expiry in seconds (60 to 90 days)
+  --keep                keep the entry even when the command succeeds
+  --timeout S           kill the command after S seconds (exit 124, keep the
+                        entry)
+  --max-total-bytes B   refuse/gc when total allocated bytes exceed B
+  --max-inodes N        refuse/gc when total inodes exceed N
+  --max-session-bytes B
+                        refuse/gc when one session exceeds B bytes
+  --max-session-inodes N
+                        refuse/gc when one session exceeds N inodes
+  --min-free B          refuse/gc when the filesystem has fewer than B free
+                        bytes

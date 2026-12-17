@@ -1,0 +1,42 @@
+usage: ozagia outcomes calendar-notify-supervise-local [-h] [--root ROOT]
+                                                       [--state-dir STATE_DIR]
+                                                       [--json]
+                                                       --intent INTENT
+                                                       (--ics-file ICS_FILE |
+                                                       --ics-url ICS_URL)
+                                                       [--allowed-calendar-host ALLOWED_CALENDAR_HOST]
+                                                       --source-id SOURCE_ID
+                                                       --routes-file ROUTES_FILE
+                                                       --base-url BASE_URL
+                                                       [--default-timezone DEFAULT_TIMEZONE]
+                                                       [--limit LIMIT]
+                                                       [--after-occurrence-id AFTER_OCCURRENCE_ID]
+                                                       [--snapshot-seq SNAPSHOT_SEQ]
+                                                       [--cache-mode {disabled,server-default}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --ics-file ICS_FILE   user-maintained ICS export
+  --ics-url ICS_URL     public HTTPS iCalendar feed URL
+  --allowed-calendar-host ALLOWED_CALENDAR_HOST
+                        exact HTTPS hostname permitted for --ics-url (must
+                        match its host)
+  --source-id SOURCE_ID
+                        stable local calendar label
+  --routes-file ROUTES_FILE
+                        occurrence routing JSON object
+  --base-url BASE_URL   loopback ntfy origin with explicit port
+  --default-timezone DEFAULT_TIMEZONE
+                        timezone for DATE-only events
+  --limit LIMIT         maximum occurrences per run (1–100)
+  --after-occurrence-id AFTER_OCCURRENCE_ID
+                        exclusive continuation cursor
+  --snapshot-seq SNAPSHOT_SEQ
+                        journal snapshot from prior page
+  --cache-mode {disabled,server-default}
+                        local ntfy cache policy (default disabled)

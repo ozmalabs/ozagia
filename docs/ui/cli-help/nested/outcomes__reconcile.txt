@@ -1,0 +1,33 @@
+usage: ozagia outcomes reconcile [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                 [--json] --intent INTENT --attempt ATTEMPT
+                                 --effect-key EFFECT_KEY
+                                 --resolution {applied,failed}
+                                 [--new-hash NEW_HASH]
+                                 [--observed-base OBSERVED_BASE]
+                                 [--backup-ref BACKUP_REF] [--note NOTE]
+                                 [--idempotency-key IDEMPOTENCY_KEY]
+                                 [--observed-at OBSERVED_AT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound outcome intent ID
+  --attempt ATTEMPT     bound attempt ID
+  --effect-key EFFECT_KEY
+                        effect key with an intended/uncertain receipt
+  --resolution {applied,failed}
+  --new-hash NEW_HASH   observed target SHA-256 (required for applied)
+  --observed-base OBSERVED_BASE
+                        observed prior/base SHA-256
+  --backup-ref BACKUP_REF
+                        existing backup reference; reconciliation does not
+                        write one
+  --note NOTE           bounded operator note
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this resolution
+  --observed-at OBSERVED_AT
+                        resolution time in epoch milliseconds; pair with
+                        --idempotency-key

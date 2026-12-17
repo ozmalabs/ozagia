@@ -362,6 +362,11 @@ output.
 16. **Zoom.** At 200 percent and at 320 CSS px, no content is cut off or hidden.
 17. **Sign-in.** Signing in and out works with the keyboard alone. A failed
     sign-in reads its message and its "Sign in again" link.
+18. **Revision recovery.** On the [browser recovery fixture](2026-12-14_r7_browser_recovery.md),
+    check that a stale review announces the refusal and the focused refresh
+    action. After a lost reply, check that the uncertainty is announced and
+    the original confirmation is reachable for a retry. Both paths should
+    return focus to Goal actions when the dialog closes.
 
 ## Checks
 

@@ -1,0 +1,19 @@
+usage: ozagia instruction set [-h] --goal ID [--root ROOT]
+                              [--state-dir STATE_DIR] [--json] --file FILE
+                              [--proposal] [--revision-hash REVISION_HASH]
+                              [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --goal ID             the goal (intent) ID
+  --root ROOT           owner repository root
+  --state-dir STATE_DIR
+                        journal directory (default: the root's state dir)
+  --json                print JSON
+  --file FILE           the map, as JSON
+  --proposal            record it as a proposal to confirm, not as the map in
+                        effect
+  --revision-hash REVISION_HASH
+                        the revision it applies to (default: current)
+  --idempotency-key IDEMPOTENCY_KEY
+                        default: derived from the request

@@ -1,0 +1,11 @@
+usage: ozagia relay run [-h] --spec SPEC [--allow-live] [--allow-network]
+                        [--ephemeral] [--timeout-s TIMEOUT_S] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --spec SPEC           JSON chain spec, or - for stdin
+  --allow-live
+  --allow-network
+  --ephemeral
+  --timeout-s TIMEOUT_S
+  --json

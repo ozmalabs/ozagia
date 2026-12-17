@@ -1,0 +1,8 @@
+usage: ozagia mesh merge [-h] {request} ...
+
+positional arguments:
+  {request}
+    request   acquire or queue the exclusive merge lease
+
+options:
+  -h, --help  show this help message and exit

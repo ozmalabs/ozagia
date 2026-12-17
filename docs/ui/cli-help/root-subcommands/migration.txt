@@ -1,0 +1,11 @@
+usage: ozagia migration [-h] {status,tasks,scaffold} ...
+
+positional arguments:
+  {status,tasks,scaffold}
+    status              inventory both trees and report migration status
+    tasks               emit a checklist for unported or diverged symbols
+    scaffold            render a bounded Rust skeleton for a simple Python
+                        symbol
+
+options:
+  -h, --help            show this help message and exit

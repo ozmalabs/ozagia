@@ -1,0 +1,16 @@
+usage: ozagia outcomes expertise-check [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT --work-id WORK_ID
+                                       --expertise-id EXPERTISE_ID
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     work item ID
+  --expertise-id EXPERTISE_ID
+                        required expertise root ID; repeat for multiple
+                        entries

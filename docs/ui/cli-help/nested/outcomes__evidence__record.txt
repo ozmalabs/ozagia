@@ -1,0 +1,35 @@
+usage: ozagia outcomes evidence record [-h] [--root ROOT]
+                                       [--state-dir STATE_DIR] [--json]
+                                       --intent INTENT
+                                       [--evidence-id EVIDENCE_ID]
+                                       --source SOURCE --method METHOD
+                                       --freshness {absent,current,stale,unknown}
+                                       --revision-hash REVISION_HASH
+                                       --refs-file REFS_FILE
+                                       [--artifact-digest ARTIFACT_DIGEST]
+                                       [--coverage COVERAGE] [--detail DETAIL]
+                                       --idempotency-key IDEMPOTENCY_KEY
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --evidence-id EVIDENCE_ID
+                        stable evidence ID
+  --source SOURCE       evidence source label
+  --method METHOD       collection or verification method
+  --freshness {absent,current,stale,unknown}
+                        freshness classification
+  --revision-hash REVISION_HASH
+                        exact intent revision being evidenced
+  --refs-file REFS_FILE
+                        bounded JSON array of evidence references
+  --artifact-digest ARTIFACT_DIGEST
+                        optional artifact digest/reference
+  --coverage COVERAGE   optional coverage description
+  --detail DETAIL       optional concise evidence note
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact record

@@ -1,0 +1,27 @@
+usage: ozagia mesh [-h]
+                   {status,peers,register,unregister,heartbeat,send,inbox,read,ack,lease,worktree,merge,link,delegation,ozma,prune} ...
+
+Coordinate live local sessions through a bounded filesystem registry. Leases
+are advisory; a merge request never runs git.
+
+positional arguments:
+  {status,peers,register,unregister,heartbeat,send,inbox,read,ack,lease,worktree,merge,link,delegation,ozma,prune}
+    status              show sessions, leases and counts
+    peers               list live or stale sessions
+    register            register this session
+    unregister          mark a session ended
+    heartbeat           refresh the session heartbeat
+    send                send one bounded message
+    inbox               list message metadata
+    read                read one delivered message
+    ack                 mark one message read
+    lease               advisory resource leases
+    worktree            worktree lease requests and offers
+    merge               advisory merge lease negotiation
+    link                mutual peer/sub/super link handshakes
+    delegation          bounded, scoped delegations to linked peers
+    ozma                read-only Ozma mesh bridge status and identity mapping
+    prune               explicitly remove read messages
+
+options:
+  -h, --help            show this help message and exit

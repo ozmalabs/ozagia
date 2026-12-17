@@ -1,0 +1,12 @@
+usage: python -m ozagia.upstream_cli [-h] {preview,write,issue} ...
+
+consent-based, redacted local field-improvement bundles; nothing is uploaded
+
+positional arguments:
+  {preview,write,issue}
+    preview             show exactly what a bundle would include
+    write               write a consent-based directory or .zip bundle
+    issue               write a Markdown issue draft; nothing is uploaded
+
+options:
+  -h, --help            show this help message and exit

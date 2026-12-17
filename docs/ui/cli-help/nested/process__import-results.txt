@@ -1,0 +1,13 @@
+usage: ozagia process import-results [-h] [--json] --handoff HANDOFF
+                                     [--receipt RECEIPT] [--junit JUNIT]
+                                     [--native-run NATIVE_RUN]
+
+options:
+  -h, --help            show this help message and exit
+  --json                emit the complete JSON report
+  --handoff HANDOFF     the exported handoff JSON
+  --receipt RECEIPT     platform receipt JSON
+  --junit JUNIT         JUnit XML artifact
+  --native-run NATIVE_RUN
+                        saved GitHub Actions workflow run or GitLab pipeline
+                        JSON

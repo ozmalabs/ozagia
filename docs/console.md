@@ -49,7 +49,12 @@ The coordinator journals the review and rechecks admission before dispatch.
 Type `estimate` with a saved goal open
 to view its comparable-run forecast without a model call when sufficient
 evidence exists. Other estimates are labeled heuristic. Investigations use
-read-only workers; implementation uses one local editing worker.
+read-only workers; implementation uses one local editing worker, or a dependency
+graph (DAG) of editing tasks for a large or multi-stage request. The planner
+includes prerequisite ids, parallel branches and join dependencies in the full
+plan, and asks for confirmation before any work starts. Reply yes to run every
+task in dependency order; a failed or unreviewed task stops the graph and
+reports the remaining tasks as not started.
 
 Set `OZAGIA_WORKER_CONTEXT_LIMIT` to the selected model's usable context in
 tokens (at least 8192) to enable context handovers for local investigation and
@@ -361,7 +366,7 @@ reported state, apply canonical torn-tail recovery with the same command plus
 ```text
 python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
                          [--token TOKEN] [--open] [--allow-remote]
-                         [--public-read-only] [--ui classic|next]
+                         [--public-read-only] [--ui next]
                          [--project ID|NAME|ROOT[|STATE_DIR]]...
                          [--auto-decide-interval SECONDS]
                          [--agent-service PATH]
@@ -376,7 +381,7 @@ python -m ozagia.console [--root ROOT] [--host 127.0.0.1] [--port 0]
 | `--open` | Open the token URL in the default browser. |
 | `--agent-service` | Socket of the owner's agent service. Off by default. The Run lens uses it on request and never starts it. Refused with `--public-read-only`. See [Run lens](#run-lens-agent-service). |
 | `--allow-remote` | Allow a non-loopback bind. It requires an explicit `--token`. |
-| `--ui` | `classic` (default) serves the embedded console at `/`. `next` serves the new site built from `web/` at `/` and at every app path, under a CSP that allows only same-origin scripts and styles. `/classic` always serves the embedded console. If the site is not built, `next` answers 503 with build instructions. |
+| `--ui` | `next` is accepted for compatibility with existing deployments. The packaged site is the only UI, and `/classic` redirects to `/system`. If the bundle is unavailable the console answers 503 with build instructions. |
 | `--public-read-only` | With `--allow-remote`, allow unauthenticated GET/HEAD reads. All remote POST operations remain forbidden; cannot be combined with `--token`. |
 | `--project` | Override the registry with one project for this process; repeat to show several repositories. An optional state directory overrides the repository's default outcomes location. |
 | `--auto-decide-interval` | Off by default. Every SECONDS (at least 15), approve the pending gates whose project policy is automatic and whose `automatic-v1` conditions hold. It needs a console that accepts writes: a local token console, or `--oidc-issuer` with `--allow-remote-writes`. It is refused on a `--public-read-only` console. See [Automatic](#automatic). |
@@ -538,7 +543,7 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
   | owner | Change the project's gate assurance policy |
 
   `system` access allows the operator views (graph, status, worktree,
-  testing, actions, files, live runs, `/classic`) and project registry
+  testing, actions, files, live runs) and project registry
   changes. The registry is `<state>/access/registry.json`, mode 0600, with a
   bounded change history. If it cannot be read, everyone is denied.
 - **Sessions.** Sessions live in memory: a restart signs everyone out. A
@@ -566,8 +571,6 @@ python -m ozagia.console --host 0.0.0.0 --port 8080 --allow-remote --ui next \
     A level the signed-in console cannot give (Terminal, or Physical without a
     registered security key) is refused, and no decision or evidence is
     recorded at a weaker level.
-  - The classic console does not send the CSRF header, so its writes fail
-    when signed in. Use the new site.
 - **Rate limits** are counted per principal when signed in, so people behind
   one proxy do not share a limit.
 - **Read-only checkouts.** A hosted console often mounts project repositories

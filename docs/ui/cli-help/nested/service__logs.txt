@@ -1,0 +1,11 @@
+usage: ozagia service logs [-h] [--root ROOT] [--json] [--max-bytes MAX_BYTES]
+                           name
+
+positional arguments:
+  name
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --json
+  --max-bytes MAX_BYTES

@@ -1,0 +1,5 @@
+usage: ozagia engine token [-h] [--root ROOT]
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository root (default: the current checkout)

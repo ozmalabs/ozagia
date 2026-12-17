@@ -1,0 +1,16 @@
+usage: ozagia-view [-h] [--aperture APERTURE] [--format {json,html}]
+                   [--root ROOT] [--graph GRAPH] [--out OUT] [--depth DEPTH]
+                   [--node NODE] [--list-apertures]
+
+render a graph snapshot through a data-defined aperture
+
+options:
+  -h, --help            show this help message and exit
+  --aperture APERTURE   aperture id (default: architecture)
+  --format {json,html}  output format (default: json)
+  --root ROOT           repository root (default: the current git root)
+  --graph GRAPH         graph JSON (default: <root>/.ozagia/graph.json)
+  --out OUT             write to this file instead of stdout
+  --depth DEPTH         scope depth from --node or the aperture's root
+  --node NODE           scope root node id (overrides the aperture)
+  --list-apertures      list available apertures and exit

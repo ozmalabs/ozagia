@@ -1,0 +1,27 @@
+usage: ozagia outcomes work-interrupt [-h] [--root ROOT]
+                                      [--state-dir STATE_DIR] [--json]
+                                      --intent INTENT --work-id WORK_ID
+                                      --cause {operator_stop,revocation,timeout}
+                                      --reason REASON
+                                      [--expected-revision-hash EXPECTED_REVISION_HASH]
+                                      [--revocation-ref REVOCATION_REF]
+                                      [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     work item ID
+  --cause {operator_stop,revocation,timeout}
+                        operator_stop, timeout, or project-scope revocation
+  --reason REASON       bounded reason for the interruption
+  --expected-revision-hash EXPECTED_REVISION_HASH
+                        optional current intent revision precondition
+  --revocation-ref REVOCATION_REF
+                        exact project-scope revoke record; required for
+                        revocation
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

@@ -1,0 +1,8 @@
+usage: ozagia tmp path [-h] [--root ROOT] [--json]
+                       [--kind {scratch,agent,check,eval,engine,cache,other}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --kind {scratch,agent,check,eval,engine,cache,other}

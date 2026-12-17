@@ -275,7 +275,7 @@ def test_an_approval_the_service_may_have_taken_closes_the_request_and_keeps_the
 
     def accepted_then_silent(op, **data):
         reply = real(op, **data)
-        if op == "submit":
+        if op in {"submit", "submit_bound"}:
             raise RunError(503, "agent_service_unavailable", "timed out", reason="timeout")
         return reply
 
@@ -293,6 +293,19 @@ def test_an_approval_the_service_may_have_taken_closes_the_request_and_keeps_the
     assert closed.value.code == "run_request_closed"
     wait_for(lambda: service.turns.count(session) == 1)
     finish_and_wait(service, session)
+
+
+def test_model_selection_change_refuses_a_pending_request_before_dispatch(service, monkeypatch):
+    set_runs_preset(service.root, "team")
+    bridge = bridge_for(service)
+    request = ask(bridge, actor("alice", "contributor"), service)["request"]
+    assert request["inference"] == {"model_override": None}
+    status = bridge._status()
+    monkeypatch.setattr(bridge, "_status", lambda: {**status, "inference": {"model_override": "other/model"}})
+    with pytest.raises(RunError) as changed:
+        decide(bridge, actor("bob", "approver"), service, request["id"])
+    assert changed.value.code == "inference_changed"
+    assert service.turns.count() == 0
 
 
 def test_a_policy_change_rebinds_a_pending_request_to_the_current_policy(service):

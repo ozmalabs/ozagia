@@ -1,0 +1,8 @@
+usage: ozagia goal list [-h] [--root ROOT] [--json] [--all] [--status STATUS]
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT      repository root
+  --json           print JSON
+  --all            include dropped goals
+  --status STATUS  only this status

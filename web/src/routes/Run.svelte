@@ -10,6 +10,9 @@
   import { assureRun } from '../lib/run-assure';
   import { cancelRun, previewRun, startRun } from '../lib/run-api';
   import { watchRun, type Connection } from '../lib/run-stream';
+  import RunActivityGraph from '../components/RunActivityGraph.svelte';
+  import { readRunTimeout } from '../lib/run-preferences';
+  import { modelSelection } from '../lib/runs';
   import { REQUEST_STATUS_LABELS, endCopy, ownerText, requestedNotice, sendOutcome } from '../lib/run-copy';
   import {
     FOLLOW_UP_TIMEOUT_MAX_S,
@@ -55,7 +58,7 @@
     tick().then(() => document.getElementById(`tab-${tab}`)?.focus());
   }
   let sendText = $state('');
-  let timeout = $state(1800);
+  let timeout = $state(readRunTimeout());
   let sending = $state(false);
   let stopping = $state(false);
   let notice = $state<{ urgent: boolean; title: string; text: string } | null>(null);
@@ -269,6 +272,8 @@
     {/if}
   </section>
 
+  <RunActivityGraph {view} connected={!stopping && (connection === 'live' || connection === 'polling')} />
+
   <details class="plan">
     <summary>PLAN · {view.plan?.goal ?? 'No plan yet'}</summary>
     {#if view.plan}
@@ -361,6 +366,7 @@
               ? `, approved by ${turn.approved_by}`
               : ''} ·
             <code title={turn.sha256}>{shortHash(turn.sha256)}</code>
+            · Model selection: {modelSelection(turn.inference)}
           </li>
         {/each}
       </ul>
@@ -380,6 +386,7 @@
     <h2 id="send-heading">Send to this run</h2>
     {#if view.controls.continue}
       <form onsubmit={send}>
+        <p>Inference for this follow-up: <strong>{modelSelection(view.inference)}</strong></p>
         <label for="run-send">Message</label>
         <textarea id="run-send" rows="3" bind:value={sendText} disabled={sending}></textarea>
         <p class="help" class:problem={!!sendProblem && sendText.length > 0}>{sendProblem ?? 'Sent as a new request in this run.'}</p>

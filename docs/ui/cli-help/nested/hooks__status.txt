@@ -1,0 +1,10 @@
+usage: ozagia hooks status [-h] [--pre-commit] [--pre-push] [--all]
+                           [--root ROOT] [--json]
+
+options:
+  -h, --help    show this help message and exit
+  --pre-commit  the pre-commit hook (commit policy)
+  --pre-push    the pre-push hook (push policy)
+  --all         both hooks
+  --root ROOT
+  --json

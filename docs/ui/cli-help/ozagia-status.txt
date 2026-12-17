@@ -1,0 +1,11 @@
+usage: python -m ozagia.status_cli [-h] [--root ROOT] [--path PATH]
+                                   [--top TOP] [--json]
+
+read-only workspace, resource, file, runtime, daemon and snapshot status
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT
+  --path PATH  also observe this filesystem's resources
+  --top TOP    process groups to report by memory (default 10)
+  --json

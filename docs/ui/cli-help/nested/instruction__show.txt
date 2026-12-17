@@ -1,0 +1,10 @@
+usage: ozagia instruction show [-h] --goal ID [--root ROOT]
+                               [--state-dir STATE_DIR] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --goal ID             the goal (intent) ID
+  --root ROOT           owner repository root
+  --state-dir STATE_DIR
+                        journal directory (default: the root's state dir)
+  --json                print JSON

@@ -758,7 +758,7 @@ def test_an_unconfirmed_submit_keeps_its_owner_and_a_retry_replays(service, monk
 
     def accepted_then_silent(op, **data):
         reply = real(op, **data)
-        if op == "submit":
+        if op in {"submit", "submit_bound"}:
             # The service accepted the turn, but its reply never arrived.
             raise RunError(503, "agent_service_unavailable", "timed out", reason="timeout")
         return reply
@@ -783,7 +783,7 @@ def test_a_replay_of_a_run_the_service_never_accepted_submits_again(service, mon
     real = bridge._rpc
 
     def lost(op, **data):
-        if op == "submit":
+        if op in {"submit", "submit_bound"}:
             raise RunError(503, "agent_service_unavailable", "timed out", reason="timeout")
         return real(op, **data)
 

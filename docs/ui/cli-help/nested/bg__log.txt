@@ -1,0 +1,13 @@
+usage: ozagia bg log [-h] [--root ROOT] [--json] [--cursor CURSOR]
+                     [--tail TAIL]
+                     job
+
+positional arguments:
+  job
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --json           print the daemon's reply
+  --cursor CURSOR
+  --tail TAIL

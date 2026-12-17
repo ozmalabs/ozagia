@@ -12,6 +12,7 @@ import subprocess
 import sys
 import termios
 import time
+from types import SimpleNamespace
 from hashlib import sha256
 from pathlib import Path
 
@@ -32,6 +33,38 @@ from ozagia.harness.workspace_brief import repository_brief, workspace_brief
 from ozagia.harness.terminal_screen import Screen
 from ozagia.harness.terminal_workspace import Workspace
 from ozagia.integrations.outcomes.tracker import TrackerError, TrackerItem
+
+
+def test_activity_signals_follow_running_workers_and_respect_reduced_motion(monkeypatch):
+    screen = Screen.__new__(Screen)
+    screen.worker = True
+    screen.cancellation = SimpleNamespace(requested=False)
+    screen.task_workers = {'active', 'done'}
+    screen.workers = {'done': ('Review', 'Finished', '', None),
+                      'active': ('Write', 'Running', 'editing', None)}
+    screen.worker_counts = {'active': (4, 1)}
+    screen.worker_changes = {'active': ['notes.md']}
+    screen.worker_signal_at = {}
+    screen.working_accent = 0
+    screen.activity_phase = ''
+    screen.animate = True
+    monkeypatch.setattr(time, 'monotonic', lambda: 1.0)
+    first = [line for line, _ in screen.activity_rows(48)[0]]
+    monkeypatch.setattr(time, 'monotonic', lambda: 1.2)
+    second = [line for line, _ in screen.activity_rows(48)[0]]
+    assert first[2] != second[2]
+    assert first[1] == '├─ Write · Running'
+    assert first[-2:] == second[-2:]
+    assert any('Edit reported: notes.md' in line for line in first)
+    screen.update_worker_counts('active', 5, 1)
+    assert '█' in screen.activity_rows(48)[0][2][0]
+    screen.cancellation.requested = True
+    assert all('█' not in line for line, _ in screen.activity_rows(48)[0])
+    screen.cancellation.requested = False
+    screen.animate = False
+    assert set(screen.activity_signal(12, 0)) == {'─'}
+    screen.worker = False
+    assert all('█' not in line for line, _ in screen.activity_rows(48)[0])
 
 
 @pytest.mark.parametrize('width', [48, 80, 128])
@@ -189,6 +222,9 @@ else:
         assert len(journal.attempts) == 3
         assert all(attempt.outcome == 'succeeded' for attempt in journal.attempts.values())
         os.write(master, b'\x1b\x14')
+        until(b'[Activity]')
+        until(b'Coordinator \xc2\xb7 Idle')
+        os.write(master, b'\x14')
         until(b'[Project]')
         output.clear()
         os.write(master, b'fix logo\r')
@@ -206,6 +242,11 @@ else:
         assert b'Edit reported: fixture.py' not in output
         assert b'IMPLEMENTATION AGENT REPORT' in output
         os.write(master, b'\x14')
+        until(b'Edit reported: fixture.py')
+        output.clear()
+        os.write(master, b'/activity\r')
+        until(b'[Activity]')
+        os.write(master, b'\x1b[6~')
         until(b'Edit reported: fixture.py')
         os.write(master, b'\t')
         until(b'Enter Open')
@@ -333,6 +374,7 @@ def test_saved_goal_recovers_specific_label_from_legacy_plan(tmp_path):
 
 def test_mouse_folds_plan_scrolls_worklog_and_opens_agent(monkeypatch):
     screen = Screen.__new__(Screen)
+    screen.work_tab = 'Agents'
     screen.question = screen.palette = screen.worker_view = screen.navigation = False
     screen.plan_open = False
     screen.scroll = 0
@@ -403,6 +445,162 @@ def test_local_workers_can_inspect_status_but_do_not_get_unrestricted_shell(tmp_
         shell = [rule for rule in rules if rule['action'] == 'shell']
         assert shell == [{'action': 'shell', 'resource': 'git -c core.fsmonitor=false --no-optional-locks status --short',
                           'effect': 'allow'}]
+
+
+def test_planner_retries_scope_only_multi_stage_boundary_as_full_dag(tmp_path, monkeypatch):
+    prompts = []
+    narrowed = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation',
+                'workers': [{'id': 'core', 'title': 'Bootstrap Rust workspace',
+                             'task': 'Create the Cargo workspace.', 'steps': 8}],
+                'follow_up': None,
+                'boundary': 'This assignment covers only Stage 1: workspace bootstrap plus core graph/reingest '
+                            'and CLI. Full Rust migration requires later bounded editing assignments for edit '
+                            'adapters, LSP, MCP, web console, evaluators, and parity checks. Cargo build and test '
+                            'verification remain pending locally.'}
+    full = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation', 'workers': [
+        {'id': 'core', 'title': 'Bootstrap Rust workspace', 'task': 'Create the Cargo workspace.', 'steps': 8,
+         'depends_on': []},
+        {'id': 'runtime', 'title': 'Port edit and LSP', 'task': 'Port edit adapters and LSP.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'web', 'title': 'Port web console', 'task': 'Port the web console.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'finish', 'title': 'Parity and cleanup', 'task': 'Remove Python and verify parity.', 'steps': 8,
+         'depends_on': ['runtime', 'web']},
+    ], 'follow_up': None, 'boundary': None}
+    coordinator = Coordinator('stub', [], lambda *_: None, WorkerCancellation(), tmp_path)
+
+    def turn(_agent, prompt):
+        prompts.append(prompt)
+        return json.dumps(narrowed if len(prompts) == 1 else full)
+
+    monkeypatch.setattr(coordinator, 'structured_turn', turn)
+    plan = coordinator.plan('make and execute a plan to migrate ozagia to rust.')
+    assert plan.kind == 'implementation' and plan.boundary == ''
+    assert [worker.id for worker in plan.workers] == ['core', 'runtime', 'web', 'finish']
+    assert plan.workers[-1].depends_on == ('runtime', 'web')
+    assert len(prompts) == 2
+    assert 'state that in boundary' not in prompts[0]
+    assert 'return a dependency graph (DAG) of workers' in prompts[0]
+    assert 'List the full dependency graph (DAG)' in prompts[1]
+
+
+def test_plan_parse_rejects_cyclic_or_unknown_dag_dependencies():
+    base = {'goal': 'Migrate', 'kind': 'implementation', 'workers': [
+        {'id': 'a', 'title': 'A', 'task': 'Task A', 'depends_on': ['b']},
+        {'id': 'b', 'title': 'B', 'task': 'Task B', 'depends_on': ['a']},
+    ]}
+    with pytest.raises(ValueError, match='acyclic'):
+        Plan.parse(json.dumps(base))
+    unknown = {'goal': 'Migrate', 'kind': 'implementation', 'workers': [
+        {'id': 'a', 'title': 'A', 'task': 'Task A', 'depends_on': ['missing']},
+    ]}
+    with pytest.raises(ValueError, match='Unknown assignment dependency'):
+        Plan.parse(json.dumps(unknown))
+
+
+def test_planner_keeps_permission_boundary(tmp_path, monkeypatch):
+    coordinator = Coordinator('stub', [], lambda *_: None, WorkerCancellation(), tmp_path)
+    result = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation',
+              'workers': [{'id': 'core', 'title': 'Bootstrap Rust workspace',
+                           'task': 'Create the Cargo workspace.', 'steps': 8}],
+              'follow_up': None, 'boundary': 'Requires network access to download crates for later stages.'}
+    monkeypatch.setattr(coordinator, 'structured_turn', lambda *_: json.dumps(result))
+    assert coordinator.plan('make and execute a plan to migrate ozagia to rust.').boundary == result['boundary']
+
+
+def test_multi_stage_plan_asks_for_confirmation_then_runs_full_dag(tmp_path, monkeypatch):
+    result = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation', 'workers': [
+        {'id': 'core', 'title': 'Bootstrap Rust workspace', 'task': 'Create the Cargo workspace.', 'steps': 8,
+         'depends_on': []},
+        {'id': 'runtime', 'title': 'Port edit and LSP', 'task': 'Port edit adapters and LSP.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'web', 'title': 'Port web console', 'task': 'Port the web console.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'finish', 'title': 'Parity and cleanup', 'task': 'Remove Python and verify parity.', 'steps': 8,
+         'depends_on': ['runtime', 'web']},
+    ], 'follow_up': None, 'boundary': None}
+    planner_calls = []
+
+    def turn(_self, _agent, prompt):
+        planner_calls.append(prompt)
+        return json.dumps(result)
+
+    monkeypatch.setattr(Coordinator, 'structured_turn', turn)
+    batch_calls = []
+
+    def batch(self, assignments, *, kind, admission, **kwargs):
+        assignment = assignments[0]
+        batch_calls.append((assignment, kind, kwargs))
+        return [(assignment.title, 'Reported', f'{assignment.id} done', f'worker-{len(batch_calls)}')]
+
+    monkeypatch.setattr(Coordinator, 'batch', batch)
+    emitted = []
+    workspace = Workspace(tmp_path)
+    workflow = AgentWorkflow(workspace, 'stub', [], lambda *event: emitted.append(event))
+    request = 'make and execute a plan to migrate ozagia to rust.'
+    workflow.submit(request)
+    assert len(planner_calls) == 1 and batch_calls == []
+    assert workspace.pending_plan and workspace.pending_plan['request'] == request
+    assert any('Are you sure?' in str(event) and 'full plan graph of 4 implementation tasks' in str(event)
+               for event in emitted)
+    workflow.submit('yes, make it a multi stage project using any ozagia features as necessary.')
+    assert len(planner_calls) == 1
+    assert workspace.pending_plan is None
+    assert [call[0].id for call in batch_calls] == ['core', 'runtime', 'web', 'finish']
+    assert all(call[1] == 'implementation' for call in batch_calls)
+    assert all(call[2].get('implementation_request') == request for call in batch_calls)
+    assert 'core done' in batch_calls[1][2].get('context', '')
+    assert 'core done' in batch_calls[2][2].get('context', '')
+    finish_context = batch_calls[3][2].get('context', '')
+    assert 'runtime done' in finish_context and 'web done' in finish_context
+    assert not any('Needs a scope decision' in str(event) for event in emitted)
+
+
+def test_dag_plan_stops_and_reports_remaining_tasks_after_failure(tmp_path, monkeypatch):
+    result = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation', 'workers': [
+        {'id': 'core', 'title': 'Bootstrap Rust workspace', 'task': 'Create the Cargo workspace.', 'steps': 8,
+         'depends_on': []},
+        {'id': 'runtime', 'title': 'Port edit and LSP', 'task': 'Port edit adapters and LSP.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'web', 'title': 'Port web console', 'task': 'Port the web console.', 'steps': 8,
+         'depends_on': ['core']},
+        {'id': 'finish', 'title': 'Parity and cleanup', 'task': 'Remove Python and verify parity.', 'steps': 8,
+         'depends_on': ['runtime', 'web']},
+    ], 'follow_up': None, 'boundary': None}
+    monkeypatch.setattr(Coordinator, 'structured_turn', lambda *_: json.dumps(result))
+    batch_calls = []
+
+    def batch(self, assignments, *, kind, admission, **kwargs):
+        batch_calls.append(assignments[0].id)
+        return [(assignments[0].title, 'Needs review', 'edit did not apply', 'worker-1')]
+
+    monkeypatch.setattr(Coordinator, 'batch', batch)
+    emitted = []
+    workspace = Workspace(tmp_path)
+    workflow = AgentWorkflow(workspace, 'stub', [], lambda *event: emitted.append(event))
+    workflow.submit('make and execute a plan to migrate ozagia to rust.')
+    workflow.submit('yes')
+    assert batch_calls == ['core']
+    assert any('Stopped the full plan after Bootstrap Rust workspace' in str(event)
+               and '3 remaining task(s) were not started' in str(event) for event in emitted)
+
+
+def test_multi_stage_confirmation_can_be_declined(tmp_path, monkeypatch):
+    result = {'goal': 'Migrate ozagia to Rust', 'kind': 'implementation', 'workers': [
+        {'id': 'core', 'title': 'Bootstrap Rust workspace', 'task': 'Create the Cargo workspace.', 'steps': 8,
+         'depends_on': []},
+        {'id': 'runtime', 'title': 'Port edit and LSP', 'task': 'Port edit adapters and LSP.', 'steps': 8,
+         'depends_on': ['core']},
+    ], 'follow_up': None, 'boundary': None}
+    monkeypatch.setattr(Coordinator, 'structured_turn', lambda *_: json.dumps(result))
+    monkeypatch.setattr(Coordinator, 'batch', lambda *_args, **_kwargs: pytest.fail('declined plan must not dispatch'))
+    emitted = []
+    workspace = Workspace(tmp_path)
+    workflow = AgentWorkflow(workspace, 'stub', [], lambda *event: emitted.append(event))
+    workflow.submit('make and execute a plan to migrate ozagia to rust.')
+    workflow.submit('no')
+    assert workspace.pending_plan is None
+    assert any('Cancelled. No workers started.' in str(event) for event in emitted)
 
 
 def test_plain_language_logo_request_can_survive_false_scope_block(tmp_path, monkeypatch):

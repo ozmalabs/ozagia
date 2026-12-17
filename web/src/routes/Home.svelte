@@ -1,19 +1,24 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Alert from '../components/Alert.svelte';
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import InboxItem from '../components/InboxItem.svelte';
   import Row from '../components/Row.svelte';
   import { relativeTime } from '../lib/format';
-  import { inbox, loadInbox, notificationsSupported, setNotify } from '../lib/inbox.svelte';
+  import { inbox, loadInbox } from '../lib/inbox.svelte';
   import { href } from '../lib/routes';
   import { session } from '../lib/session.svelte';
+
+  let { composer }: { composer: Snippet<[inline?: boolean]> } = $props();
 
   const data = $derived(inbox.value.status === 'ready' ? inbox.value.data : null);
   const problems = $derived(data?.sources.filter((s) => s.affects_answer) ?? []);
 </script>
 
 <h1 tabindex="-1">Needs you</h1>
+
+{@render composer(true)}
 
 <!-- Announces items that arrive while the page is open, without moving focus. -->
 <p class="visually-hidden" role="status" aria-live="polite">{inbox.announcement}</p>
@@ -94,13 +99,7 @@
     </details>
   {/if}
 
-  <footer class="settings">
-    {#if data.personal && notificationsSupported()}
-      <label>
-        <input type="checkbox" checked={inbox.notify} onchange={(e) => setNotify(e.currentTarget.checked)} />
-        Notify me on this device when a new decision needs me
-      </label>
-    {/if}
+  <footer class="coverage">
     <p class="muted">
       Listed from project-linked goals: decisions, failed work, blocked operations, stale work and research
       contradictions. Tracker drafts are not listed yet.
@@ -140,20 +139,12 @@
     font-size: var(--text-sm);
   }
 
-  .settings {
+  .coverage {
     margin-top: var(--space-6);
     padding-top: var(--space-4);
     border-top: 1px solid var(--color-border);
     font-size: var(--text-sm);
   }
 
-  .settings label {
-    display: flex;
-    gap: var(--space-2);
-    align-items: center;
-  }
 
-  .settings input {
-    min-height: auto;
-  }
 </style>

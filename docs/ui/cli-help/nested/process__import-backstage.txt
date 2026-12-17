@@ -1,0 +1,8 @@
+usage: ozagia process import-backstage [-h] [--json] descriptor
+
+positional arguments:
+  descriptor
+
+options:
+  -h, --help  show this help message and exit
+  --json      emit the complete JSON report

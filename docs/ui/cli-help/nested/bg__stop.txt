@@ -1,0 +1,13 @@
+usage: ozagia bg stop [-h] [--root ROOT] [--json] [--signal SIGNAL]
+                      [--grace S]
+                      job
+
+positional arguments:
+  job
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --json           print the daemon's reply
+  --signal SIGNAL
+  --grace S

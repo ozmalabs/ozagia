@@ -1,0 +1,15 @@
+usage: python -m ozagia.check [-h] [--root ROOT] [--python PYTHON]
+                              [--timeout TIMEOUT] [--json]
+                              [selectors ...]
+
+Run pytest and report results as graph keys.
+
+positional arguments:
+  selectors          pytest selectors, or test:/file: keys
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT
+  --python PYTHON
+  --timeout TIMEOUT
+  --json

@@ -8,6 +8,7 @@ export interface SessionInfo {
   principal: { issuer: string; subject: string; name: string; email: string } | null;
   roles: Record<string, 'viewer' | 'contributor' | 'approver' | 'owner'>;
   system: boolean;
+  runner_access?: boolean;
   writes: boolean;
   csrf: string | null;
   signin: boolean;

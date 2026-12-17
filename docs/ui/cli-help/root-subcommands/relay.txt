@@ -1,0 +1,10 @@
+usage: ozagia relay [-h] {plan,run,tunnel} ...
+
+positional arguments:
+  {plan,run,tunnel}
+    plan             print the exact argv plan
+    run              run one allowlisted command
+    tunnel           open or plan a local tunnel
+
+options:
+  -h, --help         show this help message and exit

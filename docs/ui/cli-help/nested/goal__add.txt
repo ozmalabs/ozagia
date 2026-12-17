@@ -1,0 +1,17 @@
+usage: ozagia goal add [-h] [--root ROOT] [--json] [--title TITLE] [--why WHY]
+                       [--target TARGET] [--scope SCOPE]
+                       [--criterion CRITERION] [--file FILE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --title TITLE
+  --why WHY             free text
+  --target TARGET       graph key the work is about (repeatable)
+  --scope SCOPE         graph key or path glob the work may change
+                        (repeatable)
+  --criterion CRITERION
+                        kind:args, e.g. test_passes:tests/t.py::test_x
+                        (repeatable)
+  --file FILE           goal.toml with the same fields

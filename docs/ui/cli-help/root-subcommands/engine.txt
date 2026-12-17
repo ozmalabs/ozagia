@@ -1,0 +1,10 @@
+usage: ozagia engine [-h] {serve,token} ...
+
+positional arguments:
+  {serve,token}
+    serve        serve legacy graph HTTP or native repository context over
+                 HTTPS
+    token        create or repair <state>/engine/token (mode 0600)
+
+options:
+  -h, --help     show this help message and exit

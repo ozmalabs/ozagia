@@ -1,0 +1,11 @@
+usage: ozagia mesh ozma wake [-h] {list,approve,revoke,claim} ...
+
+positional arguments:
+  {list,approve,revoke,claim}
+    list                list approvals and requests
+    approve             write a host wake approval (CLI only)
+    revoke              revoke a host wake approval (CLI only)
+    claim               return the next due approved request (never spawns)
+
+options:
+  -h, --help            show this help message and exit

@@ -1,0 +1,6 @@
+usage: ozagia self check [-h] [--tui] [--json]
+
+options:
+  -h, --help  show this help message and exit
+  --tui       also start the TUI and wait for the plugin (no model call)
+  --json

@@ -1,0 +1,10 @@
+usage: ozagia-edit [-h] [--root ROOT] --script SCRIPT [--apply] [--pretty]
+
+graph-addressed Python edits
+
+options:
+  -h, --help       show this help message and exit
+  --root ROOT
+  --script SCRIPT  JSON file: {file, base_sha256?, ops: [...]}
+  --apply
+  --pretty

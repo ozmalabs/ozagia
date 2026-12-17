@@ -1,0 +1,25 @@
+usage: ozagia outcomes quota admit [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                   [--json] --intent INTENT --work-id WORK_ID
+                                   --reservation-id RESERVATION_ID
+                                   --units UNITS --unit UNIT
+                                   --windows-file WINDOWS_FILE
+                                   --required-window-ids-file REQUIRED_WINDOW_IDS_FILE
+                                   [--now-ms NOW_MS]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     queued work ID
+  --reservation-id RESERVATION_ID
+                        stable reservation ID
+  --units UNITS         conservative requested units
+  --unit UNIT           unit label shared by all windows
+  --windows-file WINDOWS_FILE
+                        bounded JSON array of observed quota windows
+  --required-window-ids-file REQUIRED_WINDOW_IDS_FILE
+                        JSON array of hard windows that must be enforced
+  --now-ms NOW_MS       observation/admission time override for fixtures

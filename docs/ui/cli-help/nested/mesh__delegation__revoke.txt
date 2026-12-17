@@ -1,0 +1,15 @@
+usage: ozagia mesh delegation revoke [-h] [--root ROOT] [--json]
+                                     [--harness HARNESS] [--session SESSION]
+                                     [--reason REASON]
+                                     delegation_id
+
+positional arguments:
+  delegation_id
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)
+  --reason REASON

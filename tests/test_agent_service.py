@@ -15,6 +15,41 @@ import pytest
 
 from ozagia.harness.agent_service import call, service_path
 
+def test_staged_plan_confirmation_persists_between_service_turns(tmp_path, monkeypatch):
+    from ozagia.harness import agent_service as module
+
+    monkeypatch.setenv('OZAGIA_STATE_DIR', str(tmp_path / 'state'))
+    seen = []
+    pending = {'request': 'migrate to rust', 'plan': {'goal': 'Migrate to Rust'}}
+
+    class Workflow:
+        def __init__(self, workspace, _exe, _options, emit, *, cancellation, **_kwargs):
+            self.workspace, self.emit = workspace, emit
+
+        def submit(self, request, **_kwargs):
+            seen.append((request, self.workspace.pending_plan))
+            if request == 'migrate to rust':
+                self.workspace.pending_plan = pending
+                self.emit('message', ('Coordinator', 'Are you sure?'))
+            else:
+                self.workspace.pending_plan = None
+                self.emit('message', ('Coordinator', 'Running the full chain.'))
+
+    monkeypatch.setattr(module, 'AgentWorkflow', Workflow)
+    service = module.AgentService(tmp_path, 'fixture', [])
+
+    def send(op, **kwargs):
+        return service.handle(dict(op=op, protocol=module.PROTOCOL, **kwargs))
+
+    session = send('submit', request='migrate to rust')['session']
+    service.thread.join(5)
+    assert send('session', session=session)['pending_plan'] == pending
+    send('submit', session=session, request='yes')
+    service.thread.join(5)
+    assert seen == [('migrate to rust', None), ('yes', pending)]
+    assert 'pending_plan' not in send('session', session=session)
+
+
 def test_service_timebox_survives_client_detach(tmp_path, monkeypatch):
     from ozagia.harness import agent_service as module
 

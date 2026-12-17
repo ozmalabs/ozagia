@@ -1,0 +1,27 @@
+usage: ozagia tmp create [-h] [--root ROOT] [--json] --reason REASON
+                         [--kind {scratch,agent,check,eval,engine,cache,other}]
+                         [--session S] [--harness H] [--ttl-s TTL_S]
+                         [--path PATH] [--max-total-bytes B] [--max-inodes N]
+                         [--max-session-bytes B] [--max-session-inodes N]
+                         [--min-free B] [--model NAME] [--run-id ID]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --reason REASON       short label (at most 200 characters)
+  --kind {scratch,agent,check,eval,engine,cache,other}
+  --session S           session id (never invented when omitted)
+  --harness H           harness name for --session
+  --ttl-s TTL_S         expiry in seconds (60 to 90 days)
+  --path PATH           create at PATH instead of the default location
+  --max-total-bytes B   refuse/gc when total allocated bytes exceed B
+  --max-inodes N        refuse/gc when total inodes exceed N
+  --max-session-bytes B
+                        refuse/gc when one session exceeds B bytes
+  --max-session-inodes N
+                        refuse/gc when one session exceeds N inodes
+  --min-free B          refuse/gc when the filesystem has fewer than B free
+                        bytes
+  --model NAME          optional model label for provenance
+  --run-id ID           optional run identifier for provenance

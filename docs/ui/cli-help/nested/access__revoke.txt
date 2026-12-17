@@ -1,0 +1,8 @@
+usage: ozagia access revoke [-h] --issuer ISSUER --subject SUBJECT
+                            [--project PROJECT]
+
+options:
+  -h, --help         show this help message and exit
+  --issuer ISSUER
+  --subject SUBJECT
+  --project PROJECT  omit to remove every grant for the principal

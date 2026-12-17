@@ -1,0 +1,24 @@
+usage: ozagia [-h] [--dump DUMP] [--journal JOURNAL] [--root ROOT]
+              [--autobuild] [--mode {coding,research,combined}]
+              [--surface SURFACE] [--allow-tool TOOL_ALLOWLIST]
+              [--deny-all-tools] [--test-python TEST_PYTHON]
+
+ozagia.integrations.mcp.server — stdio MCP server over the dev-memory
+snapshot.
+
+options:
+  -h, --help            show this help message and exit
+  --dump DUMP
+  --journal JOURNAL
+  --root ROOT
+  --autobuild
+  --mode {coding,research,combined}
+                        tool set to expose (default: OZAGIA_MODE or coding)
+  --surface SURFACE     coding tool surface: full (default), graph or engine
+  --allow-tool TOOL_ALLOWLIST
+                        restrict tools/list and tools/call to this tool;
+                        repeatable
+  --deny-all-tools      expose no tools (mutually exclusive with --allow-tool)
+  --test-python TEST_PYTHON
+                        enable local pytest with this trusted Python
+                        interpreter

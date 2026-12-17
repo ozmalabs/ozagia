@@ -1,0 +1,9 @@
+usage: ozagia migration status [-h] [--root ROOT] [--json | --markdown]
+                               [--no-record]
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository root (default: the repo root)
+  --json       print JSON
+  --markdown   print a Markdown report
+  --no-record  do not write the report under the state directory

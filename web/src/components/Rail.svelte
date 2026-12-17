@@ -39,7 +39,6 @@
   <li><a href={href.research()} aria-current={active === 'research' ? 'page' : undefined}>Research</a></li>
   <li><a href={href.system()} aria-current={active === 'system' ? 'page' : undefined}>System</a></li>
 </ul>
-<p class="classic"><a href="/classic">Classic console</a></p>
 
 <style>
   ul {
@@ -126,8 +125,4 @@
     line-height: 1.5rem;
   }
 
-  .classic {
-    margin-top: var(--space-5);
-    font-size: var(--text-sm);
-  }
 </style>

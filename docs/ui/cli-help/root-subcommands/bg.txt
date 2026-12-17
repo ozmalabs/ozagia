@@ -1,0 +1,14 @@
+usage: ozagia bg [-h] {run,wait,list,log,stop} ...
+
+Background jobs in the ozagia daemon.
+
+positional arguments:
+  {run,wait,list,log,stop}
+    run                 start a job
+    wait                wait for a job
+    list                list jobs
+    log                 new log lines of a job
+    stop                stop a job's process group
+
+options:
+  -h, --help            show this help message and exit

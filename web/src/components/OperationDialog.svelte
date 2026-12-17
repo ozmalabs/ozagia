@@ -7,14 +7,14 @@
 
 <script lang="ts">
   import { tick, type Snippet } from 'svelte';
-  import { ApiError, describeError } from '../lib/api';
+  import { ApiError, describeError, WriteReplyLost } from '../lib/api';
   import Alert from './Alert.svelte';
 
   /**
    * One reviewed journal operation. The person fills the fields, the dialog
    * shows exactly what will be recorded and where, and only then submits.
    * A retry after a failure sends the same request with the same
-   * idempotency key, so it cannot record twice.
+     * idempotency key for operations that support it.
    */
   let {
     open = $bindable(false),
@@ -33,6 +33,7 @@
     blockedLink = null,
     submit,
     ondone,
+    conflictRecovery,
   }: {
     open?: boolean;
     title: string;
@@ -58,6 +59,7 @@
     blockedLink?: { href: string; label: string } | null;
     submit: () => Promise<unknown>;
     ondone?: (result: unknown) => void;
+    conflictRecovery?: { code: string; label: string; refresh: () => void };
   } = $props();
 
   const uid = `op-${Math.random().toString(36).slice(2, 10)}`;
@@ -67,6 +69,10 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let conflict = $state(false);
+  let stale = $state(false);
+  let uncertain = $state(false);
+  let confirmButton: HTMLButtonElement | undefined = $state();
+  let refreshButton: HTMLButtonElement | undefined = $state();
   let previewing = $state(false);
   let prepError = $state<string | null>(null);
 
@@ -89,6 +95,8 @@
       reviewing = false;
       error = null;
       conflict = false;
+      stale = false;
+      uncertain = false;
       prepError = null;
       dialog.showModal();
       tick().then(() => dialog?.querySelector<HTMLElement>('input, textarea, select, button[data-variant="act"]')?.focus());
@@ -117,6 +125,7 @@
   }
 
   async function confirm() {
+    if (busy || blocked || stale) return;
     busy = true;
     error = null;
     try {
@@ -126,8 +135,17 @@
     } catch (failure) {
       error = describeError(failure);
       conflict = failure instanceof ApiError && failure.status === 409;
+      stale = conflict && failure instanceof ApiError && failure.code === conflictRecovery?.code;
+      uncertain = failure instanceof WriteReplyLost ||
+        (failure instanceof ApiError && (failure.status >= 500 || failure.code === 'invalid_response'));
     } finally {
       busy = false;
+    }
+    if (open && error) {
+      await tick();
+      if (document.activeElement === document.body || document.activeElement === dialog) {
+        (stale ? refreshButton : confirmButton)?.focus();
+      }
     }
   }
 </script>
@@ -175,20 +193,31 @@
         {/if}
       </section>
       {#if error}
-        <Alert urgent title="Nothing was recorded">
+        <Alert urgent title={uncertain ? 'Could not confirm whether this was recorded' : 'Nothing was recorded'}>
           <p>{error}</p>
           <p>
-            {conflict
+            {stale
+              ? 'The goal changed while you reviewed it. Refresh the goal before revising it again.'
+              : conflict
               ? 'The journal changed since you opened this. Close it and review the current state.'
-              : 'Trying again sends the same request, so it cannot be recorded twice.'}
+              : uncertain && !conflictRecovery
+                ? 'Check the current state before trying again.'
+                : 'Retry without editing to send the same request.'}
           </p>
         </Alert>
       {/if}
       <div class="actions">
-        <button type="button" class="button" onclick={() => (reviewing = false)} disabled={busy}>Edit</button>
-        <button type="submit" class="button" data-variant="act" disabled={busy || !!blocked}>
-          {busy ? waitingLabel : confirmLabel}
-        </button>
+        {#if stale && conflictRecovery}
+          <button type="button" class="button" data-variant="act" bind:this={refreshButton} onclick={() => {
+            open = false;
+            conflictRecovery?.refresh();
+          }}>{conflictRecovery.label}</button>
+        {:else}
+          <button type="button" class="button" onclick={() => (reviewing = false)} disabled={busy}>Edit</button>
+          <button type="submit" class="button" data-variant="act" bind:this={confirmButton} disabled={busy || !!blocked}>
+            {busy ? waitingLabel : confirmLabel}
+          </button>
+        {/if}
       </div>
     {/if}
   </form>

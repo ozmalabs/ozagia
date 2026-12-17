@@ -1,0 +1,12 @@
+usage: ozagia-hooks [-h] {install,uninstall,status} ...
+
+opt-in Git hooks for the worktree commit/push policy
+
+positional arguments:
+  {install,uninstall,status}
+    install             install the hooks (never automatic)
+    uninstall           remove only hooks installed by ozagia
+    status              show hook presence and ownership
+
+options:
+  -h, --help            show this help message and exit

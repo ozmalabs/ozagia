@@ -1,0 +1,9 @@
+usage: ozagia mesh ozma unblock [-h] [--root ROOT] [--json] [--id ID]
+                                [--workunit W]
+
+options:
+  -h, --help    show this help message and exit
+  --root ROOT   repository root
+  --json        print JSON
+  --id ID
+  --workunit W

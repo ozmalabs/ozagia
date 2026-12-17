@@ -1,0 +1,14 @@
+usage: ozagia-tasks [-h] {validate,run,list,show,report} ...
+
+validate, preview, run and report bounded tasks
+
+positional arguments:
+  {validate,run,list,show,report}
+    validate            validate a task specification
+    run                 preview or run a bounded task
+    list                list recorded task runs
+    show                show one recorded task run
+    report              build a bounded post-run task report
+
+options:
+  -h, --help            show this help message and exit

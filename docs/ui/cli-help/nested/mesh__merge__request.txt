@@ -1,0 +1,14 @@
+usage: ozagia mesh merge request [-h] [--root ROOT] [--json]
+                                 [--harness HARNESS] [--session SESSION]
+                                 --target BRANCH|PATH [--ttl TTL]
+                                 [--reason REASON]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print JSON
+  --harness HARNESS     harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION     session id (default: OZAGIA_MESH_SESSION)
+  --target BRANCH|PATH
+  --ttl TTL
+  --reason REASON

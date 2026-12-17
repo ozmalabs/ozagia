@@ -1,0 +1,24 @@
+usage: ozagia job wait [-h] --provider {ssm,codebuild,codepipeline,kubectl}
+                       --job-id JOB_ID [--resource RESOURCE]
+                       [--instance-id INSTANCE_ID] [--region REGION]
+                       [--namespace NAMESPACE] [--executable EXECUTABLE]
+                       [--allow-live] [--timeout-s TIMEOUT_S]
+                       [--poll-s POLL_S] [--max-lines MAX_LINES] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --provider {ssm,codebuild,codepipeline,kubectl}
+  --job-id JOB_ID
+  --resource RESOURCE   CodePipeline pipeline name
+  --instance-id INSTANCE_ID
+                        SSM instance id (SSM provider)
+  --region REGION       explicit AWS region
+  --namespace NAMESPACE
+                        explicit Kubernetes namespace
+  --executable EXECUTABLE
+                        explicit aws/kubectl path or name
+  --allow-live          explicitly enable the live read-only provider
+  --timeout-s TIMEOUT_S
+  --poll-s POLL_S
+  --max-lines MAX_LINES
+  --json

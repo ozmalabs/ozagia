@@ -69,6 +69,8 @@ def main() -> int:
     parser.add_argument("--runs-preset", choices=sorted(gate_policy.RUN_PRESETS), default=None)
     parser.add_argument("--role", choices=("owner", "contributor", "approver"), default="owner")
     parser.add_argument("--seed-run", action="store_true")
+    parser.add_argument("--inference-profiles", action="store_true")
+    parser.add_argument("--opencode-models", action="store_true")
     parser.add_argument("--seed-request", action="store_true",
                         help="leave one pending request from another contributor for an approver to decide")
     args = parser.parse_args()
@@ -80,7 +82,16 @@ def main() -> int:
         root.mkdir()
         os.environ["OZAGIA_STATE_DIR"] = str(workdir / "state")
         service.AgentWorkflow = ScriptedWorkflow
-        agent = service.AgentService(root, "fake-opencode", [])
+        if args.opencode_models:
+            service.inventory = lambda *_: {"default_model": "fixture/default",
+                                            "configured_compaction_model": "fixture/compact",
+                                            "models": [{"id": "fixture/review", "name": "Review"}]}
+        profiles = {"standard": {"id": "standard", "label": "Standard", "model": None, "revision": "a" * 64},
+                    "review": {"id": "review", "label": "Code review", "model": "fixture/review", "revision": "b" * 64}}
+        agent = service.AgentService(root, "fake-opencode", [],
+                                     profiles=profiles if args.inference_profiles else None,
+                                     profile=profiles["standard"] if args.inference_profiles else None,
+                                     model_path=workdir / "model.json" if args.opencode_models else None)
         socket_path = service.service_path(root)
         service.private_directory(socket_path)
         service_server = socketserver.ThreadingUnixStreamServer(str(socket_path), service._Handler)
@@ -88,6 +99,8 @@ def main() -> int:
         service_server.service = agent
         threading.Thread(target=service_server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True).start()
         access.grant(root, issuer, SUBJECT, "fixture", "owner", label="E2E User")
+        if args.inference_profiles or args.opencode_models:
+            access.set_system(root, issuer, SUBJECT, True)
         if args.seed_run:
             seed_run(root, socket_path, issuer)
         if args.role != "owner":

@@ -1,0 +1,18 @@
+usage: ozagia instruction confirm [-h] --goal ID [--root ROOT]
+                                  [--state-dir STATE_DIR] [--json]
+                                  --digest DIGEST
+                                  [--revision-hash REVISION_HASH]
+                                  [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --goal ID             the goal (intent) ID
+  --root ROOT           owner repository root
+  --state-dir STATE_DIR
+                        journal directory (default: the root's state dir)
+  --json                print JSON
+  --digest DIGEST       the proposal's digest, as show prints it
+  --revision-hash REVISION_HASH
+                        the revision it applies to (default: current)
+  --idempotency-key IDEMPOTENCY_KEY
+                        default: derived from the request

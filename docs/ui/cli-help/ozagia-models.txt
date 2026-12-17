@@ -1,0 +1,20 @@
+usage: ozagia-models [-h]
+                     {list,show,resolve,sources,sync,import,graph,similar,match} ...
+
+inspect available models and resolve a task's model
+
+positional arguments:
+  {list,show,resolve,sources,sync,import,graph,similar,match}
+    list                list discovered and configured models
+    show                show one model by id
+    resolve             choose the model for a task class or the default
+    sources             list metadata sources and their cache state
+    sync                fetch and cache one metadata source (needs --allow-
+                        network)
+    import              validate and cache a local metadata snapshot
+    graph               show the bounded model graph and its profiles
+    similar             nearest models in model space
+    match               rank models for advisory task requirements
+
+options:
+  -h, --help            show this help message and exit

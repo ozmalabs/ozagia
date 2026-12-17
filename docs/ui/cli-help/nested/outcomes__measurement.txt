@@ -1,0 +1,9 @@
+usage: ozagia outcomes measurement [-h] {record,summary} ...
+
+positional arguments:
+  {record,summary}
+    record          append one typed measurement to the outcome journal
+    summary         summarize replayed measurements for an intent
+
+options:
+  -h, --help        show this help message and exit

@@ -258,6 +258,7 @@ def test_native_eval_delivers_receipt_after_allowed_edit_batch(repo, tmp_path):
 
 def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeypatch):
     from ozagia.eval.fulfillment_build import developer_tests
+    from ozagia.eval.followup_scope import bind_native_test_exit
 
     remaining_times = []
 
@@ -291,6 +292,8 @@ def test_native_eval_runs_only_the_fixed_developer_suite(repo, tmp_path, monkeyp
     assert 'test_run' not in invalid
     assert valid['id'] == 'valid'
     assert valid['test_run'] == dict(runner='sandbox_python', suite='developer_unittest', exit_code=0, timed_out=False)
+    assert bind_native_test_exit(turns, exit_code=0) == 'valid'
+    assert bind_native_test_exit(turns, exit_code=1) is None
 
 
 def test_plain_mode_fixes_the_bug_and_ends_on_content(repo, tmp_path):

@@ -1,0 +1,85 @@
+usage: ozagia deep-review [-h] [--root ROOT] [--out OUT]
+                          [--profile {full,security,performance,failure-modes,data-structures,scalability,architecture,tests,dependencies,operations,docs,change,review-change}]
+                          [--index] [--security-tool NAME]
+                          [--security-network] [--local-advisories PATH]
+                          [--license-policy PATH] [--supply-chain-policy PATH]
+                          [--range BASE..HEAD] [--profile-report PATH]
+                          [--run-bench JSON_ARGV]
+                          [--bench-timeout-s BENCH_TIMEOUT_S]
+                          [--baseline BASELINE]
+                          [--fail-on {blocking,major,never}]
+                          [--budget-s BUDGET_S] [--max-findings MAX_FINDINGS]
+                          [--focus {security,performance,failure-modes,data-structures,scalability,architecture,tests-and-coverage,dependencies,operations,documents-and-api,correctness}]
+                          [--model-pass] [--live] [--model MODEL]
+                          [--max-tokens MAX_TOKENS] [--base-url BASE_URL]
+                          [--model-role {security,performance,failures,data,scalability,architecture,tests}]
+                          [--model-budget-s MODEL_BUDGET_S]
+                          [--model-max-requests MODEL_MAX_REQUESTS]
+                          [--model-token-budget MODEL_TOKEN_BUDGET]
+                          [--model-cost-budget MODEL_COST_BUDGET] [--ocelot]
+                          [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --out OUT             report directory (default:
+                        <root>/.ozagia/reviews/deep-<UTC stamp>)
+  --profile {full,security,performance,failure-modes,data-structures,scalability,architecture,tests,dependencies,operations,docs,change,review-change}
+                        full, one subject profile, or 'change' (alias 'review-
+                        change') for a full-profile review of --range,
+                        defaulting to HEAD~1..HEAD
+  --index               refresh graph before review
+  --security-tool NAME  explicitly run one allowlisted security scanner;
+                        repeatable (default: no external scanners)
+  --security-network    explicitly allow a requested scanner that requires
+                        network access (default: refuse)
+  --local-advisories PATH
+                        match exact locked versions against this local JSON
+                        advisory dataset; no download, ranges or clean verdict
+  --license-policy PATH
+                        evaluate declared lockfile licenses against a local
+                        allow/deny policy; ambiguous values remain unknown
+  --supply-chain-policy PATH
+                        apply an explicit local supply-chain policy JSON to
+                        the offline dependency checks; no network
+  --range BASE..HEAD    include deterministic review of a commit range
+  --profile-report PATH
+                        register a measured profile report (or artifact) as
+                        performance/scalability evidence; repeatable
+  --run-bench JSON_ARGV
+                        explicitly run a caller-supplied argv vector, encoded
+                        as a JSON string array; repeatable, no shell
+  --bench-timeout-s BENCH_TIMEOUT_S
+                        maximum seconds per benchmark command (default: 30;
+                        also bounded by --budget-s)
+  --baseline BASELINE   previous report directory
+  --fail-on {blocking,major,never}
+  --budget-s BUDGET_S
+  --max-findings MAX_FINDINGS
+  --focus {security,performance,failure-modes,data-structures,scalability,architecture,tests-and-coverage,dependencies,operations,documents-and-api,correctness}
+                        prioritize this subject within its severity;
+                        repeatable
+  --model-pass          run optional independent model reviewers; requires
+                        --live and OZAGIA_EVAL_LIVE=1
+  --live                explicitly enable model calls (also requires
+                        OZAGIA_EVAL_LIVE=1)
+  --model MODEL         provider model name for --model-pass
+  --max-tokens MAX_TOKENS
+                        maximum completion tokens per model reviewer
+  --base-url BASE_URL   OpenAI-compatible API base URL
+  --model-role {security,performance,failures,data,scalability,architecture,tests}
+  --model-budget-s MODEL_BUDGET_S
+                        overall wall-clock budget for the model pass (default:
+                        120 seconds)
+  --model-max-requests MODEL_MAX_REQUESTS
+                        maximum number of model reviewer requests (default:
+                        32)
+  --model-token-budget MODEL_TOKEN_BUDGET
+                        optional total token cap across model reviewer runs
+                        when the provider reports usage
+  --model-cost-budget MODEL_COST_BUDGET
+                        optional total cost cap in USD across model reviewer
+                        runs when the provider reports usage
+  --ocelot              opt in to Ocelot clustering of model candidates (no
+                        install, network or model call; exact fallback)
+  --json

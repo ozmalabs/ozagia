@@ -1,0 +1,24 @@
+usage: ozagia outcomes consultation-resolve [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --work-id WORK_ID
+                                            --outcome OUTCOME
+                                            --gate-id GATE_ID
+                                            --decision-ref DECISION_REF
+                                            [--idempotency-key IDEMPOTENCY_KEY]
+                                            [--actor ACTOR]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     consultation work ID
+  --outcome OUTCOME     outcome named by the approved gate
+  --gate-id GATE_ID     consultation approval gate ID
+  --decision-ref DECISION_REF
+                        record ID from decision-record approved
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request
+  --actor ACTOR         audit label only; not authenticated identity

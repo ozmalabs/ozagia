@@ -1,0 +1,9 @@
+usage: ozagia runtime [-h] {status,list} ...
+
+positional arguments:
+  {status,list}
+    status       show configured and observed runtime state
+    list         list configured runtime items
+
+options:
+  -h, --help     show this help message and exit

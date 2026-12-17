@@ -1,0 +1,11 @@
+usage: ozagia outcomes expertise-list [-h] [--root ROOT]
+                                      [--state-dir STATE_DIR] [--json]
+                                      --intent INTENT
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID

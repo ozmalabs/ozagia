@@ -1,0 +1,26 @@
+usage: ozagia outcomes telemetry-baseline-review [-h] [--root ROOT]
+                                                 [--state-dir STATE_DIR]
+                                                 [--json] --intent INTENT
+                                                 --config-file CONFIG_FILE
+                                                 --aggregate-file AGGREGATE_FILE
+                                                 --observations-file OBSERVATIONS_FILE
+                                                 --membership-bundle-file MEMBERSHIP_BUNDLE_FILE
+                                                 --period PERIOD
+                                                 --gate-id GATE_ID
+                                                 [--now-ms NOW_MS]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT
+  --config-file CONFIG_FILE
+  --aggregate-file AGGREGATE_FILE
+  --observations-file OBSERVATIONS_FILE
+  --membership-bundle-file MEMBERSHIP_BUNDLE_FILE
+                        signed local roster and member attestations
+  --period PERIOD       YYYY-MM
+  --gate-id GATE_ID
+  --now-ms NOW_MS

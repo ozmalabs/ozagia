@@ -1,0 +1,16 @@
+usage: ozagia federation organisation [-h] --manifest MANIFEST
+                                      [--project PROJECT]
+                                      [--organisation ORGANISATION]
+                                      [--unit UNIT]
+                                      [--project-type PROJECT_TYPE] [--json]
+
+options:
+  -h, --help            show this help message and exit
+  --manifest MANIFEST   explicitly selected organisation profile TOML
+  --project PROJECT     existing or proposed project ID
+  --organisation ORGANISATION
+                        organisation ID
+  --unit UNIT           organisation unit ID
+  --project-type PROJECT_TYPE
+                        project type ID
+  --json                print the complete JSON result

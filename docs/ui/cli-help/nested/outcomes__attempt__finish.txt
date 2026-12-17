@@ -1,0 +1,30 @@
+usage: ozagia outcomes attempt finish [-h] [--root ROOT]
+                                      [--state-dir STATE_DIR] [--json]
+                                      --intent INTENT --attempt-id ATTEMPT_ID
+                                      --outcome {succeeded,failed,cancelled,uncertain}
+                                      --detail DETAIL
+                                      [--evidence-refs-file EVIDENCE_REFS_FILE]
+                                      [--lease-generation LEASE_GENERATION]
+                                      --idempotency-key IDEMPOTENCY_KEY
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --attempt-id ATTEMPT_ID
+                        running attempt ID
+  --outcome {succeeded,failed,cancelled,uncertain}
+                        terminal attempt outcome; succeeded requires current-
+                        revision evidence and is not verification
+  --detail DETAIL       concise reason/result for the terminal outcome
+  --evidence-refs-file EVIDENCE_REFS_FILE
+                        bounded JSON array of evidence refs (max 64);
+                        succeeded requires refs to resolve to current-revision
+                        evidence
+  --lease-generation LEASE_GENERATION
+                        expected current lease generation
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact finish

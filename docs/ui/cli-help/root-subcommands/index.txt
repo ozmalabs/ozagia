@@ -1,0 +1,11 @@
+usage: ozagia index [-h] [--root ROOT] [--rebuild] [--dump DUMP] [--json]
+
+Build the snapshot if missing; refresh it if stale.
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT  repository (default: OZAGIA_ROOT or the git top level of the
+               cwd)
+  --rebuild    build from scratch
+  --dump DUMP  snapshot path (default: <state dir>/graph.json)
+  --json       print the report as JSON

@@ -18,6 +18,7 @@
   import Account from './routes/Account.svelte';
   import ComponentsPage from './routes/Components.svelte';
   import Goal from './routes/Goal.svelte';
+  import Graph from './routes/Graph.svelte';
   import Home from './routes/Home.svelte';
   import Investigation from './routes/Investigation.svelte';
   import NotFound from './routes/NotFound.svelte';
@@ -26,11 +27,13 @@
   import Research from './routes/Research.svelte';
   import Run from './routes/Run.svelte';
   import Runs from './routes/Runs.svelte';
+  import Settings from './routes/Settings.svelte';
   import System from './routes/System.svelte';
 
   let paletteOpen = $state(false);
   let menu: HTMLDialogElement | undefined = $state();
   let theme = $state<ThemePreference>(readPreference(globalThis.localStorage ?? null));
+  let density = $state('comfortable');
   let draft = $state('');
   let reviewOpen = $state(false);
   let reviewText = $state('');
@@ -57,7 +60,11 @@
       { id: 'research', label: 'Go to Research', run: () => navigate(href.research()) },
       { id: 'system', label: 'Go to System', run: () => navigate(href.system()) },
       { id: 'components', label: 'Go to Components', hint: 'System', run: () => navigate(href.components()) },
+      { id: 'settings', label: 'Go to Settings', run: () => navigate(href.settings()) },
     ];
+    if (session.value && (session.value.mode !== 'oidc' || session.value.system)) {
+      list.push({ id: 'graph', label: 'Explore code relationships', hint: 'System', run: () => navigate(href.graph()) });
+    }
     if (canWrite()) list.push({ id: 'new-goal', label: 'Describe a new goal', hint: 'Composer', run: focusComposer });
     for (const project of siteProjects) {
       list.push({ id: `project-${project.id}`, label: `Open ${project.name}`, hint: 'Project', run: () => navigate(href.project(project.id)) });
@@ -87,7 +94,6 @@
       }
     }
     list.push(
-      { id: 'classic', label: 'Open classic console', hint: 'All current views', run: () => location.assign('/classic') },
       { id: 'theme-dark', label: 'Theme: dark', run: () => setTheme('dark') },
       { id: 'theme-light', label: 'Theme: light', run: () => setTheme('light') },
       { id: 'theme-system', label: 'Theme: follow system', run: () => setTheme('system') },
@@ -121,10 +127,14 @@
         return 'Investigation';
       case 'system':
         return 'System';
+      case 'graph':
+        return 'Code relationships';
       case 'components':
         return 'Components';
       case 'account':
         return 'Security keys';
+      case 'settings':
+        return 'Settings';
       default:
         return 'Not found';
     }
@@ -148,6 +158,21 @@
     savePreference(value);
   }
 
+  function applyDensity(value: string) {
+    density = value;
+    if (value === 'compact') document.documentElement.dataset.density = value;
+    else delete document.documentElement.dataset.density;
+  }
+
+  function setDensity(value: string) {
+    applyDensity(value);
+    try {
+      localStorage.setItem('ozagia.density', value);
+    } catch {
+      // The choice lasts until the next page load.
+    }
+  }
+
   async function focusComposer() {
     await tick();
     composer?.focus();
@@ -168,6 +193,11 @@
   onMount(() => {
     dropTokenFromUrl();
     applyTheme(theme);
+    try {
+      if (localStorage.getItem('ozagia.density') === 'compact') applyDensity('compact');
+    } catch {
+      // Use the default spacing when browser storage is unavailable.
+    }
     loadSession();
     loadSummary();
     const stop = startRouter();
@@ -215,6 +245,12 @@
   });
 </script>
 
+{#snippet goalComposer(inline = false)}
+  {#if canWrite()}
+    <Composer {inline} bind:value={draft} bind:element={composer} onsubmit={review} oncommands={() => (paletteOpen = true)} />
+  {/if}
+{/snippet}
+
 <svelte:window {onkeydown} />
 
 <a class="skip button" href="#main">Skip to content</a>
@@ -252,14 +288,8 @@
         </div>
       </details>
     {/if}
-    <label class="theme">
-      <span class="visually-hidden">Theme</span>
-      <select value={theme} onchange={(e) => setTheme(e.currentTarget.value as ThemePreference)}>
-        <option value="dark">Dark</option>
-        <option value="light">Light</option>
-        <option value="system">System</option>
-      </select>
-    </label>
+    <a class="button" data-variant="quiet" href={href.settings()}
+      aria-current={current.name === 'settings' ? 'page' : undefined}>Settings</a>
   </div>
 </header>
 
@@ -275,7 +305,7 @@
     <main id="main" tabindex="-1" bind:this={main}>
       {#key route.path}
         {#if current.name === 'home'}
-          <Home />
+          <Home composer={goalComposer} />
         {:else if current.name === 'projects'}
           <Projects />
         {:else if current.name === 'project'}
@@ -298,18 +328,22 @@
           <Investigation projectId={current.projectId} investigationId={current.investigationId} view={current.view} />
         {:else if current.name === 'system'}
           <System />
+        {:else if current.name === 'graph'}
+          <Graph />
         {:else if current.name === 'components'}
           <ComponentsPage />
         {:else if current.name === 'account'}
           <Account />
+        {:else if current.name === 'settings'}
+          <Settings area={current.area} {theme} {density} ontheme={setTheme} ondensity={setDensity} />
         {:else}
           <NotFound />
         {/if}
       {/key}
     </main>
-    {#if canWrite()}
+    {#if current.name !== 'home' && canWrite()}
       <div class="dock">
-        <Composer bind:value={draft} bind:element={composer} onsubmit={review} oncommands={() => (paletteOpen = true)} />
+        {@render goalComposer()}
       </div>
     {/if}
   </div>
@@ -427,6 +461,11 @@
 
   .user summary {
     list-style: none;
+    display: block;
+    max-width: 10rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .user summary::-webkit-details-marker {
@@ -550,6 +589,10 @@
     .scope,
     .wordmark span {
       display: none;
+    }
+
+    .user summary {
+      max-width: 4.5rem;
     }
   }
 </style>

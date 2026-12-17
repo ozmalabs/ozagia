@@ -1,0 +1,26 @@
+usage: ozagia outcomes forecast from-measurements [-h] [--root ROOT]
+                                                  [--state-dir STATE_DIR]
+                                                  [--json] --intent INTENT
+                                                  --forecast-id FORECAST_ID
+                                                  --run-ids-file RUN_IDS_FILE
+                                                  --followup-at-ms FOLLOWUP_AT_MS
+                                                  --deadline-ms DEADLINE_MS
+                                                  [--minimum-sample-size MINIMUM_SAMPLE_SIZE]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --forecast-id FORECAST_ID
+                        stable ID for idempotent forecast recording
+  --run-ids-file RUN_IDS_FILE
+                        bounded JSON array of selected run IDs
+  --followup-at-ms FOLLOWUP_AT_MS
+                        cohort follow-up time in epoch ms
+  --deadline-ms DEADLINE_MS
+                        deadline horizon in ms
+  --minimum-sample-size MINIMUM_SAMPLE_SIZE
+                        minimum observed sample (default 5)

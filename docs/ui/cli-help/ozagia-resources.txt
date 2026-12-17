@@ -1,0 +1,14 @@
+usage: ozagia-resources [-h] {status,check,history,explain,grants} ...
+
+read-only host resources, history and admission checks
+
+positional arguments:
+  {status,check,history,explain,grants}
+    status              host memory/disk/load and top groups
+    check               would this job/task/worktree fit?
+    history             bounded observed-run history
+    explain             show the admission checks as text
+    grants              read-only resource-grant readiness
+
+options:
+  -h, --help            show this help message and exit

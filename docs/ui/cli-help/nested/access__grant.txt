@@ -1,0 +1,15 @@
+usage: ozagia access grant [-h] --issuer ISSUER --subject SUBJECT
+                           --project PROJECT
+                           --role {viewer,contributor,approver,owner}
+                           [--label LABEL]
+                           [--runs-preset {open,single-user,team}]
+
+options:
+  -h, --help            show this help message and exit
+  --issuer ISSUER
+  --subject SUBJECT
+  --project PROJECT
+  --role {viewer,contributor,approver,owner}
+  --label LABEL         a name to recognise this principal by
+  --runs-preset {open,single-user,team}
+                        also set who may run agents on the project (e.g. team)

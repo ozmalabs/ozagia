@@ -1,0 +1,32 @@
+usage: ozagia outcomes work-cancel-request [-h] [--root ROOT]
+                                           [--state-dir STATE_DIR] [--json]
+                                           --intent INTENT --work-id WORK_ID
+                                           --attempt-id ATTEMPT_ID
+                                           --effect-ref EFFECT_REF
+                                           --lease-generation LEASE_GENERATION
+                                           --cause {operator_stop,revocation,timeout}
+                                           --reason REASON
+                                           --expected-revision-hash EXPECTED_REVISION_HASH
+                                           --idempotency-key IDEMPOTENCY_KEY
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --work-id WORK_ID     active work item ID
+  --attempt-id ATTEMPT_ID
+                        exact active attempt ID
+  --effect-ref EFFECT_REF
+                        exact unresolved effect record ID
+  --lease-generation LEASE_GENERATION
+                        active attempt lease generation
+  --cause {operator_stop,revocation,timeout}
+                        operator_stop, timeout, or project-scope revocation
+  --reason REASON       bounded cancellation reason
+  --expected-revision-hash EXPECTED_REVISION_HASH
+                        current intent revision pinned to the active effect
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

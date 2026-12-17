@@ -1,0 +1,30 @@
+usage: ozagia review-repo [-h] [--root ROOT] [--json] [--out OUT]
+                          [--section {architecture,tests,health,churn,docs,security,ops,dependencies}]
+                          [--compare PACKET]
+                          [--fail-on {blocking,major,never}] [--index]
+                          [--graph GRAPH] [--budget-s BUDGET_S] [--save]
+                          [--model-pass]
+
+Review the checkout: architecture, tests, health, churn, docs, security
+hygiene, ops sources and dependencies. No model calls, no network, no writes
+to the repository.
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --json                print the packet as JSON
+  --out OUT             also write the output atomically to this path (a .json
+                        path gets the JSON packet)
+  --section {architecture,tests,health,churn,docs,security,ops,dependencies}
+                        review only this section (repeatable; default: all)
+  --compare PACKET      previous packet JSON: report new, resolved and
+                        unchanged finding ids
+  --fail-on {blocking,major,never}
+                        exit 1 at or above this severity (default: blocking)
+  --index               build or refresh the graph snapshot first
+  --graph GRAPH         graph snapshot (default: <state dir>/graph.json)
+  --budget-s BUDGET_S   wall-clock budget for the sections (default: 60)
+  --save                also save the packet under <state dir>/reviews/ and as
+                        latest.json (atomic), as the MCP tool does
+  --model-pass          also write a compact packet for model reviewers under
+                        <state dir>/reviews/ (no model is called)

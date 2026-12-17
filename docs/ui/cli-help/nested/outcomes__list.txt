@@ -1,0 +1,10 @@
+usage: ozagia outcomes list [-h] [--root ROOT] [--state-dir STATE_DIR]
+                            [--json] [--limit LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --limit LIMIT         maximum rows (default 100)

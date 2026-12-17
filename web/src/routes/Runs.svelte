@@ -4,12 +4,15 @@
   import Chip from '../components/Chip.svelte';
   import EmptyState from '../components/EmptyState.svelte';
   import Row from '../components/Row.svelte';
+  import RunnerActivity from '../components/RunnerActivity.svelte';
   import RunInstructionNote from '../components/RunInstructionNote.svelte';
   import { ApiError, describeError, randomId } from '../lib/api';
   import { LEVEL_LABELS, REFUSAL_TEXT, clearParked, parkedFor, type ParkedAssurance } from '../lib/assurance';
   import { href } from '../lib/routes';
   import { navigate } from '../lib/router.svelte';
   import { assureRun } from '../lib/run-assure';
+  import { readRunTimeout } from '../lib/run-preferences';
+  import { modelSelection } from '../lib/runs';
   import { cancelRequest, decideRequest, goalFields, loadRequests, loadRuns, previewRun, startRun } from '../lib/run-api';
   import {
     REQUEST_STATUS_LABELS,
@@ -48,7 +51,7 @@
   // What the goal's map would do with the request as typed, refreshed as the person types.
   let goalFacts = $state<RunPreviewInstruction | null>(null);
   let text = $state('');
-  let timeout = $state(1800);
+  let timeout = $state(readRunTimeout());
   let sending = $state(false);
   let deciding = $state<string | null>(null);
   let notice = $state<{ urgent: boolean; text: string } | null>(null);
@@ -262,6 +265,8 @@
   <h1 tabindex="-1">Runs</h1>
 </header>
 
+{#if !goal}<RunnerActivity />{/if}
+
 {#if load.status === 'loading'}
   <p class="muted" aria-busy="true">Reading runs…</p>
 {:else if load.status === 'error'}
@@ -281,7 +286,9 @@
     {#if busy}<Chip label="Busy: another run is active" tone="running" />{/if}
   </p>
   {#if data.policy && !data.policy.local}
-    <p class="note" data-testid="run-policy-summary">Who may start runs: {data.policy.summary}</p>
+    <p class="note" data-testid="run-policy-summary">Who may start runs: {data.policy.summary}
+      {#if data.project}<a href={href.project(data.project.id)}>Open project policy</a>{/if}
+    </p>
   {/if}
 
   {#if notice}
@@ -309,6 +316,7 @@
           <RunInstructionNote facts={goalFacts} {sending} onsendwithout={() => send(true)} />
         {/if}
         <div class="options">
+          <p class="note">Inference for new runs: <strong>{modelSelection(data.service?.inference)}</strong></p>
           <label class="timeout">
             Time limit (seconds)
             <input type="number" min="1" max={data.limits?.timeout_max_s} step="1" bind:value={timeout} aria-describedby="run-timeout-help" />
@@ -353,6 +361,8 @@
             <dl class="request-facts">
               <dt>Time limit</dt>
               <dd>{timeoutText(request.timeout_seconds)}</dd>
+              <dt>Model selection at request</dt>
+              <dd>{modelSelection(request.inference)}</dd>
               <dt>Runs</dt>
               <dd>
                 {#if request.target.kind === 'new' || !request.target.run}

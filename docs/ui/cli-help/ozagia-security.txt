@@ -1,0 +1,14 @@
+usage: python -m ozagia.security_cli [-h] {scan,tools,secrets,explain} ...
+
+advisory, offline security and antipattern scan
+
+positional arguments:
+  {scan,tools,secrets,explain}
+    scan                scan an existing graph, source tree and manifests
+    tools               list the fixed tool registry and local availability
+    secrets             scan staged content or a diff range for secrets
+    explain             show one finding from a fresh scan or an existing
+                        report
+
+options:
+  -h, --help            show this help message and exit

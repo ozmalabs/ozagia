@@ -16,8 +16,10 @@ export type Route =
   | { name: 'research' }
   | { name: 'investigation'; projectId: string; investigationId: string; view: InvestigationView }
   | { name: 'system' }
+  | { name: 'graph' }
   | { name: 'components' }
   | { name: 'account' }
+  | { name: 'settings'; area: 'personal' | 'system' | 'inference' }
   | { name: 'not-found' };
 
 // Segments are percent-encoded IDs. Page URLs never contain a dot, so the
@@ -64,8 +66,11 @@ const TABLE: [RegExp, (m: RegExpMatchArray) => Route][] = [
     }),
   ],
   [/^\/system\/?$/, () => ({ name: 'system' })],
+  [/^\/system\/graph\/?$/, () => ({ name: 'graph' })],
+  [/^\/system\/inference\/?$/, () => ({ name: 'settings', area: 'inference' })],
   [/^\/system\/components\/?$/, () => ({ name: 'components' })],
   [/^\/account\/?$/, () => ({ name: 'account' })],
+  [/^\/settings(?:\/(system|inference))?\/?$/, (m) => ({ name: 'settings', area: (m[1] as 'system' | 'inference') ?? 'personal' })],
 ];
 
 function decode(value: string): string {
@@ -113,8 +118,11 @@ export const href = {
       investigationId ? `/${encode(investigationId)}/${view}` : ''
     }`,
   system: () => '/system',
+  inference: () => '/system/inference',
+  graph: () => '/system/graph',
   components: () => '/system/components',
   account: () => '/account',
+  settings: (area: 'personal' | 'system' | 'inference' = 'personal') => area === 'personal' ? '/settings' : `/settings/${area}`,
 };
 
 /** The rail section a route belongs to, for aria-current. */
@@ -133,6 +141,7 @@ export function section(route: Route): 'home' | 'projects' | 'runs' | 'research'
     case 'investigation':
       return 'research';
     case 'system':
+    case 'graph':
     case 'components':
       return 'system';
     default:

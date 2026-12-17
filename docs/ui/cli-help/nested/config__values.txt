@@ -1,0 +1,6 @@
+usage: ozagia config values [-h] [--root ROOT] [--json]
+
+options:
+  -h, --help   show this help message and exit
+  --root ROOT
+  --json

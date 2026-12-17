@@ -1,0 +1,41 @@
+usage: ozagia profile run [-h] [--root ROOT] --tool {cprofile,pyspy,node}
+                          [--allow-exec] [--out OUT] [--timeout-s TIMEOUT_S]
+                          [--memory-mb MEMORY_MB] [--disk-mb DISK_MB]
+                          [--cwd CWD] [--tool-path TOOL_PATH] [--rate RATE]
+                          [--format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}]
+                          [--top TOP] [--sort {self,inclusive,calls,impact}]
+                          [--no-graph] [--refresh] [--include-profile]
+                          [--json]
+                          ...
+
+Execute one caller-supplied profiler command under the resource policy, then
+ingest its artifact. Requires --allow-exec.
+
+positional arguments:
+  profiler_command      profiler command after --
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --tool {cprofile,pyspy,node}
+                        cprofile, py-spy or node
+  --allow-exec          approve executing the command
+  --out OUT             artifact/report directory (default: state
+                        profiles/run-<stamp>)
+  --timeout-s TIMEOUT_S
+                        wall-clock timeout in seconds (1..3600)
+  --memory-mb MEMORY_MB
+                        override the policy memory limit
+  --disk-mb DISK_MB     override the policy disk admission estimate
+  --cwd CWD             working directory inside the repository
+  --tool-path TOOL_PATH
+                        explicit profiler/interpreter path
+  --rate RATE           py-spy sampling rate in Hz
+  --format {auto,cprofile,speedscope,chrome_cpuprofile,collapsed,otlp_json,otlp_metrics,prometheus_text}
+                        artifact format for the collected output
+  --top TOP             hotspots to report (1..200)
+  --sort {self,inclusive,calls,impact}
+  --no-graph
+  --refresh
+  --include-profile
+  --json                emit JSON

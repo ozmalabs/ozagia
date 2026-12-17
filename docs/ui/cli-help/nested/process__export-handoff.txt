@@ -1,0 +1,27 @@
+usage: ozagia process export-handoff [-h] [--json] [--root ROOT]
+                                     [--manifest MANIFEST] [--project PROJECT]
+                                     [--organisation ORGANISATION]
+                                     [--unit UNIT]
+                                     [--project-type PROJECT_TYPE]
+                                     [--intent {update,release,hotfix,research}]
+                                     [--release-line RELEASE_LINE]
+                                     [--component COMPONENT]
+                                     --provider {github-actions,gitlab-ci,generic}
+
+options:
+  -h, --help            show this help message and exit
+  --json                emit the complete JSON report
+  --root ROOT           repository to inspect (defaults to the current repo)
+  --manifest MANIFEST   explicitly selected organisation profile TOML
+  --project PROJECT     existing or proposed project ID
+  --organisation ORGANISATION
+                        organisation ID
+  --unit UNIT           organisation unit ID
+  --project-type PROJECT_TYPE
+                        project type ID
+  --intent {update,release,hotfix,research}
+  --release-line RELEASE_LINE
+                        maintenance branch or tag to consider for a hotfix
+  --component COMPONENT
+                        repository-relative component path, e.g. packages/cli
+  --provider {github-actions,gitlab-ci,generic}

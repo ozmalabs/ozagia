@@ -1,0 +1,14 @@
+usage: ozagia-task-library [-h] {list,show,validate,catalog,copy} ...
+
+browse, validate and copy built-in task classes
+
+positional arguments:
+  {list,show,validate,catalog,copy}
+    list                list available task classes
+    show                show one task class and its spec
+    validate            validate built-ins and repository overrides
+    catalog             print the catalog metadata as one object
+    copy                copy a task class into ozagia/tasks (preview default)
+
+options:
+  -h, --help            show this help message and exit

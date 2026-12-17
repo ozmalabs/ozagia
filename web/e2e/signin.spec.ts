@@ -45,8 +45,15 @@ test('operator views and project administration need system access', async ({ pa
   await expect(page.getByRole('button', { name: 'Add a project' })).toBeHidden();
   const status = await page.request.get('/api/status');
   expect(status.status()).toBe(403);
-  const classic = await page.request.get('/classic');
-  expect(classic.status()).toBe(403);
+  for (const path of ['/api/system/settings', '/api/system/inference']) {
+    expect((await page.request.get(path)).status()).toBe(403);
+  }
+  const classic = await page.request.get('/classic', { maxRedirects: 0 });
+  expect(classic.status()).toBe(302);
+  expect(classic.headers().location).toBe('/system');
+  await page.goto('/system');
+  await expect(page.getByText('Health reports require console system access.', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Refresh health' })).toHaveCount(0);
 });
 
 test('signing out ends the session', async ({ page }) => {

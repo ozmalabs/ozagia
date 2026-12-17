@@ -4,6 +4,7 @@
   import EmptyState from '../components/EmptyState.svelte';
   import GoalRow from '../components/GoalRow.svelte';
   import Inspector from '../components/Inspector.svelte';
+  import Row from '../components/Row.svelte';
   import GatePolicy from '../components/ops/GatePolicy.svelte';
   import ProjectAdmin, { type AdminMode } from '../components/ops/ProjectAdmin.svelte';
   import { navigate } from '../lib/router.svelte';
@@ -20,6 +21,8 @@
   let inspectorOpen = $state(false);
   let adminOpen = $state(false);
   let adminMode = $state<AdminMode>('update');
+  let goalQuery = $state('');
+  let decisionsOnly = $state(false);
   const registryRow = $derived(registry.rows?.find((row) => row.project_id === projectId) ?? null);
 
   function admin(mode: AdminMode) {
@@ -53,6 +56,12 @@
     return [...rows].sort(
       (a, b) => Number(!!b.pending_decision) - Number(!!a.pending_decision) || b.updated_at - a.updated_at,
     );
+  }
+
+  function matching(rows: IntentRow[]): IntentRow[] {
+    const query = goalQuery.trim().toLocaleLowerCase();
+    return ordered(rows.filter((row) => (!decisionsOnly || !!row.pending_decision) &&
+      `${row.requested_outcome} ${row.intent_id}`.toLocaleLowerCase().includes(query)));
   }
 </script>
 
@@ -92,12 +101,19 @@
   {:else}
     <section aria-labelledby="project-goals">
       <h2 id="project-goals">Goals <span class="count num">{detail.linked_intents.length}</span></h2>
+      {#if detail.linked_intents.length || detail.standalone_intents.length}
+        <div class="filters">
+          <label>Find a goal <input type="search" bind:value={goalQuery} /></label>
+          <label><input type="checkbox" bind:checked={decisionsOnly} /> Needs a decision</label>
+        </div>
+      {/if}
       {#if detail.linked_intents.length}
-        <ul class="list">
-          {#each ordered(detail.linked_intents) as goal (goal.intent_id)}
-            <GoalRow {goal} {projectId} />
-          {/each}
-        </ul>
+        {@const goals = matching(detail.linked_intents)}
+        {#if goals.length}
+          <ul class="list">
+            {#each goals as goal (goal.intent_id)}<GoalRow {goal} {projectId} />{/each}
+          </ul>
+        {:else}<p role="status">No linked goals match these filters.</p>{/if}
       {:else}
         <EmptyState title="No goals are linked to this project" headingLevel={3}>
           {#if canWrite()}<p>Describe one in the composer below.</p>{/if}
@@ -107,7 +123,10 @@
 
     <GatePolicy {projectId} />
 
+    {@render recentActivity(detail.linked_intents)}
+
     {#if detail.standalone_intents.length}
+      {@const goals = matching(detail.standalone_intents)}
       <details class="standalone">
         <summary>
           Not linked to this project <span class="num">({detail.standalone_intents.length})</span>
@@ -116,11 +135,11 @@
           These goals are in the same journal but have no project link. Their location does not make them part of this
           project.
         </p>
-        <ul class="list">
-          {#each ordered(detail.standalone_intents) as goal (goal.intent_id)}
-            <GoalRow {goal} {projectId} />
-          {/each}
-        </ul>
+        {#if goals.length}
+          <ul class="list">
+            {#each goals as goal (goal.intent_id)}<GoalRow {goal} {projectId} />{/each}
+          </ul>
+        {:else}<p role="status">No unlinked goals match these filters.</p>{/if}
       </details>
     {/if}
   {/if}
@@ -150,7 +169,28 @@
 
 <ProjectAdmin bind:open={adminOpen} mode={adminMode} row={registryRow} ondone={changed} />
 
+{#snippet recentActivity(goals: IntentRow[])}
+  {@const recent = goals.filter((goal) => goal.last_event)
+    .sort((a, b) => (b.last_event?.seq ?? 0) - (a.last_event?.seq ?? 0)).slice(0, 8)}
+  {#if recent.length}
+    <details class="standalone">
+      <summary>Recent goal activity</summary>
+      <p class="muted">Latest recorded change for each goal shown here. Open a goal’s history for the full record.</p>
+      <ul class="list">
+        {#each recent as goal (goal.intent_id)}
+          <Row title={goal.requested_outcome} href={href.goal(projectId, goal.intent_id, 'history')}>
+            {#snippet meta()}{goal.last_event?.event.replace(/[._]/g, ' ')} · {absoluteTime(goal.last_event?.timestamp ?? goal.updated_at)}{/snippet}
+          </Row>
+        {/each}
+      </ul>
+    </details>
+  {/if}
+{/snippet}
+
 <style>
+  .filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-3); }
+  .filters label:first-child { display: grid; gap: var(--space-1); min-width: 0; }
+  .filters input { max-width: 100%; min-width: 0; }
   .tools {
     display: flex;
     gap: var(--space-2);

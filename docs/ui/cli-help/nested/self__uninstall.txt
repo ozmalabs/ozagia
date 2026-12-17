@@ -1,0 +1,5 @@
+usage: ozagia self uninstall [-h] [--yes]
+
+options:
+  -h, --help  show this help message and exit
+  --yes

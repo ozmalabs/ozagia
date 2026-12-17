@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ozagia · Interface reference</title>
+<link rel="stylesheet" href="reference.css">
+<header><strong>Ozagia / Design study</strong><label>Screen <select id="screen">
+<option value="inbox">W1 · Needs you</option><option value="goal">W2 · Goal & plan</option>
+<option value="run">W3 · Active run</option><option value="review">W4 · Review</option>
+<option value="done">W5 · Finished run</option><option value="research">W6 · Research</option>
+<option value="settings">W7 · Inference</option><option value="offline">W8 · Reconnecting</option>
+<option value="new">W9 · Start a run</option><option value="terminal">T1 · Adaptive dashboard</option>
+<option value="commands">T2 · Commands</option><option value="small">T3 · Narrow terminal</option>
+</select></label><button id="theme">Light theme</button><a href="README.md">Standards</a></header>
+<div id="controls" hidden>
+  <label>Mode <select id="mode" aria-keyshortcuts="Shift+Tab">
+    <option>Ozagia management</option><option>Project management</option><option>Agentic</option><option selected>Auto</option>
+  </select></label>
+  <label>Project <select id="profile"><option>Software</option><option>Research</option><option>Operations</option></select></label>
+  <button id="cycle">Next mode</button><button id="prompt">Focus dashboard · Shift+Tab</button>
+  <span id="announcement" role="status"></span>
+</div>
+<main id="stage" tabindex="-1"></main>
+<footer><b>Design note</b> <span id="note"></span> Sample data. Links, theme and dashboard selectors work; product actions are illustrations.</footer>
+<script>
+const screens = {
+  inbox: ['Needs you', 'Prioritise the decision. Keep creation available without occupying the queue.', `
+    <div class="heading"><h1>Needs you</h1><span class="control">+ New goal</span></div>
+    <p>2 items across your projects</p>
+    <h2>Review first</h2>
+    <a class="row selected" href="#review"><span><em>Decision</em><strong>Allow a staging replay?</strong><small>Relay / Retry failed deliveries · Blocks release check</small></span><span>Review →</span></a>
+    <a class="row" href="#research"><span><em>Conflict</em><strong>Two different retry limits</strong><small>Relay / Provider limits · 2 sources disagree</small></span><span>Compare →</span></a>
+    <h2>Recently opened</h2><a class="row" href="#goal">Retry failed deliveries <small>Relay · Goal →</small></a>
+    <a class="row" href="#run">Check the retry policy <small>Relay · Run →</small></a>`],
+  goal: ['Relay / Goal', 'A goal outlives any one run. Show why a task is blocked before offering work.', `
+    <h1>Retry failed deliveries</h1><p>Stop after three attempts. Never replay a successful delivery.</p>
+    <div class="tabs">Overview <b>Plan</b> History <a href="#research">Investigate</a></div>
+    <div class="split"><section><h2>Release check · 1 of 3 complete</h2>
+    <div class="row">Inspect existing policy <span class="ok">✓ Done</span></div>
+    <div class="row selected">Replay one failure <em>Blocked</em></div>
+    <div class="row">Verify delivery count <small>Waiting</small></div></section>
+    <aside><small>Task 02 · High priority</small><h2>Replay one failure</h2><p>Blocked by</p><a href="#review">Staging permission →</a><p>Blocking</p>Verify delivery count<p>Assigned to</p>Unassigned</aside></div>`],
+  review: ['Relay / Decision', 'The verb and scope travel together. Inspecting evidence or dismissing this view grants nothing.', `
+    <article><em>Decision required</em><h1>Allow a staging replay?</h1><a href="#goal">Retry failed deliveries / Replay one failure</a>
+    <h2>Requested change</h2>Send one synthetic failed delivery to staging. This will write one event to the staging queue. Production is excluded.
+    <dl><dt>Requested by</dt><dd>Coordinator · Run 42</dd><dt>Expires</dt><dd>16 Dec, 15:00 UTC</dd><dt>Scope</dt><dd>Relay · Plan revision 7 · Once</dd></dl>
+    <h2>Evidence</h2><a class="row" href="#done">Local check · 3 passed <span>View report →</span></a>
+    <p>Declining keeps the release check blocked. Approval permits the runner to proceed immediately.</p>
+    <div class="actions"><span class="primary">Allow one staging replay</span><span class="control">Decline</span><a href="#inbox">Decide later</a></div></article>`],
+  research: ['Relay / Investigation', 'Keep disagreement visible alongside the exact sources. A recommendation is not a verified finding.', `
+    <h1>Provider limits</h1><a href="#goal">Linked goal · Retry failed deliveries</a>
+    <div class="tabs">Library Fetch Screening <b>Evidence</b> Consensus Citation</div>
+    <h2>How many attempts are allowed?</h2><em>Conflict · 2 sources</em>
+    <div class="row"><span><strong>“Three attempts including the initial request.”</strong><small>Provider guide · §4 · 12 Dec · Accepted</small></span><span class="control">Open source</span></div>
+    <div class="row"><span><strong>“Retry up to three times after failure.”</strong><small>SDK notes · §2 · 10 Dec · Accepted</small></span><span class="control">Open source</span></div>
+    <p>Resolve whether the first attempt counts before citing a limit.</p><span class="primary">Review conflict</span>`],
+  settings: ['Settings / Inference', 'Separate the running configuration from a proposed file. State who must apply it and when.', `
+    <article><h1>Settings</h1><div class="tabs">Personal System <b>Inference</b></div>
+    <h2>Active model</h2><dl><dt>Selection</dt><dd>Backend chooses the model</dd><dt>Source</dt><dd>Host configuration</dd><dt>Agent</dt><dd class="ok">✓ Ready for new runs</dd></dl>
+    <h2>Prepare a catalog</h2><p>Download a file for the host operator. Preparing it does not change the active agent.</p>
+    Approved provider/model ID<div class="field">fixture/review</div><span class="primary">Prepare catalog</span></article>`],
+  new: ['Relay / New run', 'Expose the effective scope and limits before starting. Starting a run and recording a goal are different actions.', `
+    <article><h1>Start a run</h1><p>Relay / Retry failed deliveries · Revision 7</p><h2>What should the agent do?</h2>
+    <div class="field">Check the retry policy. Use local tests only.<br><br><br></div>
+    <dl><dt>Instructions</dt><dd>Confirmed for revision 7</dd><dt>Model</dt><dd>Backend chooses</dd><dt>Time limit</dt><dd>30 minutes</dd></dl>
+    <div class="actions"><span class="primary">Start run</span><span class="control">Edit options</span><a href="#goal">Cancel</a></div></article>`],
+  run: ['Relay / Run 42', 'One addressed composer. The inspector carries volatile details; the transcript records durable results.'],
+  done: ['Relay / Run 42', 'Lead with the result, distinguish local checks from staging, and remove cancellation.'],
+  offline: ['Relay / Run 42', 'Keep the last known report and draft. Reconcile before offering to resend.'],
+  terminal: ['Conversation', '80 × 24 · Click the dashboard, then Shift+Tab to cycle modes. Change Project to compare layouts. Escape releases focus.'],
+  commands: ['Commands', '80 × 24 · Suggestions stay beside the prompt. Escape closes this sample picker.'],
+  small: ['Compact', '52 × 16 · Keep the dashboard summary, mode, target and complete hints.']
+};
+function run(id) {
+  const done = id === 'done', lost = id === 'offline';
+  return `<h1>Check the retry policy</h1><a href="#goal">Retry failed deliveries →</a>
+    <div class="split"><section><div class="row"><b>${done?'✓ Finished':lost?'! Connection lost · Last update 14:08':'Running · 1 worker'}</b>${done?'':lost?'<span class="control">Reconnect</span>':'<span class="control">Stop run</span>'}</div>
+    ${done?'<h2>Three local checks passed</h2>Retries stop after attempt three. Staging has not been tested. <a href="#review">Review replay request →</a>':''}
+    <h2>Conversation</h2><div class="message"><small>You · 14:06</small>Check the retry policy. Use local tests only.</div>
+    <div class="message"><small>Coordinator · 14:07</small>The counter includes the first request. I’ll check the boundary and the success case.</div>
+    <details><summary>Read 2 files · Found 3 tests</summary><code>src/retry.py:18<br>tests/test_retry.py:42</code></details>
+    <div class="field"><small>${lost?'Draft saved in this tab · Delivery unknown':done?'Reply to run 42':'Draft for run 42'}</small>${lost?'Check the timeout case too.':'Write a follow-up…'}
+    <div class="actions"><small>Backend chooses · 30 min</small>${lost?'':done?'<span class="primary">Send</span>':'<span class="control">Queue next</span>'}</div></div></section>
+    <aside><h2>Run details</h2><p>Worker · Test runner</p>${done?'Finished':lost?'Last seen running':'Running local checks'}<p>Changes</p>No edits reported<p>Verification</p>${done?'<span class="ok">✓ 3 passed locally</span>':'No result yet'}<p>Related task</p><a href="#goal">Inspect existing policy →</a></aside></div>`;
+}
+const controls=document.querySelector('#controls'), mode=document.querySelector('#mode'), profile=document.querySelector('#profile');
+const examples=[
+  {name:'Relay',auto:2,summary:'Tests · 3 passed locally',detail:'src/retry.py:18 · No edits reported',task:'Check retry limits',plan:'1/3 done · Replay blocked by approval',ask:'Why did delivery stop?',answer:'The policy allows three attempts.',source:'src/retry.py:18 · Local check 3'},
+  {name:'Atlas',auto:1,summary:'Evidence · 2 sources disagree',detail:'Provider guide §4 vs SDK notes §2',task:'Resolve retry definitions',plan:'2/4 screened · 1 conflict',ask:'Where do the sources disagree?',answer:'Only the guide counts the first request.',source:'Guide §4 · SDK notes §2'},
+  {name:'Beacon',auto:0,summary:'Health · Agent unavailable',detail:'Last successful contact 14:08 UTC',task:'Restore the agent connection',plan:'1/2 done · Waiting for operator',ask:'What is blocking new runs?',answer:'The configured service is offline.',source:'Agent status · Last check 14:09 UTC'}
+];
+function terminal(id) {
+  const narrow=id==='small', menu=id==='commands', width=narrow?52:80, height=narrow?16:24;
+  const ex=examples[profile.selectedIndex], auto=mode.selectedIndex===3, resolved=auto?ex.auto:mode.selectedIndex;
+  const target=mode.options[resolved].text, label=(auto?'Auto → ':'')+target;
+  const panels=[
+    ['Setup graph · Read only',ex.name+' → Agent → Host default',ex.name==='Beacon'?'Agent offline · Inspect service':'Model chosen by backend · Inspect routing'],
+    ['Plan · '+ex.task,ex.plan,'Next · Inspect dependencies'],
+    ['Agent · '+ex.task,ex.summary,ex.detail]
+  ][resolved];
+  const bar=text=>'  '+text+' '+'─'.repeat(width-text.length-5);
+  const rows=[bar(ex.name+' / '+profile.value),'  '+panels[0],'  '+panels[1]];
+  if(!narrow)rows.push('  '+panels[2],'',bar('Project signal'),'  '+(resolved===2?ex.plan:ex.summary));
+  rows.push('',bar('Conversation'),'  You   '+ex.ask,'  Ozagia', '  '+ex.answer,'  ↳ '+ex.source);
+  const reason=['Service health selected','Evidence conflict selected','Local check selected'][resolved];
+  const hint=['Inspect or change setup','Organise goals and tasks','Do or inspect work'][resolved];
+  document.querySelector('#announcement').textContent=ex.name+' · '+label+' · '+(auto?reason:hint);
+  const tail=menu?['  › /resume     Switch to another session','    Esc Close   ↑↓ Select   Enter Open']:[];
+  const rule=(text)=>'╭─ '+text+' '+'─'.repeat(width-text.length-5)+'╮';
+  const base=[rule(label+' · '+ex.name),menu?'  › /res▏':'  › ▏','╰'+'─'.repeat(width-2)+'╯',...tail];
+  if(!menu) base.push(narrow?'  Shift+Tab Mode   Enter Send   / Commands':'  Shift+Tab Mode   Enter Send   ^O Plan   ^W Workers   / Commands');
+  const lines=[...rows,...Array(height-base.length-rows.length).fill(''),...base];
+  return `<pre style="width:${width}ch">${lines.map(line=>line.startsWith('╭')||line.startsWith('╰')||line.includes('›')?`<b>${line}</b>`:line||' ').join('\n')}</pre>`;
+}
+const select=document.querySelector('#screen'), stage=document.querySelector('main');
+function render(){
+  const key=location.hash.slice(1), id=Object.hasOwn(screens,key)?key:'inbox';
+  const [title,why,body]=screens[id];
+  select.value=id;
+  document.querySelector('#note').textContent=why;
+  const tty=['terminal','commands','small'].includes(id);
+  controls.hidden=!tty;
+  stage.className=tty?'tty':'';
+  const current=['done','new','offline'].includes(id)?'run':id==='review'?'inbox':id;
+  const nav=Object.entries({inbox:'Needs you   2',goal:'Projects',run:'Runs',research:'Research',settings:'Settings'}).map(([k,label])=>`<a href="#${k}" ${current===k?'aria-current="page"':''}>${label}</a>`).join('');
+  stage.innerHTML=tty?terminal(id):`<nav><strong><i></i>ozAGIa</strong><div>${nav}</div><details><summary>Menu</summary>${nav}</details></nav><div class="workspace"><div class="crumb">${title}<span>Commands　⌘ K</span></div><div class="page">${body||run(id)}</div></div>`;
+  document.title=title+' · Ozagia study';
+}
+select.onchange=()=>location.hash=select.value;
+mode.onchange=profile.onchange=render;
+function cycle(){mode.selectedIndex=(mode.selectedIndex+1)%mode.length;render()}
+document.querySelector('#cycle').onclick=cycle;
+document.querySelector('#prompt').onclick=()=>stage.focus();
+stage.onclick=()=>{if(stage.classList.contains('tty'))stage.focus()};
+stage.onkeydown=e=>{
+  if(!stage.classList.contains('tty'))return;
+  if(e.key==='Escape'){
+    if(select.value==='commands')location.hash='terminal';
+    else mode.focus();
+  }
+  if(e.shiftKey&&e.key==='Tab'&&select.value!=='commands'){
+    e.preventDefault();if(!e.repeat)cycle();
+  }
+};
+document.querySelector('#theme').onclick=e=>{e.target.textContent=document.body.classList.toggle('light')?'Dark theme':'Light theme'};
+window.onhashchange=()=>{render();if(document.activeElement!==select)stage.focus()};
+render();
+</script>
+</html>

@@ -164,7 +164,8 @@ export interface TrackerReference {
   title: string | null;
   item_state: string | null;
   url: string | null;
-  post_history: { record_id: string; source: string; result: string | null; permalink: string; timestamp: number }[];
+  post_history: { record_id: string; source: string; result: string | null; permalink: string; timestamp: number;
+    draft?: string; comment_id?: string | null }[];
   post_history_count: number;
 }
 
@@ -571,6 +572,15 @@ export interface RunPolicySummary extends RunPolicyFields {
   summary: string;
 }
 
+export type InferenceRole = 'planner' | 'reviewer' | 'worker';
+
+export interface InferenceSelection {
+  role_models?: Partial<Record<InferenceRole, string>>;
+  model_override: string | null;
+  profile_id?: string | null;
+  profile_revision?: string;
+}
+
 export interface RunsOverview {
   schema: 'ozagia.console.runs.v1';
   available: boolean;
@@ -582,7 +592,7 @@ export interface RunsOverview {
   can_start?: boolean;
   can_approve?: boolean;
   can_control_others?: boolean;
-  service?: { release: string; draining: boolean; busy: boolean; active_session: string | null };
+  service?: { release: string; draining: boolean; busy: boolean; active_session: string | null; inference?: InferenceSelection | null };
   limits?: { request_max: number; timeout_default_s: number; timeout_max_s: number; submits_per_hour: number };
   runs: RunRow[];
   runs_truncated: boolean;
@@ -613,6 +623,7 @@ export interface RunMessage {
 }
 
 export interface RunTurn {
+  inference?: InferenceSelection | null;
   at: number;
   by: string;
   mine: boolean;
@@ -632,6 +643,7 @@ export interface RunView {
   owner_session: boolean;
   owner_known: boolean;
   turns: RunTurn[];
+  inference?: InferenceSelection | null;
   controls: RunControls;
   goal: { intent_id: string; state: string; label: string } | null;
   status: {
@@ -661,6 +673,7 @@ export interface RunSubmitted {
 /** What the site shows before a start is sent, with the digest the sender echoes back. */
 export interface RunPreview {
   schema: 'ozagia.console.run_preview.v1';
+  inference?: InferenceSelection | null;
   available: boolean;
   reason: string | null;
   message: string | null;
@@ -694,6 +707,7 @@ export interface RunRequestTarget {
 }
 
 export interface RunRequestView {
+  inference?: InferenceSelection | null;
   id: string;
   status: RunRequestStatus;
   project_id: string;

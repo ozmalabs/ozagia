@@ -1,0 +1,32 @@
+usage: ozagia outcomes calendar-notify-due-local [-h] [--root ROOT]
+                                                 [--state-dir STATE_DIR]
+                                                 [--json] --intent INTENT
+                                                 --occurrence-id OCCURRENCE_ID
+                                                 --schedule-revision SCHEDULE_REVISION
+                                                 --work-id WORK_ID
+                                                 --base-url BASE_URL
+                                                 --topic TOPIC --title TITLE
+                                                 --message-file MESSAGE_FILE
+                                                 [--now-ms NOW_MS]
+                                                 [--cache-mode {disabled,server-default}]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --occurrence-id OCCURRENCE_ID
+                        current due occurrence ID
+  --schedule-revision SCHEDULE_REVISION
+                        current occurrence revision
+  --work-id WORK_ID     work item to keep on hold
+  --base-url BASE_URL   loopback ntfy origin with explicit port
+  --topic TOPIC         local ntfy topic
+  --title TITLE         notification title (maximum 256 chars)
+  --message-file MESSAGE_FILE
+                        UTF-8 body file (maximum 4096 bytes)
+  --now-ms NOW_MS       evaluation timestamp override for fixtures
+  --cache-mode {disabled,server-default}
+                        local ntfy cache policy (default disabled)

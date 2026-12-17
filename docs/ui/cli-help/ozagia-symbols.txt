@@ -1,0 +1,18 @@
+usage: python -m ozagia.core.symbol_graph [-h] [--depth DEPTH] [--root ROOT]
+                                          [--cache CACHE]
+                                          [--min-confidence MIN_CONFIDENCE]
+                                          {callers,callees,impact,resolve}
+                                          symbol
+
+Symbol-level callers, callees, impact and resolve.
+
+positional arguments:
+  {callers,callees,impact,resolve}
+  symbol                "path::qualname", a qualname, or a name
+
+options:
+  -h, --help            show this help message and exit
+  --depth DEPTH         hops (callers/callees 1, impact 3 by default)
+  --root ROOT
+  --cache CACHE         tag cache path (default <root>/.ozagia/tags.json)
+  --min-confidence MIN_CONFIDENCE

@@ -16,6 +16,8 @@ Run it with the owner first, then with anyone else who will use the site.
   - one goal with a pending gate;
   - one goal with a failed attempt;
   - one investigation linked to a goal, with at least one open contradiction;
+  - a goal with an overly broad outcome to revise, and a separate practice
+    gate that requires fresh sign-in. Use disposable work for both;
   - a quiet moment on the agent service (no active run).
 - **Recording.** Screen recording is optional. Notes go in the template at
   the end. Ask the participant to think aloud. The facilitator does not help
@@ -38,6 +40,8 @@ says so and the outcome is visible.
 | 8 (owner) | "Add a security key and use it for the next decision." | Security keys page; a Physical approval works. | Done; authenticator used |
 | 9 (second person) | "Ask for a run; owner, approve it." | Team mode: the request appears in the approver's inbox, is approved, and starts. | Done for both people |
 | 10 | "Come back after a break: what changed since you were last here?" | They use "Since you were last here" on a goal, or the inbox. | Correct summary |
+| 11 | "This practice goal covers the whole release. Narrow it to the API documentation." | They revise the goal and explain the scope they are about to record and which open work would become stale. | Done; time; misleading labels; barriers |
+| 12 | "Draft a decision for the practice gate. After signing in again, pick up where you left off." | After fresh sign-in, they find the restored draft, verify the choice and reason, and explicitly record it once. | Done; time; draft fields retained; barriers |
 
 ## After the tasks (5 minutes)
 

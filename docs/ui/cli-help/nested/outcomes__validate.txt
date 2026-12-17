@@ -1,0 +1,30 @@
+usage: ozagia outcomes validate [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                [--json] --intent INTENT
+                                --effect-key EFFECT_KEY [--timeout TIMEOUT]
+                                [--test-argv-json TEST_ARGV_JSON]
+                                [--idempotency-key IDEMPOTENCY_KEY]
+                                [--observed-at OBSERVED_AT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound outcome intent ID
+  --effect-key EFFECT_KEY
+                        effect key from the canonical journal receipt
+  --timeout TIMEOUT     per-check validation timeout in seconds (max 600)
+  --test-argv-json TEST_ARGV_JSON
+                        optional JSON array of argv tokens for one acceptance
+                        test; executed without a shell in the repository root,
+                        with bounded time/output, and recorded in the
+                        validation evidence. The command runs with this user's
+                        privileges and is not sandboxed; the effect target
+                        hash is checked after it runs, but other workspace
+                        changes are not covered by that hash check.
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying the same validation run
+  --observed-at OBSERVED_AT
+                        observation time in epoch milliseconds; pair with
+                        --idempotency-key

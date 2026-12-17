@@ -1,0 +1,8 @@
+usage: python -m ozagia.daemon ping [-h] [--root ROOT] [--sock SOCK]
+                                    [--timeout TIMEOUT]
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT
+  --sock SOCK
+  --timeout TIMEOUT

@@ -1,0 +1,10 @@
+usage: ozagia federation build [-h] [--out OUT] [--root ROOT] [--repo ROOTS]
+                               [--json] [--no-sync]
+
+options:
+  -h, --help    show this help message and exit
+  --out OUT     artifact path (default: state dir supergraph.json)
+  --root ROOT   discovery anchor (default: current repository)
+  --repo ROOTS  explicit federation member; repeat to select several
+  --json        print the complete JSON result
+  --no-sync     do not update designated reference checkouts

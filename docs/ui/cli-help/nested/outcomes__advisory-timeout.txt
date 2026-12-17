@@ -1,0 +1,22 @@
+usage: ozagia outcomes advisory-timeout [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --occurrence-id OCCURRENCE_ID
+                                        --schedule-revision SCHEDULE_REVISION
+                                        --work-id WORK_ID
+                                        --timeout-ms TIMEOUT_MS
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --occurrence-id OCCURRENCE_ID
+                        scheduled occurrence ID
+  --schedule-revision SCHEDULE_REVISION
+                        current schedule revision
+  --work-id WORK_ID     current work item for the reevaluation
+  --timeout-ms TIMEOUT_MS
+                        advisory timeout duration in milliseconds

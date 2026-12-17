@@ -1,0 +1,10 @@
+usage: ozagia access keys remove [-h] --issuer ISSUER --subject SUBJECT
+                                 --credential CREDENTIAL
+
+options:
+  -h, --help            show this help message and exit
+  --issuer ISSUER
+  --subject SUBJECT
+  --credential CREDENTIAL
+                        credential id, as shown by 'keys list'; write
+                        --credential=ID, since an ID can start with '-'

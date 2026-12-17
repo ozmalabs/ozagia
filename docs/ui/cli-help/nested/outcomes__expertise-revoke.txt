@@ -1,0 +1,19 @@
+usage: ozagia outcomes expertise-revoke [-h] [--root ROOT]
+                                        [--state-dir STATE_DIR] [--json]
+                                        --intent INTENT
+                                        --expertise-id EXPERTISE_ID
+                                        --version VERSION
+                                        --scope-ref SCOPE_REF
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --expertise-id EXPERTISE_ID
+                        expertise ID
+  --version VERSION     immutable expertise version
+  --scope-ref SCOPE_REF
+                        exact expertise scope

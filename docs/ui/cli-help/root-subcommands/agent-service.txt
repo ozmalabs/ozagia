@@ -1,0 +1,28 @@
+usage: ozagia agent-service [-h] [--root ROOT] [--session SESSION]
+                            [--opencode OPENCODE] [--model MODEL]
+                            [--inference-profiles INFERENCE_PROFILES]
+                            [--inference-profile INFERENCE_PROFILE]
+                            [--manage-opencode-model]
+                            [--timeout-seconds TIMEOUT_SECONDS]
+                            {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list}
+                            [text]
+
+positional arguments:
+  {serve,status,drain,resume,stop,submit,session,cancel,mesh,tui,list}
+  text
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT
+  --session SESSION
+  --opencode OPENCODE
+  --model MODEL
+  --inference-profiles INFERENCE_PROFILES
+                        operator-defined inference profile catalog (JSON)
+  --inference-profile INFERENCE_PROFILE
+                        profile ID to select at launch
+  --manage-opencode-model
+                        allow reviewed OpenCode model selection for this
+                        Ozagia service
+  --timeout-seconds TIMEOUT_SECONDS
+                        cancel a submitted turn after this many seconds

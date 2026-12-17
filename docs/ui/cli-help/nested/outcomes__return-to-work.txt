@@ -1,0 +1,16 @@
+usage: ozagia outcomes return-to-work [-h] [--root ROOT]
+                                      [--state-dir STATE_DIR] [--json]
+                                      [--after AFTER] [--limit LIMIT]
+                                      intent
+
+positional arguments:
+  intent                intent id
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --after AFTER         exclusive journal cursor (default 0)
+  --limit LIMIT         maximum milestones (default 100)

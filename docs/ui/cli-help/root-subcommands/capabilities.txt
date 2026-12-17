@@ -1,0 +1,10 @@
+usage: ozagia capabilities [-h] {list,show,audit} ...
+
+positional arguments:
+  {list,show,audit}
+    list             list declared capabilities
+    show             show one capability and its edges
+    audit            audit declarations against observed surfaces
+
+options:
+  -h, --help         show this help message and exit

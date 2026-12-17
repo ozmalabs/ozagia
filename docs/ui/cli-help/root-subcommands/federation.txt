@@ -1,0 +1,25 @@
+usage: ozagia federation [-h]
+                         {status,search,code-search,node,check,relations,build,graph,sync,organisation} ...
+
+Queries over discovered or explicitly selected repository graphs.
+
+positional arguments:
+  {status,search,code-search,node,check,relations,build,graph,sync,organisation}
+    status              show discovered repositories and snapshot freshness
+    search              search indexed snapshots without refreshing them
+    code-search         search current member source with caches outside
+                        members
+    node                inspect a qualified node and its edges
+    check               check declared cross-repository relationships
+    relations           show declared, package-derived and API repository
+                        relationships
+    build               write the persisted cross-repository relationship
+                        supergraph
+    graph               read the persisted relationship supergraph without
+                        rebuilding unless --refresh is given
+    sync                fast-forward explicitly designated reference
+                        repositories
+    organisation        project organisation, type and ownership relationships
+
+options:
+  -h, --help            show this help message and exit

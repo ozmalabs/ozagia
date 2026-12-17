@@ -1,0 +1,15 @@
+usage: python -m ozagia.toolchain_cli [-h] {env,list,plan,explain} ...
+
+external-tool discovery, capability readiness and install previews (never
+installs)
+
+positional arguments:
+  {env,list,plan,explain}
+    env                 report the OS, package managers, sudo and approval
+                        state
+    list                list the capability and tool registry
+    plan                probe relevant tools and preview installs
+    explain             one registry tool with install recipes and status
+
+options:
+  -h, --help            show this help message and exit

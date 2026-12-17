@@ -1,0 +1,31 @@
+route_id	invocation	selector	current_dispatch_target	known_contract_from_source	unverified
+project.list	project list	action=list	cli.main → project_registry.list_projects	reads project registry; optional archived rows	output/errors/effects not fully traced
+project.history	project history	action=history	cli.main → project_registry.read_registry	reads bounded history; limit 1..500	output/errors/effects not fully traced
+project.add	project add	 positional action=add	cli.main → project_registry.add_project	requires project_id, name, repository	write gates/backup/rollback not fully traced
+project.update	project update	positional action=update	cli.main → project_registry.update_project	requires project_id; may update name/repository/state-dir	write gates/backup/rollback not fully traced
+project.archive	project archive	positional action=archive	cli.main → project_registry.archive_project	project registry mutation	write gates/backup/rollback not fully traced
+project.restore	project restore	positional action=restore	cli.main → project_registry.restore_project	project registry mutation	write gates/backup/rollback not fully traced
+project.export	project export	positional action=export	cli.main → project_registry.export_projects	reads and serializes registry	stdout/schema/errors not fully traced
+project.import	project import	positional action=import	cli.main → project_registry.import_projects	reads JSON bundle; --apply distinguishes preview from mutation	validation/write/rollback contract not fully traced
+project.backup.create	project backup --output DIR	positional action=backup	cli.main → project_backup.create_project_backup	writes project-state backup to caller path	confinement/partial-copy/restore not fully traced
+project.backup.verify	project backup --verify DIR	positional action=backup	cli.main → project_backup.verify_project_backup	verifies backup without owner root when omitted	manifest/symlink/error details not fully traced
+agent-service.serve	agent-service serve	positional op=serve	agent_service.main → serve	starts service and resolves OpenCode executable	process lifecycle/permissions/recovery not fully traced
+agent-service.status	agent-service status	positional op=status	agent_service.main → service call	reads service status	wire/output/error contract not fully traced
+agent-service.drain	agent-service drain	positional op=drain	agent_service.main → service call	sets draining state	transition/replay/error contract not fully traced
+agent-service.resume	agent-service resume	positional op=resume	agent_service.main → service call	clears draining state	transition/replay/error contract not fully traced
+agent-service.stop	agent-service stop	positional op=stop	agent_service.main → service call	requires drained and inactive service	shutdown/crash recovery not fully traced
+agent-service.submit	agent-service submit	positional op=submit	agent_service.main → service call	creates or resumes session and submits request	input/output/redaction/idempotency not fully traced
+agent-service.session	agent-service session	positional op=session	agent_service.main → service call	reads one session record	visibility/schema/error contract not fully traced
+agent-service.cancel	agent-service cancel	positional op=cancel	agent_service.main → service call	cancels session/turn	cancellation race/recovery not fully traced
+agent-service.mesh	agent-service mesh	positional op=mesh	agent_service.main → service call	mesh-related operation	protocol/authority/effects not fully traced
+agent-service.tui	agent-service tui	positional op=tui	agent_service.main → terminal_screen.run_screen	requires interactive terminal; optional session validation	terminal compatibility/auth/error behavior not fully traced
+agent-service.list	agent-service list	positional op=list	agent_service.main → service call	lists sessions	filtering/visibility/output contract not fully traced
+install.opencode	install opencode	positional target=opencode	cli.main → integrations.opencode.__main__.main	forwards install and extra args	files/effects/rollback not fully traced
+install.claude	install claude	positional target=claude	cli.main → integrations.claude_code.__main__.main	forwards install and extra args	files/effects/rollback not fully traced
+install.codex	install codex	positional target=codex	cli.main → integrations.codex.__main__.main	forwards install and extra args	files/effects/rollback not fully traced
+install.kiro	install kiro	positional target=kiro	cli.main → integrations.kiro.__main__.main	forwards install and extra args	files/effects/rollback not fully traced
+dispatch.check-iac	check iac …	alias rewrite	cli.main → iac check …	rewrites argument prefix before parsing	deprecated/caller/output parity not fully traced
+dispatch.profile-run	profile-run …	hidden alias	cli.main → profile_cli.main(run …)	prepends run and invokes delegated parser	compatibility/caller/exit parity not fully traced
+dispatch.delegate	access,daemon,bg,mcp,eval,check,self,config,hooks,federation,profile …	DELEGATES prefix	cli.main → module-specific main(argv)	passes remaining argv to specialized entrypoint	per-delegate effects/exit behavior not fully traced
+dispatch.double-dash	agent|relay|process … -- ARGS	delimiter split	cli.main → handler plus extra argv	strips delimiter and forwards trailing args	quoting/compatibility/effect contracts not fully traced
+dispatch.install-extra	install TARGET …	parse_known_args	cli.main → _cmd_install → target module	unknown trailing options forwarded to installer	validation/error/effect/rollback contracts not fully traced

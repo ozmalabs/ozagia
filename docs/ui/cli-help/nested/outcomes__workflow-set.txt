@@ -1,0 +1,23 @@
+usage: ozagia outcomes workflow-set [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    --nodes-file NODES_FILE
+                                    --edges-file EDGES_FILE
+                                    [--revision-hash REVISION_HASH]
+                                    [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --nodes-file NODES_FILE
+                        JSON object keyed by every current-revision work ID;
+                        values are workflow_node.v1
+  --edges-file EDGES_FILE
+                        JSON array of typed workflow_edge.v1 objects
+  --revision-hash REVISION_HASH
+                        current intent revision precondition
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

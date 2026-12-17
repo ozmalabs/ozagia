@@ -1,0 +1,10 @@
+usage: ozagia live [-h] {import,save,diff} ...
+
+positional arguments:
+  {import,save,diff}
+    import            validate one supplied artifact
+    save              save one supplied artifact under .ozagia/live
+    diff              diff two supplied artifacts
+
+options:
+  -h, --help          show this help message and exit

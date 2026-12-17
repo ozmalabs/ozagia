@@ -1,0 +1,10 @@
+usage: ozagia supply-chain [-h] {check,rules,explain} ...
+
+offline supply-chain attack detection (never fetches, installs or executes
+project code)
+
+positional arguments:
+  {check,rules,explain}
+
+options:
+  -h, --help            show this help message and exit

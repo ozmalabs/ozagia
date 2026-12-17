@@ -1,0 +1,14 @@
+usage: ozagia service [-h] {list,start,run,stop,restart,status,logs} ...
+
+positional arguments:
+  {list,start,run,stop,restart,status,logs}
+    list                list configured services
+    start               start one configured service in the background
+    run                 run one configured service in the foreground and wait
+    stop                stop one verified background service
+    restart             restart one configured background service
+    status              show one configured service
+    logs                read a bounded local service log
+
+options:
+  -h, --help            show this help message and exit

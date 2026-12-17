@@ -1,0 +1,13 @@
+usage: ozagia mesh ozma wake revoke [-h] [--root ROOT] [--json]
+                                    [--harness HARNESS] [--session SESSION]
+                                    approval_id
+
+positional arguments:
+  approval_id
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)

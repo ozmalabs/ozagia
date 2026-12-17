@@ -1,0 +1,12 @@
+usage: python -m ozagia.module_build_cli [-h] {preview,apply,list} ...
+
+preview-first module scaffolding from a repo-scan report
+
+positional arguments:
+  {preview,apply,list}
+    preview             build and print a scaffold plan; write nothing
+    apply               apply a previewed plan with its one-time token
+    list                list applied scaffolds from the audit
+
+options:
+  -h, --help            show this help message and exit

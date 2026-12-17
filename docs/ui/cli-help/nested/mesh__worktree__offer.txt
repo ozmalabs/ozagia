@@ -1,0 +1,16 @@
+usage: ozagia mesh worktree offer [-h] [--root ROOT] [--json]
+                                  [--harness HARNESS] [--session SESSION]
+                                  [--branch BRANCH] [--path PATH] [--lease]
+                                  [--to H:S | --broadcast]
+
+options:
+  -h, --help         show this help message and exit
+  --root ROOT        repository root
+  --json             print JSON
+  --harness HARNESS  harness name (default: OZAGIA_MESH_HARNESS)
+  --session SESSION  session id (default: OZAGIA_MESH_SESSION)
+  --branch BRANCH
+  --path PATH
+  --lease            also acquire read leases
+  --to H:S
+  --broadcast

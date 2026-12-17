@@ -1,0 +1,18 @@
+usage: ozagia outcomes project-scope-revoke [-h] [--root ROOT]
+                                            [--state-dir STATE_DIR] [--json]
+                                            --intent INTENT --link LINK
+                                            --reason REASON [--actor ACTOR]
+                                            [--idempotency-key IDEMPOTENCY_KEY]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       bound intent ID
+  --link LINK           exact project link ID
+  --reason REASON       why this local project scope is being revoked
+  --actor ACTOR         audit label only; not authenticated identity
+  --idempotency-key IDEMPOTENCY_KEY
+                        stable key for retrying this exact request

@@ -1,0 +1,16 @@
+usage: ozagia migration scaffold [-h] --target TARGET [--write]
+                                 [--base-sha BASE_SHA] [--root ROOT] [--json]
+                                 symbol
+
+positional arguments:
+  symbol               public Python symbol key
+
+options:
+  -h, --help           show this help message and exit
+  --target TARGET      existing .rs file inside the Rust tree
+  --write              append the skeleton through the edit transaction
+                       (default: preview only)
+  --base-sha BASE_SHA  refuse the write unless the target still has this
+                       sha256
+  --root ROOT          repository root (default: the repo root)
+  --json               print JSON

@@ -46,7 +46,7 @@ SUBJECT = "e2e-user"
 
 
 def start_idp(site_origin: str) -> tuple[ThreadingHTTPServer, str]:
-    codes: dict[str, str] = {}
+    codes: dict[str, tuple[str, bool]] = {}
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -78,7 +78,7 @@ def start_idp(site_origin: str) -> tuple[ThreadingHTTPServer, str]:
                 return
             if url.path == "/authorize":
                 code = secrets.token_urlsafe(16)
-                codes[code] = query["nonce"][0]
+                codes[code] = query["nonce"][0], query.get("max_age") == ["0"]
                 target = query["redirect_uri"][0] + "?" + urllib.parse.urlencode(
                     {"code": code, "state": query["state"][0]})
             else:  # /logout: stay signed out at the provider
@@ -90,7 +90,12 @@ def start_idp(site_origin: str) -> tuple[ThreadingHTTPServer, str]:
 
         def do_POST(self):  # noqa: N802
             form = urllib.parse.parse_qs(self.rfile.read(int(self.headers["Content-Length"])).decode())
-            nonce = codes.pop(form["code"][0])
+            nonce, fresh = codes.pop(form["code"][0])
+            if fresh:
+                # Simulate a new login whose whole-second auth_time advances
+                # even when the browser requests it immediately after login.
+                now = time.time()
+                time.sleep(int(now) + 1 - now)
             now = int(time.time())
             claims = {"iss": issuer, "aud": CLIENT_ID, "sub": SUBJECT, "exp": now + 600, "iat": now,
                       "nonce": nonce, "name": "E2E User", "email": "e2e@example.org", "auth_time": now}

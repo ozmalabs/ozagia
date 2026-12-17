@@ -87,6 +87,7 @@ class Screen:
         self.worker_counts = {}
         self.worker_roles = {}
         self.worker_changes = {}
+        self.worker_signal_at = {}
         self.mouse_targets = {}
         self.workspace_goal = None
         self.display_goal = 'None set'
@@ -94,7 +95,7 @@ class Screen:
         self.brief_rows = []
         self.task_workers = set()
         self.work_tab = 'Project'
-        self.worklog_scroll = {'Project': 0, 'Agents': 0}
+        self.worklog_scroll = dict.fromkeys(self.WORK_TABS, 0)
         self.plan_open = False
         self.plan_offset = 0
         self.current_plan = None
@@ -133,6 +134,7 @@ class Screen:
         self.commands.append(('/help', 'Show all workspace commands'))
         self.commands.extend([('/coordinate', 'REQUEST · Plan and delegate a read-only investigation'),
                               ('/workers', 'Inspect worker sessions'),
+                              ('/activity', 'Show the live coordinator and worker graph'),
                               ('/sessions', 'Switch or resume a coordinator session'),
                               ('/projects-view', 'Browse projects, goals and tasks')])
         self.commands_with_argument = {'/link', '/reference', '/refresh', '/draft',
@@ -212,6 +214,9 @@ class Screen:
         if request == '/workers':
             self.open_workers()
             return
+        if request == '/activity':
+            self.select_work_tab('Activity')
+            return
         if request in {'/sessions', '/projects-view'}:
             if self.service and request == '/sessions':
                 self.messages.append(('Service', f'Session {self.session_id} · Reopen with ozagia agent-service tui --session {self.session_id}'))
@@ -235,12 +240,13 @@ class Screen:
             self.worker_counts.clear()
             self.worker_roles.clear()
             self.worker_changes.clear()
+            self.worker_signal_at.clear()
             self.load_project_status()
             self.current_plan = None
             self.plan_open = False
             self.plan_offset = 0
             self.work_tab = 'Project'
-            self.worklog_scroll = {'Project': 0, 'Agents': 0}
+            self.worklog_scroll = dict.fromkeys(self.WORK_TABS, 0)
         self.active_task = ('You', request)
         self.messages.append(self.active_task)
         if follow_up or not request.startswith('/') or request.startswith(('/coordinate ', '/implement ')):
@@ -304,11 +310,15 @@ class Screen:
                         self.attached_workers.add(worker_id)
                     elif kind == 'worker_counts':
                         worker_id, calls, edits = value
-                        self.worker_counts[worker_id] = (calls, edits)
+                        self.update_worker_counts(worker_id, calls, edits)
                     elif kind == 'worker_role':
                         self.worker_roles[value[0]] = value[1]
                     elif kind == 'edit_report':
-                        self.worker_changes[value[0]] = list(value[1])
+                        worker_id, changes = value
+                        reported = list(changes)
+                        if reported != self.worker_changes.get(worker_id, []):
+                            self.worker_signal_at[worker_id] = time.monotonic()
+                        self.worker_changes[worker_id] = reported
                     elif kind == 'activity_phase':
                         self.activity_phase = value
                     elif kind == 'project_status':
@@ -330,7 +340,7 @@ class Screen:
                 self.worker_logs.setdefault(worker_id, []).append(line)
             elif event == 'worker_counts':
                 worker_id, calls, edits = data
-                self.worker_counts[worker_id] = (calls, edits)
+                self.update_worker_counts(worker_id, calls, edits)
             elif event == 'worker_role':
                 worker_id, role = data
                 self.worker_roles[worker_id] = role
@@ -345,6 +355,7 @@ class Screen:
             elif event == 'edit_report':
                 worker_id, change = data
                 self.worker_changes.setdefault(worker_id, []).append(change)
+                self.worker_signal_at[worker_id] = time.monotonic()
             elif event == 'plan':
                 self.current_plan = data
                 self.plan_offset = 0
@@ -457,7 +468,7 @@ class Screen:
                 self.session_lock = self.catalog.lock_session(self.session_id)
             if self.session_lock is None:
                 raise ValueError('The session is open in another terminal.')
-            save_record(self.catalog.directory / f'{self.session_id}.json', {
+            record = {
                 'id': self.session_id, 'updated': time.time(), 'root': str(self.workspace.root),
                 'session': self.workspace.session, 'request': self.workspace.request,
                 'intent': self.workspace.intent, 'workers': sorted(self.attached_workers),
@@ -468,7 +479,10 @@ class Screen:
                 'plan': (dict(self.current_plan.payload(), boundary=self.current_plan.boundary)
                          if self.current_plan else None),
                 'workspace_goal': self.workspace_goal,
-            })
+            }
+            if self.workspace.pending_plan is not None:
+                record['pending_plan'] = self.workspace.pending_plan
+            save_record(self.catalog.directory / f'{self.session_id}.json', record)
         except ValueError as exc:
             self.messages.append(('Status', 'Could not save the session: ' + display(exc)))
 
@@ -525,10 +539,11 @@ class Screen:
         self.worker_counts.clear()
         self.worker_roles.clear()
         self.worker_changes.clear()
+        self.worker_signal_at.clear()
         self.workspace_goal = None
         self.task_workers.clear()
         self.work_tab = 'Project'
-        self.worklog_scroll = {'Project': 0, 'Agents': 0}
+        self.worklog_scroll = dict.fromkeys(self.WORK_TABS, 0)
         self.previous_body = None
         self.current_plan = None
         self.plan_open = False
@@ -542,6 +557,7 @@ class Screen:
             self.workspace.session = row.get('session')
             self.workspace.request = row.get('request')
             self.workspace.intent = row.get('intent')
+            self.workspace.pending_plan = row.get('pending_plan') if isinstance(row.get('pending_plan'), dict) else None
             saved_goal = row.get('workspace_goal')
             if (isinstance(saved_goal, list) and len(saved_goal) == 2
                     and all(isinstance(item, str) for item in saved_goal)):
@@ -677,7 +693,9 @@ class Screen:
                 rows.extend((text, 0) for text in wrap(plan.goal, width - 4))
             if plan.boundary:
                 rows.extend((text, curses.A_BOLD) for text in wrap('Blocked: ' + plan.boundary, width - 4))
-            assignments = [(item.title, item.task) for item in plan.workers]
+            assignments = [(
+                item.title + (f' (after: {", ".join(item.depends_on)})' if item.depends_on else ''),
+                item.task) for item in plan.workers]
             if plan.follow_up:
                 assignments.append(('Follow-up: ' + plan.follow_up.title, plan.follow_up.task))
             for title, task in assignments:
@@ -700,6 +718,70 @@ class Screen:
         return {'implementation': 'Implementation agent', 'investigation': 'Investigation agent',
                 'estimate': 'Estimate agent', 'project-plan': 'Planning agent',
                 'roadmap-review': 'Roadmap review agent'}.get(self.worker_roles.get(worker_id), 'Agent')
+
+    def update_worker_counts(self, worker_id, calls, edits):
+        previous = self.worker_counts.get(worker_id, (0, 0))
+        self.worker_counts[worker_id] = (calls, edits)
+        if calls > previous[0] or edits > previous[1]:
+            self.worker_signal_at[worker_id] = time.monotonic()
+
+    WORK_TABS = ('Project', 'Agents', 'Activity')
+
+    def activity_rows(self, width):
+        active = self.worker and self.cancellation is not None
+        running = {worker_id for worker_id in self.task_workers
+                   if active and worker_id in self.workers and self.workers[worker_id][1] == 'Running'}
+        stopping = active and self.cancellation.requested
+        state = 'Stopping' if stopping else 'Waiting for agents' if running else 'Working' if active else 'Idle'
+        summary = f' · {len(running):02d} active' if running else ''
+        rows = [(f'Coordinator · {state}{summary}', self.working_accent if active else curses.A_BOLD)]
+        if active and self.activity_phase:
+            rows.extend((line, 0) for line in wrap(self.activity_phase, width))
+        if active and not running and not stopping:
+            rows.append(('  ' + self.activity_signal(width - 2, 0), self.working_accent))
+        worker_rows = {}
+        workers = sorted(self.workers, key=lambda worker_id: worker_id not in running)
+        for index, worker_id in enumerate(workers):
+            title, status, detail, _ = self.workers[worker_id]
+            if status == 'Running' and worker_id not in running:
+                status = 'Last reported running'
+            last = index == len(workers) - 1
+            branch = '└─ ' if last else '├─ '
+            indent = '   ' if last else '│  '
+            start = len(rows)
+            calls, edits = self.worker_counts.get(worker_id, (0, 0))
+            rows.append((branch + f'{title} · {status}', self.working_accent if worker_id in running else curses.A_BOLD))
+            if worker_id in running and not stopping:
+                signal = self.activity_signal(width - 5, index, self.worker_signal_at.get(worker_id))
+                rows.append((indent + '  ' + signal, self.working_accent))
+            meta = f'{calls} calls · {edits} edits'
+            if detail:
+                meta += f' · {detail}'
+            rows.extend((indent + line, 0) for line in wrap(meta, max(1, width - 3)))
+            for change in self.worker_changes.get(worker_id, [])[-3:]:
+                rows.extend((indent + '  ' + line, curses.A_DIM)
+                            for line in wrap(f'Edit reported: {change}', max(1, width - 5)))
+            worker_rows.update(dict.fromkeys(range(start, len(rows)), worker_id))
+        if not workers:
+            rows.append(('└─ No agent activity yet.', curses.A_DIM))
+        return rows, worker_rows
+
+    def activity_signal(self, width, lane, reported_at=None):
+        length = max(1, min(width, 36))
+        if not self.animate:
+            return '─' * length
+        now = time.monotonic()
+        step = int(now * 12) + lane * 7
+        # Moving packets indicate a reported running state, not measured tool throughput.
+        pulses = '▒░···········'
+        signal = [pulses[(step - column) % len(pulses)] for column in range(length)]
+        if reported_at is not None:
+            head = int((now - reported_at) * 32)
+            for offset, mark in enumerate('█▓▒░'):
+                column = head - offset
+                if 0 <= column < length:
+                    signal[column] = mark
+        return ''.join(signal)
 
     def pane_rule(self, y, width, left, right, title='', *, x=0):
         self.put(y, x, left + '─' * (width - 2) + right, width, curses.A_DIM)
@@ -781,19 +863,18 @@ class Screen:
         self.pane_sides(status_start, overview_stop, body)
         self.mouse_targets['status'] = (0, status_start, body, overview_stop)
         self.paint_overview(status_start, overview_stop, body)
-        project, agents = ('[Project]', 'Agents') if self.work_tab == 'Project' else ('Project', '[Agents]')
+        tabs = [(tab, f'[{tab}]' if tab == self.work_tab else tab) for tab in self.WORK_TABS]
         prefix = 'WORKLOG · ' if body >= 32 else ''
-        log_title = f'{prefix}{project} {agents}'
-        if body >= 44:
+        log_title = prefix + ' '.join(label for _, label in tabs)
+        if body >= 48:
             log_title += ' · Ctrl+T'
         self.pane_rule(overview_stop, body, '├', '┤', log_title)
         tab_x = 3 + cells(prefix)
-        active_x = tab_x if self.work_tab == 'Project' else tab_x + cells(project) + 1
-        self.put(overview_stop, active_x, project if self.work_tab == 'Project' else agents,
-                 body - active_x - 1, self.tab_accent)
-        self.mouse_targets['Project'] = (tab_x, overview_stop, tab_x + cells(project), overview_stop + 1)
-        tab_x += cells(project) + 1
-        self.mouse_targets['Agents'] = (tab_x, overview_stop, tab_x + cells(agents), overview_stop + 1)
+        for tab, label in tabs:
+            if tab == self.work_tab:
+                self.put(overview_stop, tab_x, label, body - tab_x - 1, self.tab_accent)
+            self.mouse_targets[tab] = (tab_x, overview_stop, tab_x + cells(label), overview_stop + 1)
+            tab_x += cells(label) + 1
         self.pane_rule(log_bottom, body, '└', '┘')
         log_top = overview_stop + 1
         self.pane_sides(log_top, log_bottom, body)
@@ -802,7 +883,9 @@ class Screen:
             log_top += 1
         transcript = self.transcript_rows(body - 5, worklog=True)
         agent_rows = {}
-        if self.work_tab == 'Agents':
+        if self.work_tab == 'Activity':
+            transcript, agent_rows = self.activity_rows(body - 4)
+        elif self.work_tab == 'Agents':
             transcript = []
             for worker_id, (title, status, detail, _) in self.workers.items():
                 start = len(transcript)
@@ -839,13 +922,15 @@ class Screen:
         else:
             lines = []
         available = max(0, log_bottom - log_top - len(lines))
-        if self.scroll and self.previous_body == body:
+        if self.work_tab != 'Activity' and self.scroll and self.previous_body == body:
             self.scroll += max(0, len(transcript) - self.previous_rows)
         self.scroll = min(self.scroll, max(0, len(transcript) - available))
         self.previous_rows, self.previous_body = len(transcript), body
         end = len(transcript) - self.scroll
         start = max(0, end - available)
-        if welcome:
+        if self.work_tab == 'Activity':
+            start, end = self.scroll, self.scroll + available
+        elif welcome:
             start, end = 0, available
         for y, (line, attr) in enumerate(transcript[start:end], log_top):
             self.put(y, 2, line, body - 4, attr)
@@ -1078,7 +1163,7 @@ class Screen:
             if clicked and target == 'project-browser':
                 self.open_catalog('/projects-view')
                 return
-            if clicked and target in {'Project', 'Agents'}:
+            if clicked and target in self.WORK_TABS:
                 self.select_work_tab(target)
                 return
             if clicked and isinstance(target, tuple) and target[0] == 'agent':
@@ -1090,7 +1175,7 @@ class Screen:
                 self.plan_offset = max(0, self.plan_offset - delta)
                 return
             if delta and target == 'worklog':
-                self.scroll = max(0, self.scroll + delta)
+                self.scroll = max(0, self.scroll + (-delta if self.work_tab == 'Activity' else delta))
                 return
 
     def key(self, key):
@@ -1133,7 +1218,8 @@ class Screen:
             if key == '\x0f':
                 self.plan_open = not self.plan_open
             else:
-                self.select_work_tab('Agents' if self.work_tab == 'Project' else 'Project')
+                index = self.WORK_TABS.index(self.work_tab)
+                self.select_work_tab(self.WORK_TABS[(index + 1) % len(self.WORK_TABS)])
             return True
         if key in ('\r', curses.KEY_ENTER) and not self.composer.text and self.continue_work(immediate=True):
             return True
@@ -1142,13 +1228,14 @@ class Screen:
                 curses.KEY_UP, curses.KEY_DOWN):
             self.plan_offset = max(0, self.plan_offset + (1 if key == curses.KEY_DOWN else -1))
         elif key in (curses.KEY_PPAGE, curses.KEY_NPAGE):
-            direction = 1 if key == curses.KEY_PPAGE else -1
+            toward_end = key == curses.KEY_NPAGE
+            direction = 1 if toward_end == (self.work_tab == 'Activity') else -1
             self.scroll = max(0, self.scroll + direction * max(1, self.window.getmaxyx()[0] - 8))
-        elif key == curses.KEY_END and self.scroll and self.palette is None:
-            self.scroll = 0
+        elif key == curses.KEY_END and self.palette is None and (self.scroll or self.work_tab == 'Activity'):
+            self.scroll = self.previous_rows if self.work_tab == 'Activity' else 0
         elif (key == curses.KEY_HOME and self.palette is None and not self.question
               and not self.composer.text):
-            self.scroll = self.previous_rows
+            self.scroll = 0 if self.work_tab == 'Activity' else self.previous_rows
         elif self.palette is not None:
             if key == '\x1b':
                 self.palette = None

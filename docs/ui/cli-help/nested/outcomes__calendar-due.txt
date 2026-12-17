@@ -1,0 +1,18 @@
+usage: ozagia outcomes calendar-due [-h] [--root ROOT] [--state-dir STATE_DIR]
+                                    [--json] --intent INTENT
+                                    [--after-occurrence-id AFTER_OCCURRENCE_ID]
+                                    [--snapshot-seq SNAPSHOT_SEQ]
+                                    [--limit LIMIT]
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --intent INTENT       intent ID
+  --after-occurrence-id AFTER_OCCURRENCE_ID
+                        exclusive occurrence cursor
+  --snapshot-seq SNAPSHOT_SEQ
+                        journal snapshot from the first page
+  --limit LIMIT         page size (default 100; maximum 1000)

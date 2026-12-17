@@ -1,0 +1,13 @@
+usage: ozagia install [-h] [--workdir WORKDIR] {opencode,claude,codex,kiro}
+
+Install the OpenCode plugin, the Claude Code hooks, or the Codex or Kiro hooks
+and MCP server. Other options go to the integration's installer (for codex:
+--scope project|user, --python P, --jobs; for kiro also --format
+v3|agent|both, --agent NAME).
+
+positional arguments:
+  {opencode,claude,codex,kiro}
+
+options:
+  -h, --help            show this help message and exit
+  --workdir WORKDIR     project directory (default: .)

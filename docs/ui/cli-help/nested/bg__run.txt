@@ -1,0 +1,14 @@
+usage: ozagia bg run [-h] [--root ROOT] [--json] [--cwd CWD]
+                     [--env NAME=VALUE] [--detach]
+                     ...
+
+positional arguments:
+  words
+
+options:
+  -h, --help        show this help message and exit
+  --root ROOT
+  --json            print the daemon's reply
+  --cwd CWD         directory inside the root
+  --env NAME=VALUE
+  --detach          leave it running when the daemon exits

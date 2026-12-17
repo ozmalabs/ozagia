@@ -1,0 +1,19 @@
+usage: python -m ozagia.log_inspect_cli [-h] --log PATH [--root ROOT]
+                                        [--since ISO] [--limit LIMIT] [--json]
+                                        [--out OUT] [--task-spec FILE]
+
+bounded, redacted inspection of explicitly listed local logs (OpenCode, daemon
+journal, eval results, JSONL/text)
+
+options:
+  -h, --help        show this help message and exit
+  --log PATH        explicit input file; repeatable (.gz supported)
+  --root ROOT       resolve relative --log paths against this directory; it is
+                    not scanned
+  --since ISO       drop timestamped records older than this ISO time
+                    (untimestamped records are kept)
+  --limit LIMIT     maximum findings shown (default 20, max 100)
+  --json            emit the report as JSON
+  --out OUT         also write the text or JSON report to this path
+  --task-spec FILE  write a bounded, read-only task specification describing
+                    this inspection; it is not run

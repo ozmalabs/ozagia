@@ -1,0 +1,25 @@
+usage: ozagia process [-h]
+                      {start,run,list,status,stop,logs,catalog,discover,plan,profile,profile-diff,import-backstage,export-handoff,import-results} ...
+
+positional arguments:
+  {start,run,list,status,stop,logs,catalog,discover,plan,profile,profile-diff,import-backstage,export-handoff,import-results}
+    start               start an explicit argv in the background; use --
+                        before it
+    run                 run an explicit argv in the foreground; use -- before
+                        it
+    list                list configured and raw processes
+    status              show one process
+    stop                stop one verified background process
+    logs                read a bounded local process log
+    catalog             list reusable development and release process cards
+    discover            inspect existing development and release practices
+    plan                propose a development, release, or hotfix process
+    profile             explain organisation, type, and ownership defaults
+    profile-diff        compare two pinned organisation profiles
+    import-backstage    preview typed relationships from a local Backstage
+                        descriptor
+    export-handoff      emit a commit-pinned advisory plan for a platform
+    import-results      read platform receipts and JUnit reports for a handoff
+
+options:
+  -h, --help            show this help message and exit

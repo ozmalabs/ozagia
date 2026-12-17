@@ -1,0 +1,18 @@
+usage: ozagia access [-h] [--root ROOT]
+                     {list,grant,revoke,system,policy,keys} ...
+
+``ozagia access``: who may see and change which projects on a signed-in
+console.
+
+positional arguments:
+  {list,grant,revoke,system,policy,keys}
+    list                show principals, their roles and recent changes
+    grant               give a principal a role on a project
+    revoke              remove a principal's role on a project, or everything
+    system              allow or deny operator (system) views
+    policy              gate assurance levels per project
+    keys                security keys registered for Physical approval
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           owner repository (default: this checkout)

@@ -1,0 +1,15 @@
+usage: ozagia goal [-h] {add,list,show,check,claim,drop,block,from-review} ...
+
+positional arguments:
+  {add,list,show,check,claim,drop,block,from-review}
+    add                 create a goal (keys resolved against the graph)
+    list                list goals
+    show                one goal with its criteria and history
+    check               evaluate criteria, record results
+    claim               claim a goal for a harness session
+    drop                drop a goal
+    block               block a goal (with a reason)
+    from-review         a goal from a repo-review finding
+
+options:
+  -h, --help            show this help message and exit

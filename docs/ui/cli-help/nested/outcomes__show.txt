@@ -1,0 +1,15 @@
+usage: ozagia outcomes show [-h] [--root ROOT] [--state-dir STATE_DIR]
+                            [--json] [--events-limit EVENTS_LIMIT]
+                            intent
+
+positional arguments:
+  intent                intent id
+
+options:
+  -h, --help            show this help message and exit
+  --root ROOT           repository root
+  --state-dir STATE_DIR
+                        explicit outcome state directory
+  --json                print versioned JSON
+  --events-limit EVENTS_LIMIT
+                        recent event rows (default 50)
