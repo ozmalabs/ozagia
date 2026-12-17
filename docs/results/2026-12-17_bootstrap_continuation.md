@@ -18,6 +18,28 @@ The Rust portfolio client enforces a 16 MiB input bound. B1 real-plan omissions 
 
 A separate current read-only `portfolio impact T2` query over the declared manifest returned six consumers: SDK T3/T4/IQ and Ozagia I5/O2/O4. T2 was blocked by T0/I1; readiness and CI remained unknown/unverified as appropriate. A repeat graph export did not retain the first snapshot digest: the authorized `ozagia` checkout's dirty-tree and plan-content digests changed between reads. No sibling file was inspected beyond the manifest-declared plan or edited; treat exports as individually pinned snapshots, not a stable cross-read proof. No graph code or manifest change was warranted.
 
+## Source-revision readiness fence
+
+A B1 review found that readiness was computed from task status and CI alone: stale declared member revisions or dirty checkouts could still yield `unblocked_unknown`. The Python graph now emits `source_revision_state` per task (`current`, `dirty`, `stale`, `unavailable`, or `unpinned`) and only permits readiness eligibility when the declared source pin matches a clean observed checkout. Known dependency blockers remain `blocked`; unblocked tasks from non-current sources remain `unknown`. The Rust queue reducer excludes explicit non-current source tasks from candidates and verified-done; it routes them to unknown while preserving blocked rows. Older input snapshots that omit the field retain the prior projection behavior; the Python graph now always includes it.
+
+Regression result: 17 passed across `tests/test_portfolio.py` and `tests/test_route_request.py`; Ruff passed on the portfolio implementation and those callers. Rust portfolio-queue tests: 3 passed. Unified Rust portfolio-client tests: 2 passed. `cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check` passed.
+
+Current authorized local graph → Rust queue smoke (output redirected under `$TMPDIR`): six members, seven plans, 104 tasks; 64 tasks from dirty sources and 40 from stale pins; all 104 CI receipts unknown; readiness 84 blocked and 20 unknown. Rust queue: zero candidates, 20 unknown, 84 blocked, zero verified-done, zero ambiguous. Rust T2 brief on the same export retained owner `Ozagia + SDK`, blockers I1/T0, and the stale source state. Snapshot digest is per export because active authorized checkouts may change between reads. No sibling checkout, manifest, task journal, or production graph was edited; no worker admission or dispatch occurred.
+
+Exact focused commands:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_route_request.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py tests/test_route_request.py
+cargo fmt --manifest-path rust/noncore/portfolio-queue/Cargo.toml -- --check
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > "$TMPDIR/ozagia-current-freshness.json"
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < "$TMPDIR/ozagia-current-freshness.json" > "$TMPDIR/ozagia-current-queue.json"
+```
+
+This improves B1 safety but does not provide stable source pins, fresh CI, complete B1 coverage, or B3/B5 authority. B2 journal binding and B4 restart/transfer remain gates.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:

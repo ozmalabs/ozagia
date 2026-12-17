@@ -178,6 +178,21 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
             continue
         edges.append({"from": source, "to": target, "kind": "impacts", "state": "declared"})
     evidence = _ci_evidence(raw.get("ci", []), tasks)
+    member_by_id = {member["id"]: member for member in members if isinstance(member.get("id"), str)}
+    for task in tasks:
+        member = member_by_id.get(task["project"], {})
+        observed = member.get("observed", {})
+        declared_revision = member.get("revision")
+        if not isinstance(declared_revision, str):
+            task["source_revision_state"] = "unpinned"
+        elif observed.get("state") == "unavailable":
+            task["source_revision_state"] = "unavailable"
+        elif observed.get("declared_revision_matches") is not True:
+            task["source_revision_state"] = "stale"
+        elif observed.get("state") == "dirty":
+            task["source_revision_state"] = "dirty"
+        else:
+            task["source_revision_state"] = "current"
     cycles = _cycles(tasks, edges)
     for task in tasks:
         task["ci"] = evidence.get(task["id"], {"state": "unknown", "reason": "no CI receipt supplied"})
@@ -190,6 +205,7 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
         task["blockers"] = blockers
         task["readiness"] = ("unknown" if task.get("identity_state") == "ambiguous" else
                              "blocked" if blockers else
+                             "unknown" if task["source_revision_state"] != "current" else
                              "unknown" if task["ci"]["state"] in {"stale", "unknown", "failed"} else
                              "verified_done" if task["status"].casefold().startswith(("done", "complete")) and task["ci"]["state"] == "passed" else
                              "unblocked_unknown")

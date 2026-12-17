@@ -209,11 +209,22 @@ def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys
 
 
 def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
-    _write_plan(tmp_path, """| ID | Status | Needs | Owner | Deliverable |\n|---|---|---|---|---|\n| D0 | Done | — | SDK | completed contract |\n| D1 | Open | D0 | OS | consumer verification |\n""")
+    import subprocess
+
+    root = tmp_path / "checkout"
+    root.mkdir()
+    _write_plan(root, """| ID | Status | Needs | Owner | Deliverable |\n|---|---|---|---|---|\n| D0 | Done | — | SDK | completed contract |\n| D1 | Open | D0 | OS | consumer verification |\n""")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "plan.md"], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "plan"], check=True)
+    revision = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
+                              capture_output=True, text=True).stdout.strip()
     manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps({"version": 1, "members": [{"id": "sdk", "root": ".", "revision": "new", "plans": [{"id": "plan", "path": "plan.md"}]}], "ci": [
-        {"task": "sdk:plan:D0", "state": "passed", "revision": "old", "observed_revision": "new", "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
-        {"task": "sdk:plan:D1", "state": "passed", "revision": "new", "observed_revision": "new", "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
+    manifest.write_text(json.dumps({"version": 1, "members": [{"id": "sdk", "root": "checkout", "revision": revision, "plans": [{"id": "plan", "path": "plan.md"}]}], "ci": [
+        {"task": "sdk:plan:D0", "state": "passed", "revision": "old", "observed_revision": revision, "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
+        {"task": "sdk:plan:D1", "state": "passed", "revision": revision, "observed_revision": revision, "observed_at": "2020-01-01T00:00:00Z", "max_age_seconds": 3600},
     ]}))
     graph = portfolio.load(manifest)
     tasks = {task["local_id"]: task for task in graph["tasks"]}
@@ -225,8 +236,8 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     manifest_data = json.loads(manifest.read_text())
     now = __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()
     manifest_data["ci"] = [
-        {"task": f"sdk:plan:{task_id}", "state": "passed", "revision": "new",
-         "observed_revision": "new", "observed_at": now, "max_age_seconds": 3600}
+        {"task": f"sdk:plan:{task_id}", "state": "passed", "revision": revision,
+         "observed_revision": revision, "observed_at": now, "max_age_seconds": 3600}
         for task_id in ("D0", "D1")]
     manifest.write_text(json.dumps(manifest_data))
     fresh = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
@@ -254,6 +265,44 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     assert failed_brief["blockers"] == ["sdk:plan:D0"]
     assert failed_brief["blockers"] == failed_brief["task"]["blockers"]
 
+
+def test_dirty_or_stale_source_revision_cannot_prove_task_readiness(tmp_path):
+    import subprocess
+
+    root = tmp_path / "repo"
+    root.mkdir()
+    _write_plan(root, """| ID | Status | Needs | Owner | Deliverable |
+|---|---|---|---|---|
+| D0 | Done | — | SDK | completed contract |
+| D1 | Open | — | OS | consumer work |
+""")
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.name", "Test"], check=True)
+    subprocess.run(["git", "-C", str(root), "config", "user.email", "test@example.invalid"], check=True)
+    subprocess.run(["git", "-C", str(root), "add", "plan.md"], check=True)
+    subprocess.run(["git", "-C", str(root), "commit", "-qm", "plan"], check=True)
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], check=True,
+                          capture_output=True, text=True).stdout.strip()
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "repo", "root": "repo", "revision": head,
+        "plans": [{"id": "plan", "path": "plan.md"}]
+    }]}), encoding="utf-8")
+    clean = portfolio.load(manifest)
+    assert {task["source_revision_state"] for task in clean["tasks"]} == {"current"}
+
+    (root / "plan.md").write_text((root / "plan.md").read_text() + "\nlocal edit\n", encoding="utf-8")
+    dirty = portfolio.load(manifest)
+    assert {task["source_revision_state"] for task in dirty["tasks"]} == {"dirty"}
+    assert all(task["readiness"] == "unknown" for task in dirty["tasks"])
+    assert not any(task["readiness"] == "verified_done" for task in dirty["tasks"])
+
+    manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+    manifest_data["members"][0]["revision"] = "0" * 40
+    manifest.write_text(json.dumps(manifest_data), encoding="utf-8")
+    stale = portfolio.load(manifest)
+    assert {task["source_revision_state"] for task in stale["tasks"]} == {"stale"}
+    assert all(task["readiness"] == "unknown" for task in stale["tasks"])
 
 def test_duplicate_member_ids_are_quarantined_before_checkout_reads(tmp_path, monkeypatch):
     from ozagia.core import portfolio as module

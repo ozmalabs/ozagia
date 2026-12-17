@@ -34,6 +34,8 @@ struct Task {
     status: String,
     readiness: String,
     #[serde(default)]
+    source_revision_state: Option<String>,
+    #[serde(default)]
     ci: Ci,
     #[serde(default)]
     blockers: Vec<String>,
@@ -111,6 +113,10 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             ambiguous.insert(task.id);
             continue;
         }
+        let source_current = task
+            .source_revision_state
+            .as_deref()
+            .is_none_or(|state| state == "current");
         let row = QueueTask {
             id: task.id,
             project: task.project,
@@ -118,13 +124,20 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
             readiness: task.readiness.clone(),
             blockers: task.blockers,
         };
+        if !source_current && task.readiness != "blocked" {
+            unknown.push(row);
+            continue;
+        }
         match task.readiness.as_str() {
             "blocked" => blocked.push(row),
-            "unblocked_unknown" if !is_terminal(&row.status) && row.status != "unknown" => {
+            "unblocked_unknown"
+                if source_current && !is_terminal(&row.status) && row.status != "unknown" =>
+            {
                 candidates.push(row)
             }
             "unknown"
-                if !is_terminal(&row.status)
+                if source_current
+                    && !is_terminal(&row.status)
                     && row.status != "unknown"
                     && row.blockers.is_empty() =>
             {

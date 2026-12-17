@@ -71,6 +71,25 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
 }
 
 #[test]
+fn dirty_or_stale_source_tasks_are_never_candidates_or_verified() {
+    let mut input = graph();
+    let tasks = input["tasks"].as_array_mut().unwrap();
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "ozagia:p:O1")
+        .unwrap()["source_revision_state"] = json!("dirty");
+    tasks
+        .iter_mut()
+        .find(|task| task["id"] == "sdk:p:T0")
+        .unwrap()["source_revision_state"] = json!("stale");
+
+    let queue = project(&input.to_string()).unwrap();
+    assert!(!queue.candidates.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(queue.unknown.iter().any(|row| row.id == "ozagia:p:O1"));
+    assert!(!queue.verified_done.iter().any(|row| row.id == "sdk:p:T0"));
+    assert!(queue.unknown.iter().any(|row| row.id == "sdk:p:T0"));
+}
+#[test]
 fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
     let mut input = graph();
     let first = project(&input.to_string()).unwrap();
