@@ -3042,6 +3042,20 @@ Checks after the final test edit:
 - `.venv/bin/ruff check tests/test_route_request.py` -> clean.
 - Preserved B4 offline canary: `test_bootstrap_b4_mr1_cli` -> 1 passed using this checkout's Python source and Rust manifest.
 
+## B1 revoked-scope graph omission canary
+
+Ran the focused CLI access regression with a disposable access registry. The
+revoked project was filtered before plan-file reads and link traversal; no
+hidden project ID, path, content, or unresolved-link artifact appeared in the
+scoped graph, brief, or impact output. Python and Rust read clients agreed on
+the scoped brief and impact, and changing the hidden member's pin left the
+visible snapshot digest unchanged.
+
+Verification: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b1-scope-state .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_scoped_cli_filters_members_and_links_before_plan_reads` -> 1 passed; `.venv/bin/ruff check tests/test_portfolio.py` -> clean.
+
+This is a disposable fixture authorization check, not a grant over the actual
+portfolio manifest or proof of production identity management.
+
 ## B0 malformed manifest refusal canary
 
 Ran the graph CLI against a disposable `/tmp` manifest with duplicate `members`
