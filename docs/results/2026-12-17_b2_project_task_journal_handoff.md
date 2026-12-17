@@ -542,3 +542,24 @@ src/route_evidence.rs
 The fixture hashes are recorded in the implementation DAG. This evidence
 remains contract-level and does not grant graph authority, host leases, runtime
 dispatch, or close G2/G3/G4, package/security, or rollback gates.
+
+### B2 Windows backend integrated source evidence
+
+The B2 Windows implementation from codex/b2-windows-journal at
+fd5de0ea3ea54a73d8fd86045839af2ab57ba506 is present in this branch.
+journal_windows.rs SHA-256:
+5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd. It uses
+drive-letter-only paths and handle-relative NtCreateFile operations; pins
+ancestors while rejecting reparse points and multiply-linked journal files;
+checks directory owner and DACL mutation grants; protects journal and lock
+files with owner-only ACLs; and serializes append, replay, and truncation with
+LockFileEx. It does not rewrite parent ACLs. UNC/device paths are unsupported,
+and power-loss durability for a newly created directory entry is not claimed.
+
+The source-branch record reports Linux tests on stable and Rust 1.70, Windows
+GNU/MSVC test compilation, stable/Rust 1.70 package checks, and Windows-target
+tests under Wine. Wine cannot expose the created directory symlink through
+symlink_metadata, so the reparse assertion did not execute. Native Windows ACL,
+reparse, lock, replacement, concurrent-writer, and commit-uncertainty tests
+remain required. The integrated B3 Linux tests and external claim-check are
+reported above; they do not constitute native Windows qualification.

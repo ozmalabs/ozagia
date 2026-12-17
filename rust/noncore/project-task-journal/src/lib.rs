@@ -1599,11 +1599,15 @@ mod tests {
     }
 
     fn route_decision() -> serde_json::Value {
-        route_record(
+        let mut event = route_record(
             "d",
             "decision",
             serde_json::json!({"route":{"id":"local"},"graph_snapshot":"g1","policy":"p","estimator":"e","exclusions":[{"route_id":"remote","code":"quota_exhausted","decisive":true}],"predictions":[],"probability":0.5}),
-        )
+        );
+        event["operation_id"] = "route-decision-op".into();
+        event["decisive_warnings"] =
+            serde_json::json!([{"code":"quota_exhausted","decisive":true}]);
+        event
     }
 
     fn route_start() -> serde_json::Value {
@@ -1611,11 +1615,15 @@ mod tests {
     }
 
     fn route_finish() -> serde_json::Value {
-        route_record(
+        let mut event = route_record(
             "f",
             "finish",
             serde_json::json!({"status":"completed","workspace":"sha256:w1","failure":null,"intervention":null,"measurements":{"operation_id":"route-op-1","recipient_effect":"observed"},"evidence":[]}),
-        )
+        );
+        event["acknowledgement"] = "lost".into();
+        event["recipient_effect"] = "observed".into();
+        event["recipient_effect_evidence"] = serde_json::json!(["sha256:recipient-observation"]);
+        event
     }
 
     fn route_verdict(id: &str, result: &str, supersedes: serde_json::Value) -> serde_json::Value {
@@ -1671,6 +1679,22 @@ mod tests {
             Some("route-op-1")
         );
         assert_eq!(
+            projection.attempts[0].operation_id.as_deref(),
+            Some("route-decision-op")
+        );
+        assert_eq!(
+            projection.attempts[0].acknowledgement.as_deref(),
+            Some("lost")
+        );
+        assert_eq!(
+            projection.attempts[0].recipient_effect_evidence,
+            vec![serde_json::json!("sha256:recipient-observation")]
+        );
+        assert_eq!(
+            projection.attempts[0].decisive_warnings[0]["code"],
+            "quota_exhausted"
+        );
+        assert_eq!(
             projection.attempts[0].recipient_effect.as_deref(),
             Some("observed")
         );
@@ -1705,6 +1729,14 @@ mod tests {
             &replayed.process_intents["call-1"],
             Event::ProcessIntentEvidence { intent, .. } if intent.call_id == "call-1"
         ));
+        let Event::ProcessIntentEvidence {
+            intent, receipt, ..
+        } = &replayed.process_intents["call-1"]
+        else {
+            panic!("replay must restore the original operation identity");
+        };
+        assert_eq!(intent.call_id, "call-1");
+        assert_eq!(receipt, "receipt-call-1");
         assert_eq!(replayed.events.len(), 1);
         let mut conflict = event.clone();
         if let Event::ProcessIntentEvidence { phase, .. } = &mut conflict {

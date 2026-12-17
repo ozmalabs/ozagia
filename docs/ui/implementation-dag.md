@@ -384,3 +384,23 @@ a0756a5ca4c20bac0346bfb612a29ea1fecca4847ca2b35186cc1de398310ce3.
 No graph write, production authority, or dispatch was added. The B3 adapter is
 still an offline preflight contract; G2/G3/G4, runtime, packaging, security,
 and rollback gates remain open.
+
+## B2 Windows backend merge (December 18)
+
+The Windows backend from codex/b2-windows-journal at
+fd5de0ea3ea54a73d8fd86045839af2ab57ba506 is retained in the integrated
+journal. It uses drive-letter-only paths, handle-relative NtCreateFile opens,
+reparse-point and hard-link rejection, pinned parent handles, owner/DACL
+validation, protected owner-only journal and lock ACLs, exclusive journal
+handles under LockFileEx, EOF appends under lock, and file flushes. It does not
+modify parent ACLs or claim power-loss durability for a newly created name;
+UNC/device paths remain unsupported. journal_windows.rs SHA-256:
+5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd.
+
+The source-branch verification record reports stable and Rust 1.70 Linux
+journal tests, Windows GNU/MSVC test compilation, packaged-crate checks, and
+46 Windows-target tests under Wine. Wine does not expose its created directory
+symlink through symlink_metadata, so the reparse assertion was skipped.
+Native Windows ACL, reparse, lock, replacement, concurrent-writer, and
+commit-uncertainty qualification remains open. This platform slice remains
+opt-in and does not change Python OutcomeStore authority.
