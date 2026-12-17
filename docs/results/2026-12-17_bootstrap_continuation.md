@@ -1196,19 +1196,19 @@ passed admission of a qualified claim, append/replay of the exact
 `Event::QualifiedClaim`, simulated lost reply followed by identical-event retry
 with journal deduplication and no second record, overlapping-path claim refusal
 for a competing qualified task, cancellation, and refusal to commit the
-cancelled generation. Replay after those operations retained one claim plus one
-cancellation event. A separate two-thread overlapping-path admission race also
+cancelled generation. A separate commit lost-reply was retried idempotently;
+replay showed the task revision advanced once and exactly one commit record
+followed its claim. Replay after the cancellation case retained one claim plus
+one cancellation event. A separate two-thread overlapping-path admission race also
 produced exactly one accepted claim and one active-claim refusal, with one
 replayed journal event. The sibling source and journal were not modified; the
 journals were confined to a private disposable test directory and removed by
 the probe.
 
-The external harness run passed with `TMPDIR=/tmp cargo run --offline --locked`
-against its machine-local Cargo manifest; the exact path is deliberately not
-committed. `TMPDIR=/tmp cargo test --offline --locked --manifest-path
-rust/noncore/portfolio-admission/Cargo.toml` also passed all 15 admission tests.
-
-The exact command and local harness path are retained only in ignored machine-local state.
+The disposable adapter probe passed on rerun. The local admission crate passed
+all 15 tests, and the external six-case B2 contract harness passed all six.
+Exact commands and machine-local harness paths remain in ignored local state,
+not this tracked result.
 
 The probe is ephemeral, not checked in, and must not be mistaken for a
 production host binding: the sibling journal explicitly remains disposable,
