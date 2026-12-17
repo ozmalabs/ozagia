@@ -298,10 +298,11 @@ recovery, cross-process coordinator restart, or actual portfolio worker
 transfer. Do not promote B5 or claim OMP/Codex replacement from this evidence.
 
 MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
-and `cargo test --locked --offline` pass (14 tests: six portfolio binding/risk-
-gate cases and eight replay cases). The duplicate-task regression refuses an
-ambiguous qualified task ID instead of routing the first matching row. The
-preserved B4 MR1 canary passes (1 test). `cargo run --locked --offline --quiet
+and `cargo test --locked --offline` pass (15 tests: seven portfolio binding/risk-
+gate cases and eight replay cases). Duplicate task IDs are refused rather than
+routing the first matching row. Completed tasks are refused even when readiness
+is `unknown`, blockers are empty and CI has failed. The preserved B4 MR1 canary
+passes (1 test). `cargo run --locked --offline --quiet
 -- --portfolio-preview < portfolio-preview.example.json` returns an elevated
 no-fit result because no comparable reviewed outcomes are supplied. The B4
 Python `route_evidence.replay` and `route_request` adapters are now integrated;

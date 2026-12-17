@@ -182,6 +182,10 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     if task.status.trim().is_empty() || task.readiness.trim().is_empty() {
         return Err("task readiness is unknown");
     }
+    let status = task.status.trim().to_ascii_lowercase();
+    if status.starts_with("done") || status.starts_with("complete") {
+        return Err("completed task cannot produce a routing preview");
+    }
     if task.readiness == "blocked" || !task.blockers.is_empty() {
         return Err("blocked task cannot produce a routing preview");
     }

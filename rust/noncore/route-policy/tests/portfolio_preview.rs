@@ -60,6 +60,19 @@ fn preview_refuses_duplicate_qualified_task_ids() {
 }
 
 #[test]
+fn preview_refuses_completed_tasks_even_when_readiness_is_unknown() {
+    let mut input = fixture();
+    input["portfolio"]["tasks"][0]["status"] = json!("Done");
+    input["portfolio"]["tasks"][0]["readiness"] = json!("unknown");
+    input["portfolio"]["tasks"][0]["ci"]["state"] = json!("failed");
+    input["portfolio"]["tasks"][0]["blockers"] = json!([]);
+    assert_eq!(
+        preview_json(input).unwrap_err(),
+        "completed task cannot produce a routing preview"
+    );
+}
+
+#[test]
 fn preview_rejects_scope_and_snapshot_mismatches_and_blocked_tasks() {
     let mut input = fixture();
     input["portfolio"]["members"] = json!([{"id":"media"}]);
