@@ -1788,6 +1788,17 @@ tasks, reports a partial critical path, and matches Rust exactly. No graph,
 journal, or sibling checkout writes.
 
 ## MR1 preview validates qualified snapshot identity
+Joined B4 cross-branch canary rerun against the current MR1 source after this
+adapter change:
+
+```sh
+cd /tmp/opencode/ozagia-bootstrap-b4
+OZAGIA_MR1_MANIFEST=/applications/data/projects/ozmadev/ozagia-bootstrap/rust/noncore/route-policy/Cargo.toml PYTHONPATH="$PWD/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 .venv/bin/python -m pytest -q tests/test_harness_native.py::test_bootstrap_b4_mr1_cli
+```
+
+Result: 1 passed in 13.59s. The preserved scripted-provider case validates
+cross-branch CLI wiring and offline route preview only; no live provider or
+dispatch was invoked.
 
 The Python portfolio-preview adapter now validates the selected task's
 `project`, `plan`, and `local_id` components and requires them to reconstruct
