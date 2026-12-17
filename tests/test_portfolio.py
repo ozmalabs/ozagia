@@ -420,6 +420,56 @@ def test_brief_refuses_ambiguous_consumer_identities(tmp_path):
         portfolio.brief(impact_graph, "repo:plan:A0")
 
 
+
+def test_critical_path_is_partial_for_dangling_dependency_edges(tmp_path):
+    _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| T0 | — | SDK | root contract |
+| T1 | T0 | SDK | downstream use |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [{
+        "id": "sdk", "root": ".", "plans": [{"id": "api", "path": "plan.md"}]
+    }]}))
+    graph = portfolio.load(manifest)
+    assert graph["critical_path"]["state"] == "complete"
+
+    dangling = dict(graph)
+    dangling["edges"] = graph["edges"] + [{
+        "from": "sdk:api:T1", "to": "missing:api:T0",
+        "kind": "depends_on", "state": "declared"
+    }]
+    partial = portfolio._critical_path(dangling["tasks"], dangling["edges"], [])
+    assert partial == {
+        "state": "partial",
+        "tasks": ["sdk:api:T0", "sdk:api:T1"],
+        "length": 2,
+        "unresolved_dependencies": True,
+    }
+
+    dangling_source = dict(graph)
+    dangling_source["edges"] = graph["edges"] + [{
+        "from": "missing:api:T9", "to": "sdk:api:T1",
+        "kind": "depends_on", "state": "declared"
+    }]
+    partial_source = portfolio._critical_path(dangling_source["tasks"], dangling_source["edges"], [])
+    assert partial_source["state"] == "partial"
+    assert partial_source["tasks"] == ["sdk:api:T0", "sdk:api:T1"]
+    assert partial_source["unresolved_dependencies"] is True
+
+    unresolved = dict(graph)
+    unresolved["edges"] = graph["edges"] + [{
+        "from": "sdk:api:T1", "to": "missing:api:T9",
+        "kind": "depends_on", "state": "unresolved"
+    }]
+    partial_unresolved = portfolio._critical_path(
+        unresolved["tasks"], unresolved["edges"], []
+    )
+    assert partial_unresolved["state"] == "partial"
+    assert partial_unresolved["tasks"] == ["sdk:api:T0", "sdk:api:T1"]
+    assert partial_unresolved["unresolved_dependencies"] is True
+
+
 def test_impact_relation_cycle_does_not_make_dependency_cycle(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|

@@ -207,7 +207,30 @@ fn critical_path_is_partial_for_dangling_dependency_edge() {
 
     let result: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
     assert_eq!(result["critical_path"]["state"], "partial");
+    assert_eq!(
+        result["critical_path"]["tasks"],
+        serde_json::json!(["ozma-sdk-coherence:interface-intent:T2"])
+    );
     assert_eq!(result["critical_path"]["unresolved_dependencies"], true);
+
+    let mut dangling_source: Value = serde_json::from_str(&graph()).unwrap();
+    dangling_source["edges"] = serde_json::json!([{
+        "from":"missing:plan:T0",
+        "to":"ozma-sdk-coherence:interface-intent:T2",
+        "kind":"depends_on",
+        "state":"declared"
+    }]);
+    let source_result: Value =
+        serde_json::from_str(&critical_path(&dangling_source.to_string()).unwrap()).unwrap();
+    assert_eq!(source_result["critical_path"]["state"], "partial");
+    assert_eq!(
+        source_result["critical_path"]["tasks"],
+        serde_json::json!(["ozma-sdk-coherence:interface-intent:T2"])
+    );
+    assert_eq!(
+        source_result["critical_path"]["unresolved_dependencies"],
+        true
+    );
 }
 
 #[test]

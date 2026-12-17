@@ -420,11 +420,15 @@ def _critical_path(tasks: list[dict[str, Any]], edges: list[dict[str, Any]],
     dependents: dict[str, list[str]] = {task["id"]: [] for task in tasks}
     indegree = {task["id"]: 0 for task in tasks}
     for edge in edges:
-        if edge.get("kind") != "depends_on" or edge.get("state") == "unresolved":
+        if edge.get("kind") != "depends_on":
             continue
-        prerequisites[edge["from"]].append(edge["to"])
-        dependents[edge["to"]].append(edge["from"])
-        indegree[edge["from"]] += 1
+        source, target = edge.get("from"), edge.get("to")
+        if (edge.get("state") == "unresolved"
+                or source not in indegree or target not in indegree):
+            continue
+        prerequisites[source].append(target)
+        dependents[target].append(source)
+        indegree[source] += 1
     queue = sorted(node for node, count in indegree.items() if count == 0)
     lengths = {node: 1 for node in queue}
     previous: dict[str, str] = {}
@@ -449,7 +453,13 @@ def _critical_path(tasks: list[dict[str, Any]], edges: list[dict[str, Any]],
         path.append(endpoint)
         endpoint = previous.get(endpoint)
     path.reverse()
-    unresolved = any(task.get("unknown_dependencies") for task in tasks)
+    unresolved = any(task.get("unknown_dependencies") for task in tasks) or any(
+        edge.get("kind") == "depends_on"
+        and (edge.get("state") == "unresolved"
+             or edge.get("from") not in indegree
+             or edge.get("to") not in indegree)
+        for edge in edges
+    )
     return {"state": "partial" if unresolved else "complete", "tasks": path,
             "length": len(path), "unresolved_dependencies": unresolved}
 

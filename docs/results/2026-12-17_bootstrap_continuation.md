@@ -1760,6 +1760,36 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Critical path preserves partial state for dangling dependencies
+
+Python critical-path evaluation previously indexed every declared dependency
+edge as though both endpoint IDs existed. A dangling source or target could
+raise `KeyError` instead of returning an explicitly partial path. Rust already
+ignored unresolved and dangling edges during ordering and marked the result
+partial; Python now does the same. Dangling/unresolved edges do not invent path
+steps, but they set `unresolved_dependencies=true`. Regression tests cover both
+missing-source and missing-target edges, plus an explicitly unresolved edge.
+
+Verification after the final edits:
+
+```sh
+cargo fmt --manifest-path rust/noncore/portfolio-view/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_critical_path_is_partial_for_dangling_dependency_edges
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-dangling-path-canary.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-dangling-path-canary.json > /tmp/ozagia-dangling-path-rust.json
+.venv/bin/python -c 'import json; g=json.load(open("/tmp/ozagia-dangling-path-canary.json")); r=json.load(open("/tmp/ozagia-dangling-path-rust.json")); assert g["critical_path"] == r["critical_path"]; print("Python/Rust critical path parity passed", g["snapshot_digest"], g["critical_path"]["state"])'
+```
+
+Results: Python portfolio+CLI 73 passed; targeted regression passed; Ruff clean;
+Rust view 13 passed and client 13 passed. Authorized snapshot
+`edaabc73cd71ba0657dd71c6b54817a781567b48aee97f603ee4cfa951bfee88` reports
+`partial` identically in Python and Rust. Read-only only; no journal or checkout
+writes.
+
 ## Route preview uses queue terminal-status boundaries
 
 The route preview's local terminal-status check previously used raw string
