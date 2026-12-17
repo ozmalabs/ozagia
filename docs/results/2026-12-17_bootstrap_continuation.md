@@ -1183,6 +1183,9 @@ expand the identity model.
 Verification:
 
 - `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_scoped_cli_filters_members_and_links_before_plan_reads` → 1 passed.
+- The regression passes the already-filtered visible graph to the Rust portfolio client and asserts exact JSON parity for both brief and impact commands; hidden member IDs remain absent.
+- `cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check` → clean; `cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 13 passed.
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py` → 70 passed.
 - `.venv/bin/ruff check tests/test_portfolio.py` → clean.
 
 ## B1 shared brief includes transitive portfolio impact

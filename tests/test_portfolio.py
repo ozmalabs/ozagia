@@ -723,6 +723,18 @@ def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys
     assert "SECRET-PATH-CONTENT" not in encoded
     assert "hidden" not in encoded
     assert not any(edge.get("state") == "unresolved" for edge in result["edges"] if edge["kind"] == "impacts")
+
+    import subprocess
+
+    graph_bytes = json.dumps(result, ensure_ascii=False, sort_keys=True).encode()
+
+    def rust(*args):
+        return json.loads(subprocess.run(
+            ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+             "rust/noncore/portfolio-client/Cargo.toml", "--", *args],
+            input=graph_bytes, capture_output=True, check=True,
+        ).stdout)
+
     first_snapshot = result["snapshot_digest"]
     assert run(["brief", "public:p:I0", "--manifest", str(manifest), "--access-root", str(tmp_path),
                 "--issuer", issuer, "--subject", subject, "--json"]) == 0
@@ -735,6 +747,8 @@ def test_scoped_cli_filters_members_and_links_before_plan_reads(tmp_path, capsys
     scoped_impact = json.loads(capsys.readouterr().out)
     assert scoped_impact["consumers"] == []
     assert "revoked-secret" not in json.dumps(scoped_impact)
+    assert rust("brief", "public:p:I0") == scoped_brief
+    assert rust("impact", "visible contract") == scoped_impact
     manifest_data = json.loads(manifest.read_text())
     manifest_data["members"][1]["revision"] = "changed-hidden-revision"
     manifest.write_text(json.dumps(manifest_data))
