@@ -501,22 +501,32 @@ def _cycles(tasks: list[dict[str, Any]], edges: list[dict[str, str]]) -> list[li
         if edge["from"] in adjacency and edge["to"] in adjacency:
             adjacency[edge["from"]].append(edge["to"])
     state: dict[str, int] = {}
-    stack: list[str] = []
+    active: list[str] = []
+    active_positions: dict[str, int] = {}
     found: set[tuple[str, ...]] = set()
-    def visit(node: str) -> None:
-        state[node] = 1
-        stack.append(node)
-        for target in adjacency[node]:
-            if state.get(target, 0) == 0:
-                visit(target)
-            elif state.get(target) == 1:
-                cycle = stack[stack.index(target):]
+    for start in adjacency:
+        if state.get(start, 0) != 0:
+            continue
+        state[start] = 1
+        active_positions[start] = len(active)
+        active.append(start)
+        frames = [(start, iter(adjacency[start]))]
+        while frames:
+            node, targets = frames[-1]
+            target = next(targets, None)
+            if target is None:
+                frames.pop()
+                active.pop()
+                active_positions.pop(node)
+                state[node] = 2
+            elif state.get(target, 0) == 0:
+                state[target] = 1
+                active_positions[target] = len(active)
+                active.append(target)
+                frames.append((target, iter(adjacency[target])))
+            elif state[target] == 1:
+                cycle = active[active_positions[target]:]
                 found.add(tuple(sorted(cycle)))
-        stack.pop()
-        state[node] = 2
-    for node in adjacency:
-        if state.get(node, 0) == 0:
-            visit(node)
     return [list(cycle) for cycle in sorted(found)]
 
 

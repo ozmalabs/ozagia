@@ -470,6 +470,24 @@ def test_critical_path_is_partial_for_dangling_dependency_edges(tmp_path):
     assert partial_unresolved["unresolved_dependencies"] is True
 
 
+def test_cycle_detection_handles_deep_dependency_graphs():
+    size = 1800
+    tasks = [{"id": f"repo:plan:T{index}"} for index in range(size)]
+    edges = [
+        {"from": f"repo:plan:T{index}", "to": f"repo:plan:T{index + 1}",
+         "kind": "depends_on"}
+        for index in range(size - 1)
+    ]
+    assert portfolio._cycles(tasks, edges) == []
+
+    edges.append({
+        "from": f"repo:plan:T{size - 1}", "to": "repo:plan:T0",
+        "kind": "depends_on"
+    })
+    assert portfolio._cycles(tasks, edges) == [
+        sorted(task["id"] for task in tasks)
+    ]
+
 def test_impact_relation_cycle_does_not_make_dependency_cycle(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|

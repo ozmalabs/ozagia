@@ -1760,6 +1760,33 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Stack-safe Python dependency cycle projection
+
+Portfolio `_cycles` previously used recursive DFS. An offline reproduction on a
+1,500-task acyclic dependency chain raised `RecursionError`, so sufficiently
+deep-but-valid plans could fail the whole read-only graph import. The traversal
+now uses explicit DFS frames and an active-path index; emitted cycle components
+remain sorted and deterministic. A regression exercises an 1,800-node chain
+both without a cycle and with one cycle spanning the entire chain, above Python's
+recursion limit.
+
+Verification after the final code edits:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_cycle_detection_handles_deep_dependency_graphs tests/test_portfolio.py::test_impact_relation_cycle_does_not_make_dependency_cycle tests/test_portfolio.py::test_critical_path_is_partial_for_dangling_dependency_edges
+.venv/bin/ruff check src/ozagia/core/portfolio.py tests/test_portfolio.py
+.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-iterative-cycle-canary.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-iterative-cycle-canary.json > /tmp/ozagia-iterative-cycle-rust.json
+.venv/bin/python -c 'import json; g=json.load(open("/tmp/ozagia-iterative-cycle-canary.json")); r=json.load(open("/tmp/ozagia-iterative-cycle-rust.json")); assert g["critical_path"] == r["critical_path"]; print("critical path clients agree", g["snapshot_digest"], len(g["tasks"]), g["critical_path"]["state"])'
+```
+
+Results: focused graph/critical-path regressions 3 passed; portfolio+CLI 74
+passed; Ruff clean. Authorized portfolio snapshot
+`d7171f6df01696459e0c9d8f19cd0ea141320f03c660c155dbd3ec890d1309f5` contains 128
+tasks, reports a partial critical path, and matches Rust exactly. No graph,
+journal, or sibling checkout writes.
+
 ## Re-run joined B4 MR1 CLI canary
 
 The preserved B4 native harness checkout and its private virtualenv were
