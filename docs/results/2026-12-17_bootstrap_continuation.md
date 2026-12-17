@@ -3127,9 +3127,10 @@ TMPDIR=/tmp .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_p
 .venv/bin/ruff check tests/test_split_project_runner.py
 ```
 
-Result: 1 passed; Ruff clean. This is a disposable local verifier-process
-integration canary, not a live agent, external model, project checkout write,
-release approval or production dispatch.
+Result: targeted canary 1 passed; Ruff clean. The complete split-runner test
+file then passed 23 tests in 11.82s. This is a disposable local
+verifier-process integration canary, not a live agent, external model, project
+checkout write, release approval or production dispatch.
 
 ## B3 authorized graph queue partition and unknown-limits canary
 
