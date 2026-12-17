@@ -209,10 +209,8 @@ fn filesystem_aperture_source_loads_bounded_overrides_without_following_links() 
 
 #[tokio::test]
 async fn filesystem_view_router_shares_catalog_and_projects_for_authorized_reader() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../crates/ozagia-report/fixtures/view/cases.json"
-    ))
-    .unwrap();
+    let fixture: Value =
+        serde_json::from_str(include_str!("../fixtures/view-route-case.v1.json")).unwrap();
     let case = &fixture["cases"][0];
     let tree = PrivateTree::new();
     std::fs::create_dir_all(tree.0.join("ozagia/apertures")).unwrap();
@@ -831,10 +829,8 @@ async fn view_source_errors_keep_missing_and_invalid_outcomes_distinct() {
 
 #[test]
 fn report_view_source_composes_bounded_graph_read_and_pure_projection() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../crates/ozagia-report/fixtures/view/cases.json"
-    ))
-    .unwrap();
+    let fixture: Value =
+        serde_json::from_str(include_str!("../fixtures/view-route-case.v1.json")).unwrap();
     let case = &fixture["cases"][0];
     let tree = PrivateTree::new();
     std::fs::write(tree.0.join("graph.json"), case["graph"].to_string()).unwrap();
@@ -867,10 +863,8 @@ fn report_view_source_composes_bounded_graph_read_and_pure_projection() {
 
 #[test]
 fn report_view_source_uses_shared_default_relative_and_absolute_state_roots() {
-    let fixture: Value = serde_json::from_str(include_str!(
-        "../../../crates/ozagia-report/fixtures/view/cases.json"
-    ))
-    .unwrap();
+    let fixture: Value =
+        serde_json::from_str(include_str!("../fixtures/view-route-case.v1.json")).unwrap();
     let case = &fixture["cases"][0];
     let tree = PrivateTree::new();
     let project = tree.0.join("project");

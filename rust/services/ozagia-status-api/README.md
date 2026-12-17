@@ -59,16 +59,18 @@ production authority; relative migration cost is unmeasured. A source failure
 returns `503` and does not claim a usable result. This route pilot does not
 change the choice between implementations or establish comparative value.
 
-Twenty in-process HTTP and source tests cover auth ordering, per-route caller
+Twenty-two in-process HTTP and source tests cover auth ordering, per-route caller
 outcomes, source call counts, GET/HEAD, view query validation, typed view
 failures, a shared Python/Rust projection fixture, missing/oversized graphs,
 malformed/non-object JSON, symlink refusal, method refusal and provider
-failure. Source tests also cover missing-directory built-in defaults and
-sorted TOML override composition. These tests do not establish parity for
-Python's state-root discovery or complete console output composition; credential verification,
-cookies, OIDC sessions, resource host probes, policy loading/history, real
-server sockets, CORS/proxy behavior, runtime identity, packaging, or rollback
-also remain open. This route is opt-in and not mounted in the Python console.
+failure. Source tests also cover missing-directory built-in defaults, sorted
+TOML override composition, state-root overrides and complete route projection
+against the Python oracle. These tests do not establish parity for Python's
+process-level state override selection or complete console output composition;
+credential verification, cookies, OIDC sessions, resource host probes, policy
+loading/history, real server sockets, CORS/proxy behavior, runtime identity,
+production packaging and rollback also remain open. This route is opt-in and
+not mounted in the Python console.
 The target is declared Rust 1.89 to match the available Axum 0.8 service
 scaffold; no Rust 1.70 compatibility is claimed for this optional service
 crate.
@@ -78,4 +80,21 @@ TMPDIR=/tmp \
 CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
 CARGO_BUILD_JOBS=2 \
 cargo test --offline --locked --manifest-path rust/services/ozagia-status-api/Cargo.toml
+```
+
+The internal config, filesystem and report dependencies are not published, so
+local archive verification supplies command-scoped Cargo patches for those
+three workspace crates. This verifies the archive without publishing the
+internal dependencies. After unpacking the archive,
+run `cargo test --offline --locked` with the same patches to execute its
+included route tests.
+
+```sh
+repo_root="$(git rev-parse --show-toplevel)"
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-cargo-target \
+  CARGO_BUILD_JOBS=2 cargo package --offline --locked --allow-dirty \
+  --manifest-path rust/services/ozagia-status-api/Cargo.toml \
+  --config "patch.crates-io.ozagia-config.path=\"$repo_root/rust/crates/ozagia-config\"" \
+  --config "patch.crates-io.ozagia-fs.path=\"$repo_root/rust/crates/ozagia-fs\"" \
+  --config "patch.crates-io.ozagia-report.path=\"$repo_root/rust/crates/ozagia-report\""
 ```
