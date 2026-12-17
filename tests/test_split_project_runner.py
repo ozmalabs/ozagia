@@ -7,7 +7,7 @@ import time
 import pytest
 
 from ozagia.harness import parked_verifier
-from ozagia.harness.project_runner import git
+from ozagia.harness.project_runner import candidate, git
 from ozagia.harness.split_project_runner import SplitProjectRunner, now_ms
 from test_project_runner import fixture
 
@@ -182,6 +182,49 @@ def test_split_dispatch_and_restart_preserve_native_gates(tmp_path, first_status
             assert 'test receipt' in context and '+Update first' in context
     finally:
         resumed.close()
+
+
+def test_parallel_disjoint_workers_use_isolated_checkouts(tmp_path):
+    store, intent, policy, first, _, _, source = fixture(tmp_path)
+    second_path = store.root / 'other.py'
+    second_path.write_text('other baseline\n')
+    git(store.root, 'add', 'other.py')
+    git(store.root, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
+        'commit', '-qm', 'add disjoint worker fixture path')
+    independent = store.add_work(intent, 'Update independent file')['work_id']
+    policy['baseline'] = candidate(store.root)
+    policy['tasks'][first] = {**policy['tasks'][first], 'paths': ['source.py']}
+    policy['tasks'][independent] = {**policy['tasks'][first], 'paths': ['other.py']}
+    policy.update(inference_slots=2, verifier_slots=1)
+    jobs = Jobs()
+    lock = threading.Lock()
+    both_started = threading.Event()
+    started = set()
+    checkouts = {}
+
+    def execute(row, _config, _paused, checkout):
+        with lock:
+            started.add(row['work_id'])
+            checkouts[row['work_id']] = checkout
+            if len(started) == 2:
+                both_started.set()
+        assert both_started.wait(5), 'independent tasks did not execute concurrently'
+        path = 'source.py' if row['work_id'] == first else 'other.py'
+        (checkout / path).write_text(row['title'] + '\n')
+
+    runner = SplitProjectRunner(
+        store, intent, policy, execute, lambda key: [key], jobs)
+    try:
+        drive(runner, lambda: len(runner.events('parked')) == 2)
+        assert started == {first, independent}
+        assert checkouts[first] != checkouts[independent]
+        assert checkouts[first] / 'source.py' != checkouts[independent] / 'other.py'
+        assert source.read_text() == 'original\n'
+        assert second_path.read_text() == 'other baseline\n'
+        assert len(jobs.launches) == 1
+        assert len(store.inspect(intent)['attempts']) == 2
+    finally:
+        runner.close()
 
 
 def test_split_keeps_dispatching_with_full_verifier_queue_and_honors_pause(tmp_path):

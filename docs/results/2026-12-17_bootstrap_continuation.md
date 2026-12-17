@@ -1005,6 +1005,32 @@ recovery or execution.
 Rust continues to be a deliberately bounded read-only projection, not a full
 Python outcomes reducer or coordinator authority.
 
+## B5 parallel disjoint worker isolation regression
+
+Added an offline `SplitProjectRunner` regression with two ready, dependency-
+independent tasks and non-overlapping path allowlists. The fixture proves both
+inference callbacks enter concurrently, each receives a distinct detached
+checkout, each writes only its assigned file, and the protected baseline
+checkout remains unchanged while two attempts are parked for verification.
+The existing verifier-slot limit remains enforced (one verifier launch with
+`verifier_slots=1`). The full existing split-runner module also exercises
+parallel slot caps, dependency gating, restart after controller SIGKILL,
+verifier dispatch loss, raw candidate drift, pause, repair eligibility, and
+resume between evidence and attempt finalization.
+
+Verification after the test edit:
+
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py` → 19 passed.
+- `.venv/bin/ruff check tests/test_split_project_runner.py` → clean.
+
+This demonstrates isolated disjoint writes and scheduling in a synthetic
+owner-approved local runner fixture. It does not prove conflicting writes are
+serialized by a portfolio-wide durable coordinator, an independent second
+client can resume directly from the same journal, or B3 admission/host lease
+authority is integrated. Existing runner task scheduling is project-local and
+requires an operator-approved policy and hard quota window; it must not be
+mistaken for portfolio G2 approval or a production worker transfer.
+
 ## B4 offline agent-to-checkpoint-and-review integration
 
 Added a deterministic end-to-end regression in the native-agent test module. A
