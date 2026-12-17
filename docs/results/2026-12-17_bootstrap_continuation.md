@@ -3803,4 +3803,11 @@ agent module also passed: `OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-native
 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_harness_native.py`
 → 69 passed in 30.43s. B5 here is a synthetic producer-consumer run with
 independent Python and Rust journal readers, not the full two-native-worker
+
+The native producer/verifier revocation canary pins the journal cursor
+immediately after replacing the approved policy, then confirms the refused
+runner tick changes no journal effects or adds a verifier-dispatch event, leaves
+the consumer queued without an attempt, and records no acceptance evidence.
+The already-running verifier is only observed; its passing receipt does not
+override the revocation gate.
 portfolio run or production restart/claim coordinator.

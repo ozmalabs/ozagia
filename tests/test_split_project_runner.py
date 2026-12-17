@@ -786,9 +786,14 @@ fi
         receipt = parked_verifier.inspect(runner.job_dir, attempt)
         assert receipt['status'] == 'passed' and receipt['exit_code'] == 0
         if revoke:
+            dispatches_before_revoke = runner.events('verifier-dispatch')
             store.append_event(intent, 'project.runner.authorization', {'policy': 'replacement-policy'})
+            revoked_cursor = store.inspect(intent)['cursor']
             with pytest.raises(ValueError, match='not been approved'):
                 runner.tick()
+            assert store.inspect(intent)['cursor'] == revoked_cursor, 'rejected tick must append no effects'
+            assert len(runner.events('parked')) == 1
+            assert runner.events('verifier-dispatch') == dispatches_before_revoke
         else:
             (runner.checkout(attempt) / 'source.py').write_text('Drifted after verifier pass\n')
             drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
