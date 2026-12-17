@@ -88,6 +88,7 @@ fn is_terminal_status(status: &str) -> bool {
     [
         "done",
         "complete",
+        "completed",
         "cancelled",
         "canceled",
         "failed",
@@ -97,7 +98,14 @@ fn is_terminal_status(status: &str) -> bool {
         "superseded",
     ]
     .iter()
-    .any(|prefix| status.starts_with(prefix))
+    .any(|prefix| {
+        status == *prefix
+            || status.strip_prefix(prefix).is_some_and(|suffix| {
+                suffix.chars().next().is_some_and(|character| {
+                    character.is_whitespace() || matches!(character, '·' | ':' | '/' | '(' | '[')
+                })
+            })
+    })
 }
 
 impl Default for Ci {

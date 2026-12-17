@@ -1760,6 +1760,33 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-bootstrap-prerequisite-identity-final.json > /tmp/ozagia-bootstrap-prerequisite-identity-final-queue.json
 ```
 
+## Route preview uses queue terminal-status boundaries
+
+The route preview's local terminal-status check previously used raw string
+prefixes, so values such as `Doneish` could be rejected as a completed task even
+though queue parsing marks malformed terminal prefixes as ambiguous. Conversely,
+`completed` was absent from the route terminal list and could reach the queue
+refusal under a different error path. The preview now uses the same token
+boundaries as the queue for done, complete/completed, and terminal failure or
+cancellation labels. The queue remains the final eligibility authority; malformed
+labels are refused there, while true terminal labels are rejected explicitly by
+the preview. Regression cases cover malformed-prefix and annotated terminal
+states.
+
+Offline checks after the final edit:
+
+```sh
+cargo fmt --manifest-path rust/noncore/route-policy/Cargo.toml -- --check
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --test portfolio_preview
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+Results: route preview 22 passed; queue 24 passed; admission 15 passed; the
+disposable B2 claim harness 6 passed. No claim was written and no work was
+admitted or dispatched.
+
 ## Impact search Unicode lowercase parity
 
 Python's impact search used Unicode `casefold()`, while Rust uses per-character

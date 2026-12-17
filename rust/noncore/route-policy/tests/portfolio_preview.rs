@@ -310,6 +310,34 @@ fn preview_refuses_non_current_source_revision_states() {
 }
 
 #[test]
+fn preview_terminal_status_requires_a_token_boundary() {
+    for status in ["Doneish", "CompletedWork", "CanceledSoon", "failed-fast"] {
+        let mut input = fixture();
+        input["portfolio"]["tasks"][0]["status"] = json!(status);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "task is not queue-candidate eligible",
+            "malformed terminal prefix {status:?} must be quarantined by the queue"
+        );
+    }
+
+    for status in [
+        "Done",
+        "Done · merged",
+        "completed (verified)",
+        "failed: CI",
+    ] {
+        let mut input = fixture();
+        input["portfolio"]["tasks"][0]["status"] = json!(status);
+        assert_eq!(
+            preview_json(input).unwrap_err(),
+            "terminal task cannot produce a routing preview",
+            "terminal status token {status:?} must be rejected"
+        );
+    }
+}
+
+#[test]
 fn preview_refuses_unknown_task_status() {
     let mut input = fixture();
     input["portfolio"]["tasks"][0]["status"] = json!("unknown");
