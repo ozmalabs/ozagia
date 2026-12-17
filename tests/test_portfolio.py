@@ -459,6 +459,58 @@ def test_brief_and_impact_share_stable_snapshot(tmp_path):
         portfolio.impact(graph, "   ... --- ")
 
 
+def test_rust_python_parity_for_snapshot_brief_impact_and_critical_path(tmp_path):
+    import subprocess
+
+    sdk = tmp_path / "sdk"
+    consumer = tmp_path / "consumer"
+    sdk.mkdir()
+    consumer.mkdir()
+    _write_plan(sdk, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| T0 | — | SDK | stable contract |
+| T1 | T0 | SDK | dependent release |
+""")
+    _write_plan(consumer, """| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| C0 | — | UI | consume contract |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "sdk", "root": "sdk", "plans": [{"id": "api", "path": "plan.md"}]},
+        {"id": "consumer", "root": "consumer", "plans": [{"id": "ui", "path": "plan.md"}]},
+    ], "links": [{"kind": "impacts", "from": "sdk:api:T0", "to": "consumer:ui:C0"}]}))
+    graph = portfolio.load(manifest)
+    graph_bytes = json.dumps(graph, ensure_ascii=False, sort_keys=True).encode()
+
+    def rust(*args):
+        return json.loads(subprocess.run(
+            ["cargo", "run", "--quiet", "--offline", "--locked", "--manifest-path",
+             "rust/noncore/portfolio-client/Cargo.toml", "--", *args],
+            input=graph_bytes, capture_output=True, check=True,
+        ).stdout)
+
+    task_id = "sdk:api:T0"
+    py_brief = portfolio.brief(graph, task_id)
+    rs_brief = rust("brief", task_id)
+    py_impact = portfolio.impact(graph, task_id)
+    rs_impact = rust("impact", task_id)
+    rs_path = rust("critical-path")
+
+    assert py_brief["snapshot"] == rs_brief["snapshot"] == graph["snapshot_digest"]
+    assert py_brief["task"]["id"] == rs_brief["task"]["id"] == task_id
+    assert py_brief["task"]["owner"] == rs_brief["task"]["owner"] == "SDK"
+    assert py_brief["blockers"] == rs_brief["blockers"]
+    assert py_brief["consumers"] == rs_brief["consumers"] == ["sdk:api:T1"]
+    assert {row["id"] for row in py_impact["consumers"]} == {
+        row["id"] for row in rs_impact["consumers"]
+    } == {"sdk:api:T1", "consumer:ui:C0"}
+    assert rs_path["snapshot"] == graph["snapshot_digest"]
+    assert rs_path["critical_path"] == graph["critical_path"]
+    assert not any(edge["kind"] == "depends_on" and edge["from"] == task_id
+                   and edge["to"] == "consumer:ui:C0" for edge in graph["edges"])
+
+
 def test_cross_project_impact_links_and_cli_clients_agree(tmp_path, capsys):
     from ozagia.portfolio_cli import run
 
