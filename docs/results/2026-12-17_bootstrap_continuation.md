@@ -3128,6 +3128,14 @@ Disposable fixture only. No live provider, project checkout, real journal
 admission, or production write was exercised; B4 integration remains bounded by
 scripted tool/provider fixtures.
 
+Current offline B4 rerun: preserved B4 `test_bootstrap_b4_mr1_cli` passed
+against this checkout's Rust `route-policy` manifest (1 passed); current
+native repair, verification, checkpoint and independent-review lifecycle test
+passed (1 passed); Ruff on `tests/test_harness_native.py` was clean. The
+injected reviewers remain scripted functions, not independent human review or
+model quality evidence. The canary does not establish production routing,
+provider availability, dispatch authority or live agent transfer.
+
 ## B5 native verifier producer-consumer canary
 
 Added an offline split-runner integration test using the real `parked_verifier`
