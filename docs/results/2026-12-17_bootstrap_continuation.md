@@ -1385,9 +1385,17 @@ calling its public `append`/`replay` methods. In a fresh private temporary
 journal it passed: claim append/restart replay, exact duplicate claim retry
 without an extra record, commit lost-reply retry with one revision advance,
 and cancellation followed by commit refusal and replayed cancellation state.
+The same actual-FileJournal probe rejects a competing claim on an active
+workspace path but accepts a disjoint path. At the expiry timestamp the old
+claim cannot commit; only a higher generation can then claim its path, and
+replay retains generation 2. This exercises equality at the claim's
+`expires_at` boundary (`now == expires_at`), not just a later time.
 Reproduction uses `set -a; . .ozagia/bootstrap-join-probe.env; set +a; TMPDIR="$TMPDIR" cargo run --offline --locked --manifest-path "$OZAGIA_JOIN_PROBE"`. The ignored `.ozagia` file contains only the probe locator and private temp directory; probe source remains in `/tmp`, not in either repository. After this join, the local admission crate still passed all
 15 tests and the external six-case B2 harness still passed all six; formatting
-was clean. The join validates wire and reducer compatibility only. It does not
+was clean. Final commands were the sourced direct probe invocation above,
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-admission/Cargo.toml`,
+`TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml`,
+and `cargo fmt --manifest-path rust/noncore/portfolio-admission/Cargo.toml -- --check`; all passed (15 local admission tests, six external B2 contract tests). The join validates wire and reducer compatibility only. It does not
 promote the sibling journal to a supported dependency, implement authenticated
 G2 evidence, authorize graph roots, implement the SDK host lease, or make this
 a production host. No sibling source, approved manifest, live graph, or
