@@ -186,6 +186,24 @@ def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     fresh = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
     assert fresh["D0"]["readiness"] == "verified_done"
     assert fresh["D1"]["readiness"] == "unblocked_unknown"
+    manifest_data["ci"][0]["state"] = "failed"
+    manifest.write_text(json.dumps(manifest_data))
+    failed = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    assert failed["D0"]["ci"]["state"] == "failed"
+    assert failed["D0"]["readiness"] == "unknown"
+    assert failed["D1"]["readiness"] == "blocked"
+    assert failed["D1"]["blockers"] == ["sdk:plan:D0"]
+    duplicate = dict(manifest_data["ci"][0], state="passed")
+    manifest_data["ci"] = [manifest_data["ci"][0], duplicate]
+    manifest.write_text(json.dumps(manifest_data))
+    duplicate_first = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    manifest_data["ci"].reverse()
+    manifest.write_text(json.dumps(manifest_data))
+    duplicate_reversed = {task["local_id"]: task for task in portfolio.load(manifest)["tasks"]}
+    assert duplicate_first["D0"]["ci"]["state"] == "unknown"
+    assert duplicate_first["D0"]["readiness"] == "unknown"
+    assert duplicate_reversed["D0"]["ci"]["state"] == "unknown"
+    assert duplicate_reversed["D0"]["readiness"] == "unknown"
 
 
 def test_dirty_digest_changes_when_untracked_content_changes(tmp_path):

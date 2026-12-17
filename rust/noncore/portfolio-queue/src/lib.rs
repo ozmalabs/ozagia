@@ -17,12 +17,24 @@ struct Member {
     id: String,
 }
 
+#[derive(Deserialize, Default)]
+struct Ci {
+    #[serde(default = "unknown_state")]
+    state: String,
+}
+
+fn unknown_state() -> String {
+    "unknown".to_owned()
+}
+
 #[derive(Deserialize)]
 struct Task {
     id: String,
     project: String,
     status: String,
     readiness: String,
+    #[serde(default)]
+    ci: Ci,
     #[serde(default)]
     blockers: Vec<String>,
 }
@@ -93,7 +105,8 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         }
         let terminal = is_terminal(&task.status);
         if (task.readiness == "unblocked_unknown" && (!task.blockers.is_empty() || terminal))
-            || (task.readiness == "verified_done" && !terminal)
+            || (task.readiness == "verified_done" && (!terminal || task.ci.state != "passed"))
+            || (terminal && task.ci.state == "failed" && task.readiness != "unknown")
         {
             ambiguous.insert(task.id);
             continue;

@@ -169,8 +169,9 @@ def load(manifest_path: str | Path, *, allowed_projects: set[str] | None = None)
         blockers.extend(task.get("unknown_dependencies", []))
         task["blockers"] = blockers
         task["readiness"] = ("blocked" if blockers else
-                             "unknown" if task["ci"]["state"] in {"stale", "unknown"} else
-                             "verified_done" if task["status"].casefold().startswith(("done", "complete")) else "unblocked_unknown")
+                             "unknown" if task["ci"]["state"] in {"stale", "unknown", "failed"} else
+                             "verified_done" if task["status"].casefold().startswith(("done", "complete")) and task["ci"]["state"] == "passed" else
+                             "unblocked_unknown")
     critical = _critical_path(tasks, edges, cycles)
     if allowed_projects is None:
         manifest_digest = _digest(_read(path.parent, path, MAX_MANIFEST_BYTES))
@@ -224,6 +225,9 @@ def _ci_evidence(records: Any, tasks: list[dict[str, Any]]) -> dict[str, dict[st
             continue
         task = by_id.get(row["task"])
         if task is None:
+            continue
+        if row["task"] in result:
+            result[row["task"]] = {"state": "unknown", "reason": "multiple CI receipts for task"}
             continue
         revision = row.get("revision")
         observed_revision = row.get("observed_revision")

@@ -8,14 +8,17 @@ fn graph() -> Value {
         "tasks":[
             {"id":"sdk:p:T2", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["sdk:p:T1"]},
             {"id":"ozagia:p:O1", "project":"ozagia", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
-            {"id":"sdk:p:T0", "project":"sdk", "status":"Done", "readiness":"verified_done", "blockers":[]},
+            {"id":"sdk:p:T0", "project":"sdk", "status":"Done", "readiness":"verified_done", "ci":{"state":"passed"}, "blockers":[]},
             {"id":"sdk:p:T1", "project":"sdk", "status":"Open", "readiness":"unknown", "blockers":[]},
             {"id":"sdk:p:T3", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
             {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":[]},
             {"id":"sdk:p:DUP", "project":"sdk", "status":"Open", "readiness":"blocked", "blockers":["unknown"]},
             {"id":"sdk:p:CONFLICT", "project":"sdk", "status":"Open", "readiness":"unblocked_unknown", "blockers":["dep"]},
             {"id":"sdk:p:DONE-MISMATCH", "project":"sdk", "status":"Done", "readiness":"unblocked_unknown", "blockers":[]},
-            {"id":"sdk:p:OPEN-MISMATCH", "project":"sdk", "status":"Open", "readiness":"verified_done", "blockers":[]}
+            {"id":"sdk:p:OPEN-MISMATCH", "project":"sdk", "status":"Open", "readiness":"verified_done", "blockers":[]},
+            {"id":"sdk:p:FAILED", "project":"sdk", "status":"Done", "readiness":"unknown", "ci":{"state":"failed"}, "blockers":[]},
+            {"id":"sdk:p:FAILED-MISMATCH", "project":"sdk", "status":"Done", "readiness":"verified_done", "ci":{"state":"failed"}, "blockers":[]},
+            {"id":"sdk:p:PASS", "project":"sdk", "status":"Complete", "readiness":"verified_done", "ci":{"state":"passed"}, "blockers":[]}
         ],
         "edges":[], "cycles":[], "counts":{}
     })
@@ -39,14 +42,29 @@ fn classifies_candidates_blockers_unknown_and_completed_without_upgrading_eviden
     assert_eq!(queue.candidates[1].readiness, "unknown");
     assert_eq!(queue.blocked[0].id, "sdk:p:T2");
     assert_eq!(queue.blocked[0].blockers, vec!["sdk:p:T1"]);
-    assert!(queue.unknown.is_empty());
-    assert_eq!(queue.verified_done[0].id, "sdk:p:T0");
+    assert_eq!(
+        queue
+            .unknown
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["sdk:p:FAILED"]
+    );
+    assert_eq!(
+        queue
+            .verified_done
+            .iter()
+            .map(|row| row.id.as_str())
+            .collect::<Vec<_>>(),
+        vec!["sdk:p:PASS", "sdk:p:T0"]
+    );
     assert_eq!(
         queue.ambiguous,
         vec![
             "sdk:p:CONFLICT",
             "sdk:p:DONE-MISMATCH",
             "sdk:p:DUP",
+            "sdk:p:FAILED-MISMATCH",
             "sdk:p:OPEN-MISMATCH"
         ]
     );
@@ -73,6 +91,7 @@ fn stable_across_input_order_and_rejects_invalid_scope_or_duplicate_ids() {
             "sdk:p:CONFLICT",
             "sdk:p:DONE-MISMATCH",
             "sdk:p:DUP",
+            "sdk:p:FAILED-MISMATCH",
             "sdk:p:OPEN-MISMATCH"
         ]
     );

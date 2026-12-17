@@ -208,16 +208,17 @@ readiness, never as verified. Duplicate qualified task IDs are listed under
 makes no journal write, claim, quota reservation, effect fence, or dispatch; it
 is a query projection, not the B3 admission coordinator.
 
-Verification after readiness hardening: `cd rust/noncore/portfolio-queue &&
-cargo fmt -- --check && cargo test --locked --offline` → 2 tests passed. The
-Rust projection quarantines a row labeled `unblocked_unknown` with blockers,
-a terminal row labeled unblocked, or a nonterminal row labeled verified-done
-under `ambiguous`. The authorized six-member graph CLI returned 6 candidates,
-79 blocked, 14 unknown, 0 verified-done, and 4 duplicate IDs under ambiguous,
-bound to its current digest. Combined portfolio, CLI, MR0 replay and request
-adapter tests → 56 passed; scoped Ruff passed. B2's durable journal/fencing
-contract and B3's atomic admission/quota behavior remain unimplemented pending
-handoff.
+Verification after CI/readiness hardening: fresh failed CI no longer marks a
+`Done` row `verified_done`; dependents stay blocked. Duplicate CI receipts for
+a task become `unknown` independent of receipt order. Rust queue tests also
+quarantine contradictory terminal/readiness/blocker/CI rows under `ambiguous`.
+`cd rust/noncore/portfolio-queue && cargo fmt -- --check && cargo test --locked
+--offline` → 2 tests passed. The authorized six-member graph CLI returned 6
+candidates, 79 blocked, 14 unknown, 0 verified-done, and 4 duplicate IDs under
+ambiguous, bound to its current digest. Combined portfolio, CLI, MR0 replay
+and request adapter tests → 56 passed; scoped Ruff passed. B2's durable
+journal/fencing contract and B3's atomic admission/quota behavior remain
+unimplemented pending handoff.
 Offline existing verification: `.venv/bin/python -m pytest -q
  tests/test_harness_native.py` → 64 passed. This includes scripted provider
 inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,
