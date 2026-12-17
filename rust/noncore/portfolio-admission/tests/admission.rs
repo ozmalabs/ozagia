@@ -5,7 +5,7 @@ use serde::Deserialize;
 use sha2::Digest;
 use std::collections::BTreeMap;
 
-const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
+const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"g1","members":[{"id":"sdk"}],"tasks":[{"id":"sdk:p:T1","project":"sdk","plan":"p","local_id":"T1","summary":"task one","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1},{"id":"sdk:p:T2","project":"sdk","plan":"p","local_id":"T2","summary":"task two","status":"Open","readiness":"unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":2}],"edges":[],"cycles":[],"counts":{}}"#;
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -179,6 +179,44 @@ fn explicit_approval_binds_qualified_task_and_preserves_unknown_readiness() {
     assert_eq!(capability.readiness, "unblocked_unknown");
     assert_eq!(capability.snapshot_digest, "g1");
     assert_eq!(journal.revision, 0);
+}
+
+#[test]
+fn admission_refuses_non_current_source_pin_states_before_journal_write() {
+    for state in [
+        Some("dirty"),
+        Some("stale"),
+        Some("unpinned"),
+        Some("partial"),
+        None,
+    ] {
+        let mut graph: serde_json::Value = serde_json::from_str(GRAPH).unwrap();
+        let task = graph["tasks"]
+            .as_array_mut()
+            .unwrap()
+            .iter_mut()
+            .find(|task| task["id"] == "sdk:p:T1")
+            .unwrap();
+        if let Some(state) = state {
+            task["source_revision_state"] = serde_json::json!(state);
+        } else {
+            task.as_object_mut()
+                .unwrap()
+                .remove("source_revision_state");
+        }
+        let graph = graph.to_string();
+        let mut request = approval("sdk:p:T1");
+        request.graph_artifact_digest = format!("{:x}", sha2::Sha256::digest(graph.as_bytes()));
+        let mut journal = Journal::default();
+
+        assert_eq!(
+            admit(&mut journal, &graph, "g1", &revisions(), &request),
+            Err(Error::TaskNotCandidate),
+            "unexpected admission for source state {state:?}"
+        );
+        assert!(journal.qualified_claim.is_none());
+        assert!(journal.wire_event.is_none());
+    }
 }
 
 #[test]

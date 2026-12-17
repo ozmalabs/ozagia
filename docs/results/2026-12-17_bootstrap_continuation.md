@@ -76,6 +76,12 @@ Python dependency blockers now require a prerequisite to be explicitly `verified
 
 Verification: portfolio plus route-request tests → 19 passed; scoped Ruff passed; Rust queue tests → 4 passed; Rust unified CLI tests → 3 passed; offline client build passed. Current actual-plan export and Rust queue agree on 64 dirty-source, 40 stale-source tasks and return 0 candidates, 20 unknown, 84 blocked, 0 verified-done. The Rust queue consumes the authorized graph's computed blockers/readiness; it is not an independent validator of raw CI/source provenance.
 
+## B2 admission source-pin compatibility
+
+The Rust admission fixture now supplies `source_revision_state=current` explicitly for positive claims. A new offline regression mutates the same qualified task to `dirty`, `stale`, `unpinned`, `partial`, and absent state; each is rejected as `TaskNotCandidate` before `ClaimJournal` receives an event. This proves adapter validation consumes the queue's fail-closed source gate. It does not make the admission proposal or `ClaimJournal` itself production authority.
+
+Verification: queue fmt check; admission fmt; client fmt check; `cargo test --locked --offline` for portfolio-admission (10 passed), portfolio-queue (4 passed), portfolio-client (3 passed); Python portfolio and route-request tests (19 passed); scoped Ruff passed. No append/dispatch beyond the in-memory test journal.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
