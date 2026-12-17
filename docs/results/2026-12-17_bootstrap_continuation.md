@@ -3754,6 +3754,23 @@ two suites; Python split-runner plus project-runner tests → 34 passed; selecte
 B4 offline scripted transaction/repair/interrupt cases → 5 passed; Ruff on the
 changed/native runner test surfaces → clean.
 
+## MR1 inquiry gate prevents unnecessary model candidate
+
+Strengthened the offline portfolio route-preview regression to provide 100
+matching reviewed accepted attempts per candidate, enough to pass the routine
+P95 acceptance floor. In the same pinned fixture, a remaining distinction with
+model assistance explicitly permitted makes a route selectable; setting
+`evidence_sufficient` then suppresses model eligibility and route selection,
+with `ineligible` as the sole assessment reason. This proves the inquiry gate
+is behaviorally effective rather than merely masking otherwise-unqualified
+routes. No inference or dispatch occurs.
+
+Verification after the test edit:
+
+```sh
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml --test portfolio_preview
+TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/route-policy/Cargo.toml
+```
 The end-to-end B3 coordinator remains gated by an authorized current-source
 queue candidate, accepted B2 journal claim/fencing API, host lease integration,
 and G2 authorization binding. B4 scripted inspect/edit/test/checkpoint/review

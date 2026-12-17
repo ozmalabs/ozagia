@@ -72,9 +72,36 @@ fn preview_binds_scoped_snapshot_and_uses_risk_floor_without_dispatch() {
     );
 }
 
+fn add_reviewed_acceptance(input: &mut Value) {
+    let routes = input["approved_routes"].as_array().unwrap().clone();
+    let mut attempts = Vec::new();
+    for candidate in routes {
+        let route = &candidate["route"];
+        for index in 0..100 {
+            attempts.push(json!({
+                "task_revision": format!("{}-task-{index}", route["id"].as_str().unwrap()),
+                "attempt": "reviewed",
+                "phase": input["phase"],
+                "route_id": route["id"],
+                "decision": {"data": {"route": {
+                    "id": route["id"],
+                    "catalog_id": route["catalog_id"],
+                    "model_revision": route["model_revision"],
+                    "execution": route["execution"]
+                }}},
+                "status": "completed",
+                "verdict": {"id": format!("review-{}-{index}", route["id"].as_str().unwrap()),
+                    "data": {"rubric": input["rubric"], "result": "accepted", "dimensions": {}}}
+            }));
+        }
+    }
+    input["replay"]["attempts"] = json!(attempts);
+}
+
 #[test]
 fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
     let mut input = fixture();
+    add_reviewed_acceptance(&mut input);
     let output = preview_json(input.clone()).unwrap();
     assert_eq!(output["inquiry"]["status"], "common_action");
     assert_eq!(
@@ -122,7 +149,7 @@ fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
         output["inquiry"]["model_assistance_candidate_allowed"],
         true
     );
-    assert_eq!(output["route_report"]["selected"], Value::Null);
+    assert!(output["route_report"]["selected"].is_string());
 
     input["inquiry"]["evidence_sufficient"] = json!(true);
     let output = preview_json(input.clone()).unwrap();
@@ -137,11 +164,7 @@ fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
         .as_array()
         .unwrap()
         .iter()
-        .all(|assessment| assessment["reasons"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|reason| reason == "ineligible")));
+        .all(|assessment| assessment["reasons"] == json!(["ineligible"])));
 
     input["inquiry"]["evidence_sufficient"] = json!(false);
     input["inquiry"]["model_assistance_permitted"] = json!(false);
