@@ -1572,7 +1572,9 @@ from unresolved qualified links. Non-string endpoints are rejected into a
 unresolved edges or leak malformed endpoint payloads. Proper string endpoints
 that do not resolve remain visible as unresolved links. Scoped snapshots filter
 relationships whose endpoints are not both in the authorized member set before
-diagnostics, preserving the existing no-hidden-member disclosure rule.
+diagnostics, preserving the existing no-hidden-member disclosure rule. The new
+regression also confirms malformed hidden endpoints produce neither edges nor
+rejection diagnostics in a scoped graph.
 
 Verification after this change:
 

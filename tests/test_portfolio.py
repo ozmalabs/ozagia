@@ -945,6 +945,11 @@ def test_malformed_impact_link_endpoints_are_rejected_without_leaking_payload(tm
         "state": "unresolved",
     }]
 
+    scoped = portfolio.load(manifest, allowed_projects={"sdk"})
+    assert scoped["rejected_links"] == []
+    assert scoped["edges"] == []
+    assert "PRIVATE-ENDPOINT" not in json.dumps(scoped)
+
 
 def test_stale_ci_cannot_make_completed_task_verified(tmp_path):
     import subprocess
