@@ -151,7 +151,9 @@ fn parse(input: &str) -> Result<Graph, &'static str> {
     }
     if graph.tasks.iter().any(|task| {
         task.plan.trim().is_empty()
+            || task.plan.trim() != task.plan
             || task.local_id.trim().is_empty()
+            || task.local_id.trim() != task.local_id
             || task.plan.contains(':')
             || task.local_id.contains(':')
     }) {

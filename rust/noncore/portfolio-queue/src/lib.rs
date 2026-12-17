@@ -369,7 +369,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
                     task.source_revision_state.clone(),
                     matches!((&task.plan, &task.local_id), (Some(plan), Some(local_id))
                         if !plan.trim().is_empty()
+                            && plan.trim() == plan
                             && !local_id.trim().is_empty()
+                            && local_id.trim() == local_id
                             && !plan.contains(':')
                             && !local_id.contains(':')
                             && task.id == format!("{}:{}:{}", task.project, plan, local_id)),
@@ -401,7 +403,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         match (&task.plan, &task.local_id) {
             (Some(plan), Some(local_id))
                 if !plan.trim().is_empty()
+                    && plan.trim() == plan
                     && !local_id.trim().is_empty()
+                    && local_id.trim() == local_id
                     && !plan.contains(':')
                     && !local_id.contains(':')
                     && task.id == format!("{}:{}:{}", task.project, plan, local_id) => {}
@@ -449,7 +453,9 @@ pub fn project(input: &str) -> Result<Queue, &'static str> {
         let dependency_edges_match = match (&task.plan, &task.local_id) {
             (Some(plan), Some(local_id))
                 if !plan.trim().is_empty()
+                    && plan.trim() == plan
                     && !local_id.trim().is_empty()
+                    && local_id.trim() == local_id
                     && !plan.contains(':')
                     && !local_id.contains(':')
                     && task.id == format!("{}:{}:{}", task.project, plan, local_id) =>

@@ -4204,6 +4204,29 @@ bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
 
+## B0-B1 portfolio task identity whitespace alias refusal
+
+The task projections previously checked that plan/local-ID fields were
+nonempty after trimming and delimiter-safe, but did not require the source
+fields themselves to be canonical. A qualified ID containing a leading or
+trailing space could therefore be selected by brief/impact and might also be
+considered a queue candidate. Portfolio queue and view now reject identities
+whose plan or local ID differs from its trimmed form. Added queue cases for
+leading/trailing whitespace on both identity fields and view cases proving
+brief and impact refuse whitespace-aliased task identities.
+
+Verified after the final code edit, offline with a single Cargo build job:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-view/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml
+```
+
+Results: queue 27 tests, view 15, and portfolio-client 19 total tests passed.
+The change is limited to canonical identity validation; it does not change
+authorization or task readiness semantics.
+
 ## Fresh joined B2 journal and portfolio-admission contract rerun
 
 Re-ran the disposable external adapter at `/tmp/ozagia-admission-journal-join`

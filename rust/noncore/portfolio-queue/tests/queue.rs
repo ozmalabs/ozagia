@@ -897,9 +897,13 @@ fn qualified_identity_components_cannot_be_empty_or_contain_delimiters() {
     for (component, value) in [
         ("plan", ""),
         ("plan", " "),
+        ("plan", " p"),
+        ("plan", "p "),
         ("plan", "p:shadow"),
         ("local_id", ""),
         ("local_id", " "),
+        ("local_id", " T"),
+        ("local_id", "T "),
         ("local_id", "T:shadow"),
     ] {
         let mut input = graph();

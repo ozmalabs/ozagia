@@ -103,6 +103,26 @@ fn ambiguous_task_ids_are_never_selected_by_brief_or_impact() {
 }
 
 #[test]
+fn brief_and_impact_refuse_whitespace_aliased_qualified_identities() {
+    for (field, value) in [("plan", " p"), ("local_id", "T2 ")] {
+        let mut graph: Value = serde_json::from_str(&graph()).unwrap();
+        graph["tasks"][0][field] = Value::String(value.to_owned());
+        graph["tasks"][0]["id"] = Value::String(format!(
+            "{}:{}:{}",
+            graph["tasks"][0]["project"].as_str().unwrap(),
+            graph["tasks"][0]["plan"].as_str().unwrap(),
+            graph["tasks"][0]["local_id"].as_str().unwrap()
+        ));
+        assert!(brief(
+            &graph.to_string(),
+            graph["tasks"][0]["id"].as_str().unwrap()
+        )
+        .is_err());
+        assert!(impact(&graph.to_string(), "Svelte DOM bridge").is_err());
+    }
+}
+
+#[test]
 fn brief_refuses_ambiguous_consumer_identities() {
     let mut value: Value = serde_json::from_str(&graph()).unwrap();
     let mut consumer = value["tasks"][2].clone();
