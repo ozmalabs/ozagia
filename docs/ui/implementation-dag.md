@@ -37,17 +37,25 @@ compiles for GNU and MSVC on both toolchains. Stable Cargo verifies the
 18-file package; Cargo 1.70 verifies its 16-file package with the crate's
 locked dependencies vendored to
 `/applications/data/projects/ozmadev/.ozagia-b2-windows-vendor`. The
-Two Windows-only tests cover append/replay/idempotent retry and hard-link
-rejection. Stable and Rust 1.70 each pass all 44 Windows-target tests under
-Wine, including both Windows-only cases; this is supplemental runtime evidence,
-not native Windows qualification. The external six-case
+Four Windows-only tests cover append/replay/idempotent retry, hard-link and
+unsafe directory ACL rejection, and a reparse parent probe. Stable and Rust
+1.70 each pass all 46 Windows-target tests under Wine. The ACL test executes;
+Wine does not expose its purportedly created directory symlink to
+`symlink_metadata`, so the reparse test records an explicit skip. This is
+supplemental runtime evidence, not native Windows qualification. The external six-case
 B2/B3 claim-check also passes against this worktree on Linux; its source
 SHA-256 is `e54a28ab4fa72ee2ce6653ab2a232978d8e70ad734ec0a9ec6630e089b436abc`.
 The Windows backend remains opt-in and unqualified pending native ACL,
 reparse, lock, concurrent writer, replacement, and commit-uncertainty tests.
+Stable and Rust 1.70 MSVC-target `cargo check --tests` pass; linking the MSVC
+test binary is unavailable because `link.exe` is absent on this host.
 Python `OutcomeStore` remains the canonical writer; no graph write, production
 route, or authority change. `journal_windows.rs` SHA-256:
 `5fcae25b2b03a4fc64bc67eeb0889e49636337b14656f61426c210721da81ecd`.
+The Windows test addendum and `src/lib.rs` hash are recorded in the B2
+handoff. Linux tests pass 48/48 on stable and Rust 1.70; package verification
+passes on both toolchains. Native Windows security and commit-uncertainty
+qualification remain open.
 
 Exact-worktree B2/B3 replay retest (December 18) points the disposable six-case
 claim-check directly at this B2 checkout; all 6/6 pass. The checked-in probe

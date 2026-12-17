@@ -1316,6 +1316,207 @@ mod tests {
         remove_journal(&journal);
     }
 
+    #[cfg(windows)]
+    #[test]
+    fn windows_file_journal_rejects_reparse_parent_without_touching_target() {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::CreateSymbolicLinkW;
+
+        let base = journal_path().with_extension("reparse");
+        let outside = base.with_extension("outside");
+        let link = base.join("pivot");
+        let journal_path = link.join("journal.jsonl");
+        let journal = FileJournal::new(&journal_path);
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&base).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+
+        let link_wide: Vec<u16> = link.as_os_str().encode_wide().chain(Some(0)).collect();
+        let target_wide: Vec<u16> = outside.as_os_str().encode_wide().chain(Some(0)).collect();
+        const SYMBOLIC_LINK_FLAG_DIRECTORY: u32 = 0x1;
+        const SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE: u32 = 0x2;
+        let created = unsafe {
+            CreateSymbolicLinkW(
+                link_wide.as_ptr(),
+                target_wide.as_ptr(),
+                SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE,
+            )
+        };
+        if created == 0 {
+            eprintln!("skipping reparse assertion: directory symlink creation is unavailable");
+            let _ = std::fs::remove_dir_all(&base);
+            let _ = std::fs::remove_dir_all(&outside);
+            return;
+        }
+        let link_metadata = std::fs::symlink_metadata(&link);
+        if !matches!(link_metadata, Ok(ref metadata) if metadata.file_type().is_symlink()) {
+            eprintln!("skipping reparse assertion: the platform did not expose the created directory symlink");
+            let _ = std::fs::remove_dir(&link);
+            let _ = std::fs::remove_dir_all(&base);
+            let _ = std::fs::remove_dir_all(&outside);
+            return;
+        }
+
+        let result = journal.append(&process_intent_event("call-windows-reparse"), 100);
+        assert!(matches!(result, Err(Error::InvalidPath | Error::NotFound)));
+        assert!(!outside.join("journal.jsonl").exists());
+        assert!(!outside.join("journal.jsonl.lock").exists());
+
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_file_journal_rejects_other_user_directory_write_grant() {
+        use std::mem::size_of;
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Foundation::{LocalFree, HANDLE};
+        use windows_sys::Win32::Security::Authorization::{
+            GetSecurityInfo, SetSecurityInfo, SE_FILE_OBJECT,
+        };
+        use windows_sys::Win32::Security::{
+            AddAccessAllowedAceEx, CreateWellKnownSid, GetLengthSid, InitializeAcl, WinWorldSid,
+            ACL, ACL_REVISION, DACL_SECURITY_INFORMATION,
+        };
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ADD_FILE, FILE_ALL_ACCESS, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
+            FILE_SHARE_READ, FILE_SHARE_WRITE, READ_CONTROL, WRITE_DAC,
+        };
+
+        let base = journal_path().with_extension("unsafe-acl");
+        let journal_path = base.join("journal.jsonl");
+        let journal = FileJournal::new(&journal_path);
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+
+        let mut options = OpenOptions::new();
+        options
+            .read(true)
+            .access_mode(READ_CONTROL | WRITE_DAC)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+        let directory = options.open(&base).unwrap();
+        let handle = directory.as_raw_handle() as HANDLE;
+        let mut owner = std::ptr::null_mut();
+        let mut original_dacl = std::ptr::null_mut();
+        let mut descriptor = std::ptr::null_mut();
+        assert_eq!(
+            unsafe {
+                GetSecurityInfo(
+                    handle,
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION
+                        | windows_sys::Win32::Security::OWNER_SECURITY_INFORMATION,
+                    &mut owner,
+                    std::ptr::null_mut(),
+                    &mut original_dacl,
+                    std::ptr::null_mut(),
+                    &mut descriptor,
+                )
+            },
+            0
+        );
+        assert!(!owner.is_null() && !original_dacl.is_null());
+
+        let owner_len = unsafe { GetLengthSid(owner) } as usize;
+        let owner_copy =
+            unsafe { std::slice::from_raw_parts(owner as *const u8, owner_len).to_vec() };
+        let mut world = vec![0u64; 8];
+        let mut world_len = (world.len() * size_of::<u64>()) as u32;
+        assert_ne!(
+            unsafe {
+                CreateWellKnownSid(
+                    WinWorldSid,
+                    std::ptr::null_mut(),
+                    world.as_mut_ptr() as *mut _,
+                    &mut world_len,
+                )
+            },
+            0
+        );
+        let mut acl = vec![0u64; 128];
+        let acl_ptr = acl.as_mut_ptr() as *mut ACL;
+        assert_ne!(
+            unsafe { InitializeAcl(acl_ptr, (acl.len() * size_of::<u64>()) as u32, ACL_REVISION) },
+            0
+        );
+        assert_ne!(
+            unsafe {
+                AddAccessAllowedAceEx(
+                    acl_ptr,
+                    ACL_REVISION,
+                    0,
+                    FILE_ALL_ACCESS,
+                    owner_copy.as_ptr() as *mut _,
+                )
+            },
+            0
+        );
+        assert_ne!(
+            unsafe {
+                AddAccessAllowedAceEx(
+                    acl_ptr,
+                    ACL_REVISION,
+                    0,
+                    FILE_ADD_FILE,
+                    world.as_ptr() as *mut _,
+                )
+            },
+            0
+        );
+        let original_acl = unsafe {
+            std::slice::from_raw_parts(
+                original_dacl as *const u8,
+                (*(original_dacl as *const ACL)).AclSize as usize,
+            )
+            .to_vec()
+        };
+        assert_eq!(
+            unsafe {
+                SetSecurityInfo(
+                    handle,
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION
+                        | windows_sys::Win32::Security::PROTECTED_DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    acl_ptr,
+                    std::ptr::null(),
+                )
+            },
+            0
+        );
+
+        let result = journal.append(&process_intent_event("call-windows-unsafe-parent-acl"), 100);
+        let mut restore_acl = original_acl;
+        assert_eq!(
+            unsafe {
+                SetSecurityInfo(
+                    handle,
+                    SE_FILE_OBJECT,
+                    DACL_SECURITY_INFORMATION
+                        | windows_sys::Win32::Security::PROTECTED_DACL_SECURITY_INFORMATION,
+                    std::ptr::null_mut(),
+                    std::ptr::null_mut(),
+                    restore_acl.as_mut_ptr() as *mut ACL,
+                    std::ptr::null(),
+                )
+            },
+            0
+        );
+        if !descriptor.is_null() {
+            unsafe { LocalFree(descriptor) };
+        }
+        assert_eq!(result, Err(Error::InvalidPath));
+        assert!(!journal.path().exists());
+        assert!(!journal.lock_path().exists());
+        drop(directory);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     fn task_key(task_id: &str) -> String {
         TaskAddress {
             portfolio_id: "ozma".into(),
@@ -2500,6 +2701,14 @@ mod tests {
     fn separate_processes_fence_stale_commit_and_reconcile_lost_reply() {
         let path = journal_path();
         let journal = FileJournal::new(&path);
+        // Process IDs can be reused across test executions; remove a prior
+        // interrupted fixture before expecting the initial revision to be 0.
+        remove_journal(&journal);
+        let _ = std::fs::remove_file(path.with_extension("go"));
+        for index in 0..2 {
+            let _ = std::fs::remove_file(path.with_extension(format!("ready-{index}")));
+            let _ = std::fs::remove_file(path.with_extension(format!("result-{index}")));
+        }
         let task = task_key("subprocess-race");
         journal
             .append(

@@ -399,3 +399,33 @@ fixture SHA-256 remains
 `5cd412a116b91b2a0c18ae40b2bcaaf4b4b838230d242a371d3543ea10c19491`; the B3
 public-contract fixture SHA-256 remains
 `d01bce2e0b3f0c33e1d5e470042685c8782ac4466aba7906553a0ce5a2f3b725`.
+
+### December 18 Windows test addendum
+
+Added disposable Windows-target tests for rejecting a parent directory that
+grants `FILE_ADD_FILE` to Everyone and for rejecting a directory reparse point
+without creating journal or lock files at its target. The ACL probe saves and
+restores the fixture directory's original DACL. The reparse probe skips with
+an explicit diagnostic when symlink creation or metadata is unavailable; Wine
+reports successful creation but does not expose the symlink through
+`symlink_metadata`, so that assertion did not execute under Wine and still
+requires native Windows evidence.
+
+Stable and Rust 1.70 each pass 46/46 Windows-target tests under Wine; the
+Everyone ACL rejection and append/replay/idempotency/hard-link tests execute.
+An initial Rust 1.70 Wine run encountered leftover fixture state after Wine
+reused a process ID; the contention test now removes stale journal, lock and
+gate files before setup, and the repeated complete run passes. Both toolchains
+pass the 48-test Linux suite. Stable and Rust 1.70 package verification pass
+(18 and 16 packaged files, respectively); Rust 1.70 uses the locked vendor
+directory above. Formatting passes. These Wine runs remain supplemental and
+do not qualify native Windows locking, ACL inheritance, reparse traversal,
+replacement or commit-uncertainty behavior. The Windows backend remains opt-in.
+MSVC-target test code passes `cargo check --tests` on stable and Rust 1.70.
+Linking the MSVC test binary is unavailable because `link.exe` is absent on
+this host.
+
+`src/lib.rs` SHA-256:
+`38a76dd85415fd2708125d4de462dc3a25720190539d1319e45db09321169203`;
+`Cargo.lock` SHA-256 remains
+`421e802c3fcad4fac9c1022fad9f3b50aa1357359696b43f51353c146c3283f7`.
