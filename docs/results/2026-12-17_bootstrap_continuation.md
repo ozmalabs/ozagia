@@ -3870,4 +3870,21 @@ CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offl
 Results after the evidence-projection regression tests: Rust format check clean;
 portfolio-client 19 tests passed across 2 suites; native restart canary 1 passed;
 Ruff clean.
+
+Evidence freshness is now computed against the final intent revision, not only
+the revision active when an evidence event was replayed. The projection also
+rejects evidence pinned to a syntactically valid but never-submitted revision.
+Offline reducer coverage exercises current evidence, evidence recorded after a
+later revision remaining stale, and unknown-revision refusal. Evidence stays a
+raw projection; it does not establish validation or approval.
+
+Final verification after these edits:
+
+```sh
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target cargo test --locked --offline --manifest-path rust/noncore/portfolio-client/Cargo.toml
+TMPDIR=/tmp CARGO_TARGET_DIR=/tmp/ozagia-bootstrap-rust-b1-target .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_native_workers_complete_verified_producer_consumer_chain
+```
+Result: format check clean; 19 Rust tests passed across two suites; SIGKILL/
+restart telemetry canary passed.
 portfolio run or production restart/claim coordinator.

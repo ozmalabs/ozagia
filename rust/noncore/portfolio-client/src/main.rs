@@ -68,6 +68,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     let mut intent_state = String::new();
     let mut current_revision = String::new();
     let mut current_revision_number = 0_u64;
+    let mut known_revisions = std::collections::BTreeSet::<String>::new();
     let mut prior_records = std::collections::BTreeMap::<String, Value>::new();
     let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
     let mut attempts = std::collections::BTreeMap::<String, AttemptRow>::new();
@@ -97,6 +98,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 }
                 current_revision_number = 1;
                 current_revision = intent_revision_hash(data)?;
+                known_revisions.insert(current_revision.clone());
                 intent_state = "accepted".to_owned();
                 intent_seen = true;
             }
@@ -124,6 +126,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 }
                 current_revision_number += 1;
                 current_revision = intent_revision_hash(data)?;
+                known_revisions.insert(current_revision.clone());
             }
             "intent.transitioned" => {
                 if !intent_seen
@@ -491,6 +494,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if !valid_hash(revision_hash) {
                     return Err("evidence revision hash is malformed".into());
                 }
+                if !known_revisions.contains(revision_hash) {
+                    return Err("evidence revision hash is not a known intent revision".into());
+                }
                 let source = data
                     .get("source")
                     .and_then(Value::as_str)
@@ -771,6 +777,11 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     }
     if !intent_seen {
         return Err(format!("intent not found: {intent_id}"));
+    }
+    for row in &mut evidence {
+        row["stale"] = Value::Bool(
+            row.get("revision_hash").and_then(Value::as_str) != Some(current_revision.as_str()),
+        );
     }
     let rows: Vec<Value> = work
         .values()
@@ -1291,7 +1302,7 @@ mod journal_tests {
         let evidence_payload = serde_json::json!({
             "schema":"ozagia.outcomes.evidence_reference.v1",
             "source":"native-worker",
-            "revision_hash":revision,
+            "revision_hash":revision.clone(),
             "refs":["attempt-1"],
             "detail":"{\"worker_telemetry\":{\"tokens_in\":20}}"
         });
@@ -1310,7 +1321,47 @@ mod journal_tests {
         );
         assert_eq!(projected["evidence"][0]["stale"], false);
 
-        let mut malformed = evidence_payload;
+        let revised_payload = revision_payload("intent-1", 2, Some(&revision), "revised work");
+        let revised = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "intent.revised",
+            revised_payload,
+        );
+        let historical_evidence = lifecycle_record(
+            3,
+            Some(revised["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            evidence_payload.clone(),
+        );
+        let historical = project_work(
+            &journal(&[intent.clone(), revised.clone(), historical_evidence]),
+            "intent-1",
+        )
+        .unwrap();
+        assert_eq!(historical["evidence"][0]["stale"], true);
+
+        let mut unknown_revision = evidence_payload;
+        unknown_revision["revision_hash"] = Value::String("f".repeat(64));
+        let unknown = lifecycle_record(
+            2,
+            Some(intent["record_hash"].as_str().unwrap()),
+            "evidence.recorded",
+            unknown_revision,
+        );
+        assert!(
+            project_work(&journal(&[intent.clone(), unknown]), "intent-1")
+                .unwrap_err()
+                .contains("not a known intent revision")
+        );
+
+        let mut malformed = serde_json::json!({
+            "schema":"ozagia.outcomes.evidence_reference.v1",
+            "source":"native-worker",
+            "revision_hash":revision.clone(),
+            "refs":["attempt-1"],
+            "detail":"valid"
+        });
         malformed["detail"] = Value::Bool(true);
         let malformed = lifecycle_record(
             2,
@@ -1828,7 +1879,7 @@ mod journal_tests {
             "gate.created",
             serde_json::json!({
                 "schema":"ozagia.outcomes.gate.v1", "intent_id":"intent-1", "gate_id":"gate-1",
-                "revision_hash":revision, "required":true
+                "revision_hash":revision.clone(), "required":true
             }),
         );
         let h_gate = required_string(&gate, "record_hash").unwrap().to_owned();
@@ -1838,7 +1889,7 @@ mod journal_tests {
             "decision.recorded",
             serde_json::json!({
                 "schema":"ozagia.outcomes.decision.v1", "intent_id":"intent-1", "gate_id":"gate-1",
-                "revision_hash":revision, "decision":"approved", "evidence_refs":[]
+                "revision_hash":revision.clone(), "decision":"approved", "evidence_refs":[]
             }),
         );
         let decision_id = required_string(&decision, "record_id").unwrap().to_owned();
@@ -1851,7 +1902,7 @@ mod journal_tests {
             "outcome.recorded",
             serde_json::json!({
                 "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1", "status":"satisfied",
-                "revision_hash":revision, "evidence_refs":["evidence:verified"],
+                "revision_hash":revision.clone(), "evidence_refs":["evidence:verified"],
                 "decision_ref":decision_id, "summary":"verified"
             }),
         );
@@ -1886,7 +1937,7 @@ mod journal_tests {
             "outcome.recorded",
             serde_json::json!({
                 "schema":"ozagia.outcomes.outcome.v1", "intent_id":"intent-1", "status":"satisfied",
-                "revision_hash":revision, "evidence_refs":[],
+                "revision_hash":revision.clone(), "evidence_refs":[],
                 "decision_ref":decision_id, "summary":"unverified"
             }),
         );
