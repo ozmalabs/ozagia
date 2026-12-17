@@ -2886,6 +2886,14 @@ The request construction used `ozagia.core.portfolio.load` over the machine-loca
 manifest and `ozagia.eval.route_evidence.replay` over the preserved scripted
 B4 acceptance fixture, without modifying graph, source, or journal state.
 
+## Fresh authorized B1 Python/Rust SDK brief and impact parity
+
+Exported the explicitly authorized local portfolio with
+`.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json`
+and passed those exact bytes independently to Python and the Rust portfolio
+client. For `ozma-sdk-coherence:interface-intent:T2`, complete brief and impact
+objects matched exactly. Snapshot `0d34bbbc9c580fa2d97e95544eab8da0fd9590425b70aa8e62983ba14e43dea6`: six members, seven plans, 128 tasks, 149 edges. T2 remains `unknown`/`blocked`, with I1 and T0 as blockers; this does not support admission or routing. Graph and intermediate outputs were written only to `/tmp`; no manifest, checkout, task journal, or production graph was modified.
+
 ## MR1 inquiry recipient-party binding
 
 Inquiry validation now requires the declared recipient ID to occur exactly once
