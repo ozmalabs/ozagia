@@ -55,6 +55,19 @@ fn unified_cli_projects_brief_impact_and_queue_from_same_snapshot() {
     assert_eq!(impact["snapshot"], "shared-snapshot");
     assert_eq!(impact["consumers"][0]["id"], "consumer:plan:C1");
 
+    let path = invoke(&["critical-path"], &graph);
+    assert!(
+        path.status.success(),
+        "{}",
+        String::from_utf8_lossy(&path.stderr)
+    );
+    let path: Value = serde_json::from_slice(&path.stdout).unwrap();
+    assert_eq!(path["snapshot"], "shared-snapshot");
+    assert_eq!(
+        path["critical_path"]["tasks"],
+        json!(["sdk:plan:S1", "consumer:plan:C1"])
+    );
+
     let queue = invoke(&["queue"], &graph);
     assert!(
         queue.status.success(),

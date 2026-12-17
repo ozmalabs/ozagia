@@ -4,7 +4,7 @@ use std::io::{self, Read};
 const MAX_INPUT_BYTES: u64 = 16 * 1024 * 1024;
 
 fn usage() -> &'static str {
-    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|queue> < graph.json"
+    "usage: ozagia-portfolio <brief TASK_ID|impact QUERY|critical-path|queue> < graph.json>"
 }
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,7 +16,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     match (command.as_str(), argument.as_deref()) {
         ("brief" | "impact", Some(value)) if !value.trim().is_empty() => {}
-        ("queue", None) => {}
+        ("critical-path", None) | ("queue", None) => {}
         _ => return Err(usage().into()),
     }
 
@@ -38,6 +38,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             let value: Value =
                 serde_json::from_str(&ozagia_portfolio_view::impact(graph, &query)?)?;
             value
+        }
+        ("critical-path", None) => {
+            serde_json::from_str(&ozagia_portfolio_view::critical_path(graph)?)?
         }
         ("queue", None) => serde_json::to_value(ozagia_portfolio_queue::project(graph)?)?,
         _ => return Err(usage().into()),

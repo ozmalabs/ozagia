@@ -9,6 +9,8 @@ struct Graph {
     tasks: Vec<Task>,
     #[serde(default)]
     edges: Vec<Edge>,
+    #[serde(default)]
+    cycles: Vec<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +66,19 @@ struct Brief<'a> {
 }
 
 #[derive(Serialize)]
+struct CriticalPath {
+    state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tasks: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    length: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unresolved_dependencies: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reason: Option<&'static str>,
+}
+
+#[derive(Serialize)]
 struct Impact<'a> {
     ok: bool,
     query: &'a str,
@@ -73,10 +88,18 @@ struct Impact<'a> {
 }
 
 #[derive(Serialize)]
+struct CriticalPathOutput<'a> {
+    ok: bool,
+    snapshot: &'a str,
+    critical_path: CriticalPath,
+}
+
+#[derive(Serialize)]
 #[serde(untagged)]
 enum Output<'a> {
     Brief(Brief<'a>),
     Impact(Impact<'a>),
+    CriticalPath(CriticalPathOutput<'a>),
 }
 
 fn tokens(query: &str) -> Vec<String> {
@@ -152,6 +175,117 @@ pub fn brief(input: &str, task_id: &str) -> Result<String, &'static str> {
         }],
     };
     serde_json::to_string_pretty(&Output::Brief(result)).map_err(|_| "cannot serialize brief")
+}
+
+fn calculate_critical_path(graph: &Graph) -> CriticalPath {
+    let mut identities = BTreeSet::new();
+    if graph
+        .tasks
+        .iter()
+        .any(|task| !identities.insert(task.id.as_str()))
+    {
+        return CriticalPath {
+            state: "unknown",
+            tasks: None,
+            length: None,
+            unresolved_dependencies: None,
+            reason: Some("duplicate qualified task IDs prevent unambiguous ordering"),
+        };
+    }
+    if !graph.cycles.is_empty() {
+        return CriticalPath {
+            state: "unknown",
+            tasks: None,
+            length: None,
+            unresolved_dependencies: None,
+            reason: Some("dependency cycle prevents ordering"),
+        };
+    }
+    let mut indegree = BTreeMap::<&str, usize>::new();
+    let mut dependents = BTreeMap::<&str, Vec<&str>>::new();
+    let mut unresolved = false;
+    for task in &graph.tasks {
+        indegree.entry(&task.id).or_insert(0);
+        unresolved |= !task.unknown_dependencies.is_empty();
+    }
+    for edge in &graph.edges {
+        if edge.kind != "depends_on" || edge.state == "unresolved" {
+            continue;
+        }
+        if indegree.contains_key(edge.from.as_str()) && indegree.contains_key(edge.to.as_str()) {
+            *indegree.get_mut(edge.from.as_str()).expect("known task") += 1;
+            dependents.entry(&edge.to).or_default().push(&edge.from);
+        }
+    }
+    for children in dependents.values_mut() {
+        children.sort_unstable();
+    }
+    let mut ready: Vec<&str> = indegree
+        .iter()
+        .filter_map(|(id, count)| (*count == 0).then_some(*id))
+        .collect();
+    ready.sort_unstable();
+    let mut lengths: BTreeMap<&str, usize> = ready.iter().map(|id| (*id, 1)).collect();
+    let mut previous = BTreeMap::<&str, &str>::new();
+    let mut visited = 0;
+    while !ready.is_empty() {
+        let node = ready.remove(0);
+        visited += 1;
+        if let Some(children) = dependents.get(node) {
+            for child in children {
+                let candidate = lengths[node] + 1;
+                if candidate > *lengths.get(child).unwrap_or(&0) {
+                    lengths.insert(child, candidate);
+                    previous.insert(child, node);
+                }
+                let count = indegree.get_mut(child).expect("known dependency child");
+                *count -= 1;
+                if *count == 0 {
+                    ready.push(child);
+                    ready.sort_unstable();
+                }
+            }
+        }
+    }
+    if visited != indegree.len() {
+        return CriticalPath {
+            state: "unknown",
+            tasks: None,
+            length: None,
+            unresolved_dependencies: None,
+            reason: Some("dependency ordering incomplete"),
+        };
+    }
+    let mut endpoint = lengths
+        .iter()
+        .max_by_key(|(id, length)| (**length, *id))
+        .map(|(id, _)| *id);
+    let mut tasks = Vec::new();
+    while let Some(id) = endpoint {
+        tasks.push(id.to_owned());
+        endpoint = previous.get(id).copied();
+    }
+    tasks.reverse();
+    let length = tasks.len();
+    CriticalPath {
+        state: if unresolved { "partial" } else { "complete" },
+        tasks: Some(tasks),
+        length: Some(length),
+        unresolved_dependencies: Some(unresolved),
+        reason: None,
+    }
+}
+
+/// Return the deterministic longest dependency path in the graph snapshot.
+pub fn critical_path(input: &str) -> Result<String, &'static str> {
+    let graph = parse(input)?;
+    let result = CriticalPathOutput {
+        ok: true,
+        snapshot: &graph.snapshot_digest,
+        critical_path: calculate_critical_path(&graph),
+    };
+    serde_json::to_string_pretty(&Output::CriticalPath(result))
+        .map_err(|_| "cannot serialize critical path")
 }
 
 pub fn impact(input: &str, query: &str) -> Result<String, &'static str> {

@@ -345,6 +345,19 @@ run once because each invocation recomputes a snapshot; comparing separately
 exported digests would not be a parity test. This remains a read-only local-plan
 smoke, not complete portfolio coverage or an acceptance decision.
 
+Critical-path parity is now exposed through
+`ozagia-portfolio critical-path`. The Rust view reducer uses only declared
+`depends_on` edges, returns partial status for unresolved prerequisites, and
+returns unknown with no path for cycles or duplicated task IDs. Offline view
+checks: 8 passed; umbrella-client checks: 2 passed. A single current local
+portfolio export returned `state=unknown` with reason
+`duplicate qualified task IDs prevent unambiguous ordering` in both Python and
+Rust, with identical snapshot digest; thus the current real-plan graph does
+not prove a concrete critical path. A synthetic reducer regression verifies a
+longest dependency path while excluding impact edges. This improves B1 client
+parity but does not fix source-plan ambiguity or prove complete portfolio
+coverage.
+
 Current B4 offline regression: preserved MR1 CLI canary 1 passed; preserved
 lost-edit-reply recovery canary 1 passed. Native `run()` now catches an
 interrupt during tool execution, records the attempted call and marks

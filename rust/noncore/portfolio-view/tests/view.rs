@@ -1,4 +1,4 @@
-use ozagia_portfolio_view::{brief, impact};
+use ozagia_portfolio_view::{brief, critical_path, impact};
 use serde_json::Value;
 
 fn graph() -> String {
@@ -95,6 +95,71 @@ fn ambiguous_task_ids_are_never_selected_by_brief_or_impact() {
     assert_eq!(
         impact(&affected_duplicate.to_string(), "Svelte DOM bridge").unwrap_err(),
         "impact traversal reaches ambiguous task ID"
+    );
+}
+
+#[test]
+fn critical_path_matches_longest_dependency_path_and_ignores_impact_edges() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    value["tasks"].as_array_mut().unwrap().extend([
+        serde_json::json!({"id":"ozma-sdk-coherence:interface-intent:T0","project":"ozma-sdk-coherence","plan":"interface-intent","local_id":"T0","summary":"Root","needs":[],"blockers":[],"unknown_dependencies":[]}),
+        serde_json::json!({"id":"ozma-sdk-coherence:interface-intent:T1","project":"ozma-sdk-coherence","plan":"interface-intent","local_id":"T1","summary":"Middle","needs":["T0"],"blockers":[],"unknown_dependencies":[]}),
+    ]);
+    value["edges"]
+        .as_array_mut()
+        .unwrap()
+        .push(serde_json::json!({
+            "from":"ozma-sdk-coherence:interface-intent:T1",
+            "to":"ozma-sdk-coherence:interface-intent:T0",
+            "kind":"depends_on"
+        }));
+    let result: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
+    assert_eq!(result["snapshot"], "snapshot-1");
+    assert_eq!(result["critical_path"]["state"], "complete");
+    assert_eq!(result["critical_path"]["length"], 2);
+    assert_eq!(
+        result["critical_path"]["tasks"],
+        serde_json::json!([
+            "ozma-sdk-coherence:interface-intent:T0",
+            "ozma-sdk-coherence:interface-intent:T1"
+        ])
+    );
+}
+
+#[test]
+fn critical_path_is_partial_for_unknown_dependencies_and_unknown_for_cycles() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    value["tasks"][0]["unknown_dependencies"] = serde_json::json!(["missing"]);
+    let partial: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
+    assert_eq!(partial["critical_path"]["state"], "partial");
+    assert_eq!(partial["critical_path"]["unresolved_dependencies"], true);
+    assert!(partial["critical_path"]["tasks"].is_array());
+
+    value["cycles"] = serde_json::json!([["a", "b", "a"]]);
+    let cycle: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
+    assert_eq!(cycle["critical_path"]["state"], "unknown");
+    assert!(cycle["critical_path"]["tasks"].is_null());
+    assert!(cycle["critical_path"]["length"].is_null());
+    assert!(cycle["critical_path"]["unresolved_dependencies"].is_null());
+    assert_eq!(
+        cycle["critical_path"]["reason"],
+        "dependency cycle prevents ordering"
+    );
+}
+
+#[test]
+fn critical_path_refuses_duplicate_task_identities() {
+    let mut value: Value = serde_json::from_str(&graph()).unwrap();
+    let duplicate = value["tasks"][0].clone();
+    value["tasks"].as_array_mut().unwrap().push(duplicate);
+    let result: Value = serde_json::from_str(&critical_path(&value.to_string()).unwrap()).unwrap();
+    assert_eq!(result["critical_path"]["state"], "unknown");
+    assert!(result["critical_path"]["tasks"].is_null());
+    assert!(result["critical_path"]["length"].is_null());
+    assert!(result["critical_path"]["unresolved_dependencies"].is_null());
+    assert_eq!(
+        result["critical_path"]["reason"],
+        "duplicate qualified task IDs prevent unambiguous ordering"
     );
 }
 
