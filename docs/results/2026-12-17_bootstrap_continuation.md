@@ -3149,10 +3149,19 @@ scripted tool/provider fixtures.
 Current offline B4 rerun: preserved B4 `test_bootstrap_b4_mr1_cli` passed
 against this checkout's Rust `route-policy` manifest (1 passed); current
 native repair, verification, checkpoint and independent-review lifecycle test
-passed (1 passed); Ruff on `tests/test_harness_native.py` was clean. The
-injected reviewers remain scripted functions, not independent human review or
+passed (1 passed); Ruff on `tests/test_harness_native.py` was clean. The injected reviewers remain scripted functions, not independent human review or
 model quality evidence. The canary does not establish production routing,
 provider availability, dispatch authority or live agent transfer.
+
+Current recovery rerun also passed the transactional edit lost-reply case,
+which reconciles an applied edit without repeating its effect, and interruption
+during a tool call, which records uncertainty and never runs the later tool
+call: `TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-b4-recovery
+.venv/bin/python -m pytest -q -p no:cacheprovider
+tests/test_harness_native.py::test_transactional_edit_lost_reply_refuses_repeated_effect
+tests/test_harness_native.py::test_interrupt_during_tool_call_is_recorded_and_never_retried
+tests/test_harness_native.py::test_native_offline_repair_verification_checkpoint_and_independent_review`
+-> 3 passed; Ruff clean. These remain offline scripted native-loop tests.
 
 ## B5 native verifier producer-consumer canary
 
