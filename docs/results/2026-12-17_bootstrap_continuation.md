@@ -4129,3 +4129,33 @@ external lease exists. B3 remains gated before any effect. The exact next
 interface boundary is an OzmaOS-owned authenticated adapter returning a
 persisted host lease receipt and fencing identity, with its test authority
 clearly separate from the deterministic model.
+
+## Fresh same-snapshot B1 SDK impact parity
+
+Re-exported the authorized local manifest to `/tmp/ozagia-bootstrap-b1-shared-current.json`, then ran Python and Rust impact projections for
+`ozma-sdk-coherence:interface-intent:I2` against the same graph bytes. Both
+outputs were identical and bound to snapshot
+`5b6d5bc4d6c2fd69df4d2046e63f18f9d57ab12b57d9a9d7739d6dc54bd2d284`. They
+returned the SDK I2 task as `blocked`; seven consumers were visible, including
+`ozmaos:ozmads:D3`. The explicit media impact edge to
+`ozma-media:media-fulfilment:R-media.impl` remains `unresolved` and is excluded
+from consumers. This demonstrates impact visibility without upgrading readiness
+or treating the unresolved link as a dependency.
+
+Commands:
+
+```sh
+.venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-b1-shared-current.json
+.venv/bin/python -m ozagia portfolio impact 'ozma-sdk-coherence:interface-intent:I2' --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-python-impact-same.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact 'ozma-sdk-coherence:interface-intent:I2' < /tmp/ozagia-bootstrap-b1-shared-current.json > /tmp/ozagia-bootstrap-rust-impact-same.json
+```
+
+Assertions verified Python/Rust JSON equality, snapshot identity, blocked
+readiness, OS consumer visibility, and unresolved media-link exclusion. After
+this canary: `tests/test_portfolio.py` passed 42; Rust portfolio-client passed
+19 tests across its binary and CLI suites; Rust portfolio-view passed 14; Ruff
+on the Python portfolio implementation, CLI and tests was clean. All build
+artifacts used `/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target`,
+with one Cargo job. No graph, checkout, journal, or production state was
+written. This does not change the earlier C0 eligibility refusal or B2/G2/
+host-authority gates.
