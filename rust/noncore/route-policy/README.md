@@ -75,12 +75,21 @@ cargo run --locked --offline --quiet --manifest-path Cargo.toml -- \\
   --portfolio-preview < preview.json
 ```
 
-The candidate plan is exactly `{phase, rubric, policy, routes}`; each route is
-`{approved: bool, route: ...}`. `--authorized-replay-scope` must come from the
-caller’s access decision. The graph digest and event-export scope are distinct
-pins. Python uses `build_portfolio_preview` to check task membership, readiness,
-and the explicit replay scope before producing this envelope. This boundary
-is not itself an access-control system; callers must authorize both exports.
+The candidate plan is exactly `{phase, rubric, policy, routes, inquiry}`; each route is
+`{approved: bool, route: ...}`. `inquiry` is bound to `evidence_snapshot_digest`
+and records the consequence, affected parties, intended recipient outcome,
+acceptance evidence, plausible cases, and non-combined alternative costs. Each
+case lists actions acceptable in that case. Sufficient evidence or any action
+acceptable across all plausible cases prevents model candidates from being
+eligible in the preview. Otherwise model assistance is merely a candidate when
+explicitly permitted; no model is called and no route is authorized. The
+recipient outcome remains unverified unless reported, and contribution remains
+unestablished until measured against a stated alternative.
+
+`--authorized-replay-scope` must come from the caller’s access decision. The
+graph digest and event-export scope are distinct pins. Python uses
+`build_portfolio_preview` to check task membership, readiness, and the explicit
+replay scope before producing this envelope. This boundary is not itself an access-control system; callers must authorize both exports.
 
 The crate also exposes `preview_json(Value)` and the one-shot CLI flag
 `--portfolio-preview`. It accepts a bounded `ozagia.portfolio.v1` graph

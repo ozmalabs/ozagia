@@ -24,6 +24,25 @@ fn fixture() -> Value {
         "replay_scope": digest,
         "risk_tier": "routine",
         "policy": {"objective":"auto", "confidence":"P95"},
+        "inquiry": {
+            "evidence_snapshot_digest": digest,
+            "consequence": "A shared interface may break downstream consumers",
+            "affected_parties": ["sdk-consumer", "ozagia-maintainer"],
+            "recipient": {
+                "id":"sdk-consumer", "intended_outcome":"Preserve the pinned interface",
+                "acceptance_evidence":["consumer contract tests"], "observed_outcome":null
+            },
+            "plausible_cases":[
+                {"id":"case-a", "acceptable_actions":["reuse-pinned-contract", "model-review"]},
+                {"id":"case-b", "acceptable_actions":["reuse-pinned-contract", "clarify-owner"]}
+            ],
+            "evidence_sufficient": false, "model_assistance_permitted": true,
+            "alternatives": {
+                "reuse":{"cash_units":0,"elapsed_ms":50,"user_interruptions":0,"displaced_work_units":0,"residual_loss_units":20},
+                "clarify":{"cash_units":0,"elapsed_ms":3600000,"user_interruptions":1,"displaced_work_units":2,"residual_loss_units":5},
+                "model":{"cash_units":null,"elapsed_ms":null,"user_interruptions":0,"displaced_work_units":null,"residual_loss_units":null}
+            }
+        },
         "approved_routes": routes["routes"].as_array().unwrap().iter().map(|route| json!({
             "approved": true, "route": route
         })).collect::<Vec<_>>(),
@@ -41,8 +60,71 @@ fn preview_binds_scoped_snapshot_and_uses_risk_floor_without_dispatch() {
     assert_eq!(output["route_report"]["selected"], Value::Null);
     assert_eq!(
         output["route_report"]["assessments"][0]["reasons"][0],
-        "acceptance:insufficient_evidence"
+        "ineligible"
     );
+    assert_eq!(
+        output["inquiry"]["model_assistance_candidate_allowed"],
+        false
+    );
+}
+
+#[test]
+fn inquiry_keeps_recipient_outcome_and_contribution_unverified() {
+    let mut input = fixture();
+    let output = preview_json(input.clone()).unwrap();
+    assert_eq!(output["inquiry"]["status"], "common_action");
+    assert_eq!(
+        output["inquiry"]["common_actions"],
+        json!(["reuse-pinned-contract"])
+    );
+    assert_eq!(
+        output["inquiry"]["model_assistance_candidate_allowed"],
+        false
+    );
+    assert_eq!(output["inquiry"]["recipient"]["status"], "unverified");
+    assert_eq!(
+        output["inquiry"]["contribution"]["status"],
+        "not_established_by_preview"
+    );
+    assert_eq!(
+        output["inquiry"]["alternative_costs"]["model"]["cash_units"],
+        Value::Null
+    );
+
+    input["inquiry"]["plausible_cases"][1]["acceptable_actions"] = json!(["clarify-owner"]);
+    let output = preview_json(input.clone()).unwrap();
+    assert_eq!(output["inquiry"]["status"], "distinction_required");
+    assert_eq!(
+        output["inquiry"]["model_assistance_candidate_allowed"],
+        true
+    );
+    assert_eq!(output["route_report"]["selected"], Value::Null);
+
+    input["inquiry"]["model_assistance_permitted"] = json!(false);
+    let output = preview_json(input).unwrap();
+    assert_eq!(
+        output["inquiry"]["model_assistance_candidate_allowed"],
+        false
+    );
+    assert!(output["inquiry"]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("clarification"));
+}
+
+#[test]
+fn inquiry_refuses_stale_snapshot_and_missing_recipient_acceptance_evidence() {
+    let mut input = fixture();
+    input["inquiry"]["evidence_snapshot_digest"] = json!("stale");
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("inquiry omits required"));
+
+    let mut input = fixture();
+    input["inquiry"]["recipient"]["acceptance_evidence"] = json!([]);
+    assert!(preview_json(input)
+        .unwrap_err()
+        .contains("inquiry omits required"));
 }
 
 #[test]

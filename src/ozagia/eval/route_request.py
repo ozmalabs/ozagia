@@ -38,8 +38,8 @@ def build_request(replay: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any
 
 def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], task_id: str,
                             phase: str, rubric: str, policy: dict[str, Any],
-                            routes: list[dict[str, Any]], *, authorized_replay_scope: str,
-                            risk_tier: str | None = None) -> dict[str, Any]:
+                            routes: list[dict[str, Any]], *, inquiry: dict[str, Any],
+                            authorized_replay_scope: str, risk_tier: str | None = None) -> dict[str, Any]:
     """Bind a validated replay and caller-approved routes to one portfolio task snapshot."""
     if not isinstance(portfolio, dict) or portfolio.get('schema') != 'ozagia.portfolio.v1':
         raise ValueError('expected an authorized ozagia.portfolio.v1 snapshot')
@@ -61,6 +61,8 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         raise ValueError('phase and rubric must be nonempty strings')
     if not isinstance(policy, dict) or not isinstance(routes, list):
         raise ValueError('policy must be an object and routes must be an array')
+    if not isinstance(inquiry, dict):
+        raise ValueError('inquiry must be an object')
     if any(not isinstance(candidate, dict) or set(candidate) != {'approved', 'route'}
            or type(candidate['approved']) is not bool or not isinstance(candidate['route'], dict)
            for candidate in routes):
@@ -73,6 +75,7 @@ def build_portfolio_preview(replay: dict[str, Any], portfolio: dict[str, Any], t
         'schema': 'ozagia.portfolio-route-preview.v1', 'portfolio': deepcopy(portfolio),
         'task_id': task_id, 'phase': phase, 'rubric': rubric,
         'replay_scope': authorized_replay_scope, 'policy': deepcopy(policy),
+        'inquiry': deepcopy(inquiry),
         'approved_routes': [{'approved': candidate['approved'],
                              'route': deepcopy(candidate['route'])} for candidate in routes],
         'replay': deepcopy(replay),
@@ -104,12 +107,13 @@ def main(argv=None):
         else:
             if not args.task_id or not args.authorized_replay_scope:
                 raise ValueError('--portfolio requires --task-id and --authorized-replay-scope')
-            if not isinstance(plan, dict) or set(plan) != {'phase', 'rubric', 'policy', 'routes'}:
-                raise ValueError('portfolio plan must supply phase, rubric, policy and routes')
+            if not isinstance(plan, dict) or set(plan) != {'phase', 'rubric', 'policy', 'routes', 'inquiry'}:
+                raise ValueError('portfolio plan must supply phase, rubric, policy, routes and inquiry')
             request = build_portfolio_preview(
                 replay, json.loads(args.portfolio.read_text(encoding='utf-8')), args.task_id,
                 plan['phase'], plan['rubric'], plan['policy'], plan['routes'],
-                authorized_replay_scope=args.authorized_replay_scope, risk_tier=args.risk_tier,
+                inquiry=plan['inquiry'], authorized_replay_scope=args.authorized_replay_scope,
+                risk_tier=args.risk_tier,
             )
         encoded = json.dumps(request, allow_nan=False, separators=(',', ':'))
         if len(encoded) + 1 > MAX_REQUEST_BYTES:

@@ -6,7 +6,7 @@
 use crate::{evaluate_parts, Confidence, Objective, Policy, Replay, Report, Request, Route};
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 type Map<T> = BTreeMap<String, T>;
 
@@ -22,6 +22,7 @@ pub struct PortfolioPreview {
     #[serde(default)]
     risk_tier: RiskTier,
     policy: PreviewPolicy,
+    inquiry: Inquiry,
     approved_routes: Vec<ApprovedRoute>,
     replay: Replay,
 }
@@ -84,6 +85,74 @@ struct PreviewPolicy {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Inquiry {
+    evidence_snapshot_digest: String,
+    consequence: String,
+    affected_parties: Vec<String>,
+    recipient: Recipient,
+    plausible_cases: Vec<PlausibleCase>,
+    evidence_sufficient: bool,
+    model_assistance_permitted: bool,
+    alternatives: Map<AlternativeCost>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Recipient {
+    id: String,
+    intended_outcome: String,
+    acceptance_evidence: Vec<String>,
+    observed_outcome: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlausibleCase {
+    id: String,
+    acceptable_actions: Vec<String>,
+}
+
+#[derive(Deserialize, serde::Serialize)]
+#[serde(deny_unknown_fields)]
+struct AlternativeCost {
+    cash_units: Option<u64>,
+    elapsed_ms: Option<u64>,
+    user_interruptions: Option<u64>,
+    displaced_work_units: Option<u64>,
+    residual_loss_units: Option<u64>,
+}
+
+#[derive(serde::Serialize)]
+struct InquiryAssessment {
+    status: &'static str,
+    consequence: String,
+    affected_parties: Vec<String>,
+    common_actions: Vec<String>,
+    model_assistance_candidate_allowed: bool,
+    reason: &'static str,
+    recipient: RecipientAssessment,
+    contribution: ContributionAssessment,
+    alternative_costs: Map<AlternativeCost>,
+}
+
+#[derive(serde::Serialize)]
+struct RecipientAssessment {
+    id: String,
+    intended_outcome: String,
+    acceptance_evidence: Vec<String>,
+    observed_outcome: Option<String>,
+    status: &'static str,
+}
+
+#[derive(serde::Serialize)]
+struct ContributionAssessment {
+    status: &'static str,
+    attributed_effect: Option<String>,
+    baseline: &'static str,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct ApprovedRoute {
     approved: bool,
     route: Route,
@@ -100,7 +169,100 @@ struct PreviewReport {
     policy_origin: &'static str,
     readiness: String,
     blockers: Vec<String>,
+    inquiry: InquiryAssessment,
     route_report: Report,
+}
+
+fn assess_inquiry(
+    inquiry: Inquiry,
+    snapshot_digest: &str,
+) -> Result<InquiryAssessment, &'static str> {
+    if inquiry.evidence_snapshot_digest != snapshot_digest
+        || inquiry.consequence.trim().is_empty()
+        || inquiry.affected_parties.is_empty()
+        || inquiry
+            .affected_parties
+            .iter()
+            .any(|value| value.trim().is_empty())
+        || inquiry.recipient.id.trim().is_empty()
+        || inquiry.recipient.intended_outcome.trim().is_empty()
+        || inquiry.recipient.acceptance_evidence.is_empty()
+        || inquiry
+            .recipient
+            .acceptance_evidence
+            .iter()
+            .any(|value| value.trim().is_empty())
+        || inquiry.plausible_cases.is_empty()
+        || inquiry.plausible_cases.iter().any(|case| {
+            case.id.trim().is_empty()
+                || case.acceptable_actions.is_empty()
+                || case
+                    .acceptable_actions
+                    .iter()
+                    .any(|action| action.trim().is_empty())
+        })
+        || inquiry.alternatives.is_empty()
+        || inquiry.alternatives.keys().any(|key| key.trim().is_empty())
+    {
+        return Err("inquiry omits required parties, consequence, recipient, acceptance evidence, cases, alternatives, or snapshot binding");
+    }
+    let mut common = inquiry.plausible_cases[0]
+        .acceptable_actions
+        .iter()
+        .cloned()
+        .collect::<BTreeSet<_>>();
+    for case in inquiry.plausible_cases.iter().skip(1) {
+        let actions = case
+            .acceptable_actions
+            .iter()
+            .map(String::as_str)
+            .collect::<BTreeSet<_>>();
+        common.retain(|action| actions.contains(action.as_str()));
+    }
+    let common_actions = common.into_iter().collect::<Vec<_>>();
+    let status = if inquiry.evidence_sufficient {
+        "evidence_sufficient"
+    } else if !common_actions.is_empty() {
+        "common_action"
+    } else {
+        "distinction_required"
+    };
+    let recipient_status = if inquiry.recipient.observed_outcome.is_some() {
+        "reported_not_independently_verified"
+    } else {
+        "unverified"
+    };
+    let reason = if inquiry.evidence_sufficient {
+        "authorized evidence is sufficient for the decision"
+    } else if !common_actions.is_empty() {
+        "a common acceptable action exists across plausible cases"
+    } else if inquiry.model_assistance_permitted {
+        "a decisive distinction remains; model assistance may be considered under separate gates"
+    } else {
+        "a decisive distinction remains; gather clarification or other evidence"
+    };
+    Ok(InquiryAssessment {
+        status,
+        consequence: inquiry.consequence,
+        affected_parties: inquiry.affected_parties,
+        common_actions,
+        model_assistance_candidate_allowed: status == "distinction_required"
+            && inquiry.model_assistance_permitted,
+        reason,
+        recipient: RecipientAssessment {
+            id: inquiry.recipient.id,
+            intended_outcome: inquiry.recipient.intended_outcome,
+            acceptance_evidence: inquiry.recipient.acceptance_evidence,
+            observed_outcome: inquiry.recipient.observed_outcome,
+            status: recipient_status,
+        },
+        contribution: ContributionAssessment {
+            status: "not_established_by_preview",
+            attributed_effect: None,
+            baseline: "requires recipient-level comparison against a stated alternative",
+        },
+        alternative_costs: inquiry.alternatives,
+    })
 }
 
 impl Default for RiskTier {
@@ -192,6 +354,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
     if task.readiness == "blocked" || !task.blockers.is_empty() {
         return Err("blocked task cannot produce a routing preview");
     }
+    let inquiry = assess_inquiry(input.inquiry, &input.portfolio.snapshot_digest)?;
     let tier = task.risk.unwrap_or(input.risk_tier);
     let tier_floor = minimum_acceptance(tier);
     let min_acceptance = input
@@ -204,7 +367,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         .into_iter()
         .map(|candidate| {
             let mut route = candidate.route;
-            route.eligible &= candidate.approved;
+            route.eligible &= candidate.approved && inquiry.model_assistance_candidate_allowed;
             route
         })
         .collect();
@@ -256,6 +419,7 @@ pub fn preview(input: PortfolioPreview) -> Result<Value, &'static str> {
         },
         readiness: task.readiness.clone(),
         blockers: task.blockers.clone(),
+        inquiry,
         route_report,
     })
     .map_err(|_| "cannot serialize route preview")?)

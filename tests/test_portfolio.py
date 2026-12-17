@@ -25,6 +25,28 @@ def test_graph_preserves_ids_unknown_dependencies_and_repeatability(tmp_path):
     assert first["edges"] == [{"from": "repo:plan-1:B1", "to": "repo:plan-1:B0", "kind": "depends_on"}]
 
 
+def test_graph_ignores_non_task_tables_with_identifier_like_first_column(tmp_path):
+    _write_plan(tmp_path, """# Plan
+| ID | Needs | Owner | Deliverable |
+|---|---|---|---|
+| A0 | — | Team | real task |
+
+## Pilot register
+| Pilot | Worktree | Output path | Verification |
+|---|---|---|---|
+| A0 | /tmp/pilot/A0 | target/a0 | passed |
+""")
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text(json.dumps({"version": 1, "members": [
+        {"id": "repo", "root": ".", "plans": [{"id": "plan", "path": "plan.md"}]}
+    ]}))
+
+    graph = portfolio.load(manifest)
+    assert [task["id"] for task in graph["tasks"]] == ["repo:plan:A0"]
+    assert graph["counts"]["ambiguous_task_ids"] == 0
+    assert graph["tasks"][0]["summary"] == "real task"
+
+
 def test_graph_detects_cycles_and_does_not_infer_missing_members(tmp_path):
     _write_plan(tmp_path, """| ID | Needs | Owner | Deliverable |
 |---|---|---|---|

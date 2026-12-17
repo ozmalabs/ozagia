@@ -55,7 +55,10 @@ def _parse_plan(project: str, plan: dict[str, Any], content: str) -> list[dict[s
                 re.fullmatch(r":?-{3,}:?", value) for value in separator):
             continue
         fields = dict(zip((re.sub(r"[^a-z]", "", h.casefold()) for h in headers), cells))
-        task_id = next((fields[key] for key in ("id", "task", "node", "workpackage") if key in fields), cells[0]).strip("*` ")
+        task_id = next((fields[key] for key in ("id", "task", "node", "workpackage") if key in fields), None)
+        if task_id is None:
+            continue
+        task_id = task_id.strip("*` ")
         needs = next((fields[key] for key in ("needs", "depends", "dependencies", "blockingdependencies", "blockers") if key in fields), "—")
         owner = next((fields[key] for key in ("owner", "lead", "accountable") if key in fields), "unknown")
         status = next((fields[key] for key in ("state", "status") if key in fields), "unknown")

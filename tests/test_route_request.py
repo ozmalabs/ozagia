@@ -45,6 +45,27 @@ def test_build_request_rejects_raw_replay_mismatched_scope_and_extra_fields():
         build_request(projection, plan | {'replay': projection})
 
 
+def _inquiry(snapshot='graph-snapshot'):
+    return {
+        'evidence_snapshot_digest': snapshot,
+        'consequence': 'A shared contract may break downstream consumers',
+        'affected_parties': ['sdk-consumer', 'ozagia-maintainer'],
+        'recipient': {
+            'id': 'sdk-consumer', 'intended_outcome': 'Preserve the pinned interface',
+            'acceptance_evidence': ['consumer contract tests'], 'observed_outcome': None,
+        },
+        'plausible_cases': [
+            {'id': 'case-a', 'acceptable_actions': ['reuse-pinned-contract']},
+            {'id': 'case-b', 'acceptable_actions': ['reuse-pinned-contract']},
+        ],
+        'evidence_sufficient': False, 'model_assistance_permitted': True,
+        'alternatives': {'reuse': {
+            'cash_units': 0, 'elapsed_ms': 50, 'user_interruptions': 0,
+            'displaced_work_units': 0, 'residual_loss_units': 20,
+        }},
+    }
+
+
 def test_build_portfolio_preview_binds_graph_task_replay_and_approved_routes():
     projection = replay(_events(), scope='scope-a')
     routes = [{'approved': True, 'route': {
@@ -55,9 +76,10 @@ def test_build_portfolio_preview_binds_graph_task_replay_and_approved_routes():
     preview = build_portfolio_preview(
         projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1',
         {'objective': 'highest_quality', 'confidence': 'P95'}, routes,
-        authorized_replay_scope='scope-a',
+        inquiry=_inquiry(), authorized_replay_scope='scope-a',
     )
     assert preview['portfolio']['snapshot_digest'] == 'graph-snapshot'
+    assert preview['inquiry'] == _inquiry()
     assert preview['replay_scope'] == 'scope-a'
     assert preview['approved_routes'] == routes
     preview['replay']['attempts'].clear()
@@ -70,16 +92,16 @@ def test_build_portfolio_preview_rejects_out_of_scope_blocked_and_bad_approval()
     route = {'approved': True, 'route': {'id': 'loopback'}}
     args = (projection, _portfolio(), 'sdk:plan:T0', 'implementation', 'fixture-v1', {}, [route])
     with pytest.raises(ValueError, match='outside the portfolio'):
-        build_portfolio_preview(projection, _portfolio() | {'members': [{'id': 'other'}]}, *args[2:], authorized_replay_scope='scope-a')
+        build_portfolio_preview(projection, _portfolio() | {'members': [{'id': 'other'}]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='blocked task'):
         build_portfolio_preview(projection, _portfolio() | {'tasks': [
             {'id': 'sdk:plan:T0', 'project': 'sdk', 'readiness': 'blocked', 'blockers': ['dep']}
-        ]}, *args[2:], authorized_replay_scope='scope-a')
+        ]}, *args[2:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='caller-authorized scope'):
-        build_portfolio_preview(replay(_events(), scope='foreign'), *args[1:], authorized_replay_scope='scope-a')
+        build_portfolio_preview(replay(_events(), scope='foreign'), *args[1:], inquiry=_inquiry(), authorized_replay_scope='scope-a')
     with pytest.raises(ValueError, match='Boolean approved'):
         build_portfolio_preview(*args[:-1], [{'approved': 1, 'route': {'id': 'loopback'}}],
-                                authorized_replay_scope='scope-a')
+                                inquiry=_inquiry(), authorized_replay_scope='scope-a')
 
 
 def test_portfolio_request_cli_emits_rust_preview_envelope(tmp_path, capsys):
@@ -94,6 +116,7 @@ def test_portfolio_request_cli_emits_rust_preview_envelope(tmp_path, capsys):
     plan_path.write_text(json.dumps({
         'phase': 'implementation', 'rubric': 'fixture-v1',
         'policy': {'objective': 'highest_quality', 'confidence': 'P95'},
+        'inquiry': _inquiry(),
         'routes': [{'approved': True, 'route': {
             'id': 'loopback', 'catalog_id': 'test/model', 'model_revision': 'rev-1',
             'execution': {'harness': 'native', 'tool_protocol': 'openai'},
