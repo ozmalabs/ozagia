@@ -1,0 +1,326 @@
+use std::sync::{
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+    Arc, Mutex,
+};
+
+use axum::{
+    body::Body,
+    http::{header, HeaderMap, Method, Request, StatusCode, Uri},
+};
+use http_body_util::BodyExt;
+use ozagia_status_api::{router, AuthOutcome, Authenticator, StatusSource, StatusSourceError};
+use serde_json::{json, Value};
+use tower::ServiceExt;
+
+struct FakeAuth;
+
+impl Authenticator for FakeAuth {
+    fn authenticate(&self, headers: &HeaderMap, uri: &Uri) -> AuthOutcome {
+        match headers
+            .get("x-fixture-identity")
+            .and_then(|v| v.to_str().ok())
+        {
+            Some("system-token") => AuthOutcome::SystemToken,
+            Some("system-oidc") => AuthOutcome::SystemOidc,
+            Some("user-oidc") => AuthOutcome::NonSystemOidc,
+            Some("signed-out-oidc") => AuthOutcome::OidcSignInRequired,
+            _ if uri
+                .query()
+                .map(|query| query.contains("token=fixture-token"))
+                .unwrap_or(false) =>
+            {
+                AuthOutcome::SystemToken
+            }
+            _ => AuthOutcome::Anonymous,
+        }
+    }
+}
+
+#[derive(Default)]
+struct FakeStatus {
+    calls: AtomicUsize,
+    fail: AtomicBool,
+    tops: Mutex<Vec<usize>>,
+}
+
+impl StatusSource for FakeStatus {
+    fn status(&self, top: usize) -> Result<Value, StatusSourceError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        self.tops.lock().unwrap().push(top);
+        if self.fail.load(Ordering::SeqCst) {
+            Err(StatusSourceError)
+        } else {
+            Ok(json!({"schema": 1, "ok": true, "top": top}))
+        }
+    }
+}
+
+fn app(source: Arc<FakeStatus>) -> axum::Router {
+    router(Arc::new(FakeAuth), source)
+}
+
+async fn request(
+    app: axum::Router,
+    method: Method,
+    uri: &str,
+    identity: Option<&str>,
+) -> axum::response::Response {
+    let mut request = Request::builder().method(method).uri(uri);
+    if let Some(identity) = identity {
+        request = request.header("x-fixture-identity", identity);
+    }
+    app.oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn body(response: axum::response::Response) -> Vec<u8> {
+    response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes()
+        .to_vec()
+}
+
+#[tokio::test]
+async fn get_and_head_preserve_status_payload_and_default_top() {
+    let source = Arc::new(FakeStatus::default());
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        "/api/status",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "application/json; charset=utf-8"
+    );
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    assert_eq!(
+        response.headers()[header::X_CONTENT_TYPE_OPTIONS],
+        "nosniff"
+    );
+    assert_eq!(response.headers()[header::X_FRAME_OPTIONS], "DENY");
+    assert_eq!(response.headers()[header::REFERRER_POLICY], "no-referrer");
+    assert_eq!(
+        response.headers()["cross-origin-resource-policy"],
+        "same-origin"
+    );
+    assert_eq!(
+        response.headers()["x-ozagia-workflow-mutation"],
+        "reviewed-local-project-workflow"
+    );
+    assert_eq!(
+        response.headers()[header::CONTENT_SECURITY_POLICY],
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    );
+    let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(payload, json!({"schema": 1, "ok": true, "top": 10}));
+
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        "/api/status?top=7",
+        Some("system-oidc"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["top"],
+        7
+    );
+
+    let response = request(
+        app(source.clone()),
+        Method::HEAD,
+        "/api/status?top=0",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CONTENT_LENGTH], "30");
+    assert!(body(response).await.is_empty());
+    assert_eq!(source.tops.lock().unwrap().as_slice(), &[10, 7, 0]);
+
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        "/api/status?token=fixture-token&top=3",
+        None,
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["top"],
+        3
+    );
+}
+
+#[tokio::test]
+async fn head_error_responses_are_bodyless_and_keep_representation_length() {
+    let source = Arc::new(FakeStatus::default());
+    let app = app(source.clone());
+    let get = request(
+        app.clone(),
+        Method::GET,
+        "/api/status?top=bad",
+        Some("system-token"),
+    )
+    .await;
+    let expected_len = body(get).await.len().to_string();
+    let head = request(
+        app.clone(),
+        Method::HEAD,
+        "/api/status?top=bad",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(head.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(head.headers()[header::CONTENT_LENGTH], expected_len);
+    assert!(body(head).await.is_empty());
+
+    let unauthenticated = request(app, Method::HEAD, "/api/status", None).await;
+    assert_eq!(unauthenticated.status(), StatusCode::UNAUTHORIZED);
+    assert!(body(unauthenticated).await.is_empty());
+}
+
+#[tokio::test]
+async fn authentication_and_system_authorization_precede_status_source() {
+    let source = Arc::new(FakeStatus::default());
+    let response = request(app(source.clone()), Method::GET, "/api/status", None).await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "unauthorized"
+    );
+
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        "/api/status",
+        Some("user-oidc"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        "/api/status",
+        Some("signed-out-oidc"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "signin_required"
+    );
+}
+
+#[tokio::test]
+async fn unknown_duplicate_invalid_and_out_of_range_queries_fail_closed() {
+    let source = Arc::new(FakeStatus::default());
+    for (query, expected) in [
+        ("?path=/tmp", "unsupported_parameter"),
+        ("?top=1&top=2", "duplicate_parameter"),
+        ("?top=abc", "invalid_parameter"),
+        ("?top=51", "invalid_parameter"),
+        ("?top=", ""),
+    ] {
+        let response = request(
+            app(source.clone()),
+            Method::GET,
+            &format!("/api/status{query}"),
+            Some("system-token"),
+        )
+        .await;
+        if expected.is_empty() {
+            assert_eq!(response.status(), StatusCode::OK);
+            continue;
+        }
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{query}");
+        let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+        assert_eq!(payload["error"]["code"], expected);
+    }
+    assert_eq!(source.calls.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn wrong_methods_never_call_source_and_advertise_get_head() {
+    let source = Arc::new(FakeStatus::default());
+    for method in [Method::POST, Method::OPTIONS] {
+        let response = request(
+            app(source.clone()),
+            method.clone(),
+            "/api/status",
+            Some("system-token"),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(response.headers()[header::ALLOW], "GET, HEAD");
+        assert_eq!(
+            serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+            "method_not_allowed"
+        );
+    }
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn query_size_and_parameter_count_match_console_limits() {
+    let source = Arc::new(FakeStatus::default());
+    let long_query = format!("/api/status?{}", "x".repeat(4097));
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        &long_query,
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::URI_TOO_LONG);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "query_too_large"
+    );
+
+    let many = (0..33)
+        .map(|index| format!("p{index}=1"))
+        .collect::<Vec<_>>()
+        .join("&");
+    let response = request(
+        app(source.clone()),
+        Method::GET,
+        &format!("/api/status?{many}"),
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "too_many_parameters"
+    );
+    assert_eq!(source.calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn provider_failure_is_unavailable_and_never_claims_a_status() {
+    let source = Arc::new(FakeStatus::default());
+    source.fail.store(true, Ordering::SeqCst);
+    let response = request(
+        app(source),
+        Method::GET,
+        "/api/status",
+        Some("system-token"),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&body(response).await).unwrap()["error"]["code"],
+        "status_unavailable"
+    );
+}
