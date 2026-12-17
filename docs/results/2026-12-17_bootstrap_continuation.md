@@ -2742,6 +2742,23 @@ executables, and native checkpoint plus injected independent review. Still
 component-level evidence, not B5's real producer/consumer end-to-end pilot or
 second-client resume demonstration.
 
+Additional focused recovery/control command:
+
+```sh
+.venv/bin/python -m pytest -q -p no:cacheprovider \\
+  tests/test_split_project_runner.py::test_native_split_recovery_across_controller_sigkill \\
+  tests/test_split_project_runner.py::test_split_keeps_dispatching_with_full_verifier_queue_and_honors_pause
+.venv/bin/ruff check tests/test_split_project_runner.py
+```
+
+Result: 2 passed; Ruff clean. The SIGKILL fixture restarts another controller
+against the same native journal and verifier-job receipt, records each edit and
+verifier launch exactly once, and respects dependency and milestone evidence.
+The pause case prevents accepting a completed verifier while paused and resumes
+after an explicit journal control event. These are fixture-level native journal
+checks, not evidence of a second independent CLI process or real portfolio
+producer/consumer acceptance.
+
 ## Cross-client optional metadata parity
 
 Rust portfolio task serialization now preserves whether optional
