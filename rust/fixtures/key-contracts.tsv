@@ -1,0 +1,22 @@
+# op|input0|input1|input2|input3|expected0|expected1|expected2|expected3|error
+format|symbol|src/a.rs|impl fmt::Display for X|2|sym:src/a.rs::impl fmt::Display for X||||
+format|test|tests/test_a.py|test_a|2|test:tests/test_a.py::test_a||||
+format|file|||1|file:||||
+format|x||tail|2|x:::tail||||
+format_error|||||||||empty key
+parse|sym:src/a.rs::A::method|||2|symbol|src/a.rs|A::method||
+parse|test:::test_empty|||2|test||test_empty||
+parse|file:a::::b|||3|file|a||b|
+parse|repo:|||0|repo||||
+parse|file:|||0|file||||
+parse_error|missing-prefix||||||||not a node key: 'missing-prefix'
+file_key|file:a/b||||a/b||||
+file_key|doc:README.md||||README.md||||
+file_key|sym:a::Q::R||||a||||
+file_key|test:a::test_x||||a||||
+file_key|text:a#L0-L-1||||a||||
+file_key|sym:::qual||||~||||
+file_key|file:||||~||||
+file_key|repo:||||~||||
+file_key|sym:a||||a||||
+text|a b|0|-2||text:a b#L0-L-2||||

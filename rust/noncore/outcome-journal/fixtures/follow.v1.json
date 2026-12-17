@@ -1,0 +1,482 @@
+{
+  "schema": "ozagia.outcomes.follow-fixtures.v1",
+  "cases": [
+    {
+      "name": "paged",
+      "journal": "{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-701c7ab26df191185137925c440f79de26c9709b533e5d7b6f59b6d8fef62f6f\",\"intent_id\":\"intent-1\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-1\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"ddd3578c4c3660b5baea2b33747c3b2792aadbce0662eec792637b2ca74311f5\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"5701dad675495284035023924612e4c712d235bf97b106d6b62cc0cf7e199c1c\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":null,\"record_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_id\":\"or-00000001-28fb1ce4a808\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":1,\"timestamp\":1797538314195}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a\",\"intent_id\":\"intent-2\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-2\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_id\":\"or-00000002-0f166d0e912d\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"timestamp\":1797538314215}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":1},\"kind\":\"note\",\"request_hash\":\"eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_id\":\"or-00000003-52fe874257c1\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":3,\"timestamp\":1797538314219}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":2},\"kind\":\"note\",\"request_hash\":\"159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_id\":\"or-00000004-00d0f23177bd\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":4,\"timestamp\":1797538314232}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5\",\"intent_id\":\"intent-2\",\"payload\":{\"data\":{\"n\":3},\"kind\":\"note\",\"request_hash\":\"c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_hash\":\"ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a\",\"record_id\":\"or-00000005-0e5f9834ab4e\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":5,\"timestamp\":1797538314236}\n",
+      "query": {
+        "after_seq": 0,
+        "limit": 2
+      },
+      "expected": {
+        "records": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 1,
+            "record_id": "or-00000001-28fb1ce4a808",
+            "event": "intent.submitted",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314195,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "verified"
+              ],
+              "intent_id": "intent-1",
+              "interpretation": "fixture only",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "ddd3578c4c3660b5baea2b33747c3b2792aadbce0662eec792637b2ca74311f5",
+              "requested_outcome": "fixture request",
+              "revision": 1,
+              "revision_hash": "5701dad675495284035023924612e4c712d235bf97b106d6b62cc0cf7e199c1c",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "auto-701c7ab26df191185137925c440f79de26c9709b533e5d7b6f59b6d8fef62f6f",
+            "prev_hash": null,
+            "record_hash": "601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 2,
+            "record_id": "or-00000002-0f166d0e912d",
+            "event": "intent.submitted",
+            "intent_id": "intent-2",
+            "actor": "fixture",
+            "timestamp": 1797538314215,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "verified"
+              ],
+              "intent_id": "intent-2",
+              "interpretation": "fixture only",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318",
+              "requested_outcome": "fixture request",
+              "revision": 1,
+              "revision_hash": "83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a",
+            "prev_hash": "601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d",
+            "record_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab"
+          }
+        ],
+        "count": 2,
+        "cursor": 2,
+        "next_cursor": 2,
+        "more": true,
+        "truncated": true,
+        "gap": null,
+        "tail_truncated": false,
+        "torn_bytes": 0,
+        "journal_state": "current"
+      }
+    },
+    {
+      "name": "filtered",
+      "journal": "{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-701c7ab26df191185137925c440f79de26c9709b533e5d7b6f59b6d8fef62f6f\",\"intent_id\":\"intent-1\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-1\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"ddd3578c4c3660b5baea2b33747c3b2792aadbce0662eec792637b2ca74311f5\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"5701dad675495284035023924612e4c712d235bf97b106d6b62cc0cf7e199c1c\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":null,\"record_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_id\":\"or-00000001-28fb1ce4a808\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":1,\"timestamp\":1797538314195}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a\",\"intent_id\":\"intent-2\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-2\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_id\":\"or-00000002-0f166d0e912d\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"timestamp\":1797538314215}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":1},\"kind\":\"note\",\"request_hash\":\"eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_id\":\"or-00000003-52fe874257c1\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":3,\"timestamp\":1797538314219}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":2},\"kind\":\"note\",\"request_hash\":\"159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_id\":\"or-00000004-00d0f23177bd\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":4,\"timestamp\":1797538314232}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5\",\"intent_id\":\"intent-2\",\"payload\":{\"data\":{\"n\":3},\"kind\":\"note\",\"request_hash\":\"c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_hash\":\"ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a\",\"record_id\":\"or-00000005-0e5f9834ab4e\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":5,\"timestamp\":1797538314236}\n",
+      "query": {
+        "after_seq": 0,
+        "intent_id": "intent-1",
+        "event_type": "event.appended",
+        "limit": 20
+      },
+      "expected": {
+        "records": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 3,
+            "record_id": "or-00000003-52fe874257c1",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314219,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 1
+              },
+              "kind": "note",
+              "request_hash": "eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4",
+            "prev_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab",
+            "record_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 4,
+            "record_id": "or-00000004-00d0f23177bd",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314232,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 2
+              },
+              "kind": "note",
+              "request_hash": "159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25",
+            "prev_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256",
+            "record_hash": "e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d"
+          }
+        ],
+        "count": 2,
+        "cursor": 4,
+        "next_cursor": 4,
+        "more": false,
+        "truncated": false,
+        "gap": null,
+        "tail_truncated": false,
+        "torn_bytes": 0,
+        "journal_state": "current"
+      }
+    },
+    {
+      "name": "gap",
+      "journal": "{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a\",\"intent_id\":\"intent-2\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-2\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_id\":\"or-00000002-0f166d0e912d\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"timestamp\":1797538314215}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":1},\"kind\":\"note\",\"request_hash\":\"eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_id\":\"or-00000003-52fe874257c1\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":3,\"timestamp\":1797538314219}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":2},\"kind\":\"note\",\"request_hash\":\"159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_id\":\"or-00000004-00d0f23177bd\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":4,\"timestamp\":1797538314232}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5\",\"intent_id\":\"intent-2\",\"payload\":{\"data\":{\"n\":3},\"kind\":\"note\",\"request_hash\":\"c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_hash\":\"ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a\",\"record_id\":\"or-00000005-0e5f9834ab4e\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":5,\"timestamp\":1797538314236}\n",
+      "query": {
+        "after_seq": 0,
+        "limit": 20
+      },
+      "expected": {
+        "records": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 2,
+            "record_id": "or-00000002-0f166d0e912d",
+            "event": "intent.submitted",
+            "intent_id": "intent-2",
+            "actor": "fixture",
+            "timestamp": 1797538314215,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "verified"
+              ],
+              "intent_id": "intent-2",
+              "interpretation": "fixture only",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318",
+              "requested_outcome": "fixture request",
+              "revision": 1,
+              "revision_hash": "83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a",
+            "prev_hash": "601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d",
+            "record_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 3,
+            "record_id": "or-00000003-52fe874257c1",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314219,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 1
+              },
+              "kind": "note",
+              "request_hash": "eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4",
+            "prev_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab",
+            "record_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 4,
+            "record_id": "or-00000004-00d0f23177bd",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314232,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 2
+              },
+              "kind": "note",
+              "request_hash": "159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25",
+            "prev_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256",
+            "record_hash": "e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 5,
+            "record_id": "or-00000005-0e5f9834ab4e",
+            "event": "event.appended",
+            "intent_id": "intent-2",
+            "actor": "fixture",
+            "timestamp": 1797538314236,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 3
+              },
+              "kind": "note",
+              "request_hash": "c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5",
+            "prev_hash": "e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d",
+            "record_hash": "ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a"
+          }
+        ],
+        "count": 4,
+        "cursor": 5,
+        "next_cursor": 5,
+        "more": false,
+        "truncated": false,
+        "gap": {
+          "expected_seq": 1,
+          "first_available_seq": 2,
+          "missing": 1
+        },
+        "tail_truncated": false,
+        "torn_bytes": 0,
+        "journal_state": "current"
+      }
+    },
+    {
+      "name": "torn_tail",
+      "journal": "{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-701c7ab26df191185137925c440f79de26c9709b533e5d7b6f59b6d8fef62f6f\",\"intent_id\":\"intent-1\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-1\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"ddd3578c4c3660b5baea2b33747c3b2792aadbce0662eec792637b2ca74311f5\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"5701dad675495284035023924612e4c712d235bf97b106d6b62cc0cf7e199c1c\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":null,\"record_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_id\":\"or-00000001-28fb1ce4a808\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":1,\"timestamp\":1797538314195}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"intent.submitted\",\"idempotency_key\":\"auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a\",\"intent_id\":\"intent-2\",\"payload\":{\"context_refs\":[\"workspace:fixture\"],\"conversation_ref\":\"conversation:fixture\",\"criteria\":[\"verified\"],\"intent_id\":\"intent-2\",\"interpretation\":\"fixture only\",\"parent\":null,\"principal\":\"fixture\",\"project_ref\":\"project:fixture\",\"reason\":\"submitted\",\"request_hash\":\"89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318\",\"requested_outcome\":\"fixture request\",\"revision\":1,\"revision_hash\":\"83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2\",\"schema\":\"ozagia.outcomes.intent_revision.v1\"},\"prev_hash\":\"601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d\",\"record_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_id\":\"or-00000002-0f166d0e912d\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":2,\"timestamp\":1797538314215}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":1},\"kind\":\"note\",\"request_hash\":\"eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab\",\"record_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_id\":\"or-00000003-52fe874257c1\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":3,\"timestamp\":1797538314219}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25\",\"intent_id\":\"intent-1\",\"payload\":{\"data\":{\"n\":2},\"kind\":\"note\",\"request_hash\":\"159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256\",\"record_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_id\":\"or-00000004-00d0f23177bd\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":4,\"timestamp\":1797538314232}\n{\"actor\":\"fixture\",\"causation_id\":null,\"correlation_id\":null,\"event\":\"event.appended\",\"idempotency_key\":\"auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5\",\"intent_id\":\"intent-2\",\"payload\":{\"data\":{\"n\":3},\"kind\":\"note\",\"request_hash\":\"c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b\",\"schema\":\"ozagia.outcomes.event.v1\"},\"prev_hash\":\"e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d\",\"record_hash\":\"ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a\",\"record_id\":\"or-00000005-0e5f9834ab4e\",\"schema\":\"ozagia.outcomes.record.v1\",\"seq\":5,\"timestamp\":1797538314236}\n{\"torn\":",
+      "query": {
+        "after_seq": 0,
+        "limit": 20
+      },
+      "expected": {
+        "records": [
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 1,
+            "record_id": "or-00000001-28fb1ce4a808",
+            "event": "intent.submitted",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314195,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "verified"
+              ],
+              "intent_id": "intent-1",
+              "interpretation": "fixture only",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "ddd3578c4c3660b5baea2b33747c3b2792aadbce0662eec792637b2ca74311f5",
+              "requested_outcome": "fixture request",
+              "revision": 1,
+              "revision_hash": "5701dad675495284035023924612e4c712d235bf97b106d6b62cc0cf7e199c1c",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "auto-701c7ab26df191185137925c440f79de26c9709b533e5d7b6f59b6d8fef62f6f",
+            "prev_hash": null,
+            "record_hash": "601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 2,
+            "record_id": "or-00000002-0f166d0e912d",
+            "event": "intent.submitted",
+            "intent_id": "intent-2",
+            "actor": "fixture",
+            "timestamp": 1797538314215,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "context_refs": [
+                "workspace:fixture"
+              ],
+              "conversation_ref": "conversation:fixture",
+              "criteria": [
+                "verified"
+              ],
+              "intent_id": "intent-2",
+              "interpretation": "fixture only",
+              "parent": null,
+              "principal": "fixture",
+              "project_ref": "project:fixture",
+              "reason": "submitted",
+              "request_hash": "89dedcae6561cc500f1e3a305401f1e1c662402b3e80f60d9df556441e289318",
+              "requested_outcome": "fixture request",
+              "revision": 1,
+              "revision_hash": "83b0e7e5c4caecacb4c733138d3b7e77d42c78e4d307a92ded90fbaf96f1ded2",
+              "schema": "ozagia.outcomes.intent_revision.v1"
+            },
+            "idempotency_key": "auto-41dc171733e5e85e94a14c1bbd97131bd524c5a4fc1c21b696b7ece38fd2250a",
+            "prev_hash": "601fe6d38645594a4a2787feddeb958869465d4a1a7c57f56213174acb52c24d",
+            "record_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 3,
+            "record_id": "or-00000003-52fe874257c1",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314219,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 1
+              },
+              "kind": "note",
+              "request_hash": "eeee18e254e01d8810e2de953312187e04da19c6479362f8394b4796364910a0",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-bb3c81bbc546153c35ba51e4303c79b340c0abbee0b154a3dc37f8b068ce4ad4",
+            "prev_hash": "2d91dc02d2bd377a046a091d28b9068aae7bb68acf56e63a937c33707620deab",
+            "record_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 4,
+            "record_id": "or-00000004-00d0f23177bd",
+            "event": "event.appended",
+            "intent_id": "intent-1",
+            "actor": "fixture",
+            "timestamp": 1797538314232,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 2
+              },
+              "kind": "note",
+              "request_hash": "159064182615ca4b8c7ccde0ffbab6d5273b67d48dae62414e33c104d5588168",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-24b0a73152c3680eb3282e3010b663090357e36053ca3b1a3b28bf9fe2ffcd25",
+            "prev_hash": "ac3f1955468964e1ad40f6ac08c3fa88ee2e934b2824969a81e48584566a1256",
+            "record_hash": "e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d"
+          },
+          {
+            "schema": "ozagia.outcomes.record.v1",
+            "seq": 5,
+            "record_id": "or-00000005-0e5f9834ab4e",
+            "event": "event.appended",
+            "intent_id": "intent-2",
+            "actor": "fixture",
+            "timestamp": 1797538314236,
+            "correlation_id": null,
+            "causation_id": null,
+            "payload": {
+              "data": {
+                "n": 3
+              },
+              "kind": "note",
+              "request_hash": "c0128bcc49c9b1f609f7778ef506882c2f1ce937ce22f61666fb8cb12332e14b",
+              "schema": "ozagia.outcomes.event.v1"
+            },
+            "idempotency_key": "auto-8558659013f4a2d6adb9b3227b115c641c796a5902c39839ab14e41c25a53cd5",
+            "prev_hash": "e86582c2cf1f546f59f950466503302d4d04c0c4c6ab486d3cc3f4e57ca5614d",
+            "record_hash": "ee0511046968affb152c102cbdb0d1985b89ea8ded6c9953f983bb4a86ab3e7a"
+          }
+        ],
+        "count": 5,
+        "cursor": 5,
+        "next_cursor": 5,
+        "more": false,
+        "truncated": false,
+        "gap": null,
+        "tail_truncated": true,
+        "torn_bytes": 8,
+        "journal_state": "partial"
+      }
+    }
+  ],
+  "event_schemas": {
+    "attempt.finished": "ozagia.outcomes.attempt.v1",
+    "attempt.queued": "ozagia.outcomes.attempt.v1",
+    "attempt.started": "ozagia.outcomes.attempt.v1",
+    "decision.recorded": "ozagia.outcomes.decision.v1",
+    "effect.recorded": "ozagia.outcomes.effect_receipt.v1",
+    "event.appended": "ozagia.outcomes.event.v1",
+    "evidence.recorded": "ozagia.outcomes.evidence_reference.v1",
+    "gate.created": "ozagia.outcomes.gate.v1",
+    "inference.authorized": "ozagia.outcomes.inference_authorization.v1",
+    "inference.receipt": "ozagia.outcomes.inference_receipt.v1",
+    "inference.request_started": "ozagia.outcomes.inference_request.v1",
+    "intent.revised": "ozagia.outcomes.intent_revision.v1",
+    "intent.submitted": "ozagia.outcomes.intent_revision.v1",
+    "intent.transitioned": "ozagia.outcomes.intent_transition.v1",
+    "outcome.recorded": "ozagia.outcomes.outcome.v1",
+    "project.backend_conflict": "ozagia.outcomes.project_backend.v1",
+    "project.backend_effect_terminal": "ozagia.outcomes.backend_effect_terminal.v1",
+    "project.backend_mapped": "ozagia.outcomes.project_backend.v1",
+    "project.linked": "ozagia.outcomes.project_link.v1",
+    "project.scope_granted": "ozagia.outcomes.project_scope.v1",
+    "project.scope_revoked": "ozagia.outcomes.project_scope.v1",
+    "project.unlinked": "ozagia.outcomes.project_link.v1",
+    "quota.admitted": "ozagia.outcomes.quota_admission.v1",
+    "quota.settled": "ozagia.outcomes.quota_settlement.v1",
+    "study.packet_released": "ozagia.outcomes.study_packet_released.v1",
+    "study.preclaim_failed": "ozagia.outcomes.study_preclaim_failed.v1",
+    "study.registration_committed": "ozagia.outcomes.study_registration_committed.v1",
+    "study.runtime_binding_committed": "ozagia.outcomes.study_runtime_binding_committed.v1",
+    "study.score_committed": "ozagia.outcomes.study_score_committed.v1",
+    "study.work_skipped": "ozagia.outcomes.study_work_skipped.v1",
+    "work.added": "ozagia.outcomes.work.v1",
+    "work.cancellation_finalized": "ozagia.outcomes.work_cancellation_finalized.v1",
+    "work.cancellation_requested": "ozagia.outcomes.work_cancellation_request.v1",
+    "work.interrupted": "ozagia.outcomes.work_interruption.v1",
+    "work.stale": "ozagia.outcomes.work_transition.v1",
+    "work.transitioned": "ozagia.outcomes.work_transition.v1",
+    "workflow.branch_selected": "ozagia.outcomes.workflow_branch_selection.v1",
+    "workflow.consultation_resolved": "ozagia.outcomes.workflow_consultation_resolution.v1",
+    "workflow.graph_set": "ozagia.outcomes.workflow_graph.v1"
+  }
+}

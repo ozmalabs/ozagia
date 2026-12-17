@@ -1,0 +1,3 @@
+[secrets]
+password = "CANARY_SECRET_VALUE"
+broken = [CANARY_SECRET_VALUE

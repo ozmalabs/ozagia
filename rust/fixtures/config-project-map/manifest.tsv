@@ -1,0 +1,12 @@
+# case|input TOML|expected JSON (success values/unmapped or mapping error/source fragment)
+aliases|aliases.toml|{"values":{"tests":{"select":"affected","cache":true}},"unmapped":[]}
+normalization|normalization.toml|{"values":{"tests":{"select":"all"}},"unmapped":[]}
+skipped|skipped.toml|{"values":{"index":{"source_dirs":["src"]}},"unmapped":[]}
+unknown_nested|unknown-nested.toml|{"values":{},"unmapped":[["index.future","not mapped into the project configuration"],["index.more","nested table is not mapped"],["mystery","not part of the project configuration"]]}
+owned_unmapped|owned.toml|{"values":{},"unmapped":[["hints","read by ozagia.core.library_hints"],["security.future","not a supported security setting"]]}
+models|models.toml|{"values":{"services":{"api":{"chart":"x"}},"runtime":{"services":{"api":{"command":["run"]}}}},"unmapped":[]}
+duplicate_alias|duplicate.toml|{"error":"duplicate_alias","source":"registry.toml"}
+choice_invalid|choice-invalid.toml|{"error":"choice_value","source":"registry.toml"}
+choice_type|choice-type.toml|{"error":"choice_type","source":"registry.toml"}
+section_invalid|section-invalid.toml|{"error":"section_type","source":"registry.toml"}
+model_section_invalid|models-invalid.toml|{"error":"model_section_type","source":"registry.toml"}

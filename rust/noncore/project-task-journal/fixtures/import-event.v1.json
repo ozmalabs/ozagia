@@ -1,0 +1,23 @@
+{
+  "kind": "import",
+  "task": "{\"portfolio_id\":\"ozma\",\"project_id\":\"ozagia\",\"plan_id\":\"bootstrap\",\"task_id\":\"T-7\"}",
+  "address": {
+    "portfolio_id": "ozma",
+    "project_id": "ozagia",
+    "plan_id": "bootstrap",
+    "task_id": "T-7"
+  },
+  "source_revisions": {
+    "ozagia-checkout": "a1b2c3",
+    "ozma-plan": "e5afafa"
+  },
+  "expected_revision": 4,
+  "idempotency": "import-T-7-a1b2c3",
+  "event_id": "event-import-T-7-a1b2c3",
+  "role_route_id": "route-local-rust",
+  "attempt_id": "attempt-42",
+  "phase": "implementation",
+  "transition": "claimed",
+  "evidence_refs": ["sha256:0123456789abcdef"],
+  "receipt": "receipt-import-T-7-a1b2c3"
+}

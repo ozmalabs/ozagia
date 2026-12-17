@@ -1,0 +1,8 @@
+{"id":"defaults-and-order","toml":"[relays.zed]\nspecs=[{kind='ssh',options={z=2,a='x'}}]\n[relays.alpha]\nspecs=[{kind='local'}]","order":["zed","alpha"]}
+{"id":"allowed-kinds-and-bounds","toml":"[relays.edge]\nspecs=[{kind='ssh',name='primary'},{kind='local'}]\nallowed_kinds=['local','ssh']\nmax_timeout_s=86400\nmax_output_bytes=65536","order":["edge"]}
+{"id":"duplicate-spec-signature","toml":"[relays.r]\nspecs=[{kind='x'},{kind='x'}]","order":["r"]}
+{"id":"duplicate-spec-name","toml":"[relays.r]\nspecs=[{kind='x',name='same'},{kind='y',name='same'}]","order":["r"]}
+{"id":"unsafe-option","toml":"[relays.r]\nspecs=[{kind='x',options={api_token='bad'}}]","order":["r"]}
+{"id":"duplicate-argv-prefix","toml":"[relays.r]\nspecs=[{kind='x'}]\ncommand_allowlist=[['tool','--read'],['tool','--read']]","order":["r"]}
+{"id":"shell-command-prefix","toml":"[relays.r]\nspecs=[{kind='x'}]\ncommand_allowlist=[['sh','-c','id']]","order":["r"]}
+{"id":"invalid-policy-limits","toml":"[relays.r]\nspecs=[{kind='x'}]\nmax_timeout_s=0","order":["r"]}

@@ -1,0 +1,33 @@
+section	key	input	expected
+security	enabled	true	true
+security	enabled	1	-
+security	tools	[" bandit ", "bandit"]	["bandit"]
+security	tools	["unknown-tool"]	-
+security	allow_network	false	false
+security	allow_network	"false"	-
+security	fail_on	"medium"	"medium"
+security	fail_on	" HIGH "	-
+security	exclude	["docs\\guide", "docs/guide"]	["docs/guide"]
+security	exclude	["../outside"]	-
+security	max_findings	1	1
+security	max_findings	10000	10000
+security	max_findings	10001	-
+security	block_secrets	true	true
+security	block_secrets	"true"	-
+security	secret_allowlist	[" path:src/a", "path:src/a"]	["path:src/a"]
+security	secret_allowlist	[""]	-
+security	finding_allowlist	["sha256:0123456789abcdef"]	["sha256:0123456789abcdef"]
+security	finding_allowlist	["sha256:0123456789ABCDEf"]	-
+secrets	providers	[" FILE ", "env", "file"]	["file", "env"]
+secrets	providers	["session"]	-
+secrets	allow_cli	[" OP ", "pass", "op"]	["op", "pass"]
+secrets	allow_cli	["keyring"]	-
+secrets	allow_network	true	true
+secrets	allow_network	1	-
+secrets	allow_absolute_files	false	false
+secrets	allow_absolute_files	"false"	-
+secrets	max_bytes	1	1
+secrets	max_bytes	2000000	1048576
+secrets	max_bytes	0	-
+secrets	redact_output	true	true
+secrets	redact_output	"true"	-

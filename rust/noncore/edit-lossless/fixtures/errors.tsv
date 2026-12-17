@@ -1,0 +1,5 @@
+# operation<TAB>source hex<TAB>leaves<TAB>start<TAB>end<TAB>replacement hex<TAB>expected error
+construct	7269676874	6b696e64=77726f6e67	-	-	-	leaf structure does not round-trip the source
+replace	616263	-	-1	0	78	range -1:0 outside 0:3
+replace	616263	-	2	1	78	range 2:1 outside 0:3
+replace	616263	-	0	4	78	range 0:4 outside 0:3

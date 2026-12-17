@@ -1,0 +1,3 @@
+[runtime]
+shared = 2
+legacy_only = { nested = [1, "é"] }

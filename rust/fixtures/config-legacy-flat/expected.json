@@ -1,0 +1,1021 @@
+{
+  "adapters-modules": {
+    "ok": {
+      "adapters": [
+        "pkg.one:Adapter",
+        "pkg.two:Adapter"
+      ],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "defaults-no-src": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "defaults-src": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [
+        "src"
+      ],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "iac-review": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [
+        "infra/live"
+      ],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig",
+        "cache/*.tmp"
+      ],
+      "import_roots": [],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [
+        "docs",
+        "src/core"
+      ],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "index-fields": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "generated/"
+      ],
+      "command_docs": [
+        "cmd.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "ALL.md"
+      ],
+      "entrypoint_prefixes": [
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [
+        "lib/src"
+      ],
+      "jobs_enabled": false,
+      "key_docs": [
+        "KEY.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "lib"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "index-normalize": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "GUIDE.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [
+        "src"
+      ],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "src/pkg",
+        "tests/unit"
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "custom",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "src",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "custom",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "src/pkg"
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests/unit"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "invalid-iac-limit": {
+    "error": true
+  },
+  "invalid-lint-timeout": {
+    "error": true
+  },
+  "invalid-memory-name": {
+    "error": true
+  },
+  "invalid-path": {
+    "error": true
+  },
+  "invalid-type": {
+    "error": true
+  },
+  "jobs-tests-lint": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [
+        "src"
+      ],
+      "jobs_enabled": true,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": false,
+      "lint_python": "off",
+      "lint_rust": "rustfmt",
+      "lint_timeout_s": 1.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": true,
+      "tests_select": "affected"
+    }
+  },
+  "memory-adapters": {
+    "ok": {
+      "adapters": [
+        "mod:Adapter",
+        "other:Thing"
+      ],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "custom-memory",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "reads-all": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "."
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 34,
+      "outline_lines": 12,
+      "path_prefixes": [
+        "tests",
+        "docs"
+      ],
+      "repeat": "note",
+      "repeat_by_harness": [
+        [
+          "alpha",
+          "stub"
+        ],
+        [
+          "zed",
+          "off"
+        ]
+      ],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "."
+      ],
+      "structured_outline_bytes": 9,
+      "structured_outline_lines": 0,
+      "test_dirs": [
+        "tests"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "source-map-normalize": {
+    "ok": {
+      "adapters": [],
+      "changed_exclude": [
+        "__pycache__/",
+        ".pytest_cache/",
+        ".ozagia/"
+      ],
+      "command_docs": [
+        "README.md"
+      ],
+      "docs": [
+        "README.md",
+        "docs/**/*.md"
+      ],
+      "docs_all": [
+        "**/*.md"
+      ],
+      "entrypoint_prefixes": [
+        "scripts/",
+        "tools/",
+        "bin/"
+      ],
+      "iac_roots": [],
+      "iac_skip_globs": [
+        "*.backup.last",
+        "*.backup",
+        "*.bak",
+        "*.orig"
+      ],
+      "import_roots": [
+        "src"
+      ],
+      "jobs_enabled": false,
+      "key_docs": [
+        "README.md"
+      ],
+      "lint_enabled": null,
+      "lint_python": null,
+      "lint_rust": null,
+      "lint_timeout_s": 3.0,
+      "map_dirs": [
+        "a/b",
+        "tests/unit"
+      ],
+      "memory_skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "outline_bytes": 40960,
+      "outline_lines": 400,
+      "path_prefixes": [
+        "a",
+        "tests",
+        "docs"
+      ],
+      "repeat": null,
+      "repeat_by_harness": [],
+      "review_layers": [],
+      "skip_dirs": [
+        ".claude",
+        ".git",
+        ".mypy_cache",
+        ".ozagia",
+        ".pytest_cache",
+        ".ruff_cache",
+        ".tox",
+        ".venv",
+        ".worktrees",
+        "__pycache__",
+        "build",
+        "dist",
+        "node_modules",
+        "target",
+        "venv"
+      ],
+      "source_dirs": [
+        "a/b"
+      ],
+      "structured_outline_bytes": 65536,
+      "structured_outline_lines": 2000,
+      "test_dirs": [
+        "tests/unit"
+      ],
+      "tests_cache": false,
+      "tests_select": "all"
+    }
+  },
+  "unknown-flat-key": {
+    "error": true
+  }
+}

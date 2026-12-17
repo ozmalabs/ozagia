@@ -1,0 +1,12 @@
+# case|layout|active_kind|legacy_kind|precedence|active|resolved root relative to fixture base|active path relative to fixture base|ordered paths relative to fixture base
+none|none|none|none||none|project||
+relative_root|relative_root|none|none||none|work/project||
+root|root|legacy|root|legacy|active|project|project/.ozagia.toml|project/.ozagia.toml
+state|state|legacy|state|legacy|active|project|project/custom-state/config.toml|project/custom-state/config.toml
+repo|repo|repo|none|repo|active|project|project/ozagia/config.toml|project/ozagia/config.toml
+both|both|legacy|root|legacy,repo|active|project|project/.ozagia.toml|project/.ozagia.toml,project/ozagia/config.toml
+env|env|legacy|env|legacy|active|project|project/custom-env.toml|project/custom-env.toml
+missing_env|missing_env|error|none||none|project||
+env_repo|env_repo|repo|none|repo|active|project|project/ozagia/config.toml|project/ozagia/config.toml
+relative_env|relative_env|legacy|env|legacy|active|project|work/legacy.toml|work/legacy.toml
+relative_state|relative_state|legacy|state|legacy|active|project|project/custom-state/config.toml|project/custom-state/config.toml

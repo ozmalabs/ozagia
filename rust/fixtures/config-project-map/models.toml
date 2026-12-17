@@ -1,0 +1,5 @@
+[services.api]
+chart = "x"
+
+[runtime.services.api]
+command = ["run"]

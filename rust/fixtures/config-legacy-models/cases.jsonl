@@ -1,0 +1,12 @@
+{"id":"empty","data":{}}
+{"id":"remote-state-normalize-dedup","data":{"iac":{"remote_states":[{"consumer":" a//b ","name":"state","producer":"c\\d"}]}}}
+{"id":"remote-state-duplicate","data":{"iac":{"remote_states":[{"consumer":"a","name":"n","producer":"b"},{"consumer":"a","name":"n","producer":"c"}]}}}
+{"id":"remote-state-too-many-fields","data":{"iac":{"remote_states":[{"consumer":"a","name":"n","producer":"b","extra":true}]}}}
+{"id":"environment-dedupe-cross-ref","data":{"environments":{"prod":{"paths":["a//b","a/b"],"namespaces":["ns","ns"]}},"services":{"api":{"environment":"other"}}},"extra_environment_names":["other"]}
+{"id":"service-missing-environment","data":{"services":{"api":{"environment":"missing"}}}}
+{"id":"path-traversal","data":{"services":{"api":{"chart":"../outside"}}}}
+{"id":"unknown-model-key","data":{"services":{"api":{"wat":1}}}}
+{"id":"unknown-environment-key","data":{"environments":{"prod":{"wat":1}}}}
+{"id":"ordered-models","data":{"environments":{"zeta":{"region":"west"},"alpha":{"region":"east"}},"services":{"zeta-api":{"paths":["z"]},"alpha-api":{"paths":["a"]}}},"model_order":{"environments":["zeta","alpha"],"services":["zeta-api","alpha-api"]}}
+{"id":"wrong-named-table","data":{"environments":{"prod":false}}}
+{"id":"structural-secret","data":{"environments":{"prod":{"region":"secret-value"}}}}

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>O2 interface-intent browser pilot</title>
+  </head>
+  <body>
+    <main>
+      <h1>O2 interface-intent browser pilot</h1>
+      <p>Owner calls: <output id="owner-calls">0</output></p>
+      <p>Owner effects: <output id="owner-effects">0</output></p>
+      <div id="intent-root"></div>
+      <button id="reorder" type="button">Reorder operations</button>
+      <button id="outside-focus" type="button">Move focus outside review</button>
+    </main>
+    <script type="module" src="/src/interface-intent-pilot.ts"></script>
+  </body>
+</html>

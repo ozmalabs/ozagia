@@ -1,0 +1,9 @@
+bandit
+cargo
+gitleaks
+govulncheck
+npm
+osv-scanner
+pip-audit
+semgrep
+trivy
