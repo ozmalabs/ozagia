@@ -160,6 +160,39 @@ TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfo
 rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-cycle-parity.json > /tmp/ozagia-cycle-rust.json
 ```
 
+## B1 full-client parity on one graph export
+
+One export of the authorized `.ozagia/portfolio.json` manifest was captured at `/tmp/ozagia-b1-shared-parity.json`. Python `portfolio.brief`/`portfolio.impact` were then called on that parsed graph object; Rust `brief`, `impact`, `critical-path`, and `queue` consumed the captured bytes. The Python CLI's standalone brief/impact commands re-export the live graph on each call and therefore are not used as same-snapshot parity evidence while authorized worktrees are changing.
+
+For `ozma-sdk-coherence:interface-intent:T2`, both briefs agree on qualified task ID, owner `Ozagia + SDK`, blockers I1/T0, local consumer set, and `source_revision_state=stale`. Both impact clients match T2 and return the same six consumers: SDK T3/T4/IQ and Ozagia I5/O2/O4. Python and Rust critical-path JSON match exactly on this snapshot: 13-task partial path with unresolved dependencies. Rust queue scope equals the six source-vector IDs; counts are 0 candidates, 84 blocked, 20 unknown, 0 verified-done, 0 ambiguous. Snapshot digest: `fcf05f96c73633790bbf56c63594eaf0f007704c43d1384a99cc9edc445fe1ab`.
+
+Commands:
+
+```sh
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-b1-shared-parity.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio brief ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-b1-shared-parity.json > /tmp/ozagia-rust-brief.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio impact ozma-sdk-coherence:interface-intent:T2 < /tmp/ozagia-b1-shared-parity.json > /tmp/ozagia-rust-impact.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio critical-path < /tmp/ozagia-b1-shared-parity.json > /tmp/ozagia-rust-critical.json
+rust/noncore/portfolio-client/target/debug/ozagia-portfolio queue < /tmp/ozagia-b1-shared-parity.json > /tmp/ozagia-rust-queue.json
+.venv/bin/python - <<'PY'
+import json
+from ozagia.core import portfolio
+graph = json.load(open('/tmp/ozagia-b1-shared-parity.json'))
+json.dump(portfolio.brief(graph, 'ozma-sdk-coherence:interface-intent:T2'), open('/tmp/ozagia-python-brief-same.json', 'w'))
+json.dump(portfolio.impact(graph, 'ozma-sdk-coherence:interface-intent:T2'), open('/tmp/ozagia-python-impact-same.json', 'w'))
+PY
+```
+
+## B2 external claim harness compatibility gate
+
+Re-ran the disposable claim-check harness read-only with `TMPDIR=/tmp` against its current sibling journal and this branch's current queue crate:
+
+```sh
+TMPDIR=/tmp cargo test --offline --locked --manifest-path /applications/data/projects/ozmadev/integration/ozagia-claim-check/Cargo.toml
+```
+
+All six harness tests fail before exercising journal transitions because `tests/claims.rs::approved` finds no queue candidate and returns `None`; fixtures' synthetic graph rows omit `source_revision_state`, which this branch's queue deliberately treats as `unpinned` and non-candidate. The harness currently depends on portfolio-queue and has no admission-crate binding. The journal's direct `FileJournal::append(Event::QualifiedClaim, decision_time)` API and adapter event shape exist in the separate hardening checkout, but that crate is explicitly disposable and absent from this branch's workspace. No external harness or sibling source was changed; no local path dependency or duplicate writer was added. This is a cross-branch fixture compatibility blocker, not a passing B2 integration result and not production authority.
+
 ## Governance and independent pilots
 
 B2 external `FileJournal` remains a disposable acceptance contract; the bootstrap adapter output is a proposal, not durable ownership. The shared SDK host lease remains separate and authoritative for worker path locking. No runtime admission was added. Rechecked offline:
