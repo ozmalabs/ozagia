@@ -241,10 +241,16 @@ async fn filesystem_view_router_shares_catalog_and_projects_for_authorized_reade
     .await;
     assert_eq!(view_response.status(), StatusCode::OK);
     let view: Value = serde_json::from_slice(&body(view_response).await).unwrap();
-    assert_eq!(view["aperture"], "projection");
-    assert_eq!(view["nodes"], case["expected"]["nodes"]);
-    assert_eq!(view["edges"], case["expected"]["edges"]);
-    assert_eq!(view["omitted"], case["expected"]["omitted"]);
+    let graph_path = tree.0.join(".ozagia/graph.json");
+    let mut expected = case["expected"].clone();
+    let mut sources = vec![
+        graph_path.to_string_lossy().into_owned(),
+        "a-index".to_owned(),
+        "z-index".to_owned(),
+    ];
+    sources.sort();
+    expected["provenance"]["sources"] = json!(sources);
+    assert_eq!(view, expected);
 
     let catalog_response = request(app, Method::GET, "/api/apertures", Some("system-token")).await;
     assert_eq!(catalog_response.status(), StatusCode::OK);
