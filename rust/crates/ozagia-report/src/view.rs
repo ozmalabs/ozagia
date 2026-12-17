@@ -1072,3 +1072,107 @@ pub fn node_dates(nodes: &[Value]) -> Result<BTreeMap<String, String>, ViewError
     }
     Ok(output)
 }
+
+fn python_float(number: &Number) -> Result<String, ViewError> {
+    let value = number
+        .as_f64()
+        .or_else(|| number.to_string().parse::<f64>().ok())
+        .ok_or_else(|| fail("Out of range float values are not JSON compliant"))?;
+    if !value.is_finite() {
+        let rendered = if value.is_nan() {
+            "NaN"
+        } else if value.is_sign_positive() {
+            "inf"
+        } else {
+            "-inf"
+        };
+        return Err(fail(format!(
+            "Out of range float values are not JSON compliant: {rendered}"
+        )));
+    }
+    let absolute = value.abs();
+    let rust = if absolute != 0.0 && (absolute < 1e-4 || absolute >= 1e16) {
+        format!("{value:e}")
+    } else {
+        Number::from_f64(value)
+            .expect("JSON numbers are finite")
+            .to_string()
+    };
+    let Some((mantissa, exponent)) = rust.split_once('e') else {
+        return Ok(rust);
+    };
+    let exponent = exponent
+        .parse::<i32>()
+        .expect("Ryu emits a numeric exponent");
+    Ok(if exponent < 0 {
+        format!("{mantissa}e-{abs:02}", abs = exponent.unsigned_abs())
+    } else {
+        format!("{mantissa}e+{exponent:02}")
+    })
+}
+
+fn indent(output: &mut String, depth: usize) {
+    output.extend(std::iter::repeat(' ').take(depth * 2));
+}
+
+fn is_float_number(number: &Number) -> bool {
+    number.is_f64()
+        || number
+            .to_string()
+            .chars()
+            .any(|character| matches!(character, '.' | 'e' | 'E'))
+}
+
+fn write_json(value: &Value, depth: usize, output: &mut String) -> Result<(), ViewError> {
+    match value {
+        Value::Null => output.push_str("null"),
+        Value::Bool(value) => output.push_str(if *value { "true" } else { "false" }),
+        Value::Number(number) if is_float_number(number) => output.push_str(&python_float(number)?),
+        Value::Number(number) => output.push_str(&number.to_string()),
+        Value::String(value) => {
+            output.push_str(&serde_json::to_string(value).expect("JSON strings always serialize"))
+        }
+        Value::Array(values) if values.is_empty() => output.push_str("[]"),
+        Value::Array(values) => {
+            output.push_str("[\n");
+            for (index, value) in values.iter().enumerate() {
+                indent(output, depth + 1);
+                write_json(value, depth + 1, output)?;
+                if index + 1 < values.len() {
+                    output.push(',');
+                }
+                output.push('\n');
+            }
+            indent(output, depth);
+            output.push(']');
+        }
+        Value::Object(values) if values.is_empty() => output.push_str("{}"),
+        Value::Object(values) => {
+            let mut keys = values.keys().collect::<Vec<_>>();
+            keys.sort();
+            output.push_str("{\n");
+            for (index, key) in keys.iter().enumerate() {
+                indent(output, depth + 1);
+                output.push_str(&serde_json::to_string(key).expect("JSON keys always serialize"));
+                output.push_str(": ");
+                write_json(&values[*key], depth + 1, output)?;
+                if index + 1 < keys.len() {
+                    output.push(',');
+                }
+                output.push('\n');
+            }
+            indent(output, depth);
+            output.push('}');
+        }
+    }
+    Ok(())
+}
+
+/// Serialize a report view with the Python runtime's sorted-key, two-space
+/// JSON formatting and trailing newline. Input data is never modified.
+pub fn render_json(view: &Value) -> Result<String, ViewError> {
+    let mut output = String::new();
+    write_json(view, 0, &mut output)?;
+    output.push('\n');
+    Ok(output)
+}
