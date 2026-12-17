@@ -975,6 +975,27 @@ O4, and I5. Assertions passed; this fresh export has a different digest from
 the earlier queue-count refresh because the local source snapshots changed
 between reads. Both runs are read-only and use their own pinned graph bytes.
 
+## Rust client intent lifecycle parity
+
+The Rust `portfolio-client work <intent-id>` projection now tracks canonical
+intent states (`accepted`, `running`, `waiting_decision`, and terminal states)
+in addition to work and attempt state. It validates transition source/target
+pairs against `src/ozagia/core/outcomes/records.py`, rejects intent revisions
+after terminalization, and refuses work creation, queued attempts, or direct
+attempt starts after an intent becomes terminal. It returns `intent_state` in
+the read-only JSON projection. This closes a consumer-visible mismatch where
+the prior Rust reducer could show a terminal intent's queued work as live.
+
+Focused verification after the final source and test edits:
+
+- `cargo fmt --manifest-path rust/noncore/portfolio-client/Cargo.toml -- --check` → clean.
+- `TMPDIR=/tmp cargo test --offline --locked --manifest-path rust/noncore/portfolio-client/Cargo.toml` → 10 passed (7 unit, 3 CLI).
+- `.venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_rust_python_parity_for_snapshot_brief_impact_and_critical_path tests/test_portfolio.py::test_explicit_readable_plan_with_no_recognized_tasks_is_counted` → 2 passed.
+- `.venv/bin/ruff check tests/test_portfolio.py` → clean; Rust changes are covered by Cargo formatting/tests.
+
+Rust continues to be a deliberately bounded read-only projection, not a full
+Python outcomes reducer or coordinator authority.
+
 ## Current focused verification
 
 After the latest implementation checkpoint:

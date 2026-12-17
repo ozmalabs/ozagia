@@ -64,6 +64,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
     }
     let text = std::str::from_utf8(bytes).map_err(|error| error.to_string())?;
     let mut intent_seen = false;
+    let mut intent_state = String::new();
     let mut current_revision = String::new();
     let mut current_revision_number = 0_u64;
     let mut work = std::collections::BTreeMap::<String, WorkRow>::new();
@@ -93,11 +94,18 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 }
                 current_revision_number = 1;
                 current_revision = intent_revision_hash(data)?;
+                intent_state = "accepted".to_owned();
                 intent_seen = true;
             }
             "intent.revised" => {
                 if !intent_seen {
                     return Err("intent revision precedes submission".into());
+                }
+                if matches!(
+                    intent_state.as_str(),
+                    "satisfied" | "partial" | "failed" | "cancelled"
+                ) {
+                    return Err("intent revision follows a terminal transition".into());
                 }
                 let prior = data
                     .get("parent")
@@ -114,11 +122,54 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 current_revision_number += 1;
                 current_revision = intent_revision_hash(data)?;
             }
+            "intent.transitioned" => {
+                if !intent_seen
+                    || data.get("schema").and_then(Value::as_str)
+                        != Some("ozagia.outcomes.intent_transition.v1")
+                {
+                    return Err("intent transition schema is unsupported".into());
+                }
+                let from = data
+                    .get("from_state")
+                    .and_then(Value::as_str)
+                    .ok_or("intent transition source state missing")?;
+                let to = data
+                    .get("to_state")
+                    .and_then(Value::as_str)
+                    .ok_or("intent transition target state missing")?;
+                let allowed = match from {
+                    "accepted" => matches!(
+                        to,
+                        "running"
+                            | "waiting_decision"
+                            | "satisfied"
+                            | "partial"
+                            | "failed"
+                            | "cancelled"
+                    ),
+                    "running" => matches!(
+                        to,
+                        "waiting_decision" | "satisfied" | "partial" | "failed" | "cancelled"
+                    ),
+                    "waiting_decision" => matches!(
+                        to,
+                        "running" | "satisfied" | "partial" | "failed" | "cancelled"
+                    ),
+                    _ => false,
+                };
+                if from != intent_state || !allowed {
+                    return Err("intent transition violates canonical lifecycle rules".into());
+                }
+                intent_state = to.to_owned();
+            }
             "work.added" => {
                 if !intent_seen
                     || data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.work.v1")
                 {
                     return Err("work addition lacks a prior supported intent".into());
+                }
+                if !matches!(intent_state.as_str(), "accepted" | "running") {
+                    return Err("work addition follows an inactive intent".into());
                 }
                 let id = data
                     .get("work_id")
@@ -161,6 +212,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 );
             }
             "work.transitioned" | "work.stale" => {
+                if !intent_seen {
+                    return Err("work transition precedes intent submission".into());
+                }
                 if data.get("schema").and_then(Value::as_str)
                     != Some("ozagia.outcomes.work_transition.v1")
                 {
@@ -201,6 +255,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 {
                     return Err("queued attempt schema is unsupported".into());
                 }
+                if !matches!(intent_state.as_str(), "accepted" | "running") {
+                    return Err("queued attempt follows an inactive intent".into());
+                }
                 let id = data
                     .get("work_id")
                     .and_then(Value::as_str)
@@ -237,6 +294,9 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 if data.get("schema").and_then(Value::as_str) != Some("ozagia.outcomes.attempt.v1")
                 {
                     return Err("attempt start schema is unsupported".into());
+                }
+                if !matches!(intent_state.as_str(), "accepted" | "running") {
+                    return Err("attempt start follows an inactive intent".into());
                 }
                 let id = data
                     .get("work_id")
@@ -395,13 +455,6 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 row.state = target.to_owned();
                 row.last_seq = seq;
             }
-            "intent.transitioned" => {
-                if data.get("schema").and_then(Value::as_str)
-                    != Some("ozagia.outcomes.intent_transition.v1")
-                {
-                    return Err("intent transition schema is unsupported".into());
-                }
-            }
             _ => {
                 let affects_work = (event.starts_with("work.") && event != "work.added")
                     || (event.starts_with("attempt.")
@@ -435,7 +488,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
         })
         .collect();
     Ok(
-        serde_json::json!({"intent_id":intent_id,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],            "work": rows,
+        serde_json::json!({"intent_id":intent_id,"intent_state":intent_state,"cursor":summary["cursor"],"journal_head_hash":summary["head_hash"],            "work": rows,
             "attempts": attempts.iter().map(|(work_id, attempt)| serde_json::json!({
                 "attempt_id": attempt.id,
                 "work_id": work_id,
@@ -444,6 +497,7 @@ fn project_work(bytes: &[u8], intent_id: &str) -> Result<Value, String> {
                 "revision_hash": attempt.revision_hash,
                 "last_seq": attempt.last_seq,
                 "stale": attempt.revision_hash != current_revision
+                    || work.get(work_id).is_some_and(|row| row.state == "stale")
             })).collect::<Vec<_>>(),"authority":"read_only_projection"}),
     )
 }
@@ -1057,6 +1111,124 @@ mod journal_tests {
     }
 
     #[test]
+    fn terminal_intent_cannot_accept_new_work_or_attempts() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let first_hash = required_string(&first, "record_hash").unwrap().to_owned();
+        let cancelled = lifecycle_record(
+            2,
+            Some(&first_hash),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"cancelled", "reason":"operator stop",
+                "outcome_ref":null, "decision_ref":null, "request_hash":"fixture"
+            }),
+        );
+        let second_hash = required_string(&cancelled, "record_hash")
+            .unwrap()
+            .to_owned();
+        let late_work = lifecycle_record(
+            3,
+            Some(&second_hash),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1,
+                "revision_hash":first["payload"]["revision_hash"], "state":"queued"
+            }),
+        );
+
+        assert_eq!(
+            project_work(&journal(&[first.clone(), cancelled.clone()]), "intent-1").unwrap()
+                ["intent_state"],
+            "cancelled"
+        );
+        assert!(project_work(
+            &journal(&[first.clone(), cancelled.clone(), late_work]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("work addition follows an inactive intent"));
+
+        let work_payload = serde_json::json!({
+            "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+            "kind":"task", "revision":1,
+            "revision_hash":first["payload"]["revision_hash"], "state":"queued"
+        });
+        let added = lifecycle_record(2, Some(&first_hash), "work.added", work_payload);
+        let added_hash = required_string(&added, "record_hash").unwrap().to_owned();
+        let cancelled = lifecycle_record(
+            3,
+            Some(&added_hash),
+            "intent.transitioned",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.intent_transition.v1",
+                "from_state":"accepted", "to_state":"cancelled", "reason":"operator stop",
+                "outcome_ref":null, "decision_ref":null, "request_hash":"fixture"
+            }),
+        );
+        let cancelled_hash = required_string(&cancelled, "record_hash")
+            .unwrap()
+            .to_owned();
+        let attempt = lifecycle_record(
+            4,
+            Some(&cancelled_hash),
+            "attempt.queued",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
+                "work_id":"work-1", "revision":1,
+                "revision_hash":first["payload"]["revision_hash"], "state":"queued"
+            }),
+        );
+        assert!(project_work(
+            &journal(&[first.clone(), added.clone(), cancelled.clone(), attempt]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("queued attempt follows an inactive intent"));
+
+        let direct_start = lifecycle_record(
+            4,
+            Some(&cancelled_hash),
+            "attempt.started",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-2",
+                "work_id":"work-1", "revision":1,
+                "revision_hash":first["payload"]["revision_hash"]
+            }),
+        );
+        assert!(project_work(
+            &journal(&[
+                first.clone(),
+                added.clone(),
+                cancelled.clone(),
+                direct_start
+            ]),
+            "intent-1"
+        )
+        .unwrap_err()
+        .contains("attempt start follows an inactive intent"));
+
+        let revised = lifecycle_record(
+            4,
+            Some(&cancelled_hash),
+            "intent.revised",
+            revision_payload(
+                "intent-1",
+                2,
+                Some(&first["payload"]["revision_hash"].as_str().unwrap()),
+                "late revision",
+            ),
+        );
+        assert!(
+            project_work(&journal(&[first, added, cancelled, revised]), "intent-1")
+                .unwrap_err()
+                .contains("intent revision follows a terminal transition")
+        );
+    }
+
+    #[test]
     fn queued_attempt_is_stale_after_intent_revision_changes() {
         let initial = revision_payload("intent-1", 1, None, "work");
         let revision = initial["revision_hash"].as_str().unwrap().to_owned();
@@ -1112,6 +1284,48 @@ mod journal_tests {
         )
         .unwrap_err()
         .contains("claimable pinned work"));
+    }
+
+    #[test]
+    fn explicitly_staled_work_marks_queued_attempt_stale() {
+        let initial = revision_payload("intent-1", 1, None, "work");
+        let revision = initial["revision_hash"].as_str().unwrap().to_owned();
+        let first = lifecycle_record(1, None, "intent.submitted", initial);
+        let h1 = required_string(&first, "record_hash").unwrap().to_owned();
+        let second = lifecycle_record(
+            2,
+            Some(&h1),
+            "work.added",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work.v1", "work_id":"work-1", "title":"Task",
+                "kind":"task", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h2 = required_string(&second, "record_hash").unwrap().to_owned();
+        let third = lifecycle_record(
+            3,
+            Some(&h2),
+            "attempt.queued",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.attempt.v1", "attempt_id":"attempt-1",
+                "work_id":"work-1", "revision":1, "revision_hash":revision, "state":"queued"
+            }),
+        );
+        let h3 = required_string(&third, "record_hash").unwrap().to_owned();
+        let fourth = lifecycle_record(
+            4,
+            Some(&h3),
+            "work.stale",
+            serde_json::json!({
+                "schema":"ozagia.outcomes.work_transition.v1", "work_id":"work-1",
+                "from_state":"queued", "to_state":"stale", "reason":"revoked",
+                "revision_ref":revision
+            }),
+        );
+        let projected =
+            project_work(&journal(&[first, second, third, fourth]), "intent-1").unwrap();
+        assert_eq!(projected["work"][0]["stale"], true);
+        assert_eq!(projected["attempts"][0]["stale"], true);
     }
 
     #[test]
