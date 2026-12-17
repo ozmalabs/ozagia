@@ -1,9 +1,11 @@
 //! Read-only Ratatui view over the O2 interaction snapshot.
 //!
-//! This crate only draws a snapshot. It has no event handling, dispatch, IO,
-//! or authority-bearing principal/session data.
+//! The renderer and root terminal binding consume shared interaction state.
+//! The optional TUI loop changes local mode only; it has no project IO,
+//! persistence, dispatch, or authority-bearing principal/session data.
 
-use ozagia_interaction::{InteractionSnapshot, Outcome, ReviewStatus};
+use crossterm::event::{Event as TerminalEvent, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use ozagia_interaction::{AppState, Event, InteractionSnapshot, Mode, Outcome, ReviewStatus};
 use ratatui::{
     layout::{Constraint, Direction, Layout},
     style::{Color, Modifier, Style},
@@ -11,6 +13,71 @@ use ratatui::{
     widgets::{Block, Borders, List, ListItem, Paragraph, Wrap},
     Frame,
 };
+
+/// Focus owner for root-level terminal key handling. Nested controls retain
+/// their own traversal and editing behavior.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum FocusOwner {
+    Dashboard,
+    Editor,
+    Picker,
+    Form,
+    Modal,
+    Approval,
+    Question,
+}
+
+/// Map reverse Tab to the shared mode event only when the dashboard owns focus.
+pub fn bind_mode_key(event: &TerminalEvent, focus: FocusOwner, current: Mode) -> Option<Mode> {
+    if focus != FocusOwner::Dashboard {
+        return None;
+    }
+    let TerminalEvent::Key(key) = event else {
+        return None;
+    };
+    if key.kind != KeyEventKind::Press || !is_reverse_tab(key) {
+        return None;
+    }
+    Some(current.next())
+}
+
+/// Apply one terminal event to local mode state. Returns false only for an
+/// explicit root quit key; all other unhandled events are effect-free.
+pub fn handle_root_event(state: &mut AppState, event: &TerminalEvent) -> bool {
+    if is_quit(event) {
+        return false;
+    }
+    let snapshot = state.snapshot(None);
+    if let Some(mode) = bind_mode_key(event, FocusOwner::Dashboard, snapshot.selected_mode) {
+        let _effects = state.reduce(Event::SetMode(mode));
+    }
+    true
+}
+
+fn is_reverse_tab(key: &KeyEvent) -> bool {
+    match key.code {
+        KeyCode::BackTab => key.modifiers.is_empty() || key.modifiers == KeyModifiers::SHIFT,
+        KeyCode::Tab => key.modifiers == KeyModifiers::SHIFT,
+        _ => false,
+    }
+}
+
+fn is_quit(event: &TerminalEvent) -> bool {
+    matches!(
+        event,
+        TerminalEvent::Key(KeyEvent {
+            code: KeyCode::Char('q'),
+            modifiers: KeyModifiers::NONE,
+            kind: KeyEventKind::Press,
+            ..
+        }) | TerminalEvent::Key(KeyEvent {
+            code: KeyCode::Char('c'),
+            modifiers: KeyModifiers::CONTROL,
+            kind: KeyEventKind::Press,
+            ..
+        })
+    )
+}
 
 /// Draws modes, explanation, draft, and redacted request/review/outcome status.
 pub fn render(frame: &mut Frame<'_>, snapshot: &InteractionSnapshot) {
@@ -160,9 +227,10 @@ fn escape_controls(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crossterm::event::{KeyEventState, KeyModifiers};
     use ozagia_interaction::{
-        Mode, ModeChoice, ModeSummary, PendingRequestView, PendingReviewView, Resolution, Scope,
-        ScopeKind,
+        Event as InteractionEvent, Mode, ModeChoice, ModeSummary, PendingRequestView,
+        PendingReviewView, Resolution, Scope, ScopeKind,
     };
     use ratatui::{backend::TestBackend, Terminal};
     use std::collections::BTreeMap;
@@ -225,6 +293,15 @@ mod tests {
             .join("")
     }
 
+    fn key(code: KeyCode, modifiers: KeyModifiers, kind: KeyEventKind) -> TerminalEvent {
+        TerminalEvent::Key(KeyEvent {
+            code,
+            modifiers,
+            kind,
+            state: KeyEventState::NONE,
+        })
+    }
+
     #[test]
     fn derives_mode_labels_and_renders_status_semantics() {
         let mut value = snapshot();
@@ -278,5 +355,73 @@ mod tests {
         assert!(rendered.contains("reval:1"));
         assert!(rendered.contains("fail:1"), "{rendered:?}");
         assert!(!rendered.contains("SECRET_"));
+    }
+
+    #[test]
+    fn reverse_tab_changes_mode_locally_and_preserves_other_state() {
+        let mut state = AppState::default();
+        assert!(state.set_principal_trusted(Some("tui-test-principal".into())));
+        state.draft = "keep this draft".into();
+        state.reduce(InteractionEvent::Select {
+            mode: Mode::Project,
+            selection: Some("project-a".into()),
+        });
+        let before_draft = state.draft.clone();
+        let before_selection = state.selections.clone();
+        for expected in [Mode::Setup, Mode::Project, Mode::Agentic, Mode::Auto] {
+            assert!(handle_root_event(
+                &mut state,
+                &key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press)
+            ));
+            assert_eq!(state.mode, expected);
+            assert_eq!(state.draft, before_draft);
+            assert_eq!(state.selections, before_selection);
+            assert!(state.pending.is_empty());
+        }
+    }
+
+    #[test]
+    fn quit_keys_are_press_only_and_paste_is_never_a_command() {
+        assert!(!handle_root_event(
+            &mut AppState::default(),
+            &key(KeyCode::Char('q'), KeyModifiers::NONE, KeyEventKind::Press)
+        ));
+        assert!(!handle_root_event(
+            &mut AppState::default(),
+            &key(
+                KeyCode::Char('c'),
+                KeyModifiers::CONTROL,
+                KeyEventKind::Press
+            )
+        ));
+        assert!(handle_root_event(
+            &mut AppState::default(),
+            &key(
+                KeyCode::Char('q'),
+                KeyModifiers::NONE,
+                KeyEventKind::Release
+            )
+        ));
+        let mut state = AppState::default();
+        assert!(handle_root_event(
+            &mut state,
+            &TerminalEvent::Paste("q\u{1b}[Z".into())
+        ));
+        assert_eq!(state.mode, Mode::Auto);
+    }
+
+    #[test]
+    fn reverse_tab_is_not_a_mode_shortcut_inside_nested_focus() {
+        let event = key(KeyCode::BackTab, KeyModifiers::NONE, KeyEventKind::Press);
+        for focus in [
+            FocusOwner::Editor,
+            FocusOwner::Picker,
+            FocusOwner::Form,
+            FocusOwner::Modal,
+            FocusOwner::Approval,
+            FocusOwner::Question,
+        ] {
+            assert_eq!(bind_mode_key(&event, focus, Mode::Auto), None);
+        }
     }
 }
