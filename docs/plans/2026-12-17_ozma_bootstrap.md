@@ -253,12 +253,15 @@ journal authority. The preserved B4→MR1 offline canary passed (1 test):
 This confirms replay/request scope and Rust evaluator binding only; route inputs
 are fixture-supplied, with no live qualification, dispatch, or B2 authority.
 Offline existing verification: `.venv/bin/python -m pytest -q
- tests/test_harness_native.py` → 64 passed. This includes scripted provider
-inspect/edit/test flows, a transactional edit receipt, usage/cost accounting,
-and HTTP deadline interruption. It does not prove a full B4 journey with
-checkpoint persistence, interrupted-tool resume without duplicate effect, or
-independent review. Do not promote B4/B5 or claim OMP/Codex replacement from
-this evidence.
+ tests/test_harness_native.py` → 64 passed. In addition, the preserved
+B4 acceptance fixture passed against this branch's `src`:
+`PYTHONPATH="$ROOT/src" PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 "$ROOT/.venv/bin/python" -m pytest -q -p no:cacheprovider /tmp/opencode/ozagia-bootstrap-b4/tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply`
+→ 1 passed. It exercised lost edit reply, workspace reconciliation without
+replaying the candidate edit, fresh recovery brief, repair receipt, rerun, and
+independent verifier/reopen/correction in its disposable fixture. This remains
+scripted fixture evidence; it does not establish B2 durable journal crash
+recovery, cross-process coordinator restart, or actual portfolio worker
+transfer. Do not promote B5 or claim OMP/Codex replacement from this evidence.
 
 MR1 preview checkpoint: `cd rust/noncore/route-policy && cargo fmt -- --check`
 and `cargo test --locked --offline` pass (14 tests: six portfolio binding/risk-
