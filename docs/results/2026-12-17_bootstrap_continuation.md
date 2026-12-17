@@ -4203,3 +4203,44 @@ project write was involved. This confirms the local component seam only; the
 bootstrap exit still requires an authorized current-source task, B2/G2 and
 host-lease integration, independently authorized acceptance and a clean-start
 portfolio run with incumbents absent.
+
+Current B5 concurrency and refusal canaries were also rerun:
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-b5 .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_split_project_runner.py::test_parallel_disjoint_native_workers_use_isolated_checkouts tests/test_split_project_runner.py::test_native_verifier_failure_keeps_dependent_consumer_gated tests/test_split_project_runner.py::test_native_verifier_pass_is_refused_after_candidate_drift tests/test_split_project_runner.py::test_native_split_recovery_across_controller_sigkill
+```
+
+Result: 4 passed in 3.55s. These cover parallel native writers on disjoint
+worktrees with dependent serialization, failed verifier leaving downstream work
+gated, candidate drift refusing a passed verifier receipt, and a SIGKILL during
+an in-flight process verifier without duplicate launches on resume. This
+synthetic fixture evidence does not supply shared host lease enforcement,
+production B2 claim authority, or live dispatch approval.
+
+## Fresh B0-B1 graph, queue and importer safety audit
+
+On the current checkout, `tests/test_portfolio.py tests/test_cli.py` passed 82
+tests and Ruff passed on the portfolio implementation, CLI and tests. Four
+explicit edge-case regressions also passed: revoked-scope filtering before
+hidden plan reads, stale CI not proving completion, dirty/stale source pins
+remaining unknown, and malformed impact-link diagnostics remaining scoped.
+
+A fresh graph export from the explicit `.ozagia/portfolio.json` manifest was
+piped unchanged to the Rust queue CLI. Both shared snapshot
+`1cf556efefb392fe593195416a9005c8eaa6790d2dc9c9c9a644af9e5f0aa80d`. Graph
+contains 6 members, 7 plans, 127 task rows, 146 edges, 5 digest-only rejected
+rows and 1 unresolved link; omissions and ambiguous IDs are zero. Queue reports
+0 candidates, 67 blocked, 60 unknown, 0 verified-done and 0 ambiguous. All 127
+CI states are unknown. Therefore current portfolio export has no eligible
+unclaimed work; these counts are snapshot facts, not evidence of completeness
+or acceptance.
+
+Commands:
+
+```sh
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-b1-audit .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py tests/test_cli.py
+.venv/bin/ruff check src/ozagia/core/portfolio.py src/ozagia/portfolio_cli.py tests/test_portfolio.py src/ozagia/cli.py
+TMPDIR=/tmp .venv/bin/python -m ozagia portfolio graph --manifest .ozagia/portfolio.json --json > /tmp/ozagia-bootstrap-final-current-graph.json
+TMPDIR=/tmp CARGO_TARGET_DIR=/applications/data/projects/ozmadev/.ozagia-bootstrap-b2-build/target CARGO_BUILD_JOBS=1 cargo run --quiet --offline --locked --manifest-path rust/noncore/portfolio-queue/Cargo.toml < /tmp/ozagia-bootstrap-final-current-graph.json > /tmp/ozagia-bootstrap-final-current-queue.json
+TMPDIR=/tmp OZAGIA_STATE_DIR=/tmp/ozagia-bootstrap-current-b1-audit .venv/bin/python -m pytest -q -p no:cacheprovider tests/test_portfolio.py::test_scoped_cli_filters_members_and_links_before_plan_reads tests/test_portfolio.py::test_stale_ci_cannot_make_completed_task_verified tests/test_portfolio.py::test_dirty_or_stale_source_revision_cannot_prove_task_readiness tests/test_portfolio.py::test_non_array_impact_links_are_rejected_and_scoped_diagnostics_stay_private
+```
