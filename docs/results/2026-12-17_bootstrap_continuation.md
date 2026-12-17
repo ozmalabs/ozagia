@@ -4105,3 +4105,27 @@ tests; admission passed 18 tests; queue passed 27 tests. The first attempt set
 with `TMPDIR=/tmp` passed. The integration emitted nine unused-code warnings
 from its binary test harness; these do not affect the passing assertions. No
 source graph, journal, workspace, or external checkout was written.
+
+## OzmaOS host-lease API gate
+
+Inspected OzmaOS `core/ozmad/src/model/resource_graph_lease.rs` and the SDK's
+RL1 boundary. OzmaOS exposes `DurableResourceGraphLeaseModel::{open,
+open_on_kernel_boot,open_for_boot,observe_node,observe_node_sequence,grant,
+grant_on_node,renew,begin_fence,confirm_fence,authorize,lease,held_capacity,
+record_reclamation_receipt}`. The durable wrapper serializes state transitions
+and keeps leases held across a changed boot; renewal CAS binds the existing
+lease ID, owner, lease epoch, OS fencing token, expiry and TTL, while preserving
+the OS fencing token. Fence confirmation needs an accepted newer token and
+explicit effect-drained acknowledgement; reclamation receipts are separate.
+
+This is a deterministic host model/wrapper, explicitly not a mesh authority or
+backend fencing proof. The inspected OzmaOS path is not yet connected to the
+B3 coordinator or the B2 adapter. There is no safe bootstrap-only join: calling
+these functions from this branch would invent authenticated host identity,
+capacity observations, workload digest binding, and the backend fence
+acknowledgement. Those facts must come from the OzmaOS host owner and actual
+backend; do not synthesize them in fixtures or claim that `grant` means an
+external lease exists. B3 remains gated before any effect. The exact next
+interface boundary is an OzmaOS-owned authenticated adapter returning a
+persisted host lease receipt and fencing identity, with its test authority
+clearly separate from the deterministic model.
