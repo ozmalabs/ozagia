@@ -55,7 +55,13 @@ def test_runner_advances_native_frontier_and_pins_receipts(tmp_path):
     assert {r['work_id']: r['state'] for r in detail['work']} == dict.fromkeys([first, second, milestone], 'completed')
     assert len(detail['evidence']) == 2
     assert len(store.materialize().quota_settlements) == 3
-    restarted = ProjectRunner(store, intent, policy, lambda *_: pytest.fail('must not replay'), verify)
+    reopened_store = OutcomeStore(store.root, state_dir=tmp_path / 'state', actor=ACTOR)
+    replayed = reopened_store.inspect(intent)
+    assert replayed['cursor'] == store.inspect(intent)['cursor']
+    assert {row['work_id']: row['state'] for row in replayed['work']} == dict.fromkeys(
+        [first, second, milestone], 'completed')
+    restarted = ProjectRunner(reopened_store, intent, policy,
+                              lambda *_: pytest.fail('must not replay'), verify)
     assert restarted.tick() == 'complete'
 
 
