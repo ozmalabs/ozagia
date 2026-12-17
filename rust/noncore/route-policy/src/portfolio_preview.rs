@@ -34,7 +34,6 @@ struct PortfolioSnapshot {
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct Member {
     id: String,
 }
