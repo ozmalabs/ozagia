@@ -20,8 +20,10 @@ The host must inject trusted interfaces:
   authenticators without the combined context fail closed.
 - `ProjectSource` produces the project workspace payload after applying the
   route's visibility filter and exact project/limit query. This source is not
-  implemented here; Python remains the reference for `local_writes` and the
-  full workspace payload.
+  implemented here. Its `local_writes_enabled` host policy is combined by the
+  route with the authenticated caller state to add the Python-compatible
+  `local_writes` response field. Python remains the reference for the full
+  workspace payload.
 - `StatusSource` produces the actual status payload. No production source is
   implemented here; tests use an in-memory fake.
 - `ApertureSource` produces the available aperture catalog.

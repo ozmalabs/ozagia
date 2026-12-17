@@ -159,6 +159,13 @@ pub trait ProjectSource: Send + Sync + 'static {
     /// Host projection must apply the supplied visibility filter before it
     /// returns project data.
     fn projects(&self, query: &ProjectQuery) -> Result<Value, ProjectSourceError>;
+
+    /// Whether the host accepts local writes before project-role checks.
+    /// The route combines this with the authenticated caller state, matching
+    /// the Python console's `local_writes` response field.
+    fn local_writes_enabled(&self) -> bool {
+        false
+    }
 }
 
 /// Parameters for one read-only graph view. The host source owns graph and
@@ -737,6 +744,10 @@ fn projects_response(state: ApiState, query: RawQuery, auth: AuthContext, head: 
         Ok(request) => request,
         Err(error) => return error_response(error.status, error.code, &error.message, head),
     };
+    let signed_in = matches!(
+        auth.outcome,
+        AuthOutcome::SystemToken | AuthOutcome::SystemOidc | AuthOutcome::NonSystemOidc
+    );
     let Some(access) = auth.project_access else {
         return error_response(
             StatusCode::FORBIDDEN,
@@ -762,12 +773,25 @@ fn projects_response(state: ApiState, query: RawQuery, auth: AuthContext, head: 
         visible_project_ids,
         limit: request.limit,
     };
-    match state
+    let source = state
         .project_source
-        .expect("project route has an injected source")
-        .projects(&query)
-    {
-        Ok(payload) => json_response(StatusCode::OK, payload, head),
+        .expect("project route has an injected source");
+    match source.projects(&query) {
+        Ok(mut payload) => match payload.as_object_mut() {
+            Some(object) => {
+                object.insert(
+                    "local_writes".into(),
+                    Value::Bool(source.local_writes_enabled() && signed_in),
+                );
+                json_response(StatusCode::OK, payload, head)
+            }
+            None => error_response(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "projects_unavailable",
+                "projects are unavailable",
+                head,
+            ),
+        },
         Err(_) => error_response(
             StatusCode::SERVICE_UNAVAILABLE,
             "projects_unavailable",

@@ -92,6 +92,7 @@ struct FakeProjects {
     calls: AtomicUsize,
     queries: Mutex<Vec<ProjectQuery>>,
     fail: AtomicBool,
+    writes_enabled: AtomicBool,
 }
 
 impl ProjectSource for FakeProjects {
@@ -103,6 +104,10 @@ impl ProjectSource for FakeProjects {
         } else {
             Ok(json!({"schema": "ozagia.projects.v1", "project_id": query.project_id}))
         }
+    }
+
+    fn local_writes_enabled(&self) -> bool {
+        self.writes_enabled.load(Ordering::SeqCst)
     }
 }
 
@@ -783,6 +788,8 @@ async fn project_route_passes_only_host_authorized_scope_to_source() {
     )
     .await;
     assert_eq!(response.status(), StatusCode::OK);
+    let payload: Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(payload["local_writes"], false);
     let query = source.queries.lock().unwrap()[0].clone();
     assert_eq!(query.project_id.as_deref(), Some("project-a"));
     assert_eq!(
@@ -790,6 +797,25 @@ async fn project_route_passes_only_host_authorized_scope_to_source() {
         Some(vec!["project-a".into(), "project-b".into()])
     );
     assert_eq!(query.limit, 25);
+}
+
+#[tokio::test]
+async fn project_route_projects_local_writes_from_host_policy_and_sign_in() {
+    let source = Arc::new(FakeProjects::default());
+    source.writes_enabled.store(true, Ordering::SeqCst);
+    let access = ozagia_status_api::project_access::ProjectAccess::from_roles(
+        std::collections::BTreeMap::from([("project-a".to_owned(), ProjectRole::Viewer)]),
+    );
+    let app = project_app(Some(access), source);
+
+    let signed_in = request(app.clone(), Method::GET, "/api/projects", Some("user-oidc")).await;
+    let public = request(app, Method::GET, "/api/projects", Some("public-read-only")).await;
+    assert_eq!(signed_in.status(), StatusCode::OK);
+    assert_eq!(public.status(), StatusCode::OK);
+    let signed_in: Value = serde_json::from_slice(&body(signed_in).await).unwrap();
+    let public: Value = serde_json::from_slice(&body(public).await).unwrap();
+    assert_eq!(signed_in["local_writes"], true);
+    assert_eq!(public["local_writes"], false);
 }
 
 #[tokio::test]
