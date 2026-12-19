@@ -145,6 +145,64 @@ def reconcile(folder, report, graph):
     )
 
 
+GATES = {
+    "B0": (
+        ("inventory", "parity", "portfolio"),
+        "Confirm command coverage, writer ownership and gaps",
+    ),
+    "B1": (
+        ("parity", "portfolio", "reimport"),
+        "Review partial critical path and unresolved source links",
+    ),
+    "B2": (("journal",), "Accept journal scope and independent recovery evidence"),
+    "B3": (
+        ("admission", "journal"),
+        "Trusted claim authority, host lease and G2 required for writes",
+    ),
+    "B4": (("recovery",), "Review scripted fixture recovery and costs; no live inference credit"),
+    "B5": (("coordination", "journal"), "Review disposable producer/consumer and restart evidence"),
+    "B6": ((), "Operator-approved live pilot, scope release/claim and rollback drill required"),
+}
+
+
+def gate_packet(graph, report, review):
+    if review.get("consistent") is not True or report["snapshot"] != graph["snapshot_digest"]:
+        raise ValueError("unreconciled evidence")
+    tasks = {
+        t["local_id"]: t
+        for t in graph["tasks"]
+        if t["project"] == "ozagia-bootstrap" and t["plan"] == "ozma-bootstrap-01"
+    }
+    gates = {}
+    for name, (labels, remaining) in GATES.items():
+        task = tasks[name]
+        gates[task["id"]] = dict(
+            source=task["source"],
+            line=task["line"],
+            requirement=task["summary"],
+            readiness=task["readiness"],
+            owner=task["owner"],
+            needs=task["needs"],
+            blockers=task["blockers"],
+            evidence={
+                label: dict(
+                    record=report["checks"][label]["record"], sha256=review["observations"][label]
+                )
+                for label in labels
+            },
+            remaining=remaining,
+            acceptance=None,
+        )
+    return dict(
+        snapshot=report["snapshot"],
+        pins=report["pins"],
+        gates=gates,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
 def register(work, graph):
     report = json.loads((work.state / "bootstrap.json").read_bytes())
     checks = report["checks"]
@@ -174,12 +232,29 @@ def register(work, graph):
     stages = json.loads((work.state / "implementation.json").read_bytes())
     if stages["snapshot"] != work.snapshot:
         raise ValueError("stale implementation summary")
+    packet = None
+    if review.get("consistent") is True:
+        packet = work.add(
+            "ozagia-bootstrap",
+            "gate-packet-v1",
+            report,
+            lambda: gate_packet(graph, report, review),
+            parents=[key],
+        )
+        if packet in work.results:
+            for task in work.results[packet]["gates"]:
+                entry = stages["requirements"].get(task)
+                if entry and entry["stage"] == "adapter_required":
+                    entry.update(stage="evidence_review", gate_packet=packet)
+            save(work.state / "implementation.json", stages)
     save(
         work.state / "handover-review.json",
         dict(
             snapshot=work.snapshot,
             pins=report["pins"],
             record=key,
+            gate_packet=packet,
+            packet_status=work.records[packet]["status"] if packet else None,
             status=work.records[key]["status"],
             consistent=review.get("consistent"),
             unmet_checks=review.get("failures"),

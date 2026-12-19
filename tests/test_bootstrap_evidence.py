@@ -7,6 +7,39 @@ from ozagia.core import bootstrap_evidence as evidence
 from ozagia.core.work_generation import Worklist
 
 
+def test_gate_packet_never_promotes_a_blocked_task():
+    from ozagia.core.bootstrap_review import GATES, gate_packet
+
+    tasks = [
+        dict(
+            id="ozagia-bootstrap:ozma-bootstrap-01:" + name,
+            local_id=name,
+            project="ozagia-bootstrap",
+            plan="ozma-bootstrap-01",
+            source="plan.md",
+            line=i,
+            owner="unknown",
+            summary=name,
+            needs=["B0"],
+            blockers=["B0"],
+            readiness="blocked",
+        )
+        for i, name in enumerate(GATES, 1)
+    ]
+    graph = dict(snapshot_digest="s", tasks=tasks)
+    labels = {label for names, _ in GATES.values() for label in names}
+    report = dict(snapshot="s", pins={}, checks={k: dict(record=k) for k in labels})
+    review = dict(consistent=True, observations={k: "digest" for k in labels})
+    packet = gate_packet(graph, report, review)
+    assert not packet["live_handover"] and not packet["dispatch_authorized"]
+    assert all(
+        g["readiness"] == "blocked" and g["acceptance"] is None for g in packet["gates"].values()
+    )
+    assert not packet["gates"][tasks[-1]["id"]]["evidence"]
+    with pytest.raises(ValueError):
+        gate_packet(graph, report, dict(review, consistent=False))
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest
