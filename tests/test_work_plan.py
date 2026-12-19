@@ -7,6 +7,7 @@ from ozagia.core.work_plan import inventory, plan, regression, mutant
 from ozagia.core.regression_review import review
 from ozagia.core.coverage_probe import probes, measure, change
 from ozagia.core.boundary_review import Interval, propose_boundary
+from ozagia.core.fixture_review import fixture_review
 
 
 def example():
@@ -100,3 +101,23 @@ class Ticket(unittest.TestCase):
         assert result['attempts'][-1]['control']['failures']==1
         with pytest.raises(ValueError):
             propose_boundary(files,dict(record,mutant_sha256='old'),policy,tmp_path)
+
+
+@pytest.mark.skipif(not shutil.which('bwrap'), reason='requires network isolation')
+def test_fixture_review_is_scoped_and_does_not_qualify(tmp_path):
+    packet, _ = example()
+    fixture = 'conformance/golden/sample.json'
+    test = 'conformance/test_fixture.py'
+    packet['task']['summary'] = f'Validate `{fixture}`'
+    files = {fixture:b'{}',test:b'''import unittest
+from pathlib import Path
+class Example(unittest.TestCase):
+    def test_fixture(self): self.assertEqual(Path('conformance/golden/sample.json').read_bytes(), b'{}')
+'''}
+    result = fixture_review(packet,files,test,fixture,tmp_path)
+    assert result['status']=='suite_passed' and result['qualification']=='unassessed'
+    files[fixture] = b'[]'
+    assert fixture_review(packet,files,test,fixture,tmp_path)['status']=='blocked'
+    files['spec/extra.py'] = b''
+    with pytest.raises(ValueError):
+        fixture_review(packet,files,test,fixture,tmp_path)

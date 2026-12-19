@@ -68,10 +68,16 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
         save(record, entry)
         try:
             result = jobs[selected][1](packets[selected])
-            if (result['status'] not in ('review_required', 'blocked') or result['task'] != selected
+            if (result['status'] not in ('review_required', 'blocked', 'suite_passed') or result['task'] != selected
                     or result['snapshot'] != snapshot or result['dispatch_authorized'] is not False
                     or result['approval'] is not None):
                 raise ValueError('unexpected job result')
+            if result['status']=='suite_passed':
+                evidence = result['result']
+                if (result['revision'] != packets[selected]['revision'] or not result['inputs']
+                        or type(evidence['count']) is not int or evidence['count'] < 1
+                        or evidence['errors'] != [] or evidence['failures'] != 0):
+                    raise ValueError('missing suite evidence')
             entry.update(status=result['status'], evidence=result)
         except Exception as exc:
             entry.update(status='blocked', error=type(exc).__name__)

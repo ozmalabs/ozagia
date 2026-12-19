@@ -10,7 +10,7 @@ from ozagia.core.work_plan import mutant, regression
 
 
 RUN = '''import json,sys,unittest,io
-sys.path[:0]=['conformance/suites/core','tools']
+sys.path[:0]=['conformance/suites/core','conformance','tools']
 suite=unittest.defaultTestLoader.loadTestsFromName(sys.argv[1])
 result=unittest.TextTestRunner(stream=io.StringIO()).run(suite)
 if not result.testsRun or result.skipped or result.expectedFailures or result.unexpectedSuccesses:
@@ -23,7 +23,7 @@ def sandbox(files, test, scratch):
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         for name, raw in files.items():
             path = PurePosixPath(name)
-            if path.is_absolute() or '..' in path.parts or path.suffix != '.py':
+            if path.is_absolute() or '..' in path.parts or path.suffix not in ('.py','.json','.md'):
                 raise ValueError('invalid inventory path')
             target = Path(tmp)/name
             target.parent.mkdir(parents=True, exist_ok=True)
