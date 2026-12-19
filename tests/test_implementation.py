@@ -5,10 +5,44 @@ from ozagia.core.implementation import implement, prerequisite
 from ozagia.core.work_generation import Worklist
 
 
+def test_individually_acyclic_proposals_may_form_a_cycle():
+    from ozagia.core.implementation import combined_ranges, propose_ranges, verify_ranges
+
+    member = dict(root=".", revision="r")
+    index = {}
+
+    def git(*args):
+        return b"| A1 | x | y | z | B1-B2 |\n| B1 | x | y | z | A1-A2 |\n"
+
+    for n, name in enumerate(["A1", "B1", "A2", "B2"], 1):
+        token = "B1-B2" if name.startswith("A") else "A1-A2"
+        index["a:p:" + name] = dict(
+            project="a",
+            plan="p",
+            local_id=name,
+            line=n,
+            source="plan",
+            needs=[token],
+            unknown_dependencies=[token],
+        )
+    pairs = []
+    for task in ("a:p:A1", "a:p:B1"):
+        row = index[task]
+        token = row["needs"][0]
+        p = propose_ranges(
+            dict(row, task=task, prerequisites={token: prerequisite(token, task, index, {})}),
+            member,
+            git,
+        )
+        pairs.append((p, verify_ranges(p, member, git, index, {})))
+    assert combined_ranges(pairs[:1], {"a": member}, index, {}, git)["verified"]
+    assert combined_ranges(pairs, {"a": member}, index, {}, git)["cycle"]
+
+
 def test_range_verifier_rejects_missing_middle_and_unrelated_edits():
     from ozagia.core.implementation import propose_ranges, verify_ranges
 
-    raw = b"| G | I1-I3 |\n"
+    raw = b"| G | x | y | I1-I3 pilots | I1-I3 |\n"
     member = dict(root=".", revision="r")
     index = {"a:p:" + n: dict(local_id=n, project="a", plan="p") for n in ("G", "I1", "I2", "I3")}
     index["a:p:G"].update(line=1, source="plan", needs=["I1-I3"], unknown_dependencies=["I1-I3"])
@@ -24,6 +58,7 @@ def test_range_verifier_rejects_missing_middle_and_unrelated_edits():
 
     p = propose_ranges(checked, member, git)
     assert verify_ranges(p, member, git, index, {})["verified"]
+    assert "I1-I3 pilots | I1, I2, I3" in p["replacement"]
     assert not verify_ranges(dict(p, replacement="other"), member, git, index, {})["verified"]
     p["changes"]["I1-I3"].pop(1)
     assert not verify_ranges(p, member, git, index, {})["verified"]

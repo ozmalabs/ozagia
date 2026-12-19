@@ -104,10 +104,12 @@ def propose_ranges(checked, member, git):
     for token, decision in checked["prerequisites"].items():
         if decision["status"] != "proposed" or len(decision["depends_on"]) < 2:
             continue
-        if lines[n].count(token) != 1:
+        cells = lines[n].split("|")
+        if len(cells) < 7 or cells[5].count(token) != 1:
             raise ValueError("ambiguous anchor")
         names = [t.rsplit(":", 1)[1] for t in decision["depends_on"]]
-        lines[n] = lines[n].replace(token, ", ".join(names))
+        cells[5] = cells[5].replace(token, ", ".join(names))
+        lines[n] = "|".join(cells)
         changes[token] = names
     if not changes:
         raise ValueError("no applicable range")
@@ -160,7 +162,13 @@ def verify_ranges(proposal, member, git, index, edges):
             if right != expected:
                 return {"verified": False}
         targets.extend(lookup[name] for name in names)
-        lines[n] = lines[n].replace(token, ", ".join(names), 1)
+        parts = lines[n].split("|", 5)
+        if len(parts) != 6 or "|" not in parts[-1]:
+            return {"verified": False}
+        field, tail = parts[-1].split("|", 1)
+        if token not in [v.strip() for v in re.split("[,;]", field)]:
+            return {"verified": False}
+        lines[n] = "|".join(parts[:-1] + [field.replace(token, ", ".join(names), 1), tail])
     sorter = graphlib.TopologicalSorter(edges)
     sorter.add(task, *targets)
     sorter.prepare()
@@ -214,6 +222,59 @@ def verify_test_rename(proposal, source, module, mounts, scratch, objects):
     return dict(verified=ok, before=before, after=after, scope="test name only")
 
 
+def combined_ranges(pairs, members, index, edges, git):
+    """Check the complete proposed graph and reproduce a single review diff per plan."""
+    sorter = graphlib.TopologicalSorter(edges)
+    plans = {}
+    added = []
+    for proposal, check in pairs:
+        task = proposal["task"]
+        row = index[task]
+        member = members[row["project"]]
+        if not check.get("verified") or check != verify_ranges(proposal, member, git, index, edges):
+            raise ValueError("unverified proposal")
+        name = row["project"] + ":" + row["plan"]
+        edits = plans.setdefault(
+            name,
+            dict(
+                path=row["source"],
+                revision=member["revision"],
+                base=proposal["base"],
+                lines={},
+                project=row["project"],
+            ),
+        )
+        if (
+            row["line"] in edits["lines"]
+            or edits["base"] != proposal["base"]
+            or row["source"] != edits["path"]
+        ):
+            raise ValueError("overlapping or divergent edits")
+        edits["lines"][row["line"]] = proposal["replacement"]
+        sorter.add(task, *check["targets"])
+        added.extend(
+            [task, target] for target in check["targets"] if target not in edges.get(task, ())
+        )
+    try:
+        sorter.prepare()
+    except graphlib.CycleError as exc:
+        return dict(verified=False, cycle=exc.args[1], approval=None, dispatch_authorized=False)
+    for plan in plans.values():
+        path = plan["path"]
+        raw = git(Path(members[plan["project"]]["root"]), "show", plan["revision"] + ":" + path)
+        if sha256(raw).hexdigest() != plan["base"]:
+            raise ValueError("base changed")
+        before = raw.decode().splitlines(keepends=True)
+        after = before.copy()
+        for number, replacement in plan.pop("lines").items():
+            after[number - 1] = replacement
+        plan["candidate_sha256"] = sha256("".join(after).encode()).hexdigest()
+        plan["diff"] = "".join(difflib.unified_diff(before, after, "a/" + path, "b/" + path))
+    return dict(
+        verified=True, plans=plans, proposed_edges=added, approval=None, dispatch_authorized=False
+    )
+
+
 def implement(work, ranked, graph, git, adapters, *, range_plans=(), restricted=()):
     """Only a registered adapter can propose files. A separate callback must verify them."""
     if not ranked:
@@ -250,7 +311,7 @@ def implement(work, ranked, graph, git, adapters, *, range_plans=(), restricted=
         if (project, index[task]["plan"]) in range_plans and any(
             len(v.get("depends_on", [])) > 1 for v in checked["prerequisites"].values()
         ):
-            version = "ranges-v1"
+            version = "ranges-v2"
 
             def propose(c, m=member):
                 return propose_ranges(c, m, git)
@@ -287,9 +348,34 @@ def implement(work, ranked, graph, git, adapters, *, range_plans=(), restricted=
                 if work.results[test].get("verified") is True
                 else "verification_failed"
             )
+    batch = None
+    if all(
+        v["stage"] in ("review_required", "adapter_required", "dependency_review", "design_only")
+        for v in rows.values()
+    ):
+        parents = [
+            k
+            for task, v in rows.items()
+            if v["stage"] == "review_required"
+            and (index[task]["project"], index[task]["plan"]) in range_plans
+            and "changes" in work.results[v["proposal"]]
+            for k in (v["proposal"], v["verification"])
+        ]
+        if parents:
+            pairs = [
+                (work.results[p], work.results[t]) for p, t in zip(parents[::2], parents[1::2])
+            ]
+            batch = work.add(
+                "ozagia",
+                "combined-ranges-v1",
+                {},
+                lambda: combined_ranges(pairs, members, index, edges, git),
+                parents=parents,
+            )
     save(
         work.state / "implementation.json",
         {
+            "combined_ranges": batch,
             "snapshot": work.snapshot,
             "requirements": rows,
             "approval": None,
