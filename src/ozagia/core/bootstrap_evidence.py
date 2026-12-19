@@ -15,7 +15,9 @@ from ozagia.core.work_generation import digest
 from ozagia.core.round_loop import save
 
 
-def inventory(graph, git):
+def inventory(graph, git, runtime):
+    from ozagia.core.writer_review import inspect_writers
+
     (member,) = [m for m in graph["members"] if m["id"] == "ozagia-bootstrap"]
     root, rev = Path(member["root"]), member["revision"]
     commands = tomllib.loads(git(root, "show", rev + ":pyproject.toml").decode())["project"][
@@ -44,6 +46,7 @@ def inventory(graph, git):
         revision=rev,
         commands=commands,
         writer_candidates=writers,
+        writer_evidence=inspect_writers(member, git, runtime),
         tools=[p for p in files if "tool" in p or p.endswith("Cargo.toml")],
         members={
             m["id"]: dict(
@@ -190,6 +193,18 @@ def reimport(graph, batch, proposals, importer, git):
 
 
 SUITES = {
+    "writers": (
+        "pytest",
+        "tests/test_outcomes.py::test_idempotent_duplicate_and_payload_conflict",
+        "tests/test_outcomes.py::test_torn_tail_is_truncated_on_recovery",
+        "tests/test_outcomes.py::test_malformed_interior_fails_closed",
+        "tests/test_outcomes.py::test_concurrent_process_writers_serialize",
+        "tests/test_evidence_store.py::test_concurrent_duplicate_writes_store_one_record",
+        "tests/test_evidence_store.py::test_malformed_interior_line_fails_closed",
+        "tests/test_edit_txn.py::test_toctou_change_between_read_and_replace_is_refused",
+        "tests/test_edit_txn.py::test_two_writes_in_one_second_keep_distinct_backups",
+        "tests/test_edit_txn.py::test_adapters_write_only_through_the_txn_helper",
+    ),
     "journal": ("cargo", "project-task-journal"),
     "admission": ("cargo", "portfolio-admission"),
     "portfolio": ("pytest", "tests/test_portfolio.py"),
@@ -200,7 +215,14 @@ SUITES = {
         "tests/test_split_project_runner.py",
     ),
 }
-EXPECTED = {"journal": 58, "admission": 19, "portfolio": 41, "coordination": 44, "recovery": 1}
+EXPECTED = {
+    "journal": 58,
+    "admission": 19,
+    "portfolio": 41,
+    "coordination": 44,
+    "recovery": 1,
+    "writers": 9,
+}
 
 
 def rust_inventory(text):
@@ -326,7 +348,7 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
         keys[label] = key
         return key
 
-    inv = add("inventory", lambda: inventory(graph, git), heavy=False)
+    inv = add("inventory", lambda: inventory(graph, git, runtime), heavy=True)
     if inv in work.results:
         add("parity", lambda: parity(graph, queue, manifest, importer, client, client_hash), [inv])
     for label in SUITES:

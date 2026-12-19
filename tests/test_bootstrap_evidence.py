@@ -7,6 +7,28 @@ from ozagia.core import bootstrap_evidence as evidence
 from ozagia.core.work_generation import Worklist
 
 
+def test_writer_boundary_requires_append_under_lock():
+    from ozagia.core.writer_review import inspect_boundary
+
+    raw = b"class OutcomeStore:\n def _execute(self):\n  with _locked(self):\n   replay()\n   append()\n"
+    spec = {"OutcomeStore._execute": ("_locked", "replay", "append")}
+    assert inspect_boundary(raw, spec)["anchors"]["OutcomeStore._execute"][-1]["line"] == 5
+    with pytest.raises(ValueError):
+        inspect_boundary(raw.replace(b"   append()", b"  append()"), spec)
+
+
+def test_triage_reserves_operator_decisions_for_conflicts(tmp_path):
+    from ozagia.core.bootstrap_review import triage
+
+    w = Worklist(tmp_path, "a" * 64, None)
+    stages = dict(requirements={"t": dict(stage="adapter_required")}, combined_ranges="batch")
+    report = triage(stages, None, w)
+    assert not report["operator_decisions"] and report["engineering"]["adapter_required"] == ["t"]
+    assert not report["dispatch_authorized"] and report["approval"] is None
+    w.results["batch"] = dict(verified=False, cycle=["x", "y", "x"])
+    assert triage(stages, None, w)["operator_decisions"][0]["tasks"] == ["x", "y", "x"]
+
+
 def test_gate_packet_never_promotes_a_blocked_task():
     from ozagia.core.bootstrap_review import GATES, gate_packet
 

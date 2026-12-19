@@ -9,6 +9,12 @@ from ozagia.core.round_loop import save
 
 
 REQUIRED = {
+    "writers": (
+        "test_concurrent_process_writers_serialize",
+        "test_concurrent_duplicate_writes_store_one_record",
+        "test_toctou_change_between_read_and_replace_is_refused",
+        "test_adapters_write_only_through_the_txn_helper",
+    ),
     "journal": (
         "admission_evidence_is_atomic_and_replays_with_claim_receipt",
         "pause_steer_resume_revoke_are_durable_and_epoch_fenced",
@@ -102,6 +108,10 @@ def reconcile(folder, report, graph):
         elif label == "inventory":
             valid = bool(
                 data["commands"]
+                and set(data["writer_evidence"]["boundaries"])
+                == {"outcome journal", "evidence records", "task run events", "source edits"}
+                and data["writer_evidence"]["project_journal"]["authority"] is None
+                and data["writer_evidence"]["project_journal"]["production_writer"] == "unverified"
                 and data["members"]
                 == {
                     m["id"]: dict(
@@ -147,8 +157,8 @@ def reconcile(folder, report, graph):
 
 GATES = {
     "B0": (
-        ("inventory", "parity", "portfolio"),
-        "Confirm command coverage, writer ownership and gaps",
+        ("inventory", "parity", "portfolio", "writers"),
+        "Independent acceptance of inventory; no production project journal writer established",
     ),
     "B1": (
         ("parity", "portfolio", "reimport"),
@@ -203,6 +213,53 @@ def gate_packet(graph, report, review):
     )
 
 
+def triage(stages, packet, work):
+    """Route engineering gaps to maintainers; surface only consequential choices to operators."""
+    groups = {}
+    for task, row in stages["requirements"].items():
+        groups.setdefault(row["stage"], []).append(task)
+    missing = {}
+    requests = stages["requirements"].get("ozma-sdk:meta:G07", {})
+    if requests.get("stage") == "review_required":
+        for item in work.results[requests["proposal"]]["requests"]:
+            if item["state"] == "unknown":
+                missing[item["consumer"]] = item["consumer_revision"]
+    verified = packet in work.results
+    decisions = []
+    combined = work.results.get(stages.get("combined_ranges"), {})
+    if combined.get("cycle"):
+        decisions.append(
+            dict(
+                scope="dependency ordering",
+                reason="proposed prerequisites conflict",
+                tasks=combined["cycle"],
+                action="choose which dependency must take precedence",
+            )
+        )
+    return dict(
+        snapshot=work.snapshot,
+        engineering=groups,
+        missing_consumer_evidence=missing,
+        independent_review=packet if verified else None,
+        operator_decisions=decisions,
+        deferred_decisions=[
+            dict(
+                scope="live ownership transfer",
+                reason="outside current offline authority",
+                prerequisites=[
+                    "accepted inventory",
+                    "trusted claim authority",
+                    "G2 and host lease",
+                    "scope owner release and rollback drill",
+                ],
+            )
+        ],
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
 def register(work, graph):
     report = json.loads((work.state / "bootstrap.json").read_bytes())
     checks = report["checks"]
@@ -247,6 +304,7 @@ def register(work, graph):
                 if entry and entry["stage"] == "adapter_required":
                     entry.update(stage="evidence_review", gate_packet=packet)
             save(work.state / "implementation.json", stages)
+    save(work.state / "decision-queue.json", triage(stages, packet, work))
     save(
         work.state / "handover-review.json",
         dict(
