@@ -20,7 +20,8 @@ def _read(root, name):
     return path.read_bytes()
 
 
-def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, artifacts, repos, now):
+def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, artifacts, repos, now,
+                   check_results=None):
     """Call with trusted local paths and a reviewed inventory, never paths supplied by a manifest."""
     record, folder, root = map(Path, (record, folder, root))
     if folder.is_symlink() or not folder.is_dir():
@@ -48,9 +49,18 @@ def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, art
             or manifest.get('repos',{}) != repos or set(manifest['artifacts']) != set(artifacts)
             or any(Path(name).name != name for name in artifacts)):
         raise ValueError('unexpected manifest inventory')
+    verified = {}
     for directory, entries in ((root,pins),(folder,manifest['artifacts'])):
         for name, expected in entries.items():
-            if sha256(_read(directory,name)).hexdigest() != expected:
+            data = _read(directory,name)
+            if sha256(data).hexdigest() != expected:
                 raise ValueError('evidence digest mismatch')
-    return dict(status='integrity_checked',manifest_sha256=digest,artifacts=len(artifacts),
-                inputs=len(pins),approval=None,dispatch_authorized=False)
+            verified[name] = data
+    report = dict(status='integrity_checked',manifest_sha256=digest,artifacts=len(artifacts),
+                  inputs=len(pins),approval=None,dispatch_authorized=False)
+    if check_results is not None:
+        counts = check_results(verified)
+        if (not isinstance(counts,dict) or not counts or any(type(n) is not int or n<=0 for n in counts.values())):
+            raise ValueError('missing result observations')
+        report['checked_counts'] = counts
+    return report
