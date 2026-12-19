@@ -16,7 +16,7 @@ def save(path, data):
     os.replace(f.name, path)
 
 
-def tick(state, audit, queue, packets, jobs, worker):
+def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
     """Caller holds an exclusive lock. No dynamically loaded jobs or commands."""
     state = Path(state)
     state.mkdir(exist_ok=True)
@@ -32,20 +32,26 @@ def tick(state, audit, queue, packets, jobs, worker):
         if (task in review or p['ok'] is not True or p['task']['id'] != task
                 or p['snapshot'] != snapshot or p['dispatch_authorized'] is not False):
             raise ValueError('ambiguous or stale handoff')
+        if plans and task in plans:
+            p = dict(p, plan=plans[task])
         review[task] = p
         if (row['blockers'] or p['blockers'] or p['unknown_dependencies']
                 or row['source_revision_state'] != 'current'
                 or len(p['prerequisites']) != len(p['task']['needs'])
+                or {x['id'].split(':')[-1] for x in p['prerequisites']} != set(p['task']['needs'])
                 or any(x['readiness'] != 'verified_done' for x in p['prerequisites'])):
             p = dict(p, disposition='missing prerequisite evidence')
         elif task not in jobs:
-            p = dict(p, disposition='needs scoped implementation')
+            p = dict(p, disposition='; '.join(p['plan']['gaps']) if 'plan' in p else 'needs scoped implementation')
         else:
             version, _ = jobs[task]
             key = sha256(json.dumps([snapshot, task, version]).encode()).hexdigest()
             record = state / (key + '.json')
             if record.exists():
                 previous = json.loads(record.read_bytes())
+                if (previous['task'] != task or previous['snapshot'] != snapshot
+                        or previous['dispatch_authorized'] is not False):
+                    raise ValueError('mismatched job record')
                 if previous['status'] == 'running':
                     previous['status'] = 'interrupted: review before retry'
                     save(record, previous)
