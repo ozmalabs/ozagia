@@ -37,7 +37,7 @@ def recommend(question: Question, worker: Worker) -> str | None:
 def nemotron_choice(decide):
     """Adapt an injected local decision pipeline returning ordered probabilities."""
     def score(q):
-        if len(q.choices) > 256:
+        if not 2 <= len(q.choices) <= 256:
             return None
         criteria = dict(q.choices)
         answer = decide({'state': dict(q.evidence), 'questions': {'route': {

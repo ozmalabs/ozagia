@@ -12,6 +12,7 @@ def test_decision_is_implementation_independent():
         return {'route': {'probabilities': [0.1, 0.9]}}
     assert recommend(q, nemotron_choice(local)) == recommend(q, lambda _: {'a': -2, 'b': 3}) == 'b'
     assert recommend(q, lambda _: None) is None
+    assert recommend(Question('One option', (), (('x', 'only'),)), nemotron_choice(local)) is None
     assert recommend(q, lambda _: {'a': 1, 'b': 1}) is None
     for scores in [{'a': 1}, {'a': True, 'b': 0}, {'a': 1, 'b': float('nan')}, {'execute': 1}]:
         with pytest.raises(ValueError):
