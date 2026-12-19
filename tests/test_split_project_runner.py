@@ -728,7 +728,7 @@ exit 64
     runner = SplitProjectRunner(
         store, intent, policy, execute, lambda key: [str(executable), key], parked_verifier)
     try:
-        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+        drive(runner, lambda: any(row['work_id'] == producer and row['state'] == 'failed' for row in store.inspect(intent)['work']))
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
         assert attempted == [producer]
@@ -789,7 +789,7 @@ echo 'verified original candidate'
         checkout = runner.checkout(job_id)
         (checkout / 'source.py').write_text('Drifted after verifier check\\n')
         release.touch()
-        drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+        drive(runner, lambda: any(row['work_id'] == producer and row['state'] == 'failed' for row in store.inspect(intent)['work']))
 
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
@@ -885,7 +885,7 @@ fi
             assert runner.events('verifier-dispatch') == dispatches_before_revoke
         else:
             (runner.checkout(attempt) / 'source.py').write_text('Drifted after verifier pass\n')
-            drive(runner, lambda: store.inspect(intent)['work'][0]['state'] == 'failed')
+            drive(runner, lambda: any(row['work_id'] == producer and row['state'] == 'failed' for row in store.inspect(intent)['work']))
         detail = store.inspect(intent)
         work = {row['work_id']: row for row in detail['work']}
         assert calls == [producer]

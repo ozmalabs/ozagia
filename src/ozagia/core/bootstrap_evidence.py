@@ -1,0 +1,370 @@
+"""Offline bootstrap evidence. No admission, ownership transfer or task acceptance."""
+
+from collections import Counter
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+
+from ozagia.core.work_generation import digest
+from ozagia.core.round_loop import save
+
+
+def inventory(graph, git):
+    (member,) = [m for m in graph["members"] if m["id"] == "ozagia-bootstrap"]
+    root, rev = Path(member["root"]), member["revision"]
+    commands = tomllib.loads(git(root, "show", rev + ":pyproject.toml").decode())["project"][
+        "scripts"
+    ]
+    files = (
+        git(
+            root,
+            "ls-tree",
+            "-r",
+            "--name-only",
+            rev,
+            "--",
+            "src/ozagia/edit",
+            "src/ozagia/harness",
+            "rust/noncore",
+            "src/ozagia/core",
+        )
+        .decode()
+        .splitlines()
+    )
+    writers = [
+        p for p in files if p.startswith("src/ozagia/edit/") or "journal" in p or "runner" in p
+    ]
+    return dict(
+        revision=rev,
+        commands=commands,
+        writer_candidates=writers,
+        tools=[p for p in files if "tool" in p or p.endswith("Cargo.toml")],
+        members={
+            m["id"]: dict(
+                revision=m["revision"],
+                plans=[p["id"] for p in m["plans"]],
+                omissions=m["omissions"],
+            )
+            for m in graph["members"]
+        },
+        unresolved=len(graph["unresolved_dependencies"]),
+        rejected=len(graph["rejected_rows"]),
+        authority="inventory only; writer ownership unverified",
+    )
+
+
+IMPORT = """import sys,json
+sys.path.insert(0,sys.argv[1])
+from ozagia.core import portfolio
+graph=portfolio.load(sys.argv[2])
+task=sys.argv[3]
+print(json.dumps(dict(graph=graph,brief=portfolio.brief(graph,task),impact=portfolio.impact(graph,task))))"""
+
+PARSE = """import sys,json
+sys.path.insert(0,sys.argv[1])
+from ozagia.core import portfolio
+spec=json.load(sys.stdin)
+print(json.dumps([portfolio._parse_plan(spec['project'],spec['plan'],text) for text in spec['texts']]))"""
+
+
+def parity(graph, queue, manifest, importer, client, client_hash):
+    if sha256(client.read_bytes()).hexdigest() != client_hash:
+        raise ValueError("client pin mismatch")
+    task = next(
+        e["from"]
+        for e in graph["edges"]
+        if e["kind"] == "impacts" and e["from"].startswith("ozma-sdk")
+    )
+
+    def read():
+        return json.loads(
+            subprocess.check_output(
+                [sys.executable, "-IB", "-c", IMPORT, importer, manifest, task], timeout=30
+            )
+        )
+
+    first, second = read(), read()
+    if first != second or first["graph"] != graph:
+        raise ValueError("non-repeatable import")
+    raw = json.dumps(graph).encode()
+
+    def project(*args):
+        return json.loads(subprocess.check_output([client, *args], input=raw, timeout=15))
+
+    path = project("critical-path")
+    checks = dict(
+        queue=project("queue") == queue,
+        brief=project("brief", task) == first["brief"],
+        impact=project("impact", task) == first["impact"],
+        critical_path=path["snapshot"] == graph["snapshot_digest"]
+        and path["critical_path"] == graph["critical_path"],
+    )
+    return dict(
+        verified=all(checks.values()),
+        checks=checks,
+        task=task,
+        imports=2,
+        graph=digest(graph),
+        client=client_hash,
+        counts=graph["counts"],
+        critical_path_state=graph["critical_path"]["state"],
+    )
+
+
+def compare_rows(before, after, proposed):
+    rows, rejected = before
+    changed, other = after
+    if rejected != other or len(rows) != len(changed) or not rows:
+        raise ValueError("import coverage changed")
+    ids = {r["id"] for r in rows}
+    if len(ids) != len(rows):
+        raise ValueError("ambiguous source")
+    added = []
+    removed = []
+    for old, new in zip(rows, changed, strict=True):
+        if dict(old, needs=new["needs"]) != new:
+            raise ValueError("non-dependency field changed")
+        prefix = old["id"].rsplit(":", 1)[0] + ":"
+        for token in (Counter(new["needs"]) - Counter(old["needs"])).elements():
+            if prefix + token not in ids:
+                raise ValueError("unknown new dependency")
+            added.append([old["id"], prefix + token])
+        for token in (Counter(old["needs"]) - Counter(new["needs"])).elements():
+            if prefix + token in ids or not re.fullmatch(
+                r"[A-Z]+\d+[a-z]?[-–][A-Z]+\d+[a-z]?", token
+            ):
+                raise ValueError("unexpected dependency removal")
+            removed.append([old["id"], token])
+    if sorted(added) != sorted(proposed) or not removed or not added:
+        raise ValueError("proposal and import disagree")
+    return dict(tasks=len(rows), removed_ranges=removed, added_edges=added, rejected=len(rejected))
+
+
+def reimport(graph, batch, proposals, importer, git):
+    if (
+        batch["verified"] is not True
+        or batch["approval"] is not None
+        or batch["dispatch_authorized"] is not False
+    ):
+        raise ValueError("unverified batch")
+    ((name, plan),) = batch["plans"].items()
+    project, plan_id = name.split(":")
+    (member,) = [m for m in graph["members"] if m["id"] == project]
+    (source,) = [p for p in member["plans"] if p["id"] == plan_id]
+    if plan["revision"] != member["revision"] or plan["base"] != source["digest"]:
+        raise ValueError("stale plan")
+    raw = git(Path(member["root"]), "show", member["revision"] + ":" + plan["path"])
+    if sha256(raw).hexdigest() != plan["base"]:
+        raise ValueError("changed base")
+    lines = raw.decode().splitlines(keepends=True)
+    for p in proposals:
+        if p["base"] != plan["base"] or p["source"] != plan["path"]:
+            raise ValueError("wrong proposal")
+        lines[p["line"] - 1] = p["replacement"]
+    candidate = "".join(lines)
+    if sha256(candidate.encode()).hexdigest() != plan["candidate_sha256"]:
+        raise ValueError("candidate mismatch")
+    payload = dict(
+        project=project, plan=dict(id=plan_id, path=plan["path"]), texts=[raw.decode(), candidate]
+    )
+    before, after = json.loads(
+        subprocess.check_output(
+            [sys.executable, "-IB", "-c", PARSE, importer],
+            input=json.dumps(payload).encode(),
+            timeout=15,
+        )
+    )
+    return dict(
+        compare_rows(before, after, batch["proposed_edges"]),
+        verified=True,
+        base=plan["base"],
+        candidate=plan["candidate_sha256"],
+        applied=False,
+    )
+
+
+SUITES = {
+    "journal": ("cargo", "project-task-journal"),
+    "admission": ("cargo", "portfolio-admission"),
+    "portfolio": ("pytest", "tests/test_portfolio.py"),
+    "recovery": ("pytest", "tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply"),
+    "coordination": (
+        "pytest",
+        "tests/test_project_runner.py",
+        "tests/test_split_project_runner.py",
+    ),
+}
+EXPECTED = {"journal": 59, "admission": 19, "portfolio": 41, "coordination": 44, "recovery": 1}
+
+
+def offline_check(name, runtime, scratch, target):
+    kind, *args = SUITES[name]
+    # The journal rejects group-writable ancestors, including the workspace.
+    # Use a private directory under the sticky system temp root for its fixtures.
+    with tempfile.TemporaryDirectory(dir="/tmp" if name == "journal" else scratch) as temp:
+        env = dict(
+            PATH=os.environ["PATH"],
+            HOME=temp,
+            TMPDIR=temp,
+            LANG="C.UTF-8",
+            CARGO_NET_OFFLINE="true",
+            CARGO_BUILD_JOBS="1",
+            CARGO_TARGET_DIR=str(target),
+            CARGO_HOME=os.environ.get("CARGO_HOME", str(Path.home() / ".cargo")),
+            RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
+            PYTHONDONTWRITEBYTECODE="1",
+            PYTEST_DISABLE_PLUGIN_AUTOLOAD="1",
+            GIT_CONFIG_NOSYSTEM="1",
+            GIT_CONFIG_GLOBAL=os.devnull,
+            NO_PROXY="127.0.0.1,localhost",
+        )
+        if kind == "cargo":
+            cmd = [
+                "cargo",
+                "test",
+                "--locked",
+                "--offline",
+                "--manifest-path",
+                f"rust/noncore/{args[0]}/Cargo.toml",
+                "--",
+                "--test-threads=1",
+            ]
+        else:
+            cmd = [
+                str(runtime / ".venv/bin/python"),
+                "-B",
+                "-m",
+                "pytest",
+                "-p",
+                "no:cacheprovider",
+                "-v",
+                "--tb=short",
+                "--basetemp",
+                temp + "/test",
+                *args,
+            ]
+        proc = subprocess.run(
+            cmd, cwd=runtime, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=160
+        )
+        text = proc.stdout.decode(errors="replace")
+        tests = re.findall(
+            r"^test (\S+) \.\.\. ok$" if kind == "cargo" else r"^(tests/\S+) PASSED", text, re.M
+        )
+        failed = re.findall(r"^(?:FAILED |test )(\S+)(?: \.\.\. FAILED| - |$)", text, re.M)
+        ok = (
+            proc.returncode == 0
+            and len(tests) == EXPECTED[name]
+            and not failed
+            and not re.search(r"\b(?:SKIPPED|XFAIL|XPASS|[1-9]\d* ignored)\b", text)
+        )
+        report = dict(
+            verified=ok,
+            tests=tests,
+            failed=failed,
+            returncode=proc.returncode,
+            log_sha256=sha256(proc.stdout).hexdigest(),
+            scope="offline regression only",
+            live_handover=False,
+        )
+        if name == "recovery" and ok:
+            (path,) = [
+                p
+                for p in Path(temp + "/test").glob("*/b4-report.json")
+                if not p.parent.is_symlink()
+            ]
+            proof = json.loads(path.read_bytes())
+            report.update(
+                interruption=proof["interrupted"]["status"],
+                reconciliation=proof["reconciliation"]["status"],
+                verifier=proof["review"]["verifier_sha256"],
+                report_digest=digest(proof),
+                before=proof["review"]["before"]["returncode"],
+                after=proof["review"]["after"]["returncode"],
+            )
+            report["verified"] = (
+                report["interruption"] == "lost_edit_reply"
+                and report["reconciliation"] == "committed_no_replay"
+                and report["before"] == 1
+                and report["after"] == 0
+            )
+        return report
+
+
+def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, client_hash, target):
+    """Register regression evidence only. Portfolio dependencies and approvals remain intact."""
+    if graph["snapshot_digest"] != work.snapshot or queue["snapshot_digest"] != work.snapshot:
+        raise ValueError("changed bootstrap snapshot")
+    revision = git(runtime, "rev-parse", "HEAD").decode().strip()
+    source = git(importer.parent, "rev-parse", "HEAD").decode().strip()
+    pins = dict(runtime=revision, importer=source, client=client_hash)
+    keys = {}
+
+    def add(label, callback, parents=(), heavy=True):
+        key = work.add(
+            "ozagia-bootstrap", "bootstrap-" + label, pins, callback, parents=parents, heavy=heavy
+        )
+        keys[label] = key
+        return key
+
+    inv = add("inventory", lambda: inventory(graph, git), heavy=False)
+    if inv in work.results:
+        add("parity", lambda: parity(graph, queue, manifest, importer, client, client_hash), [inv])
+    for label in SUITES:
+        add(label, lambda name=label: offline_check(name, runtime, work.state, target))
+    impl = json.loads((work.state / "implementation.json").read_bytes())
+    if impl["snapshot"] != work.snapshot:
+        raise ValueError("stale proposal batch")
+    batch = impl.get("combined_ranges")
+    if batch in work.results and work.results[batch].get("verified") is True:
+        proposals = [
+            entry["proposal"]
+            for entry in impl["requirements"].values()
+            if entry.get("proposal") in work.results
+            and "changes" in work.results[entry["proposal"]]
+        ]
+        add(
+            "reimport",
+            lambda: reimport(
+                graph, work.results[batch], [work.results[k] for k in proposals], importer, git
+            ),
+            [batch, *proposals],
+        )
+    status = {}
+    for label, key in keys.items():
+        result = work.results.get(key, {})
+        status[label] = dict(
+            record=key,
+            status=work.records[key]["status"],
+            verified=result.get("verified"),
+            tests=len(result.get("tests", [])),
+        )
+    save(
+        work.state / "bootstrap.json",
+        dict(
+            snapshot=work.snapshot,
+            pins=pins,
+            checks=status,
+            expected_tests=EXPECTED,
+            regression_checks_passed=all(status[k]["verified"] is True for k in SUITES),
+            review_required=[
+                label
+                for label, row in status.items()
+                if row["status"] in ("blocked", "interrupted") or row["verified"] is False
+            ],
+            authority_required=[
+                "independent evidence acceptance",
+                "trusted claim authority",
+                "operator-approved live pilot",
+                "scope owner release and claim with rollback drill",
+            ],
+            approval=None,
+            live_handover=False,
+            dispatch_authorized=False,
+        ),
+    )
