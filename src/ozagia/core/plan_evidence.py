@@ -290,6 +290,64 @@ def verify(member, git, scratch, packages, proposal):
     return dict(verified=verified, results=results, approval=None, dispatch_authorized=False)
 
 
+def transaction_check(member, git, scratch, packages, proposal, verification):
+    """Round-trip a reviewed strategy's test candidate only in private scratch storage."""
+    from ozagia.edit import txn
+
+    if (
+        verification["verified"] is not True
+        or proposal["file"] != TEST
+        or proposal["revision"] != member["revision"]
+        or proposal["approval"] is not None
+        or proposal["dispatch_authorized"] is not False
+    ):
+        raise ValueError("unverified test candidate")
+    files = project_files(member, [MEDIA, TEST], git)
+    with tempfile.TemporaryDirectory(dir=scratch) as temp:
+        root = Path(temp)
+        if not txn.state_path(root, "edits", "backups").resolve().is_relative_to(root.resolve()):
+            raise ValueError("backup outside disposable checkout")
+        target = root / TEST
+        target.parent.mkdir(parents=True)
+        target.write_bytes(files[TEST])
+
+        def read():
+            return txn.read_source(
+                root, TEST, suffixes=(".py",), max_bytes=131072, error_cls=ValueError
+            )
+
+        original = read()
+        txn.check_base(original, proposal["base"], ValueError)
+        candidate = proposal["candidate"]
+        if (
+            sha256(txn.encode_text(original, candidate)).hexdigest()
+            != proposal["attempts"][-1]["sha256"]
+        ):
+            raise ValueError("candidate changed")
+        backup = txn.write_source(root, original, candidate, error_cls=ValueError)
+        staged = read()
+        if (
+            Path(backup).read_bytes() != original.raw
+            or staged.sha256 != proposal["attempts"][-1]["sha256"]
+        ):
+            raise ValueError("transaction differs from verified bytes")
+        result = sandbox({**files, TEST: staged.raw}, "media", scratch, packages)
+        txn.write_source(root, staged, original.text, error_cls=ValueError)
+        if read().raw != original.raw or result != verification["results"]["original"]:
+            raise ValueError("test or rollback mismatch")
+        return dict(
+            verified=True,
+            original=original.sha256,
+            candidate=staged.sha256,
+            restored=read().sha256,
+            tests=len(result["passed"]),
+            disposable=True,
+            integrated=False,
+            approval=None,
+            dispatch_authorized=False,
+        )
+
+
 def register(work, graph, git, packages):
     jobs = {}
     for member in graph["members"]:
@@ -348,6 +406,18 @@ def register(work, graph, git, packages):
                     heavy=True,
                     parents=[proposal],
                 )
+                check = jobs[project]["verification"]
+                if work.results.get(check, {}).get("verified") is True:
+                    jobs[project]["transaction"] = work.add(
+                        project,
+                        "media-transaction-v1",
+                        packet,
+                        lambda m=member, p=proposal, c=check: transaction_check(
+                            m, git, work.state, packages, work.results[p], work.results[c]
+                        ),
+                        heavy=True,
+                        parents=[proposal, check],
+                    )
     stages = json.loads((work.state / "implementation.json").read_bytes())
     if stages["snapshot"] != work.snapshot:
         raise ValueError("stale implementation report")
