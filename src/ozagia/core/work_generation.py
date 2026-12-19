@@ -1,0 +1,347 @@
+"""Derive bounded follow-up work from observations. Only host callbacks can run."""
+
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+import json
+from pathlib import Path
+import re
+
+from ozagia.core.round_loop import save
+from ozagia.core.stream_host import job, LIGHT_SLOTS
+
+
+def digest(value):
+    return sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def trace(graph, queue, project):
+    """Find the earliest outstanding requirements, retaining missing and cyclic branches."""
+    if graph["snapshot_digest"] != queue["snapshot_digest"]:
+        raise ValueError("stale queue")
+    tasks = {t["id"]: t for t in graph["tasks"]}
+    done = {t["id"] for t in queue["verified_done"]}
+    if len(tasks) != len(graph["tasks"]) or not done <= tasks.keys():
+        raise ValueError("invalid task identities")
+    needs = defaultdict(set)
+    for edge in graph["edges"]:
+        if edge["kind"] == "depends_on":
+            needs[edge["from"]].add(edge["to"])
+    roots, affected = {}, defaultdict(set)
+    for key, task in tasks.items():
+        if task["project"] != project or key in done:
+            continue
+        agenda, seen, gaps = [key], set(), set()
+        while agenda:
+            node = agenda.pop()
+            if node in seen or node in done:
+                continue
+            seen.add(node)
+            if node not in tasks:
+                gaps.add(node)
+                continue
+            row = tasks[node]
+            deps = (needs[node] | (set(row.get("blockers", [])) & tasks.keys())) - done
+            if not deps or row.get("unknown_dependencies"):
+                gaps.add(node)
+            agenda.extend(deps)
+        if not gaps:
+            gaps = seen
+        roots[key] = sorted(gaps)
+        for node in gaps:
+            affected[node].add(key)
+    return dict(roots=roots, affected={k: sorted(v) for k, v in affected.items()})
+
+
+def evidence_requests(graph, project, report):
+    """Extract cited paths and prerequisite candidates. Suggestions never change the graph."""
+    (member,) = [m for m in graph["members"] if m["id"] == project]
+    root = Path(member["root"]).resolve()
+    plans = {}
+    for plan in member["plans"]:
+        path = Path(plan["path"]).resolve()
+        if not path.is_relative_to(root):
+            raise ValueError("outside reviewed source")
+        raw = path.read_bytes()
+        if sha256(raw).hexdigest() != plan["digest"]:
+            raise ValueError("changed plan")
+        plans[plan["id"]] = raw.decode().splitlines()
+    aliases = defaultdict(list)
+    tasks = {t["id"]: t for t in graph["tasks"]}
+    for task in tasks.values():
+        aliases[task["local_id"]].append(task["id"])
+    outputs = []
+    for key, dependents in report["affected"].items():
+        row = tasks.get(key)
+        if not row or row["project"] != project:
+            continue
+        lines = plans[row["plan"]]
+        offset = row["line"] - 1
+        if not 0 <= offset < len(lines):
+            raise ValueError("invalid plan anchor")
+        section = [lines[offset]]
+        if section[0].startswith("#"):
+            for line in lines[offset + 1 : offset + 81]:
+                if line.startswith("#"):
+                    break
+                section.append(line)
+        text = "\n".join(section)
+        refs = sorted(
+            set(re.findall(r"`([a-zA-Z0-9_./-]+\.(?:md|py|rs|json|jsonl|toml|ts))`", text))
+        )
+        suggestions = {}
+        for token in row.get("unknown_dependencies", []):
+            names = re.findall(r"\b[A-Z]+\d+(?:\.\d+)?\b", token)
+            suggestions[token] = sorted(
+                {candidate for n in names for candidate in aliases[n] if candidate != key}
+            )
+        outputs.append(
+            dict(
+                task=key,
+                source=row["source"],
+                line=row["line"],
+                owner=row.get("owner"),
+                requirement=row["summary"],
+                references=refs,
+                possible_prerequisites=suggestions,
+                blockers=row.get("blockers", []),
+                affected=dependents,
+                revision=member["revision"],
+                disposition="dependency_review" if suggestions else "evidence_required",
+            )
+        )
+    return dict(requests=sorted(outputs, key=lambda x: (-len(x["affected"]), x["task"])))
+
+
+def reconcile(requests, tracked):
+    """Match project-relative references only against the host's pinned path list."""
+    by_name = defaultdict(list)
+    for path in tracked:
+        by_name[Path(path).name].append(path)
+    rows = []
+    for request in requests:
+        refs = []
+        for ref in request["references"]:
+            matches = [ref] if ref in tracked else sorted(by_name[ref]) if "/" not in ref else []
+            refs.append(
+                dict(
+                    reference=ref,
+                    matches=matches,
+                    status="missing"
+                    if not matches
+                    else "ambiguous"
+                    if len(matches) > 1
+                    else "located",
+                )
+            )
+        rows.append(
+            dict(
+                task=request["task"],
+                references=refs,
+                executed=False,
+                affected=len(request["affected"]),
+                needs_review=True,
+            )
+        )
+    return dict(rows=rows)
+
+
+def frontier(reports, requests, matches):
+    """Combine observed work across projects without treating a reference as completion."""
+    affected = defaultdict(set)
+    for report in reports:
+        for task, downstream in report["affected"].items():
+            affected[task].update(downstream)
+    evidence = {x["task"]: x for result in matches for x in result["rows"]}
+    ranked = []
+    for output in requests:
+        for row in output["requests"]:
+            task = row["task"]
+            refs = evidence[task]["references"]
+            unresolved = [item for item in refs if item["status"] != "located"]
+            action = (
+                "resolve_prerequisite"
+                if row["possible_prerequisites"]
+                else "locate_reference"
+                if unresolved
+                else "verify_reference"
+                if refs
+                else "obtain_evidence"
+            )
+            ranked.append(
+                dict(
+                    task=task,
+                    action=action,
+                    owner=row["owner"],
+                    source=row["source"],
+                    line=row["line"],
+                    affected=sorted(affected[task]),
+                    references=refs,
+                    requirement=row["requirement"],
+                    suggestions=row["possible_prerequisites"],
+                )
+            )
+    return dict(
+        ranked=sorted(ranked, key=lambda x: (-len(x["affected"]), x["task"])),
+        unmatched=sorted(set(affected) - set(evidence)),
+        approval=None,
+        dispatch_authorized=False,
+    )
+
+
+class Worklist:
+    """One immutable record per snapshot, operation, input and prerequisite result."""
+
+    def __init__(self, state, snapshot, allocate):
+        if not re.fullmatch("[a-f0-9]{64}", snapshot):
+            raise ValueError("invalid snapshot")
+        self.state, self.snapshot, self.allocate = state, snapshot, allocate
+        self.folder = state / ("generated-" + snapshot)
+        self.folder.mkdir(exist_ok=True)
+        self.pending, self.results, self.records = {}, {}, {}
+
+    def add(self, project, kind, inputs, callback, *, heavy=False, parents=()):
+        if any(key not in self.results for key in parents):
+            raise ValueError("unobserved prerequisite")
+        scope = dict(
+            project=project,
+            kind=kind,
+            snapshot=self.snapshot,
+            inputs=digest(inputs),
+            parents={k: digest(self.results[k]) for k in parents},
+        )
+        key = digest(scope)
+        path = self.folder / (key + ".json")
+        if key in self.records:
+            return key
+        if path.exists():
+            row = json.loads(path.read_bytes())
+            if (
+                row["scope"] != scope
+                or row["approval"] is not None
+                or row["dispatch_authorized"] is not False
+                or row["status"] not in ("running", "observed", "blocked")
+            ):
+                raise ValueError("unbound work history")
+            if row["status"] == "observed":
+                if row["digest"] != digest(row["result"]):
+                    raise ValueError("changed work history")
+                self.results[key] = row["result"]
+            self.records[key] = dict(
+                project=project,
+                kind=kind,
+                status="interrupted" if row["status"] == "running" else row["status"],
+            )
+        else:
+            self.records[key] = dict(project=project, kind=kind, status="pending")
+            self.pending[key] = (
+                job(
+                    key,
+                    project,
+                    "suite" if heavy else "review",
+                    parents,
+                    heavy=heavy,
+                    pools=(
+                        ["offline", "sdk"]
+                        if project in ("ozma-sdk", "ozma-sdk-coherence")
+                        else ["offline"]
+                    )
+                    if heavy
+                    else ["inventory"],
+                ),
+                scope,
+                callback,
+            )
+        return key
+
+    def execute(self):
+        selection = self.allocate([v[0] for v in self.pending.values()], set(self.results))
+        selected = selection["selected"]
+        if (
+            selection["dispatch_authorized"] is not False
+            or len(set(selected)) != len(selected)
+            or len(selected) > LIGHT_SLOTS
+            or not set(selected) <= self.pending.keys()
+            or sum(self.pending[k][0]["demand"].get("heavy", 0) for k in selected) > 1
+        ):
+            raise ValueError("invalid allocation")
+
+        def work(key):
+            _, scope, callback = self.pending[key]
+            path = self.folder / (key + ".json")
+            row = dict(scope=scope, status="running", approval=None, dispatch_authorized=False)
+            save(path, row)
+            try:
+                observed = callback()
+                if not isinstance(observed, dict) or not observed:
+                    raise ValueError("missing observation")
+                row.update(status="observed", result=observed, digest=digest(observed))
+            except Exception as exc:
+                row.update(status="blocked", error=type(exc).__name__)
+            save(path, row)
+            return key, row
+
+        with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:
+            for key, row in pool.map(work, selected):
+                self.records[key]["status"] = row["status"]
+                del self.pending[key]
+                if row["status"] == "observed":
+                    self.results[key] = row["result"]
+        counts = Counter(x["status"] for x in self.records.values())
+        summary = dict(
+            snapshot=self.snapshot,
+            counts=dict(counts),
+            jobs=self.records,
+            deferred=selection["deferred"],
+            approval=None,
+            dispatch_authorized=False,
+        )
+        if not selected and self.pending and selection["next_ms"] is None:
+            summary["attention"] = "ready work has no allocation; inspect limits and dependencies"
+        save(self.state / "worklist.json", summary)
+        return bool(selected)
+
+
+def portfolio(work, graph, queue, inventory):
+    stages = [[], [], []]
+    for member in graph["members"]:
+        project = member["id"]
+        first = work.add(
+            project, "trace-v1", queue["verified_done"], lambda p=project: trace(graph, queue, p)
+        )
+        stages[0].append(first)
+        if first not in work.results:
+            continue
+        request = work.add(
+            project,
+            "requirements-v1",
+            member["revision"],
+            lambda p=project, k=first: evidence_requests(graph, p, work.results[k]),
+            parents=[first],
+        )
+        stages[1].append(request)
+        if request not in work.results:
+            continue
+        match = work.add(
+            project,
+            "references-v1",
+            member["revision"],
+            lambda m=member, k=request: reconcile(work.results[k]["requests"], inventory(m)),
+            parents=[request],
+        )
+        stages[2].append(match)
+    parents = sum(stages, [])
+    if len(parents) == 3 * len(graph["members"]) and all(k in work.results for k in parents):
+        key = work.add(
+            "ozagia",
+            "frontier-v1",
+            {},
+            lambda: frontier(*[[work.results[k] for k in stage] for stage in stages]),
+            parents=parents,
+        )
+        if key in work.results:
+            save(
+                work.state / "frontier.json",
+                dict(work.results[key], snapshot=work.snapshot, record=key),
+            )
+            return work.results[key]
