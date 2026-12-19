@@ -275,7 +275,9 @@ def combined_ranges(pairs, members, index, edges, git):
     )
 
 
-def implement(work, ranked, graph, git, adapters, *, range_plans=(), restricted=()):
+def implement(
+    work, ranked, graph, git, adapters, *, range_plans=(), restricted=(), heavy_proposals=()
+):
     """Only a registered adapter can propose files. A separate callback must verify them."""
     if not ranked:
         return
@@ -329,6 +331,7 @@ def implement(work, ranked, graph, git, adapters, *, range_plans=(), restricted=
             [task, version],
             lambda f=propose, c=checked: f(c),
             parents=[key],
+            heavy=task in heavy_proposals,
         )
         entry.update(proposal=proposal, stage="proposal_" + work.records[proposal]["status"])
         if proposal not in work.results:
