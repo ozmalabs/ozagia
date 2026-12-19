@@ -5,6 +5,7 @@ import pytest
 
 from ozagia.core.work_plan import inventory, plan, regression, mutant
 from ozagia.core.regression_review import review
+from ozagia.core.coverage_probe import probes, measure, change
 
 
 def example():
@@ -51,3 +52,19 @@ def test_preview_requires_a_distinguishing_failure(tmp_path):
     packet['revision'] = 'new'
     with pytest.raises(ValueError):
         review(tmp_path, packet, p, files, tmp_path)
+
+
+@pytest.mark.skipif(not shutil.which('bwrap'), reason='requires network isolation')
+def test_comparison_coverage_is_distinct_from_correctness(tmp_path):
+    packet, files = example()
+    files['tools/ticket.py'] = b'''def parse_ticket(text):
+    if len(text) > 1: return 0
+    if len(text) < 0: return -1
+    return 1
+'''
+    index = inventory(files)
+    first, second = probes(plan(packet,index),index)
+    assert measure(files, first, tmp_path)['outcome']=='detected'
+    assert measure(files, second, tmp_path)['outcome']=='survived'
+    with pytest.raises(ValueError):
+        change(b'pass', first)
