@@ -1,5 +1,6 @@
 [package]
 name = "ozagia-portfolio-queue"
+default-run = "ozagia-portfolio-queue"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.70"

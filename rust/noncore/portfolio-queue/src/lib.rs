@@ -2,6 +2,7 @@
 //! Candidates are not claims, admissions, or proof of verification. This crate
 //! does not reserve, dispatch, or persist work.
 use serde::{Deserialize, Serialize};
+pub mod streams;
 use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Deserialize)]
