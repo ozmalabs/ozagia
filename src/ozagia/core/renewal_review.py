@@ -3,6 +3,9 @@ from datetime import datetime, timedelta
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
+
+from ozagia.core.receipt_refresh import merge_verified
 
 
 def _unique(pairs):
@@ -62,5 +65,48 @@ def inspect_bundle(record, folder, root, *, snapshot, batch, verifier, pins, art
         counts = check_results(verified)
         if (not isinstance(counts,dict) or not counts or any(type(n) is not int or n<=0 for n in counts.values())):
             raise ValueError('missing result observations')
-        report['checked_counts'] = counts
+        report.update(checked_counts=counts,scope=scope,finished_at=row['finished_at'])
     return report
+
+
+def renewal_diff(previous, plan, checks, now):
+    """Describe possible changes from in-memory bundle inspections. Never issue CI rows."""
+    old = {r['task']:r for r in previous}
+    if len(old)!=len(previous) or not plan['snapshot'] or plan['approval'] is not None or plan['dispatch_authorized'] is not False:
+        raise ValueError('invalid renewal baseline')
+    seen = set()
+    changes = []
+    for name, check in sorted(checks.items()):
+        tasks = check['tasks']
+        if not tasks or tasks!=sorted(set(tasks)) or seen.intersection(tasks) or not set(tasks)<=old.keys():
+            raise ValueError('ambiguous receipt inventory')
+        seen.update(tasks)
+        if check['status']!='review_required':
+            continue
+        batch, = [b for b in plan['batches'] if b['tasks']==tasks]
+        proof = check['integrity']
+        scope = dict(snapshot=plan['snapshot'],revision=batch['revision'],tasks=tasks,
+                     verifier=check['verifier'],expires_at=batch['expires_at'])
+        if (batch['phase']!='due' or proof['status']!='integrity_checked' or proof['scope']!=scope
+                or proof['approval'] is not None or proof['dispatch_authorized'] is not False
+                or not proof['checked_counts'] or not re.fullmatch('[0-9a-f]{64}',check['verifier'])
+                or not re.fullmatch('[0-9a-f]{64}',proof['manifest_sha256'])):
+            raise ValueError('unverified renewal scope')
+        expiry = datetime.fromisoformat(batch['expires_at'])
+        finished = datetime.fromisoformat(proof['finished_at'])
+        if not expiry-timedelta(hours=2) <= finished <= now < expiry:
+            raise ValueError('stale review')
+        for task in tasks:
+            row = old[task]
+            lifetime = timedelta(seconds=row['max_age_seconds'])
+            if row['revision']!=batch['revision'] or datetime.fromisoformat(row['observed_at'])+lifetime!=expiry:
+                raise ValueError('receipt changed since planning')
+            changes.append(dict(task=task,batch=name,revision=row['revision'],before=row['observed_at'],
+                                proposed=proof['finished_at'],expires_if_accepted=(finished+lifetime).isoformat(),
+                                manifest_sha256=proof['manifest_sha256']))
+    if seen!=old.keys():
+        raise ValueError('missing receipt batch')
+    if changes:
+        merge_verified(previous,[dict(old[c['task']],observed_at=c['proposed']) for c in changes],now)
+    return dict(snapshot=plan['snapshot'],changes=changes,unchanged=sorted(seen-{c['task'] for c in changes}),
+                status='review_required' if changes else 'no_proposal',approval=None,dispatch_authorized=False)
