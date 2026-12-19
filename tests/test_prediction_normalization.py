@@ -44,6 +44,18 @@ def test_boolean_label_requires_explicit_domain():
     assert normalize_prediction(raw.replace('true', '1'), prompt) is None
 
 
+@pytest.mark.parametrize('sep', ['\n', '\n\n'])
+def test_markdown_fields_preserve_literal_quote_and_wrong_answer(sep):
+    text = sep.join(['**Outcome:** raises', '**Line:** 4', '**Quote:** `"name"`',
+                     '**Explanation:** A `ValueError` occurs.'])
+    row = score_prediction(text, 'returns', {4: 'key = "name"'})
+    assert row['normalization'] == 'markdown_fields'
+    assert row['effective_outcome_status'] == 'mismatch'
+    assert json.loads(normalize_prediction(text)[1])['quote'] == '"name"'
+    assert normalize_prediction(text + '\n**Outcome:** returns') is None
+    assert normalize_prediction(text.replace('`"name"`', '"name"')) is None
+
+
 def test_profile_charges_failures_without_counting_missing_evidence():
     rows = [dict(score_prediction(raw, outcome, {1: 'return x'}), latency_s=1)
             for raw, outcome in [(RAW, 'returns'), (FENCED, 'returns'), (FIELDS, 'raises'), (FENCED, None)]]

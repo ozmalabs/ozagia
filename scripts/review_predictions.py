@@ -129,15 +129,20 @@ def normalize_prediction(raw, prompt=''):
         # Fixed single-line fields, not a general YAML parser. No type inference.
         fields = re.fullmatch(r'outcome: ([A-Za-z_][A-Za-z0-9_-]*)\nline: ([1-9][0-9]{0,8})'
                               r'\nquote: ([^\r\n]+)\nexplanation: ([^\r\n]+)', text)
+        kind = 'fields'
         if not fields:
-            return None
+            fields = re.fullmatch(
+                r'\*\*Outcome:\*\* ([A-Za-z_][A-Za-z0-9_-]*)\n\n?\*\*Line:\*\* ([1-9][0-9]{0,8})'
+                r'\n\n?\*\*Quote:\*\* `([^`\r\n]+)`\n\n?\*\*Explanation:\*\* ([^\r\n]+)', text)
+            if not fields:
+                return None
+            kind = 'markdown_fields'
         outcome, line, quote, explanation = fields.groups()
-        if quote.startswith('"'):
+        if kind == 'fields' and quote.startswith('"'):
             try:
                 quote = json.loads(quote)
             except ValueError:
                 return None
-        kind = 'fields'
         candidate = json.dumps(dict(outcome=outcome, line=int(line), quote=quote, explanation=explanation))
     # Ozagia extracts the first object. Review packets also require that the
     # entire payload is exactly one object, with no duplicate keys or suffix.
