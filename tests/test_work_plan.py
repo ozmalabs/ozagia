@@ -6,6 +6,7 @@ import pytest
 from ozagia.core.work_plan import inventory, plan, regression, mutant
 from ozagia.core.regression_review import review
 from ozagia.core.coverage_probe import probes, measure, change
+from ozagia.core.boundary_review import Interval, propose_boundary
 
 
 def example():
@@ -30,6 +31,8 @@ def test_unseen_task_derives_a_bound_plan():
     assert p['capability'] == 'exception_regression'
     assert not p['evidence'][0]['executed']
     assert 'api.parse_ticket' in regression(files[p['test']].decode(), p)
+    updated = {**files, p['test']:regression(files[p['test']].decode(),p).encode()}
+    assert plan(packet,inventory(updated))['capability']=='comparison_coverage'
     assert 'RecursionError' not in mutant(files[p['source']].decode(), p)
     assert json.loads(json.dumps(p))['function'] == 'parse_ticket'
     files['conformance/suites/core/test_ticket_other.py'] = files[p['test']]
@@ -68,3 +71,32 @@ def test_comparison_coverage_is_distinct_from_correctness(tmp_path):
     assert measure(files, second, tmp_path)['outcome']=='survived'
     with pytest.raises(ValueError):
         change(b'pass', first)
+
+
+@pytest.mark.skipif(not shutil.which('bwrap'), reason='requires network isolation')
+def test_survivor_requires_discriminating_boundary(tmp_path):
+    packet, files = example()
+    files['tools/ticket.py'] = b'''def validate(row, now):
+    if row['end'] <= row['start']: raise ValueError()
+    if now < row['start']: return False
+    return True
+'''
+    test = 'conformance/suites/core/test_ticket.py'
+    files[test] = b'''import unittest
+import ticket
+def fixture(): return {'rows':[{'start':1,'end':4}]}
+class Ticket(unittest.TestCase):
+    def compare(self, doc, now=2): return {'valid':ticket.validate(doc['rows'][0],now)}
+    def test_ticket_imports(self): self.assertTrue(self.compare(fixture())['valid'])
+'''
+    policy = Interval('fixture','rows','start','end','compare','now','valid')
+    index = inventory(files)
+    plans = probes(plan(packet,index),index)
+    assert len(plans)==2
+    for probe in plans:
+        record = measure(files,probe,tmp_path)
+        result = propose_boundary(files,record,policy,tmp_path)
+        assert result['status']=='review_required' and result['approval'] is None
+        assert result['attempts'][-1]['control']['failures']==1
+        with pytest.raises(ValueError):
+            propose_boundary(files,dict(record,mutant_sha256='old'),policy,tmp_path)

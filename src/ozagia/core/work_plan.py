@@ -70,9 +70,11 @@ def plan(packet, index):
                     if isinstance(handler.type, ast.Tuple) and any(isinstance(n, ast.Name) and
                             n.id == 'RecursionError' for n in handler.type.elts):
                         options.append((source, alias, fn.name, handler.lineno))
-    if len(options)==1 and not any('excessive_json_depth' in n for n in item['cases']):
+    if len(options)==1:
         source, alias, name, line = options[0]
-        result.update(capability='exception_regression', source=source, test=path, alias=alias,
+        capability = ('comparison_coverage' if any('excessive_json_depth' in n for n in item['cases'])
+                      else 'exception_regression')
+        result.update(capability=capability, source=source, test=path, alias=alias,
                       function=name, line=line, source_sha256=index[source]['digest'])
     return result
 
