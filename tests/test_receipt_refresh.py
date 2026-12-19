@@ -3,7 +3,31 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ozagia.core.receipt_refresh import merge_verified, publish
+from ozagia.core.receipt_refresh import merge_verified, publish, renewal_plan
+
+
+def test_renewal_events_and_scope():
+    at = datetime(2026,12,19,tzinfo=timezone.utc)
+    row = dict(state='passed',revision='a',observed_revision='a',observed_at=at.isoformat(),max_age_seconds=86400)
+    graph = dict(ok=True,snapshot_digest='v',members=[dict(id='sdk',revision='a',observed=dict(state='clean',head='a'))],
+                 ci_evidence={'sdk:p:2':row,'sdk:p:1':row})
+    before = json.dumps(graph)
+    plan = renewal_plan(graph,'v',at)
+    assert plan['next_event']==(at+timedelta(hours=22)).isoformat()
+    assert plan['batches'][0]['phase']=='upcoming'
+    due = renewal_plan(graph,'v',at+timedelta(hours=22))
+    assert due['batches'][0]['tasks']==['sdk:p:1','sdk:p:2'] and due['batches'][0]['phase']=='due'
+    assert due['next_event']==(at+timedelta(days=1)).isoformat()
+    expired = renewal_plan(graph,'v',at+timedelta(days=1))
+    assert expired['batches'][0]['phase']=='expired' and expired['next_event'] is None
+    assert not expired['dispatch_authorized'] and expired['approval'] is None and json.dumps(graph)==before
+    with pytest.raises(ValueError):
+        renewal_plan(graph,'other',at)
+    with pytest.raises(ValueError):
+        renewal_plan(graph,'v',at-timedelta(seconds=1))
+    row['observed_revision']='wrong'
+    with pytest.raises(ValueError):
+        renewal_plan(graph,'v',at)
 
 
 def test_renewal_keeps_scope_and_unchecked_times():

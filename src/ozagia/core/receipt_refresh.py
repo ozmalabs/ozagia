@@ -1,10 +1,43 @@
 """Publish an independently verified, receipt-only refresh under the host writer lock."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from pathlib import Path
 
 from ozagia.core.round_loop import save
+
+
+def renewal_plan(graph, snapshot, now, *, lead_seconds=7200):
+    """Select current receipts for supervised revalidation. No writes or grants."""
+    if (not snapshot or graph['snapshot_digest'] != snapshot or graph['ok'] is not True
+            or now.tzinfo is None or type(lead_seconds) is not int or not 0 < lead_seconds <= 86400):
+        raise ValueError('invalid renewal context')
+    now = now.astimezone(timezone.utc)
+    heads = {m['id']:m['revision'] for m in graph['members'] if m['observed']['state']=='clean'
+             and m['observed']['head']==m['revision']}
+    if len(heads)!=len(graph['members']):
+        raise ValueError('changed or ambiguous member')
+    groups = {}
+    events = []
+    for task, row in graph['ci_evidence'].items():
+        age = row.get('max_age_seconds')
+        revision = heads.get(task.partition(':')[0])
+        if (not revision or row.get('revision')!=revision or row.get('observed_revision')!=revision
+                or type(age) is not int or not 0 < age <= 86400 or row.get('state')!='passed'):
+            raise ValueError('unqualified renewal input')
+        at = datetime.fromisoformat(row['observed_at'])
+        if at.tzinfo is None or at > now:
+            raise ValueError('invalid observation time')
+        expiry = at.astimezone(timezone.utc)+timedelta(seconds=age)
+        start = max(at, expiry-timedelta(seconds=lead_seconds))
+        phase = 'expired' if now>=expiry else 'due' if now>=start else 'upcoming'
+        groups.setdefault((expiry,revision,phase), []).append(task)
+        events.extend(t for t in (start,expiry) if t>now)
+    return dict(snapshot=snapshot, evaluated_at=now.isoformat(), lead_seconds=lead_seconds,
+                batches=[dict(expires_at=end.isoformat(),revision=rev,phase=phase,tasks=sorted(tasks))
+                         for (end,rev,phase),tasks in sorted(groups.items())],
+                next_event=min(events).isoformat() if events else None,
+                dispatch_authorized=False,approval=None)
 
 
 def merge_verified(previous, verified, now):
