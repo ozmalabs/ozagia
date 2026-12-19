@@ -7,6 +7,44 @@ from ozagia.core import bootstrap_evidence as evidence
 from ozagia.core.work_generation import Worklist
 
 
+def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
+    from ozagia.core.bootstrap_review import read_record, reconcile
+    from ozagia.core.work_generation import digest
+
+    scope = dict(snapshot="s")
+    key = digest(scope)
+    path = tmp_path / (key + ".json")
+    row = dict(
+        scope=scope,
+        result={"ok": True},
+        digest=digest({"ok": True}),
+        approval=None,
+        dispatch_authorized=False,
+        status="observed",
+    )
+    path.write_text(json.dumps(row))
+    assert read_record(tmp_path, key, "s") == row
+    path.write_text(json.dumps(dict(row, result={"ok": False})))
+    with pytest.raises(ValueError):
+        read_record(tmp_path, key, "s")
+    with pytest.raises(ValueError):
+        reconcile(tmp_path, dict(snapshot="s", live_handover=True), dict(snapshot_digest="s"))
+
+
+def test_nested_rust_test_does_not_inflate_parent_totals():
+    text = """test helper ... ok
+test parent ...{space}
+running 1 test
+test helper ... ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out;
+ok
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;
+"""
+    text = text.format(space=" ")
+    assert evidence.rust_inventory(text) == ["helper", "parent"]
+    assert not evidence.rust_inventory(text.replace("2 passed", "3 passed"))
+
+
 def test_producer_predicate_repair_is_review_only(tmp_path):
     from ozagia.core.identity_review import FILE, OLD, repair
 
@@ -34,8 +72,13 @@ def test_reimport_rejects_hidden_approval_or_missing_edges():
 
 
 def test_bootstrap_restart_never_replays_or_confers_handover(tmp_path, monkeypatch):
+    from ozagia.core import bootstrap_review
+
+    monkeypatch.setattr(
+        bootstrap_review, "reconcile", lambda *_: dict(consistent=False, failures=["recovery"])
+    )
     snap = "a" * 64
-    (tmp_path / "implementation.json").write_text(json.dumps(dict(snapshot=snap)))
+    (tmp_path / "implementation.json").write_text(json.dumps(dict(snapshot=snap, requirements={})))
 
     def allocate(items, done):
         return dict(
@@ -71,6 +114,7 @@ def test_bootstrap_restart_never_replays_or_confers_handover(tmp_path, monkeypat
         work.execute()
     result = json.loads((tmp_path / "bootstrap.json").read_bytes())
     assert sorted(calls) == sorted(evidence.SUITES)
+    assert json.loads((tmp_path / "handover-review.json").read_bytes())["consistent"] is False
     assert result["review_required"] == ["recovery"]
     assert (
         result["approval"] is None

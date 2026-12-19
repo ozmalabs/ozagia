@@ -200,7 +200,19 @@ SUITES = {
         "tests/test_split_project_runner.py",
     ),
 }
-EXPECTED = {"journal": 59, "admission": 19, "portfolio": 41, "coordination": 44, "recovery": 1}
+EXPECTED = {"journal": 58, "admission": 19, "portfolio": 41, "coordination": 44, "recovery": 1}
+
+
+def rust_inventory(text):
+    # A test that launches another libtest process can split the parent status
+    # line. Count only complete top-level batches; children here are filtered.
+    counts = re.findall(
+        r"^test result: ok\. (\d+) passed; 0 failed; 0 ignored; 0 measured; 0 filtered out;",
+        text,
+        re.M,
+    )
+    names = list(dict.fromkeys(re.findall(r"^test (\S+) \.\.\. (?:ok)?$", text, re.M)))
+    return names if len(names) == sum(map(int, counts)) else []
 
 
 def offline_check(name, runtime, scratch, target):
@@ -253,8 +265,10 @@ def offline_check(name, runtime, scratch, target):
             cmd, cwd=runtime, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=160
         )
         text = proc.stdout.decode(errors="replace")
-        tests = re.findall(
-            r"^test (\S+) \.\.\. ok$" if kind == "cargo" else r"^(tests/\S+) PASSED", text, re.M
+        tests = (
+            rust_inventory(text)
+            if kind == "cargo"
+            else re.findall(r"^(tests/\S+) PASSED", text, re.M)
         )
         failed = re.findall(r"^(?:FAILED |test )(\S+)(?: \.\.\. FAILED| - |$)", text, re.M)
         ok = (
@@ -368,3 +382,6 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
             dispatch_authorized=False,
         ),
     )
+    from ozagia.core.bootstrap_review import register
+
+    register(work, graph)

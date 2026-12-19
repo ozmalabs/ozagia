@@ -668,7 +668,7 @@ mod tests {
             serde_json::to_value(&revoke).unwrap()["action"],
             transitions[3]["action"]
         );
-        journal.append(&revoke, 14).unwrap();
+        let revoked = journal.append(&revoke, 14).unwrap();
         state = journal.replay().unwrap();
         assert_eq!(state.coordinator[&task].status, CoordinatorStatus::Revoked);
         assert_eq!(state.coordinator[&task].epoch, transitions[3]["epoch"]);
@@ -701,6 +701,25 @@ mod tests {
             *receipt = "new-receipt-stale-epoch".into();
         }
         assert_eq!(journal.append(&stale_epoch, 16), Err(Error::Fenced));
+        // Read the same durable prefix independently after revocation and rejected writes.
+        let path = directory.join("journal.jsonl");
+        let bytes = std::fs::read(&path).unwrap();
+        let audit = crate::audit_reader::read_bytes(&bytes).unwrap();
+        let recovered = FileJournal::new(&path).replay().unwrap();
+        assert_eq!(audit.cursor, revoked.seq);
+        assert_eq!(audit.cursor as usize, recovered.events.len());
+        assert_eq!(
+            audit.head_hash.as_deref(),
+            Some(revoked.record_hash.as_str())
+        );
+        assert_eq!(audit.torn_bytes, 0);
+        assert_eq!(audit.claims.len(), 3);
+        assert_eq!(audit.claims[1].task, task_b);
+        assert_eq!(audit.claims[2].task, task);
+        assert_eq!(audit.claims[2].generation, 8);
+        assert!(recovered.claims[&task].cancelled);
+        assert!(!recovered.claims[&task_b].cancelled);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         std::fs::remove_dir_all(directory).unwrap();
     }
 
@@ -814,6 +833,11 @@ mod tests {
         assert!(retry.duplicate);
         assert_eq!(retry.seq, first.seq);
         assert_eq!(retry.record_hash, first.record_hash);
+        let audit = crate::audit_reader::read_bytes(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(audit.cursor, first.seq);
+        assert_eq!(audit.head_hash, Some(first.record_hash));
+        assert_eq!(audit.claims.len(), 1);
+        assert_eq!(audit.claims[0].receipt, "claim-receipt-1");
         std::fs::remove_dir_all(directory).unwrap();
     }
 }

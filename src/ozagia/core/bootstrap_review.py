@@ -1,0 +1,192 @@
+"""Cross-check durable observations from disk without executing a worker or granting authority."""
+
+from collections import Counter
+import json
+import re
+
+from ozagia.core.work_generation import digest
+from ozagia.core.round_loop import save
+
+
+REQUIRED = {
+    "journal": (
+        "admission_evidence_is_atomic_and_replays_with_claim_receipt",
+        "pause_steer_resume_revoke_are_durable_and_epoch_fenced",
+        "separate_processes_fence_stale_commit_and_reconcile_lost_reply",
+    ),
+    "admission": (
+        "absent_approval_and_address_mismatch_refuse",
+        "qualified_claim_lost_reply_retries_same_atomic_event",
+    ),
+    "portfolio": (
+        "test_stale_ci_cannot_make_completed_task_verified",
+        "test_graph_detects_cycles_and_does_not_infer_missing_members",
+    ),
+    "recovery": ("test_bootstrap_b4_lost_edit_reply",),
+    "coordination": (
+        "test_native_split_recovery_across_controller_sigkill",
+        "test_native_workers_complete_verified_producer_consumer_chain",
+        "test_native_verifier_failure_keeps_dependent_consumer_gated",
+    ),
+}
+
+
+def read_record(folder, key, snapshot):
+    if not re.fullmatch("[0-9a-f]{64}", key):
+        raise ValueError("invalid observation id")
+    row = json.loads((folder / (key + ".json")).read_bytes())
+    scope = row["scope"]
+    if (
+        digest(scope) != key
+        or scope["snapshot"] != snapshot
+        or row["status"] != "observed"
+        or row["approval"] is not None
+        or row["dispatch_authorized"] is not False
+        or digest(row["result"]) != row["digest"]
+    ):
+        raise ValueError("unbound observation")
+    return row
+
+
+def reconcile(folder, report, graph):
+    snap = graph["snapshot_digest"]
+    if (
+        report["snapshot"] != snap
+        or report["live_handover"] is not False
+        or report["approval"] is not None
+        or report["dispatch_authorized"] is not False
+    ):
+        raise ValueError("unbound report")
+    failures = []
+    evidence = {}
+    for label in (*REQUIRED, "inventory", "parity", "reimport"):
+        item = report["checks"].get(label)
+        if not item or item["status"] != "observed":
+            failures.append(label)
+            continue
+        row = read_record(folder, item["record"], snap)
+        scope = row["scope"]
+        if (
+            scope["kind"] != "bootstrap-" + label
+            or scope["project"] != "ozagia-bootstrap"
+            or scope["inputs"] != digest(report["pins"])
+        ):
+            raise ValueError("wrong observation scope")
+        parents = {}
+        for key, expected in scope["parents"].items():
+            parent = read_record(folder, key, snap)
+            if parent["digest"] != expected:
+                raise ValueError("changed parent result")
+            parents[parent["scope"]["kind"]] = parent["result"]
+        data = row["result"]
+        evidence[label] = row["digest"]
+        if label in REQUIRED:
+            names = data["tests"]
+            observed = {test.split("::")[-1] for test in names}
+            valid = (
+                data["verified"] is True
+                and data["live_handover"] is False
+                and data["returncode"] == 0
+                and not data["failed"]
+                and len(set(names)) == len(names) == report["expected_tests"][label]
+                and set(REQUIRED[label]) <= observed
+                and re.fullmatch("[0-9a-f]{64}", data["log_sha256"])
+            )
+            if label == "recovery":
+                valid = valid and (
+                    data["before"],
+                    data["after"],
+                    data["reconciliation"],
+                    data["interruption"],
+                ) == (1, 0, "committed_no_replay", "lost_edit_reply")
+        elif label == "inventory":
+            valid = bool(
+                data["commands"]
+                and data["members"]
+                == {
+                    m["id"]: dict(
+                        revision=m["revision"],
+                        plans=[p["id"] for p in m["plans"]],
+                        omissions=m["omissions"],
+                    )
+                    for m in graph["members"]
+                }
+            )
+        elif label == "parity":
+            valid = (
+                data["graph"] == digest(graph)
+                and data["imports"] == 2
+                and data["client"] == report["pins"]["client"]
+                and data["checks"] == dict(queue=True, brief=True, impact=True, critical_path=True)
+                and "bootstrap-inventory" in parents
+            )
+        else:
+            batch = parents.get("combined-ranges-v1", {})
+            valid = (
+                batch.get("verified") is True
+                and data["applied"] is False
+                and data["verified"] is True
+                and sorted(data["added_edges"]) == sorted(batch["proposed_edges"])
+                and any(
+                    p["candidate_sha256"] == data["candidate"] and p["base"] == data["base"]
+                    for p in batch["plans"].values()
+                )
+            )
+        if not valid:
+            failures.append(label)
+    return dict(
+        consistent=not failures,
+        failures=failures,
+        observations=evidence,
+        scope="offline evidence consistency",
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def register(work, graph):
+    report = json.loads((work.state / "bootstrap.json").read_bytes())
+    checks = report["checks"]
+    if any(row["status"] == "pending" for row in checks.values()):
+        save(
+            work.state / "handover-review.json",
+            dict(
+                snapshot=work.snapshot,
+                pins=report["pins"],
+                status="pending",
+                consistent=None,
+                approval=None,
+                dispatch_authorized=False,
+                live_handover=False,
+            ),
+        )
+        return
+    parents = [v["record"] for v in checks.values() if v["status"] == "observed"]
+    key = work.add(
+        "ozagia-bootstrap",
+        "bootstrap-review-v1",
+        report,
+        lambda: reconcile(work.folder, report, graph),
+        parents=parents,
+    )
+    review = work.results.get(key, {})
+    stages = json.loads((work.state / "implementation.json").read_bytes())
+    if stages["snapshot"] != work.snapshot:
+        raise ValueError("stale implementation summary")
+    save(
+        work.state / "handover-review.json",
+        dict(
+            snapshot=work.snapshot,
+            pins=report["pins"],
+            record=key,
+            status=work.records[key]["status"],
+            consistent=review.get("consistent"),
+            unmet_checks=review.get("failures"),
+            requirements=dict(Counter(v["stage"] for v in stages["requirements"].values())),
+            authority_required=report["authority_required"],
+            approval=None,
+            dispatch_authorized=False,
+            live_handover=False,
+        ),
+    )
