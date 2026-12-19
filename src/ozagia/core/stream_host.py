@@ -8,6 +8,8 @@ import time
 
 from ozagia.core.round_loop import save
 
+LIGHT_SLOTS = 4
+
 
 def inspect_plan(member, plan, graph):
     root = Path(member['root']).resolve()
@@ -98,7 +100,7 @@ def project_checks(state, graph, schedule_batch):
     def check(key):
         member,plan,path = callbacks[key]
         save(path,dict(inspect_plan(member,plan,graph),snapshot=snapshot))
-    with ThreadPoolExecutor(max_workers=2) as pool:
+    with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:
         list(pool.map(check,result['selected']))
     return result
 
@@ -128,13 +130,13 @@ def task_jobs(graph, queue, pending, *, cross_edges=()):
 
 
 def resource_limits(projects, *, weights=None, intervals=None):
-    """Two light slots or one heavy job, with shared limits across checkout aliases."""
+    """Four concurrent slots with a separate ceiling of one heavy job."""
     weights = weights or {}
     intervals = intervals or {}
     def limit(key, slots, heavy):
         return dict(capacity=dict(slots=slots,heavy=heavy),weight=weights.get(key,1),
                     interval_ms=intervals.get(key,0))
-    limits = {k:limit(k,n,h) for k,n,h in [('global',2,1),('pool/inventory',2,0),
+    limits = {k:limit(k,n,h) for k,n,h in [('global',LIGHT_SLOTS,1),('pool/inventory',LIGHT_SLOTS,0),
               ('pool/offline',1,1),('pool/sdk',1,1)]}
     for project in projects:
         key = 'project/'+project
