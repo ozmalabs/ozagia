@@ -37,12 +37,18 @@ if not ids or len(ids)!=len(set(ids)):raise ValueError('ambiguous inventory')
 with contextlib.redirect_stdout(io.StringIO()):
     class Results(unittest.TextTestResult):
         details=[]
-        def addError(self,test,err):
+        def record_error(self,test,err):
             frames=traceback.extract_tb(err[2])
             stage='setup' if any(f.name in ('setUp','setUpClass') for f in frames) else 'test'
             self.details.append(dict(test=test.id(),stage=stage,exception=err[0].__name__,
                 frames=[[f.filename[6:],f.lineno] for f in frames if f.filename.startswith('/work/')]))
+        def addError(self,test,err):
+            self.record_error(test,err)
             super().addError(test,err)
+        def addSubTest(self,test,subtest,err):
+            if err and not issubclass(err[0],test.failureException):
+                self.record_error(subtest,err)
+            super().addSubTest(test,subtest,err)
     result=unittest.TextTestRunner(stream=io.StringIO(),resultclass=Results).run(unittest.TestSuite(selected))
 if result.testsRun!=len(ids) or result.skipped or result.unexpectedSuccesses or result.expectedFailures:
     raise RuntimeError('incomplete suite')
@@ -167,9 +173,9 @@ def diagnose(files, probe, baseline, mounts, scratch):
     kinds = {item["stage"] for item in control["details"]}
     status = (
         "control_setup_error"
-        if kinds == {"setup"}
+        if kinds == {"setup"} and len(control["details"]) == len(control["errors"])
         else "control_test_error"
-        if kinds
+        if control["errors"]
         else "assertion_failure"
         if control["failures"]
         else "not_reproduced"

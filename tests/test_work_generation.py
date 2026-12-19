@@ -6,6 +6,22 @@ import pytest
 from ozagia.core.work_generation import Worklist, trace
 
 
+def test_exception_in_subtest_is_not_a_survivor(tmp_path):
+    from ozagia.core.diagnostic_suite import run_suite
+
+    directory = tmp_path / "suites/core"
+    directory.mkdir(parents=True)
+    (directory / "test_cases.py").write_text("""import unittest
+class Example(unittest.TestCase):
+    def test_case(self):
+        with self.subTest(i=1): raise ValueError()
+        with self.subTest(i=2): self.fail()
+""")
+    result = run_suite({"conformance": tmp_path}, ["test_cases"], [], tmp_path)
+    assert result["failures"] == 1 and len(result["errors"]) == 1
+    assert [item["exception"] for item in result["details"]] == ["ValueError"]
+
+
 def allocate(items, done):
     return dict(
         selected=[item["id"] for item in items if set(item["needs"]) <= done][:4],
