@@ -22,7 +22,7 @@ def probes(plan, index, limit=6):
         source = f'tools/{module}.py'
         if source not in index:
             continue
-        for fn in index[source]['tree'].body:
+        for fn in ast.walk(index[source]['tree']):
             if not isinstance(fn, ast.FunctionDef):
                 continue
             for stmt in ast.walk(fn):
