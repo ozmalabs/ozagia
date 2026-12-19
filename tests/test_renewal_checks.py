@@ -1,7 +1,30 @@
 from datetime import datetime, timedelta, timezone
 import json
 import pytest
-from ozagia.core.renewal_checks import check_due
+from ozagia.core.renewal_checks import check_batches, check_due
+
+
+def test_preflight_all_bindings_and_isolate_simultaneous_results(tmp_path):
+    now = datetime.now(timezone.utc)
+    plan = dict(snapshot='s',approval=None,dispatch_authorized=False,lead_seconds=7200,
+                batches=[dict(phase='due',revision=k,tasks=[k],expires_at=(now+timedelta(hours=1)).isoformat())
+                         for k in ('a','b')])
+    calls = []
+    def good():
+        calls.append('a')
+        return {'a':'1'*64}
+    def bad():
+        calls.append('b')
+        raise ValueError('failed')
+    adapters = {'a':('a',['a'],'v',good),'b':('wrong',['b'],'v',bad)}
+    with pytest.raises(ValueError):
+        check_batches(tmp_path,plan,'s',adapters)
+    assert not calls
+    adapters['b'] = ('b',['b'],'v',bad)
+    for _ in range(2):
+        report = check_batches(tmp_path,plan,'s',adapters)
+        assert report['a']['status']=='review_required' and report['b']['status']=='blocked'
+    assert calls==['a','b']
 
 
 def test_exact_due_window_and_restart(tmp_path):
