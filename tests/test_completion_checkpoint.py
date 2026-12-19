@@ -1,0 +1,62 @@
+import json
+
+import pytest
+
+from ozagia.core.completion_checkpoint import observed, checkpoint
+from ozagia.core.work_generation import Worklist
+
+
+def test_large_queue_requires_progress_at_each_boundary(tmp_path):
+    from ozagia.core.completion_checkpoint import CompletionGuard
+
+    snap = "1" * 64
+    guard = CompletionGuard(tmp_path, snap, "2" * 40)
+
+    def allocate(jobs, done):
+        return dict(selected=[jobs[0]["id"]], deferred={}, next_ms=None, dispatch_authorized=False)
+
+    q = Worklist(tmp_path, snap, allocate)
+    for n in range(129):
+        q.add("a", "inspect", n, lambda: dict(observed=True))
+        assert q.execute()
+        assert guard.completed(snap) == (n == 127)
+    assert guard.batches == 1 and guard.count == 1
+    restarted = CompletionGuard(tmp_path, snap, "2" * 40)
+    assert len(restarted.before) == 129
+    with pytest.raises(ValueError, match="progress"):
+        for _ in range(128):
+            restarted.completed(snap)
+    with pytest.raises(ValueError, match="changed portfolio"):
+        guard.completed("3" * 64)
+
+
+def test_completion_guard_requires_new_observations_and_preserves_old(tmp_path):
+    snapshot = "a" * 64
+
+    def select(jobs, done):
+        return dict(
+            selected=[j["id"] for j in jobs], dispatch_authorized=False, deferred={}, next_ms=None
+        )
+
+    before = observed(tmp_path, snapshot)
+    work = Worklist(tmp_path, snapshot, select)
+    first = work.add("a", "inspect", {}, lambda: dict(count=1))
+    assert work.execute()
+    current = checkpoint(tmp_path, snapshot, before, "1" * 40)
+    assert list(current) == [first]
+    with pytest.raises(ValueError):
+        checkpoint(tmp_path, snapshot, before, "1" * 40)
+    work.add("b", "inspect", {}, lambda: dict(count=2))
+    assert work.execute()
+    assert len(checkpoint(tmp_path, snapshot, current, "1" * 40)) == 2
+    path = work.folder / (first + ".json")
+    path.write_text(json.dumps(dict(json.loads(path.read_bytes()), result=dict(count=9))))
+    with pytest.raises(ValueError):
+        observed(tmp_path, snapshot)
+
+
+def test_no_batch_for_missing_progress_or_another_snapshot(tmp_path):
+    with pytest.raises(ValueError):
+        checkpoint(tmp_path, "b" * 64, {}, "1" * 40)
+    with pytest.raises(ValueError):
+        observed(tmp_path, "../")
