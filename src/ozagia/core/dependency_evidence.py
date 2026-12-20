@@ -209,7 +209,12 @@ def audit_review(state, graph, impl, evidence):
         if decision['status'] == 'proposed' or row['category'] == 'proposed':
             if row['category'] != decision['status'] or row['targets'] != decision['depends_on']:
                 raise ValueError('changed prerequisite proposal')
-    return digest([report, review])
+    from ozagia.core.media_delivery import git
+    from ozagia.core.prerequisite_sources import inspect
+    sources = json.loads(_read(state, 'prerequisite-sources.json'), object_pairs_hook=_unique)
+    if digest(sources) != digest(inspect(graph, review, git)):
+        raise ValueError('changed prerequisite source locations')
+    return digest([report, review, sources])
 
 
 def register(work, graph, git):
@@ -253,4 +258,7 @@ def register(work, graph, git):
     save(work.state / 'dependency-evidence.json', report)
     from ozagia.core.connected_fixture import V76
     if work.snapshot == V76:
-        save(work.state / 'prerequisite-review.json', prerequisite_review(graph, report))
+        from ozagia.core.prerequisite_sources import inspect
+        review = prerequisite_review(graph, report)
+        save(work.state / 'prerequisite-review.json', review)
+        save(work.state / 'prerequisite-sources.json', inspect(graph, review, git))

@@ -6,6 +6,48 @@ import pytest
 from ozagia.core.dependency_evidence import candidates, trace
 
 
+@pytest.mark.parametrize('fault', ['source', 'revision', 'token', 'grant', 'duplicate', 'valid'])
+def test_prerequisite_sources(monkeypatch, fault):
+    from ozagia.core import prerequisite_sources as s
+
+    files = {
+        s.ACCESS: b'def _write(): pass\ndef _mutate(): _write()\n',
+        s.ACCESS_TESTS: b'def test_local(): _write()\ndef test_direct(): access._mutate()\n',
+        s.SECRETS: b'class SessionSecretStore:\n    def capture(self): pass\n',
+        s.SECRET_TESTS: (b'def test_wrong():\n    store = Other()\n    store.capture()\n'
+                         b'def test_right():\n    store = S.SessionSecretStore()\n    store.capture()\n'),
+    }
+    if fault == 'duplicate':
+        files[s.ACCESS] += b'def _write(): pass\n'
+    monkeypatch.setattr(s, 'PINS', {k: sha256(v).hexdigest() for k, v in files.items()})
+    monkeypatch.setattr(s, 'REFERENCES', {('I0u', 'access'): ('_write', '_mutate'),
+                                         ('I0r', 'session'): ('SessionSecretStore.capture',)})
+    graph = dict(snapshot_digest=s.V76, members=[dict(id='ozagia', revision=s.REV, root='.')])
+    review = dict(snapshot=s.V76, rows=[dict(task=s.PREFIX + local, token=token, category='manual',
+                                              resolved=False, targets=[], line=1) for local, token in s.REFERENCES])
+    def git(root, op, kind, ref):
+        assert (op, kind) == ('cat-file', 'blob') and ref.startswith(s.REV + ':')
+        return files[ref.split(':')[1]]
+    if fault == 'source':
+        files[s.ACCESS] += b'\n'
+    if fault == 'revision':
+        graph['members'][0]['revision'] = 'other'
+    if fault == 'token':
+        review['rows'][0]['token'] = 'other'
+    if fault == 'grant':
+        review['rows'][0]['resolved'] = 0
+    if fault != 'valid':
+        with pytest.raises(ValueError):
+            s.inspect(graph, review, git)
+        return
+    report = s.inspect(graph, review, git)
+    assert report['approval'] is None and not report['executed'] and not report['dispatch_authorized']
+    write, mutate = report['rows'][0]['declarations']
+    assert write['direct_test_calls'] == [] and write['access_callers'] == [dict(function='_mutate', line=2)]
+    assert mutate['direct_test_calls'] == [dict(test='test_direct', line=2)]
+    assert report['rows'][1]['declarations'][0]['direct_test_calls'] == [dict(test='test_right', line=6)]
+
+
 @pytest.mark.parametrize('case', ['local', 'missing', 'cycle', 'impact', 'conditional', 'foreign',
                                   'qualified', 'ambiguous', 'omitted', 'injected', 'resolved', 'grant'])
 def test_scoped_prerequisite_review(case):
