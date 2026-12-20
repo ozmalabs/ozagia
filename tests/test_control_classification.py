@@ -221,6 +221,38 @@ def test_storage_combined(monkeypatch, fault):
         m.validate(result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'baseline', 'missing', 'error', 'extra', 'grant', 'wrong_case', 'changed'])
+def test_receipt_repair(monkeypatch, fault):
+    from copy import deepcopy
+    from ozagia.core import receipt_repair as m
+
+    monkeypatch.setattr(m.combined, 'validate', lambda _: None)
+    base = dict(tests=['receipt', 'supplement'], failures=0, failed_tests=[], errors=[], details=[])
+    parent = dict(candidate=base, controls={'48': dict(base, failures=1, failed_tests=['supplement'],
+                                                      errors=[m.CASE], details=[{'exception': 'Refused'}])})
+    result = dict(baseline=deepcopy(base), control=dict(base, failures=2, failed_tests=[m.CASE, 'supplement']),
+                  scope='private Q04 test repair only', coverage_credit=False, **m.LIMITS)
+    if fault == 'valid':
+        m.validate(parent, result)
+        return
+    if fault == 'baseline':
+        result['baseline']['failures'] = False
+    elif fault == 'missing':
+        result['control']['failed_tests'].pop()
+    elif fault == 'error':
+        result['control']['errors'] = [m.CASE]
+    elif fault == 'extra':
+        result['control']['failures'] = 3
+    elif fault == 'grant':
+        result['applied'] = True
+    elif fault == 'wrong_case':
+        result['control']['failed_tests'][0] = 'Q03'
+    elif fault == 'changed':
+        result['baseline']['tests'].pop()
+    with pytest.raises(ValueError):
+        m.validate(parent, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
