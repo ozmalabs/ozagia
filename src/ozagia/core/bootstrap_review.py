@@ -49,6 +49,8 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_media_regeneration_delta[{fault}]" for fault in ('route','core','grant','duplicate','unchanged')),
+        *(f"test_private_regeneration_outputs[{fault}]" for fault in ('alias','extra','mode','missing','changed')),
         *(f"test_media_declarations[{fault}]" for fault in (
             "valid", "converter", "method", "duplicate", "receiver", "handler", "file", "dynamic", "extra"
         )),
@@ -470,6 +472,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['media_handoff'] = stages['media_handoff']
     if ready and 'media_impact' in stages:
         queue['media_impact'] = stages['media_impact']
+    if ready and 'media_regeneration' in stages:
+        queue['media_regeneration'] = stages['media_regeneration']
     if ready and 'consumer_intake' in stages:
         queue['consumer_intake'] = stages['consumer_intake']
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})

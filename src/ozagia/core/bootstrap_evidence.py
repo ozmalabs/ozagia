@@ -229,6 +229,7 @@ SUITES = {
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
         "tests/test_media_handoff.py",
         "tests/test_media_impact.py",
+        "tests/test_media_regeneration.py",
         "tests/test_consumer_intake.py::test_independent_contract",
         "tests/test_consumer_intake.py::test_audit_refuses_opposite_verdict",
         "tests/test_project_runner.py",
@@ -240,7 +241,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 185,
+    "coordination": 195,
     "recovery": 1,
     "writers": 9,
 }
