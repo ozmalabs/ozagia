@@ -161,12 +161,18 @@ def confirm_publication(folder, snapshot):
         if not compatible(snapshot,(sha256(raw_graph).hexdigest(),sha256(raw_queue).hexdigest())):
             raise ValueError('unreviewed successor history')
     graph = json.loads(raw_graph, object_pairs_hook=_unique)
+    queue = json.loads(raw_queue, object_pairs_hook=_unique)
     if (BINDINGS.get(snapshot) != (sha256(raw_graph).hexdigest(), sha256(raw_queue).hexdigest())
+            or queue['snapshot_digest'] != snapshot
             or graph['snapshot_digest'] != snapshot or graph['manifest'] != str(folder/'portfolio.json')
             or graph['manifest_digest'] != sha256(manifest).hexdigest()
             or graph['ci_evidence'] != {row['task']:{k:v for k,v in row.items() if k!='task'}
                                         for row in after['ci']}):
         raise ValueError('unreviewed published portfolio')
+    files = {'portfolio.json':manifest, 'graph.json':raw_graph, 'queue.json':raw_queue,
+             'review.json':_read(folder,'review.json')}
+    if not _matches(files['review.json'], _review(graph,queue)):
+        raise ValueError('changed published observation-only review')
     old = {row['task']: row for row in before['ci']}
     changed = [row for row in after['ci'] if row != old.get(row['task'])]
     rows = merge_verified(before['ci'], changed, _now())
@@ -189,6 +195,9 @@ def confirm_publication(folder, snapshot):
             found.append(entries)
     if found != [required]:
         raise ValueError('missing or conflicting receipt publication; reconcile before retry')
+    if ({p.name for p in folder.iterdir()} != files.keys()
+            or any(_read(folder,name) != raw for name,raw in files.items())):
+        raise ValueError('published evidence changed during confirmation')
     return len(changed)
 
 

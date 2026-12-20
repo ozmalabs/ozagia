@@ -92,7 +92,9 @@ REQUIRED = {
         )),
         *(f"test_consumer_requires_published_refresh[{fault}]" for fault in (
             "valid", "prepared", "reversed", "count", "duplicate", "unconfirmed", "scope",
-            "queue", "stale", "other_wave", "wrong_digest"
+            "queue", "stale", "other_wave", "wrong_digest", "missing_review", "review_mode",
+            "review_type", "review_extra", "review_duplicate", "linked_review", "extra_file",
+            "wrong_queue_snapshot"
         )),
         *(f"test_contributor_hold[{fault}]" for fault in (
             "hardlink", "mode", "special", "numeric", "record", "fifo", "replaced"

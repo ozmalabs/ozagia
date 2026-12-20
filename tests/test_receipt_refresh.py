@@ -7,7 +7,9 @@ from ozagia.core.receipt_refresh import merge_verified, _publish, renewal_plan
 
 
 @pytest.mark.parametrize('fault', ['valid','prepared','reversed','count','duplicate','unconfirmed',
-                                   'scope','queue','stale','other_wave','wrong_digest'])
+                                   'scope','queue','stale','other_wave','wrong_digest',
+                                   'missing_review','review_mode','review_type','review_extra',
+                                   'review_duplicate','linked_review','extra_file','wrong_queue_snapshot'])
 def test_consumer_requires_published_refresh(tmp_path,monkeypatch,fault):
     from hashlib import sha256
     from ozagia.core import receipt_refresh as refresh
@@ -26,8 +28,28 @@ def test_consumer_requires_published_refresh(tmp_path,monkeypatch,fault):
     manifest=folder/'portfolio.json'
     manifest.write_text(json.dumps(dict(ci=[dict(fresh,task='t')])))
     graph=json.dumps(dict(snapshot_digest=snapshot,manifest=str(manifest),ci_evidence={'t':fresh},
+                          counts={'tasks':1},tasks=[dict(id='t',source_revision_state='current')],members=[],
                           manifest_digest=sha256(manifest.read_bytes()).hexdigest())).encode()
-    queue=json.dumps(dict(snapshot_digest=snapshot)).encode()
+    queue=json.dumps(dict(snapshot_digest='f'*64 if fault=='wrong_queue_snapshot' else snapshot,
+                          candidates=[],blocked=[],unknown=[],ambiguous=[],verified_done=[dict(id='t')])).encode()
+    review=folder/'review.json'
+    report=dict(mode='observation only, no admission',counts={'tasks':1},sources={'current':1},
+                unresolved_dependencies={},members={},candidates_for_review_only=[],
+                partitions=dict(candidates=0,blocked=0,unknown=0,ambiguous=0,verified_done=1))
+    if fault == "review_mode":
+        report["mode"] = "admitted"
+    if fault == "review_type":
+        report["partitions"]["verified_done"] = True
+    if fault == "review_extra":
+        report["dispatch_authorized"] = True
+    if fault != "missing_review":
+        review.write_text(json.dumps(report))
+    if fault == "review_duplicate":
+        review.write_text('{"mode":"admitted",' + review.read_text()[1:])
+    if fault == "linked_review":
+        (tmp_path / "alias").hardlink_to(review)
+    if fault == "extra_file":
+        (folder / "extra").touch()
     (folder/'graph.json').write_bytes(graph)
     (folder/'queue.json').write_bytes(queue)
     monkeypatch.setitem(BINDINGS,snapshot,tuple(sha256(raw).hexdigest() for raw in (graph,queue)))
