@@ -189,9 +189,10 @@ def audit(state, portfolio, snapshot, runtime, observed):
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
     media_handoff.audit(state, impl, queue, read)
-    from ozagia.core import migration_delivery
+    from ozagia.core import delivery_ci, migration_delivery
 
     migration_delivery.audit(graph, impl, queue, read)
+    delivery_ci.audit(state, graph, impl, queue, read)
     from ozagia.core import consumer_intake
 
     consumer_intake.audit(state, graph, impl, queue, read)
