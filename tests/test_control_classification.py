@@ -117,6 +117,38 @@ def test_gap_review(fault):
             audit()
 
 
+@pytest.mark.parametrize('fault', ['valid', 'baseline', 'skipped', 'error', 'wrong_test', 'survivor',
+                                   'changed', 'grant'])
+def test_cursor_boundary(fault):
+    from ozagia.core import cursor_boundary as m
+
+    tests = [m.TEST + '::test_terminal_cursor', m.TEST + '::test_final_page']
+    witness = [m.TEST + '::test_extra_page']
+    result = dict(baseline=dict(collected=tests, passed=tests.copy(), failed=[], code=0),
+                  control=dict(collected=tests, passed=[], failed=tests.copy(), code=1),
+                  witness=dict(collected=witness, passed=witness.copy(), failed=[], code=0),
+                  scope='isolated SDK pagination tests only', **m.LIMITS)
+    if fault == 'baseline':
+        result['baseline']['code'] = False
+    elif fault == 'skipped':
+        result['baseline']['passed'].pop()
+    elif fault == 'error':
+        result['control']['code'] = 3
+    elif fault == 'wrong_test':
+        result['control']['failed'][0] = 'other'
+    elif fault == 'survivor':
+        result['control'] = result['baseline']
+    elif fault == 'changed':
+        result['witness']['passed'] = []
+    elif fault == 'grant':
+        result['applied'] = True
+    if fault == 'valid':
+        m.validate(result)
+    else:
+        with pytest.raises(ValueError):
+            m.validate(result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

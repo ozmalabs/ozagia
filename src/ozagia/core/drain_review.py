@@ -328,6 +328,8 @@ def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
     folder = state / ('shared-' + snapshot)
     gap_review(jobs, diagnoses, review['shared'],
                lambda key: json.loads(_read(folder, key + '.json'), object_pairs_hook=_unique), read)
+    from ozagia.core import cursor_boundary
+    cursor_boundary.audit(snapshot, jobs, read)
     require(digest(work['counts']) == digest(counts)
             and digest(diagnoses['counts']) == digest(Counter(v['status'] for v in findings.values())),
             'changed operator counts')
