@@ -837,22 +837,22 @@ impl FileJournal {
         if complete_len < bytes.len() && (strict || complete_len == 0) {
             return Err(Error::CorruptJournal);
         }
-        if strict && (bytes.first() == Some(&b'\n') || bytes.windows(2).any(|pair| pair == b"\n\n"))
-        {
-            return Err(Error::CorruptJournal);
-        }
         let mut state = State::default();
         let mut expected_prev = None;
-        for (expected_seq, line) in (1..).zip(
-            bytes[..complete_len]
-                .split(|b| *b == b'\n')
-                .filter(|line| !line.is_empty()),
-        ) {
+        for (expected_seq, terminated) in
+            (1..).zip(bytes[..complete_len].split_inclusive(|b| *b == b'\n'))
+        {
+            let line = &terminated[..terminated.len() - 1];
             if line.len() > MAX_RECORD_BYTES {
                 return Err(Error::BoundsExceeded);
             }
             let record: JournalRecord =
                 serde_json::from_slice(line).map_err(|_| Error::CorruptJournal)?;
+            // Typed decoding can discard unknown fields or supply missing defaults.
+            // Reject any such change before replay, retry or tail repair.
+            if canonical_json(&record)? != line {
+                return Err(Error::CorruptJournal);
+            }
             let valid_hash = match record.schema.as_str() {
                 RECORD_SCHEMA_V1 if record.decision_time.is_none() => {
                     record.hash
@@ -1124,6 +1124,11 @@ impl State {
         now: u64,
         legacy_v1: bool,
     ) -> Result<(), Error> {
+        if idempotency_key(&event).is_some_and(str::is_empty)
+            || domain_receipt(&event).is_some_and(|receipt| receipt.is_empty())
+        {
+            return Err(Error::InvalidAddress);
+        }
         if let Event::RouteOutcomeEvidence { event_id, .. } = &event {
             if let Some(previous) = self.events.iter().find(|prior| {
                 matches!(prior, Event::RouteOutcomeEvidence { event_id: old, .. } if old == event_id)
@@ -2477,6 +2482,76 @@ mod tests {
         let persisted = std::fs::read(&path).unwrap();
         assert!(persisted.ends_with(b"\n"));
         assert!(!persisted.windows(17).any(|w| w == br#"{"kind":"commit"}"#));
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn rejects_unbound_record_fields_before_replay_or_retry() {
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        let event = process_intent_event("retry-check");
+        journal.append(&event, 0).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        for field in ["extra", "missing", "event"] {
+            let mut row: serde_json::Value = serde_json::from_slice(&original).unwrap();
+            match field {
+                "extra" => row["approval"] = true.into(),
+                "missing" => {
+                    row.as_object_mut().unwrap().remove("prev_hash");
+                }
+                _ => row["event"]["approval"] = true.into(),
+            }
+            let mut bytes = canonical_json(&row).unwrap();
+            bytes.push(b'\n');
+            std::fs::write(&path, &bytes).unwrap();
+            assert!(audit_reader::read_bytes(&bytes).is_err());
+            assert_eq!(journal.replay(), Err(Error::CorruptJournal));
+            assert_eq!(journal.append(&event, 1), Err(Error::CorruptJournal));
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn rejects_ambiguous_complete_lines_without_tail_repair() {
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        let event = process_intent_event("tail-check");
+        journal.append(&event, 0).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        for prefix in [b"\n", b" "] {
+            let bytes = [prefix.as_slice(), &original, b"{torn"].concat();
+            std::fs::write(&path, &bytes).unwrap();
+            assert!(audit_reader::read_bytes(&bytes).is_err());
+            assert_eq!(journal.replay(), Err(Error::CorruptJournal));
+            assert_eq!(journal.append(&event, 1), Err(Error::CorruptJournal));
+            assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        }
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn rejects_empty_receipt_identity_before_append() {
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        let task = task_key("identity");
+        let mut state = State::default();
+        let preview = state.preview(&task, 0, vec![]).unwrap();
+        journal.append(&preview, 0).unwrap();
+        let claim = state.claim(&task, 0, "worker", 1, 100, 1).unwrap();
+        journal.append(&claim, 1).unwrap();
+        let original = std::fs::read(&path).unwrap();
+        for (idempotency, receipt) in [("", "receipt"), ("request", "")] {
+            let event = Event::Commit {
+                task: task.clone(),
+                revision: 0,
+                generation: 1,
+                idempotency: idempotency.into(),
+                receipt: receipt.into(),
+            };
+            assert!(journal.append(&event, 2).is_err());
+            assert_eq!(std::fs::read(&path).unwrap(), original);
+        }
         remove_journal(&journal);
     }
 
