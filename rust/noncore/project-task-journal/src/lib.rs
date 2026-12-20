@@ -351,6 +351,7 @@ pub struct State {
     pub process_intents: BTreeMap<String, Event>,
     pub route_outcomes: BTreeMap<(String, String), Vec<serde_json::Value>>,
     pub events: Vec<Event>,
+    operation_indexes: BTreeMap<String, usize>,
     head_hash: Option<String>,
     idempotency_records: BTreeMap<String, (Event, AppendReceipt)>,
 }
@@ -1033,26 +1034,6 @@ impl State {
         receipt: &str,
         now: u64,
     ) -> Result<String, Error> {
-        if let Some(existing) = self.receipts.get(key) {
-            return if existing == receipt {
-                Ok(existing.clone())
-            } else {
-                Err(Error::IdempotencyConflict)
-            };
-        }
-        if self.revisions.get(task).copied().unwrap_or(0) != revision {
-            return Err(Error::StaleRevision);
-        }
-        let claim = self.claims.get(task).ok_or(Error::UnknownTask)?;
-        if claim.cancelled {
-            return Err(Error::Cancelled);
-        }
-        if claim.expires_at <= now {
-            return Err(Error::Expired);
-        }
-        if claim.generation != generation {
-            return Err(Error::Fenced);
-        }
         let event = Event::Commit {
             task: task.into(),
             revision,
@@ -1129,50 +1110,18 @@ impl State {
         {
             return Err(Error::InvalidAddress);
         }
-        if let Event::RouteOutcomeEvidence { event_id, .. } = &event {
-            if let Some(previous) = self.events.iter().find(|prior| {
-                matches!(prior, Event::RouteOutcomeEvidence { event_id: old, .. } if old == event_id)
-            }) {
-                return if previous == &event {
+        // Match FileJournal's single operation namespace. Only the original
+        // event may reconcile a lost reply after revision or lease changes.
+        if let Some(key) = idempotency_key(&event) {
+            if let Some(index) = self.operation_indexes.get(key) {
+                return if self.events.get(*index) == Some(&event) {
                     Ok(())
                 } else {
                     Err(Error::IdempotencyConflict)
                 };
             }
-        }
-        if let Event::ProcessIntentEvidence { intent, .. } = &event {
-            if let Some(previous) = self.process_intents.get(&intent.call_id) {
-                return if previous == &event {
-                    Ok(())
-                } else {
-                    Err(Error::IdempotencyConflict)
-                };
-            }
-        }
-        if let Event::QualifiedClaim { idempotency, .. } = &event {
-            if let Some(previous) = self
-                .events
-                .iter()
-                .find(|prior| idempotency_key(prior) == Some(idempotency.as_str()))
-            {
-                return if previous == &event {
-                    Ok(())
-                } else {
-                    Err(Error::IdempotencyConflict)
-                };
-            }
-        }
-        if let Event::CoordinatorControl { idempotency, .. } = &event {
-            if let Some(previous) = self
-                .events
-                .iter()
-                .find(|prior| idempotency_key(prior) == Some(idempotency.as_str()))
-            {
-                return if previous == &event {
-                    Ok(())
-                } else {
-                    Err(Error::IdempotencyConflict)
-                };
+            if self.receipts.contains_key(key) || self.process_intents.contains_key(key) {
+                return Err(Error::IdempotencyConflict);
             }
         }
         match &event {
@@ -1350,15 +1299,6 @@ impl State {
                 if self.revisions.get(task).copied().unwrap_or(0) != *revision {
                     return Err(Error::StaleRevision);
                 }
-                if let Some(previous_receipt) = self.receipts.get(idempotency) {
-                    return if previous_receipt == receipt
-                        && self.events.iter().any(|prior| prior == &event)
-                    {
-                        Ok(())
-                    } else {
-                        Err(Error::IdempotencyConflict)
-                    };
-                }
                 if self
                     .claims
                     .get(task)
@@ -1533,13 +1473,6 @@ impl State {
                 receipt,
             } => {
                 validate_task_key(task)?;
-                if let Some(old) = self.receipts.get(idempotency) {
-                    return if old == receipt {
-                        Ok(())
-                    } else {
-                        Err(Error::IdempotencyConflict)
-                    };
-                }
                 if self.revisions.get(task).copied().unwrap_or(0) != *revision {
                     return Err(Error::StaleRevision);
                 }
@@ -1572,13 +1505,6 @@ impl State {
                 }
                 if self.revisions.get(task).copied().unwrap_or(0) != *expected_revision {
                     return Err(Error::StaleRevision);
-                }
-                if let Some(old) = self.receipts.get(idempotency) {
-                    return if old == receipt {
-                        Ok(())
-                    } else {
-                        Err(Error::IdempotencyConflict)
-                    };
                 }
                 self.imports.insert(address.clone(), event.clone());
                 self.receipts.insert(idempotency.clone(), receipt.clone());
@@ -1656,6 +1582,9 @@ impl State {
                 self.route_outcomes.insert(key, records);
                 self.receipts.insert(event_id.clone(), receipt.clone());
             }
+        }
+        if let Some(key) = idempotency_key(&event) {
+            self.operation_indexes.insert(key.into(), self.events.len());
         }
         self.events.push(event);
         Ok(())
@@ -2351,6 +2280,108 @@ mod tests {
             Err(Error::Claimed)
         );
     }
+    #[test]
+    fn commit_retry_binds_task_revision_and_generation() {
+        let mut state = seeded();
+        let task = task_key("a");
+        state.claim(&task, 0, "w", 1, 10, 1).unwrap();
+        state.commit(&task, 0, 1, "key", "receipt", 2).unwrap();
+        let before = state.clone();
+        let path = journal_path();
+        let journal = FileJournal::new(&path);
+        for event in &state.events {
+            journal.append(event, 2).unwrap();
+        }
+        let mut reopened = FileJournal::new(&path).replay().unwrap();
+        let recovered = reopened.clone();
+        let bytes = std::fs::read(&path).unwrap();
+        for (target, revision, generation) in [
+            (task_key("b"), 0, 1),
+            (task.clone(), 1, 1),
+            (task.clone(), 0, 2),
+        ] {
+            assert_eq!(
+                state.commit(&target, revision, generation, "key", "receipt", 3),
+                Err(Error::IdempotencyConflict)
+            );
+            assert_eq!(state, before);
+            let changed = Event::Commit {
+                task: target,
+                revision,
+                generation,
+                idempotency: "key".into(),
+                receipt: "receipt".into(),
+            };
+            assert_eq!(
+                reopened.apply(changed.clone(), 3),
+                Err(Error::IdempotencyConflict)
+            );
+            assert_eq!(journal.append(&changed, 3), Err(Error::IdempotencyConflict));
+            assert_eq!(reopened, recovered);
+        }
+        assert_eq!(
+            state.commit(&task, 0, 1, "key", "receipt", 11).unwrap(),
+            "receipt"
+        );
+        assert_eq!(state, before);
+        let original = state.events.last().unwrap();
+        reopened.apply(original.clone(), 11).unwrap();
+        assert_eq!(reopened, recovered);
+        assert!(journal.append(original, 11).unwrap().duplicate);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn state_rejects_cross_kind_receipt_reuse() {
+        let mut state = seeded();
+        let task = task_key("a");
+        state.claim(&task, 0, "w", 1, 10, 1).unwrap();
+        state.apply(process_intent_event("shared"), 2).unwrap();
+        let before = state.clone();
+        assert_eq!(
+            state.commit(&task, 0, 1, "shared", "receipt-shared", 3),
+            Err(Error::IdempotencyConflict)
+        );
+        assert_eq!(state, before);
+        state
+            .commit(&task, 0, 1, "other", "receipt-other", 3)
+            .unwrap();
+        let before = state.clone();
+        assert_eq!(
+            state.apply(process_intent_event("other"), 4),
+            Err(Error::IdempotencyConflict)
+        );
+        assert_eq!(state, before);
+    }
+
+    #[test]
+    fn import_retry_cannot_alias_another_address() {
+        let mut state = State::default();
+        let import = |state: &mut State, id: &str| {
+            let task = task_key(id);
+            state.import_once(
+                &task,
+                serde_json::from_str(&task).unwrap(),
+                BTreeMap::from([("source".into(), "r1".into())]),
+                0,
+                "import",
+                "event",
+                "route",
+                None,
+                "review",
+                "claimed",
+                vec![],
+                "receipt",
+            )
+        };
+        import(&mut state, "a").unwrap();
+        let before = state.clone();
+        assert_eq!(import(&mut state, "b"), Err(Error::IdempotencyConflict));
+        assert_eq!(import(&mut state, "a").unwrap(), "receipt");
+        assert_eq!(state, before);
+    }
+
     #[test]
     fn lost_reply_duplicate_receipt_and_conflicting_retry() {
         let mut s = seeded();
