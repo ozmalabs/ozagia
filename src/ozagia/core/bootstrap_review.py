@@ -99,6 +99,9 @@ REQUIRED = {
         *(f"test_contributor_hold[{fault}]" for fault in (
             "hardlink", "mode", "special", "numeric", "record", "fifo", "replaced"
         )),
+        *(f"test_export_refuses_before_creation[{fault}]" for fault in (
+            "substitution", "missing_test", "count", "extra_grant", "file", "extra_file"
+        )),
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         *(f"test_independent_contract[{fault}]" for fault in (

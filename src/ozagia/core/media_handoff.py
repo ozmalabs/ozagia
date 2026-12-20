@@ -5,7 +5,7 @@ import os
 import stat
 from pathlib import Path
 
-from ozagia.core.media_delivery import BASE, LIMITS, REVIEW_TREE, git, require
+from ozagia.core.media_delivery import BASE, LIMITS, REVIEW_TREE, TARGETS, check_combined, git, require
 from ozagia.core.work_generation import digest
 
 POLICY = "950c4dc472af4df7b45f595636ba48b2a5dc36fb90ef30725c9f1d804d7af124"
@@ -18,15 +18,14 @@ def inspect(root, index, check):
         sha256(policy).hexdigest() == POLICY
         and b"All contributions must include a DCO sign-off" in policy
     )
-    require(
-        index["base"] == BASE
-        and index["tree"] == check["tree"] == REVIEW_TREE
-        and check["verified"] is True
-    )
-    for item in (index, check):
-        require(all(item[k] is v for k, v in LIMITS.items()))
+    check_combined(check, index)
+    files = {
+        path: sha256(git(root, "show", REVIEW_TREE + ":" + path)).hexdigest()
+        for path in TARGETS.values()
+    }
     patch = git(root, "diff", "--binary", "--no-ext-diff", "--no-textconv", BASE, REVIEW_TREE)
-    require(sha256(patch).hexdigest() == index["patch"] == check["patch"])
+    expected = dict(base=BASE, tree=REVIEW_TREE, patch=sha256(patch).hexdigest(), files=files, **LIMITS)
+    require(digest(index) == digest(expected))
     return patch, dict(
         base=BASE,
         tree=REVIEW_TREE,
