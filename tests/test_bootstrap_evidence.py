@@ -522,6 +522,7 @@ def test_review_withdrawal(tmp_path, fault, monkeypatch):
     queue, review = tmp_path / 'decision-queue.json', tmp_path / 'handover-review.json'
     queue.write_text(json.dumps(q))
     review.write_text(json.dumps(h))
+    (tmp_path / b.PAIR).write_text(json.dumps(dict(queue=q, summary=h)))
     for _ in range(2):
         b.withdraw_stale(tmp_path, V76, 'new' if fault == 'pin' else 'r')
         actual, summary = json.loads(queue.read_bytes()), json.loads(review.read_bytes())

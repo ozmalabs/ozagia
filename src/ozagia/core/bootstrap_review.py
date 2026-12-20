@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '8ece650a0f215312d496d943af91f74775e43981622ad03045bb1f24f048494a',
+    'coordination': 'eae6bbb452ea351b31fbc1c291057ebc9aa88ff3f9ccbf6cd934a86e1e9c2548',
 }
 
 
@@ -575,10 +575,20 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
     """Invalidate review pointers before a new generation can defer work."""
     queue = state / "decision-queue.json"
     handover = state / "handover-review.json"
-    if not queue.exists() and not handover.exists():
+    if not os.path.lexists(queue) and not os.path.lexists(handover):
+        invalidate_pair(state)
         return
-    from ozagia.core.renewal_review import _unique
-    q, h = [json.loads(p.read_bytes(), object_pairs_hook=_unique) if p.exists() else {} for p in (queue, handover)]
+    from ozagia.core.connected_fixture import V76
+    try:
+        q, h = pair_copies(state)
+        if snapshot == V76 and (q.get('packet_verified') is True or h.get('packet_verified') is True):
+            if digest(read_pair(state)) != digest([q, h]):
+                raise ValueError('changed publication during deferral')
+        else:
+            invalidate_pair(state)
+    except (ValueError, OSError, TypeError, AttributeError):
+        publish_pending(state, snapshot, runtime)
+        return
     from ozagia.core import storage_review
     if (
         q.get("snapshot") == h.get("snapshot") == snapshot
@@ -838,8 +848,11 @@ def invalidate_pair(state):
 
 def pair_copies(state):
     from ozagia.core.renewal_review import _read, _unique
-    return [json.loads(_read(state, name), object_pairs_hook=_unique)
-            for name in ('decision-queue.json', 'handover-review.json')]
+    copies = [json.loads(_read(state, name), object_pairs_hook=_unique)
+              for name in ('decision-queue.json', 'handover-review.json')]
+    if not all(isinstance(row, dict) for row in copies):
+        raise ValueError('invalid handover report')
+    return copies
 
 
 def read_pair(state):

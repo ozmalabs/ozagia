@@ -515,6 +515,7 @@ def test_handover_deferral(tmp_path, monkeypatch, fault):
     target = tmp_path / 'decision-queue.json'
     target.write_text(json.dumps(queue))
     (tmp_path / 'handover-review.json').write_text(json.dumps(review))
+    (tmp_path / b.PAIR).write_text(json.dumps(dict(queue=queue, summary=review)))
     (tmp_path / 'bootstrap.json').write_text(json.dumps(common))
     if fault != 'missing':
         (tmp_path / 'implementation.json').write_text(json.dumps(common))
@@ -613,6 +614,48 @@ def test_pair_commit(tmp_path, monkeypatch, fault):
             b.publish_pair(work, {}, queue, summary)
     with pytest.raises((OSError, ValueError)):
         b.read_pair(tmp_path)
+
+
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'mismatched', 'truncated', 'orphan', 'pending'])
+def test_pair_deferral(tmp_path, monkeypatch, fault):
+    import json
+    from ozagia.core import bootstrap_review as b
+    from ozagia.core.connected_fixture import V76
+
+    limits = dict(approval=None, dispatch_authorized=False, live_handover=False)
+    common = dict(snapshot=V76, pins=dict(runtime='r'), packet_verified=True, packet_check='check', **limits)
+    queue = dict(common, independent_review='packet', inventory_brief=dict(record='a'*64, sha256='b'*64),
+                 external_reviews=dict(packet='packet', **limits))
+    summary = dict(common, candidate_packet='packet', gate_packet='packet', status='observed', consistent=True,
+                   packet_status='observed', queue_digest=b.digest(queue))
+    monkeypatch.setattr(b, 'handover_current', lambda *args: True)
+    target = tmp_path / 'decision-queue.json'
+    review = tmp_path / 'handover-review.json'
+    pair = tmp_path / b.PAIR
+    b.save(target, queue)
+    b.save(review, summary)
+    b.save(pair, dict(queue=queue, summary=summary))
+    if fault == 'missing':
+        pair.unlink()
+    elif fault == 'mismatched':
+        b.save(pair, dict(queue=queue, summary=dict(summary, consistent=False)))
+    elif fault == 'truncated':
+        review.write_bytes(b'{')
+    elif fault == 'orphan':
+        target.unlink()
+        review.unlink()
+    elif fault == 'pending':
+        b.save(target, dict(packet_verified=False))
+        b.save(review, dict(packet_verified=False))
+    for _ in range(2):
+        b.withdraw_stale(tmp_path, V76, 'r', graph=dict(snapshot_digest=V76))
+        if fault == 'valid':
+            assert b.read_pair(tmp_path) == (queue, summary)
+        else:
+            assert not pair.exists()
+            if fault != 'orphan':
+                for path in (target, review):
+                    assert json.loads(path.read_bytes())['packet_verified'] is False
 
 
 def test_mixed_subtest_preserves_assertion():
