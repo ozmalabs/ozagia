@@ -210,10 +210,11 @@ def register(work, graph, git):
     migration_delivery.register(work, stages, members['ozma-sdk-coherence'])
     delivery_ci.register(work, stages)
     plan_delivery.register(work, stages, members['ozagia'])
-    from ozagia.core import media_delivery, media_handoff
+    from ozagia.core import media_delivery, media_handoff, media_impact
 
     media_delivery.register(work, stages, members['ozma-media'])
     media_handoff.register(work, stages)
+    media_impact.register(work, stages, graph)
     from ozagia.core import consumer_intake
 
     consumer_intake.register(work, stages, graph)

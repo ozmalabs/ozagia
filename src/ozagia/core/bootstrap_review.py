@@ -49,6 +49,10 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_media_impact_cannot_promote_advisory_link",
+        *(f"test_media_impact_inventory[{fault}]" for fault in (
+            "path", "method", "duplicate", "id", "history", "count", "signoff"
+        )),
         *(f"test_handover_report_drift[{fault}]" for fault in (
             "hold", "authority", "decision", "status", "count", "packet", "acceptance", "parent", "flag"
         )),
@@ -461,6 +465,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['media_change'] = stages['media_change']
     if ready and 'media_handoff' in stages:
         queue['media_handoff'] = stages['media_handoff']
+    if ready and 'media_impact' in stages:
+        queue['media_impact'] = stages['media_impact']
     if ready and 'consumer_intake' in stages:
         queue['consumer_intake'] = stages['consumer_intake']
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
