@@ -268,6 +268,7 @@ SUITES = {
         "tests/test_control_classification.py::test_storage_delivery",
         "tests/test_control_classification.py::test_owner_comparison",
         "tests/test_control_classification.py::test_storage_bundle",
+        "tests/test_control_classification.py::test_storage_review",
         "tests/test_control_classification.py::test_bundle_regression",
         "tests/test_control_classification.py::test_owner_repair",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
@@ -288,7 +289,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 684,
+    "coordination": 692,
     "recovery": 1,
     "writers": 9,
 }
@@ -463,7 +464,9 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
             link = connected_fixture.register(work, impl, keys, pins, runtime, target, Path(manifest).parent)
             if link:
                 impl["connected_fixture"] = link
-        save(work.state / "implementation.json", impl)
+    from ozagia.core import storage_review
+    storage_review.register(work, graph, impl)
+    save(work.state / "implementation.json", impl)
     status = {}
     for label, key in keys.items():
         result = work.results.get(key, {})

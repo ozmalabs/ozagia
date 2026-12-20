@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '8fe61f667816275dacb1543824fa47b8d1301b3158c28bd77eb11488a63028a7',
+    'coordination': '32563dd0a175d9027f5a8930d2f5cebbd0ff75c185495bef2d490a357ad62d3a',
 }
 
 
@@ -699,6 +699,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['prerequisite_suite'] = stages['prerequisite_suite']
     if ready and 'access_projection' in stages:
         queue['access_projection'] = stages['access_projection']
+    if ready and 'storage_review' in stages:
+        queue['storage_review'] = stages['storage_review']
     if ready and "candidate_review" in stages:
         queue["candidate_review"] = stages["candidate_review"]
     if ready and "dependent_evidence" in stages:

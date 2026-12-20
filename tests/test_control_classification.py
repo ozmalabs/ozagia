@@ -424,6 +424,49 @@ def test_bundle_regression(monkeypatch, fault):
         m.validate(result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'error', 'extra', 'grant', 'patch', 'duplicate', 'status'])
+def test_storage_review(fault):
+    from copy import deepcopy
+    from ozagia.core import storage_review as m
+
+    revisions = m.storage_owner.REVISIONS
+    results = {key: {} for key in m.PARENTS.values()}
+    results[m.bundle_regression.BUNDLE] = dict(patch='hash', files={'test': 'pin'}, excluded=[29],
+        observations={rev: dict(tests=['test']) for rev in revisions})
+    results[m.REGRESSION] = dict(comparisons={rev: dict(baseline=dict(tests=['a']),
+        expanded=dict(tests=['a', 'b'], excluded=['gio'])) for rev in revisions})
+    for key, errors in [(m.owner_repair.PARENT, ['a']), (m.PARENTS[m.owner_repair.CHECK], [])]:
+        results[key] = dict(comparisons={rev: dict(controls={'48': dict(errors=errors, failures=2)})
+                                        for rev in revisions})
+    stages = dict(storage_review=m.summary(results))
+    queue = deepcopy(stages)
+    link = queue['storage_review']
+    if fault == 'missing':
+        del stages['storage_review']
+    elif fault == 'error':
+        link['comparisons'][revisions[0]]['original_errors'] = 0
+    elif fault == 'extra':
+        link['files']['other'] = 'pin'
+    elif fault == 'grant':
+        link['publication_authorized'] = True
+    elif fault == 'patch':
+        link['patch'] = 'other'
+    elif fault == 'duplicate':
+        link['excluded_controls'] = [29, 29]
+    elif fault == 'status':
+        link['status'] = 'accepted'
+
+    def audit():
+        m.audit(dict(snapshot_digest=m.V76), stages, queue, lambda key, kind: dict(result=results[key]))
+
+    if fault == 'valid':
+        audit()
+        assert link['acceptance'] is None and link['publication_authorized'] is False
+    else:
+        with pytest.raises(ValueError):
+            audit()
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
