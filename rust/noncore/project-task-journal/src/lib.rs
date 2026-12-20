@@ -26,6 +26,8 @@ pub mod import_preview;
 pub mod process_intent;
 pub mod qualified_adapter;
 pub mod route_evidence;
+#[cfg(all(unix, feature = "scoped"))]
+pub mod scoped;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 pub struct TaskAddress {
@@ -454,16 +456,16 @@ fn canonical_repo_path(path: &str) -> Result<(), Error> {
             .split('.')
             .next()
             .unwrap_or_default()
-            .trim_end_matches(|c| c == '.' || c == ' ')
+            .trim_end_matches(['.', ' '])
             .to_ascii_uppercase();
         if matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
             || ["COM", "LPT"].iter().any(|prefix| {
-                stem.strip_prefix(prefix).map_or(false, |suffix| {
+                stem.strip_prefix(prefix).is_some_and(|suffix| {
                     suffix.len() == 1
                         && suffix
                             .as_bytes()
                             .first()
-                            .map_or(false, |digit| (b'1'..=b'9').contains(digit))
+                            .is_some_and(|digit| (b'1'..=b'9').contains(digit))
                 })
             })
         {
@@ -622,17 +624,41 @@ impl FileJournal {
         {
             return Err(Error::Fenced);
         }
-        self.append_checked(event, |_| Ok(now), sync_parent)
+        self.append_checked(
+            event,
+            |state| {
+                let task = match event {
+                    Event::Cancel { .. } | Event::CoordinatorControl { .. } => return Ok(now),
+                    Event::Preview { task, .. }
+                    | Event::Claim { task, .. }
+                    | Event::QualifiedClaim { task, .. }
+                    | Event::Commit { task, .. }
+                    | Event::Import { task, .. }
+                    | Event::ProcessIntentEvidence { task, .. }
+                    | Event::RouteOutcomeEvidence { task, .. } => task,
+                };
+                if state.events.iter().any(|e| {
+                    matches!(e,Event::QualifiedClaim{task:t,admission:Some(a),..}
+                if t==task && a.authority_scope_sha256.is_some())
+                }) {
+                    return Err(Error::Fenced);
+                }
+                Ok(now)
+            },
+            sync_parent,
+        )
     }
 
     /// Offline scoped admission only. Recheck the external fence under the
     /// journal lock, including on retry. A historical receipt alone cannot
     /// establish an active claim. The caller holds its authority transaction
     /// until this method returns; the callback must not re-enter this journal.
-    pub fn append_current_claim(
+    #[cfg(all(unix, feature = "scoped"))]
+    fn append_scoped_transition(
         &self,
+        claim_event: &Event,
         event: &Event,
-        fence: impl FnOnce() -> Result<u64, Error>,
+        fence: impl FnOnce(&State) -> Result<u64, Error>,
     ) -> Result<AppendReceipt, Error> {
         let Event::QualifiedClaim {
             task,
@@ -644,7 +670,7 @@ impl FileJournal {
             admission: Some(evidence),
             idempotency,
             ..
-        } = event
+        } = claim_event
         else {
             return Err(Error::InvalidAddress);
         };
@@ -654,7 +680,30 @@ impl FileJournal {
         self.append_checked(
             event,
             |state| {
-                let now = fence()?;
+                let now = fence(state)?;
+                if event != claim_event {
+                    match event {
+                        Event::RouteOutcomeEvidence {
+                            task: t,
+                            revision: r,
+                            ..
+                        } if t == task && r == revision => (),
+                        Event::Commit {
+                            task: t,
+                            revision: r,
+                            generation: g,
+                            ..
+                        } if t == task && r == revision && g == generation => (),
+                        _ => return Err(Error::Fenced),
+                    }
+                    if !state
+                        .idempotency_records
+                        .get(idempotency)
+                        .is_some_and(|(prior, _)| prior == claim_event)
+                    {
+                        return Err(Error::Fenced);
+                    }
+                }
                 if now >= *expires_at {
                     return Err(Error::Expired);
                 }
@@ -788,12 +837,12 @@ impl FileJournal {
             access.truncate(complete_len as u64)?;
         }
         let mut state = State::default();
-        let mut expected_seq = 1;
         let mut expected_prev = None;
-        for line in bytes[..complete_len]
-            .split(|b| *b == b'\n')
-            .filter(|line| !line.is_empty())
-        {
+        for (expected_seq, line) in (1..).zip(
+            bytes[..complete_len]
+                .split(|b| *b == b'\n')
+                .filter(|line| !line.is_empty()),
+        ) {
             if line.len() > MAX_RECORD_BYTES {
                 return Err(Error::BoundsExceeded);
             }
@@ -851,7 +900,6 @@ impl FileJournal {
                     return Err(Error::CorruptJournal);
                 }
             }
-            expected_seq += 1;
             expected_prev = Some(record.hash);
             state.head_hash = expected_prev.clone();
         }
@@ -1001,6 +1049,7 @@ impl State {
         Ok(receipt.into())
     }
 
+    #[allow(clippy::too_many_arguments)] // Preserve the existing import API.
     pub fn import_once(
         &mut self,
         task: &str,
@@ -1169,7 +1218,7 @@ impl State {
                 if self
                     .claims
                     .get(task)
-                    .map_or(false, |c| *generation <= c.generation)
+                    .is_some_and(|c| *generation <= c.generation)
                 {
                     return Err(Error::Fenced);
                 }

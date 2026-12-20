@@ -149,7 +149,10 @@ dependencies = [
 name = "ozagia-project-task-journal"
 version = "0.1.0"
 dependencies = [
+ "ed25519-dalek",
  "libc",
+ "ozagia-portfolio-admission",
+ "ozagia-portfolio-queue",
  "serde",
  "serde_json",
  "sha2",
@@ -165,7 +168,6 @@ dependencies = [
  "ozagia-portfolio-admission",
  "ozagia-portfolio-queue",
  "ozagia-project-task-journal",
- "serde",
  "serde_json",
  "sha2",
 ]

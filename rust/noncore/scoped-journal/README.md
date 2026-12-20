@@ -4,7 +4,7 @@ This crate joins scheduled admission to the existing disposable B2 file
 journal. It has no CLI, credential source, dispatch path or production
 writer. The caller must supply an independently authenticated view and hold
 the authority transaction through return. Lock order is external authority
-first, journal second. The recheck callback runs under the journal lock and
+first, policy directory second, journal third. The recheck callback runs under the journal lock and
 must never re-enter it. Return `None` on revocation, changed inputs or
 unavailable evidence. Do not reconstruct a grant from a journal receipt.
 
@@ -18,7 +18,7 @@ not become usable through receipt replay. No second journal is written.
 
 Run `cargo test --locked --offline -- --test-threads=1` inside a private
 Linux mount and network namespace with private scratch mounted at `/tmp`.
-The eight integration tests use synthetic authority and real file-backed
+The ten integration tests use synthetic authority and real file-backed
 append/reopen. They cannot demonstrate an enrolled issuer or live lease.
 
 `policy::PolicyStore::append` requires three detached Ed25519 signatures.
@@ -56,3 +56,23 @@ policy bytes, scope, receipt revocation and lifetime again before append.
 Missing, suspended, stale, locked or changed policy blocks admission including
 receipt retries. Restoring both the policy and its external checkpoint cannot
 be detected locally. No operational checkpoint or signing service is provided.
+
+## Scoped outcomes and restart
+
+The Unix facade enables the journal's `scoped` feature. Its raw locked append
+is private. Once a task has scoped history, ordinary append can only record
+cancellation and coordinator controls for it. Use `PolicyStore::append` with
+the same signed inputs at each step: Claim, Decision, Start, Reconciled,
+Verdict, Commit. Reopen the journal after interruption and inspect the last
+record. Never repeat an edit on the strength of an earlier start or claim.
+
+This contract covers one existing regular file (up to 65536 bytes), a named
+attempt and a private, canonical workspace separate from policy and journal
+storage. The host must exclude concurrent writers through return. Start checks
+the base; reconciliation requires a changed product. A fifth distinct key
+verifies the verdict over the exact claim, product digest, policy rubric digest
+and result. Commit rechecks the product, signed result and verdict receipt.
+A rejected attempt requires escalation or a fresh authorized claim. Commit
+advances only a disposable journal revision. It does not publish a Git change.
+The test's separate Python process checks fixture bytes. The fixture harness
+owns all test keys and cannot demonstrate independent operational custody.

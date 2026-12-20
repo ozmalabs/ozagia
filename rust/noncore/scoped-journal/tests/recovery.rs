@@ -6,6 +6,7 @@ use ozagia_portfolio_admission::{
 };
 use ozagia_portfolio_queue::ScheduleInputs;
 use ozagia_project_task_journal::{AppendReceipt, Event, FileJournal};
+use ozagia_scoped_journal::lifecycle::{verdict_bytes, Step};
 use ozagia_scoped_journal::{
     policy::{Checkpoint, Policy, PolicyStore},
     review_bytes, AuthorityView, Role, Signatures, Trust,
@@ -30,6 +31,10 @@ impl Case {
     fn new(name: &str) -> Self {
         let dir = std::env::temp_dir().join(format!("scoped-{}-{name}", std::process::id()));
         fs::DirBuilder::new().mode(0o700).create(&dir).unwrap();
+        fs::DirBuilder::new()
+            .mode(0o700)
+            .create(dir.join("work"))
+            .unwrap();
         let request = Approval {
             approved: true,
             g2_approved: true,
@@ -81,6 +86,14 @@ impl Case {
         self.submit(now, "valid")
     }
     fn submit(&self, now: Option<u64>, fault: &str) -> Result<AppendReceipt, Error> {
+        self.transition(now, fault, Step::Claim)
+    }
+    fn transition(
+        &self,
+        now: Option<u64>,
+        fault: &str,
+        step: Step,
+    ) -> Result<AppendReceipt, Error> {
         let grant = &self.grant;
         let req = &grant.request;
         let writers = [Writer {
@@ -155,6 +168,8 @@ impl Case {
         let file = directory.join("policy.json");
         let root = SigningKey::from_bytes(&[4; 32]);
         let mut policy = Policy {
+            rubric: Sha256::digest(RUBRIC).into(),
+            verifier: SigningKey::from_bytes(&[5; 32]).verifying_key().to_bytes(),
             trust: trust.clone(),
             portfolio_id: "fixture".into(),
             project_id: "demo".into(),
@@ -210,11 +225,12 @@ impl Case {
             fs::hard_link(&file, directory.join("alias")).unwrap();
         }
         PolicyStore {
+            workspace: &self.dir.join("work"),
             directory: &directory,
             checkpoint: &checkpoint,
         }
         .append(
-            &self.journal(),
+            (&self.journal(), step),
             &proof,
             view,
             ozagia_scoped_journal::Portfolio {
@@ -365,14 +381,195 @@ fn cancelled_or_consumed_claim_cannot_reenter_via_receipt() {
                 receipt: "proof".into(),
             }
         };
-        case.journal().append(&event, 5).unwrap();
+        if cancelled {
+            case.journal().append(&event, 5).unwrap();
+        } else {
+            assert_eq!(
+                case.journal().append(&event, 5),
+                Err(ozagia_project_task_journal::Error::Fenced)
+            );
+            let (workspace, receipt) = exercise(&case, true);
+            case.transition(
+                Some(10),
+                "policy-reopen",
+                Step::Commit {
+                    workspace,
+                    verdict_receipt: receipt,
+                },
+            )
+            .unwrap();
+        }
         let reason = if cancelled {
             "Cancelled"
         } else {
             "StaleRevision"
         };
-        assert_eq!(case.append(Some(6)), Err(Error::Journal(reason.into())));
-        assert_eq!(case.journal().replay().unwrap().events.len(), 2);
+        assert_eq!(case.append(Some(11)), Err(Error::Journal(reason.into())));
+        assert_eq!(
+            case.journal().replay().unwrap().events.len(),
+            if cancelled { 2 } else { 6 }
+        );
+    }
+}
+
+// Independent reader: no writer-provided result or digest, no signing keys.
+const RUBRIC: &str = r#"import hashlib, pathlib
+data = pathlib.Path('src/example.rs').read_bytes()
+print(hashlib.sha256(data).hexdigest())
+print('pass' if data == b'pub const LIMIT: usize = 4;\n' else 'fail')"#;
+
+fn exercise(case: &Case, expected_pass: bool) -> ([u8; 32], String) {
+    let path = case.dir.join("work/src/example.rs");
+    fs::create_dir(case.dir.join("work/src")).unwrap();
+    fs::write(&path, b"// initial\n").unwrap();
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+    let base = Sha256::digest(fs::read(&path).unwrap()).into();
+    case.transition(Some(5), "policy-reopen", Step::Decision)
+        .unwrap();
+    case.transition(Some(6), "policy-reopen", Step::Start { base })
+        .unwrap();
+    let limit = if expected_pass { 4 } else { 5 };
+    fs::write(&path, format!("pub const LIMIT: usize = {limit};\n")).unwrap();
+    // The previous client left only the durable start and the product.
+    let state = case.journal().replay().unwrap();
+    assert_eq!(state.events.len(), 3);
+    assert!(case
+        .transition(Some(7), "policy-reopen", Step::Start { base })
+        .is_err());
+    let workspace = Sha256::digest(fs::read(&path).unwrap()).into();
+    case.transition(Some(7), "policy-reopen", Step::Reconciled { workspace })
+        .unwrap();
+    let report = std::process::Command::new("/usr/bin/python3")
+        .env_clear()
+        .current_dir(case.dir.join("work"))
+        .args(["-IB", "-c", RUBRIC])
+        .output()
+        .unwrap();
+    assert!(report.status.success());
+    let output = String::from_utf8(report.stdout).unwrap();
+    let mut lines = output.lines();
+    assert_eq!(
+        lines.next().unwrap(),
+        format!("{:x}", Sha256::digest(fs::read(&path).unwrap()))
+    );
+    let passed = match lines.next() {
+        Some("pass") => true,
+        Some("fail") => false,
+        _ => panic!("missing verifier result"),
+    };
+    assert_eq!(passed, expected_pass);
+    let rubric = Sha256::digest(RUBRIC).into();
+    let verifier = SigningKey::from_bytes(&[5; 32]);
+    let bytes = verdict_bytes(&state.events[0], &workspace, &rubric, passed).unwrap();
+    let signature = verifier.sign(&bytes).to_bytes();
+    let wrong = verifier
+        .sign(&verdict_bytes(&state.events[0], &workspace, &[0; 32], passed).unwrap())
+        .to_bytes();
+    assert!(case
+        .transition(
+            Some(8),
+            "policy-reopen",
+            Step::Verdict {
+                workspace,
+                rubric: [0; 32],
+                passed,
+                signature: wrong
+            }
+        )
+        .is_err());
+    assert!(case
+        .transition(
+            Some(8),
+            "policy-reopen",
+            Step::Verdict {
+                workspace,
+                rubric,
+                passed: !passed,
+                signature
+            }
+        )
+        .is_err());
+    let receipt = case
+        .transition(
+            Some(9),
+            "policy-reopen",
+            Step::Verdict {
+                workspace,
+                rubric,
+                passed,
+                signature,
+            },
+        )
+        .unwrap();
+    (workspace, receipt.receipt_id.unwrap())
+}
+
+#[test]
+fn changed_product_after_verdict_cannot_commit() {
+    let case = Case::new("drift");
+    case.append(Some(4)).unwrap();
+    let (workspace, verdict_receipt) = exercise(&case, true);
+    fs::write(case.dir.join("work/src/example.rs"), b"// drift\n").unwrap();
+    assert_eq!(
+        case.transition(
+            Some(10),
+            "policy-reopen",
+            Step::Commit {
+                workspace,
+                verdict_receipt
+            }
+        ),
+        Err(Error::Journal("Fenced".into()))
+    );
+    assert_eq!(case.journal().replay().unwrap().events.len(), 5);
+}
+
+#[test]
+fn scoped_commit_requires_current_policy_and_exact_independent_verdict() {
+    for passed in [true, false] {
+        let case = Case::new("outcome");
+        case.append(Some(4)).unwrap();
+        assert!(case
+            .transition(
+                Some(5),
+                "policy-reopen",
+                Step::Commit {
+                    workspace: [0; 32],
+                    verdict_receipt: "none".into()
+                }
+            )
+            .is_err());
+        let (workspace, receipt) = exercise(&case, passed);
+        for (fault, product, verdict) in [
+            ("policy-reopen", [0; 32], receipt.clone()),
+            ("policy-reopen", workspace, "wrong".into()),
+            ("revoked", workspace, receipt.clone()),
+            ("policy-revoke", workspace, receipt.clone()),
+        ] {
+            assert!(case
+                .transition(
+                    Some(10),
+                    fault,
+                    Step::Commit {
+                        workspace: product,
+                        verdict_receipt: verdict
+                    }
+                )
+                .is_err());
+        }
+        if !passed {
+            assert!(case
+                .transition(
+                    Some(10),
+                    "valid",
+                    Step::Commit {
+                        workspace,
+                        verdict_receipt: receipt
+                    }
+                )
+                .is_err());
+        }
+        assert_eq!(case.journal().replay().unwrap().events.len(), 5);
     }
 }
 

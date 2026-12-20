@@ -450,9 +450,13 @@ mod tests {
     #[test]
     fn native_receipt_binding_requires_unique_exact_structured_receipt() {
         let good = native_record("call-7");
-        let bound =
-            bind_native_test_exit(&[good.clone()], "developer_unittest", 0, "sha256:workspace")
-                .unwrap();
+        let bound = bind_native_test_exit(
+            std::slice::from_ref(&good),
+            "developer_unittest",
+            0,
+            "sha256:workspace",
+        )
+        .unwrap();
         assert_eq!(bound.call_id, "call-7");
         assert_eq!(bound.workspace_digest, "sha256:workspace");
         assert!(bind_native_test_exit(
@@ -468,20 +472,27 @@ mod tests {
             bind_native_test_exit(&[timeout], "developer_unittest", 0, "sha256:workspace")
                 .is_none()
         );
-        assert!(
-            bind_native_test_exit(&[good.clone()], "other-suite", 0, "sha256:workspace").is_none()
-        );
         assert!(bind_native_test_exit(
-            &[good.clone()],
+            std::slice::from_ref(&good),
+            "other-suite",
+            0,
+            "sha256:workspace"
+        )
+        .is_none());
+        assert!(bind_native_test_exit(
+            std::slice::from_ref(&good),
             "developer_unittest",
             1,
             "sha256:workspace"
         )
         .is_none());
-        assert!(
-            bind_native_test_exit(&[good.clone()], "developer_unittest", 0, "sha256:stale")
-                .is_none()
-        );
+        assert!(bind_native_test_exit(
+            std::slice::from_ref(&good),
+            "developer_unittest",
+            0,
+            "sha256:stale"
+        )
+        .is_none());
         let mut prose = good;
         prose.as_object_mut().unwrap().remove("test_run");
         assert!(

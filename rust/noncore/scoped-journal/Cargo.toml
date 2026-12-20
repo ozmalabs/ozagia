@@ -7,15 +7,16 @@ license = "MIT"
 publish = false
 
 [dependencies]
+ozagia-project-task-journal = { path = "../project-task-journal", features = ["scoped"] }
+
+[dev-dependencies]
 ozagia-portfolio-admission = { path = "../portfolio-admission" }
 ozagia-portfolio-queue = { path = "../portfolio-queue" }
-ozagia-project-task-journal = { path = "../project-task-journal" }
 serde_json = "=1.0.133"
-serde = { version = "=1.0.219", features = ["derive"] }
 ed25519-dalek = { version = "=2.1.1", default-features = false }
 sha2 = "=0.10.9"
 
-[target.'cfg(unix)'.dependencies]
+[target.'cfg(unix)'.dev-dependencies]
 libc = "=0.2.191"
 
 [workspace]

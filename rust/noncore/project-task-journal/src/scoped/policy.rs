@@ -1,5 +1,5 @@
 //! Read-only policy for the offline journal. No enrollment or signing API.
-use crate::{
+use super::{
     append_scoped, AppendReceipt, Approval, AuthorityView, ClaimCapability, Error, FileJournal,
     Portfolio, Signature, Signatures, Trust, VerifyingKey,
 };
@@ -30,6 +30,8 @@ pub struct Checkpoint {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Policy {
+    pub rubric: [u8; 32],
+    pub verifier: [u8; 32],
     pub trust: Trust,
     pub portfolio_id: String,
     pub project_id: String,
@@ -74,6 +76,10 @@ fn verify(raw: &[u8], pin: &Checkpoint) -> Result<Policy, Error> {
     let policy = envelope.policy;
     let trust = &policy.trust;
     if pin.epoch != trust.epoch
+        || [trust.issuer, trust.operator, trust.g2, pin.root].contains(&policy.verifier)
+        || VerifyingKey::from_bytes(&policy.verifier)
+            .map_err(|_| DENIED)?
+            .is_weak()
         || [trust.issuer, trust.operator, trust.g2].contains(&pin.root)
         || policy.valid_from >= policy.expires_at
         || policy.revoked_receipts.iter().any(|r| r.trim().is_empty())
@@ -111,6 +117,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
 /// directory across policy replacement and checkpoint publication. The
 /// directory is provisioned separately from user workspaces and the journal.
 pub struct PolicyStore<'a> {
+    pub workspace: &'a Path,
     pub directory: &'a Path,
     pub checkpoint: &'a Checkpoint,
 }
@@ -118,7 +125,7 @@ pub struct PolicyStore<'a> {
 impl PolicyStore<'_> {
     pub fn append(
         &self,
-        journal: &FileJournal,
+        target: (&FileJournal, super::lifecycle::Step),
         proof: &Signatures,
         view: AuthorityView<'_>,
         portfolio: Portfolio<'_>,
@@ -131,7 +138,25 @@ impl PolicyStore<'_> {
             .open(self.directory)
             .map_err(|_| DENIED)?;
         let meta = dir.metadata().map_err(|_| DENIED)?;
+        let journal_dir = target
+            .0
+            .path()
+            .parent()
+            .ok_or(DENIED)?
+            .canonicalize()
+            .map_err(|_| DENIED)?;
         if !meta.is_dir()
+            || self.workspace.canonicalize().map_err(|_| DENIED)? != self.workspace
+            || !self.workspace.is_dir()
+            || self.workspace.starts_with(self.directory)
+            || self.directory.starts_with(self.workspace)
+            || journal_dir.starts_with(self.workspace)
+            || journal_dir.starts_with(self.directory)
+            || request.workspace_paths.len() != 1
+            || !request
+                .attempt_id
+                .as_ref()
+                .is_some_and(|id| !id.trim().is_empty())
             || meta.mode() & 0o077 != 0
             || self.directory.canonicalize().map_err(|_| DENIED)? != self.directory
         {
@@ -147,8 +172,19 @@ impl PolicyStore<'_> {
         if !policy.allows(request, view.now) {
             return Err(DENIED);
         }
+        use super::lifecycle::Step;
+        if matches!(&target.1,Step::Verdict{rubric,..} if *rubric!=policy.rubric) {
+            return Err(DENIED);
+        }
+        let expected = match &target.1 {
+            Step::Claim | Step::Decision => None,
+            Step::Start { base } => Some(*base),
+            Step::Reconciled { workspace }
+            | Step::Verdict { workspace, .. }
+            | Step::Commit { workspace, .. } => Some(*workspace),
+        };
         append_scoped(
-            journal,
+            target.0,
             &policy.trust,
             proof,
             view,
@@ -156,8 +192,22 @@ impl PolicyStore<'_> {
             request,
             (
                 self.checkpoint.digest,
+                target.1,
+                &policy,
                 |current: &AuthorityView<'_>, _: &Trust| {
                     let now = recheck(current, self.checkpoint)?;
+                    if let Some(expected) = expected {
+                        let [name] = request.workspace_paths.as_slice() else {
+                            return None;
+                        };
+                        let product = self.workspace.join(name);
+                        if product.canonicalize().ok()? != product
+                            || !product.starts_with(self.workspace)
+                            || Sha256::digest(read(&product).ok()?)[..] != expected
+                        {
+                            return None;
+                        }
+                    }
                     let identity = self.directory.symlink_metadata().ok()?;
                     if !identity.is_dir()
                         || identity.dev() != meta.dev()
