@@ -48,6 +48,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_receipt_refresh_does_not_reuse_old_proposal",
+        "test_exact_results",
+        "test_tap_and_rust_totals",
         *(f"test_reviewed_publication_rechecks_evidence_before_rename[{fault}]" for fault in (
             "none", "digest", "unknown", "pause", "queue", "evidence", "timestamp", "record", "prepared", "review"
         )),

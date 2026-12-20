@@ -13,6 +13,7 @@ from ozagia.core.work_generation import digest
 from ozagia.edit import txn
 
 SNAPSHOT = "969625aa59ceaa5d96a290ace73caa0496a9a743c78b266db2dea887de2ee711"
+REVIEWED_SNAPSHOTS = frozenset({SNAPSHOT})
 BASE = "74ecd54ca63182e8124352dd22a2689365e53ea3"
 REVIEW_TREE = "264ec3bc1c919f4b3ecfd9bf9fd4a23134768ab8"
 PROJECT = "ozma-media"
@@ -44,9 +45,10 @@ def git(root, *args):
     )
 
 
-def prepare(member, reconciliation, results):
+def prepare(member, reconciliation, results, *, snapshot=SNAPSHOT):
     require(
-        member["id"] == PROJECT
+        snapshot in REVIEWED_SNAPSHOTS
+        and member["id"] == PROJECT
         and member["revision"] == PINS[PROJECT][1]
         and reconciliation["verified"] is True
         and reconciliation["approval"] is None
@@ -62,7 +64,7 @@ def prepare(member, reconciliation, results):
         require(
             link["revision"] == proposal["revision"] == member["revision"]
             and proposal["task"] == task
-            and proposal["snapshot"] == SNAPSHOT
+            and proposal["snapshot"] == snapshot
             and proposal["file"] == path
             and proposal["status"] == "review_required"
             and check["verified"] is True
@@ -187,7 +189,7 @@ def verify(root, files, edits, record):
 
 def register(work, stages, member):
     key = stages.get("proposal_reconciliation")
-    if work.snapshot != SNAPSHOT or key not in work.results:
+    if work.snapshot not in REVIEWED_SNAPSHOTS or key not in work.results:
         return
     proof = work.results[key]
     refs = [
@@ -196,7 +198,7 @@ def register(work, stages, member):
     scope = [BASE, digest(Path(__file__).read_text()), digest(Path(suites.__file__).read_text())]
 
     def inputs():
-        return prepare(member, proof, work.results)
+        return prepare(member, proof, work.results, snapshot=work.snapshot)
 
     job = work.add(
         PROJECT,
@@ -224,7 +226,7 @@ def register(work, stages, member):
 def audit(state, graph, impl, queue, read):
     link = queue.get("media_change")
     require(link == impl.get("media_change"))
-    if graph["snapshot_digest"] != SNAPSHOT:
+    if graph["snapshot_digest"] not in REVIEWED_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict))
@@ -252,7 +254,7 @@ def audit(state, graph, impl, queue, read):
         require(record["scope"]["parents"][refs["proposal"]] == expected[refs["proposal"]])
     require(staged["scope"]["parents"] == expected)
     (member,) = [m for m in graph["members"] if m["id"] == PROJECT]
-    files, edits = prepare(member, proof["result"], results)
+    files, edits = prepare(member, proof["result"], results, snapshot=graph["snapshot_digest"])
     index = inspect_index(state / ("media-review-" + job), files, edits, staged["result"]["tree"])
     result = tested["result"]
     require(

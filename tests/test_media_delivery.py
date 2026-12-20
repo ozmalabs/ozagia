@@ -87,3 +87,22 @@ def test_no_implicit_scope_or_approval(tmp_path):
             dict(verified=True, approval="unexpected"),
             {},
         )
+
+
+def test_receipt_refresh_does_not_reuse_old_proposal(monkeypatch):
+    from ozagia.core import connected_fixture
+
+    assert m.REVIEWED_SNAPSHOTS <= connected_fixture.BINDINGS.keys()
+    assert connected_fixture.SNAP not in m.REVIEWED_SNAPSHOTS
+    other = "a" * 64
+    member = dict(id=m.PROJECT, revision=m.PINS[m.PROJECT][1], root=".")
+    task = next(iter(m.TARGETS))
+    link = dict(proposal="p", verification="v", revision=member["revision"])
+    proof = dict(verified=True, approval=None, acceptance=None, dispatch_authorized=False,
+                 links={task: link})
+    with pytest.raises(ValueError, match="unbound media"):
+        m.prepare(member, proof, {}, snapshot=other)
+    monkeypatch.setattr(m, "REVIEWED_SNAPSHOTS", m.REVIEWED_SNAPSHOTS | {other})
+    old = dict(task=task, snapshot=m.SNAPSHOT, revision=member["revision"])
+    with pytest.raises(ValueError, match="unbound media"):
+        m.prepare(member, proof, {"p": old, "v": {}}, snapshot=other)
