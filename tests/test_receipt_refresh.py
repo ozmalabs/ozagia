@@ -6,6 +6,63 @@ import pytest
 from ozagia.core.receipt_refresh import merge_verified, _publish, renewal_plan
 
 
+@pytest.mark.parametrize('fault', ['valid','prepared','reversed','count','duplicate','unconfirmed',
+                                   'scope','queue','stale','other_wave','wrong_digest'])
+def test_consumer_requires_published_refresh(tmp_path,monkeypatch,fault):
+    from hashlib import sha256
+    from ozagia.core import receipt_refresh as refresh
+    from ozagia.core.connected_fixture import BINDINGS
+
+    now=datetime.now(timezone.utc)
+    monkeypatch.setattr(refresh,'_now',lambda:now)
+    prior,folder,wave=[tmp_path/name for name in ('portfolio-v75','portfolio-v76','wave-62')]
+    for path in (prior,folder,wave):
+        path.mkdir()
+    snapshot='e'*64
+    fresh=dict(state='passed', revision='x', observed_revision='x', max_age_seconds=60,
+               observed_at=now.isoformat())
+    old=dict(fresh,observed_at=(now-timedelta(seconds=1)).isoformat())
+    (prior/'portfolio.json').write_text(json.dumps(dict(ci=[dict(old,task='t')])))
+    manifest=folder/'portfolio.json'
+    manifest.write_text(json.dumps(dict(ci=[dict(fresh,task='t')])))
+    graph=json.dumps(dict(snapshot_digest=snapshot,manifest=str(manifest),ci_evidence={'t':fresh},
+                          manifest_digest=sha256(manifest.read_bytes()).hexdigest())).encode()
+    queue=json.dumps(dict(snapshot_digest=snapshot)).encode()
+    (folder/'graph.json').write_bytes(graph)
+    (folder/'queue.json').write_bytes(queue)
+    monkeypatch.setitem(BINDINGS,snapshot,tuple(sha256(raw).hexdigest() for raw in (graph,queue)))
+    prepared=f'Prepared receipt refresh v76 {snapshot}; publication pending.'
+    published=f'Published receipt refresh v76 {snapshot}; 1 fresh checks.'
+    lines=[prepared,published]
+    if fault=='prepared':
+        lines.pop()
+    elif fault=='reversed':
+        lines.reverse()
+    elif fault=='count':
+        lines[1]=published.replace('1 fresh','2 fresh')
+    elif fault=='duplicate':
+        lines.append(published)
+    elif fault=='unconfirmed':
+        lines.append(f'Receipt refresh v76 {snapshot} not confirmed; reconcile before retry.')
+    elif fault=='scope':
+        manifest.write_text(json.dumps(dict(ci=[dict(fresh,task='t')],links=[])))
+    elif fault=='queue':
+        (folder/'queue.json').write_bytes(queue+b' ')
+    elif fault=='stale':
+        now+=timedelta(seconds=60)
+    elif fault=='other_wave':
+        (tmp_path/'wave-63').mkdir()
+        (tmp_path/'wave-63/status.md').write_text(prepared)
+    elif fault=='wrong_digest':
+        lines[1]=published.replace(snapshot,'f'*64)
+    (wave/'status.md').write_text('\n'.join(lines))
+    if fault=='valid':
+        assert refresh.confirm_publication(folder,snapshot)==1
+    else:
+        with pytest.raises(ValueError):
+            refresh.confirm_publication(folder,snapshot)
+
+
 def test_renewal_events_and_scope():
     at = datetime(2026,12,19,tzinfo=timezone.utc)
     row = dict(state='passed',revision='a',observed_revision='a',observed_at=at.isoformat(),max_age_seconds=86400)

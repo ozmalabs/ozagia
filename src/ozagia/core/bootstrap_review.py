@@ -48,6 +48,10 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_consumer_requires_published_refresh[{fault}]" for fault in (
+            "valid", "prepared", "reversed", "count", "duplicate", "unconfirmed", "scope",
+            "queue", "stale", "other_wave", "wrong_digest"
+        )),
         *(f"test_contributor_hold[{fault}]" for fault in (
             "hardlink", "mode", "special", "numeric", "record", "fifo", "replaced"
         )),

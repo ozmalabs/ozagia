@@ -140,6 +140,54 @@ def reviewed_rows(root, version, reviewed, audit, load, project):
     return rows
 
 
+def confirm_publication(folder, snapshot):
+    """Require a completed receipt-only rollover before using an active portfolio."""
+    from ozagia.core.connected_fixture import BINDINGS
+    from ozagia.core.renewal_review import _read, _unique
+
+    folder = Path(folder)
+    root = folder.parent
+    version = int(folder.name.removeprefix('portfolio-v'))
+    if (version < 75 or folder.name != f'portfolio-v{version}'
+            or not re.fullmatch('[0-9a-f]{64}', snapshot)):
+        raise ValueError('unsupported active portfolio')
+    prior = root / f'portfolio-v{version-1}'
+    before = json.loads(_read(prior, 'portfolio.json'), object_pairs_hook=_unique)
+    manifest = _read(folder, 'portfolio.json')
+    after = json.loads(manifest, object_pairs_hook=_unique)
+    raw_graph, raw_queue = (_read(folder, name) for name in ('graph.json','queue.json'))
+    graph = json.loads(raw_graph, object_pairs_hook=_unique)
+    if (BINDINGS.get(snapshot) != (sha256(raw_graph).hexdigest(), sha256(raw_queue).hexdigest())
+            or graph['snapshot_digest'] != snapshot or graph['manifest'] != str(folder/'portfolio.json')
+            or graph['manifest_digest'] != sha256(manifest).hexdigest()
+            or graph['ci_evidence'] != {row['task']:{k:v for k,v in row.items() if k!='task'}
+                                        for row in after['ci']}):
+        raise ValueError('unreviewed published portfolio')
+    old = {row['task']: row for row in before['ci']}
+    changed = [row for row in after['ci'] if row != old.get(row['task'])]
+    rows = merge_verified(before['ci'], changed, _now())
+    expected = dict(before, ci=rows)
+    if not _matches(manifest, expected):
+        raise ValueError('unexpected published portfolio delta')
+    prefix = f'receipt refresh v{version} '
+    required = [f'Prepared {prefix}{snapshot}; publication pending.',
+                f'Published {prefix}{snapshot}; {len(changed)} fresh checks.']
+    found = []
+    for wave in root.glob('wave-*'):
+        if not wave.name[5:].isdigit():
+            continue
+        if not (wave/'status.md').exists():
+            continue
+        lines = _read(wave,'status.md').decode().splitlines()
+        entries = [line for line in lines if line.startswith((
+            'Prepared '+prefix, 'Published '+prefix, 'Receipt refresh v'+str(version)+' '))]
+        if entries:
+            found.append(entries)
+    if found != [required]:
+        raise ValueError('missing or conflicting receipt publication; reconcile before retry')
+    return len(changed)
+
+
 def _review(graph, queue):
     return dict(
         mode='observation only, no admission', counts=graph['counts'],
