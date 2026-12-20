@@ -58,6 +58,97 @@ def test_pending_review_and_wrong_check_never_expose_packet(tmp_path):
     assert read()["independent_review"] == "packet" and read()["approval"] is None
 
 
+@pytest.mark.parametrize(
+    "fault",
+    ["hold", "authority", "decision", "status", "count", "packet", "acceptance", "parent", "flag"],
+)
+def test_handover_report_drift(tmp_path, monkeypatch, fault):
+    from ozagia.core import bootstrap_review as b
+
+    snap = "a" * 64
+    work = Worklist(tmp_path, snap, None)
+    report = dict(
+        snapshot=snap, pins=dict(runtime="r"), authority_required=["independent acceptance"]
+    )
+    stages = dict(requirements={"task": dict(stage="dependency_review")})
+    verified = dict(
+        packet="packet",
+        verified=True,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+        write_gate={"id": b.WRITE_GATE},
+    )
+    work.results.update(packet={}, check=verified)
+    assert b.publish_review(work, stages, report, "packet", "check")
+    queue = json.loads((tmp_path / "decision-queue.json").read_bytes())
+    summary = dict(
+        snapshot=snap,
+        pins=report["pins"],
+        record="key",
+        gate_packet="packet",
+        candidate_packet="packet",
+        packet_check="check",
+        packet_verified=True,
+        write_gate=b.WRITE_GATE,
+        packet_status="observed",
+        status="observed",
+        consistent=True,
+        unmet_checks=[],
+        requirements={"dependency_review": 1},
+        authority_required=["independent acceptance"],
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+    rows = dict(
+        key=dict(result=dict(failures=[]), digest="k"),
+        packet=dict(result={}, digest="p"),
+        check=dict(
+            digest=b.digest(verified),
+            scope=dict(
+                project="ozagia-bootstrap",
+                inputs=b.digest([report, "packet"]),
+                parents={"key": "k", "packet": "p"},
+            ),
+        ),
+    )
+    monkeypatch.setattr(b, "verify_packet", lambda *args: verified)
+
+    def audit():
+        b.audit_handover(
+            tmp_path,
+            dict(snapshot_digest=snap),
+            report,
+            stages,
+            queue,
+            summary,
+            lambda k, kind: rows[k],
+        )
+
+    audit()
+    if fault == "hold":
+        queue["deferred_decisions"] = []
+    elif fault == "authority":
+        summary["authority_required"] = []
+    elif fault == "decision":
+        queue["operator_decisions"] = [dict(action="approve")]
+    elif fault == "status":
+        summary["status"] = "accepted"
+    elif fault == "count":
+        summary["requirements"]["dependency_review"] = True
+    elif fault == "packet":
+        summary["candidate_packet"] = "other"
+    elif fault == "parent":
+        rows["check"]["scope"]["parents"].clear()
+    elif fault == "flag":
+        queue["dispatch_authorized"] = 0
+    else:
+        queue["acceptance"] = True
+    with pytest.raises(ValueError, match="handover"):
+        audit()
+
+
 def test_writer_boundary_requires_append_under_lock():
     from ozagia.core.writer_review import inspect_boundary
 

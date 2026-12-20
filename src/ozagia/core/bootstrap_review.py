@@ -1,6 +1,7 @@
 """Cross-check durable observations from disk without executing a worker or granting authority."""
 
 from collections import Counter
+from types import SimpleNamespace
 import json
 import re
 
@@ -48,6 +49,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_handover_report_drift[{fault}]" for fault in (
+            "hold", "authority", "decision", "status", "count", "packet", "acceptance", "parent", "flag"
+        )),
         *(f"test_renewal_window_crossing[{fault}]" for fault in (
             "before", "due", "after", "expiry", "authority", "preview", "bad_deadline"
         )),
@@ -109,7 +113,8 @@ REQUIRED = {
 def read_record(folder, key, snapshot):
     if not re.fullmatch("[0-9a-f]{64}", key):
         raise ValueError("invalid observation id")
-    row = json.loads((folder / (key + ".json")).read_bytes())
+    from ozagia.core.renewal_review import _unique
+    row = json.loads((folder / (key + ".json")).read_bytes(), object_pairs_hook=_unique)
     scope = row["scope"]
     if (
         digest(scope) != key
@@ -426,7 +431,7 @@ def verify_packet(folder, graph, report, review_id, packet_id):
     )
 
 
-def publish_review(work, stages, report, packet, check):
+def decision_queue(work, stages, report, packet, check):
     result = work.results.get(check, {})
     ready = (
         packet is not None
@@ -476,8 +481,61 @@ def publish_review(work, stages, report, packet, check):
         packet_verified=ready,
         write_gate=result.get("write_gate") if ready else None,
     )
+    return queue
+
+
+def publish_review(work, stages, report, packet, check):
+    queue = decision_queue(work, stages, report, packet, check)
     save(work.state / "decision-queue.json", queue)
-    return ready
+    return queue["packet_verified"]
+
+
+def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
+    """Rebuild both operator-facing reports from active evidence without writing them."""
+    snapshot = graph["snapshot_digest"]
+    key, packet, check = (review[k] for k in ("record", "gate_packet", "packet_check"))
+    source = read(key, "bootstrap-review-v1")
+    gates = read(packet, "gate-packet-v1")
+    proof = read(check, "gate-packet-check-v1")
+    verified = verify_packet(folder, graph, bootstrap, key, packet)
+    if (
+        proof["scope"]["project"] != "ozagia-bootstrap"
+        or proof["scope"]["inputs"] != digest([bootstrap, packet])
+        or proof["scope"]["parents"] != {key: source["digest"], packet: gates["digest"]}
+        or digest(verified) != proof["digest"]
+    ):
+        raise ValueError("unbound handover proof")
+    results = {packet: gates["result"], check: verified}
+    batch = stages.get("combined_ranges")
+    if batch:
+        results[batch] = read(batch, "combined-ranges-v1")["result"]
+    request = stages["requirements"].get("ozma-sdk:meta:G07", {})
+    if request.get("stage") == "review_required":
+        proposal = request["proposal"]
+        results[proposal] = read(proposal, "implementation-v1")["result"]
+    work = SimpleNamespace(snapshot=snapshot, results=results)
+    expected = decision_queue(work, stages, bootstrap, packet, check)
+    summary = dict(
+        snapshot=snapshot,
+        pins=bootstrap["pins"],
+        record=key,
+        gate_packet=packet,
+        candidate_packet=packet,
+        packet_check=check,
+        packet_verified=True,
+        write_gate=WRITE_GATE,
+        packet_status="observed",
+        status="observed",
+        consistent=True,
+        unmet_checks=source["result"]["failures"],
+        requirements=dict(Counter(v["stage"] for v in stages["requirements"].values())),
+        authority_required=bootstrap["authority_required"],
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+    if digest(queue) != digest(expected) or digest(review) != digest(summary):
+        raise ValueError("changed handover decisions or authority")
 
 
 def register(work, graph):

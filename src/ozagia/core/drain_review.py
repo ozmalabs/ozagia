@@ -147,8 +147,9 @@ def review_index(impl, queue, diagnoses, read):
 
 
 def audit(state, portfolio, snapshot, runtime, observed):
+    from ozagia.core.renewal_review import _unique
     def load(root, name):
-        return json.loads((root / (name + ".json")).read_bytes())
+        return json.loads((root / (name + ".json")).read_bytes(), object_pairs_hook=_unique)
 
     def read(key, kind):
         record = read_record(state / ("generated-" + snapshot), key, snapshot)
@@ -185,6 +186,9 @@ def audit(state, portfolio, snapshot, runtime, observed):
 
     audit_link(state, snapshot, impl, queue, read)
     require(queue["packet_verified"] is True, "handover packet needs verification")
+    from ozagia.core.bootstrap_review import audit_handover
+    audit_handover(state / ('generated-' + snapshot), graph, load(state, 'bootstrap'),
+                   impl, queue, review, read)
     candidate_review.audit(graph, projected, impl, queue, read)
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
