@@ -14,7 +14,12 @@ GRAPH = "aeeb3c8b6f388fa63a784dee3480c050469a04803c33cc6012dab3ad9a8ab2e7"
 QUEUE = "fb6a5769dc88d44f8dbf9900965842d5bfe2f37328ceb06a70db888e6415e5de"
 # Reviewed receipt-only refresh. The disposable journal still uses v74 exclusively.
 REFRESH = "969625aa59ceaa5d96a290ace73caa0496a9a743c78b266db2dea887de2ee711"
+V76 = "e81e53e171089675cbd3cd95220cc6c25b8565173fc596ffc08471331fd1757f"
 BINDINGS = {
+    V76: (
+        "7c37a79fe2643cc725fff0065958c149405222921fe2f707458cf27756a5385f",
+        "a85d7509ee15eaf66288ef156944c2c87260d78acee114d0e3bd4c97cd722d12",
+    ),
     SNAP: (GRAPH, QUEUE),
     REFRESH: (
         "4a75ee5279c06d715bff85480d4d9e18eb4373f6e4c93a6a43d90786a17cf373",
