@@ -205,6 +205,9 @@ def register(work, graph, git):
     from ozagia.core import proposal_reconciliation
 
     proposal_reconciliation.register(work, stages, graph, git)
+    from ozagia.core import migration_delivery
+
+    migration_delivery.register(work, stages, members['ozma-sdk-coherence'])
     from ozagia.core import media_delivery, media_handoff
 
     media_delivery.register(work, stages, members['ozma-media'])

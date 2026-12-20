@@ -48,6 +48,10 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_delivery_must_be_present_only_on_bound_snapshot",
+        *(f"test_exact_migration_delivery[{fault}]" for fault in (
+            "none", "extra", "parent", "bytes", "tests", "approval", "scope"
+        )),
         "test_receipt_refresh_does_not_reuse_old_proposal",
         "test_exact_results",
         "test_tap_and_rust_totals",
@@ -412,6 +416,8 @@ def publish_review(work, stages, report, packet, check):
         queue['connected_fixture'] = stages['connected_fixture']
     if ready and "proposal_reconciliation" in stages:
         queue["proposal_reconciliation"] = stages["proposal_reconciliation"]
+    if ready and 'migration_delivery' in stages:
+        queue['migration_delivery'] = stages['migration_delivery']
     if ready and 'media_change' in stages:
         queue['media_change'] = stages['media_change']
     if ready and 'media_handoff' in stages:
