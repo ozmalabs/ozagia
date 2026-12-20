@@ -294,7 +294,7 @@ class StartHistory:
 class Worklist:
     """One immutable record per snapshot, operation, input and prerequisite result."""
 
-    def __init__(self, state, snapshot, allocate, *, require_journal=False):
+    def __init__(self, state, snapshot, allocate, *, require_journal=False, check_owner=None):
         if not re.fullmatch("[a-f0-9]{64}", snapshot):
             raise ValueError("invalid snapshot")
         self.state, self.snapshot, self.allocate = state, snapshot, allocate
@@ -304,6 +304,7 @@ class Worklist:
         self.history.initialize(self.folder)
         self.prior = prior_selections(state, snapshot)
         self.require_journal = require_journal
+        self.check_owner = check_owner
         if require_journal:
             if not (state / "stream-events.jsonl").is_file():
                 raise ValueError("missing scheduler journal")
@@ -373,6 +374,8 @@ class Worklist:
         return key
 
     def execute(self):
+        if self.check_owner is not None:
+            self.check_owner()
         selection = self.allocate([v[0] for v in self.pending.values()], set(self.results))
         selected = selection["selected"]
         if (
@@ -390,12 +393,16 @@ class Worklist:
             self.prior = current
 
         def work(key):
+            if self.check_owner is not None:
+                self.check_owner()
             _, scope, callback = self.pending[key]
             path = self.folder / (key + ".json")
             row = dict(scope=scope, status="running", approval=None, dispatch_authorized=False)
             self.history.reserve(key)
             save(path, row)
             try:
+                if self.check_owner is not None:
+                    self.check_owner()
                 observed = callback()
                 if not isinstance(observed, dict) or not observed:
                     raise ValueError("missing observation")
