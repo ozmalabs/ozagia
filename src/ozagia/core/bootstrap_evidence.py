@@ -229,6 +229,7 @@ SUITES = {
         "tests/test_inventory_repair.py",
         "tests/test_openapi_repair.py",
         "tests/test_schema_repair.py",
+        "tests/test_mobile_projection.py",
         "tests/test_bootstrap_evidence.py::test_handover_report_drift",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
         "tests/test_media_handoff.py",
@@ -245,7 +246,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 226,
+    "coordination": 233,
     "recovery": 1,
     "writers": 9,
 }

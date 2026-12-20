@@ -144,7 +144,7 @@ def verify(work, sdk, git, report, matrix, link):
     )
 
 
-def register(work, graph, git, *, packages, controller_packages):
+def register(work, graph, git, *, packages, controller_packages, typescript):
     stages = json.loads((work.state / "implementation.json").read_bytes())
     if stages["snapshot"] != work.snapshot:
         raise ValueError("stale requirements")
@@ -223,6 +223,8 @@ def register(work, graph, git, *, packages, controller_packages):
     openapi_repair.register(work, stages, members['ozma-controller'], controller_packages)
     from ozagia.core import schema_repair
     schema_repair.register(work, stages, members['ozma-controller'])
+    from ozagia.core import mobile_projection
+    mobile_projection.register(work, stages, members['ozma-controller'], typescript)
     from ozagia.core import consumer_intake
 
     consumer_intake.register(work, stages, graph)

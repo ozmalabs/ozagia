@@ -211,6 +211,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     openapi_repair.audit(state,graph,impl,queue,read)
     from ozagia.core import schema_repair
     schema_repair.audit(state,graph,impl,queue,read)
+    from ozagia.core import mobile_projection
+    mobile_projection.audit(graph,impl,queue,read)
     consumer_intake.audit(state, graph, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(
