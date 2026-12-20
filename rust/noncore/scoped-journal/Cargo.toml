@@ -11,7 +11,7 @@ ozagia-portfolio-admission = { path = "../portfolio-admission" }
 ozagia-portfolio-queue = { path = "../portfolio-queue" }
 ozagia-project-task-journal = { path = "../project-task-journal" }
 serde_json = "=1.0.133"
-
+ed25519-dalek = { version = "=2.1.1", default-features = false }
 sha2 = "=0.10.9"
 
 [workspace]

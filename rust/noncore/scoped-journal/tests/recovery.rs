@@ -1,11 +1,12 @@
 #![cfg(unix)]
+use ed25519_dalek::{Signer, SigningKey};
 use ozagia_portfolio_admission::{
     scoped::{Grant, Lease, Writer},
     Approval, Error, TaskAddress,
 };
 use ozagia_portfolio_queue::ScheduleInputs;
 use ozagia_project_task_journal::{AppendReceipt, Event, FileJournal};
-use ozagia_scoped_journal::{append_scoped, AuthorityView};
+use ozagia_scoped_journal::{append_scoped, review_bytes, AuthorityView, Role, Signatures, Trust};
 use sha2::{Digest, Sha256};
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
 
@@ -72,6 +73,9 @@ impl Case {
         FileJournal::new(self.dir.join("journal.jsonl"))
     }
     fn append(&self, now: Option<u64>) -> Result<AppendReceipt, Error> {
+        self.submit(now, "valid")
+    }
+    fn submit(&self, now: Option<u64>, fault: &str) -> Result<AppendReceipt, Error> {
         let grant = &self.grant;
         let req = &grant.request;
         let writers = [Writer {
@@ -96,20 +100,104 @@ impl Case {
             schedule: &schedule,
             now: 3,
         };
+        // Public fixture seeds only, never installed in a host trust store.
+        let [issuer, operator, g2] = [1, 2, 3].map(|n| SigningKey::from_bytes(&[n; 32]));
+        let mut trust = Trust {
+            issuer_id: view.issuer.into(),
+            epoch: 1,
+            issuer: issuer.verifying_key().to_bytes(),
+            operator: operator.verifying_key().to_bytes(),
+            g2: g2.verifying_key().to_bytes(),
+        };
+        let sign = |key: &SigningKey, role| {
+            key.sign(&review_bytes(&view, &trust, role).unwrap())
+                .to_bytes()
+        };
+        let mut proof = Signatures {
+            issuer: sign(&issuer, Role::Issuer),
+            operator: sign(&operator, Role::Operator),
+            g2: sign(&g2, Role::G2),
+        };
+        let wrong_role = sign(&g2, Role::Operator);
+        let mut changed = grant.clone();
+        let mut view = view;
+        match fault {
+            "issuer" => proof.issuer[0] ^= 1,
+            "operator" => proof.operator = [0; 64],
+            "g2" => proof.g2 = wrong_role,
+            "rotate" => trust.epoch += 1,
+            "duplicate" => trust.g2 = trust.operator,
+            "replace" => trust.issuer = SigningKey::from_bytes(&[9; 32]).verifying_key().to_bytes(),
+            "scope" => {
+                changed.writer = "other".into();
+                view.grant = &changed;
+            }
+            "review" => {
+                changed.g2_ref = "other".into();
+                view.grant = &changed;
+            }
+            "valid" | "revoked" => (),
+            _ => panic!(),
+        }
         append_scoped(
             &self.journal(),
+            &trust,
+            &proof,
             view,
-            GRAPH,
-            "s",
-            &req.source_revisions,
+            ozagia_scoped_journal::Portfolio {
+                graph: GRAPH,
+                snapshot: "s",
+                revisions: &req.source_revisions,
+            },
             req,
-            |_| now,
+            |_, policy| {
+                if fault == "revoked" || policy != &trust {
+                    None
+                } else {
+                    now
+                }
+            },
         )
         .map(|(_, r)| r)
     }
     fn task(&self) -> String {
         self.grant.request.address.journal_key().unwrap()
     }
+}
+
+#[test]
+fn signed_roles_and_trust_epoch_are_mandatory_before_append() {
+    let case = Case::new("roles");
+    for fault in [
+        "issuer",
+        "operator",
+        "g2",
+        "rotate",
+        "duplicate",
+        "replace",
+        "scope",
+        "review",
+    ] {
+        assert_eq!(
+            case.submit(Some(4), fault),
+            Err(Error::InvalidApproval("invalid independent reviews")),
+            "{fault}"
+        );
+        assert!(!case.dir.join("journal.jsonl").exists());
+    }
+}
+
+#[test]
+fn signed_replay_rechecks_external_trust_under_lock() {
+    let case = Case::new("revoke-trust");
+    case.append(Some(4)).unwrap();
+    let before = fs::read(case.dir.join("journal.jsonl")).unwrap();
+    assert_eq!(
+        case.submit(Some(5), "revoked"),
+        Err(Error::Journal("Fenced".into()))
+    );
+    assert!(case.submit(Some(6), "operator").is_err());
+    assert_eq!(before, fs::read(case.dir.join("journal.jsonl")).unwrap());
 }
 
 #[test]

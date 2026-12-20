@@ -1,5 +1,6 @@
 //! Offline bridge. The caller owns the external authority transaction; the
 //! only durable writer is the existing disposable B2 FileJournal.
+use ed25519_dalek::{Signature, VerifyingKey};
 use ozagia_portfolio_admission::{
     scoped::{admit_scheduled, Grant, Lease, LockedAuthority, Writer},
     Approval, ApprovedClaim, ClaimCapability, Error, SourceRevisions,
@@ -10,6 +11,100 @@ use ozagia_project_task_journal::{
     Error as JournalError, Event, FileJournal,
 };
 use sha2::{Digest, Sha256};
+
+/// Host configuration, separate from the submitted evidence. Never load
+/// these keys from a proposal, its journal, or the worker's workspace.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trust {
+    pub issuer_id: String,
+    pub epoch: u64,
+    pub issuer: [u8; 32],
+    pub operator: [u8; 32],
+    pub g2: [u8; 32],
+}
+
+pub struct Signatures {
+    pub issuer: [u8; 64],
+    pub operator: [u8; 64],
+    pub g2: [u8; 64],
+}
+
+#[derive(Clone, Copy)]
+pub enum Role {
+    Issuer,
+    Operator,
+    G2,
+}
+
+/// Deterministic role-specific bytes for offline review. No signing keys or
+/// signature production code are part of the adapter.
+pub fn review_bytes(view: &AuthorityView<'_>, trust: &Trust, role: Role) -> Result<Vec<u8>, Error> {
+    let grant = view.grant;
+    let writers: Vec<_> = view
+        .writers
+        .iter()
+        .map(|w| (&w.project, &w.id, &w.paths))
+        .collect();
+    let role = match role {
+        Role::Issuer => "issuer",
+        Role::Operator => "operator",
+        Role::G2 => "g2",
+    };
+    serde_json::to_vec(&(
+        "ozagia.scoped-journal.review.v1",
+        role,
+        (
+            &trust.issuer_id,
+            trust.epoch,
+            trust.issuer,
+            trust.operator,
+            trust.g2,
+        ),
+        (
+            &grant.issuer,
+            &grant.operator_ref,
+            &grant.g2_ref,
+            &grant.inventory_ref,
+            &grant.writer,
+        ),
+        (&grant.lease.host, grant.lease.epoch, grant.lease.expires_at),
+        &grant.request,
+        writers,
+        view.schedule,
+    ))
+    .map_err(|_| Error::InvalidApproval("cannot encode review scope"))
+}
+
+fn authenticate(
+    view: &AuthorityView<'_>,
+    trust: &Trust,
+    proof: &Signatures,
+) -> Result<String, Error> {
+    let refuse = || Error::InvalidApproval("invalid independent reviews");
+    if trust.epoch == 0
+        || trust.issuer_id != view.issuer
+        || trust.issuer == trust.operator
+        || trust.issuer == trust.g2
+        || trust.operator == trust.g2
+    {
+        return Err(refuse());
+    }
+    let mut hash = Sha256::new();
+    for (role, key, signature) in [
+        (Role::Issuer, &trust.issuer, &proof.issuer),
+        (Role::Operator, &trust.operator, &proof.operator),
+        (Role::G2, &trust.g2, &proof.g2),
+    ] {
+        let bytes = review_bytes(view, trust, role)?;
+        let verifier = VerifyingKey::from_bytes(key).map_err(|_| refuse())?;
+        verifier
+            .verify_strict(&bytes, &Signature::from_bytes(signature))
+            .map_err(|_| refuse())?;
+        hash.update(Sha256::digest(&bytes));
+        hash.update(signature);
+    }
+    Ok(format!("{:x}", hash.finalize()))
+}
 
 pub struct AuthorityView<'a> {
     pub issuer: &'a str,
@@ -22,13 +117,15 @@ pub struct AuthorityView<'a> {
 }
 
 struct Transaction<'a, F> {
+    trust: &'a Trust,
+    proof_digest: String,
     view: AuthorityView<'a>,
     journal: &'a FileJournal,
     recheck: F,
     receipt: Option<AppendReceipt>,
 }
 
-impl<F: FnMut(&AuthorityView<'_>) -> Option<u64>> LockedAuthority for Transaction<'_, F> {
+impl<F: FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>> LockedAuthority for Transaction<'_, F> {
     fn now(&self) -> u64 {
         self.view.now
     }
@@ -69,7 +166,8 @@ impl<F: FnMut(&AuthorityView<'_>) -> Option<u64>> LockedAuthority for Transactio
             return Err(fail());
         };
         let scope = serde_json::to_vec(&(
-            "ozagia.scoped-journal.v1",
+            "ozagia.scoped-journal.v2",
+            &self.proof_digest,
             &grant.issuer,
             &grant.inventory_ref,
             &grant.writer,
@@ -100,7 +198,7 @@ impl<F: FnMut(&AuthorityView<'_>) -> Option<u64>> LockedAuthority for Transactio
         let receipt = self
             .journal
             .append_current_claim(&event, || {
-                let now = (self.recheck)(&self.view).ok_or(JournalError::Fenced)?;
+                let now = (self.recheck)(&self.view, self.trust).ok_or(JournalError::Fenced)?;
                 if now < self.view.now || now >= self.view.lease.expires_at {
                     return Err(JournalError::Fenced);
                 }
@@ -112,25 +210,41 @@ impl<F: FnMut(&AuthorityView<'_>) -> Option<u64>> LockedAuthority for Transactio
     }
 }
 
-/// Host must authenticate the view independently, keep its external fence
+/// Current independently imported graph, checked against the signed request.
+pub struct Portfolio<'a> {
+    pub graph: &'a str,
+    pub snapshot: &'a str,
+    pub revisions: &'a SourceRevisions,
+}
+
+/// Host must supply trusted keys independently, keep its external fence
 /// through return and recheck it under B2 lock. None denies the append.
 /// No issuer, grant creation, live dispatch or fallback writer is provided.
 pub fn append_scoped(
     journal: &FileJournal,
+    trust: &Trust,
+    proof: &Signatures,
     view: AuthorityView<'_>,
-    graph: &str,
-    snapshot: &str,
-    revisions: &SourceRevisions,
+    portfolio: Portfolio<'_>,
     request: &Approval,
-    recheck: impl FnMut(&AuthorityView<'_>) -> Option<u64>,
+    recheck: impl FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>,
 ) -> Result<(ClaimCapability, AppendReceipt), Error> {
+    let proof_digest = authenticate(&view, trust, proof)?;
     let mut tx = Transaction {
+        trust,
+        proof_digest,
         view,
         journal,
         recheck,
         receipt: None,
     };
-    let capability = admit_scheduled(&mut tx, graph, snapshot, revisions, request)?;
+    let capability = admit_scheduled(
+        &mut tx,
+        portfolio.graph,
+        portfolio.snapshot,
+        portfolio.revisions,
+        request,
+    )?;
     Ok((
         capability,
         tx.receipt
