@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'f5c677dc1d1bd3f28fda687dc1707b613a32c7ec17b83c51c57595395f8b4895',
+    'coordination': '59824ddf13f991c881f41a627857774b8a44cd83ca208648af92352a4e4ee11b',
 }
 
 
@@ -768,6 +768,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['delivery_ci'] = stages['delivery_ci']
     if ready and 'sdk_drift' in stages:
         queue['sdk_drift'] = stages['sdk_drift']
+    if ready and 'sdk_rollback' in stages:
+        queue['sdk_rollback'] = stages['sdk_rollback']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:

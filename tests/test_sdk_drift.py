@@ -3,6 +3,31 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['forward', 'reverse', 'errors', 'removed', 'extra', 'grant'])
+def test_registry_rollback(monkeypatch, fault):
+    from ozagia.core import sdk_rollback as rollback
+
+    monkeypatch.setattr(rollback, 'DIFF', m.digest(['add', 'remove']))
+    prefix = 'test_registry_delta.Registry.test_'
+    names = [prefix + 'existing'] + [prefix + 'lookup_' + str(i) for i in range(7)]
+    ok = dict(count=8, tests=names, failures=0, errors=[], excluded=[], failed_tests=[])
+    result = dict(forward='add', reverse='remove', successor=ok,
+                  baseline=dict(ok, failures=7, failed_tests=names[1:]))
+    rollback.validate(result)
+    if fault in ('forward', 'reverse'):
+        result[fault] = 'other'
+    elif fault == 'errors':
+        result['baseline']['errors'] = ['setup']
+    elif fault == 'removed':
+        result['baseline']['failed_tests'].pop()
+    elif fault == 'extra':
+        result['successor']['excluded'] = ['unknown']
+    else:
+        result['approval'] = True
+    with pytest.raises(ValueError):
+        rollback.validate(result)
+
+
 @pytest.mark.parametrize(
     "fault", ["native", "error", "missing", "extra", "changed", "wrong_test", "count"]
 )

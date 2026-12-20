@@ -421,6 +421,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     migration_delivery.audit(graph, impl, queue, read)
     delivery_ci.audit(state, graph, impl, queue, read)
     sdk_drift.audit(state, graph, impl, queue, read)
+    from ozagia.core import sdk_rollback
+    sdk_rollback.audit(graph, impl, queue, read)
     plan_delivery.audit(graph, impl, queue, read)
     from ozagia.core import dependency_evidence, intent_review
     dependencies = intent_review.audit(state, graph, impl, queue, read)
