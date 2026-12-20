@@ -1,11 +1,82 @@
 """Retain the disposable B4 transition evidence without transcripts or local paths."""
 from hashlib import sha256
 import json
+import math
 import re
 
 from ozagia.core.work_generation import digest
 
 VERIFIER = '271f3d5fbfcc3660008a76fefbcc29d4b6d365e2c8ade65634347155ecf8c598'
+
+# Requests include retries without responses. Tokens are scripted usage only.
+ATTEMPTS = {
+    'interrupted': (2, 2, 2, 'interrupted'),
+    'resumed': (5, 5, 4, 'done'),
+    'cancelled': (2, 2, 2, 'interrupted'),
+    'outage': (3, 0, 0, 'error'),
+}
+
+
+def micros(value, scale):
+    if type(value) not in (float, int) or not 0 <= value <= 160_000 or not math.isfinite(value):
+        raise ValueError('invalid recovery timing')
+    return round(value * scale)
+
+
+def usage(attempt, wall, model, tools):
+    requests, steps, calls, _ = ATTEMPTS[attempt]
+    if (not isinstance(model, list) or not isinstance(tools, list) or len(model) != steps or len(tools) != calls
+            or any(type(t) is not int or not 0 <= t <= 160_000_000 for t in [wall, *model, *tools])):
+        raise ValueError('invalid recovery timing inventory')
+    return dict(provider_requests=requests, tool_calls=calls, wall_us=wall, model_steps_us=model, tools_us=tools,
+                model_us=sum(model) if model else None, tool_us=sum(tools) if tools else None,
+                tokens_in=steps * 10 if steps else None, tokens_out=steps * 2 if steps else None, cost_usd=None)
+
+
+def measure(root, events, proof, load):
+    result = {}
+    routes = [e['data']['route'] for e in events if e['kind'] == 'decision']
+    if (len(routes) != len(ATTEMPTS) or len({digest(route) for route in routes}) != 1
+            or routes[0]['provider'] != 'fixture' or routes[0]['model'] != 'stub-model'
+            or routes[0]['model_revision'] != 'b4-script-v1'):
+        raise ValueError('unexpected recovery provider')
+    for event in events:
+        if event['kind'] != 'finish':
+            continue
+        name = event['attempt']
+        if name not in ATTEMPTS or name in result or event['id'] != name + ':finish':
+            raise ValueError('unexpected recovery attempt')
+        requests, count, calls, stopped = ATTEMPTS[name]
+        summary = load((root / name / 'summary.json').read_bytes())
+        steps = [load(line) for line in (root / name / 'transcript.jsonl').read_bytes().splitlines()]
+        model = [step['ms'] for step in steps]
+        tools = [tool['ms'] for step in steps for tool in step['tools']]
+        metrics = event['data']['measurements']
+        wall = metrics['wall_s']
+        if micros(summary['wall_s'], 1_000_000) > micros(wall, 1_000_000) + 1000:
+            raise ValueError('inconsistent attempt duration')
+        row = usage(name, micros(wall, 1_000_000), [micros(t, 1000) for t in model],
+                    [micros(t, 1000) for t in tools])
+        expected = dict(model='stub-model', steps=count, tool_calls=calls, tokens_in=10*count,
+                        tokens_out=2*count, cost_usd=None, stopped=stopped)
+        expected_metrics = dict(wall_s=wall, provider_requests=requests, tool_calls=calls,
+                                tokens_in=row['tokens_in'], tokens_out=row['tokens_out'], cost_usd=None,
+                                model_ms=sum(model) if name == 'resumed' else None,
+                                tool_ms=sum(tools) if name == 'resumed' else None)
+        if (digest(metrics) != digest(expected_metrics)
+                or digest({k: summary[k] for k in expected}) != digest(expected)
+                or digest([s['usage'] for s in steps]) != digest([dict(prompt_tokens=10, completion_tokens=2)] * count)
+                or (name in ('resumed', 'outage') and summary['wall_s'] != wall)
+                or (name == 'resumed' and digest(summary) != digest(proof['resumed']['summary']))
+                or (name == 'interrupted' and (
+                    round(wall, 3) != proof['interrupted']['wall_seconds']
+                    or digest(proof['interrupted']['provider_requests']) != digest(requests)
+                    or digest(proof['interrupted']['fixture_usage']) != digest([s['usage'] for s in steps])))):
+            raise ValueError('inconsistent recovery measurements')
+        result[name] = row
+    if set(result) != set(ATTEMPTS):
+        raise ValueError('missing recovery measurements')
+    return result
 
 
 def capture(root, proof):
@@ -41,7 +112,9 @@ def capture(root, proof):
                 raise ValueError('unbound recovery verdict')
             reviews.append([event['id'], data['result'], data['supersedes'], data['workspace']])
     summary = proof['resumed']['summary']
-    return dict(source_report=digest(proof), initial=checkpoint['workspace_before'], scope=checkpoint['scope'],
+    return dict(measurements=measure(root, events, proof, load), provider='scripted loopback fixture',
+                source_report=digest(proof),
+                initial=checkpoint['workspace_before'], scope=checkpoint['scope'],
                 reconciled=proof['reconciliation']['workspace'], transitions=transitions, reviews=reviews,
                 receipts=proof['resumed']['test_receipts'], tools=summary['tools_by_name'],
                 stopped=summary['stopped'], exit_code=summary['exit_code'],
@@ -62,7 +135,16 @@ def valid(data):
                for v in (initial, broken, fixed, witness.get('source_report'))) or len({initial, broken, fixed}) != 3:
         return False
     first = ['resumed:review-1', 'accepted', None, fixed]
+    measurements = witness.get('measurements')
+    if not isinstance(measurements, dict) or set(measurements) != set(ATTEMPTS):
+        return False
+    try:
+        costs = {name: usage(name, row['wall_us'], row['model_steps_us'], row['tools_us'])
+                 for name, row in measurements.items()}
+    except (KeyError, TypeError, ValueError):
+        return False
     expected = dict(
+        measurements=costs, provider='scripted loopback fixture',
         source_report=witness['source_report'], initial=initial, reconciled=broken,
         scope=['calculator.py'], stopped='done', exit_code=0,
         tools=dict(read=1, edit=1, run_tests=2), checks=[[broken, 1, False], [fixed, 0, False]],

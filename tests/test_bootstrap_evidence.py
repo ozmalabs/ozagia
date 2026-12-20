@@ -304,7 +304,8 @@ def test_reimport_identity(monkeypatch, fault):
 
 
 @pytest.mark.parametrize('fault', ['before', 'after', 'attempts', 'repair', 'verifier', 'timeout',
-                                   'receipt', 'workspace', 'reopen', 'outage', 'report', 'grant'])
+                                   'receipt', 'workspace', 'reopen', 'outage', 'report', 'grant',
+                                   'cost', 'missing_usage', 'negative', 'requests', 'tokens', 'boolean'])
 def test_recovery_witness(fault):
     from ozagia.core import recovery_witness as r
 
@@ -320,6 +321,9 @@ def test_recovery_witness(fault):
         transitions.append([name + ':finish', end, status, error, intervention])
     first = ['resumed:review-1', 'accepted', None, c]
     w = dict(initial=a, reconciled=b, source_report='d' * 64, scope=['calculator.py'],
+             provider='scripted loopback fixture',
+             measurements={name: r.usage(name, 100, [1]*steps, [2]*calls)
+                           for name, (_, steps, calls, _) in r.ATTEMPTS.items()},
              transitions=transitions, checks=[[b, 1, False], [c, 0, False]],
              receipts=[dict(workspace=pin, runner='sandbox_python', suite='developer_unittest',
                             exit_code=code, timed_out=False) for pin, code in [(b, 1), (c, 0)]],
@@ -345,6 +349,18 @@ def test_recovery_witness(fault):
         w['reviews'].pop(2)
     elif fault == 'outage':
         transitions[-1][1] = b
+    elif fault == 'cost':
+        w['measurements']['resumed']['cost_usd'] = 0
+    elif fault == 'missing_usage':
+        del w['measurements']['cancelled']
+    elif fault == 'negative':
+        w['measurements']['interrupted']['wall_us'] = -1
+    elif fault == 'requests':
+        w['measurements']['outage']['provider_requests'] = 1
+    elif fault == 'tokens':
+        w['measurements']['outage']['tokens_in'] = 0
+    elif fault == 'boolean':
+        w['measurements']['resumed']['model_steps_us'][0] = True
     data['witness_digest'] = r.digest(w)
     data.update({'before': dict(before=True), 'after': dict(after=False), 'verifier': dict(verifier='f' * 64),
                  'report': dict(report_digest='0' * 64), 'grant': dict(dispatch_authorized=True)}.get(fault, {}))
