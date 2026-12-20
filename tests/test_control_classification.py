@@ -687,6 +687,48 @@ def test_sdk_successor(monkeypatch, fault):
         m.validate(prior, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'tie', 'affected', 'cycle', 'advisory', 'broken', 'unknown', 'grant'])
+def test_path_review(fault):
+    from ozagia.core import path_review as m
+
+    edges = [{'from': a, 'to': b, 'kind': 'depends_on'} for a, b in [('b', 'a'), ('c', 'a'), ('d', 'b')]]
+    graph = dict(tasks=[dict(id=k) for k in 'abcd'], edges=edges, snapshot_digest=m.V76,
+                 unresolved_dependencies=[dict(task='c')], critical_path=dict(state='partial', length=3,
+                                                                           tasks=['a', 'b', 'd']))
+    if fault in ('tie', 'affected'):
+        edges.append({'from': 'd', 'to': 'c', 'kind': 'depends_on'})
+    if fault == 'cycle':
+        edges.append({'from': 'a', 'to': 'd', 'kind': 'depends_on'})
+    if fault == 'advisory':
+        edges.append({'from': 'a', 'to': 'd', 'kind': 'impacts'})
+    if fault == 'broken':
+        graph['critical_path']['tasks'] = ['a', 'c', 'd']
+    if fault == 'unknown':
+        edges[0]['to'] = 'absent'
+    parity = dict(graph=m.digest(graph), verified=True)
+    if fault in ('cycle', 'broken', 'unknown'):
+        with pytest.raises(ValueError):
+            m.build(graph, parity)
+        return
+    result = m.build(graph, parity)
+    tied = fault in ('tie', 'affected')
+    assert result['paths'] == (2 if tied else 1)
+    assert result['shared'] == (['a', 'd'] if tied else ['a', 'b', 'd'])
+    assert result['affected_on_longest'] == (['c', 'd'] if tied else [])
+    assert result['downstream_only'] == (['d'] if tied else [])
+    assert len(result['advisory']) == int(fault == 'advisory')
+    ref = dict(record='p', sha256=m.digest(parity))
+    rows = {'p': dict(result=parity, digest=ref['sha256']), 'r': dict(digest=m.digest(result),
+            scope=dict(project='ozagia-bootstrap', inputs=m.digest(m.scope(graph)), parents={'p': ref['sha256']}))}
+    queue = dict(path_review=m.link('r', result), external_reviews=dict(gates={m.TASK: dict(evidence=dict(parity=ref))}))
+    if fault == 'grant':
+        queue['path_review']['acceptance'] = True
+        with pytest.raises(ValueError):
+            m.audit(graph, queue, queue, lambda k, kind: rows[k])
+    else:
+        m.audit(graph, queue, queue, lambda k, kind: rows[k])
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
