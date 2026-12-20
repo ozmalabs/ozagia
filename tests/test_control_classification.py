@@ -292,6 +292,44 @@ def test_storage_delivery(tmp_path, fault):
             m.validate(parent, check, patch, {'a': 'hash'}, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'error', 'scope', 'grant', 'patch', 'duplicate', 'status'])
+def test_owner_comparison(fault):
+    from copy import deepcopy
+    from ozagia.core import storage_owner as m
+
+    base = dict(tests=['consumer'], count=1, failures=0, failed_tests=[], errors=[], details=[])
+    prior = dict(baseline=base, expanded=base, controls={'48': base})
+    delivered = dict(comparisons={rev: prior for rev in m.REVISIONS})
+    obs = dict(tests=m.TESTS, count=5, excluded=[], failed_tests=[m.TESTS[3]],
+               errors=[m.TESTS[1]], details=[dict(exception='Refused')])
+    expanded = dict(base, tests=['consumer', *m.TESTS], count=6)
+    control = dict(expanded, failures=1, failed_tests=[m.TESTS[3]], errors=[m.TESTS[1]],
+                   details=[dict(exception='Refused')])
+    combined = dict(baseline=expanded, expanded=expanded, controls={'48': control})
+    result = dict(comparisons={rev: deepcopy(combined) for rev in m.REVISIONS}, patch=m.PIN,
+                  excluded=[29], coverage_credit=False, scope='private owner and consumer comparison', **m.LIMITS)
+    row = result['comparisons'][m.REV]['controls']['48']
+    if fault == 'valid':
+        m.validate(delivered, {'48': obs}, result)
+        return
+    if fault == 'missing':
+        del result['comparisons'][m.REVISIONS[-1]]
+    elif fault == 'error':
+        row.update(errors=[], details=[])
+    elif fault == 'scope':
+        result['scope'] = 'live'
+    elif fault == 'grant':
+        result['coverage_credit'] = True
+    elif fault == 'patch':
+        result['patch'] = 'other'
+    elif fault == 'duplicate':
+        row['tests'][1] = 'consumer'
+    elif fault == 'status':
+        row['failures'] = True
+    with pytest.raises(ValueError):
+        m.validate(delivered, {'48': obs}, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

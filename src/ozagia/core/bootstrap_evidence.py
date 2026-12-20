@@ -266,6 +266,7 @@ SUITES = {
         "tests/test_control_classification.py::test_storage_combined",
         "tests/test_control_classification.py::test_receipt_repair",
         "tests/test_control_classification.py::test_storage_delivery",
+        "tests/test_control_classification.py::test_owner_comparison",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
         "tests/test_media_handoff.py",
         "tests/test_media_impact.py",
@@ -284,7 +285,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 652,
+    "coordination": 660,
     "recovery": 1,
     "writers": 9,
 }
