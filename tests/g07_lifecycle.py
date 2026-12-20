@@ -178,6 +178,10 @@ def begin(portfolio):
 def recover(action):
     state = journal("read")
     require(not state["cancelled"], "revoked")
+    control = state["coordinator"] or {}
+    if control.get("status") == "paused":
+        require(action in ("read", "replay"), "paused")
+    verify_only = control.get("directive") == "verify-only"
     rows = state["rows"]
     require(len(rows) >= 2, "no durable start")
     decision = rows[0]["data"]["route"]
@@ -238,9 +242,14 @@ def recover(action):
             and verdict["evidence"] == [workspace]
             and verdict["rubric"] == sha(VERIFY.read_bytes())
         )
-        if verified and state["revision"] == 0 and action == "resume":
+        if verified and not verify_only and state["revision"] == 0 and action == "resume":
             state = journal("commit", cursor=state["cursor"])
-    done = verified and state["revision"] == 1 and state["commit"] == state["verdict"]
+    done = (
+        verified
+        and not verify_only
+        and state["revision"] == 1
+        and state["commit"] == state["verdict"]
+    )
     wave = recipe.ready_wave({"G09"}, {"G07"} if done else set())
     consumer = None
     if action == "consume":
@@ -310,8 +319,8 @@ if __name__ == "__main__":
         begin(Path(sys.argv[2]))
     elif action == "restore-copy":
         restore_copy()
-    elif action == "revoke":
-        print(json.dumps(journal("revoke")))
+    elif action in ("pause", "verify-only", "continue", "revoke"):
+        print(json.dumps(journal(action)))
     elif action in ("read", "resume", "replay", "consume"):
         print(json.dumps(recover(action)))
     else:

@@ -4,12 +4,19 @@ from ozagia.core import connected_fixture as fixture
 from ozagia.core.work_generation import Worklist
 
 
-def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, monkeypatch):
+@pytest.mark.parametrize("snapshot", list(fixture.BINDINGS))
+def test_scheduler_requires_successful_producer_and_does_not_replay(
+    tmp_path, monkeypatch, snapshot
+):
+    monkeypatch.setattr(fixture, "historical_input", lambda p, s: p)
     work = Worklist(
         tmp_path,
-        fixture.SNAP,
+        snapshot,
         lambda items, done: dict(
-            selected=[i["id"] for i in items], dispatch_authorized=False, next_ms=None, deferred={}
+            selected=[i["id"] for i in items[:1]],
+            dispatch_authorized=False,
+            next_ms=None,
+            deferred={},
         ),
     )
     checks = {name: name for name in ("journal", "admission", "recovery", "coordination")}
@@ -40,6 +47,9 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
         return dict(verified=True)
 
     monkeypatch.setattr(fixture, "rollback", rollback)
+    monkeypatch.setattr(
+        fixture, "controls", lambda *_: calls.append("controls") or dict(verified=True)
+    )
     assert register() is None and not work.pending
     work.results.update({name: dict(verified=True) for name in checks})
     work.results.update(
@@ -49,7 +59,7 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
     impl["candidate_review"] = dict(verification="edges")
     work.results["edges"] = dict(
         verified=True,
-        snapshot=fixture.SNAP,
+        snapshot=snapshot,
         candidates={
             fixture.TASK: dict(
                 prerequisites=["ozma-sdk:meta:G03"], revision=fixture.SDK, mode="review_only"
@@ -63,14 +73,14 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
             )
         },
     )
-    for step in ("producer", "consumer", "rollback"):
-        assert register() is None and len(work.pending) == 1
+    for step in ("producer", "consumer", "rollback", "controls"):
+        assert register() is None and len(work.pending) == (2 if step == "rollback" else 1)
         job = next(iter(work.pending.values()))[0]
         assert job["demand"]["heavy"] == 1 and job["pools"] == ["offline"]
         assert work.execute() and calls[-1] == step
     link = register()
     assert link["producer"] != link["consumer"] and not work.execute()
-    assert calls == ["producer", "consumer", "rollback"]
+    assert calls == ["producer", "consumer", "rollback", "controls"]
 
 
 @pytest.mark.parametrize("fault", ["missing", "duplicate", "symlink", "changed"])
@@ -107,3 +117,18 @@ def test_reject_changed_portfolio_before_creating_storage(tmp_path):
     with pytest.raises(ValueError):
         fixture.produce(tmp_path / "unused", None, None, tmp_path)
     assert not (tmp_path / "unused").exists()
+
+
+def test_receipt_refresh_only_selects_historical_input(tmp_path, monkeypatch):
+    folder = tmp_path / "portfolio-v75"
+    folder.mkdir()
+    for name in ("graph.json", "queue.json"):
+        (folder / name).write_bytes(b"{}")
+    with pytest.raises(ValueError):
+        fixture.historical_input(folder, fixture.REFRESH)
+    monkeypatch.setitem(
+        fixture.BINDINGS, fixture.REFRESH, (fixture.file_hash(folder / "graph.json"),) * 2
+    )
+    assert fixture.historical_input(folder, fixture.REFRESH) == tmp_path / "portfolio-v74"
+    with pytest.raises(ValueError):
+        fixture.historical_input(folder, "unknown")

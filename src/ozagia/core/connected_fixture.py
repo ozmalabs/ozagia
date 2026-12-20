@@ -12,6 +12,15 @@ from ozagia.core.work_generation import digest
 SNAP = "3eb5cd8c7d2353f6616b7cf831496b4b0b2ade84f44c01198a3c7efed22ddfb1"
 GRAPH = "aeeb3c8b6f388fa63a784dee3480c050469a04803c33cc6012dab3ad9a8ab2e7"
 QUEUE = "fb6a5769dc88d44f8dbf9900965842d5bfe2f37328ceb06a70db888e6415e5de"
+# Reviewed receipt-only refresh. The disposable journal still uses v74 exclusively.
+REFRESH = "969625aa59ceaa5d96a290ace73caa0496a9a743c78b266db2dea887de2ee711"
+BINDINGS = {
+    SNAP: (GRAPH, QUEUE),
+    REFRESH: (
+        "4a75ee5279c06d715bff85480d4d9e18eb4373f6e4c93a6a43d90786a17cf373",
+        "00bfd2f93f80dc172e7f6d69c8db380a82752c031c4f9a64b7b058cebbe7e573",
+    ),
+}
 PRODUCT = "7bea854a27c326a79bb081818f02edbbf3682c9cf19d5424b0b88f14398d6a1c"
 RUBRIC = "fdedf7efbb580fc2db7426affe2755d1c12924caa5d3202d2a790fa80cb8a1c6"
 SDK = "05ebf951180f7b2a18e675c0b0fb3ca76ee49441"
@@ -110,7 +119,7 @@ def environment(root, target):
     )
 
 
-def client(root, runtime, target, action, *args, code=0):
+def client(root, runtime, target, action, *args, code=0, refusal="changed effect"):
     # Only the private fixture directory is mounted at the namespace's /tmp.
     require(root.resolve() == root and root.stat().st_mode & 0o777 == 0o700)
     cmd = [
@@ -136,7 +145,18 @@ def client(root, runtime, target, action, *args, code=0):
     if not code:
         return json.loads(proc.stdout)
     if code == 1:
-        require(not proc.stdout and proc.stderr.rstrip().endswith(b"ValueError: changed effect"))
+        require(
+            not proc.stdout and proc.stderr.rstrip().endswith(("ValueError: " + refusal).encode())
+        )
+
+
+def historical_input(portfolio, snapshot):
+    require(snapshot in BINDINGS)
+    require(
+        tuple(file_hash(portfolio / name) for name in ("graph.json", "queue.json"))
+        == BINDINGS[snapshot]
+    )
+    return portfolio if snapshot == SNAP else portfolio.parent / "portfolio-v74"
 
 
 def produce(root, runtime, target, portfolio):
@@ -292,10 +312,123 @@ def rollback(work, key, check, runtime, target):
     return restored(root, proof)
 
 
+def inspect_controls(source, root):
+    require(root.resolve() == root and file_hash(root / "consumer.json") == PRODUCT)
+    journal = root / "g07-fixture.jsonl"
+    require(journal.is_file() and not journal.is_symlink() and journal.stat().st_size < 65536)
+    raw = journal.read_bytes()
+    original = (source / "g07-fixture.jsonl").read_bytes().splitlines(keepends=True)
+    require(len(original) == 6 and raw.startswith(b"".join(original[:3])))
+    require(root.stat().st_mode & 0o777 == 0o700 and journal.stat().st_mode & 0o777 == 0o600)
+    rows = [json.loads(line) for line in raw.splitlines()]
+    require(len(rows) == 9)
+    head = None
+    for i, row in enumerate(rows, 1):
+        expected = row.pop("hash")
+        require(row["seq"] == i and row["prev_hash"] == head and digest(row) == expected)
+        head = expected
+    events = [r["event"] for r in rows]
+    claim = events[0]
+    actions = ["pause", "steer", "resume", "revoke"]
+    for epoch, (action, event) in enumerate(zip(actions, events[3:6] + events[8:], strict=True), 1):
+        op = {"steer": "verify-only", "resume": "continue"}.get(action, action)
+        require(
+            event["kind"] == "coordinator_control"
+            and event["approval_ref"] == f"fixture:{op}"
+            and event["receipt"] == event["idempotency"] == f"control:{op}"
+            and event["action"] == action
+            and event["expected_epoch"] == epoch - 1
+            and event["epoch"] == epoch
+            and event["expected_revision"] == 0
+            and event["snapshot_digest"] == SNAP
+            and event["task"] == claim["task"]
+            and event["address"] == claim["address"]
+            and event["source_revisions"] == claim["source_revisions"]
+            and event["directive"] == ("verify-only" if action == "steer" else None)
+        )
+    for index, (kind, event) in enumerate(zip(("finish", "verdict"), events[6:8], strict=True), 3):
+        prior = json.loads(original[index])["event"]
+        expected = dict(prior["evidence"], recorded_at=index + 4)
+        require(event == dict(prior, evidence=expected, receipt=digest(expected)))
+        ev = event["evidence"]
+        require(
+            event["kind"] == "route_outcome_evidence"
+            and event["task"] == claim["task"]
+            and ev["kind"] == kind
+            and ev["data"]["workspace"] == PRODUCT
+            and ev["task_revision"] == SNAP
+            and digest(ev) == event["receipt"]
+        )
+    verdict = events[7]["evidence"]["data"]
+    require(
+        verdict["result"] == "accepted"
+        and verdict["rubric"] == RUBRIC
+        and verdict["dimensions"]["fixture"] is True
+    )
+    return dict(
+        verified=True,
+        actions=actions,
+        head=head,
+        revision=0,
+        commit=None,
+        ready=[],
+        scope=LABEL,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def controls(work, key, runtime, target):
+    source = work.state / ("connected-" + key)
+    require(inspect(source) == work.results[key])
+    root = work.state / ("steer-" + key)
+    root.mkdir(mode=0o700)
+    for name in ("consumer.json", "g07-fixture.jsonl"):
+        raw = (source / name).read_bytes()
+        if name.endswith(".jsonl"):
+            raw = b"".join(raw.splitlines(keepends=True)[:3])
+        with os.fdopen(
+            os.open(root / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+        ) as out:
+            out.write(raw)
+            out.flush()
+            os.fsync(out.fileno())
+    before = (root / "consumer.json").stat()
+
+    def run(action, refusal=None):
+        return client(root, runtime, target, action, code=1 if refusal else 0, refusal=refusal)
+
+    paused = run("pause")
+    run("resume", "paused")
+    require(run("read")["head"] == paused["head"])
+    run("verify-only")
+    run("consume", "paused")
+    run("continue")
+    verified = run("resume")
+    require(
+        verified["verified_fixture"] is True
+        and verified["commit"] is None
+        and verified["ready"] == []
+        and verified["revision"] == 0
+        and verified == run("replay") == run("resume")
+    )
+    run("consume", "dependent blocked")
+    require(run("revoke")["cancelled"] is True)
+    run("resume", "revoked")
+    after = (root / "consumer.json").stat()
+    require(
+        (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns)
+        and inspect(source) == work.results[key]
+    )
+    return inspect_controls(source, root)
+
+
 def audit_link(state, snapshot, impl, queue, read):
     link = queue.get("connected_fixture")
     require(link == impl.get("connected_fixture"))
-    if snapshot != SNAP:
+    if snapshot not in BINDINGS:
         require(link is None)
         return
     require(isinstance(link, dict) and link["scope"] == LABEL)
@@ -308,6 +441,12 @@ def audit_link(state, snapshot, impl, queue, read):
     )
     consumer = read(link["consumer"], "connected-consumer-v1")
     proof = inspect(state / ("connected-" + key))
+    control = read(link["controls"], "connected-controls-v1")
+    require(
+        control["scope"]["parents"] == {key: producer["digest"]}
+        and control["result"]
+        == inspect_controls(state / ("connected-" + key), state / ("steer-" + key))
+    )
     only_backup(state / ("connected-" + key), ORIGINAL)
     drill = read(link["rollback"], "connected-rollback-v1")
     require(
@@ -330,7 +469,7 @@ def audit_link(state, snapshot, impl, queue, read):
 
 
 def register(work, impl, checks, pins, runtime, target, portfolio):
-    if work.snapshot != SNAP:
+    if work.snapshot not in BINDINGS:
         return
     task = impl["requirements"].get(TASK, {})
     review = impl.get("candidate_review", {}).get("verification")
@@ -354,12 +493,17 @@ def register(work, impl, checks, pins, runtime, target, portfolio):
         and work.results[parents[4]]["task"] == TASK
         and task["stage"] == "review_required"
     )
-    scope = [pins, GRAPH, QUEUE, PRODUCT, RUBRIC]
+    scope = [pins, GRAPH, QUEUE, PRODUCT, RUBRIC, list(BINDINGS[work.snapshot])]
     key = work.add(
         "ozagia-bootstrap",
         "connected-producer-v1",
         scope,
-        lambda: produce(work.state / ("connected-" + key), runtime, target, portfolio),
+        lambda: produce(
+            work.state / ("connected-" + key),
+            runtime,
+            target,
+            historical_input(portfolio, work.snapshot),
+        ),
         heavy=True,
         parents=[*parents, review],
     )
@@ -383,6 +527,17 @@ def register(work, impl, checks, pins, runtime, target, portfolio):
             heavy=True,
             parents=[key, check],
         )
-        if drill in work.results:
-            require(work.results[drill]["verified"] is True)
-            return dict(producer=key, consumer=check, rollback=drill, scope=LABEL)
+        control = work.add(
+            "ozagia-bootstrap",
+            "connected-controls-v1",
+            scope,
+            lambda: controls(work, key, runtime, target),
+            heavy=True,
+            parents=[key],
+        )
+        if drill in work.results and control in work.results:
+            require(
+                work.results[drill]["verified"] is True
+                and work.results[control]["verified"] is True
+            )
+            return dict(producer=key, consumer=check, rollback=drill, controls=control, scope=LABEL)

@@ -123,7 +123,14 @@ fn main() {
             }
             assert_eq!(journal.append(&rival, now), Err(Error::Claimed));
         }
-        "revoke" => {
+        "pause" | "verify-only" | "continue" | "revoke" => {
+            let (action, directive) = match op {
+                "pause" => (CoordinatorAction::Pause, None),
+                "verify-only" => (CoordinatorAction::Steer, Some("verify-only".into())),
+                "continue" => (CoordinatorAction::Resume, None),
+                "revoke" => (CoordinatorAction::Revoke, None),
+                _ => unreachable!(),
+            };
             let event = prepare_control(
                 &state,
                 ControlRequest {
@@ -131,17 +138,31 @@ fn main() {
                     snapshot_digest: SNAP.into(),
                     source_revisions: source_revisions.clone(),
                     expected_revision: 0,
-                    action: CoordinatorAction::Revoke,
-                    directive: None,
-                    approval_ref: "fixture:stop".into(),
-                    idempotency: "stop".into(),
-                    receipt: "stop".into(),
+                    action,
+                    directive,
+                    approval_ref: format!("fixture:{op}"),
+                    idempotency: format!("control:{op}"),
+                    receipt: format!("control:{op}"),
                 },
             )
             .unwrap();
             journal.append(&event, now).unwrap();
         }
         "route" | "commit" => {
+            if let Some(control) = state.coordinator.get(task) {
+                assert_eq!(
+                    control.status,
+                    ozagia_project_task_journal::CoordinatorStatus::Active
+                );
+                if control.directive.is_some() {
+                    assert_eq!(control.directive.as_deref(), Some("verify-only"));
+                    assert_ne!(op, "commit", "verify-only directive");
+                    assert!(matches!(
+                        input["evidence"]["kind"].as_str(),
+                        Some("finish" | "verdict")
+                    ));
+                }
+            }
             assert!(
                 !claim.cancelled && claim.expires_at > now && state.revisions[task] == 0,
                 "fenced"
@@ -236,6 +257,7 @@ fn main() {
         "{}",
         json!({
             "cursor":audit.cursor, "head":audit.head_hash, "claim":state.events[0],
+            "coordinator":state.coordinator.get(task),
             "rows":rows, "status":attempt.map(|a|&a.status),
             "cancelled":state.claims[task].cancelled, "revision":state.revisions[task],
             "commit":state.receipts.get("fixture-commit"),

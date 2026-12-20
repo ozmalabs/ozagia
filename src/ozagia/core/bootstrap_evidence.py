@@ -379,7 +379,7 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
         evidence = dependent_evidence.register(work, graph, impl)
         if evidence:
             impl["dependent_evidence"] = evidence
-        if work.snapshot == connected_fixture.SNAP:
+        if work.snapshot in connected_fixture.BINDINGS:
             link = connected_fixture.register(work, impl, keys, pins, runtime, target, Path(manifest).parent)
             if link:
                 impl["connected_fixture"] = link

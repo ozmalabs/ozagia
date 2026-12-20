@@ -4,6 +4,23 @@
 
 ## Follow-up: read-only dependent execution
 
+### Steering recovery on a separate journal
+
+`connected-controls-v1` copies the producer's first three records and edited
+product into `steer-<producer ID>`. Fresh clients pause recovery, steer it to
+verification only, resume, then revoke. The verifier can record a result at
+revision zero. The Rust fixture refuses direct commit; the Python client
+refuses consumption. No dependent becomes ready. The host compares finish
+and verdict against the original producer, allowing only the later sequence
+times and corresponding receipts. Tests also change the control reference,
+scope and attempt, rebuilding the hash chain to check semantic rejection.
+
+The v75 SDK refresh changed seven CI observations. The queue differs from
+v74 only by snapshot digest. The scheduler checks the exact v75 graph and
+queue bytes and uses v75 candidate evidence for selection. It still passes
+only the separately pinned historical v74 inputs to the Rust fixture. A
+different snapshot needs review. No control request is sent to a real task.
+
 ### Disposable rollback after consumption
 
 After the producer and consumer jobs, `connected-rollback-v1` takes a private
@@ -18,8 +35,7 @@ and restart. This tests a disposable file restore, not owner release or a
 production rollback. The original producer directory remains intact.
 
 The expanded run passed ten connected tests, seven scheduling/backup tests,
-twelve drain tests and three native DAG tests. Include `tests/test_connected_fixture.py`
-in the pytest command below. The first scratch copy inherited group-write
+twelve drain tests and three native DAG tests. The first scratch copy inherited group-write
 permissions and the Rust reader refused it. The final copy is created with
 mode 0600; the journal reader and its policy are unchanged.
 
@@ -103,7 +119,7 @@ mount --bind "$TMPDIR" /tmp
 export TMPDIR=/tmp
 manifest=rust/noncore/project-task-journal/Cargo.toml
 cargo build --locked --offline --manifest-path "$manifest" --example g07_fixture
-.venv/bin/python -m pytest -p no:cacheprovider -s -q tests/test_drain_review.py tests/test_g07_lifecycle.py \
+.venv/bin/python -m pytest -p no:cacheprovider -s -q tests/test_drain_review.py tests/test_connected_fixture.py tests/test_g07_lifecycle.py \
   tests/test_agent_terminal.py::test_plan_parse_rejects_cyclic_or_unknown_dag_dependencies \
   tests/test_agent_terminal.py::test_multi_stage_plan_asks_for_confirmation_then_runs_full_dag \
   tests/test_agent_terminal.py::test_dag_plan_stops_and_reports_remaining_tasks_after_failure

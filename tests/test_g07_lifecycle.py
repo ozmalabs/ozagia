@@ -119,6 +119,65 @@ def test_revocation(interrupted):
     assert "revoked" in client(interrupted, "resume", code=1)
 
 
+def test_pause_steer_and_recover_without_commit(interrupted):
+    from ozagia.core.connected_fixture import inspect_controls, digest
+    import shutil
+
+    original = interrupted / "original"
+    original.mkdir(mode=0o700)
+    for name in ("consumer.json", "g07-fixture.jsonl"):
+        shutil.copy2(interrupted / name, original / name)
+    client(original, "resume")
+    product = interrupted / "consumer.json"
+    before = product.stat()
+    paused = client(interrupted, "pause")
+    assert paused["coordinator"]["epoch"] == 1 and not paused["cancelled"]
+    assert "paused" in client(interrupted, "resume", code=1)
+    assert client(interrupted, "read")["head"] == paused["head"]
+    assert client(interrupted, "verify-only")["coordinator"]["epoch"] == 2
+    assert "paused" in client(interrupted, "consume", code=1)
+    assert client(interrupted, "continue")["coordinator"]["epoch"] == 3
+    verified = client(interrupted, "resume")
+    assert verified["verified_fixture"] and verified["revision"] == 0 and verified["commit"] is None
+    assert verified["coordinator"]["directive"] == "verify-only" and verified["ready"] == []
+    assert client(interrupted, "resume") == client(interrupted, "replay") == verified
+    assert "dependent blocked" in client(interrupted, "consume", code=1)
+    proc = subprocess.run(
+        [os.environ["G07_BRIDGE"]],
+        cwd=interrupted,
+        capture_output=True,
+        timeout=10,
+        input=json.dumps(
+            dict(op="commit", runner=verified["claim"]["receipt"], cursor=verified["cursor"])
+        ).encode(),
+    )
+    assert proc.returncode != 0 and b"verify-only directive" in proc.stderr
+    assert client(interrupted, "read") == verified
+    assert client(interrupted, "revoke")["coordinator"]["epoch"] == 4
+    assert "revoked" in client(interrupted, "resume", code=1)
+    assert inspect_controls(original, interrupted)["revision"] == 0
+    journal = interrupted / "g07-fixture.jsonl"
+    saved = journal.read_bytes().splitlines(keepends=True)
+    for index, field in ((4, "approval_ref"), (6, "scope"), (7, "attempt_id")):
+        head = json.loads(saved[index - 1])["hash"]
+        with journal.open("wb") as out:
+            out.writelines(saved[:index])
+            for i, line in enumerate(saved[index:], index):
+                row = json.loads(line)
+                if i == index:
+                    row["event"][field] = "changed"
+                row.pop("hash")
+                row["prev_hash"] = head
+                head = digest(row)
+                out.write(json.dumps(dict(row, hash=head)).encode() + b"\n")
+        with pytest.raises(ValueError):
+            inspect_controls(original, interrupted)
+    assert (before.st_ino, before.st_mtime_ns) == (
+        product.stat().st_ino,
+        product.stat().st_mtime_ns,
+    )
+
+
 def test_missing_effect(interrupted):
     (interrupted / "consumer.json").write_bytes(b"{}\n")
     assert "effect unresolved" in client(interrupted, "resume", code=1)
