@@ -258,6 +258,51 @@ def test_import_identity(fault):
     assert not valid()
 
 
+@pytest.mark.parametrize('fault', ['tasks', 'rejected', 'removed', 'grant', 'parent', 'extra',
+                                   'candidate', 'edge', 'line', 'approval'])
+def test_reimport_identity(monkeypatch, fault):
+    import difflib
+    from ozagia.core import bootstrap_review as b, media_delivery, proposal_reconciliation as p
+
+    task = p.PLAN + ':C'
+    monkeypatch.setattr(p, 'TASKS', {task})
+    raw, candidate = 'A–B\nA\nB\n', 'A, B\nA\nB\n'
+    monkeypatch.setattr(media_delivery, 'git', lambda *_: raw.encode())
+    base = p.fingerprint(raw)
+    graph = dict(members=[dict(id='ozagia', root='.', revision='pin', plans=[
+        dict(id='ozagia-ui-001', digest=base, task_count=3)])],
+        tasks=[dict(id=p.PLAN + ':' + k, project='ozagia', plan='ozagia-ui-001', line=i,
+                    needs=['A–B'] if k == 'C' else []) for i, k in enumerate('CAB', 1)],
+        rejected_rows=[dict(project='other', plan='other')])
+    edges = [[task, p.PLAN + ':' + k] for k in 'AB']
+    plan = dict(project='ozagia', path=p.DOC, revision='pin', base=base, candidate_sha256=p.fingerprint(candidate),
+                diff=''.join(difflib.unified_diff(raw.splitlines(True), candidate.splitlines(True),
+                                                  'a/' + p.DOC, 'b/' + p.DOC)))
+    edit = dict(task=task, line=1, changes={'A–B': ['A', 'B']}, replacement='A, B\n', approval=None,
+                source=p.DOC, revision='pin', base=base)
+    bundle = dict(verified=True, plans={p.PLAN: plan}, proposed_edges=edges.copy(), approval=None,
+                  dispatch_authorized=False)
+    parents = dict(batch=dict(scope=dict(kind='combined-ranges-v1', project='ozagia', parents={'edit':'pin'}),
+                              result=bundle), edit=dict(scope=dict(kind='implementation-v1', project='ozagia'),
+                                                        digest='pin', result=edit))
+    data = dict(tasks=3, rejected=0, removed_ranges=[[task, 'A–B']], added_edges=edges,
+                verified=True, applied=False, base=base, candidate=p.fingerprint(candidate))
+    assert b.reimport_valid(graph, parents, data)
+    if fault == 'parent':
+        del parents['edit']
+    elif fault == 'extra':
+        parents['other'] = parents['edit']
+    elif fault == 'line':
+        edit['line'] = 2
+    elif fault == 'approval':
+        edit['approval'] = True
+    else:
+        data.update({'tasks': dict(tasks=0), 'rejected': dict(rejected=False), 'removed': dict(removed_ranges=[]),
+                     'grant': dict(dispatch_authorized=True), 'candidate': dict(candidate='wrong'),
+                     'edge': dict(added_edges=edges[:-1])}[fault])
+    assert not b.reimport_valid(graph, parents, data)
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest

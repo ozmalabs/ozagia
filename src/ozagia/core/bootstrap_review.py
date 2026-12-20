@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'a732b850223bf95bb9ba3b43122d3b9896b09d21296a7a30d66ab38607c38746',
+    'coordination': '12afb47aa9f986344040906595e24515159e8c833bd41f3903829940eb83bab5',
 }
 
 
@@ -240,6 +240,66 @@ def import_valid(graph, client, inventory_id, inventory_digest, parents, data):
         critical_path_state=graph['critical_path']['state'],
     )
     return digest(data) == digest(expected)
+
+
+def reimport_valid(graph, parents, data):
+    """Derive range removals and new edges in source order from every reviewed edit."""
+    from pathlib import Path
+    from ozagia.core.media_delivery import git
+    from ozagia.core.proposal_reconciliation import DOC, PLAN, TASKS, fingerprint, replay
+
+    expected = {task for task in TASKS if task.startswith(PLAN + ':')}
+    batches = [row for row in parents.values() if row['scope']['kind'] == 'combined-ranges-v1']
+    if len(batches) != 1 or len(parents) != len(expected) + 1:
+        return False
+    batch = batches[0]
+    bundle = batch['result']
+    if (batch['scope']['project'] != 'ozagia' or bundle['verified'] is not True
+            or bundle['approval'] is not None or bundle['dispatch_authorized'] is not False
+            or set(bundle['plans']) != {PLAN}):
+        return False
+    plan = bundle['plans'][PLAN]
+    member, = [m for m in graph['members'] if m['id'] == 'ozagia']
+    source, = [p for p in member['plans'] if 'ozagia:' + p['id'] == PLAN]
+    tasks = {t['id']: t for t in graph['tasks'] if t['project'] == 'ozagia' and t['plan'] == source['id']}
+    if (plan['project'] != 'ozagia' or plan['path'] != DOC or plan['revision'] != member['revision']
+            or plan['base'] != source['digest'] or len(tasks) != source['task_count']
+            or any(r['project'] == 'ozagia' and r['plan'] == source['id'] for r in graph['rejected_rows'])):
+        return False
+    edits = {}
+    for key, row in parents.items():
+        if row is batch:
+            continue
+        if (row['scope']['kind'] != 'implementation-v1' or row['scope']['project'] != 'ozagia'
+                or batch['scope']['parents'].get(key) != row['digest']):
+            return False
+        p = row['result']
+        task = p['task']
+        if (task not in expected or task in edits or p['approval'] is not None or p['source'] != DOC
+                or p['revision'] != member['revision'] or p['base'] != plan['base']
+                or p['line'] != tasks[task]['line'] or not p['changes']
+                or not set(p['changes']) <= set(tasks[task]['needs'])):
+            return False
+        edits[task] = p
+    raw = git(Path(member['root']), 'show', member['revision'] + ':' + DOC).decode()
+    if fingerprint(raw) != plan['base']:
+        return False
+    lines = raw.splitlines(True)
+    removed, added = [], []
+    for task in sorted(edits, key=lambda t: tasks[t]['line']):
+        edit = edits[task]
+        lines[edit['line'] - 1] = edit['replacement']
+        for token in tasks[task]['needs']:
+            if token in edit['changes']:
+                removed.append([task, token])
+                added.extend([task, PLAN + ':' + name] for name in edit['changes'][token])
+    candidate = ''.join(lines)
+    if (candidate != replay(raw, plan['diff'], DOC, True) or fingerprint(candidate) != plan['candidate_sha256']
+            or sorted(added) != sorted(bundle['proposed_edges']) or any(t not in tasks for _, t in added)):
+        return False
+    return digest(data) == digest(dict(tasks=len(tasks), removed_ranges=removed, added_edges=added,
+                                       rejected=0, verified=True, base=plan['base'],
+                                       candidate=fingerprint(candidate), applied=False))
 
 
 def reconcile(folder, report, graph):
@@ -277,7 +337,7 @@ def reconcile(folder, report, graph):
             parent = read_record(folder, key, snap)
             if parent["digest"] != expected:
                 raise ValueError("changed parent result")
-            parents[parent["scope"]["kind"]] = parent["result"]
+            parents[key] = parent
         data = row["result"]
         evidence[label] = row["digest"]
         expected_item = dict(record=item['record'], status='observed', verified=data.get('verified'),
@@ -322,17 +382,7 @@ def reconcile(folder, report, graph):
                 evidence.get('inventory'), scope['parents'], data,
             )
         else:
-            batch = parents.get("combined-ranges-v1", {})
-            valid = (
-                batch.get("verified") is True
-                and data["applied"] is False
-                and data["verified"] is True
-                and sorted(data["added_edges"]) == sorted(batch["proposed_edges"])
-                and any(
-                    p["candidate_sha256"] == data["candidate"] and p["base"] == data["base"]
-                    for p in batch["plans"].values()
-                )
-            )
+            valid = reimport_valid(graph, parents, data)
         if not valid:
             failures.append(label)
     if not failures and (report['regression_checks_passed'] is not True or report['review_required'] != []
@@ -647,6 +697,12 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         raise ValueError("unbound handover proof")
     results = {packet: gates["result"], check: verified}
     batch = stages.get("combined_ranges")
+    if 'reimport' in bootstrap.get('checks', {}):
+        from ozagia.core.proposal_reconciliation import PLAN, TASKS
+        reimport = read(bootstrap['checks']['reimport']['record'], 'bootstrap-reimport')
+        proposals = {stages['requirements'][task]['proposal'] for task in TASKS if task.startswith(PLAN + ':')}
+        if not batch or set(reimport['scope']['parents']) != proposals | {batch}:
+            raise ValueError('reimport detached from active proposals')
     if batch:
         results[batch] = read(batch, "combined-ranges-v1")["result"]
     request = stages["requirements"].get("ozma-sdk:meta:G07", {})
