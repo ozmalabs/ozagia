@@ -3,6 +3,15 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+def test_storage_runner_binding():
+    from ozagia.core import bundle_regression as suite, storage_review as review, sdk_successor
+
+    parent = '8890cc542f51244ebf80156802f3efe832375c8be4c78fb934533aca503ca947'
+    scope = dict(project='ozma-sdk', kind=suite.KIND, snapshot=suite.V76, inputs=m.digest(suite.scope()),
+                 parents={suite.BUNDLE: parent})
+    assert m.digest(scope) == review.REGRESSION == sdk_successor.PARENTS[suite.KIND]
+
+
 @pytest.mark.parametrize('fault', ['before', 'after', 'grant', 'incident'])
 def test_delta_projection(monkeypatch, fault):
     from ozagia.core import sdk_delta as delta

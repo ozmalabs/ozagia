@@ -6,8 +6,8 @@ from ozagia.core.cursor_boundary import LIMITS, V76
 from ozagia.core.media_handoff import verify_patch
 from ozagia.core.work_generation import digest
 
-REGRESSION = 'dc5e2f3c88629d32d566ff5ef674e680ef5571bfdd8006350277ce8924e9b031'
-REVIEW_PIN = '65d23a6d1a96830c36d9675cf17244aa39d723e75190e4981171070b1449af3c'
+REGRESSION = '36e29a50288f00cdcbd141125f48b84378b45ac65c8664cd17dad04613e6243e'
+REVIEW_PIN = 'e5732ec5e330a3454afc61a67c48432473d7fe2e439e32b14467646d7a73f5d7'
 PARENTS = {**storage_bundle.PARENTS, storage_bundle.KIND: bundle_regression.BUNDLE,
            bundle_regression.KIND: REGRESSION}
 
