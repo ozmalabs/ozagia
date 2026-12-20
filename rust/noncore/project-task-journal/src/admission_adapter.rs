@@ -782,6 +782,14 @@ mod tests {
             .unwrap();
         let advanced = journal.replay().unwrap();
         assert_eq!(advanced.revisions[&address.journal_key()], 1);
+        let bytes = std::fs::read(directory.join("journal.jsonl")).unwrap();
+        let audit = crate::audit_reader::read_bytes(&bytes).unwrap();
+        assert_eq!(audit.receipts, advanced.receipts);
+        assert_eq!(audit.receipts["pause-before-revision"], "pause-receipt");
+        assert_eq!(
+            audit.receipts["commit-before-pause-retry"],
+            "commit-receipt"
+        );
         let reconciled = prepare_control(&advanced, pause_request).unwrap();
         assert_eq!(reconciled, pause);
         let retry = journal.append(&reconciled, 8).unwrap();

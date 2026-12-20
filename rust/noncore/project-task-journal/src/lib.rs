@@ -1861,6 +1861,9 @@ mod tests {
         assert_eq!(duplicate.seq, first.seq);
         assert_eq!(duplicate.record_hash, first.record_hash);
         assert_eq!(duplicate.receipt_id.as_deref(), Some("receipt-call-1"));
+        let audit = audit_reader::read_bytes(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(audit.cursor, 1);
+        assert_eq!(audit.receipts["call-1"], "receipt-call-1");
         let replayed = journal.replay().unwrap();
         assert_eq!(
             replayed.revisions.get(&task_key("a")).copied().unwrap_or(0),
@@ -3065,7 +3068,14 @@ mod tests {
         assert_eq!(child.wait_with_output().unwrap().status.code(), Some(77));
         let before_retry = journal.replay().unwrap();
         assert_eq!(before_retry.revisions[&task], 2);
+        let bytes = std::fs::read(&path).unwrap();
+        let audit = audit_reader::read_bytes(&bytes).unwrap();
+        assert_eq!(audit.cursor, 4);
+        assert_eq!(audit.head_hash, before_retry.head_hash);
+        assert_eq!(audit.receipts, before_retry.receipts);
+        assert_eq!(audit.receipts["lost-reply-event"], "lost-reply-receipt");
         let receipt = journal.append(&lost_reply, 2).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
         assert!(receipt.duplicate);
         assert_eq!(receipt.receipt_id.as_deref(), Some("lost-reply-receipt"));
         assert_eq!(journal.replay().unwrap().events.len(), 4);

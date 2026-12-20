@@ -47,6 +47,8 @@ pub struct AuditSnapshot {
     pub torn_bytes: usize,
     pub claims: Vec<AuditClaim>,
     pub route_events: Vec<AuditRouteEvent>,
+    /// All receipt-bearing operations, including process intent call IDs.
+    /// Presence records a journal entry, never authorization or execution.
     pub receipts: BTreeMap<String, String>,
 }
 
@@ -136,8 +138,8 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
         torn_bytes: bytes.len() - complete_len,
         ..AuditSnapshot::default()
     };
-    let lines = complete.split(|byte| *byte == b'\n').collect::<Vec<_>>();
-    for (index, line) in lines.iter().take(lines.len().saturating_sub(1)).enumerate() {
+    for (index, terminated) in complete.split_inclusive(|byte| *byte == b'\n').enumerate() {
+        let line = &terminated[..terminated.len() - 1];
         if line.is_empty() || line.len() > crate::MAX_RECORD_BYTES {
             return Err(fail(format!(
                 "invalid complete record at line {}",
@@ -156,7 +158,9 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
             .get("seq")
             .and_then(Value::as_u64)
             .ok_or_else(|| fail("seq is invalid"))?;
-        let previous = record.get("prev_hash").cloned().unwrap_or(Value::Null);
+        let previous = record
+            .get("prev_hash")
+            .ok_or_else(|| fail("missing previous hash"))?;
         let event = record
             .get("event")
             .ok_or_else(|| fail("event is missing"))?;
@@ -169,19 +173,47 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
         if !valid_schema {
             return Err(fail(format!("unsupported record schema {schema}")));
         }
-        if sequence != snapshot.cursor + 1 || previous.as_str() != snapshot.head_hash.as_deref() {
+        let fields = if schema == SCHEMA_V1 { 5 } else { 6 };
+        if record.as_object().map(Map::len) != Some(fields) {
+            return Err(fail("unexpected record fields"));
+        }
+        let linked = match &snapshot.head_hash {
+            None => previous.is_null(),
+            Some(head) => previous.as_str() == Some(head.as_str()),
+        };
+        if sequence != snapshot.cursor + 1 || !linked {
             return Err(fail(format!(
                 "sequence or previous hash mismatch at line {}",
                 index + 1
             )));
         }
         let stored = string(&record, "hash")?;
-        let expected = record_digest(schema, sequence, &previous, event, decision_time)?;
+        let expected = record_digest(schema, sequence, previous, event, decision_time)?;
         if stored != expected {
             return Err(fail(format!("record hash mismatch at line {}", index + 1)));
         }
-        match event.get("kind").and_then(Value::as_str) {
-            Some("qualified_claim") => {
+        let kind = string(event, "kind")?;
+        let key = match kind {
+            "qualified_claim" | "coordinator_control" | "commit" | "import" => {
+                Some(string(event, "idempotency")?)
+            }
+            "process_intent_evidence" => Some(string(&event["intent"], "call_id")?),
+            "route_outcome_evidence" => Some(string(event, "event_id")?),
+            "preview" | "claim" | "cancel" if event.get("receipt").is_none() => None,
+            _ => return Err(fail("unsupported journal operation")),
+        };
+        if let Some(key) = key {
+            let receipt = string(event, "receipt")?;
+            if snapshot
+                .receipts
+                .insert(key.into(), receipt.into())
+                .is_some()
+            {
+                return Err(fail(format!("duplicate receipt key at line {}", index + 1)));
+            }
+        }
+        match kind {
+            "qualified_claim" => {
                 let address = event
                     .get("address")
                     .cloned()
@@ -203,9 +235,6 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
                     .collect::<Result<Vec<_>, _>>()?;
                 let receipt = string(event, "receipt")?.to_owned();
                 let idempotency = string(event, "idempotency")?.to_owned();
-                snapshot
-                    .receipts
-                    .insert(idempotency.clone(), receipt.clone());
                 snapshot.claims.push(AuditClaim {
                     seq: sequence,
                     task,
@@ -234,10 +263,9 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
                     decision_time,
                 });
             }
-            Some("route_outcome_evidence") => {
+            "route_outcome_evidence" => {
                 let event_id = string(event, "event_id")?.to_owned();
                 let receipt = string(event, "receipt")?.to_owned();
-                snapshot.receipts.insert(event_id.clone(), receipt.clone());
                 snapshot.route_events.push(AuditRouteEvent {
                     seq: sequence,
                     task: string(event, "task")?.into(),
@@ -261,6 +289,64 @@ pub fn read_bytes(bytes: &[u8]) -> Result<AuditSnapshot, AuditError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn fixture() -> Value {
+        let data: Value =
+            serde_json::from_str(include_str!("../fixtures/record-envelope.v1.json")).unwrap();
+        data["record"].clone()
+    }
+
+    fn line(record: &Value) -> Vec<u8> {
+        let mut bytes = serde_json::to_vec(record).unwrap();
+        bytes.push(b'\n');
+        bytes
+    }
+
+    #[test]
+    fn reads_import_receipt_from_v1() {
+        let record = fixture();
+        let audit = read_bytes(&line(&record)).unwrap();
+        assert_eq!(audit.receipts.len(), 1);
+        assert_eq!(
+            audit.receipts["import-T-7-a1b2c3"],
+            "receipt-import-T-7-a1b2c3"
+        );
+    }
+
+    #[test]
+    fn rejects_duplicate_receipt_keys() {
+        let first = fixture();
+        for receipt in ["receipt-import-T-7-a1b2c3", "different"] {
+            let mut second = first.clone();
+            second["seq"] = 2.into();
+            second["prev_hash"] = first["hash"].clone();
+            second["event"]["receipt"] = receipt.into();
+            second["hash"] = record_digest(SCHEMA_V1, 2, &first["hash"], &second["event"], None)
+                .unwrap()
+                .into();
+            let bytes = [line(&first), line(&second)].concat();
+            assert!(read_bytes(&bytes)
+                .unwrap_err()
+                .0
+                .contains("duplicate receipt key"));
+        }
+    }
+
+    #[test]
+    fn rejects_ambiguous_record_envelopes() {
+        let mut extra = fixture();
+        extra["approval"] = true.into();
+        assert!(read_bytes(&line(&extra)).is_err());
+        let mut missing = fixture();
+        missing.as_object_mut().unwrap().remove("prev_hash");
+        assert!(read_bytes(&line(&missing)).is_err());
+        let mut wrong = fixture();
+        wrong["prev_hash"] = false.into();
+        wrong["hash"] = record_digest(SCHEMA_V1, 1, &wrong["prev_hash"], &wrong["event"], None)
+            .unwrap()
+            .into();
+        assert!(read_bytes(&line(&wrong)).is_err());
+    }
 
     #[test]
     fn reads_v1_and_leaves_a_torn_tail_unmodified() {
