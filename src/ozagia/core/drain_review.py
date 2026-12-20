@@ -207,6 +207,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     media_regeneration.audit(state,graph,impl,queue,read)
     from ozagia.core import inventory_repair
     inventory_repair.audit(graph,impl,queue,read)
+    from ozagia.core import openapi_repair
+    openapi_repair.audit(state,graph,impl,queue,read)
     consumer_intake.audit(state, graph, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(

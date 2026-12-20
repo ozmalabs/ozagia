@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_openapi_repair_scope[{fault}]" for fault in ('valid','extra','schema','method','duplicate','unchanged','id')),
         *(f"test_static_repair_holds[{fault}]" for fault in ('source','schema','callback','promote','missing','provider','owner','report')),
         *(f"test_c2_comparison_scope[{fault}]" for fault in ('native','error','missing','extra','changed','wrong_test','count')),
         *(f"test_media_regeneration_delta[{fault}]" for fault in ('route','core','grant','duplicate','unchanged')),
@@ -480,6 +481,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['media_regeneration'] = stages['media_regeneration']
     if ready and 'inventory_repair' in stages:
         queue['inventory_repair'] = stages['inventory_repair']
+    if ready and 'openapi_repair' in stages:
+        queue['openapi_repair'] = stages['openapi_repair']
     if ready and 'consumer_intake' in stages:
         queue['consumer_intake'] = stages['consumer_intake']
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
