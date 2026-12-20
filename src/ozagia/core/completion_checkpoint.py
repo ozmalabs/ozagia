@@ -18,6 +18,10 @@ class CompletionGuard:
         self.count = 0
         self.batches = 0
 
+    def drained(self):
+        """Recheck the final partial batch, including a no-work restart."""
+        return observed(self.state, self.snapshot)
+
     def completed(self, snapshot):
         if snapshot != self.snapshot:
             raise ValueError("changed portfolio during batch")
@@ -45,6 +49,7 @@ def observed(state, snapshot):
         raise ValueError("unexpected authority")
     folder = state / ("generated-" + snapshot)
     results = {}
+    dependencies = {}
     for key, job in report["jobs"].items():
         if job["status"] != "observed":
             continue
@@ -52,6 +57,13 @@ def observed(state, snapshot):
         if any(record["scope"][k] != job[k] for k in ("kind", "project")):
             raise ValueError("changed observation identity")
         results[key] = record["digest"]
+        dependencies[key] = record["scope"]["parents"]
+    for key, parents in dependencies.items():
+        if not isinstance(parents, dict) or any(
+            parent not in results or results[parent] != expected
+            for parent, expected in parents.items()
+        ):
+            raise ValueError("missing or changed parent for " + key)
     return results
 
 

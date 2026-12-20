@@ -60,3 +60,38 @@ def test_no_batch_for_missing_progress_or_another_snapshot(tmp_path):
         checkpoint(tmp_path, "b" * 64, {}, "1" * 40)
     with pytest.raises(ValueError):
         observed(tmp_path, "../")
+
+
+@pytest.mark.parametrize("change", ["omit", "replace"])
+def test_drain_refuses_broken_lineage_even_with_individually_valid_records(tmp_path, change):
+    from ozagia.core.completion_checkpoint import CompletionGuard
+    from ozagia.core.work_generation import digest
+
+    snap = "a" * 64
+
+    def select(jobs, done):
+        return dict(
+            selected=[j["id"] for j in jobs], dispatch_authorized=False, deferred={}, next_ms=None
+        )
+
+    work = Worklist(tmp_path, snap, select)
+    parent = work.add("a", "source", {}, lambda: dict(count=1))
+    assert work.execute()
+    child = work.add("a", "review", {}, lambda: dict(ok=True), parents=[parent])
+    assert work.execute()
+    guard = CompletionGuard(tmp_path, snap, "b" * 40)
+    assert set(guard.drained()) == {parent, child}
+    if change == "omit":
+        path = tmp_path / "worklist.json"
+        row = json.loads(path.read_bytes())
+        del row["jobs"][parent]
+    else:
+        path = work.folder / (parent + ".json")
+        row = json.loads(path.read_bytes())
+        row["result"]["count"] = 2
+        row["digest"] = digest(row["result"])
+    path.write_text(json.dumps(row))
+    with pytest.raises(ValueError, match="parent"):
+        guard.drained()
+    with pytest.raises(ValueError, match="parent"):
+        CompletionGuard(tmp_path, snap, "b" * 40)
