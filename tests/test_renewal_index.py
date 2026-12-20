@@ -56,6 +56,37 @@ def test_reinspection_never_reissues_or_rewrites(tmp_path):
     assert before == {p: p.read_bytes() for p in tmp_path.iterdir()}
 
 
+@pytest.mark.parametrize('fault',['before','due','after','expiry','authority','preview','bad_deadline'])
+def test_renewal_window_crossing(tmp_path,fault):
+    from ozagia.core.renewal_index import RenewalDue
+    _,graph,receipts,_,now,bindings,_=fixture(tmp_path)
+    due=now-timedelta(hours=1)
+    before=due-timedelta(microseconds=1)
+    plan=renewal_plan(graph,'s',before)
+    rev,tasks,pin=bindings['sdk']
+    checks=check_batches(tmp_path,plan,'s',{'sdk':(rev,tasks,pin,lambda:pytest.fail('unexpected verifier'))},clock=lambda:before)
+    checks['sdk']['artifacts']=None
+    plan.update(sdk_verification=checks['sdk'],preview=renewal_diff(receipts,plan,checks,before))
+    if fault=='authority':
+        plan['dispatch_authorized']=0
+    if fault=='preview':
+        plan['preview']['dispatch_authorized']=0
+    if fault=='bad_deadline':
+        plan['next_event']=None
+    saved={p:p.read_bytes() for p in tmp_path.iterdir()}
+    def audit(at):
+        verify(tmp_path,graph,receipts,plan,at,bindings,lambda *_:pytest.fail('unexpected inspection'))
+    if fault=='before':
+        audit(before)
+    elif fault in ('due','after'):
+        with pytest.raises(RenewalDue):
+            audit(due if fault=='due' else now)
+    else:
+        with pytest.raises(ValueError):
+            audit(due+timedelta(hours=2) if fault=='expiry' else due)
+    assert saved=={p:p.read_bytes() for p in tmp_path.iterdir()}
+
+
 @pytest.mark.parametrize('fault', ['none', 'digest', 'unknown', 'pause', 'queue', 'evidence', 'timestamp', 'record', 'prepared', 'review',
                                    'permissions', 'truncate', 'alias', 'duplicate_queue', 'duplicate_manifest',
                                    'lost_confirmation', 'stage_swap'])

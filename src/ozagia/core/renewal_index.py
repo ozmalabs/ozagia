@@ -9,6 +9,9 @@ import re
 from ozagia.core.receipt_refresh import renewal_plan
 from ozagia.core.renewal_review import _read, _unique, renewal_diff
 
+class RenewalDue(RuntimeError):
+    """An upcoming receipt entered the review window during a round."""
+
 
 def inventory(receipts, graph):
     expected = graph["ci_evidence"]
@@ -25,10 +28,11 @@ def verify(state, graph, receipts, report, now, verifiers, inspect):
     inventory(receipts, graph)
     evaluated = datetime.fromisoformat(report["evaluated_at"])
     plan = renewal_plan(graph, report["snapshot"], evaluated)
+    current = renewal_plan(graph, report['snapshot'], now)
     if (
         evaluated > now
-        or any(b["phase"] == "expired" for b in plan["batches"])
-        or any(report[k] != v for k, v in plan.items())
+        or any(b["phase"] == "expired" for b in current["batches"])
+        or json.dumps({k:report[k] for k in plan},sort_keys=True) != json.dumps(plan,sort_keys=True)
         or {k.removesuffix("_verification") for k in report if k.endswith("_verification")}
         != verifiers.keys()
     ):
@@ -94,5 +98,7 @@ def verify(state, graph, receipts, report, now, verifiers, inspect):
                 raise ValueError("changed renewal inspection")
         elif "integrity" in row:
             raise ValueError("unverified renewal claim")
-    if report["preview"] != renewal_diff(receipts, plan, checks, now):
+    if json.dumps(report['preview'],sort_keys=True) != json.dumps(renewal_diff(receipts,plan,checks,now),sort_keys=True):
         raise ValueError("changed renewal preview")
+    if current['batches'] != plan['batches']:
+        raise RenewalDue('renewal deadline reached; reassess before using this report')
