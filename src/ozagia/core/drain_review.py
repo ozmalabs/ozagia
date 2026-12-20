@@ -392,11 +392,12 @@ def audit(state, portfolio, snapshot, runtime, observed):
     access_projection.audit(graph, impl, queue, read)
     selection = digest([selection, ranking])
     operator = work_status_index(state, snapshot, ranking, diagnoses, observed, read)
-    from ozagia.core import receipt_repair, storage_delivery, storage_owner
+    from ozagia.core import owner_repair, receipt_repair, storage_delivery, storage_owner
     active_jobs = load(state, 'worklist')['jobs']
     receipt_repair.audit(graph, active_jobs, read)
     storage_delivery.audit(state, graph, active_jobs, read)
     storage_owner.audit(graph, active_jobs, read)
+    owner_repair.audit(graph, active_jobs, read)
     from ozagia.core.bootstrap_review import audit_handover
     audit_handover(state / ('generated-' + snapshot), graph, load(state, 'bootstrap'),
                    impl, queue, review, read)

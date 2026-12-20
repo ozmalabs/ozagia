@@ -330,6 +330,40 @@ def test_owner_comparison(fault):
         m.validate(delivered, {'48': obs}, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'error', 'extra', 'grant', 'patch', 'duplicate', 'status'])
+def test_owner_repair(fault):
+    from copy import deepcopy
+    from ozagia.core import owner_repair as m
+
+    prior = dict(expanded={'count': 34}, controls={'48': dict(failed_tests=['Q04', 'parent'], failures=2,
+                                                              errors=['stale', 'quota'], details=['a', 'b'])})
+    parent = dict(comparisons={rev: prior for rev in m.owner.REVISIONS})
+    check = dict(baseline={'count': 34}, controls={'48': dict(failures=4, errors=[], details=[],
+                                                             failed_tests=['Q04', 'stale', 'quota', 'parent'])})
+    result = dict(comparisons={rev: deepcopy(check) for rev in m.owner.REVISIONS}, candidate='test',
+                  excluded=[29], scope='private storage owner tests only', coverage_credit=False, **m.LIMITS)
+    row = result['comparisons'][m.owner.REV]['controls']['48']
+    if fault == 'valid':
+        m.validate(parent, {'candidate': 'test'}, result)
+        return
+    if fault == 'missing':
+        del result['comparisons'][m.owner.REVISIONS[-1]]
+    elif fault == 'error':
+        row['errors'].append('unexpected')
+    elif fault == 'extra':
+        result['excluded'] = []
+    elif fault == 'grant':
+        result['applied'] = True
+    elif fault == 'patch':
+        result['candidate'] = 'changed'
+    elif fault == 'duplicate':
+        row['failed_tests'][1] = 'quota'
+    elif fault == 'status':
+        row['failed_tests'].sort()
+    with pytest.raises(ValueError):
+        m.validate(parent, {'candidate': 'test'}, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
