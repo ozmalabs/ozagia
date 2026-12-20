@@ -658,6 +658,35 @@ def test_pair_deferral(tmp_path, monkeypatch, fault):
                     assert json.loads(path.read_bytes())['packet_verified'] is False
 
 
+@pytest.mark.parametrize('fault', ['valid', 'baseline', 'duplicate', 'excluded', 'grant', 'patch', 'revision'])
+def test_sdk_successor(monkeypatch, fault):
+    from copy import deepcopy
+    from ozagia.core import sdk_successor as m
+    comparison = dict(baseline=dict(tests=['old']), expanded=dict(tests=['old', 'new']))
+    prior = dict(comparisons={m.sdk_drift.NEW: comparison})
+    selected = dict(tests=['a', 'b'], excluded=['test_real_apply'])
+    monkeypatch.setattr(m, 'PYTHON', m.digest(selected))
+    result = m.report(deepcopy(comparison), selected)
+    if fault == 'valid':
+        m.validate(prior, result)
+        assert result['acceptance'] is None and result['publication_authorized'] is False
+        return
+    if fault == 'baseline':
+        result['comparison']['baseline']['tests'] = []
+    elif fault == 'duplicate':
+        selected['tests'][1] = 'a'
+    elif fault == 'excluded':
+        selected['excluded'] = []
+    elif fault == 'grant':
+        result['publication_authorized'] = True
+    elif fault == 'patch':
+        result['patch'] = 'changed'
+    elif fault == 'revision':
+        result['revision'] = m.sdk_drift.NEW
+    with pytest.raises(ValueError):
+        m.validate(prior, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
