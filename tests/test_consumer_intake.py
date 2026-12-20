@@ -159,6 +159,31 @@ def test_audit_refuses_opposite_verdict(tmp_path, example, monkeypatch, invalid)
         c.audit(tmp_path, graph, stages, stages, read)
 
 
+@pytest.mark.parametrize('case', ['skipped', 'invalid', 'duplicate', 'mixed', 'mismatch', 'matched'])
+def test_only_state_changes_schedule_wake(tmp_path, example, case):
+    graph, expected, obs, save = example
+    obs[2]['expires_at_ms'] = 111
+    if case == 'skipped':
+        obs[:] = obs[2:]
+    elif case == 'invalid':
+        expected[3]['owner'] = ' '
+    elif case == 'duplicate':
+        obs.append(obs[0])
+    elif case == 'mismatch':
+        obs[:] = obs[1:2]
+    elif case == 'matched':
+        obs[:] = obs[:1]
+        expected[0]['expires_at_ms'] = 116
+    save()
+    initial, inputs = c.context(tmp_path, graph, 110)
+    result = c.independent_result(inputs, 110)
+    first_change = next((ms for ms in range(111, 202) if c.independent_result(inputs, ms) != result), None)
+    assert initial['next_ms'] == first_change
+    assert c.context(tmp_path, graph, 111)[0] == initial
+    assert c.context(tmp_path, graph, 201)[0]['next_ms'] is None
+    assert not initial['owner_authenticated'] and initial['approval'] is None
+
+
 @pytest.mark.skipif(not os.getenv("G07_CHECKOUT"), reason="needs pinned SDK")
 def test_real_checker_and_event_boundaries(tmp_path, example, monkeypatch):
     graph, expected, obs, save = example

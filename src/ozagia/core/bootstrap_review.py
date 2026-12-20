@@ -104,6 +104,9 @@ REQUIRED = {
         )),
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
+        *(f"test_only_state_changes_schedule_wake[{case}]" for case in (
+            "skipped", "invalid", "duplicate", "mixed", "mismatch", "matched"
+        )),
         *(f"test_independent_contract[{fault}]" for fault in (
             "owner", "digest", "skipped", "missing", "clock", "duplicate", "interval", "status", "field"
         )),

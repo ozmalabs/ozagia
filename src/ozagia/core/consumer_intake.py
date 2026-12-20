@@ -142,8 +142,12 @@ def context(state, graph, now):
                 raise ValueError("time")
             if at > now:
                 raise ValueError("future observation; resubmit after review")
-            deadlines.add(min(values[1], values[2], at + min(values[3:]) + 1))
-        report["next_ms"] = min((v for v in deadlines if v > now), default=None)
+            if item['status'] == 'observed':
+                deadlines.add(min(values[1], values[2], at + min(values[3:]) + 1))
+        # Invalid comparisons and skipped rows need new input, not a timer.
+        # Still submit the original document to the pinned checker for review.
+        if independent_result((expected, document), now)['status'] == 'review_required':
+            report["next_ms"] = min((v for v in deadlines if v > now), default=None)
         return dict(report, status="comparison_pending"), (expected, document)
     except (ValueError, TypeError, KeyError, RecursionError, OSError, UnicodeError):
         return dict(report, status="invalid_inputs"), None
