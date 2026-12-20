@@ -369,6 +369,13 @@ def publish_review(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
+    if (
+        ready
+        and operator.get("scope") == "offline report only"
+        and operator["stage"] == "evidence_review"
+    ):
+        queue["offline_report"] = {k: operator[k] for k in ("observation", "verification")}
     direction = stages["requirements"].get("ozagia:ozagia-ui-001:G0", {})
     if ready and direction.get("write_gate") == WRITE_GATE:
         queue["write_prerequisites"] = {

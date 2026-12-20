@@ -196,4 +196,7 @@ def register(work, graph, git):
         from ozagia.core import disposition_review
 
         disposition_review.register(work, entries, sdk, git)
+        from ozagia.core import operator_evidence
+
+        operator_evidence.register(work, entries)
     save(work.state / "implementation.json", stages)
