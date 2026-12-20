@@ -181,3 +181,77 @@ def diagnose(files, probe, baseline, mounts, scratch):
         else "not_reproduced"
     )
     return dict(status=status, baseline_count=original["count"], observation=control)
+
+
+def classify(result):
+    """Distinguish assertion failures masked by control exceptions for owner review."""
+    obs = result["observation"]
+    status = result["status"]
+    if status == "control_import_error":
+        if set(obs) != {"module", "load_error"} or not obs["load_error"] or not obs["module"]:
+            raise ValueError("ambiguous import error")
+        return dict(category="import", exceptions=[obs["load_error"]], assertions=0)
+    if status not in ("control_test_error", "control_setup_error"):
+        return dict(category="other", status=status)
+    tests = obs["tests"]
+    details = obs["details"]
+    failed = obs["failed_tests"]
+    if (
+        not tests
+        or len(tests) != len(set(tests))
+        or len(tests) != obs["count"]
+        or result["baseline_count"] != len(tests)
+        or set(tests).intersection(obs["excluded"])
+        or not details
+        or obs["errors"] != [d["test"] for d in details]
+        or type(obs["failures"]) is not int
+        or obs["failures"] != len(failed)
+    ):
+        raise ValueError("inconsistent control inventory")
+    for name in obs["errors"] + failed:
+        if name not in tests and not any(
+            name.startswith(t + " (") and name.endswith(")") for t in tests
+        ):
+            raise ValueError("unknown failing test")
+    stages = {d["stage"] for d in details}
+    if not stages <= {"setup", "test"} or (stages == {"setup"}) != (
+        status == "control_setup_error"
+    ):
+        raise ValueError("incorrect diagnostic stage")
+    return dict(
+        category="mixed" if failed else "setup" if stages == {"setup"} else "test",
+        stages=sorted(stages),
+        exceptions=sorted({d["exception"] for d in details}),
+        assertions=len(failed),
+        errors=len(details),
+        excluded=len(obs["excluded"]),
+    )
+
+
+def review_controls(work, reviews):
+    from collections import Counter
+    from ozagia.core.bootstrap_review import read_record
+
+    def check():
+        items = {}
+        for key, ref in reviews.items():
+            record = read_record(work.folder, key, work.snapshot)
+            if (
+                record["scope"]["kind"] not in ("diagnose-v1", "subtest-replay-v2")
+                or record["result"] != work.results[key]
+                or record["result"]["status"] != ref["status"]
+            ):
+                raise ValueError("unbound control diagnostic")
+            items[key] = dict(ref, **classify(record["result"]))
+        return dict(
+            items=items,
+            counts=dict(Counter(x["category"] for x in items.values())),
+            coverage_credit=False,
+            approval=None,
+            dispatch_authorized=False,
+        )
+
+    if not reviews or not all(k in work.results for k in reviews):
+        return None
+    key = work.add("ozagia", "control-classification-v1", reviews, check, parents=sorted(reviews))
+    return key if key in work.results else None
