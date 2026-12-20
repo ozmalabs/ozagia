@@ -530,6 +530,42 @@ def test_handover_deferral(tmp_path, monkeypatch, fault):
     assert ('external_reviews' in json.loads(target.read_bytes())) == (fault == 'valid')
 
 
+@pytest.mark.parametrize('fault', ['valid', 'brief', 'storage', 'digest', 'standalone'])
+def test_review_publication(tmp_path, monkeypatch, fault):
+    from types import SimpleNamespace
+    from ozagia.core import bootstrap_review as b
+    from ozagia.core.connected_fixture import V76
+
+    work = SimpleNamespace(state=tmp_path, snapshot=V76)
+    limits = dict(approval=None, dispatch_authorized=False, live_handover=False)
+    brief = dict(record='a' * 64, sha256='b' * 64)
+    queue = dict(snapshot=V76, packet_verified=True, independent_review='packet', packet_check='check',
+                 inventory_brief=brief, external_reviews=dict(packet='packet', **limits), **limits)
+    if fault == 'storage':
+        queue['storage_review'] = dict(publication_authorized=True)
+    summary = dict(candidate_packet='packet', status='observed', packet_status='observed', pins=dict(runtime='r'),
+                   queue_digest=b.digest(queue) if fault != 'digest' else 'wrong', **limits)
+    writes = []
+    monkeypatch.setattr(b, 'save', lambda path, row: writes.append((path.name, row)))
+    monkeypatch.setattr(b, 'handover_current', lambda *args: fault != 'brief')
+    if fault == 'standalone':
+        with pytest.raises(ValueError):
+            b.publish_queue(work, {}, {}, 'packet', 'check', brief)
+        assert not writes
+    elif fault == 'valid':
+        b.publish_pair(work, {}, queue, summary)
+        assert writes == [('decision-queue.json', queue), ('handover-review.json', summary)]
+        writes.clear()
+        queue['packet_verified'] = summary['packet_verified'] = False
+        with pytest.raises(ValueError):
+            b.publish_pair(work, {}, queue, summary)
+        assert 'inventory_brief' not in writes[0][1]
+    else:
+        with pytest.raises(ValueError):
+            b.publish_pair(work, {}, queue, summary)
+        assert len(writes) == 2 and all(row['packet_verified'] is False for _, row in writes)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

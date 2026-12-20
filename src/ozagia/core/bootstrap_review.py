@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '3439d61bb9a6bc2a377cd5c4237bb67b528e0625992048f91317433cae11c72a',
+    'coordination': '83a73104a14d27134ec9f9eb5ad289638e721cbf688d5d187f3e93c8e80faee4',
 }
 
 
@@ -601,6 +601,12 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
             and all(row.get('approval') is None and row.get('dispatch_authorized', False) is False
                     and row.get('live_handover', False) is False for row in (q, h))):
         return
+    publish_pending(state, snapshot, runtime)
+
+
+def publish_pending(state, snapshot, runtime):
+    queue = state / 'decision-queue.json'
+    handover = state / 'handover-review.json'
     pending = dict(
         snapshot=snapshot,
         pins=dict(runtime=runtime),
@@ -789,15 +795,41 @@ def decision_queue(work, stages, report, packet, check):
     return queue
 
 
-def publish_queue(work, stages, report, packet, check, brief=None):
+def prepare_queue(work, stages, report, packet, check, brief=None):
     from ozagia.core.connected_fixture import V76
     if work.snapshot == V76 and brief is None:
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
         queue['inventory_brief'] = brief
+    return queue
+
+
+def publish_queue(work, stages, report, packet, check, brief=None):
+    from ozagia.core.connected_fixture import V76
+    if work.snapshot == V76 and brief is not None:
+        raise ValueError('verified inventory requires paired handover publication')
+    queue = prepare_queue(work, stages, report, packet, check, brief)
     save(work.state / "decision-queue.json", queue)
     return queue
+
+
+def publish_pair(work, graph, queue, summary):
+    from ozagia.core import storage_review
+    from ozagia.core.connected_fixture import V76
+    if work.snapshot == V76:
+        pending = (queue.get('packet_verified') is False and summary.get('packet_verified') is False
+                   and queue.get('independent_review') is None and summary.get('gate_packet') is None
+                   and not {'inventory_brief', 'external_reviews', 'storage_review'}.intersection(queue)
+                   and 'queue_digest' not in summary)
+        if not pending and not (queue.get('packet_verified') is True and queue.get('snapshot') == work.snapshot
+                and review_binding(queue, summary)
+                and storage_review.current(work.state, queue)
+                and handover_current(work.state, graph, queue, summary)):
+            publish_pending(work.state, work.snapshot, summary['pins']['runtime'])
+            raise ValueError('unverified handover publication')
+    save(work.state / 'decision-queue.json', queue)
+    save(work.state / 'handover-review.json', summary)
 
 
 def publish_review(work, stages, report, packet, check, brief=None):
@@ -922,11 +954,11 @@ def register(work, graph):
     if work.snapshot == V76 and check in work.results and work.results[check].get('verified') is True:
         from ozagia.core import inventory_brief
         brief = inventory_brief.register(work, graph, packet, check)
-    queue = publish_queue(work, stages, report, packet, check, brief)
+    queue = prepare_queue(work, stages, report, packet, check, brief)
     ready = queue['packet_verified']
     binding = dict(queue_digest=digest(queue)) if 'inventory_brief' in queue else {}
-    save(
-        work.state / "handover-review.json",
+    publish_pair(
+        work, graph, queue,
         dict(
             snapshot=work.snapshot,
             pins=report["pins"],
