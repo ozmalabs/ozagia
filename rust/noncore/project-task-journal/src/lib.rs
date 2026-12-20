@@ -970,6 +970,20 @@ impl State {
         Ok(event)
     }
 
+    fn conflicts_with_active_claim(&self, task: &str, paths: &[String], now: u64) -> bool {
+        self.claims.iter().any(|(other, claim)| {
+            // A legacy claim can predate its preview. An absent scope is not
+            // evidence of disjoint paths, even for an otherwise valid claim.
+            other != task
+                && claim.expires_at > now
+                && !claim.cancelled
+                && match self.paths.get(other) {
+                    Some(active) => overlaps(paths, active),
+                    None => true,
+                }
+        })
+    }
+
     pub fn claim(
         &mut self,
         task: &str,
@@ -988,14 +1002,8 @@ impl State {
         if expires_at <= now {
             return Err(Error::Expired);
         }
-        for (other, claim) in &self.claims {
-            if other != task
-                && claim.expires_at > now
-                && !claim.cancelled
-                && overlaps(&self.paths[task], &self.paths[other])
-            {
-                return Err(Error::Claimed);
-            }
+        if self.conflicts_with_active_claim(task, &self.paths[task], now) {
+            return Err(Error::Claimed);
         }
         if let Some(old) = self.claims.get(task) {
             if old.expires_at > now && !old.cancelled {
@@ -1174,13 +1182,10 @@ impl State {
                 {
                     return Err(Error::Claimed);
                 }
-                if self.paths.contains_key(task)
-                    && self.claims.iter().any(|(other, claim)| {
-                        other != task
-                            && claim.expires_at > now
-                            && !claim.cancelled
-                            && overlaps(&self.paths[task], &self.paths[other])
-                    })
+                if self
+                    .paths
+                    .get(task)
+                    .is_some_and(|paths| self.conflicts_with_active_claim(task, paths, now))
                 {
                     return Err(Error::Claimed);
                 }
@@ -1316,15 +1321,7 @@ impl State {
                 if *expires_at <= now {
                     return Err(Error::Expired);
                 }
-                if self.claims.iter().any(|(other, claim)| {
-                    other != task
-                        && claim.expires_at > now
-                        && !claim.cancelled
-                        && self
-                            .paths
-                            .get(other)
-                            .is_some_and(|other_paths| overlaps(paths, other_paths))
-                }) {
+                if self.conflicts_with_active_claim(task, paths, now) {
                     return Err(Error::Claimed);
                 }
                 self.paths.insert(task.clone(), paths.clone());
@@ -1486,8 +1483,12 @@ impl State {
                 if claim.generation != *generation {
                     return Err(Error::Fenced);
                 }
+                if !self.paths.contains_key(task) {
+                    return Err(Error::UnknownTask);
+                }
+                let revision = self.revisions.get_mut(task).ok_or(Error::UnknownTask)?;
+                *revision = revision.checked_add(1).ok_or(Error::BoundsExceeded)?;
                 self.receipts.insert(idempotency.clone(), receipt.clone());
-                *self.revisions.get_mut(task).expect("revision checked") += 1;
             }
             Event::Import {
                 task,
@@ -1907,6 +1908,98 @@ mod tests {
         rewritten.push(b'\n');
         std::fs::write(&path, rewritten).unwrap();
         assert_eq!(journal.replay(), Err(Error::CorruptJournal));
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn legacy_unknown_scope_blocks_new_claim_until_expiry() {
+        let journal = legacy_unpreviewed();
+        let task = task_key("next");
+        let mut state = journal.replay().unwrap();
+        let preview = state.preview(&task, 0, vec!["src".into()]).unwrap();
+        journal.append(&preview, 1).unwrap();
+        let bytes = std::fs::read(journal.path()).unwrap();
+        assert_eq!(state.claim(&task, 0, "w", 1, 20, 2), Err(Error::Claimed));
+        let claim = state.claim(&task, 0, "w", 1, 20, 10).unwrap();
+        assert_eq!(journal.append(&claim, 2), Err(Error::Claimed));
+        assert_eq!(std::fs::read(journal.path()).unwrap(), bytes);
+        journal.append(&claim, 10).unwrap();
+        assert_eq!(journal.replay().unwrap().events, state.events);
+        remove_journal(&journal);
+    }
+
+    fn legacy_unpreviewed() -> FileJournal {
+        let path = journal_path();
+        let event = Event::Claim {
+            task: task_key("legacy"),
+            revision: 0,
+            owner: "old".into(),
+            generation: 1,
+            expires_at: 10,
+        };
+        let record = JournalRecord {
+            schema: RECORD_SCHEMA_V1.into(),
+            seq: 1,
+            prev_hash: None,
+            hash: record_hash(RECORD_SCHEMA_V1, 1, &None, &event).unwrap(),
+            event,
+            decision_time: None,
+        };
+        let mut bytes = canonical_json(&record).unwrap();
+        bytes.push(b'\n');
+        std::fs::write(&path, bytes).unwrap();
+        #[cfg(unix)]
+        std::fs::set_permissions(&path, std::os::unix::fs::PermissionsExt::from_mode(0o600))
+            .unwrap();
+        FileJournal::new(path)
+    }
+
+    #[test]
+    fn legacy_unknown_scope_blocks_qualified_claim() {
+        let journal = legacy_unpreviewed();
+        let task = task_key("next");
+        let claim = Event::QualifiedClaim {
+            address: serde_json::from_str(&task).unwrap(),
+            task,
+            snapshot_digest: "snapshot".into(),
+            source_revisions: BTreeMap::from([("source".into(), "r1".into())]),
+            revision: 0,
+            paths: vec!["src".into()],
+            owner: "new".into(),
+            generation: 1,
+            expires_at: 20,
+            idempotency: "new-claim".into(),
+            receipt: "new-receipt".into(),
+            admission: None,
+        };
+        assert_eq!(journal.append(&claim, 2), Err(Error::Claimed));
+        let cancel = Event::Cancel {
+            task: task_key("legacy"),
+            generation: 1,
+        };
+        journal.append(&cancel, 3).unwrap();
+        journal.append(&claim, 4).unwrap();
+        assert_eq!(journal.replay().unwrap().events.len(), 3);
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn legacy_unpreviewed_commit_fails_without_mutation() {
+        let journal = legacy_unpreviewed();
+        let mut state = journal.replay().unwrap();
+        let before = state.clone();
+        let bytes = std::fs::read(journal.path()).unwrap();
+        let commit = Event::Commit {
+            task: task_key("legacy"),
+            revision: 0,
+            generation: 1,
+            idempotency: "commit".into(),
+            receipt: "receipt".into(),
+        };
+        assert_eq!(state.apply(commit.clone(), 2), Err(Error::UnknownTask));
+        assert_eq!(state, before);
+        assert_eq!(journal.append(&commit, 2), Err(Error::UnknownTask));
+        assert_eq!(std::fs::read(journal.path()).unwrap(), bytes);
         remove_journal(&journal);
     }
 
