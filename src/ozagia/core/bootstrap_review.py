@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '12afb47aa9f986344040906595e24515159e8c833bd41f3903829940eb83bab5',
+    'coordination': '1578e3ab39c489f983e59561e3f5ec0321b309ee6f12b5a743e4001773078031',
 }
 
 
@@ -349,12 +349,8 @@ def reconcile(folder, report, graph):
         if label in REQUIRED:
             valid = regression_valid(label, data, EXPECTED[label])
             if label == "recovery":
-                valid = valid and (
-                    data["before"],
-                    data["after"],
-                    data["reconciliation"],
-                    data["interruption"],
-                ) == (1, 0, "committed_no_replay", "lost_edit_reply")
+                from ozagia.core.recovery_witness import valid as recovery_valid
+                valid = valid and recovery_valid(data)
         elif label == "inventory":
             valid = bool(
                 data["commands"]

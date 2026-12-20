@@ -254,6 +254,7 @@ SUITES = {
         "tests/test_bootstrap_evidence.py::test_regression_identity",
         "tests/test_bootstrap_evidence.py::test_import_identity",
         "tests/test_bootstrap_evidence.py::test_reimport_identity",
+        "tests/test_bootstrap_evidence.py::test_recovery_witness",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
         "tests/test_media_handoff.py",
         "tests/test_media_impact.py",
@@ -272,7 +273,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 542,
+    "coordination": 554,
     "recovery": 1,
     "writers": 9,
 }
@@ -373,12 +374,17 @@ def offline_check(name, runtime, scratch, target):
                 for p in Path(temp + "/test").glob("*/b4-report.json")
                 if not p.parent.is_symlink()
             ]
-            proof = json.loads(path.read_bytes())
+            from ozagia.core.recovery_witness import capture
+            from ozagia.core.renewal_review import _unique
+            proof = json.loads(path.read_bytes(), object_pairs_hook=_unique)
+            witness = capture(path.parent, proof)
             report.update(
+                witness=witness,
                 interruption=proof["interrupted"]["status"],
                 reconciliation=proof["reconciliation"]["status"],
                 verifier=proof["review"]["verifier_sha256"],
                 report_digest=digest(proof),
+                witness_digest=digest(witness),
                 before=proof["review"]["before"]["returncode"],
                 after=proof["review"]["after"]["returncode"],
             )

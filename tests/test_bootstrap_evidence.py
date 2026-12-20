@@ -303,6 +303,54 @@ def test_reimport_identity(monkeypatch, fault):
     assert not b.reimport_valid(graph, parents, data)
 
 
+@pytest.mark.parametrize('fault', ['before', 'after', 'attempts', 'repair', 'verifier', 'timeout',
+                                   'receipt', 'workspace', 'reopen', 'outage', 'report', 'grant'])
+def test_recovery_witness(fault):
+    from ozagia.core import recovery_witness as r
+
+    a, b, c = ('a' * 64, 'b' * 64, 'c' * 64)
+    transitions = []
+    for name, start, end, status, error, intervention in [
+        ('interrupted', a, b, 'interrupted', 'lost_edit_reply', 'reconciled_committed_no_replay'),
+        ('resumed', b, c, 'completed', None, 'fresh_recovery_brief'),
+        ('cancelled', c, c, 'cancelled', None, 'scripted_sigint_before_commit'),
+        ('outage', c, c, 'provider_outage', 'http_503', None),
+    ]:
+        transitions.append([name + ':start', start, None, None, None])
+        transitions.append([name + ':finish', end, status, error, intervention])
+    first = ['resumed:review-1', 'accepted', None, c]
+    w = dict(initial=a, reconciled=b, source_report='d' * 64, scope=['calculator.py'],
+             transitions=transitions, checks=[[b, 1, False], [c, 0, False]],
+             receipts=[dict(workspace=pin, runner='sandbox_python', suite='developer_unittest',
+                            exit_code=code, timed_out=False) for pin, code in [(b, 1), (c, 0)]],
+             reviews=[first, first, ['resumed:reopen', 'reopened', first[0], c],
+                      ['resumed:review-2', 'accepted', 'resumed:reopen', c]],
+             tools=dict(read=1, edit=1, run_tests=2), stopped='done', exit_code=0)
+    data = dict(witness=w, before=1, after=0, verified=True, tests=['fixture'], failed=[], returncode=0,
+                live_handover=False, log_sha256='e' * 64, scope='offline regression only',
+                verifier=r.VERIFIER, interruption='lost_edit_reply', reconciliation='committed_no_replay',
+                report_digest=w['source_report'], witness_digest=r.digest(w))
+    assert r.valid(data)
+    if fault == 'attempts':
+        transitions.pop()
+    elif fault == 'repair':
+        w['tools']['edit'] = 2
+    elif fault == 'timeout':
+        w['checks'][1][2] = True
+    elif fault == 'receipt':
+        w['receipts'][0]['exit_code'] = 0
+    elif fault == 'workspace':
+        transitions[2][1] = a
+    elif fault == 'reopen':
+        w['reviews'].pop(2)
+    elif fault == 'outage':
+        transitions[-1][1] = b
+    data['witness_digest'] = r.digest(w)
+    data.update({'before': dict(before=True), 'after': dict(after=False), 'verifier': dict(verifier='f' * 64),
+                 'report': dict(report_digest='0' * 64), 'grant': dict(dispatch_authorized=True)}.get(fault, {}))
+    assert not r.valid(data)
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest
