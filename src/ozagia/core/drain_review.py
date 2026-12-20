@@ -227,6 +227,7 @@ def audit(state, portfolio, snapshot, runtime, observed):
     from ozagia.core.stream_host import audit_plans
     from ozagia.core.schedule_review import audit_idle
     from ozagia.core.followup_history import audit as audit_followups
+    from ozagia.core.selection_history import audit as audit_selections
     return dict(selection=selection, review=review_index(impl, queue, diagnoses, read),
                 plans=audit_plans(state, graph), dependencies=dependencies, resources=audit_idle(state,graph),
-                followups=audit_followups(state,snapshot,latest))
+                followups=audit_followups(state,snapshot,latest), starts=audit_selections(state,graph))
