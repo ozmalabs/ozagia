@@ -228,6 +228,28 @@ def test_only_state_changes_schedule_wake(tmp_path, example, case):
     assert not initial['owner_authenticated'] and initial['approval'] is None
 
 
+def test_checker_uses_verified_bytes(tmp_path, monkeypatch):
+    tool = tmp_path / 'tools/sdk_consumer_attestation.py'
+    tool.parent.mkdir()
+    tool.write_text('def compare(*args, **kwargs):\n    raise ValueError()\n')
+    monkeypatch.setattr(c, 'CHECKER', c.sha256(tool.read_bytes()).hexdigest())
+    execute = c.subprocess.check_output
+
+    def replace(*args, **kwargs):
+        fd, = kwargs['pass_fds']
+        with pytest.raises(PermissionError):
+            os.pwrite(fd, b'X', 0)
+        replacement = tmp_path / 'replacement'
+        replacement.write_text('def compare(*args, **kwargs):\n    return {"results": []}\n')
+        replacement.replace(tool)
+        return execute(*args, **kwargs)
+
+    monkeypatch.setattr(c.subprocess, 'check_output', replace)
+    assert c.compare(tmp_path, ([], {}), 120) == dict(status='invalid_inputs', states={})
+    with pytest.raises(ValueError, match='changed checker'):
+        c.compare(tmp_path, ([], {}), 120)
+
+
 @pytest.mark.skipif(not os.getenv("G07_CHECKOUT"), reason="needs pinned SDK")
 def test_real_checker_and_event_boundaries(tmp_path, example, monkeypatch):
     graph, expected, obs, save = example

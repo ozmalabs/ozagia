@@ -175,9 +175,25 @@ def context(state, graph, now):
 
 
 def compare(root, inputs, now):
+    import fcntl
+
     tool = root / "tools/sdk_consumer_attestation.py"
-    if tool.resolve() != tool or sha256(tool.read_bytes()).hexdigest() != CHECKER:
+    source = load(tool) if tool.resolve() == tool else None
+    if source is None or sha256(source).hexdigest() != CHECKER:
         raise ValueError("changed checker")
+    # Give the sandbox only the bytes we verified, even if the checkout changes.
+    flags = os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING
+    with os.fdopen(os.memfd_create('g07-checker', flags), 'w+b') as script:
+        script.write(source)
+        script.seek(0)
+        # Linux UAPI linux/fcntl.h; some Python builds omit the seal constants.
+        seals = (getattr(fcntl, 'F_SEAL_WRITE', 8) | getattr(fcntl, 'F_SEAL_SHRINK', 2)
+                 | getattr(fcntl, 'F_SEAL_GROW', 4) | getattr(fcntl, 'F_SEAL_SEAL', 1))
+        fcntl.fcntl(script, getattr(fcntl, 'F_ADD_SEALS', 1033), seals)
+        return _run_checker(script.fileno(), inputs, now)
+
+
+def _run_checker(fd, inputs, now):
     raw = subprocess.check_output(
         [
             "bwrap",
@@ -193,8 +209,8 @@ def compare(root, inputs, now):
             "usr/lib64",
             "/lib64",
             "--clearenv",
-            "--ro-bind",
-            tool,
+            "--ro-bind-data",
+            str(fd),
             "/work/sdk_consumer_attestation.py",
             "--chdir",
             "/work",
@@ -204,6 +220,7 @@ def compare(root, inputs, now):
             RUN,
         ],
         input=json.dumps([*inputs, now]).encode(),
+        pass_fds=(fd,),
         timeout=10,
     )
     result = json.loads(raw)

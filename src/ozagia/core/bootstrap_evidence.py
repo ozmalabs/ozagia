@@ -252,6 +252,7 @@ SUITES = {
         "tests/test_consumer_intake.py::test_independent_contract",
         "tests/test_consumer_intake.py::test_only_state_changes_schedule_wake",
         "tests/test_consumer_intake.py::test_consumer_pair_race",
+        "tests/test_consumer_intake.py::test_checker_uses_verified_bytes",
         "tests/test_consumer_intake.py::test_audit_refuses_opposite_verdict",
         "tests/test_project_runner.py",
         "tests/test_split_project_runner.py",
@@ -262,7 +263,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 446,
+    "coordination": 447,
     "recovery": 1,
     "writers": 9,
 }

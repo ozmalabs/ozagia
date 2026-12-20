@@ -104,6 +104,7 @@ REQUIRED = {
         )),
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
+        "test_checker_uses_verified_bytes",
         *(f"test_only_state_changes_schedule_wake[{case}]" for case in (
             "skipped", "invalid", "duplicate", "mixed", "mismatch", "matched"
         )),
