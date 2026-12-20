@@ -448,6 +448,9 @@ def register(work, graph, git, packages):
     if 'ozmaos' in jobs:
         from ozagia.core import heading_review
         heading_review.register(work, graph, git, jobs['ozmaos']['criteria'], stages)
+        from ozagia.core import sqlite_recovery
+        os_member, = [m for m in graph['members'] if m['id']=='ozmaos']
+        sqlite_recovery.register(work, os_member, git, jobs['ozmaos'], stages)
     save(work.state / "implementation.json", stages)
     save(
         work.state / "plan-evidence.json",
