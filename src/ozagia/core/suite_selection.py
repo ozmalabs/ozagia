@@ -13,17 +13,63 @@ from ozagia.core.work_generation import digest
 
 SUITES = {
     0: "test_routing/test_formats",
+    1: "test_routing/test_transforms",
     3: "controller/test_media_identity",
     4: "controller/test_delivery_offers",
     5: "controller/test_media_owner_trace_invalidation",
     6: "controller/test_media_workflow",
     8: "controller/test_media_delivery",
 }
-COUNTS = {0: 82, 3: 6, 4: 11, 5: 3, 6: 21, 8: 14}
+COUNTS = {0: 82, 1: 14, 3: 6, 4: 11, 5: 3, 6: 21, 8: 14}
 MODULES = frozenset(
     "routing.formats routing.model media_identity delivery_offers media_index media_placement media_optimization media_workflow media_workflow_runtime media_tuner media_acquisition media_owner_trace media_delivery".split()
 )
+MODULES = MODULES | {"routing.transforms", "routing.sdk_media_profile"}
 PACKAGES = ("pytest", "_pytest", "pluggy", "iniconfig", "packaging", "pygments", "py.py")
+
+GITLINK = "549db9beb5949d2d99e502ddca838de88d7c43fd"
+SDK = "05ebf951180f7b2a18e675c0b0fb3ca76ee49441"
+SCHEMAS = {
+    "spec/schemas/media/transform-plan-v1.schema.json": "b1627ca9a7e7c69c956e2e57a04ce717ed145eb714871f1c6c4603e1ba4452b2",
+    "spec/schemas/media/transform-capability-v1.schema.json": "391d36b307adc847734ddc5cc28e15771ae5d87cb55f9d61ffe0b5a68522b5cd",
+}
+
+
+def comparison(member, git):
+    sdk = member["comparison_sdk"]
+    if (
+        member["id"] != "ozma-media"
+        or member["revision"] != PINS["ozma-media"][1]
+        or sdk["id"] != "ozma-sdk"
+        or sdk["revision"] != SDK
+    ):
+        raise ValueError("unreviewed comparison")
+    entry = git(Path(member["root"]), "ls-tree", member["revision"], "--", "sdk")
+    if entry != f"160000 commit {GITLINK}\tsdk\n".encode():
+        raise ValueError("changed controller SDK pin")
+    root = Path(sdk["root"])
+    if git(root, "ls-tree", GITLINK, "--", *SCHEMAS):
+        raise ValueError("unexpected schema at controller pin")
+    files = {}
+    for path, expected in SCHEMAS.items():
+        raw = git(root, "show", SDK + ":" + path)
+        if sha256(raw).hexdigest() != expected:
+            raise ValueError("changed comparison schema")
+        files["sdk/" + path] = raw
+    return files
+
+
+def comparison_scope():
+    return dict(
+        controller_sdk=GITLINK,
+        missing_at_pin=sorted(SCHEMAS),
+        comparison_sdk=SDK,
+        schemas=dict(SCHEMAS),
+        controller_suite_at_pin="blocked_missing_schemas",
+        acceptance=None,
+    )
+
+
 RUN = """import sys,json
 sys.path[:0]=['/deps','/work']
 import pytest
@@ -78,6 +124,8 @@ def projection(member, phase, git):
         path = "controller/" + module.replace(".", "/") + ".py"
         files.update(project_files(member, [path], git))
         pending.update(dependencies(files[path], "controller." + module) - seen)
+    if phase == 1:
+        files.update(comparison(member, git))
     return test, files
 
 
@@ -144,6 +192,7 @@ def run(member, phase, git, packages, scratch, *, overlay=None):
         revision=member["revision"],
         inputs={k: sha256(v).hexdigest() for k, v in files.items()},
         result=json.loads(raw),
+        **({"comparison": comparison_scope()} if phase == 1 else {}),
         approval=None,
         dispatch_authorized=False,
     )
@@ -170,6 +219,7 @@ def verify(member, phase, git, record):
     ids = result["collected"]
     ok = (
         record["test"] == test
+        and (phase != 1 or record.get("comparison") == comparison_scope())
         and record["revision"] == member["revision"]
         and record["approval"] is None
         and record["dispatch_authorized"] is False
@@ -185,7 +235,8 @@ def verify(member, phase, git, record):
         verified=ok,
         tests=len(ids),
         source_functions=len(expected),
-        scope="offline unit tests only",
+        scope="portfolio SDK comparison only" if phase == 1 else "offline unit tests only",
+        **({"comparison": comparison_scope()} if phase == 1 else {}),
         acceptance=None,
         qualification="unassessed",
         approval=None,
@@ -209,11 +260,16 @@ def register(work, graph, git, packages):
         if not row or row.get("criteria") != parent or row["stage"] != "adapter_required":
             continue
         scope = [task, suite, digest(RUN), member["revision"]]
+        target = member
+        if phase == 1:
+            (sdk,) = [m for m in graph["members"] if m["id"] == "ozma-sdk"]
+            target = dict(member, comparison_sdk=sdk)
+            scope.append(comparison_scope())
         record = work.add(
             "ozma-media",
             "offline-projection-v1",
             scope,
-            lambda p=phase: run(member, p, git, packages, state),
+            lambda p=phase, m=target: run(m, p, git, packages, state),
             heavy=True,
             parents=[parent, row["check"]],
         )
@@ -224,7 +280,7 @@ def register(work, graph, git, packages):
             "ozma-media",
             "projection-review-v1",
             scope,
-            lambda p=phase, k=record: verify(member, p, git, work.results[k]),
+            lambda p=phase, k=record, m=target: verify(m, p, git, work.results[k]),
             heavy=True,
             parents=[record],
         )
@@ -233,6 +289,9 @@ def register(work, graph, git, packages):
             row["stage"] = (
                 "evidence_review" if work.results[check]["verified"] else "verification_failed"
             )
+            if phase == 1 and work.results[check]["verified"]:
+                row["comparison"] = work.results[check]["comparison"]
+                row["stage"] = "dependency_review"
             if phase == 8 and work.results[check]["verified"]:
                 from ozagia.core.endpoint_review import register as endpoint_review
 
