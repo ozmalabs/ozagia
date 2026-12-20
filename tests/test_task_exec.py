@@ -544,7 +544,7 @@ def test_blocked_mutating_model_and_shell_tools(repo, monkeypatch) -> None:
 def test_context_root_mismatch_is_blocked(repo, tmp_path: Path) -> None:
     root = repo["root"]
     result = _run(root, "read", args={"path": "README.md"},
-                  context={"root": str(tmp_path / "elsewhere")})
+                  context={"root": str(tmp_path / ("elsewhere" * 25))})
     assert result["status"] == "blocked"
     assert "does not match" in result["summary"]
 

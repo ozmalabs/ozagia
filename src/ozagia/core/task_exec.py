@@ -229,8 +229,8 @@ class LocalExecutor:
                     return self._finish(
                         self._blocked(
                             tool,
-                            f"context root {other} does not match executor "
-                            f"root {self.root}"),
+                            f"context root does not match executor root: "
+                            f"{other} != {self.root}"),
                         tool, started)
             result = self._dispatch(tool, step, context)
         except LocalExecError as exc:
@@ -1327,7 +1327,7 @@ class LocalExecutor:
             if other != self.root:
                 raise LocalExecError(
                     "invalid_test_plan",
-                    f"test plan root {other} does not match {self.root}")
+                    f"test plan root does not match executor root: {other} != {self.root}")
         selected = plan.get("selected_files")
         if selected is None:
             selected_tests = plan.get("selected_tests")
