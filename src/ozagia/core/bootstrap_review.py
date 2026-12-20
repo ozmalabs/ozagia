@@ -369,6 +369,11 @@ def publish_review(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    direction = stages["requirements"].get("ozagia:ozagia-ui-001:G0", {})
+    if ready and direction.get("write_gate") == WRITE_GATE:
+        queue["write_prerequisites"] = {
+            k: direction[k] for k in ("observation", "verification", "missing_ci")
+        }
     queue.update(
         pins=report["pins"],
         packet_check=check,

@@ -375,6 +375,9 @@ def implement(
                 lambda: combined_ranges(pairs, members, index, edges, git),
                 parents=parents,
             )
+    from ozagia.core import write_gate_review
+
+    write_gate_review.register(work, graph, members, git, rows)
     save(
         work.state / "implementation.json",
         {
