@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '68315a40f30e1fbca905f96355c0ba7d09f22a2d04109fbbc5393f989886e6ca',
+    'coordination': 'a732b850223bf95bb9ba3b43122d3b9896b09d21296a7a30d66ab38607c38746',
 }
 
 
@@ -226,6 +226,20 @@ def regression_valid(label, data, expected):
         and set(REQUIRED[label]) <= {test.split('::')[-1] for test in names}
         and re.fullmatch('[0-9a-f]{64}', data['log_sha256']) is not None
     )
+
+
+def import_valid(graph, client, inventory_id, inventory_digest, parents, data):
+    """Reconstruct the complete comparison, including partial critical-path evidence."""
+    task = next((edge['from'] for edge in graph['edges']
+                 if edge['kind'] == 'impacts' and edge['from'].startswith('ozma-sdk')), None)
+    if not task or not inventory_digest or parents != {inventory_id: inventory_digest}:
+        return False
+    expected = dict(
+        verified=True, checks=dict(queue=True, brief=True, impact=True, critical_path=True),
+        task=task, imports=2, graph=digest(graph), client=client, counts=graph['counts'],
+        critical_path_state=graph['critical_path']['state'],
+    )
+    return digest(data) == digest(expected)
 
 
 def reconcile(folder, report, graph):
@@ -270,6 +284,8 @@ def reconcile(folder, report, graph):
                              tests=len(data.get('tests', [])))
         if digest(item) != digest(expected_item):
             raise ValueError('changed bootstrap check summary')
+        if label not in ('parity', 'reimport') and scope['parents']:
+            raise ValueError('unexpected bootstrap parent')
         if label in REQUIRED:
             valid = regression_valid(label, data, EXPECTED[label])
             if label == "recovery":
@@ -282,6 +298,10 @@ def reconcile(folder, report, graph):
         elif label == "inventory":
             valid = bool(
                 data["commands"]
+                and data['authority'] == 'inventory only; writer ownership unverified'
+                and data['revision'] == next(m['revision'] for m in graph['members'] if m['id'] == 'ozagia-bootstrap')
+                and digest([data['rejected'], data['unresolved']])
+                == digest([len(graph['rejected_rows']), len(graph['unresolved_dependencies'])])
                 and set(data["writer_evidence"]["boundaries"])
                 == {"outcome journal", "evidence records", "task run events", "source edits"}
                 and data["writer_evidence"]["project_journal"]["authority"] is None
@@ -297,12 +317,9 @@ def reconcile(folder, report, graph):
                 }
             )
         elif label == "parity":
-            valid = (
-                data["graph"] == digest(graph)
-                and data["imports"] == 2
-                and data["client"] == report["pins"]["client"]
-                and data["checks"] == dict(queue=True, brief=True, impact=True, critical_path=True)
-                and "bootstrap-inventory" in parents
+            valid = import_valid(
+                graph, report['pins']['client'], report['checks'].get('inventory', {}).get('record'),
+                evidence.get('inventory'), scope['parents'], data,
             )
         else:
             batch = parents.get("combined-ranges-v1", {})

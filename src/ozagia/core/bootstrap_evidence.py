@@ -252,6 +252,7 @@ SUITES = {
         "tests/test_mobile_projection.py",
         "tests/test_bootstrap_evidence.py::test_handover_report_drift",
         "tests/test_bootstrap_evidence.py::test_regression_identity",
+        "tests/test_bootstrap_evidence.py::test_import_identity",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
         "tests/test_media_handoff.py",
         "tests/test_media_impact.py",
@@ -270,7 +271,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 521,
+    "coordination": 532,
     "recovery": 1,
     "writers": 9,
 }

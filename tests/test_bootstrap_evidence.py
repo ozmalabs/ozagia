@@ -226,6 +226,38 @@ def test_regression_identity(monkeypatch, fault):
     assert not b.regression_valid('sample', data, 2)
 
 
+@pytest.mark.parametrize('fault', ['task', 'path', 'counts', 'verified', 'imports', 'grant', 'checks',
+                                   'parent', 'extra', 'client', 'graph'])
+def test_import_identity(fault):
+    from ozagia.core import bootstrap_review as b
+
+    graph = dict(edges=[{'from': name, 'kind': kind} for name, kind in (
+        ('ozma-sdk:a', 'depends_on'), ('other:b', 'impacts'), ('ozma-sdk:c', 'impacts'),
+        ('ozma-sdk:d', 'impacts'))], counts={'tasks': 4}, critical_path={'state': 'partial'})
+    parents = {'inventory': 'observed'}
+    data = dict(verified=True, checks=dict(queue=True, brief=True, impact=True, critical_path=True),
+                task='ozma-sdk:c', imports=2, graph=b.digest(graph), client='client', counts={'tasks': 4},
+                critical_path_state='partial')
+
+    def valid():
+        return b.import_valid(graph, 'client', 'inventory', 'observed', parents, data)
+
+    assert valid()
+    if fault == 'parent':
+        parents['other'] = parents.pop('inventory')
+    elif fault == 'extra':
+        parents['other'] = 'observed'
+    elif fault == 'checks':
+        data['checks']['queue'] = 1
+    else:
+        data.update({
+            'task': dict(task='ozma-sdk:d'), 'path': dict(critical_path_state='complete'),
+            'counts': dict(counts={}), 'verified': dict(verified=False), 'imports': dict(imports=2.0),
+            'grant': dict(dispatch_authorized=True), 'client': dict(client='other'), 'graph': dict(graph='other'),
+        }[fault])
+    assert not valid()
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest
