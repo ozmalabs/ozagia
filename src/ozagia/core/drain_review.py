@@ -146,6 +146,52 @@ def review_index(impl, queue, diagnoses, read):
     return digest([impl, queue, diagnoses])
 
 
+def frontier_index(state, graph, projected, impl, read):
+    """Rebuild every ranking input and require its active observation chain."""
+    from ozagia.core.media_delivery import git
+    from ozagia.core.renewal_review import _read, _unique
+    from ozagia.core.work_generation import evidence_requests, frontier, reconcile, trace
+
+    snapshot = graph['snapshot_digest']
+    raw = _read(state, 'frontier.json')
+    published = json.loads(raw, object_pairs_hook=_unique)
+    parents = {}
+    traces, requests, matches = [], [], []
+    inventories = {}
+
+    def confirm(project, kind, inputs, previous, result):
+        scope = dict(project=project, kind=kind, snapshot=snapshot, inputs=digest(inputs), parents=previous)
+        key = digest(scope)
+        row = read(key, kind)
+        require(row['digest'] == digest(result), 'changed frontier observation')
+        return key, row['digest']
+
+    for member in graph['members']:
+        project, revision = member['id'], member['revision']
+        report = trace(graph, projected, project)
+        first, proof = confirm(project, 'trace-v1', projected['verified_done'], {}, report)
+        request = evidence_requests(graph, project, report)
+        second, binding = confirm(project, 'requirements-v1', revision, {first: proof}, request)
+        pin = (member['root'], revision)
+        if pin not in inventories:
+            tree = git(member['root'], 'ls-tree', '-rz', '--name-only', revision)
+            inventories[pin] = set(tree.decode().split('\0'))
+        match = reconcile(request['requests'], inventories[pin])
+        third, resolved = confirm(project, 'references-v1', revision, {second: binding}, match)
+        parents.update({first: proof, second: binding, third: resolved})
+        traces.append(report)
+        requests.append(request)
+        matches.append(match)
+    result = frontier(traces, requests, matches)
+    key, _ = confirm('ozagia', 'frontier-v1', {}, parents, result)
+    tasks = [row['task'] for row in result['ranked']]
+    expected = dict(result, snapshot=snapshot, record=key)
+    require(len(tasks) == len(set(tasks)) and set(tasks) == impl['requirements'].keys()
+            and digest(published) == digest(expected) and raw == _read(state, 'frontier.json'),
+            'changed ranked requirements')
+    return digest(expected)
+
+
 def audit(state, portfolio, snapshot, runtime, observed):
     from ozagia.core.renewal_review import _unique
     def load(root, name):
@@ -186,6 +232,7 @@ def audit(state, portfolio, snapshot, runtime, observed):
 
     audit_link(state, snapshot, impl, queue, read)
     require(queue["packet_verified"] is True, "handover packet needs verification")
+    selection = digest([selection, frontier_index(state, graph, projected, impl, read)])
     from ozagia.core.bootstrap_review import audit_handover
     audit_handover(state / ('generated-' + snapshot), graph, load(state, 'bootstrap'),
                    impl, queue, review, read)

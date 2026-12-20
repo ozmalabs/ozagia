@@ -5,6 +5,64 @@ import json
 from ozagia.core.drain_review import audit, portfolio_index, review_index
 
 
+@pytest.mark.parametrize('fault', ['rank', 'omit', 'grant', 'parent', 'tree', 'plan', 'task', 'link', 'duplicate'])
+def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
+    from hashlib import sha256
+    from ozagia.core import media_delivery, work_generation as w
+    from ozagia.core.drain_review import frontier_index
+
+    plan = tmp_path / 'plan.md'
+    plan.write_text('A `a.py`\nB `b.py`\n')
+    member = dict(id='p', root=str(tmp_path), revision='r', plans=[dict(
+        id='plan', path=str(plan), digest=sha256(plan.read_bytes()).hexdigest())])
+    tasks = [dict(id=k, local_id=k, project='p', plan='plan', line=i, source='plan.md', summary=k)
+             for i, k in enumerate(('a', 'b'), 1)]
+    snap = 'a' * 64
+    graph = dict(snapshot_digest=snap, members=[member], tasks=tasks, edges=[])
+    queue = dict(snapshot_digest=snap, verified_done=[])
+    impl = dict(requirements={'a': {}, 'b': {}})
+    tree = b'a.py\0b.py\0'
+    monkeypatch.setattr(media_delivery, 'git', lambda *args: tree)
+    work = w.Worklist(tmp_path, snap, lambda jobs, done: dict(
+        selected=[j['id'] for j in jobs], dispatch_authorized=False, next_ms=None, deferred={}))
+    for _ in range(4):
+        w.portfolio(work, graph, queue, lambda _: {'a.py', 'b.py'})
+        assert work.execute()
+    w.portfolio(work, graph, queue, lambda _: {'a.py', 'b.py'})
+    path = tmp_path / 'frontier.json'
+    saved = json.loads(path.read_bytes())
+
+    def read(key, kind):
+        assert work.records[key]['kind'] == kind
+        return dict(digest=w.digest(work.results[key]))
+
+    def check():
+        return frontier_index(tmp_path, graph, queue, impl, read)
+
+    assert check() == w.digest(saved)
+    if fault == 'rank':
+        saved['ranked'].reverse()
+    if fault == 'omit':
+        saved['ranked'].pop()
+    if fault == 'grant':
+        saved['dispatch_authorized'] = 0
+    if fault == 'parent':
+        work.results[next(k for k, v in work.records.items() if v['kind'] == 'trace-v1')] = {}
+    if fault == 'tree':
+        tree = b'a.py\0'
+    if fault == 'plan':
+        plan.write_text('changed')
+    if fault == 'task':
+        del impl['requirements']['a']
+    if fault == 'link':
+        (tmp_path / 'other').hardlink_to(path)
+    path.write_text(json.dumps(saved))
+    if fault == 'duplicate':
+        path.write_text('{"approval":true,' + path.read_text()[1:])
+    with pytest.raises(ValueError):
+        check()
+
+
 def fixture():
     task = dict(
         id="a",
