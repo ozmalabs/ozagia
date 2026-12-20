@@ -364,6 +364,37 @@ def test_owner_repair(fault):
         m.validate(parent, {'candidate': 'test'}, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'scope', 'grant', 'patch', 'duplicate', 'status', 'drift'])
+def test_storage_bundle(fault):
+    from copy import deepcopy
+    from ozagia.core import storage_bundle as m
+
+    files = {name: 'hash' for name in (m.OWNER_TEST, m.storage_delivery.repair.FILE, m.storage_delivery.EXTRA)}
+    obs = {rev: dict(tests=['a', 'b'], failures=0) for rev in m.storage_owner.REVISIONS}
+    check = dict(comparisons={rev: dict(baseline=v) for rev, v in obs.items()})
+    result = deepcopy(m.report(files, check, obs))
+    rev = m.storage_owner.REV
+    if fault == 'valid':
+        m.validate(files, check, result)
+        return
+    if fault == 'missing':
+        del result['observations'][rev]
+    elif fault == 'scope':
+        result['files']['other'] = 'hash'
+    elif fault == 'grant':
+        result['publication_authorized'] = True
+    elif fault == 'patch':
+        result['patch'] = 'other'
+    elif fault == 'duplicate':
+        result['observations'][rev]['tests'][0] = 'b'
+    elif fault == 'status':
+        result['observations'][rev]['failures'] = False
+    elif fault == 'drift':
+        result['files'][m.OWNER_TEST] = 'other'
+    with pytest.raises(ValueError):
+        m.validate(files, check, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
