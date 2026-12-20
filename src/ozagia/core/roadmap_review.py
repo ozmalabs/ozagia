@@ -186,4 +186,8 @@ def register(work, graph, git):
                     "Q01 mandatory negatives",
                 ],
             )
+    if row["stage"] == "evidence_review":
+        from ozagia.core import measurement_review
+
+        measurement_review.register(work, entries, sdk, git)
     save(work.state / "implementation.json", stages)
