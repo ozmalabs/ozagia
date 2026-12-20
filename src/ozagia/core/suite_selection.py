@@ -265,8 +265,9 @@ def register(work, graph, git, packages):
     stages = json.loads((state / "implementation.json").read_bytes())
     if plans["snapshot"] != work.snapshot or stages["snapshot"] != work.snapshot:
         raise ValueError("stale requirement inventory")
-    from ozagia.core import prerequisite_suite
+    from ozagia.core import access_projection, prerequisite_suite
     prerequisite_suite.register(work, graph, stages, packages)
+    access_projection.register(work, graph, stages, packages)
     save(state / 'implementation.json', stages)
     parent = plans["jobs"].get("ozma-media", {}).get("criteria")
     if parent not in work.results:

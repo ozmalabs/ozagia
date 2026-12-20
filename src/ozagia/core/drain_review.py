@@ -284,8 +284,9 @@ def audit(state, portfolio, snapshot, runtime, observed):
     audit_link(state, snapshot, impl, queue, read)
     require(queue["packet_verified"] is True, "handover packet needs verification")
     ranking = frontier_index(state, graph, projected, impl, read)
-    from ozagia.core import prerequisite_suite
+    from ozagia.core import access_projection, prerequisite_suite
     prerequisite_suite.audit(graph, impl, queue, read)
+    access_projection.audit(graph, impl, queue, read)
     selection = digest([selection, ranking])
     operator = work_status_index(state, snapshot, ranking, diagnoses, observed, read)
     from ozagia.core.bootstrap_review import audit_handover

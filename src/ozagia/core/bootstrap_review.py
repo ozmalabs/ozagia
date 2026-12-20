@@ -105,6 +105,10 @@ REQUIRED = {
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         "test_checker_uses_verified_bytes",
+        *(f"test_access_projection[{fault}]" for fault in (
+            "valid", "grant", "input", "failed", "skip", "duplicate", "rename", "exit",
+            "parent", "scope", "verification", "queue", "snapshot"
+        )),
         *(f"test_prerequisite_inventory[{fault}]" for fault in (
             "valid", "rename", "duplicate", "skip", "exit", "input", "grant", "parent", "scope",
             "queue", "missing", "snapshot"
@@ -516,6 +520,8 @@ def decision_queue(work, stages, report, packet, check):
     queue = triage(stages, packet if ready else None, work)
     if ready and 'prerequisite_suite' in stages:
         queue['prerequisite_suite'] = stages['prerequisite_suite']
+    if ready and 'access_projection' in stages:
+        queue['access_projection'] = stages['access_projection']
     if ready and "candidate_review" in stages:
         queue["candidate_review"] = stages["candidate_review"]
     if ready and "dependent_evidence" in stages:
