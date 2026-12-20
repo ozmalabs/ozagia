@@ -206,7 +206,7 @@ def read_record(folder, key, snapshot):
 
 INVENTORIES = {
     'writers': 'fb793401a6083f8ed9823326db8ae0cd1252c06bb1a4b1f3fbc1c79d1f13e1fa',
-    'journal': 'dca7fe59231559c2ca551966603442b8bb2daa8bc742a549b9ce41babe746df3',
+    'journal': '441cd5fca2c72ff2970b0ffadc69c98b4ca0ad3128ae987f5080804f5cf53f10',
     'admission': '1ca959532048b09e016ece8ab6c84454e80c6fe09677cd1caa6677cb40d0bee9',
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',

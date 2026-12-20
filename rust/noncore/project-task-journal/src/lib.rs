@@ -83,6 +83,19 @@ pub struct CoordinatorState {
 }
 
 impl TaskAddress {
+    fn valid_components(&self) -> bool {
+        [
+            &self.portfolio_id,
+            &self.project_id,
+            &self.plan_id,
+            &self.task_id,
+        ]
+        .iter()
+        .all(|part| {
+            !part.is_empty() && part.trim() == part.as_str() && !part.chars().any(char::is_control)
+        })
+    }
+
     /// Collision-free journal key retaining all four owner namespaces.
     pub fn journal_key(&self) -> String {
         serde_json::to_string(self).expect("TaskAddress serialization is infallible")
@@ -1141,7 +1154,13 @@ impl State {
         if now < self.decision_floor
             && matches!(
                 event,
-                Event::Claim { .. } | Event::QualifiedClaim { .. } | Event::Commit { .. }
+                Event::Claim { .. }
+                    | Event::QualifiedClaim { .. }
+                    | Event::Commit { .. }
+                    | Event::CoordinatorControl {
+                        action: CoordinatorAction::Steer | CoordinatorAction::Resume,
+                        ..
+                    }
             )
         {
             return Err(Error::Fenced);
@@ -1250,18 +1269,7 @@ impl State {
                 if snapshot_digest.is_empty()
                     || snapshot_digest.trim() != snapshot_digest
                     || snapshot_digest.chars().any(char::is_control)
-                    || [
-                        &address.portfolio_id,
-                        &address.project_id,
-                        &address.plan_id,
-                        &address.task_id,
-                    ]
-                    .iter()
-                    .any(|part| {
-                        part.trim().is_empty()
-                            || part.trim() != part.as_str()
-                            || part.chars().any(char::is_control)
-                    })
+                    || !address.valid_components()
                     || source_revisions.is_empty()
                     || source_revisions.iter().any(|(source, version)| {
                         source.trim().is_empty()
@@ -1367,6 +1375,7 @@ impl State {
             } => {
                 validate_task_key(task)?;
                 if task != &address.journal_key()
+                    || !address.valid_components()
                     || snapshot_digest.is_empty()
                     || snapshot_digest.trim() != snapshot_digest
                     || snapshot_digest.chars().any(char::is_control)
@@ -1924,6 +1933,90 @@ mod tests {
         std::fs::write(&path, rewritten).unwrap();
         assert_eq!(journal.replay(), Err(Error::CorruptJournal));
         remove_journal(&journal);
+    }
+
+    #[test]
+    fn backdated_resume_preserves_pause_across_reopen() {
+        let journal = FileJournal::new(journal_path());
+        let pause = clock_control(CoordinatorAction::Pause, 0);
+        let resume = clock_control(CoordinatorAction::Resume, 1);
+        journal.append(&pause, 20).unwrap();
+        let bytes = std::fs::read(journal.path()).unwrap();
+        let reopened = FileJournal::new(journal.path());
+        assert_eq!(reopened.append(&resume, 19), Err(Error::Fenced));
+        assert_eq!(std::fs::read(journal.path()).unwrap(), bytes);
+        let state = reopened.replay().unwrap();
+        assert_eq!(
+            state.coordinator[&task_key("a")].status,
+            CoordinatorStatus::Paused
+        );
+        let first = reopened.append(&resume, 20).unwrap();
+        let retry = reopened.append(&resume, 19).unwrap();
+        assert!(retry.duplicate);
+        assert_eq!(first.record_hash, retry.record_hash);
+        reopened
+            .append(&clock_control(CoordinatorAction::Pause, 2), 1)
+            .unwrap();
+        assert_eq!(
+            reopened.append(&clock_control(CoordinatorAction::Resume, 3), 2),
+            Err(Error::Fenced)
+        );
+        reopened
+            .append(&clock_control(CoordinatorAction::Revoke, 3), 1)
+            .unwrap();
+        assert_eq!(
+            reopened.replay().unwrap().coordinator[&task_key("a")].status,
+            CoordinatorStatus::Revoked
+        );
+        remove_journal(&journal);
+    }
+
+    fn clock_control(action: CoordinatorAction, epoch: u64) -> Event {
+        let task = task_key("a");
+        Event::CoordinatorControl {
+            address: serde_json::from_str(&task).unwrap(),
+            task,
+            snapshot_digest: "snapshot".into(),
+            source_revisions: BTreeMap::from([("source".into(), "rev".into())]),
+            expected_revision: 0,
+            expected_epoch: epoch,
+            epoch: epoch + 1,
+            directive: (action == CoordinatorAction::Steer).then(|| "verify only".into()),
+            action,
+            approval_ref: "fixture:control".into(),
+            idempotency: format!("control-{epoch}"),
+            receipt: format!("receipt-{epoch}"),
+        }
+    }
+
+    #[test]
+    fn backdated_steer_preserves_directive_and_epoch() {
+        let mut state = seeded();
+        state
+            .apply(clock_control(CoordinatorAction::Pause, 0), 20)
+            .unwrap();
+        let before = state.clone();
+        let steer = clock_control(CoordinatorAction::Steer, 1);
+        assert_eq!(state.apply(steer.clone(), 19), Err(Error::Fenced));
+        assert_eq!(state, before);
+        state.apply(steer, 21).unwrap();
+        let current = &state.coordinator[&task_key("a")];
+        assert_eq!(current.epoch, 2);
+        assert_eq!(current.directive.as_deref(), Some("verify only"));
+    }
+
+    #[test]
+    fn control_rejects_empty_address_components() {
+        for invalid in ["", " ", "a\nb", "trailing "] {
+            let mut state = State::default();
+            let mut event = clock_control(CoordinatorAction::Pause, 0);
+            if let Event::CoordinatorControl { task, address, .. } = &mut event {
+                address.project_id = invalid.into();
+                *task = address.journal_key();
+            }
+            assert_eq!(state.apply(event, 1), Err(Error::InvalidAddress));
+            assert_eq!(state, State::default());
+        }
     }
 
     #[test]

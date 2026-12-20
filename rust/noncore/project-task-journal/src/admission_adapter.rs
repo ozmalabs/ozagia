@@ -123,16 +123,7 @@ pub fn prepare_control(state: &State, request: ControlRequest) -> Result<Event, 
     {
         return Err(ControlError::InvalidProvenance);
     }
-    if [
-        &request.address.portfolio_id,
-        &request.address.project_id,
-        &request.address.plan_id,
-        &request.address.task_id,
-    ]
-    .iter()
-    .any(|part| {
-        part.trim().is_empty() || part.trim() != part.as_str() || part.chars().any(char::is_control)
-    }) {
+    if !request.address.valid_components() {
         return Err(ControlError::InvalidProvenance);
     }
     let task = request.address.journal_key();
