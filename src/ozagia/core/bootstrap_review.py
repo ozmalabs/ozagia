@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_followup_history[{fault}]" for fault in ('valid','lost','duplicate','parent','grant','scope','evidence','no_log','blocked','interrupt','summary','wrong_pool')),
         *(f"test_serialized_preflight[{fault}]" for fault in ('counter','deadline','running','missing_log','duplicate_usage')),
         *(f"test_idle_resources[{fault}]" for fault in ('valid','global','project','pool','stream','deadline','journal','selected','policy','transfer','clock','legacy','rate','overdraw','bool')),
         *(f"test_scheduler_before_debit[{fault}]" for fault in ('valid','weight','duplicate','needs','running','capacity','remaining','deadline','pool','heavy','authority','unknown','duplicate_field')),

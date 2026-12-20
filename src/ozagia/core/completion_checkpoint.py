@@ -71,13 +71,14 @@ class CompletionGuard:
 
     def drain_evidence(self):
         """Bind verified observations and escalations to one summary at drain."""
+        from ozagia.core.followup_history import attention
         report = json.loads(_read(self.state, 'worklist.json'), object_pairs_hook=_unique)
         if report['snapshot'] != self.snapshot:
             raise ValueError('stale drain summary')
         results = _verify_report(self.state, self.snapshot, report, final=True)
         self.confirm_summary(digest(report))
         held = {**_held(report), **renewal_attention(self.state, self.snapshot),
-                **candidate_attention(self.state, self.snapshot)}
+                **candidate_attention(self.state, self.snapshot), **attention(self.state, self.snapshot)}
         return results, held, digest(report)
 
     def confirm_summary(self, expected):
