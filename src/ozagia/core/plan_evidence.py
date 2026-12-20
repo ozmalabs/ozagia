@@ -445,6 +445,9 @@ def register(work, graph, git, packages):
                         if work.results[key]["verified"]
                         else "verification_failed"
                     )
+    if 'ozmaos' in jobs:
+        from ozagia.core import heading_review
+        heading_review.register(work, graph, git, jobs['ozmaos']['criteria'], stages)
     save(work.state / "implementation.json", stages)
     save(
         work.state / "plan-evidence.json",
