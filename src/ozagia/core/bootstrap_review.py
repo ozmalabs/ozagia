@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '94a21fad1975435ae7311f818341c3cea1b47c4a87e52da66a484c99e78049e1',
+    'coordination': '74f32bdda776fa6e8a6a8555839e702d5274aa47676634c691b8b1405d0a0071',
 }
 
 
@@ -522,25 +522,53 @@ def triage(stages, packet, work):
 WRITE_GATE = "ozagia:ozagia-ui-001:G2"
 
 
+def review_binding(queue, summary):
+    """Check publication continuity before deferral. Full record review still runs at drain."""
+    from ozagia.core.connected_fixture import V76
+    if queue.get('snapshot') != V76:
+        return 'inventory_brief' not in queue and 'external_reviews' not in queue
+    packet = queue.get('independent_review')
+    external = queue.get('external_reviews')
+    brief = queue.get('inventory_brief')
+    return (
+        isinstance(packet, str) and bool(packet) and summary.get('candidate_packet') == packet
+        and isinstance(queue.get('packet_check'), str) and bool(queue['packet_check'])
+        and summary.get('status') == summary.get('packet_status') == 'observed'
+        and isinstance(external, dict) and external.get('packet') == packet
+        and isinstance(brief, dict) and set(brief) == {'record', 'sha256'}
+        and all(isinstance(v, str) and re.fullmatch('[a-f0-9]{64}', v) for v in brief.values())
+        and all(row.get('approval', False) is None and row.get('dispatch_authorized') is False
+                and row.get('live_handover') is False for row in (queue, summary, external))
+        and summary.get('queue_digest') == digest(queue)
+    )
+
+
 def withdraw_stale(state, snapshot, runtime):
     """Invalidate review pointers before a new generation can defer work."""
     queue = state / "decision-queue.json"
     handover = state / "handover-review.json"
     if not queue.exists() and not handover.exists():
         return
-    q, h = [json.loads(p.read_bytes()) if p.exists() else {} for p in (queue, handover)]
+    from ozagia.core.renewal_review import _unique
+    q, h = [json.loads(p.read_bytes(), object_pairs_hook=_unique) if p.exists() else {} for p in (queue, handover)]
     if (
         q.get("snapshot") == h.get("snapshot") == snapshot
         and q.get("pins") == h.get("pins")
-        and q.get("pins", {}).get("runtime") == runtime
+        and isinstance(q.get('pins'), dict) and q['pins'].get('runtime') == runtime
         and q.get("independent_review") == h.get("gate_packet")
         and q.get("packet_check") == h.get("packet_check")
         and q.get("packet_verified") is True
         and h.get("packet_verified") is True
         and h.get("consistent") is True
+        and review_binding(q, h)
     ):
         return
-    if q.get("independent_review") is None and h.get("gate_packet") is None:
+    if (q.get('independent_review') is None and h.get('gate_packet') is None
+            and 'inventory_brief' not in q and 'external_reviews' not in q
+            and 'queue_digest' not in h and q.get('packet_verified') is not True
+            and h.get('packet_verified') is not True
+            and all(row.get('approval') is None and row.get('dispatch_authorized', False) is False
+                    and row.get('live_handover', False) is False for row in (q, h))):
         return
     pending = dict(
         snapshot=snapshot,
@@ -728,12 +756,19 @@ def decision_queue(work, stages, report, packet, check):
     return queue
 
 
-def publish_review(work, stages, report, packet, check, brief=None):
+def publish_queue(work, stages, report, packet, check, brief=None):
+    from ozagia.core.connected_fixture import V76
+    if work.snapshot == V76 and brief is None:
+        packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
         queue['inventory_brief'] = brief
     save(work.state / "decision-queue.json", queue)
-    return queue["packet_verified"]
+    return queue
+
+
+def publish_review(work, stages, report, packet, check, brief=None):
+    return publish_queue(work, stages, report, packet, check, brief)['packet_verified']
 
 
 def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
@@ -789,6 +824,8 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         dispatch_authorized=False,
         live_handover=False,
     )
+    if 'inventory_brief' in expected:
+        summary['queue_digest'] = digest(expected)
     if digest(queue) != digest(expected) or digest(review) != digest(summary):
         raise ValueError("changed handover decisions or authority")
 
@@ -852,7 +889,9 @@ def register(work, graph):
     if work.snapshot == V76 and check in work.results and work.results[check].get('verified') is True:
         from ozagia.core import inventory_brief
         brief = inventory_brief.register(work, graph, packet, check)
-    ready = publish_review(work, stages, report, packet, check, brief)
+    queue = publish_queue(work, stages, report, packet, check, brief)
+    ready = queue['packet_verified']
+    binding = dict(queue_digest=digest(queue)) if 'inventory_brief' in queue else {}
     save(
         work.state / "handover-review.json",
         dict(
@@ -860,6 +899,7 @@ def register(work, graph):
             pins=report["pins"],
             record=key,
             gate_packet=packet if ready else None,
+            **binding,
             candidate_packet=packet,
             packet_check=check,
             packet_verified=ready,

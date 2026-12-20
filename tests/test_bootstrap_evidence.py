@@ -485,6 +485,56 @@ def test_inventory_brief(fault):
     assert brief['tests'] == {'portfolio': ['a'], 'writers': ['b']}
 
 
+@pytest.mark.parametrize('fault', ['valid', 'pending', 'packet', 'brief', 'grant', 'owner', 'check',
+                                   'summary', 'missing', 'pin'])
+def test_review_withdrawal(tmp_path, fault):
+    from ozagia.core import bootstrap_review as b
+    from ozagia.core.connected_fixture import V76
+
+    limits = dict(approval=None, dispatch_authorized=False, live_handover=False)
+    common = dict(snapshot=V76, pins=dict(runtime='r'), packet_verified=True, packet_check='check', **limits)
+    q = dict(common, independent_review='packet', inventory_brief=dict(record='a' * 64, sha256='b' * 64),
+             external_reviews=dict(packet='packet', gates={'B0': dict(owner=None)}, **limits))
+    h = dict(common, gate_packet='packet', candidate_packet='packet', consistent=True,
+             status='observed', packet_status='observed', queue_digest=b.digest(q))
+    if fault == 'pending':
+        q['independent_review'] = h['gate_packet'] = None
+        q['packet_verified'] = h['packet_verified'] = False
+    if fault == 'packet':
+        q['external_reviews']['packet'] = 'old'
+        h['queue_digest'] = b.digest(q)
+    if fault == 'brief':
+        q['inventory_brief']['record'] = 'c' * 64
+    if fault == 'grant':
+        q['dispatch_authorized'] = True
+        h['queue_digest'] = b.digest(q)
+    if fault == 'owner':
+        q['external_reviews']['gates']['B0']['owner'] = 'other'
+    if fault == 'check':
+        h['packet_check'] = 'old'
+    if fault == 'summary':
+        h['status'] = 'pending'
+    if fault == 'missing':
+        del q['inventory_brief']
+        h['queue_digest'] = b.digest(q)
+    queue, review = tmp_path / 'decision-queue.json', tmp_path / 'handover-review.json'
+    queue.write_text(json.dumps(q))
+    review.write_text(json.dumps(h))
+    for _ in range(2):
+        b.withdraw_stale(tmp_path, V76, 'new' if fault == 'pin' else 'r')
+        actual, summary = json.loads(queue.read_bytes()), json.loads(review.read_bytes())
+        if fault == 'valid':
+            assert actual == q and summary == h
+        else:
+            assert actual['independent_review'] is summary['gate_packet'] is None
+            assert 'inventory_brief' not in actual and 'external_reviews' not in actual
+            assert actual['dispatch_authorized'] is summary['packet_verified'] is False
+    work = Worklist(tmp_path, V76, None)
+    work.results.update(packet={}, check=dict(verified=True, packet='packet', **limits))
+    pending = b.publish_queue(work, dict(requirements={}), common, 'packet', 'check')
+    assert pending['independent_review'] is None and pending['packet_verified'] is False
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest
