@@ -3,6 +3,34 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['status', 'assertion', 'case', 'skip', 'dependency', 'exit'])
+def test_controller_hls(fault):
+    import json
+    from types import SimpleNamespace
+    from ozagia.core import controller_hls as h
+
+    proof = h.expected(True)
+    trace = (h.TEST + ':1888: in ' + h.CASE + '\nassert variant.status_code == 200\n'
+             'E   assert (404 == 200)\n<Response [404 Not Found]>.status_code\n')
+    proc = SimpleNamespace(returncode=1, stdout=(trace + json.dumps(proof)).encode())
+    assert h.inspect(proc, True) == proof
+    if fault == 'status':
+        trace = trace.replace('404', '500')
+    elif fault == 'assertion':
+        trace = trace.replace('variant', 'master')
+    elif fault == 'case':
+        proof['phases'][1][0] = 'other'
+    elif fault == 'skip':
+        proof['phases'][1][2] = 'skipped'
+    elif fault == 'dependency':
+        proof['fastapi'] = 'other'
+    else:
+        proc.returncode = 0
+    proc.stdout = (trace + json.dumps(proof)).encode()
+    with pytest.raises(ValueError):
+        h.inspect(proc, True)
+
+
 @pytest.mark.parametrize('fault', ['route', 'missing', 'skip', 'sample', 'engine', 'grant'])
 def test_hls_review(monkeypatch, fault):
     from ozagia.core import media_hls_review as hls
