@@ -41,19 +41,57 @@ print(json.dumps(dict(revisions=rows('SELECT owner,item,revision,hex(payload),di
     receipts=rows('SELECT owner,item,request_id,expected_revision,result_revision,digest,payload_bytes FROM receipts ORDER BY result_revision'),
     integrity=rows('PRAGMA integrity_check'))))"""
 
-DRIVER = """import subprocess,sys,json
+INVOKE = """import subprocess,sys,json
 def invoke(code,mode,expected=0):
     p=subprocess.run([sys.executable,'-IB','-c',code,mode],stdout=subprocess.PIPE,timeout=5)
     if p.returncode!=expected or (expected and p.stdout): raise ValueError('unexpected child result')
     return p.returncode if expected else json.loads(p.stdout)
-lost=invoke(sys.argv[1],'commit',73)
+"""
+DRIVER = (
+    INVOKE
+    + """lost=invoke(sys.argv[1],'commit',73)
 before=invoke(sys.argv[2],'before')
 retry=invoke(sys.argv[1],'retry')
 after=invoke(sys.argv[2],'after')
 print(json.dumps(dict(lost=lost,before=before,retry=retry,after=after)))"""
+)
 
 
-def exercise(member, git, state):
+PRECOMMIT = """import sys,os,json
+sys.path.insert(0,'/work/providers')
+from sqlite_reference import SqliteItemStore
+mode=sys.argv[1]
+with SqliteItemStore('/tmp/db') as store:
+    if mode in ('insert','commit'):
+        store.put('vector-owner','vector-note','vector-put-1',0,b'alpha')
+        seen=[]
+        def trace(sql):
+            if sql.startswith('INSERT INTO revisions'):
+                if mode=='insert': os._exit(74)
+                seen.append('revision')
+            if sql.startswith('INSERT INTO heads'): seen.append('head')
+            if sql.startswith('INSERT INTO receipts'): seen.append('receipt')
+            if sql=='COMMIT' and mode=='commit' and seen==['revision','head','receipt']:
+                os._exit(75)
+        store.db.set_trace_callback(trace)
+    result=store.put('vector-owner','vector-note','next',1,b'next')
+    print(json.dumps(dict(replayed=result.replayed,revision=result.revision)))"""
+
+
+def precommit_driver(cut):
+    exit_code = {"insert": 74, "commit": 75}[cut]
+    return (
+        INVOKE
+        + f"""cut=invoke(sys.argv[1],{cut!r},{exit_code})
+before=invoke(sys.argv[2],'before')
+retry=invoke(sys.argv[1],'retry')
+replay=invoke(sys.argv[1],'replay')
+after=invoke(sys.argv[2],'after')
+print(json.dumps(dict(cut=cut,before=before,retry=retry,replay=replay,after=after)))"""
+    )
+
+
+def exercise(member, git, state, *, cut=None):
     files = project_files(member, [SOURCE, VECTOR], git)
     with tempfile.TemporaryDirectory(dir=state) as tmp:
         for name, data in files.items():
@@ -89,8 +127,8 @@ def exercise(member, git, state):
                 "/usr/bin/python3",
                 "-IB",
                 "-c",
-                DRIVER,
-                WORKER,
+                DRIVER if cut is None else precommit_driver(cut),
+                WORKER if cut is None else PRECOMMIT,
                 READER,
             ],
             timeout=25,
@@ -129,7 +167,18 @@ def expected():
     )
 
 
-def verify(member, git, record, baseline):
+def expected_cut(cut):
+    original = expected()
+    return dict(
+        cut={"insert": 74, "commit": 75}[cut],
+        before=original["before"],
+        after=original["after"],
+        retry=dict(replayed=False, revision=2),
+        replay=dict(replayed=True, revision=2),
+    )
+
+
+def verify(member, git, record, baseline, *, cut=None):
     files = project_files(member, [SOURCE, VECTOR], git)
     pins = {k: sha256(v).hexdigest() for k, v in files.items()}
     if (
@@ -143,7 +192,17 @@ def verify(member, git, record, baseline):
         or record["dispatch_authorized"] is not False
     ):
         raise ValueError("unbound recovery evidence")
-    ok = digest(record["evidence"]) == digest(expected())
+    ok = digest(record["evidence"]) == digest(expected() if cut is None else expected_cut(cut))
+    if cut is not None:
+        return dict(
+            verified=ok,
+            cut=cut,
+            scope="SQLite item store only",
+            bridge_qualified=False,
+            approval=None,
+            acceptance=None,
+            dispatch_authorized=False,
+        )
     return dict(
         verified=ok,
         scope="SQLite item store only",
@@ -186,4 +245,43 @@ def register(work, member, git, job, stages):
             stage="evidence_review" if result["verified"] else "verification_failed",
             outstanding=result["outstanding"],
             bridge_qualified=False,
+        )
+        if result["verified"]:
+            register_cuts(work, member, git, row, base, check)
+
+
+def register_cuts(work, member, git, row, base, check):
+    cuts = {}
+    for cut in ("insert", "commit"):
+        scope = [TASK, member["revision"], cut, digest([PRECOMMIT, READER, precommit_driver(cut)])]
+        key = work.add(
+            "ozmaos",
+            "sqlite-cut-v1",
+            scope,
+            lambda c=cut: exercise(member, git, work.state, cut=c),
+            heavy=True,
+            parents=[base, check],
+        )
+        entry = cuts[cut] = dict(observation=key, status=work.records[key]["status"])
+        if key not in work.results:
+            continue
+        review = work.add(
+            "ozmaos",
+            "sqlite-cut-check-v1",
+            [scope, expected_cut(cut)],
+            lambda c=cut, k=key: verify(member, git, work.results[k], work.results[base], cut=c),
+            parents=[key, base],
+        )
+        entry.update(verification=review, status=work.records[review]["status"])
+        if review in work.results:
+            entry["status"] = (
+                "verified" if work.results[review]["verified"] is True else "verification_failed"
+            )
+    row["sqlite_cuts"] = cuts
+    statuses = {entry["status"] for entry in cuts.values()}
+    if statuses == {"verified"}:
+        row["outstanding"] = ["ODS reader and CAS", "Rust interoperability", "bridge failure cuts"]
+    else:
+        row["stage"] = next(
+            s for s in ("verification_failed", "interrupted", "blocked", "pending") if s in statuses
         )

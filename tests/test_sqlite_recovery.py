@@ -30,6 +30,46 @@ def test_recovery_scope_and_original_binding(monkeypatch):
         recovery.verify(*args)
 
 
+@pytest.mark.parametrize("cut,other", [("insert", "commit"), ("commit", "insert")])
+def test_precommit_requires_rollback_then_exactly_one_write(monkeypatch, cut, other):
+    args = sample(monkeypatch)
+    data = args[2]["evidence"] = recovery.expected_cut(cut)
+    result = recovery.verify(*args, cut=cut)
+    assert result["verified"] and not result["bridge_qualified"]
+    assert not recovery.verify(*args, cut=other)["verified"]
+    data["retry"]["replayed"] = True
+    assert not recovery.verify(*args, cut=cut)["verified"]
+    data["retry"]["replayed"] = False
+    data["before"]["receipts"] = data["after"]["receipts"]
+    assert not recovery.verify(*args, cut=cut)["verified"]
+
+
+def test_cut_jobs_keep_separate_results_and_hold_failed_review(monkeypatch):
+    class Work:
+        state = None
+
+        def __init__(self):
+            self.records = {}
+            self.results = {"base": {}}
+
+        def add(self, project, kind, scope, callback, **kwargs):
+            key = str(len(self.records))
+            self.records[key] = dict(status="observed")
+            self.results[key] = callback()
+            return key
+
+    work = Work()
+    monkeypatch.setattr(recovery, "exercise", lambda *args, cut: cut)
+    monkeypatch.setattr(
+        recovery, "verify", lambda m, g, record, b, cut: dict(verified=record == cut == "insert")
+    )
+    row = {}
+    recovery.register_cuts(work, dict(revision="r"), None, row, "base", "check")
+    assert row["stage"] == "verification_failed"
+    assert row["sqlite_cuts"]["insert"]["status"] == "verified"
+    assert row["sqlite_cuts"]["commit"]["status"] == "verification_failed"
+
+
 @pytest.mark.parametrize(
     "fault", ["duplicate", "lost", "changed", "stale", "boolean", "receipt", "integrity"]
 )
