@@ -84,9 +84,15 @@ def projection(member, phase, git):
 def run(member, phase, git, packages, scratch, *, overlay=None):
     test, files = projection(member, phase, git)
     if overlay is not None:
+        allowed = {
+            0: "controller/routing/formats.py",
+            4: "controller/delivery_offers.py",
+            6: "controller/media_workflow.py",
+            8: "controller/media_delivery.py",
+        }
         if (
-            phase != 8
-            or not set(overlay) <= {test, "controller/media_delivery.py"}
+            phase not in allowed
+            or not set(overlay) <= {test, allowed[phase]}
             or not set(overlay) <= files.keys()
         ):
             raise ValueError("unreviewed change")
@@ -231,4 +237,8 @@ def register(work, graph, git, packages):
                 from ozagia.core.endpoint_review import register as endpoint_review
 
                 endpoint_review(work, member, git, packages, task, row, record, check)
+            elif phase in (0, 4, 6) and work.results[check]["verified"]:
+                from ozagia.core.numeric_review import register as numeric_review
+
+                numeric_review(work, member, git, packages, task, row, record, check, phase)
     save(state / "implementation.json", stages)
