@@ -371,11 +371,14 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
             ),
             [batch, *proposals],
         )
-    from ozagia.core import candidate_review, connected_fixture
+    from ozagia.core import candidate_review, connected_fixture, dependent_evidence
 
     links = candidate_review.register(work, graph, queue, keys.get("parity"), pins, runtime, target)
     if links:
         impl["candidate_review"] = links
+        evidence = dependent_evidence.register(work, graph, impl)
+        if evidence:
+            impl["dependent_evidence"] = evidence
         if work.snapshot == connected_fixture.SNAP:
             link = connected_fixture.register(work, impl, keys, pins, runtime, target, Path(manifest).parent)
             if link:
