@@ -400,6 +400,52 @@ def test_writer_inventory(monkeypatch, fault):
     assert not b.writer_valid(graph, runtime, data)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'extra', 'cycle', 'grant', 'owner', 'pilot',
+                                   'approval', 'link', 'wrong_stage'])
+def test_external_reviews(fault):
+    from ozagia.core import bootstrap_review as b
+
+    prefix = 'ozagia-bootstrap:ozma-bootstrap-01:'
+    start = prefix + 'B0'
+    entry = dict(stage='evidence_review', gate_packet='packet')
+    stages = dict(requirements={start: entry})
+    gates = {}
+    for n, needs in enumerate([[], ['B0'], ['B0'], ['B1', 'B2', 'G2 for writes'], ['B1'],
+                               ['B3', 'B4'], ['B5', 'operator-approved live pilot']]):
+        name = 'B' + str(n)
+        labels, remaining = b.GATES[name]
+        gates[prefix + name] = dict(owner='unknown', acceptance=None, source='plan', line=n + 1,
+                                    needs=needs, blockers=[prefix + k if k.startswith('B') else k for k in needs],
+                                    evidence={k: dict(record=k) for k in labels}, remaining=remaining)
+    if fault == 'missing':
+        del gates[prefix + 'B2']
+    elif fault == 'extra':
+        gates['other'] = gates[start]
+    elif fault == 'cycle':
+        gates[start]['needs'] = ['B6']
+    elif fault == 'grant':
+        gates[start]['dispatch_authorized'] = True
+    elif fault == 'owner':
+        gates[start]['owner'] = 'inferred'
+    elif fault == 'pilot':
+        gates[prefix + 'B6']['evidence']['fixture'] = {}
+    elif fault == 'approval':
+        gates[start]['acceptance'] = True
+    elif fault == 'link':
+        entry['gate_packet'] = 'old'
+    elif fault == 'wrong_stage':
+        entry['stage'] = 'done'
+    if fault != 'valid':
+        with pytest.raises(ValueError):
+            b.external_reviews(stages, 'packet', gates)
+        return
+    result = b.external_reviews(stages, 'packet', gates)
+    assert result['first_review'] == start and not result['dispatch_authorized']
+    assert result['gates'][prefix + 'B3']['awaiting_acceptance'] == [prefix + 'B1', prefix + 'B2']
+    assert result['gates'][prefix + 'B6']['conditions'] == ['operator-approved live pilot']
+    assert all(v['acceptance'] is v['owner'] is None for v in result['gates'].values())
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest

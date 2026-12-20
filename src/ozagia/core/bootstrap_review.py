@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'de202464ea46373baf193c9c0e78598d185730e8e95295cd481a50b2493f1fb7',
+    'coordination': 'e939e3d9abca72b4279d0571608d5b0775f48a93b440f44fd0f90f583f3306db',
 }
 
 
@@ -616,7 +616,44 @@ def verify_packet(folder, graph, report, review_id, packet_id):
     )
 
 
+def external_reviews(stages, packet, gates):
+    """Describe the reviewed v76 holds. Never treat an evidence reference as acceptance."""
+    prefix = 'ozagia-bootstrap:ozma-bootstrap-01:'
+    dependencies = dict(B0=[], B1=['B0'], B2=['B0'], B3=['B1', 'B2', 'G2 for writes'],
+                        B4=['B1'], B5=['B3', 'B4'], B6=['B5', 'operator-approved live pilot'])
+    if set(gates) != {prefix + name for name in dependencies}:
+        raise ValueError('incomplete external review inventory')
+    requirements = stages['requirements']
+    links = {task: row['gate_packet'] for task, row in requirements.items() if 'gate_packet' in row}
+    if (links != {prefix + 'B0': packet}
+            or requirements[prefix + 'B0']['stage'] != 'evidence_review'):
+        raise ValueError('unbound inventory review')
+    rows = {}
+    for name, needs in dependencies.items():
+        task = prefix + name
+        gate = gates[task]
+        earlier = [prefix + dep for dep in needs if dep in dependencies]
+        conditions = [dep for dep in needs if dep not in dependencies]
+        labels, remaining = GATES[name]
+        if (gate['needs'] != needs or gate['blockers'] != earlier + conditions
+                or gate['owner'] != 'unknown' or gate['acceptance'] is not None
+                or set(gate['evidence']) != set(labels) or gate['remaining'] != remaining
+                or gate.get('dispatch_authorized', False) is not False):
+            raise ValueError('unexpected gate dependency or authority')
+        rows[task] = dict(owner=None, acceptance=None, awaiting_acceptance=earlier,
+                          conditions=conditions, evidence=gate['evidence'], review=remaining,
+                          source=gate['source'], line=gate['line'])
+    return dict(packet=packet, first_review=prefix + 'B0', gates=rows,
+                inventory_action='Name an accountable writer and obtain independent inventory acceptance',
+                write_requirements=[WRITE_GATE.rsplit(':', 1)[0] + ':' + k for k in ('D1', 'D5', 'D6', 'G2')],
+                external_authority=['trusted issuer and key custody', 'independent checkpoint storage',
+                                    'current authorized host lease', 'operator-approved live pilot',
+                                    'named scope owners, release, claim and rollback drill per lane'],
+                approval=None, dispatch_authorized=False, live_handover=False)
+
+
 def decision_queue(work, stages, report, packet, check):
+    from ozagia.core.connected_fixture import V76
     result = work.results.get(check, {})
     ready = (
         packet is not None
@@ -628,6 +665,8 @@ def decision_queue(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    if ready and work.snapshot == V76:
+        queue['external_reviews'] = external_reviews(stages, packet, work.results[packet]['gates'])
     if ready and 'prerequisite_suite' in stages:
         queue['prerequisite_suite'] = stages['prerequisite_suite']
     if ready and 'access_projection' in stages:
