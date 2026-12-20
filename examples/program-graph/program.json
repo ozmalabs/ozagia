@@ -1,0 +1,247 @@
+{
+  "authority": "graph",
+  "schema": "org.ozma.data.code-graph/1",
+  "head": "eb36c5d00d9c002720160622fc10a875bfd640a7984d4505124206264c40312d",
+  "history": {
+    "eb36c5d00d9c002720160622fc10a875bfd640a7984d4505124206264c40312d": {
+      "action": "import",
+      "parent": null,
+      "tree": {
+        "language": "rust",
+        "nodes": {
+          "00935eb84f8dcfb7bf662fb6": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "1070ce86ca4eba1ba232c4bc": {
+            "children": [],
+            "data": "Y291bnQ=",
+            "kind": "identifier"
+          },
+          "1277e0bc8d017065af077205": {
+            "children": [],
+            "data": "Zm4=",
+            "kind": "fn"
+          },
+          "151cfb6bf0b78427d7690920": {
+            "children": [],
+            "data": "Ym9vbA==",
+            "kind": "primitive_type"
+          },
+          "19def91f8eae5c0b5c52dee1": {
+            "children": [],
+            "data": "cHVi",
+            "kind": "pub"
+          },
+          "20337deb4a6ebf02b982adfd": {
+            "children": [],
+            "data": "YWRtaXR0ZWQ=",
+            "kind": "identifier"
+          },
+          "36746e049ee501c0cc2c6ce8": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "381d7033bdbc32d60c834b41": {
+            "children": [
+              "9b43a88846210c0abe90b317"
+            ],
+            "kind": "document"
+          },
+          "3de539e4c8ed378217f96793": {
+            "children": [
+              "f05de09913995ea8312d86a2",
+              "f99f37247e38efea335fb2f4",
+              "f0c6af8fa5479c6dbf731ee7",
+              "91ee47ee322436c68dc8171b",
+              "be043af3fc042daa15be6bb2"
+            ],
+            "kind": "block"
+          },
+          "4d193b3a619fd524846087c6": {
+            "children": [],
+            "data": "Cg==",
+            "kind": "gap"
+          },
+          "578dd06f499fe16438ee485a": {
+            "children": [],
+            "data": "Ly8=",
+            "kind": "//"
+          },
+          "5ad81e14ac36f29e9db998c7": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "5b2e21996893f2fb0cfd7df1": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "649e746ea4d1eb881971c3f4": {
+            "children": [
+              "ecb4b680276ea133e4d9d2b8",
+              "7cd69e8c80b9027bd376847e",
+              "9af0c0648c440df015cf1f02"
+            ],
+            "kind": "parameters"
+          },
+          "670cf7ff8ea2dd5b0b973414": {
+            "children": [],
+            "data": "PD0=",
+            "kind": "<="
+          },
+          "6c5bb3f2a621c5fe68f0f92f": {
+            "children": [],
+            "data": "OA==",
+            "kind": "integer_literal"
+          },
+          "7cd69e8c80b9027bd376847e": {
+            "children": [
+              "1070ce86ca4eba1ba232c4bc",
+              "f06f2b9fc1b239271a94a3db",
+              "b5148831ab5bdb9323daa616",
+              "d281524d3d470adc31190ef8"
+            ],
+            "kind": "parameter"
+          },
+          "8ae657fd787468591c66e211": {
+            "children": [],
+            "data": "LT4=",
+            "kind": "->"
+          },
+          "9050c3ef9765512a8197540f": {
+            "children": [],
+            "data": "Cg==",
+            "kind": "gap"
+          },
+          "91ee47ee322436c68dc8171b": {
+            "children": [],
+            "data": "Cg==",
+            "kind": "gap"
+          },
+          "9a8744fa4bdf3592759bef60": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "9af0c0648c440df015cf1f02": {
+            "children": [],
+            "data": "KQ==",
+            "kind": ")"
+          },
+          "9b43a88846210c0abe90b317": {
+            "children": [
+              "b89b9c6912570337215c9c96",
+              "9050c3ef9765512a8197540f",
+              "eb0e9e2f99e9a4e49db3cc5e",
+              "4d193b3a619fd524846087c6"
+            ],
+            "kind": "source_file"
+          },
+          "a0f41eaaab684dfa51f2f5db": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "b5148831ab5bdb9323daa616": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "b89b9c6912570337215c9c96": {
+            "children": [
+              "578dd06f499fe16438ee485a",
+              "edf3081df182fb791df378aa"
+            ],
+            "kind": "line_comment"
+          },
+          "be043af3fc042daa15be6bb2": {
+            "children": [],
+            "data": "fQ==",
+            "kind": "}"
+          },
+          "c2bed5c7d020fc75647f1f6b": {
+            "children": [],
+            "data": "Y291bnQ=",
+            "kind": "identifier"
+          },
+          "c72aea2ad71f4da6a5e412f4": {
+            "children": [],
+            "data": "IA==",
+            "kind": "gap"
+          },
+          "d281524d3d470adc31190ef8": {
+            "children": [],
+            "data": "dTMy",
+            "kind": "primitive_type"
+          },
+          "eb0e9e2f99e9a4e49db3cc5e": {
+            "children": [
+              "fc3f2cc97d4a2c72b0a42dbb",
+              "5ad81e14ac36f29e9db998c7",
+              "1277e0bc8d017065af077205",
+              "36746e049ee501c0cc2c6ce8",
+              "20337deb4a6ebf02b982adfd",
+              "649e746ea4d1eb881971c3f4",
+              "9a8744fa4bdf3592759bef60",
+              "8ae657fd787468591c66e211",
+              "5b2e21996893f2fb0cfd7df1",
+              "151cfb6bf0b78427d7690920",
+              "c72aea2ad71f4da6a5e412f4",
+              "3de539e4c8ed378217f96793"
+            ],
+            "kind": "function_item"
+          },
+          "ecb4b680276ea133e4d9d2b8": {
+            "children": [],
+            "data": "KA==",
+            "kind": "("
+          },
+          "edf3081df182fb791df378aa": {
+            "children": [],
+            "data": "IFByb2plY3RlZCBmcm9tIHByb2dyYW0uanNvbi4gS2VlcCB0aGlzIGZpbGUgYnVpbGRhYmxlIGJ5IHBsYWluIENhcmdvLg==",
+            "kind": "gap"
+          },
+          "f05de09913995ea8312d86a2": {
+            "children": [],
+            "data": "ew==",
+            "kind": "{"
+          },
+          "f06f2b9fc1b239271a94a3db": {
+            "children": [],
+            "data": "Og==",
+            "kind": ":"
+          },
+          "f0c6af8fa5479c6dbf731ee7": {
+            "children": [
+              "c2bed5c7d020fc75647f1f6b",
+              "a0f41eaaab684dfa51f2f5db",
+              "670cf7ff8ea2dd5b0b973414",
+              "00935eb84f8dcfb7bf662fb6",
+              "6c5bb3f2a621c5fe68f0f92f"
+            ],
+            "kind": "binary_expression"
+          },
+          "f99f37247e38efea335fb2f4": {
+            "children": [],
+            "data": "CiAgICA=",
+            "kind": "gap"
+          },
+          "fc3f2cc97d4a2c72b0a42dbb": {
+            "children": [
+              "19def91f8eae5c0b5c52dee1"
+            ],
+            "kind": "visibility_modifier"
+          }
+        },
+        "parser_status": "available",
+        "path": "src/lib.rs",
+        "root": "381d7033bdbc32d60c834b41"
+      }
+    }
+  },
+  "version": 1
+}

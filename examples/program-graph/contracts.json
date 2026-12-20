@@ -1,0 +1,8 @@
+[
+  {
+    "requirement": "Admit a count of eight and reject a count of nine.",
+    "target_node": "20337deb4a6ebf02b982adfd",
+    "test": "admission_boundary",
+    "assumptions": ["Count is an unsigned 32-bit value", "Native host, default features"]
+  }
+]
