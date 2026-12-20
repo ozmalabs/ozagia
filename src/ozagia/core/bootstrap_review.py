@@ -110,7 +110,8 @@ REQUIRED = {
             "missing", "grant", "duplicate", "linked"
         )),
         *(f"test_frontier_reconstruction[{fault}]" for fault in (
-            "rank", "omit", "grant", "parent", "tree", "plan", "task", "link", "duplicate"
+            "rank", "omit", "grant", "parent", "tree", "plan", "task", "link", "duplicate",
+            "swapped", "affected", "dependency", "observation"
         )),
         *(f"test_only_state_changes_schedule_wake[{case}]" for case in (
             "skipped", "invalid", "duplicate", "mixed", "mismatch", "matched"

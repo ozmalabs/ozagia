@@ -56,7 +56,8 @@ def test_operator_work_status(tmp_path, fault):
         check()
 
 
-@pytest.mark.parametrize('fault', ['rank', 'omit', 'grant', 'parent', 'tree', 'plan', 'task', 'link', 'duplicate'])
+@pytest.mark.parametrize('fault', ['rank', 'omit', 'grant', 'parent', 'tree', 'plan', 'task', 'link', 'duplicate',
+                                   'swapped', 'affected', 'dependency', 'observation'])
 def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
     from hashlib import sha256
     from ozagia.core import media_delivery, work_generation as w
@@ -73,7 +74,13 @@ def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
     queue = dict(snapshot_digest=snap, verified_done=[])
     impl = dict(requirements={'a': {}, 'b': {}})
     tree = b'a.py\0b.py\0'
-    monkeypatch.setattr(media_delivery, 'git', lambda *args: tree)
+    def git(root, op, *args):
+        if op == 'ls-tree':
+            return tree
+        if op == 'cat-file':
+            return b'0'
+        return plan.read_bytes() if args[-1] == 'r:plan.md' else b''
+    monkeypatch.setattr(media_delivery, 'git', git)
     work = w.Worklist(tmp_path, snap, lambda jobs, done: dict(
         selected=[j['id'] for j in jobs], dispatch_authorized=False, next_ms=None, deferred={}))
     for _ in range(4):
@@ -82,6 +89,13 @@ def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
     w.portfolio(work, graph, queue, lambda _: {'a.py', 'b.py'})
     path = tmp_path / 'frontier.json'
     saved = json.loads(path.read_bytes())
+    from ozagia.core.implementation import inspect_requirement
+    index = {t['id']: t for t in tasks}
+    for row in saved['ranked']:
+        key = work.add('p', 'requirement-check-v1', row,
+                       lambda item=row: inspect_requirement(item, member, index, {}, git))
+        impl['requirements'][row['task']] = dict(check=key, affected=1, dependencies={})
+    assert work.execute()
 
     def read(key, kind):
         assert work.records[key]['kind'] == kind
@@ -91,6 +105,15 @@ def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
         return frontier_index(tmp_path, graph, queue, impl, read)
 
     assert check() == w.digest(saved)
+    first = impl['requirements']['a']
+    if fault == 'swapped':
+        first['check'] = impl['requirements']['b']['check']
+    if fault == 'affected':
+        first['affected'] = True
+    if fault == 'dependency':
+        first['dependencies'] = {'b': {'status': 'proposed'}}
+    if fault == 'observation':
+        work.results[first['check']]['anchor'] = 'different'
     if fault == 'rank':
         saved['ranked'].reverse()
     if fault == 'omit':

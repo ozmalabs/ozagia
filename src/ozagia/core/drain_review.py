@@ -148,6 +148,8 @@ def review_index(impl, queue, diagnoses, read):
 
 def frontier_index(state, graph, projected, impl, read):
     """Rebuild every ranking input and require its active observation chain."""
+    from functools import lru_cache
+    from ozagia.core.implementation import inspect_requirement
     from ozagia.core.media_delivery import git
     from ozagia.core.renewal_review import _read, _unique
     from ozagia.core.work_generation import evidence_requests, frontier, reconcile, trace
@@ -189,6 +191,24 @@ def frontier_index(state, graph, projected, impl, read):
     require(len(tasks) == len(set(tasks)) and set(tasks) == impl['requirements'].keys()
             and digest(published) == digest(expected) and raw == _read(state, 'frontier.json'),
             'changed ranked requirements')
+    members = {member['id']: member for member in graph['members']}
+    index = {task['id']: task for task in graph['tasks']}
+    edges = {}
+    for edge in graph['edges']:
+        if edge['kind'] == 'depends_on':
+            edges.setdefault(edge['from'], []).append(edge['to'])
+    # Share pinned plan blobs only for this inspection, never across drains.
+    pinned_git = lru_cache(maxsize=16)(git)
+    for row in result['ranked']:
+        task = row['task']
+        project = index[task]['project']
+        entry = impl['requirements'][task]
+        checked = inspect_requirement(row, members[project], index, edges, pinned_git)
+        check, _ = confirm(project, 'requirement-check-v1', row, {}, checked)
+        require(entry['check'] == check and type(entry['affected']) is int
+                and entry['affected'] == len(row['affected'])
+                and digest(entry['dependencies']) == digest(checked['prerequisites']),
+                'changed requirement decomposition')
     return digest(expected)
 
 
