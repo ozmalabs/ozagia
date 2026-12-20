@@ -351,6 +351,55 @@ def test_recovery_witness(fault):
     assert not r.valid(data)
 
 
+@pytest.mark.parametrize('fault', ['command', 'tool', 'candidate', 'anchor', 'blob', 'journal',
+                                   'scope', 'grant', 'member', 'count'])
+def test_writer_inventory(monkeypatch, fault):
+    from hashlib import sha256
+    from ozagia.core import bootstrap_review as b, media_delivery
+
+    raw = b'fixture'
+    runtime = 'a' * 40
+    member = dict(revision=b.WRITER_TREE, plans=[], omissions=[])
+    graph = dict(members=[dict(member, id='ozagia-bootstrap', root='.')], rejected_rows=[],
+                 unresolved_dependencies=['range'])
+    boundary = dict(path='writer.py', sha256=sha256(raw).hexdigest(), anchors={'write': [1]})
+    journal = dict(path='README.md', sha256=sha256(raw).hexdigest(), authority=None, production_writer='unverified')
+    evidence = dict(boundaries={'source edits': boundary}, project_journal=journal, scope='static')
+    data = dict(revision=b.WRITER_TREE, authority='inventory only; writer ownership unverified',
+                members={'ozagia-bootstrap': member}, unresolved=1, rejected=0, commands={'cli': 'main'},
+                tools=['tool.py'], writer_candidates=['writer.py'], writer_evidence=evidence)
+    monkeypatch.setattr(b, 'WRITER_PINS', {key: b.digest(data[key]) for key in b.WRITER_PINS})
+    changed = False
+
+    def git(root, op, kind, ref):
+        assert (op, kind) == ('cat-file', 'blob')
+        return b'changed' if changed and ref == runtime + ':writer.py' else raw
+
+    monkeypatch.setattr(media_delivery, 'git', git)
+    assert b.writer_valid(graph, runtime, data)
+    if fault == 'command':
+        data['commands']['cli'] = 'other'
+    elif fault == 'tool':
+        data['tools'].clear()
+    elif fault == 'candidate':
+        data['writer_candidates'].clear()
+    elif fault == 'anchor':
+        boundary['anchors']['write'][0] += 1
+    elif fault == 'blob':
+        changed = True
+    elif fault == 'journal':
+        journal['authority'] = 'claimed'
+    elif fault == 'scope':
+        evidence['scope'] = 'live'
+    elif fault == 'grant':
+        data['dispatch_authorized'] = True
+    elif fault == 'member':
+        member['revision'] = runtime
+    else:
+        data['unresolved'] = True
+    assert not b.writer_valid(graph, runtime, data)
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest

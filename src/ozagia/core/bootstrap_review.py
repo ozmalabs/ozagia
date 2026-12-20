@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '1578e3ab39c489f983e59561e3f5ec0321b309ee6f12b5a743e4001773078031',
+    'coordination': 'de202464ea46373baf193c9c0e78598d185730e8e95295cd481a50b2493f1fb7',
 }
 
 
@@ -226,6 +226,44 @@ def regression_valid(label, data, expected):
         and set(REQUIRED[label]) <= {test.split('::')[-1] for test in names}
         and re.fullmatch('[0-9a-f]{64}', data['log_sha256']) is not None
     )
+
+
+# Independently reviewed inventory for the pinned Ozagia tree. A source change
+# requires fresh review even when the set of transaction names is unchanged.
+WRITER_TREE = '1cfe6adfc81e6405b35d9d700b011cc634e09fac'
+WRITER_PINS = {
+    'commands': 'fc566c1d3ef4b7b8fbeb9c6704b8762c67a5d6265e23ac2ec150a532858b3fa7',
+    'tools': '24b5eea79b4dfc585af10f20eea5ac96d83880377bdd792bc50816deb5298713',
+    'writer_candidates': 'a50d90ff8248781d72b66a77edea1d69ad6874292a3668ae1d5f241b13f28495',
+    'writer_evidence': 'ecd32283ee7a4ffc49ec4adde1f9c8c9f35ae45ede2b6cda8c89f19abcfdb454',
+}
+
+
+def writer_valid(graph, runtime, data):
+    from hashlib import sha256
+    from pathlib import Path
+    from ozagia.core.media_delivery import git
+
+    member, = [m for m in graph['members'] if m['id'] == 'ozagia-bootstrap']
+    expected = dict(revision=WRITER_TREE, authority='inventory only; writer ownership unverified',
+                    members={m['id']: dict(revision=m['revision'], plans=[p['id'] for p in m['plans']],
+                                           omissions=m['omissions']) for m in graph['members']},
+                    rejected=len(graph['rejected_rows']), unresolved=len(graph['unresolved_dependencies']))
+    if (member['revision'] != WRITER_TREE or not re.fullmatch('[0-9a-f]{40}', runtime)
+            or digest({k: v for k, v in data.items() if k not in WRITER_PINS}) != digest(expected)
+            or any(digest(data.get(k)) != pin for k, pin in WRITER_PINS.items())):
+        return False
+    evidence = data['writer_evidence']
+    journal = evidence['project_journal']
+    if journal['authority'] is not None or journal['production_writer'] != 'unverified':
+        return False
+    for row in [*evidence['boundaries'].values(), journal]:
+        path = row['path']
+        source = git(Path(member['root']), 'cat-file', 'blob', WRITER_TREE + ':' + path)
+        deployed = git(Path(__file__).resolve().parents[3], 'cat-file', 'blob', runtime + ':' + path)
+        if deployed != source or sha256(source).hexdigest() != row['sha256']:
+            return False
+    return True
 
 
 def import_valid(graph, client, inventory_id, inventory_digest, parents, data):
@@ -352,26 +390,7 @@ def reconcile(folder, report, graph):
                 from ozagia.core.recovery_witness import valid as recovery_valid
                 valid = valid and recovery_valid(data)
         elif label == "inventory":
-            valid = bool(
-                data["commands"]
-                and data['authority'] == 'inventory only; writer ownership unverified'
-                and data['revision'] == next(m['revision'] for m in graph['members'] if m['id'] == 'ozagia-bootstrap')
-                and digest([data['rejected'], data['unresolved']])
-                == digest([len(graph['rejected_rows']), len(graph['unresolved_dependencies'])])
-                and set(data["writer_evidence"]["boundaries"])
-                == {"outcome journal", "evidence records", "task run events", "source edits"}
-                and data["writer_evidence"]["project_journal"]["authority"] is None
-                and data["writer_evidence"]["project_journal"]["production_writer"] == "unverified"
-                and data["members"]
-                == {
-                    m["id"]: dict(
-                        revision=m["revision"],
-                        plans=[p["id"] for p in m["plans"]],
-                        omissions=m["omissions"],
-                    )
-                    for m in graph["members"]
-                }
-            )
+            valid = writer_valid(graph, report['pins']['runtime'], data)
         elif label == "parity":
             valid = import_valid(
                 graph, report['pins']['client'], report['checks'].get('inventory', {}).get('record'),
