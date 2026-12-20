@@ -280,7 +280,12 @@ def register_cuts(work, member, git, row, base, check):
     row["sqlite_cuts"] = cuts
     statuses = {entry["status"] for entry in cuts.values()}
     if statuses == {"verified"}:
+        from ozagia.core import rust_storage_review
+
         row["outstanding"] = ["ODS reader and CAS", "Rust interoperability", "bridge failure cuts"]
+        rust_storage_review.register(
+            work, member, git, row, base, [v["verification"] for v in cuts.values()]
+        )
     else:
         row["stage"] = next(
             s for s in ("verification_failed", "interrupted", "blocked", "pending") if s in statuses

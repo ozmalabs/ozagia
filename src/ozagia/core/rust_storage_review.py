@@ -1,0 +1,242 @@
+"""Offline, named Rust reference tests against the same vectors as Python."""
+
+import ast
+from hashlib import sha256
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from ozagia.core.plan_evidence import PINS, SQLITE, project_files
+
+RUST = "core/ozmad/src/sqlite_item_store.rs"
+TESTS = (
+    "sqlite_provider_matches_shared_storage_vector_across_reopen",
+    "changed_request_id_body_conflicts_after_reopen_across_rust_providers",
+    "file_entry_move_matches_shared_vector_across_rust_stores_and_reopen",
+)
+PREFIX = "sqlite_item_store::tests::"
+FILES = [RUST, "Cargo.lock", "core/ozmad/Cargo.toml", *SQLITE]
+PYTHON = (
+    "test_shared_storage_vector_matches_sqlite_provider_observables",
+    "test_shared_request_id_conflict_vector_survives_reopen",
+    "test_shared_file_entry_move_vector_matches_after_reopen",
+)
+
+
+def run(member, git, scratch):
+    if member["id"] != "ozmaos" or member["revision"] != PINS["ozmaos"][1]:
+        raise ValueError("unreviewed provider")
+    root = Path(member["root"])
+    home = Path.home()
+    tools = home / ".rustup/toolchains/stable-x86_64-unknown-linux-gnu"
+    files = project_files(member, FILES, git)
+    with tempfile.TemporaryDirectory(dir=scratch) as tmp:
+        work = Path(tmp) / "src"
+        work.mkdir()
+        target = Path(tmp) / "target"
+        target.mkdir()
+        with subprocess.Popen(
+            ["git", "-C", root, "archive", "--format=tar", member["revision"]],
+            stdout=subprocess.PIPE,
+        ) as proc:
+            subprocess.run(
+                ["tar", "-xf", "-", "-C", work], stdin=proc.stdout, check=True, timeout=30
+            )
+            if proc.wait(timeout=5):
+                raise ValueError("projection failed")
+        if any((work / p).read_bytes() != raw for p, raw in files.items()):
+            raise ValueError("changed projection")
+        cmd = [
+            "bwrap",
+            "--unshare-all",
+            "--die-with-parent",
+            "--ro-bind",
+            "/usr",
+            "/usr",
+            "--symlink",
+            "usr/lib",
+            "/lib",
+            "--symlink",
+            "usr/lib64",
+            "/lib64",
+            "--symlink",
+            "usr/bin",
+            "/bin",
+            "--proc",
+            "/proc",
+            "--dev",
+            "/dev",
+            "--tmpfs",
+            "/tmp",
+            "--ro-bind",
+            work,
+            "/work",
+            "--bind",
+            target,
+            "/target",
+            "--ro-bind",
+            tools,
+            "/tools",
+            "--ro-bind",
+            home / ".cargo/registry",
+            "/cargo/registry",
+            "--chdir",
+            "/work",
+            "--clearenv",
+        ]
+        for k, v in dict(
+            PATH="/tools/bin:/usr/bin",
+            HOME="/tmp",
+            CARGO_HOME="/cargo",
+            CARGO_NET_OFFLINE="true",
+            CC="/usr/bin/gcc",
+            CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER="/usr/bin/gcc",
+            CARGO_BUILD_JOBS="1",
+            CARGO_INCREMENTAL="0",
+            CARGO_PROFILE_TEST_DEBUG="0",
+            CARGO_TARGET_DIR="/target",
+            TMPDIR="/tmp",
+        ).items():
+            cmd += ["--setenv", k, v]
+        raw = subprocess.check_output(
+            [
+                *cmd,
+                "/tools/bin/cargo",
+                "test",
+                "--quiet",
+                "--locked",
+                "--offline",
+                "-j1",
+                "-p",
+                "ozmad",
+                "--features",
+                "sqlite-provider",
+                "--lib",
+                "--",
+                "--format=pretty",
+                "--exact",
+                "--test-threads=1",
+                *[PREFIX + t for t in TESTS],
+            ],
+            timeout=190,
+        )
+        python = subprocess.check_output(
+            [
+                *cmd[: cmd.index("--bind")],
+                "--chdir",
+                "/work/providers",
+                "--clearenv",
+                "/usr/bin/python3",
+                "-IB",
+                "-c",
+                "import sys,unittest;sys.path.insert(0,'/work/providers');unittest.main(module=None,verbosity=2)",
+                *["test_sqlite_reference.SqliteReferenceTests." + n for n in PYTHON],
+            ],
+            stderr=subprocess.STDOUT,
+            timeout=20,
+        )
+    return dict(
+        revision=member["revision"],
+        inputs={k: sha256(v).hexdigest() for k, v in files.items()},
+        log=raw.decode(),
+        python=python.decode(),
+        approval=None,
+        dispatch_authorized=False,
+    )
+
+
+def check_logs(rust, python):
+    expected = ["running 3 tests", *[f"test {PREFIX}{name} ... ok" for name in sorted(TESTS)], ""]
+    lines = rust.strip().splitlines()
+    if lines[:-1] != expected or not re.fullmatch(
+        r"test result: ok\. 3 passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in [0-9.]+s",
+        lines[-1],
+    ):
+        raise ValueError("unexpected Rust inventory")
+    lines = python.strip().splitlines()
+    names = [
+        f"{name} (test_sqlite_reference.SqliteReferenceTests.{name}) ... ok" for name in PYTHON
+    ]
+    if (
+        lines[:3] != names
+        or len(lines) != 8
+        or lines[3] != ""
+        or lines[4] != "-" * 70
+        or not re.fullmatch(r"Ran 3 tests in [0-9.]+s", lines[5])
+        or lines[6:] != ["", "OK"]
+    ):
+        raise ValueError("unexpected Python inventory")
+
+
+def verify(member, git, record, base):
+    files = project_files(member, FILES, git)
+    pins = {k: sha256(v).hexdigest() for k, v in files.items()}
+    if (
+        record["inputs"] != pins
+        or record["revision"] != member["revision"]
+        or base["revision"] != member["revision"]
+        or base["digests"] != {p: pins[p] for p in SQLITE}
+        or record["approval"] is not None
+        or record["dispatch_authorized"] is not False
+    ):
+        raise ValueError("unbound vector comparison")
+    check_logs(record["log"], record["python"])
+    tree = ast.parse(files[SQLITE[1]])
+    rust = files[RUST].decode()
+    pairs = []
+    for path, rs, py in zip(SQLITE[2:], TESTS, PYTHON, strict=True):
+        (fn,) = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == py]
+        refs = [
+            n.value
+            for n in ast.walk(fn)
+            if isinstance(n, ast.Constant)
+            and isinstance(n.value, str)
+            and n.value.startswith("docs/test-vectors/")
+        ]
+        block = rust.split("    fn " + rs + "() {", 1)[1].split("\n    }", 1)[0]
+        if refs != [path] or re.findall(r'include_str!\(\s*"([^"]+)"\s*\)', block) != [
+            "../../../" + path
+        ]:
+            raise ValueError("changed vector reference")
+        pairs.append(dict(vector=path, sha256=pins[path], rust=PREFIX + rs, python=py))
+    return dict(
+        verified=True,
+        pairs=pairs,
+        scope="shared reference vectors only",
+        bridge_qualified=False,
+        database_interchange="unassessed",
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+    )
+
+
+def register(work, member, git, row, base, parents):
+    scope = [member["revision"], TESTS, PYTHON, sha256(Path(__file__).read_bytes()).hexdigest()]
+    key = work.add(
+        "ozmaos",
+        "rust-storage-v1",
+        scope,
+        lambda: run(member, git, work.state),
+        heavy=True,
+        parents=[base, *parents],
+    )
+    row["shared_vectors"] = dict(observation=key, status=work.records[key]["status"])
+    if key not in work.results:
+        return
+    check = work.add(
+        "ozmaos",
+        "rust-storage-check-v1",
+        scope,
+        lambda: verify(member, git, work.results[key], work.results[base]),
+        parents=[key, base],
+    )
+    row["shared_vectors"].update(verification=check, status=work.records[check]["status"])
+    if check in work.results and work.results[check]["verified"] is True:
+        row["shared_vectors"]["status"] = "verified"
+        row["outstanding"] = [
+            "ODS reader and CAS",
+            "Rust/Python database interchange",
+            "bridge failure cuts",
+        ]
