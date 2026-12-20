@@ -1,6 +1,86 @@
 import pytest
+import json
 
 from ozagia.core.selection_history import reconcile
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "valid",
+        "missing",
+        "duplicate",
+        "wrong_version",
+        "wrong_stream",
+        "stale",
+        "grant",
+        "other_task",
+        "legacy",
+        "lost_row",
+    ],
+)
+def test_candidate_event_version(tmp_path, monkeypatch, fault):
+    from ozagia.core import selection_history as m
+
+    snap = "a" * 64
+    task = "sdk:plan:Q1"
+    old = m.identity(snap, task, "old")
+    new = m.identity(snap, task, "new")
+    rows = {old: dict(task=task, version="old")}
+    prior = dict(snapshot=snap, selected=[task], dispatch_authorized=False)
+    monkeypatch.setattr(m, "LEGACY_ROWS", m.digest(rows))
+    monkeypatch.setattr(m, "LEGACY_EVENTS", m.digest([prior]))
+    log = tmp_path / "stream-events.jsonl"
+    log.touch()
+    events = [prior]
+
+    def allocate(items, done):
+        assert items == [dict(id=task + "!" + new)]
+        result = dict(
+            snapshot=snap,
+            selected=[items[0]["id"]],
+            dispatch_authorized=False,
+            remaining={"stream/sdk/suite": dict(slots=0, heavy=0)},
+        )
+        if fault == "grant":
+            result["dispatch_authorized"] = 0
+        if fault == "wrong_version":
+            result["selected"] = [task + "!" + old]
+        if fault == "wrong_stream":
+            result["remaining"]["stream/sdk/suite"]["slots"] = 1
+        if fault != "missing":
+            events.append(result)
+        if fault == "duplicate":
+            events.append(result)
+        if fault == "stale":
+            events.append(prior)
+        log.write_text("".join(json.dumps(e) + "\n" for e in events))
+        return result
+
+    def select():
+        return m.select_candidate(
+            tmp_path, snap, [dict(id=task)], set(), {task: ("new", None)}, allocate
+        )
+
+    if fault in ("missing", "duplicate", "wrong_version", "wrong_stream", "stale", "grant"):
+        with pytest.raises(ValueError):
+            select()
+        return
+    assert select() == [task]
+    with pytest.raises(ValueError):
+        m.select_candidate(tmp_path,snap,[dict(id=task)],set(),{task:('new',None)},
+                           lambda *args:pytest.fail('repeated debit'))
+    if fault != "lost_row":
+        rows[new] = dict(task=task, version="new")
+    if fault == "other_task":
+        events[-1]["selected"] = ["other!" + new]
+    if fault == "legacy":
+        events[-1]["selected"] = [task]
+    if fault == "valid":
+        assert set(m.candidate_groups(snap, rows, events)) == {task, task + "!" + new}
+    else:
+        with pytest.raises(ValueError):
+            m.candidate_groups(snap, rows, events)
 
 
 @pytest.mark.parametrize(

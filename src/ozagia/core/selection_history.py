@@ -4,13 +4,88 @@ from collections import Counter
 import json
 from pathlib import Path
 
-from ozagia.core.candidate_history import CandidateHistory
+from ozagia.core.candidate_history import CandidateHistory, identity
 from ozagia.core.connected_fixture import V76
 from ozagia.core.control_ledger import Controls
 from ozagia.core.followup_history import COUNTS, PREFIX
 from ozagia.core.migration_delivery import BASE
 from ozagia.core.renewal_review import _read, _unique
 from ozagia.core.work_generation import StartHistory, digest
+
+LEGACY_ROWS = "fda52a3ce7f645d7be439f0801fdba6ab14227016d2c53ba34bcf72ab1b9c27a"
+LEGACY_EVENTS = "99b55b01847249cf127dbd9b38608c45bc4cce9bcf94c352ccce80780adba291"
+
+
+def candidate_id(snapshot, task, version):
+    require("!" not in task)
+    return task + "!" + identity(snapshot, task, version)
+
+
+def select_candidate(state, snapshot, items, done, jobs, allocate):
+    """Keep original task order for scheduler ties, with the version in the durable ID."""
+    names = {candidate_id(snapshot, item["id"], jobs[item["id"]][0]): item["id"] for item in items}
+    require(len(names) == len(items) == len(set(names.values())))
+    log = state / "stream-events.jsonl"
+    require(log.resolve() == log and log.stat().st_nlink == 1)
+    with log.open('rb') as events:
+        for line in events:
+            require(line.endswith(b'\n'))
+            event = json.loads(line, object_pairs_hook=_unique)
+            if event['snapshot'] == snapshot:
+                require(not names.keys() & set(event['selected']))
+    batch = [dict(item, id=name) for item, name in zip(items, names, strict=True)]
+    result = allocate(batch, done)
+    picked = result["selected"]
+    require(
+        result["dispatch_authorized"] is False and isinstance(picked, list) and len(picked) <= 1
+    )
+    if not picked:
+        return []
+    (key,) = picked
+    require(key in names)
+    require(log.resolve() == log and log.stat().st_nlink == 1)
+    count = 0
+    last = None
+    with log.open("rb") as events:
+        for line in events:
+            require(line.endswith(b"\n"))
+            last = json.loads(line, object_pairs_hook=_unique)
+            if last["snapshot"] == snapshot and key in last["selected"]:
+                count += 1
+    require(
+        count == 1
+        and last["snapshot"] == snapshot
+        and last["selected"] == [key]
+        and digest({k: v for k, v in last.items() if k != "now_ms"}) == digest(result)
+        and last["dispatch_authorized"] is False
+        and digest(last["remaining"]["stream/" + names[key].split(":")[0] + "/suite"])
+        == digest(dict(slots=0, heavy=0))
+    )
+    return [names[key]]
+
+
+def candidate_groups(snapshot, rows, events):
+    """Separate the exact historical sets from individually identifiable new selections."""
+    tasks = {v["task"] for v in rows.values()}
+    historical = []
+    versioned = set()
+    for event in events:
+        for key in event["selected"]:
+            if key in tasks:
+                historical.append(event)
+            elif "!" in key:
+                task, record = key.rsplit("!", 1)
+                require(record in rows and record not in versioned and task == rows[record]["task"])
+                versioned.add(record)
+    legacy = {k: v for k, v in rows.items() if k not in versioned}
+    require(digest(legacy) == LEGACY_ROWS and digest(historical) == LEGACY_EVENTS)
+    groups = {}
+    for record, item in rows.items():
+        task = item["task"]
+        require(record == identity(snapshot, task, item["version"]))
+        key = task if record in legacy else candidate_id(snapshot, task, item["version"])
+        groups.setdefault(key, []).append(digest([record, item]))
+    return groups
 
 
 def require(ok):
@@ -86,9 +161,16 @@ def audit(state, graph):
     )
     candidates = CandidateHistory(state, snapshot, None)
     require(not candidates.legacy and candidates.path.is_file() and candidates.marker.is_file())
-    grouped = {}
-    for key, item in candidates.rows.items():
-        grouped.setdefault(item["task"], []).append(digest([key, item]))
+    log = state / "stream-events.jsonl"
+    require(log.resolve() == log and log.stat().st_nlink == 1)
+    events = []
+    with log.open("rb") as stream:
+        for line in stream:
+            require(line.endswith(b"\n"))
+            event = json.loads(line, object_pairs_hook=_unique)
+            if event["snapshot"] == snapshot and event["selected"]:
+                events.append(event)
+    grouped = candidate_groups(snapshot, candidates.rows, events)
     for task, versions in grouped.items():
         add(task, task.split(":")[0], ["suite"], ["shared:join"], versions)
 
@@ -136,15 +218,4 @@ def audit(state, graph):
             ["shared:join", *scope["parents"]],
             [digest(row)],
         )
-    log = state / "stream-events.jsonl"
-    require(log.resolve() == log and log.stat().st_nlink == 1)
-    with log.open("rb") as stream:
-
-        def events():
-            for line in stream:
-                require(line.endswith(b"\n"))
-                event = json.loads(line, object_pairs_hook=_unique)
-                if event["snapshot"] == snapshot:
-                    yield event
-
-        return reconcile(expected, events())
+    return reconcile(expected, events)
