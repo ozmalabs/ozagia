@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '89593f20925604011432c76b42bf56e215548dfccfb0399551c542209146acce',
+    'coordination': '206f2fbbe9fcea3fb47e1de73f4fd037451f38bbdb95cbdc688014c8b166bd8e',
 }
 
 
@@ -813,7 +813,7 @@ def decision_queue(work, stages, report, packet, check):
 
 def prepare_queue(work, stages, report, packet, check, brief=None):
     from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76 and (brief is None or not {'path_review', 'plan_depth'} <= stages.keys()):
+    if work.snapshot == V76 and (brief is None or not {'path_review', 'plan_depth', 'connected_fixture'} <= stages.keys()):
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
@@ -942,6 +942,8 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         path_review.audit(graph, stages, queue, read)
         from ozagia.core import plan_depth
         plan_depth.audit(graph, stages, queue, read)
+        from ozagia.core import connected_fixture
+        connected_fixture.audit_link(folder.parent, snapshot, stages, queue, read, bootstrap)
     summary = dict(
         snapshot=snapshot,
         pins=bootstrap["pins"],

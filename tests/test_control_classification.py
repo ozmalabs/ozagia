@@ -763,6 +763,60 @@ def test_plan_depth(fault):
         m.compare(graph, imported, delivered, rows)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'projection', 'parent', 'control', 'scope', 'grant', 'extra'])
+def test_connected_review(tmp_path, monkeypatch, fault):
+    from copy import deepcopy
+    from ozagia.core import connected_fixture as c
+
+    pins = dict(runtime='test')
+    checks = {name: dict(record=name) for name in ('journal', 'admission', 'recovery', 'coordination')}
+    bootstrap = dict(snapshot=c.V76, pins=pins, checks=checks)
+    task = dict(stage='review_required', check='check', proposal='proposal', verification='verification')
+    impl = dict(requirements={c.TASK: task})
+    queue = dict(candidate_review=dict(verification='review'), pins=pins)
+    link = dict(scope=c.LABEL)
+    inputs = [pins, c.GRAPH, c.QUEUE, c.PRODUCT, c.RUBRIC, list(c.BINDINGS[c.V76])]
+    parents = {k: c.digest(k) for k in [*checks, 'check', 'proposal', 'verification', 'review']}
+    rows = {k: dict(digest=v) for k, v in parents.items()}
+    proof, controls, drill = dict(receipt='receipt'), dict(revision=0), dict(restored=True)
+    monkeypatch.setattr(c, 'inspect', lambda *args: proof)
+    monkeypatch.setattr(c, 'inspect_controls', lambda *args: controls)
+    monkeypatch.setattr(c, 'only_backup', lambda *args: None)
+    monkeypatch.setattr(c, 'restored', lambda *args: drill)
+
+    def add(label, result, sources, scope):
+        binding = dict(project='ozagia-bootstrap', kind='connected-' + label + '-v1', snapshot=c.V76,
+                       inputs=c.digest(scope), parents=sources)
+        key = link[label] = c.digest(binding)
+        rows[key] = dict(scope=binding, result=deepcopy(result), digest=c.digest(result))
+        return key
+
+    if fault == 'parent':
+        del parents['admission']
+    key = add('producer', proof, parents, inputs)
+    source = {key: c.digest(proof)}
+    result = c.consumer_result(key, proof)
+    if fault == 'projection':
+        result['projection']['acceptance'] = 'invalid'
+    if fault == 'grant':
+        result['projection']['dispatch_authorized'] = True
+    consumer = add('consumer', result, source, inputs)
+    add('controls', dict(revision=False) if fault == 'control' else controls, source, inputs)
+    add('rollback', drill, {**source, consumer: c.digest(result)}, [inputs, 'wrong' if fault == 'scope' else c.ORIGINAL])
+    if fault == 'extra':
+        link['approval'] = True
+    impl['connected_fixture'] = queue['connected_fixture'] = link
+
+    def audit():
+        c.audit_link(tmp_path, c.V76, impl, queue, lambda k, kind: rows[k], bootstrap)
+
+    if fault == 'valid':
+        audit()
+    else:
+        with pytest.raises(ValueError):
+            audit()
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

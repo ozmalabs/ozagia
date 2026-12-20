@@ -215,26 +215,17 @@ def consume(work, key, runtime, target):
     )
     projection = client(root, runtime, target, "consume")
     result = projection["consumer"]
-    require(
-        projection["head"] == row["result"]["head"]
-        and inspect(root) == row["result"]
-        and result
-        == dict(
-            task="G09",
-            scope=LABEL,
-            revision=SDK,
-            vector=PRODUCT,
-            check=RUBRIC,
-            receipt=row["result"]["receipt"],
-            invariant="missing owner attestations stay unknown",
-            fixture_result="passed",
-            owner_evidence="unobservable",
-            real_dependent="blocked",
-            dispatch_authorized=False,
-            acceptance=None,
-            live_handover=False,
-        )
-    )
+    expected = consumer_result(key, row['result'])
+    require(projection['head'] == row['result']['head'] and digest(inspect(root)) == row['digest']
+            and digest(result) == digest(expected['projection']))
+    return expected
+
+
+def consumer_result(key, proof):
+    result = dict(task='G09', scope=LABEL, revision=SDK, vector=PRODUCT, check=RUBRIC,
+                  receipt=proof['receipt'], invariant='missing owner attestations stay unknown',
+                  fixture_result='passed', owner_evidence='unobservable', real_dependent='blocked',
+                  dispatch_authorized=False, acceptance=None, live_handover=False)
     return dict(
         verified=True,
         producer=key,
@@ -430,47 +421,49 @@ def controls(work, key, runtime, target):
     return inspect_controls(source, root)
 
 
-def audit_link(state, snapshot, impl, queue, read):
+def audit_link(state, snapshot, impl, queue, read, bootstrap=None):
     link = queue.get("connected_fixture")
-    require(link == impl.get("connected_fixture"))
+    require(digest(link) == digest(impl.get("connected_fixture")))
     if snapshot not in BINDINGS:
         require(link is None)
         return
-    require(isinstance(link, dict) and link["scope"] == LABEL)
+    require(isinstance(link, dict) and set(link) == {'scope', 'producer', 'consumer', 'controls', 'rollback'}
+            and link['scope'] == LABEL)
     key = link["producer"]
     producer = read(key, "connected-producer-v1")
     review = queue["candidate_review"]["verification"]
-    require(
-        producer["scope"]["parents"].get(review)
-        == read(review, "candidate-edge-check-v1")["digest"]
-    )
+    if bootstrap is None:
+        from ozagia.core.renewal_review import _read, _unique
+        bootstrap = json.loads(_read(state, 'bootstrap.json'), object_pairs_hook=_unique)
+    require(bootstrap['snapshot'] == snapshot and bootstrap['pins'] == queue['pins'])
+    scope = [queue['pins'], GRAPH, QUEUE, PRODUCT, RUBRIC, list(BINDINGS[snapshot])]
+    task = impl['requirements'][TASK]
+    require(task['stage'] == 'review_required')
+    refs = [(bootstrap['checks'][n]['record'], 'bootstrap-' + n)
+            for n in ('journal', 'admission', 'recovery', 'coordination')]
+    refs.extend([(task['check'], 'requirement-check-v1'), (task['proposal'], 'implementation-v1'),
+                 (task['verification'], 'independent-check-v1'), (review, 'candidate-edge-check-v1')])
+    parents = {k: read(k, kind)['digest'] for k, kind in refs}
+    require(len(parents) == len(refs))
     consumer = read(link["consumer"], "connected-consumer-v1")
     proof = inspect(state / ("connected-" + key))
     control = read(link["controls"], "connected-controls-v1")
-    require(
-        control["scope"]["parents"] == {key: producer["digest"]}
-        and control["result"]
-        == inspect_controls(state / ("connected-" + key), state / ("steer-" + key))
-    )
     only_backup(state / ("connected-" + key), ORIGINAL)
     drill = read(link["rollback"], "connected-rollback-v1")
-    require(
-        drill["scope"]["parents"] == {key: producer["digest"], link["consumer"]: consumer["digest"]}
-        and drill["result"] == restored(state / ("rollback-" + link["consumer"]), proof)
-    )
-    result = consumer["result"]
-    require(
-        producer["result"] == proof
-        and consumer["scope"]["parents"] == {key: digest(proof)}
-        and result["producer"] == key
-        and result["verified"] is True
-        and result["approval"] is None
-        and result["acceptance"] is None
-        and result["dispatch_authorized"] is False
-        and result["live_handover"] is False
-        and result["projection"]["receipt"] == proof["receipt"]
-        and result["projection"]["real_dependent"] == "blocked"
-    )
+    def check(label, row, inputs, sources, expected):
+        kind = 'connected-' + label + '-v1'
+        expected_scope = dict(project='ozagia-bootstrap', kind=kind, snapshot=snapshot,
+                              inputs=digest(inputs), parents=sources)
+        require(digest(row['scope']) == digest(expected_scope) == link[label]
+                and digest(row['result']) == row['digest'] == digest(expected))
+
+    check('producer', producer, scope, parents, proof)
+    source = {key: digest(proof)}
+    check('consumer', consumer, scope, source, consumer_result(key, proof))
+    check('controls', control, scope, source,
+          inspect_controls(state / ('connected-' + key), state / ('steer-' + key)))
+    check('rollback', drill, [scope, ORIGINAL], {**source, link['consumer']: consumer['digest']},
+          restored(state / ('rollback-' + link['consumer']), proof))
 
 
 def register(work, impl, checks, pins, runtime, target, portfolio):

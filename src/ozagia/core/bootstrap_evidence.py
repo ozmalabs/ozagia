@@ -274,6 +274,7 @@ SUITES = {
         "tests/test_control_classification.py::test_review_publication",
         "tests/test_control_classification.py::test_pair_commit",
         "tests/test_control_classification.py::test_pair_deferral",
+        "tests/test_control_classification.py::test_connected_review",
         "tests/test_control_classification.py::test_sdk_successor",
         "tests/test_control_classification.py::test_path_review",
         "tests/test_control_classification.py::test_plan_depth",
@@ -297,7 +298,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 747,
+    "coordination": 754,
     "recovery": 1,
     "writers": 9,
 }
