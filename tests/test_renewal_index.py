@@ -65,6 +65,8 @@ def test_equal_count_duplicate_cannot_replace_missing_task():
     "fault",
     [
         "marker",
+        "confirmation",
+        "boolean_count",
         "record",
         "scope",
         "adapter",
@@ -82,6 +84,10 @@ def test_stale_review_rejected(tmp_path, fault):
     path = tmp_path / row["record"]
     if fault == "marker":
         path.with_suffix(".started").write_text("{}")
+    elif fault == "confirmation":
+        path.with_suffix(".finished").write_text("{}")
+    elif fault == "boolean_count":
+        row["integrity"]["checked_counts"] = {"tests": True}
     elif fault == "record":
         path.unlink()
     elif fault == "scope":

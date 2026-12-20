@@ -7,6 +7,26 @@ from pathlib import Path
 import re
 
 from ozagia.core.round_loop import save
+from ozagia.core.renewal_review import _unique
+
+
+def _finish(path, record):
+    # The separate confirmation survives a crash before publication. It is
+    # evidence of the callback result only, never an approval or a CI receipt.
+    _reserve(path.with_suffix('.finished'), record)
+    save(path, record)
+
+
+def _load(path):
+    if not path.is_file() or path.is_symlink() or path.stat().st_nlink != 1:
+        raise ValueError('missing or indirect verification history')
+    return json.loads(path.read_bytes(), object_pairs_hook=_unique)
+
+
+def _running(row):
+    return row['status'] == 'running' and set(row) == {
+        'scope', 'status', 'started_at', 'approval', 'dispatch_authorized'
+    }
 
 
 def _reserve(marker,scope):
@@ -88,22 +108,35 @@ def check_due(state, plan, snapshot, revision, tasks, verifier_id, verify, *, cl
     digest = sha256(json.dumps(scope,sort_keys=True).encode()).hexdigest()
     path = Path(state)/f'revalidation-{digest}.json'
     marker=path.with_suffix('.started')
-    if marker.is_symlink() or path.is_symlink():
+    terminal=path.with_suffix('.finished')
+    if any(p.is_symlink() for p in (path,marker,terminal)):
         raise ValueError('indirect verification history')
     if marker.exists():
-        if json.loads(marker.read_bytes())!=scope or not path.is_file():
+        if _load(marker)!=scope or not path.is_file():
             raise ValueError('unreconciled renewal start')
+    elif path.exists() or terminal.exists():
+        raise ValueError('missing renewal start')
     if path.exists():
-        previous = json.loads(path.read_bytes())
+        previous = _load(path)
         if (previous['scope']!=scope or previous['approval'] is not None
                 or previous['dispatch_authorized'] is not False
                 or previous['status'] not in ('running','blocked','interrupted','review_required')):
             raise ValueError('changed verification history')
-        if not marker.exists():
-            _reserve(marker,scope)
-        if previous['status']=='running':
+        if terminal.exists():
+            final = _load(terminal)
+            if (final['scope']!=scope or final['started_at']!=previous['started_at']
+                    or final['approval'] is not None or final['dispatch_authorized'] is not False
+                    or final['status'] not in ('blocked','interrupted','review_required')):
+                raise ValueError('invalid renewal confirmation')
+            if _running(previous):
+                save(path,final)
+            elif json.dumps(previous,sort_keys=True)!=json.dumps(final,sort_keys=True):
+                raise ValueError('changed renewal completion')
+        elif _running(previous):
             previous['status']='interrupted'
-            save(path,previous)
+            _finish(path,previous)
+        else:
+            raise ValueError('missing renewal confirmation')
         return path
     record = dict(scope=scope,status='running',started_at=now.isoformat(),approval=None,dispatch_authorized=False)
     _reserve(marker,scope)
@@ -117,5 +150,5 @@ def check_due(state, plan, snapshot, revision, tasks, verifier_id, verify, *, cl
         record.update(status='review_required',finished_at=finished.isoformat(),evidence=evidence)
     except Exception as error:
         record.update(status='blocked',error=type(error).__name__)
-    save(path,record)
+    _finish(path,record)
     return path

@@ -77,9 +77,11 @@ def verify(state, graph, receipts, report, now, verifiers, inspect):
         ):
             raise ValueError("unbound renewal record")
         marker = json.loads(_read(root, stem + ".started"), object_pairs_hook=_unique)
+        final = json.loads(_read(root, stem + ".finished"), object_pairs_hook=_unique)
         record = json.loads(_read(root, row["record"]), object_pairs_hook=_unique)
         if (
             marker != scope
+            or json.dumps(final, sort_keys=True) != json.dumps(record, sort_keys=True)
             or record["scope"] != scope
             or record["status"] != row["status"]
             or record["approval"] is not None

@@ -18,7 +18,7 @@ def _unique(pairs):
 def _read(root, name):
     path = root / name
     if (not name or Path(name).is_absolute() or '..' in Path(name).parts
-            or path.resolve() != path or not path.is_file()):
+            or path.resolve() != path or not path.is_file() or path.stat().st_nlink != 1):
         raise ValueError('missing or indirect evidence')
     return path.read_bytes()
 
@@ -89,7 +89,9 @@ def renewal_diff(previous, plan, checks, now):
                      verifier=check['verifier'],expires_at=batch['expires_at'])
         if (batch['phase']!='due' or proof['status']!='integrity_checked' or proof['scope']!=scope
                 or proof['approval'] is not None or proof['dispatch_authorized'] is not False
-                or not proof['checked_counts'] or not re.fullmatch('[0-9a-f]{64}',check['verifier'])
+                or not isinstance(proof['checked_counts'],dict) or not proof['checked_counts']
+                or any(type(n) is not int or n<=0 for n in proof['checked_counts'].values())
+                or not re.fullmatch('[0-9a-f]{64}',check['verifier'])
                 or not re.fullmatch('[0-9a-f]{64}',proof['manifest_sha256'])):
             raise ValueError('unverified renewal scope')
         expiry = datetime.fromisoformat(batch['expires_at'])

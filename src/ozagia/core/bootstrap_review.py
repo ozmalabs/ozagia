@@ -48,6 +48,11 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_renewal_completion_never_recreates_a_reservation[start]",
+        "test_renewal_completion_never_recreates_a_reservation[finish]",
+        "test_renewal_completion_never_recreates_a_reservation[changed]",
+        "test_renewal_completion_never_recreates_a_reservation[crash]",
+        "test_renewal_completion_never_recreates_a_reservation[interrupted]",
         "test_durable_preparation_survives_process_exit",
         "test_unconfirmed_terminal_row_cannot_upgrade_a_start",
         "test_restart_finishes_prepared_result_once[True-2]",

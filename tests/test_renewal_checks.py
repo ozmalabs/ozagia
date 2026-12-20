@@ -73,7 +73,9 @@ def test_exact_due_window_and_restart(tmp_path):
     record = json.loads(path.read_bytes())
     assert record['status']=='review_required' and record['approval'] is None
     path.write_text(json.dumps(dict(record,status='running')))
-    assert json.loads(run(10).read_bytes())['status']=='interrupted' and calls==[1]
+    with pytest.raises(ValueError,match='changed renewal completion'):
+        run(10)
+    assert calls==[1]
     batch['tasks']=['a']
     with pytest.raises(ValueError):
         run(10)
@@ -87,3 +89,51 @@ def test_no_credit_for_partial_or_late_checks(tmp_path):
         times = iter([expiry-timedelta(seconds=10),expiry-timedelta(seconds=delay)])
         path = check_due(tmp_path,plan,'s','a',['x'],version,lambda:evidence,clock=lambda:next(times))
         assert json.loads(path.read_bytes())['status']=='blocked'
+
+
+@pytest.mark.parametrize('fault', ['start', 'finish', 'changed', 'crash', 'interrupted'])
+def test_renewal_completion_never_recreates_a_reservation(tmp_path, monkeypatch, fault):
+    from ozagia.core import renewal_checks as module
+
+    now = datetime.now(timezone.utc)
+    batch = dict(phase='due', revision='r', tasks=['t'], expires_at=(now+timedelta(hours=1)).isoformat())
+    plan = dict(snapshot='s', approval=None, dispatch_authorized=False, lead_seconds=7200, batches=[batch])
+    calls = []
+
+    def verify():
+        calls.append(1)
+        if fault == 'interrupted':
+            raise SystemExit(2)
+        return {'t': 'f'*64}
+
+    def run():
+        return check_due(tmp_path, plan, 's', 'r', ['t'], 'v', verify, clock=lambda:now)
+
+    save = module.save
+    def crash(path, row):
+        if row['status'] == 'review_required':
+            raise SystemExit(3)
+        save(path, row)
+
+    if fault in ('crash', 'interrupted'):
+        with monkeypatch.context() as patch:
+            patch.setattr(module, 'save', crash)
+            with pytest.raises(SystemExit):
+                run()
+        path = run()
+        expected = 'review_required' if fault == 'crash' else 'interrupted'
+        assert json.loads(path.read_bytes())['status'] == expected
+        assert run() == path
+    else:
+        path = run()
+        if fault == 'changed':
+            data = json.loads(path.read_bytes())
+            data['finished_at'] = (now+timedelta(minutes=1)).isoformat()
+            path.write_text(json.dumps(data))
+        else:
+            path.with_suffix('.started' if fault == 'start' else '.finished').unlink()
+        before = {p:p.read_bytes() for p in tmp_path.iterdir()}
+        with pytest.raises(ValueError):
+            run()
+        assert before == {p:p.read_bytes() for p in tmp_path.iterdir()}
+    assert calls == [1]
