@@ -105,6 +105,10 @@ REQUIRED = {
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         "test_checker_uses_verified_bytes",
+        *(f"test_operator_work_status[{fault}]" for fault in (
+            "rank", "proposal", "reason", "blocked", "count", "diagnostics", "classification",
+            "missing", "grant", "duplicate", "linked"
+        )),
         *(f"test_frontier_reconstruction[{fault}]" for fault in (
             "rank", "omit", "grant", "parent", "tree", "plan", "task", "link", "duplicate"
         )),

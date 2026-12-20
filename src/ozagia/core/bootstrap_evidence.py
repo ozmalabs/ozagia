@@ -218,6 +218,7 @@ SUITES = {
         "tests/test_work_generation.py::test_blocked_diagnostic_restart",
         "tests/test_work_generation.py::test_reject_changed_diagnostic",
         "tests/test_drain_review.py::test_frontier_reconstruction",
+        "tests/test_drain_review.py::test_operator_work_status",
         "tests/test_completion_checkpoint.py::test_held_drain_evidence",
         "tests/test_stream_host.py::test_plan_reconciliation",
         "tests/test_stream_host.py::test_plan_fanout_and_join",
@@ -264,7 +265,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 456,
+    "coordination": 467,
     "recovery": 1,
     "writers": 9,
 }

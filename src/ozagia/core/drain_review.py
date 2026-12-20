@@ -192,6 +192,37 @@ def frontier_index(state, graph, projected, impl, read):
     return digest(expected)
 
 
+def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
+    """Verify the operator summary against the completed allocation and ranking."""
+    from collections import Counter
+    from ozagia.core.renewal_review import _read, _unique
+
+    def load(name):
+        return json.loads(_read(state, name + '.json'), object_pairs_hook=_unique)
+
+    work = load('worklist')
+    frontier = load('frontier')
+    jobs = work['jobs']
+    require(work['snapshot'] == snapshot and digest(frontier) == ranking
+            and set(jobs) == set(observed) and not work.get('attention')
+            and not work['deferred'] and all(job['status'] == 'observed' for job in jobs.values()),
+            'incomplete operator worklist')
+    counts = {'observed': len(observed)}
+    findings = diagnoses['findings']
+    require(digest(work['counts']) == digest(counts)
+            and digest(diagnoses['counts']) == digest(Counter(v['status'] for v in findings.values())),
+            'changed operator counts')
+    proposals = [key for key, job in jobs.items() if job['kind'] == 'migration-proposal-v1']
+    for key in proposals:
+        read(key, 'migration-proposal-v1')
+    expected = dict(snapshot=snapshot, reason='review or additional capabilities required',
+                    counts=counts, blocked={}, diagnostics=len(findings),
+                    next_requirements=frontier['ranked'][:10], proposals=proposals,
+                    approval=None, dispatch_authorized=False)
+    require(digest(load('work-status')) == digest(expected), 'changed operator work status')
+    return digest(expected)
+
+
 def audit(state, portfolio, snapshot, runtime, observed):
     from ozagia.core.renewal_review import _unique
     def load(root, name):
@@ -232,7 +263,9 @@ def audit(state, portfolio, snapshot, runtime, observed):
 
     audit_link(state, snapshot, impl, queue, read)
     require(queue["packet_verified"] is True, "handover packet needs verification")
-    selection = digest([selection, frontier_index(state, graph, projected, impl, read)])
+    ranking = frontier_index(state, graph, projected, impl, read)
+    selection = digest([selection, ranking])
+    operator = work_status_index(state, snapshot, ranking, diagnoses, observed, read)
     from ozagia.core.bootstrap_review import audit_handover
     audit_handover(state / ('generated-' + snapshot), graph, load(state, 'bootstrap'),
                    impl, queue, review, read)
@@ -275,6 +308,6 @@ def audit(state, portfolio, snapshot, runtime, observed):
     from ozagia.core.schedule_review import audit_idle
     from ozagia.core.followup_history import audit as audit_followups
     from ozagia.core.selection_history import audit as audit_selections
-    return dict(selection=selection, review=review_index(impl, queue, diagnoses, read),
+    return dict(selection=selection, review=digest([review_index(impl, queue, diagnoses, read), operator]),
                 plans=audit_plans(state, graph), dependencies=dependencies, resources=audit_idle(state,graph),
                 followups=audit_followups(state,snapshot,latest), starts=audit_selections(state,graph))

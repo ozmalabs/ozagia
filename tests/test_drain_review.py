@@ -5,6 +5,57 @@ import json
 from ozagia.core.drain_review import audit, portfolio_index, review_index
 
 
+@pytest.mark.parametrize('fault', ['rank', 'proposal', 'reason', 'blocked', 'count', 'diagnostics',
+                                  'classification', 'missing', 'grant', 'duplicate', 'linked'])
+def test_operator_work_status(tmp_path, fault):
+    from ozagia.core.drain_review import work_status_index, digest
+
+    frontier = dict(ranked=[dict(task=str(i)) for i in range(11)])
+    jobs = {'p': dict(status='observed', kind='migration-proposal-v1')}
+    work = dict(snapshot='s', jobs=jobs, counts=dict(observed=1), deferred={})
+    diagnoses = dict(findings={'a': dict(status='error')}, counts=dict(error=1))
+    report = dict(snapshot='s', reason='review or additional capabilities required',
+                  counts=dict(observed=1), blocked={}, diagnostics=1,
+                  next_requirements=frontier['ranked'][:10], proposals=['p'],
+                  approval=None, dispatch_authorized=False)
+    for name, value in [('worklist', work), ('frontier', frontier), ('work-status', report)]:
+        (tmp_path / (name + '.json')).write_text(json.dumps(value))
+    path = tmp_path / 'work-status.json'
+
+    def read(key, kind):
+        assert key == 'p' and kind == 'migration-proposal-v1'
+
+    def check():
+        return work_status_index(tmp_path, 's', digest(frontier), diagnoses, {'p': 'd'}, read)
+
+    assert check() == digest(report)
+    if fault == 'rank':
+        report['next_requirements'].reverse()
+    if fault == 'proposal':
+        report['proposals'] = ['other']
+    if fault == 'reason':
+        report['reason'] = 'complete'
+    if fault == 'blocked':
+        report['blocked'] = jobs
+    if fault == 'count':
+        report['counts']['observed'] = True
+    if fault == 'diagnostics':
+        report['diagnostics'] = 0
+    if fault == 'classification':
+        diagnoses['counts'] = {'other': 1}
+    if fault == 'grant':
+        report['dispatch_authorized'] = 0
+    path.write_text(json.dumps(report))
+    if fault == 'missing':
+        path.unlink()
+    if fault == 'linked':
+        (tmp_path / 'other').hardlink_to(path)
+    if fault == 'duplicate':
+        path.write_text('{"approval":true,' + path.read_text()[1:])
+    with pytest.raises(ValueError):
+        check()
+
+
 @pytest.mark.parametrize('fault', ['rank', 'omit', 'grant', 'parent', 'tree', 'plan', 'task', 'link', 'duplicate'])
 def test_frontier_reconstruction(tmp_path, monkeypatch, fault):
     from hashlib import sha256
