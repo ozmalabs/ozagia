@@ -24,13 +24,36 @@ PYTHON = (
 )
 
 
+EXTRA = {
+    "D3": (
+        "sqlite_leases_pin_follow_observe_replay_and_scope_identity",
+        "sqlite_leases_renew_expire_revoke_and_invalidate_after_reopen",
+    ),
+    "D5": ("sqlite_provider_bounds_inputs_and_scopes_receipts",),
+    "D8": (
+        "file_entry_snapshot_matches_shared_vector_across_rust_stores_and_reopen",
+        "file_entry_feed_matches_shared_vector_across_rust_stores_and_reopen",
+        "sqlite_snapshot_and_feed_match_local_with_owner_scoped_sequences_and_reopen",
+    ),
+}
+VECTORS = [
+    "docs/test-vectors/file-entry-snapshot-v1.json",
+    "docs/test-vectors/file-entry-feed-v1.json",
+]
+OPEN = {
+    "D3": ["ODS admission and policy changes", "brokered provider lifecycle"],
+    "D5": ["relational binding", "bounded paging and cancellation", "grant-scoped cursors"],
+    "D8": ["incremental recomputation", "partition gaps and revocation", "ODS resume semantics"],
+}
+
+
 def run(member, git, scratch):
     if member["id"] != "ozmaos" or member["revision"] != PINS["ozmaos"][1]:
         raise ValueError("unreviewed provider")
     root = Path(member["root"])
     home = Path.home()
     tools = home / ".rustup/toolchains/stable-x86_64-unknown-linux-gnu"
-    files = project_files(member, FILES, git)
+    files = project_files(member, FILES + VECTORS, git)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         work = Path(tmp) / "src"
         work.mkdir()
@@ -117,7 +140,7 @@ def run(member, git, scratch):
                 "--format=pretty",
                 "--exact",
                 "--test-threads=1",
-                *[PREFIX + t for t in TESTS],
+                *[PREFIX + t for t in TESTS + sum(EXTRA.values(), ())],
             ],
             timeout=190,
         )
@@ -146,11 +169,15 @@ def run(member, git, scratch):
     )
 
 
-def check_logs(rust, python):
-    expected = ["running 3 tests", *[f"test {PREFIX}{name} ... ok" for name in sorted(TESTS)], ""]
+def check_logs(rust, python, tests=TESTS):
+    expected = [
+        f"running {len(tests)} tests",
+        *[f"test {PREFIX}{name} ... ok" for name in sorted(tests)],
+        "",
+    ]
     lines = rust.strip().splitlines()
     if lines[:-1] != expected or not re.fullmatch(
-        r"test result: ok\. 3 passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in [0-9.]+s",
+        rf"test result: ok\. {len(tests)} passed; 0 failed; 0 ignored; 0 measured; \d+ filtered out; finished in [0-9.]+s",
         lines[-1],
     ):
         raise ValueError("unexpected Rust inventory")
@@ -170,7 +197,7 @@ def check_logs(rust, python):
 
 
 def verify(member, git, record, base):
-    files = project_files(member, FILES, git)
+    files = project_files(member, FILES + VECTORS, git)
     pins = {k: sha256(v).hexdigest() for k, v in files.items()}
     if (
         record["inputs"] != pins
@@ -181,7 +208,7 @@ def verify(member, git, record, base):
         or record["dispatch_authorized"] is not False
     ):
         raise ValueError("unbound vector comparison")
-    check_logs(record["log"], record["python"])
+    check_logs(record["log"], record["python"], TESTS + sum(EXTRA.values(), ()))
     tree = ast.parse(files[SQLITE[1]])
     rust = files[RUST].decode()
     pairs = []
@@ -210,6 +237,74 @@ def verify(member, git, record, base):
         acceptance=None,
         dispatch_authorized=False,
     )
+
+
+def check_slice(member, git, record, phase):
+    files = project_files(member, [RUST, *VECTORS], git)
+    if (
+        record["revision"] != member["revision"]
+        or record["approval"] is not None
+        or record["dispatch_authorized"] is not False
+        or any(record["inputs"][p] != sha256(raw).hexdigest() for p, raw in files.items())
+    ):
+        raise ValueError("unbound slice")
+    check_logs(record["log"], record["python"], TESTS + sum(EXTRA.values(), ()))
+    rust = files[RUST].decode()
+    anchors = {}
+    for name in EXTRA[phase]:
+        before, after = rust.split("    fn " + name + "() {")
+        if not before.rstrip().endswith("#[test]"):
+            raise ValueError("unregistered test")
+        body = after.split("\n    }", 1)[0]
+        anchors[PREFIX + name] = dict(
+            line=before.count("\n") + 1, body=sha256(body.encode()).hexdigest()
+        )
+        if phase == "D8" and name in EXTRA["D8"][:2]:
+            path = VECTORS[EXTRA["D8"].index(name)]
+            if '"../../../' + path + '"' not in body:
+                raise ValueError("unexpected snapshot or feed fixture")
+            anchors[PREFIX + name].update(vector=path, sha256=record["inputs"][path])
+    return dict(
+        verified=True,
+        scope="legacy Rust SQLite reference only",
+        tests=anchors,
+        outstanding=OPEN[phase],
+        ods_qualified=False,
+        acceptance=None,
+        approval=None,
+        dispatch_authorized=False,
+    )
+
+
+def register_slices(work, member, git, stages):
+    rows = stages["requirements"]
+    shared = rows.get("ozmaos:ozmads:D4", {}).get("shared_vectors", {})
+    if shared.get("status") != "verified":
+        return
+    key = shared["observation"]
+    for phase, names in EXTRA.items():
+        task = "ozmaos:ozmads:" + phase
+        entry = rows.get(task)
+        if not entry or entry["stage"] != "adapter_required" or "criteria" not in entry:
+            continue
+        check = work.add(
+            "ozmaos",
+            "rust-slice-check-v1",
+            [task, names, OPEN[phase]],
+            lambda p=phase: check_slice(member, git, work.results[key], p),
+            parents=[key, shared["verification"], entry["criteria"], entry["check"]],
+        )
+        entry.update(
+            observation=key,
+            verification=check,
+            stage="verification_" + work.records[check]["status"],
+        )
+        if check in work.results and work.results[check]["verified"] is True:
+            entry.update(
+                stage="evidence_review",
+                ods_qualified=False,
+                outstanding=work.results[check]["outstanding"],
+            )
 
 
 def register(work, member, git, row, base, parents):

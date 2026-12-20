@@ -451,6 +451,8 @@ def register(work, graph, git, packages):
         from ozagia.core import sqlite_recovery
         os_member, = [m for m in graph['members'] if m['id']=='ozmaos']
         sqlite_recovery.register(work, os_member, git, jobs['ozmaos'], stages)
+        from ozagia.core import rust_storage_review
+        rust_storage_review.register_slices(work, os_member, git, stages)
     save(work.state / "implementation.json", stages)
     save(
         work.state / "plan-evidence.json",
