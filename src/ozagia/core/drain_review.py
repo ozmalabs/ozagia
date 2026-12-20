@@ -193,10 +193,11 @@ def audit(state, portfolio, snapshot, runtime, observed):
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
     media_handoff.audit(state, impl, queue, read)
-    from ozagia.core import delivery_ci, migration_delivery, plan_delivery
+    from ozagia.core import delivery_ci, migration_delivery, plan_delivery, sdk_drift
 
     migration_delivery.audit(graph, impl, queue, read)
     delivery_ci.audit(state, graph, impl, queue, read)
+    sdk_drift.audit(state, graph, impl, queue, read)
     plan_delivery.audit(graph, impl, queue, read)
     from ozagia.core import consumer_intake, inventory_review, media_impact, media_regeneration, sdk_evidence
 

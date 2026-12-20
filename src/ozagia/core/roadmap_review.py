@@ -144,7 +144,7 @@ def verify(work, sdk, git, report, matrix, link):
     )
 
 
-def register(work, graph, git):
+def register(work, graph, git, *, packages):
     stages = json.loads((work.state / "implementation.json").read_bytes())
     if stages["snapshot"] != work.snapshot:
         raise ValueError("stale requirements")
@@ -205,10 +205,11 @@ def register(work, graph, git):
     from ozagia.core import proposal_reconciliation
 
     proposal_reconciliation.register(work, stages, graph, git)
-    from ozagia.core import delivery_ci, migration_delivery, plan_delivery
+    from ozagia.core import delivery_ci, migration_delivery, plan_delivery, sdk_drift
 
     migration_delivery.register(work, stages, members['ozma-sdk-coherence'])
     delivery_ci.register(work, stages)
+    sdk_drift.register(work, stages, members['ozma-sdk-coherence'], packages)
     plan_delivery.register(work, stages, members['ozagia'])
     from ozagia.core import media_delivery, media_handoff, media_impact, media_regeneration
 
