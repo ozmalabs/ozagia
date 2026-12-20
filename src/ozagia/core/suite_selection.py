@@ -81,8 +81,16 @@ def projection(member, phase, git):
     return test, files
 
 
-def run(member, phase, git, packages, scratch):
+def run(member, phase, git, packages, scratch, *, overlay=None):
     test, files = projection(member, phase, git)
+    if overlay is not None:
+        if (
+            phase != 8
+            or not set(overlay) <= {test, "controller/media_delivery.py"}
+            or not set(overlay) <= files.keys()
+        ):
+            raise ValueError("unreviewed change")
+        files.update(overlay)
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         for name, raw in files.items():
             path = Path(tmp) / name
@@ -219,4 +227,8 @@ def register(work, graph, git, packages):
             row["stage"] = (
                 "evidence_review" if work.results[check]["verified"] else "verification_failed"
             )
+            if phase == 8 and work.results[check]["verified"]:
+                from ozagia.core.endpoint_review import register as endpoint_review
+
+                endpoint_review(work, member, git, packages, task, row, record, check)
     save(state / "implementation.json", stages)
