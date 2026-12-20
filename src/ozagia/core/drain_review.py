@@ -441,6 +441,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_evidence.audit(graph,impl,read)
     inventory_review.audit(graph,impl,read)
     media_impact.audit(graph,impl,queue,read)
+    from ozagia.core import media_hls_review
+    media_hls_review.audit(graph, impl, queue, read)
     media_regeneration.audit(state,graph,impl,queue,read)
     from ozagia.core import inventory_repair
     inventory_repair.audit(graph,impl,queue,read)

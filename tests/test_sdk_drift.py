@@ -3,6 +3,30 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['route', 'missing', 'skip', 'sample', 'engine', 'grant'])
+def test_hls_review(monkeypatch, fault):
+    from ozagia.core import media_hls_review as hls
+
+    result = dict(samples=[['master', '360p/index']], routes=[dict(manifest=['master', '360p/index'])],
+                  tests=[['aligned', 'call', 'passed']], starlette='1.10.0')
+    monkeypatch.setattr(hls, 'RESULT', m.digest(result))
+    hls.validate(result)
+    if fault == 'route':
+        result['routes'][0]['manifest'].pop()
+    elif fault == 'missing':
+        result['tests'].clear()
+    elif fault == 'skip':
+        result['tests'][0][2] = 'skipped'
+    elif fault == 'sample':
+        result['samples'][0].pop()
+    elif fault == 'engine':
+        result['starlette'] = 'other'
+    else:
+        result['approval'] = True
+    with pytest.raises(ValueError):
+        hls.validate(result)
+
+
 @pytest.mark.parametrize('fault', ['success', 'wrong_case', 'missing', 'unexpected', 'skip', 'setup'])
 def test_console_probe(fault):
     import json

@@ -226,6 +226,8 @@ def register(work, graph, git, *, packages, controller_packages, typescript):
     media_delivery.register(work, stages, members['ozma-media'])
     media_handoff.register(work, stages)
     media_impact.register(work, stages, graph)
+    from ozagia.core import media_hls_review
+    media_hls_review.register(work, stages, members['ozma-controller'], controller_packages)
     media_regeneration.register(work, stages, members['ozma-media'])
     from ozagia.core import inventory_repair
     inventory_repair.register(work, stages, members['ozma-controller'])
