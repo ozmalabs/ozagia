@@ -194,8 +194,9 @@ def audit(state, portfolio, snapshot, runtime, observed):
     migration_delivery.audit(graph, impl, queue, read)
     delivery_ci.audit(state, graph, impl, queue, read)
     plan_delivery.audit(graph, impl, queue, read)
-    from ozagia.core import consumer_intake
+    from ozagia.core import consumer_intake, sdk_evidence
 
+    sdk_evidence.audit(graph,impl,read)
     consumer_intake.audit(state, graph, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(

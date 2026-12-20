@@ -7,6 +7,25 @@ import subprocess
 import tempfile
 
 from ozagia.core.offline_suite import run_suite
+from ozagia.core.work_generation import digest
+
+G07 = "ozma-sdk:meta:G07"
+G08 = "ozma-sdk:meta:G08"
+# Sorted unittest identities from the pinned SDK, independent of suite output.
+SUITES = {
+    G07: (
+        "test_sdk_consumer_attestation",
+        11,
+        "09117d42c6ca6456fab247fe1dc477a2573f62e9a61e1b2bebf3fb94bbfd4667",
+    ),
+    G08: (
+        "test_sdk_snapshot_diff",
+        9,
+        "51c8e11162dcbeabfba86986caee31d432e0626912966dc6b3539167a2a01d21",
+    ),
+}
+# Exact reviewed BASE -> CURRENT and reverse report, including invariant and source inventories.
+REPORT = "b50f5a805b5edaeff498bcb20f921e4bd1f31a80569ddd01b1ddc7643632d297"
 
 BASE = "242034eb4d636fc86539c0997740609d0d868a83"
 CURRENT = "05ebf951180f7b2a18e675c0b0fb3ca76ee49441"
@@ -81,8 +100,9 @@ def inspect_sdk(mounts, mode, baseline=None):
 
 def requests(graph, contract):
     if (
-        set(contract["fields"]) != FIELDS
-        or set(contract["consumers"]) != CONSUMERS.keys()
+        contract["fields"] != sorted(FIELDS)
+        or contract["consumers"] != list(CONSUMERS)
+        or set(contract) != {"consumers", "fields", "format"}
         or contract["format"] != "org.ozma.sdk-consumer-observations/1"
     ):
         raise ValueError("changed attestation contract")
@@ -179,6 +199,51 @@ def snapshots(sdk, git, mounts, scratch):
         return diff_report(inspect_sdk(mounts, "diff", root))
 
 
+def matches(graph, task, proposal, result):
+    if [m["revision"] for m in graph["members"] if m["id"] == "ozma-sdk"] != [CURRENT]:
+        return False
+    _, count, inventory = SUITES[task]
+    tests = result.get("tests")
+    if not (
+        isinstance(tests, list)
+        and all(isinstance(t, str) for t in tests)
+        and len(tests) == count
+        and digest(sorted(tests)) == inventory
+        and digest(result)
+        == digest(
+            dict(count=count, tests=tests, excluded=[], failed_tests=[], failures=0, errors=[])
+        )
+    ):
+        return False
+    if task == G08:
+        return digest(proposal) == REPORT
+    contract = dict(
+        consumers=list(CONSUMERS),
+        fields=sorted(FIELDS),
+        format="org.ozma.sdk-consumer-observations/1",
+    )
+    return digest(proposal) == digest(requests(graph, contract))
+
+
+def audit(graph, impl, read):
+    for task in SUITES:
+        row = impl["requirements"].get(task, {})
+        if row.get("stage") != "review_required":
+            continue
+        proposal = read(row["proposal"], "implementation-v1")
+        check = read(row["verification"], "independent-check-v1")
+        verified = check["result"]
+        if not (
+            check["scope"]["parents"] == {row["proposal"]: proposal["digest"]}
+            and check["scope"]["inputs"] == proposal["scope"]["inputs"]
+            and verified["verified"] is True
+            and verified["qualification"] == "unknown"
+            and verified["scope"] == "offline comparison only"
+            and matches(graph, task, proposal["result"], verified["result"])
+        ):
+            raise ValueError("unbound SDK comparison")
+
+
 def adapters(graph, queue, sdk, git, mounts, scratch, inputs):
     revisions = {m["id"]: m["revision"] for m in graph["members"]}
     if revisions.get("ozma-sdk") != CURRENT or graph["snapshot_digest"] != queue["snapshot_digest"]:
@@ -189,46 +254,31 @@ def adapters(graph, queue, sdk, git, mounts, scratch, inputs):
         if not r["blockers"] and r["source_revision_state"] == "current"
     }
 
-    def verify(proposal, module, count):
+    def verify(proposal, task):
+        module = SUITES[task][0]
         result = run_suite(mounts, [module], [], scratch)
-        ok = (
-            result["count"] == count
-            and not result["errors"]
-            and not result["failures"]
-            and proposal["approval"] is None
-            and proposal["dispatch_authorized"] is False
-        )
-        if module == "test_sdk_consumer_attestation":
-            ok = (
-                ok
-                and not proposal["owner_attestations"]
-                and len(proposal["requests"]) == 4
-                and all(
-                    r["state"] == "unknown"
-                    and revisions[CONSUMERS[r["consumer"]]] == r["consumer_revision"]
-                    for r in proposal["requests"]
-                )
+        ok = matches(graph, task, proposal, result)
+        if ok:
+            rebuilt = (
+                requests(graph, inspect_sdk(mounts, "fields"))
+                if task == G07
+                else snapshots(sdk, git, mounts, scratch)
             )
-        else:
-            ok = (
-                ok
-                and proposal["forward"]["input_utf8_sha256"]["old"]
-                == proposal["reverse"]["input_utf8_sha256"]["new"]
-            )
+            ok = digest(rebuilt) == digest(proposal)
         return dict(
             verified=ok, result=result, scope="offline comparison only", qualification="unknown"
         )
 
     jobs = {
-        "ozma-sdk:meta:G07": (
-            ["owner-requests-v1", inputs],
+        G07: (
+            ["owner-requests-v2", inputs, SUITES[G07]],
             lambda _: requests(graph, inspect_sdk(mounts, "fields")),
-            lambda p: verify(p, "test_sdk_consumer_attestation", 11),
+            lambda p: verify(p, G07),
         ),
-        "ozma-sdk:meta:G08": (
-            ["structural-diff-v1", BASE, inputs],
+        G08: (
+            ["structural-diff-v2", BASE, inputs, SUITES[G08], REPORT],
             lambda _: snapshots(sdk, git, mounts, scratch),
-            lambda p: verify(p, "test_sdk_snapshot_diff", 9),
+            lambda p: verify(p, G08),
         ),
     }
     return {key: value for key, value in jobs.items() if key in allowed}

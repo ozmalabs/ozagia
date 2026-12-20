@@ -222,6 +222,7 @@ SUITES = {
         "tests/test_migration_delivery.py",
         "tests/test_delivery_ci.py",
         "tests/test_plan_delivery.py",
+        "tests/test_sdk_evidence.py",
         "tests/test_project_runner.py",
         "tests/test_split_project_runner.py",
     ),
@@ -231,7 +232,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 87,
+    "coordination": 98,
     "recovery": 1,
     "writers": 9,
 }

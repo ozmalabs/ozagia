@@ -48,6 +48,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_independent_comparison_refuses_drift[{fault}]" for fault in (
+            "consumer", "duplicate", "revision", "source", "reverse", "inventory", "excluded", "rebuild", "parent"
+        )),
         "test_reconstruct_keeps_branch_and_permission_text",
         "test_delivery_rejects_cycles_and_duplicate_targets",
         "test_plan_delivery_parent_binding",
