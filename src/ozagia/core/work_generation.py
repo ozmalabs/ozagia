@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import tempfile
 
 from ozagia.core.round_loop import save
 from ozagia.core.stream_host import job, LIGHT_SLOTS
@@ -214,6 +215,28 @@ def prior_selections(state, snapshot):
     return selected
 
 
+def _sync_directory(folder):
+    fd = os.open(folder, os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _publish(path, row):
+    # A killed writer must not leave a temporary file in the marker inventory.
+    with tempfile.NamedTemporaryFile(dir=path.parent.parent, delete=False) as stream:
+        try:
+            stream.write(json.dumps(row, indent=2, allow_nan=False).encode())
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(stream.name, path)
+        finally:
+            Path(stream.name).unlink(missing_ok=True)
+    _sync_directory(path.parent)
+    _sync_directory(path.parent.parent)
+
+
 class StartHistory:
     """Single-host start fences independent of the replaceable worklist summary."""
 
@@ -230,34 +253,64 @@ class StartHistory:
             json.dump(dict(snapshot=self.snapshot, job=key), f)
             f.flush()
             os.fsync(f.fileno())
-        fd = os.open(self.folder, os.O_DIRECTORY)
-        try:
-            os.fsync(fd)
-        finally:
-            os.close(fd)
+        _sync_directory(self.folder)
 
-    def check(self, key, row, *, readonly=False, legacy=False):
+    def complete(self, key, row):
+        identity = dict(snapshot=self.snapshot, job=key)
+        marker = self.folder / key
+        if json.loads(marker.read_bytes()) != identity:
+            raise ValueError("changed start history: " + key)
+        # Persist the callback's actual output before replacing the running row.
+        _publish(marker, dict(identity, prepared=row, record=digest(row)))
+        return self.check(key, self.running(row["scope"]))
+
+    @staticmethod
+    def running(scope):
+        return dict(scope=scope, status="running", approval=None, dispatch_authorized=False)
+
+    def check(self, key, row, *, readonly=False, check_owner=None):
         path = self.folder / key
         if not path.exists():
             if row is None and not readonly:
                 return
-            if not legacy:
-                raise ValueError("missing start marker: " + key)
-            self.reserve(key)
+            raise ValueError("missing start marker: " + key)
         saved = json.loads(path.read_bytes())
         identity = dict(snapshot=self.snapshot, job=key)
         if row is None:
             raise ValueError("missing previously started record: " + key)
+        if "prepared" in saved:
+            prepared = saved["prepared"]
+            status = prepared["status"]
+            expected = self.running(row["scope"])
+            if status == "observed" and isinstance(prepared.get("result"), dict) and prepared["result"]:
+                expected.update(status=status, result=prepared["result"], digest=digest(prepared["result"]))
+            elif status == "blocked" and isinstance(prepared.get("error"), str):
+                expected.update(status=status, error=prepared["error"])
+            else:
+                raise ValueError("invalid prepared completion: " + key)
+            if (digest(row["scope"]) != key or row["scope"]["snapshot"] != self.snapshot
+                    or digest(saved) != digest(dict(identity, prepared=expected, record=digest(expected)))
+                    or digest(row) not in (digest(self.running(row["scope"])), digest(expected))):
+                raise ValueError("changed prepared completion: " + key)
+            if readonly:
+                return row
+            if check_owner is not None:
+                check_owner()
+            record = self.folder.parent / ("generated-" + self.snapshot) / (key + ".json")
+            if digest(json.loads(record.read_bytes())) != digest(row):
+                raise ValueError("changed running record: " + key)
+            if row != expected:
+                _publish(record, expected)
+            _publish(path, dict(identity, status=status, record=digest(expected)))
+            return expected
         if row["status"] == "running":
             if saved != identity:
                 raise ValueError("changed start history: " + key)
-            return
+            return row
         final = dict(identity, status=row["status"], record=digest(row))
-        if saved == identity:
-            if not readonly:
-                save(path, final)
-        elif saved != final:
+        if saved != final:
             raise ValueError("changed terminal record: " + key)
+        return row
 
     def audit(self, folder, *, enroll=False):
         keys = {p.name for p in self.folder.iterdir()}
@@ -276,19 +329,28 @@ class StartHistory:
                 or (row["status"] == "observed" and digest(row["result"]) != row["digest"])
             ):
                 raise ValueError("unbound started record: " + key)
-            self.check(key, row, readonly=not enroll, legacy=enroll)
+            if enroll and row is not None and not (self.folder / key).exists():
+                if row["status"] == "running":
+                    self.reserve(key)
+                else:
+                    _publish(self.folder / key, dict(snapshot=self.snapshot, job=key,
+                             status=row["status"], record=digest(row)))
+            self.check(key, row, readonly=True)
 
-    def initialize(self, folder):
+    def initialize(self, folder, *, allow_legacy=True):
         marker = self.folder.with_suffix(".initialized")
         if marker.exists():
             if marker.read_text() != self.snapshot:
                 raise ValueError("changed start inventory")
             return
-        self.audit(folder, enroll=True)
+        if not allow_legacy and (any(self.folder.iterdir()) or any(folder.glob("*.json"))):
+            raise ValueError("missing start inventory initialization")
+        self.audit(folder, enroll=allow_legacy)
         with marker.open("x") as f:
             f.write(self.snapshot)
             f.flush()
             os.fsync(f.fileno())
+        _sync_directory(marker.parent)
 
 
 class Worklist:
@@ -301,7 +363,7 @@ class Worklist:
         self.folder = state / ("generated-" + snapshot)
         self.folder.mkdir(exist_ok=True)
         self.history = StartHistory(state, snapshot)
-        self.history.initialize(self.folder)
+        self.history.initialize(self.folder, allow_legacy=not require_journal)
         self.prior = prior_selections(state, snapshot)
         self.require_journal = require_journal
         self.check_owner = check_owner
@@ -338,11 +400,11 @@ class Worklist:
                 or row["status"] not in ("running", "observed", "blocked")
             ):
                 raise ValueError("unbound work history")
+            row = self.history.check(key, row, check_owner=self.check_owner)
             if row["status"] == "observed":
                 if row["digest"] != digest(row["result"]):
                     raise ValueError("changed work history")
                 self.results[key] = row["result"]
-            self.history.check(key, row)
             self.records[key] = dict(
                 project=project,
                 kind=kind,
@@ -397,9 +459,9 @@ class Worklist:
                 self.check_owner()
             _, scope, callback = self.pending[key]
             path = self.folder / (key + ".json")
-            row = dict(scope=scope, status="running", approval=None, dispatch_authorized=False)
+            row = self.history.running(scope)
             self.history.reserve(key)
-            save(path, row)
+            _publish(path, row)
             try:
                 if self.check_owner is not None:
                     self.check_owner()
@@ -409,9 +471,7 @@ class Worklist:
                 row.update(status="observed", result=observed, digest=digest(observed))
             except Exception as exc:
                 row.update(status="blocked", error=type(exc).__name__)
-            save(path, row)
-            self.history.check(key, row)
-            return key, row
+            return key, self.history.complete(key, row)
 
         with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:
             for key, row in pool.map(work, selected):

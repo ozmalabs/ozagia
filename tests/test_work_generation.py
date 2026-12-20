@@ -105,6 +105,123 @@ def test_legacy_records_enrolled_without_rewrite_or_replay(tmp_path):
         Worklist(tmp_path, snap, allocate)
 
 
+@pytest.mark.parametrize("after", [2, 3])
+@pytest.mark.parametrize("blocked", [True, False])
+def test_restart_finishes_prepared_result_once(tmp_path, monkeypatch, after, blocked):
+    from ozagia.core import work_generation as module
+
+    snap = "a" * 64
+    q = Worklist(tmp_path, snap, allocate)
+    calls = []
+
+    def callback():
+        calls.append(1)
+        if blocked:
+            raise ValueError("fixture")
+        return {"verified": True}
+
+    key = q.add("p", "inspect", {}, callback)
+    writes = []
+    publish = module._publish
+
+    def stop(path, row):
+        publish(path, row)
+        writes.append(path)
+        if len(writes) == after:
+            raise SystemExit(2)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(module, "_publish", stop)
+        with pytest.raises(SystemExit):
+            q.execute()
+    marker = q.history.folder / key
+    original = marker.read_bytes()
+    q.history.audit(q.folder)
+    assert original == marker.read_bytes()
+    def lost():
+        raise RuntimeError("lost watcher")
+
+    with pytest.raises(RuntimeError, match="lost watcher"):
+        Worklist(tmp_path, snap, allocate, check_owner=lost).add("p", "inspect", {}, callback)
+    assert marker.read_bytes() == original
+    changed = json.loads(original)
+    changed["prepared"]["dispatch_authorized"] = 0
+    changed["record"] = module.digest(changed["prepared"])
+    marker.write_text(json.dumps(changed))
+    with pytest.raises(ValueError, match="changed prepared completion"):
+        q.history.audit(q.folder)
+    marker.write_bytes(original)
+    for _ in range(2):
+        fresh = Worklist(tmp_path, snap, allocate)
+        fresh.add("p", "inspect", {}, callback)
+        assert not fresh.execute() and calls == [1]
+        assert fresh.records[key]["status"] == ("blocked" if blocked else "observed")
+        assert fresh.results == ({} if blocked else {key: {"verified": True}})
+        assert "prepared" not in json.loads(marker.read_bytes())
+
+
+def test_unconfirmed_terminal_row_cannot_upgrade_a_start(tmp_path):
+    from ozagia.core.work_generation import digest
+
+    snap = "a" * 64
+    q = Worklist(tmp_path, snap, allocate)
+    key = q.add("p", "inspect", {}, lambda: {"ok": True})
+    q.history.reserve(key)
+    row = q.history.running(q.pending[key][1])
+    row.update(status="observed", result={"ok": True}, digest=digest({"ok": True}))
+    (q.folder / (key + ".json")).write_text(json.dumps(row))
+    with pytest.raises(ValueError, match="changed terminal"):
+        q.history.audit(q.folder)
+    with pytest.raises(ValueError, match="changed terminal"):
+        Worklist(tmp_path, snap, allocate).add("p", "inspect", {}, lambda: pytest.fail("replayed"))
+
+
+def test_durable_preparation_survives_process_exit(tmp_path):
+    import os
+    import subprocess
+    import sys
+
+    from ozagia.core import work_generation as module
+
+    snap = "b" * 64
+    (tmp_path / "stream-events.jsonl").touch()
+    script = '''
+import json, os, sys
+from pathlib import Path
+from ozagia.core import work_generation as module
+root = Path(sys.argv[1])
+def allocate(items, done):
+    event = dict(snapshot="b"*64, selected=[items[0]["id"]], dispatch_authorized=False)
+    with (root / "stream-events.jsonl").open("a") as log:
+        log.write(json.dumps(event)+"\\n")
+        log.flush()
+        os.fsync(log.fileno())
+    return dict(event, deferred={}, next_ms=None)
+def callback():
+    (root / "called").touch(exist_ok=False)
+    return {"count": 1}
+publish = module._publish
+def interrupt(path, row):
+    publish(path, row)
+    if "prepared" in row:
+        os._exit(73)
+module._publish = interrupt
+work = module.Worklist(root, "b"*64, allocate, require_journal=True)
+work.add("p", "review", {}, callback)
+work.execute()
+'''
+    child = subprocess.run([sys.executable, "-IB", "-c", script, str(tmp_path)],
+                           timeout=15, env=dict(os.environ, TMPDIR=str(tmp_path)))
+    assert child.returncode == 73 and (tmp_path / "called").exists()
+    work = Worklist(tmp_path, snap, allocate, require_journal=True)
+    key = work.add("p", "review", {}, lambda: pytest.fail("replayed"))
+    assert work.results[key] == {"count": 1} and not work.execute()
+    assert module.prior_selections(tmp_path, snap) == {key: 1}
+    work.history.folder.with_suffix(".initialized").unlink()
+    with pytest.raises(ValueError, match="missing start inventory initialization"):
+        Worklist(tmp_path, snap, allocate, require_journal=True)
+
+
 def test_prior_selection_refuses_replay_when_both_files_are_missing(tmp_path):
     snap = "d" * 64
     q = Worklist(tmp_path, snap, allocate)

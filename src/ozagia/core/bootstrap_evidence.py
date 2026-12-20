@@ -212,6 +212,9 @@ SUITES = {
     "recovery": ("pytest", "tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply"),
     "coordination": (
         "pytest",
+        "tests/test_work_generation.py::test_durable_preparation_survives_process_exit",
+        "tests/test_work_generation.py::test_unconfirmed_terminal_row_cannot_upgrade_a_start",
+        "tests/test_work_generation.py::test_restart_finishes_prepared_result_once",
         "tests/test_project_runner.py",
         "tests/test_split_project_runner.py",
     ),
@@ -221,7 +224,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 44,
+    "coordination": 50,
     "recovery": 1,
     "writers": 9,
 }

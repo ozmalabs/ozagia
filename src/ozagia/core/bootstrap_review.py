@@ -48,6 +48,12 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_durable_preparation_survives_process_exit",
+        "test_unconfirmed_terminal_row_cannot_upgrade_a_start",
+        "test_restart_finishes_prepared_result_once[True-2]",
+        "test_restart_finishes_prepared_result_once[True-3]",
+        "test_restart_finishes_prepared_result_once[False-2]",
+        "test_restart_finishes_prepared_result_once[False-3]",
         "test_native_split_recovery_across_controller_sigkill",
         "test_native_workers_complete_verified_producer_consumer_chain",
         "test_native_verifier_failure_keeps_dependent_consumer_gated",
