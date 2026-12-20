@@ -6,6 +6,83 @@ from ozagia.core.completion_checkpoint import observed, checkpoint
 from ozagia.core.work_generation import Worklist
 
 
+@pytest.mark.parametrize('fault', ['valid', 'action', 'status', 'kind', 'error', 'count', 'parent',
+                                   'duplicate', 'removed_marker', 'pending', 'replacement', 'interrupted',
+                                   'omit_job', 'proof_grant'])
+def test_held_drain_evidence(tmp_path, fault):
+    from ozagia.core.completion_checkpoint import CompletionGuard
+
+    def allocate(jobs, done):
+        return dict(selected=[x['id'] for x in jobs], deferred={}, next_ms=None, dispatch_authorized=False)
+
+    snap = 'a' * 64
+    work = Worklist(tmp_path, snap, allocate)
+    parent = work.add('p', 'source', {}, lambda: {'ok': True})
+    assert work.execute()
+    key = work.add('p', 'check', {}, lambda: {}, parents=[parent])
+    assert work.execute()
+    assert not work.execute()
+    guard = CompletionGuard(tmp_path, snap, 'b' * 40)
+    verified, held, binding = guard.drain_evidence()
+    assert list(verified) == [parent] and held == {key: 'blocked'}
+    report = guard.confirm_summary(binding)
+    job = report['jobs'][key]
+    path = tmp_path / 'worklist.json'
+    if fault == 'valid':
+        assert guard.drained() == verified
+        return
+    if fault == 'action':
+        job['diagnostic']['action'] = 'retry'
+    elif fault == 'status':
+        job['status'] = 'interrupted'
+    elif fault == 'kind':
+        job['kind'] = 'other'
+    elif fault == 'error':
+        del job['error']
+    elif fault == 'count':
+        report['counts']['blocked'] = True
+    elif fault == 'parent':
+        del report['jobs'][parent]
+        del report['counts']['observed']
+    elif fault == 'removed_marker':
+        work.history.folder.with_suffix('.initialized').unlink()
+    elif fault == 'omit_job':
+        del report['jobs'][key]
+        del report['counts']['blocked']
+    elif fault == 'proof_grant':
+        proof = tmp_path / 'worklist-drain.json'
+        proof.write_text(json.dumps(dict(json.loads(proof.read_bytes()), dispatch_authorized=0)))
+    elif fault == 'pending':
+        report['jobs'][key] = dict(project='p', kind='check', status='pending')
+        report['counts'] = dict(observed=1, pending=1)
+    elif fault == 'replacement':
+        report['attention'] = 'changed'
+        path.write_text(json.dumps(report))
+        with pytest.raises(ValueError, match='changed during drain'):
+            guard.confirm_summary(binding)
+        return
+    elif fault == 'interrupted':
+        def stop():
+            raise SystemExit(2)
+        interrupted = work.add('p', 'next', {}, stop, parents=[parent])
+        with pytest.raises(SystemExit):
+            work.execute()
+        fresh = Worklist(tmp_path, snap, allocate)
+        fresh.add('p', 'source', {}, stop)
+        fresh.add('p', 'next', {}, stop, parents=[parent])
+        assert not fresh.execute()
+        assert guard.drain_evidence()[1] == {interrupted: 'interrupted'}
+        return
+    raw = json.dumps(report)
+    if fault == 'duplicate':
+        raw = raw.replace('"status": "blocked"', '"status": "pending", "status": "blocked"')
+    path.write_text(raw)
+    if fault == 'pending':
+        assert CompletionGuard(tmp_path, snap, 'b' * 40).before == verified
+    with pytest.raises(ValueError):
+        guard.drain_evidence()
+
+
 def test_large_queue_requires_progress_at_each_boundary(tmp_path):
     from ozagia.core.completion_checkpoint import CompletionGuard
 

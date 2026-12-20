@@ -560,6 +560,9 @@ class Worklist:
         if not selected and self.pending and selection["next_ms"] is None:
             summary["attention"] = "ready work has no allocation; inspect limits and dependencies"
         save(self.state / "worklist.json", summary)
+        if not selected:
+            _publish(self.state / 'worklist-drain.json', dict(snapshot=self.snapshot,
+                     summary=digest(summary), approval=None, dispatch_authorized=False))
         return bool(selected)
 
 
