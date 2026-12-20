@@ -97,6 +97,68 @@ def test_invalid_or_incomplete(tmp_path, example, fault):
     assert report["approval"] is None and not report["owner_authenticated"]
 
 
+@pytest.mark.parametrize(
+    "fault",
+    ["owner", "digest", "skipped", "missing", "clock", "duplicate", "interval", "status", "field"],
+)
+def test_independent_contract(example, fault):
+    _, expected, obs, _ = example
+    if fault == "owner":
+        expected[0]["owner"] = obs[0]["owner"] = " "
+    elif fault == "digest":
+        expected[0]["artifact_digest"] = obs[0]["artifact_digest"] = "A" * 64
+    elif fault == "skipped":
+        obs[2]["target"] = None
+    elif fault == "missing":
+        expected[3]["operation"] = ""
+    elif fault == "clock":
+        expected[3]["max_age_ms"] = False
+    elif fault == "duplicate":
+        expected[3] = expected[1]
+    elif fault == "interval":
+        obs[0]["expires_at_ms"] = 100
+    elif fault == "status":
+        obs[2]["status"] = "passed"
+    else:
+        obs[0]["extra"] = False
+    inputs = (expected, dict(format=c.FORMAT, observations=obs))
+    assert c.independent_result(inputs, 120) == dict(status="invalid_inputs", states={})
+
+
+@pytest.mark.parametrize("invalid", [True, False])
+def test_audit_refuses_opposite_verdict(tmp_path, example, monkeypatch, invalid):
+    graph, expected, obs, save = example
+    monkeypatch.setattr(c.time, "time_ns", lambda: 120000000)
+    _, inputs = c.context(tmp_path, graph, 120)
+    valid = c.independent_result(inputs, 120)
+    if invalid:
+        expected[0]["owner"] = obs[0]["owner"] = " "
+        save()
+    report, inputs = c.context(tmp_path, graph, 120)
+    result = valid if invalid else dict(status="invalid_inputs", states={})
+    scope = dict(
+        parents={"p": "p", "v": "v"},
+        inputs=c.digest([report, c.CHECKER, c.digest(c.Path(c.__file__).read_text())]),
+    )
+
+    def read(key, kind):
+        return dict(scope=scope, result=result, digest=key)
+
+    stages = dict(
+        requirements={c.TASK: dict(stage="review_required", proposal="p", verification="v")},
+        consumer_intake=dict(report, record="r", **result),
+        missing_consumer_evidence=report["consumers"],
+    )
+    with pytest.raises(ValueError, match="comparison disagreement"):
+        c.audit(tmp_path, graph, stages, stages, read)
+    result = c.independent_result(inputs, 120)
+    stages["consumer_intake"] = dict(report, record="r", **result)
+    c.audit(tmp_path, graph, stages, stages, read)
+    stages["consumer_intake"]["owner_authenticated"] = 0
+    with pytest.raises(ValueError, match="authority"):
+        c.audit(tmp_path, graph, stages, stages, read)
+
+
 @pytest.mark.skipif(not os.getenv("G07_CHECKOUT"), reason="needs pinned SDK")
 def test_real_checker_and_event_boundaries(tmp_path, example, monkeypatch):
     graph, expected, obs, save = example

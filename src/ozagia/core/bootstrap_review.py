@@ -48,6 +48,11 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_audit_refuses_opposite_verdict[True]",
+        "test_audit_refuses_opposite_verdict[False]",
+        *(f"test_independent_contract[{fault}]" for fault in (
+            "owner", "digest", "skipped", "missing", "clock", "duplicate", "interval", "status", "field"
+        )),
         *(f"test_inventory_drift[{fault}]" for fault in (
             "history", "missing", "digest", "authority", "parent", "version", "verdict", "revision"
         )),

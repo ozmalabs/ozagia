@@ -3,6 +3,7 @@
 from hashlib import sha256
 import json
 import os
+import re
 from pathlib import Path
 import stat
 import subprocess
@@ -210,8 +211,45 @@ def register(work, stages, graph):
     stages["consumer_intake"] = report
 
 
+def validate_binding(row, *, observation):
+    times = {"expires_at_ms", "max_age_ms"}
+    if observation:
+        times.add("observed_at_ms")
+    fields = FIELDS if observation else FIELDS - {"observed_at_ms", "status"}
+    if not isinstance(row, dict) or set(row) != fields:
+        raise ValueError("invalid consumer fields")
+    for key in fields - times:
+        if not isinstance(row[key], str) or not row[key].strip():
+            raise ValueError("invalid consumer string")
+    if row["consumer"] not in CONSUMERS or not re.fullmatch("[0-9a-f]{64}", row["artifact_digest"]):
+        raise ValueError("invalid consumer or artifact")
+    if any(type(row[k]) is not int or not 0 <= row[k] <= 9007199254740991 for k in times):
+        raise ValueError("invalid consumer time")
+    if observation and (
+        row["status"] not in ("observed", "skipped")
+        or row["observed_at_ms"] >= row["expires_at_ms"]
+    ):
+        raise ValueError("invalid observation")
+
+
 def independent_states(inputs, now):
     expected, document = inputs
+    if (
+        type(now) is not int
+        or not 0 <= now <= 9007199254740991
+        or not isinstance(expected, list)
+        or not isinstance(document, dict)
+        or set(document) != {"format", "observations"}
+        or document["format"] != FORMAT
+        or not isinstance(document["observations"], list)
+    ):
+        raise ValueError("invalid comparison envelope")
+    for binding in expected:
+        validate_binding(binding, observation=False)
+    if len(expected) != len(CONSUMERS) or {r["consumer"] for r in expected} != CONSUMERS.keys():
+        raise ValueError("invalid expected consumers")
+    for row in document["observations"]:
+        validate_binding(row, observation=True)
     observations = {r["consumer"]: r for r in document["observations"]}
     if len(observations) != len(document["observations"]):
         raise ValueError("ambiguous observations")
@@ -225,7 +263,7 @@ def independent_states(inputs, now):
             state = "skipped"
         elif item["status"] != "observed":
             raise ValueError("unexpected observation")
-        elif any(
+        elif now < item["observed_at_ms"] or any(
             now >= row["expires_at_ms"] or now - item["observed_at_ms"] > row["max_age_ms"]
             for row in (item, binding)
         ):
@@ -240,12 +278,19 @@ def independent_states(inputs, now):
     return states
 
 
+def independent_result(inputs, now):
+    try:
+        return dict(status="review_required", states=independent_states(inputs, now))
+    except ValueError:
+        return dict(status="invalid_inputs", states={})
+
+
 def audit(state, graph, impl, queue, read):
     row = impl["requirements"].get(TASK, {})
     if row.get("stage") != "review_required":
         return
     report = queue.get("consumer_intake")
-    if not report or report != impl.get("consumer_intake"):
+    if not report or digest(report) != digest(impl.get("consumer_intake")):
         raise ValueError("missing consumer intake")
     now = time.time_ns() // 1000000
     expected, inputs = context(state, graph, now)
@@ -270,23 +315,11 @@ def audit(state, graph, impl, queue, read):
         ):
             raise ValueError("consumer input changed")
         result = record["result"]
-        if result["status"] == "review_required" and result["states"] != independent_states(
-            inputs, now
-        ):
+        if digest(result) != digest(independent_result(inputs, now)):
             raise ValueError("consumer comparison disagreement")
-        if result["status"] == "invalid_inputs" and result["states"] != {}:
-            raise ValueError("invalid comparison states")
-        if set(result) != {"status", "states"} or result["status"] not in (
-            "invalid_inputs",
-            "review_required",
-        ):
-            raise ValueError("unexpected consumer outcome")
-        if result["status"] == "review_required" and (
-            set(result["states"]) != set(CONSUMERS)
-            or not set(result["states"].values())
-            <= {"missing", "skipped", "matched", "mismatch", "stale"}
-        ):
-            raise ValueError("invalid comparison")
         expected = dict(expected, record=key, **result)
-    if report != expected or queue["missing_consumer_evidence"] != expected["consumers"]:
+    if (
+        digest(report) != digest(expected)
+        or queue["missing_consumer_evidence"] != expected["consumers"]
+    ):
         raise ValueError("changed consumer evidence or authority")
