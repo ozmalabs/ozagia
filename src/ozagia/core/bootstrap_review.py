@@ -49,6 +49,8 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        'test_enrollment_never_reclassifies_history',
+        *(f"test_new_enrollment[{fault}]" for fault in ('valid','orphan','missing_join','duplicate','wrong_version','wrong_parent','lost_control','lost_followup','lost_generated','ambiguous','partial','grant')),
         *(f"test_prepared_control[{fault}-{kind}]" for fault in ('prepared','published','tamper','lost_owner','authority','missing') for kind in ('probe','shared','baseline')),
         *(f"test_candidate_preparation[{fault}]" for fault in ('prepared','published','blocked','unconfirmed','changed','grant','hardlink','replacement','next_version')),
         *(f"test_candidate_event_version[{fault}]" for fault in ('valid','missing','duplicate','wrong_version','wrong_stream','stale','grant','other_task','legacy','lost_row')),

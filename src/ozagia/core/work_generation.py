@@ -296,11 +296,15 @@ def _blocked_fields(row):
 class StartHistory:
     """Single-host start fences independent of the replaceable worklist summary."""
 
-    def __init__(self, state, snapshot):
+    def __init__(self, state, snapshot, *, readonly=False):
         self.folder = state / ("starts-" + snapshot)
         if self.folder.with_suffix(".initialized").exists() and not self.folder.is_dir():
             raise ValueError("missing start inventory")
-        self.folder.mkdir(exist_ok=True)
+        if readonly:
+            if not self.folder.is_dir() or self.folder.is_symlink():
+                raise ValueError('missing or indirect start inventory')
+        else:
+            self.folder.mkdir(exist_ok=True)
         self.snapshot = snapshot
 
     def reserve(self, key):

@@ -223,6 +223,7 @@ SUITES = {
         "tests/test_schedule_review.py",
         "tests/test_followup_history.py",
         "tests/test_selection_history.py",
+        "tests/test_enrollment.py",
         "tests/test_candidate_history.py::test_candidate_preparation",
         "tests/test_control_ledger.py::test_prepared_control",
         "tests/test_intent_review.py",
@@ -257,7 +258,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 375,
+    "coordination": 388,
     "recovery": 1,
     "writers": 9,
 }
