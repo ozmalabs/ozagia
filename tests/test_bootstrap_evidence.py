@@ -204,6 +204,28 @@ def test_gate_packet_never_promotes_a_blocked_task():
         gate_packet(graph, report, dict(review, consistent=False))
 
 
+@pytest.mark.parametrize('fault', ['module', 'duplicate', 'scope', 'returncode', 'failed', 'live', 'verified'])
+def test_regression_identity(monkeypatch, fault):
+    from ozagia.core import bootstrap_review as b
+    names = ['tests/one.py::first', 'tests/two.py::second']
+    monkeypatch.setitem(b.REQUIRED, 'sample', ['first'])
+    monkeypatch.setitem(b.INVENTORIES, 'sample', b.digest(sorted(names)))
+    data = dict(tests=names, verified=True, live_handover=False, returncode=0, failed=[],
+                scope='offline regression only', log_sha256='a' * 64)
+    assert b.regression_valid('sample', data, 2)
+    names.reverse()
+    assert b.regression_valid('sample', data, 2)
+    if fault == 'module':
+        names[0] = 'tests/other.py::second'
+    elif fault == 'duplicate':
+        names[0] = names[1]
+    else:
+        data[{'live': 'live_handover'}.get(fault, fault)] = {
+            'scope': 'live', 'returncode': False, 'failed': None, 'live': 0, 'verified': 1,
+        }[fault]
+    assert not b.regression_valid('sample', data, 2)
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest

@@ -203,13 +203,44 @@ def read_record(folder, key, snapshot):
     return row
 
 
+INVENTORIES = {
+    'writers': 'fb793401a6083f8ed9823326db8ae0cd1252c06bb1a4b1f3fbc1c79d1f13e1fa',
+    'journal': '1f200459de580653e6350f3f418b5b2aecab19058b946a5e0e426f6de07d44d8',
+    'admission': '1ca959532048b09e016ece8ab6c84454e80c6fe09677cd1caa6677cb40d0bee9',
+    'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
+    'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
+    'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
+    'coordination': '68315a40f30e1fbca905f96355c0ba7d09f22a2d04109fbbc5393f989886e6ca',
+}
+
+
+def regression_valid(label, data, expected):
+    names = data['tests']
+    return (
+        data['verified'] is True and data['live_handover'] is False
+        and data['scope'] == 'offline regression only'
+        and type(data['returncode']) is int and data['returncode'] == 0 and data['failed'] == []
+        and isinstance(names, list) and all(isinstance(name, str) for name in names)
+        and len(set(names)) == len(names) == expected
+        and digest(sorted(names)) == INVENTORIES[label]
+        and set(REQUIRED[label]) <= {test.split('::')[-1] for test in names}
+        and re.fullmatch('[0-9a-f]{64}', data['log_sha256']) is not None
+    )
+
+
 def reconcile(folder, report, graph):
+    from ozagia.core.bootstrap_evidence import EXPECTED
     snap = graph["snapshot_digest"]
     if (
         report["snapshot"] != snap
         or report["live_handover"] is not False
         or report["approval"] is not None
         or report["dispatch_authorized"] is not False
+        or digest(report['expected_tests']) != digest(EXPECTED)
+        or report['authority_required'] != [
+            'independent evidence acceptance', 'trusted claim authority',
+            'operator-approved live pilot', 'scope owner release and claim with rollback drill',
+        ]
     ):
         raise ValueError("unbound report")
     failures = []
@@ -235,18 +266,12 @@ def reconcile(folder, report, graph):
             parents[parent["scope"]["kind"]] = parent["result"]
         data = row["result"]
         evidence[label] = row["digest"]
+        expected_item = dict(record=item['record'], status='observed', verified=data.get('verified'),
+                             tests=len(data.get('tests', [])))
+        if digest(item) != digest(expected_item):
+            raise ValueError('changed bootstrap check summary')
         if label in REQUIRED:
-            names = data["tests"]
-            observed = {test.split("::")[-1] for test in names}
-            valid = (
-                data["verified"] is True
-                and data["live_handover"] is False
-                and data["returncode"] == 0
-                and not data["failed"]
-                and len(set(names)) == len(names) == report["expected_tests"][label]
-                and set(REQUIRED[label]) <= observed
-                and re.fullmatch("[0-9a-f]{64}", data["log_sha256"])
-            )
+            valid = regression_valid(label, data, EXPECTED[label])
             if label == "recovery":
                 valid = valid and (
                     data["before"],
@@ -293,6 +318,9 @@ def reconcile(folder, report, graph):
             )
         if not valid:
             failures.append(label)
+    if not failures and (report['regression_checks_passed'] is not True or report['review_required'] != []
+                         or set(report['checks']) != set(evidence)):
+        raise ValueError('changed bootstrap completion summary')
     return dict(
         consistent=not failures,
         failures=failures,
