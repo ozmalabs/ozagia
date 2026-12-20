@@ -183,6 +183,44 @@ def test_storage_boundaries(fault):
         m.validate(result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'baseline', 'missing', 'error', 'skipped', 'grant', 'duplicate',
+                                   'wrong_case'])
+def test_storage_combined(monkeypatch, fault):
+    from ozagia.core import storage_combined as m
+    base = dict(tests=['original'], count=1, failed_tests=[], failures=0, details=[], errors=[], excluded=[])
+    monkeypatch.setattr(m, 'BASELINE', m.digest(base))
+    names = ['test_storage_supplement.StorageSupplement.test_' + n for n in
+             ('caller', 'conflict', 'final_page', 'receipt', 'stale', 'terminal_cursor', 'unavailable')]
+    candidate = dict(base, tests=['original', *names], count=8)
+    controls = {line: dict(candidate, failures=len(indices), failed_tests=[names[i] for i in indices])
+                for line, indices in {'31': [1], '34': range(6), '48': [3], '57': [0, 6],
+                                      '65': [0], '84': [2, 5]}.items()}
+    error = "test_authority_boundaries.AuthorityBoundaries.test_receipt (case='Q04-same-instance')"
+    controls['48'].update(errors=[error], details=[dict(test=error, exception='Refused', stage='test',
+        frames=[['conformance/suites/core/test_authority_boundaries.py', 52], ['tools/storage_reference.py', 49]])])
+    result = dict(baseline=base, candidate=candidate, controls=controls, excluded=[29],
+                  supplement=m.SUPPLEMENT, coverage_credit=False, **m.cursor.LIMITS)
+    if fault == 'valid':
+        m.validate(result)
+        return
+    if fault == 'baseline':
+        base['count'] = True
+    elif fault == 'missing':
+        del controls['84']
+    elif fault == 'error':
+        controls['48'].update(errors=[], details=[])
+    elif fault == 'skipped':
+        candidate['tests'].pop()
+    elif fault == 'grant':
+        result['coverage_credit'] = True
+    elif fault == 'duplicate':
+        candidate['tests'][0] = names[0]
+    elif fault == 'wrong_case':
+        controls['65']['failed_tests'] = [names[1]]
+    with pytest.raises(ValueError):
+        m.validate(result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
