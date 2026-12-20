@@ -74,6 +74,49 @@ def test_control_audit(fault):
         audit()
 
 
+@pytest.mark.parametrize('fault', ['valid', 'action', 'owner', 'line', 'consumers', 'grant', 'status',
+                                   'parent', 'missing', 'duplicate'])
+def test_gap_review(fault):
+    from ozagia.core.drain_review import gap_review, digest
+    from ozagia.core.selection_history import OWNER_TEST
+
+    probe = dict(test=OWNER_TEST, line=12)
+    consumers = [dict(task='C3', record='probe-a'), dict(task='D0.1', record='probe-b')]
+    name = 'a' * 64
+    shared = {name: dict(parents=consumers, outcome='error_review')}
+    raw = dict(probe=probe, outcome='error_review')
+    files = {name: raw, 'storage-suite': {'status': 'suite_passed'}}
+    findings = dict(snapshot='s', findings={'diagnostic': {}})
+    status = 'control_test_error'
+    diag = dict(scope=dict(inputs=digest([raw, files['storage-suite']])), result=dict(status=status), digest='d')
+    scope = dict(snapshot='s', project='ozma-sdk', kind='consumer-gap-v1', parents={'diagnostic': 'd'},
+                 inputs=digest([dict(probe=probe, parents=consumers), status]))
+    key = digest(scope)
+    jobs = {key: scope, 'diagnostic': dict(project='ozma-sdk', kind='diagnose-v1')}
+    result = dict(consumers=consumers.copy(), owner=OWNER_TEST, line=12, owner_result=status,
+                  action='review owner exception', approval=None)
+    rows = {key: dict(scope=scope, result=result), 'diagnostic': diag}
+    if fault == 'parent':
+        diag['digest'] = 'changed'
+    elif fault == 'missing':
+        del jobs[key]
+    elif fault == 'duplicate':
+        jobs['other'] = scope
+    else:
+        result.update({'action': dict(action='resolved'), 'owner': dict(owner='other'), 'line': dict(line=13),
+                       'consumers': dict(consumers=consumers[:1]), 'grant': dict(dispatch_authorized=True),
+                       'status': dict(owner_result='assertion_failure')}.get(fault, {}))
+
+    def audit():
+        gap_review(jobs, findings, shared, files.__getitem__, lambda k, kind: rows[k])
+
+    if fault == 'valid':
+        audit()
+    else:
+        with pytest.raises(ValueError):
+            audit()
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

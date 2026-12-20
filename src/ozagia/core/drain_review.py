@@ -259,6 +259,52 @@ def control_audit(jobs, diagnoses, read):
     require(digest(record['result']) == digest(expected), 'changed diagnostic classification')
 
 
+def gap_review(jobs, diagnoses, shared, load, read):
+    """Match each storage follow-up to its owner probe and every surviving consumer."""
+    import re
+    from ozagia.core.selection_history import OWNER_TEST
+
+    gaps = {key for key, job in jobs.items() if job['kind'] == 'consumer-gap-v1'}
+    diagnostics = {}
+    for key in diagnoses['findings']:
+        job = jobs[key]
+        if job['project'] == 'ozma-sdk':
+            row = read(key, job['kind'])
+            pin = row['scope']['inputs']
+            require(pin not in diagnostics, 'duplicate storage diagnostic')
+            diagnostics[pin] = (key, row)
+    for key, item in shared.items():
+        require(re.fullmatch('[0-9a-f]{64}', key), 'invalid shared key')
+        record = load(key)
+        outcome = record['outcome']
+        require(outcome == item['outcome'], 'changed shared outcome')
+        if outcome not in ('error_review', 'detected'):
+            continue
+        probe = record['probe']
+        require(probe['test'] == OWNER_TEST and item['parents'], 'unbound owner probe')
+        parents = {}
+        status = 'assertion_failure'
+        if outcome == 'error_review':
+            pin = digest([record, load('storage-suite')])
+            require(pin in diagnostics, 'missing storage diagnosis')
+            parent, diagnostic = diagnostics.pop(pin)
+            parents[parent] = diagnostic['digest']
+            status = diagnostic['result']['status']
+        inputs = digest([dict(probe=probe, parents=item['parents']), status])
+        scope = dict(snapshot=diagnoses['snapshot'], project='ozma-sdk', kind='consumer-gap-v1',
+                     inputs=inputs, parents=parents)
+        gap = digest(scope)
+        require(gap in gaps and jobs[gap]['project'] == 'ozma-sdk', 'missing consumer gap')
+        gaps.remove(gap)
+        expected = dict(consumers=item['parents'], owner=OWNER_TEST, line=probe['line'], owner_result=status,
+                        action='review consumer coverage' if status == 'assertion_failure'
+                        else 'review owner exception', approval=None)
+        row = read(gap, 'consumer-gap-v1')
+        require(digest(row['scope']) == gap and digest(row['result']) == digest(expected),
+                'changed consumer gap')
+    require(not gaps and not diagnostics, 'unmatched storage follow-up')
+
+
 def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
     """Verify the operator summary against the completed allocation and ranking."""
     from collections import Counter
@@ -277,6 +323,11 @@ def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
     counts = {'observed': len(observed)}
     findings = diagnoses['findings']
     control_audit(jobs, diagnoses, read)
+    review = load('review')
+    require(review['snapshot'] == snapshot, 'stale storage review')
+    folder = state / ('shared-' + snapshot)
+    gap_review(jobs, diagnoses, review['shared'],
+               lambda key: json.loads(_read(folder, key + '.json'), object_pairs_hook=_unique), read)
     require(digest(work['counts']) == digest(counts)
             and digest(diagnoses['counts']) == digest(Counter(v['status'] for v in findings.values())),
             'changed operator counts')

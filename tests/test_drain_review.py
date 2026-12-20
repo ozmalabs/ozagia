@@ -18,7 +18,8 @@ def test_operator_work_status(tmp_path, fault):
                   counts=dict(observed=1), blocked={}, diagnostics=0,
                   next_requirements=frontier['ranked'][:10], proposals=['p'],
                   approval=None, dispatch_authorized=False)
-    for name, value in [('worklist', work), ('frontier', frontier), ('work-status', report)]:
+    for name, value in [('worklist', work), ('frontier', frontier), ('work-status', report),
+                        ('review', dict(snapshot='s', shared={}))]:
         (tmp_path / (name + '.json')).write_text(json.dumps(value))
     path = tmp_path / 'work-status.json'
 
