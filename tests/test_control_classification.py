@@ -817,6 +817,38 @@ def test_connected_review(tmp_path, monkeypatch, fault):
             audit()
 
 
+@pytest.mark.parametrize('fault', ['valid', 'grant', 'fixture', 'owner', 'lane', 'rollback', 'missing', 'stale'])
+def test_transfer_review(fault):
+    from copy import deepcopy
+    from ozagia.core import transfer_review as m
+
+    expected = dict(lanes=[dict(lane=n, release=None, claim=None, rollback_drill=None) for n in m.LANES],
+                    live_evidence=[], accountable_writer=None, dispatch_authorized=False)
+    binding = dict(parents={'packet': 'proof', 'brief': 'inventory'})
+    row = dict(scope=deepcopy(binding), result=deepcopy(expected))
+    if fault == 'grant':
+        row['result']['dispatch_authorized'] = True
+    elif fault == 'fixture':
+        row['result']['live_evidence'].append('historical fixture')
+    elif fault == 'owner':
+        row['result']['accountable_writer'] = 'inferred'
+    elif fault == 'lane':
+        row['result']['lanes'].reverse()
+    elif fault == 'rollback':
+        row['result']['lanes'][0]['rollback_drill'] = 'fixture'
+    elif fault == 'missing':
+        del row['scope']['parents']['brief']
+    row['digest'] = m.digest(row['result'])
+    link = dict(record=m.digest(row['scope']), sha256=row['digest'], **deepcopy(row['result']))
+    if fault == 'stale':
+        link['record'] = 'other'
+    if fault == 'valid':
+        m.validate(link, row, expected, binding)
+    else:
+        with pytest.raises(ValueError):
+            m.validate(link, row, expected, binding)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

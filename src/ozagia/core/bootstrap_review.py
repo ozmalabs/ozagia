@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '206f2fbbe9fcea3fb47e1de73f4fd037451f38bbdb95cbdc688014c8b166bd8e',
+    'coordination': 'f5c677dc1d1bd3f28fda687dc1707b613a32c7ec17b83c51c57595395f8b4895',
 }
 
 
@@ -606,7 +606,7 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
         return
     if (q.get('independent_review') is None and h.get('gate_packet') is None
             and 'inventory_brief' not in q and 'external_reviews' not in q
-            and 'storage_review' not in q
+            and 'storage_review' not in q and 'transfer_review' not in q
             and 'queue_digest' not in h and q.get('packet_verified') is not True
             and h.get('packet_verified') is not True
             and all(row.get('approval') is None and row.get('dispatch_authorized', False) is False
@@ -811,13 +811,16 @@ def decision_queue(work, stages, report, packet, check):
     return queue
 
 
-def prepare_queue(work, stages, report, packet, check, brief=None):
+def prepare_queue(work, stages, report, packet, check, brief=None, transfer=None):
     from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76 and (brief is None or not {'path_review', 'plan_depth', 'connected_fixture'} <= stages.keys()):
+    if work.snapshot == V76 and (brief is None or transfer is None
+                                 or not {'path_review', 'plan_depth', 'connected_fixture'} <= stages.keys()):
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
         queue['inventory_brief'] = brief
+        if transfer is not None:
+            queue['transfer_review'] = transfer
     return queue
 
 
@@ -881,7 +884,7 @@ def publish_pair(work, graph, queue, summary):
     if work.snapshot == V76:
         pending = (queue.get('packet_verified') is False and summary.get('packet_verified') is False
                    and queue.get('independent_review') is None and summary.get('gate_packet') is None
-                   and not {'inventory_brief', 'external_reviews', 'storage_review'}.intersection(queue)
+                   and not {'inventory_brief', 'external_reviews', 'storage_review', 'transfer_review'}.intersection(queue)
                    and 'queue_digest' not in summary)
         if not pending and not (queue.get('packet_verified') is True and queue.get('snapshot') == work.snapshot
                 and review_binding(queue, summary)
@@ -944,6 +947,8 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         plan_depth.audit(graph, stages, queue, read)
         from ozagia.core import connected_fixture
         connected_fixture.audit_link(folder.parent, snapshot, stages, queue, read, bootstrap)
+        from ozagia.core import transfer_review
+        expected['transfer_review'] = transfer_review.audit(graph, queue, packet, check, read)
     summary = dict(
         snapshot=snapshot,
         pins=bootstrap["pins"],
@@ -1028,7 +1033,11 @@ def register(work, graph):
     if work.snapshot == V76 and check in work.results and work.results[check].get('verified') is True:
         from ozagia.core import inventory_brief
         brief = inventory_brief.register(work, graph, packet, check)
-    queue = prepare_queue(work, stages, report, packet, check, brief)
+    transfer = None
+    if brief is not None and stages.get('connected_fixture'):
+        from ozagia.core import transfer_review
+        transfer = transfer_review.register(work, graph, packet, check, brief, stages['connected_fixture'])
+    queue = prepare_queue(work, stages, report, packet, check, brief, transfer)
     ready = queue['packet_verified']
     binding = dict(queue_digest=digest(queue)) if 'inventory_brief' in queue else {}
     publish_pair(
