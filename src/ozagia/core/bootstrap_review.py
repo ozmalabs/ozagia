@@ -21,6 +21,10 @@ REQUIRED = {
         "separate_processes_fence_stale_commit_and_reconcile_lost_reply",
     ),
     "admission": (
+        "scoped_admission_requires_independent_grant_and_current_lease",
+        "scoped_writer_must_uniquely_cover_exact_paths",
+        "scoped_append_checks_revocation_and_recognizes_one_lost_reply",
+        "scoped_grant_cannot_replace_schedule_or_gate",
         "absent_approval_and_address_mismatch_refuse",
         "qualified_claim_lost_reply_retries_same_atomic_event",
     ),

@@ -2,6 +2,8 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod scoped;
+
 pub type SourceRevisions = BTreeMap<String, String>;
 
 #[derive(Deserialize)]

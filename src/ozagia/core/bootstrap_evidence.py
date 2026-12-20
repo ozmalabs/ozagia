@@ -217,7 +217,7 @@ SUITES = {
 }
 EXPECTED = {
     "journal": 58,
-    "admission": 19,
+    "admission": 23,
     "portfolio": 41,
     "coordination": 44,
     "recovery": 1,

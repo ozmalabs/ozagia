@@ -13,6 +13,24 @@ adapter crate itself does not claim durable ownership.
 
 ## Admission invariants
 
+`scoped::admit_scheduled` is the offline host integration boundary. The host
+supplies the schedule, trusted issuer, verified grant lookup, accepted writer
+inventory, clock and current lease through a single `LockedAuthority`
+transaction. The request must equal the entire verified envelope, including
+its original decision time and receipt. Retry retains that envelope and
+checks expiry against current host time. Distinct operator and G2 references
+are mandatory. Each exact path must belong to the selected project writer;
+an overlapping rival, including a case-insensitive ancestor, prevents append.
+The backend must authenticate the independent reviews, resolve physical
+paths safely, reserve capacity and revalidate the grant and lease under the
+same fence as the journal append. A stale or revoked grant cannot fall back
+to another writer. The only backend here is an integration-test fixture.
+
+Existing `admit`, `commit` and `cancel` remain low-level offline contracts.
+Do not expose them as live endpoints or treat a returned capability as a
+credential. The CLI remains an unverified preview. No trusted issuer,
+production writer, operational lease or live dispatch is installed here.
+
 - Every call requires an explicit operator approval and independent G2 approval
   for the exact qualified `project:plan:local_id`, `TaskAddress`, B1 snapshot
   digest, source revision vector, workspace path set, owner, generation and

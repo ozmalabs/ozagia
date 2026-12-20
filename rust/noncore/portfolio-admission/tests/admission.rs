@@ -1,3 +1,4 @@
+use ozagia_portfolio_admission::scoped::{admit_scheduled, Grant, Lease, LockedAuthority, Writer};
 use ozagia_portfolio_admission::{
     admit, Approval, ApprovedClaim, ClaimJournal, Error, SourceRevisions, TaskAddress,
 };
@@ -160,6 +161,168 @@ fn approval(task: &str) -> Approval {
 
 fn revisions() -> SourceRevisions {
     BTreeMap::from([("sdk".into(), "rev-1".into())])
+}
+
+struct FixtureHost {
+    capacity: u32,
+    grant: Option<Grant>,
+    lease: Lease,
+    writers: Vec<Writer>,
+    journal: Journal,
+    now: u64,
+    revoked_at_append: bool,
+}
+
+impl LockedAuthority for FixtureHost {
+    fn current_schedule(&self) -> ozagia_portfolio_queue::ScheduleInputs {
+        let mut schedule = schedule_inputs("g1");
+        schedule.capacity = Some(self.capacity);
+        schedule
+    }
+    fn now(&self) -> u64 {
+        self.now
+    }
+    fn trusted_issuer(&self) -> &str {
+        "fixture-issuer"
+    }
+    fn current_lease(&self) -> Option<&Lease> {
+        Some(&self.lease)
+    }
+    fn accepted_inventory(&self) -> Option<(&str, &[Writer])> {
+        Some(("fixture-inventory", &self.writers))
+    }
+    fn verified_grant(&self, receipt: &str) -> Option<&Grant> {
+        self.grant.as_ref().filter(|g| g.request.receipt == receipt)
+    }
+    fn append_if_current(&mut self, grant: &Grant, claim: &ApprovedClaim) -> Result<(), Error> {
+        if self.revoked_at_append || grant.lease != self.lease {
+            return Err(Error::StaleRevision);
+        }
+        self.journal.ensure_qualified_claim(claim)
+    }
+}
+
+fn scoped_host() -> FixtureHost {
+    let lease = Lease {
+        host: "scratch".into(),
+        epoch: 2,
+        expires_at: 60,
+    };
+    let grant = Grant {
+        issuer: "fixture-issuer".into(),
+        operator_ref: "operator-review".into(),
+        g2_ref: "gate-review".into(),
+        inventory_ref: "fixture-inventory".into(),
+        writer: "fixture-writer".into(),
+        lease: lease.clone(),
+        request: approval("sdk:p:T1"),
+    };
+    let writer = Writer {
+        project: "sdk".into(),
+        id: grant.writer.clone(),
+        paths: grant.request.workspace_paths.clone(),
+    };
+    FixtureHost {
+        capacity: 1,
+        grant: Some(grant),
+        lease,
+        writers: vec![writer],
+        journal: Journal::default(),
+        now: 5,
+        revoked_at_append: false,
+    }
+}
+
+fn attempt(host: &mut FixtureHost, request: &Approval) -> Result<(), Error> {
+    admit_scheduled(host, GRAPH, "g1", &revisions(), request).map(|_| ())
+}
+
+#[test]
+fn scoped_admission_requires_independent_grant_and_current_lease() {
+    for fault in 0..10 {
+        let mut host = scoped_host();
+        let mut request = approval("sdk:p:T1");
+        let grant = host.grant.as_mut().unwrap();
+        match fault {
+            0 => host.grant = None,
+            1 => grant.issuer = "worker".into(),
+            2 => grant.g2_ref = grant.operator_ref.clone(),
+            3 => grant.inventory_ref = "unreviewed".into(),
+            4 => host.lease.epoch += 1,
+            5 => host.now = request.expires_at,
+            6 => host.now = 0,
+            7 => request.phase = "other".into(),
+            8 => request.generation += 1,
+            _ => {
+                grant.lease.expires_at = 49;
+                host.lease = grant.lease.clone();
+            }
+        }
+        assert!(attempt(&mut host, &request).is_err());
+        assert!(host.journal.wire_event.is_none());
+    }
+}
+
+#[test]
+fn scoped_writer_must_uniquely_cover_exact_paths() {
+    for fault in 0..7 {
+        let mut host = scoped_host();
+        let mut request = approval("sdk:p:T1");
+        let mut rival = host.writers[0].clone();
+        match fault {
+            0 => host.writers.clear(),
+            1 => host.writers.push(rival),
+            2 => host.writers[0].project = "other".into(),
+            3 => host.writers[0].paths = vec!["src".into()],
+            4 => {
+                rival.id = "rival".into();
+                rival.paths = vec!["SRC".into()];
+                host.writers.push(rival);
+            }
+            5 => request.workspace_paths.push("extra".into()),
+            _ => {
+                request.workspace_paths = vec![".git/config".into()];
+                host.writers[0].paths = request.workspace_paths.clone();
+            }
+        }
+        host.grant.as_mut().unwrap().request = request.clone();
+        assert!(attempt(&mut host, &request).is_err());
+        assert!(host.journal.wire_event.is_none());
+    }
+}
+
+#[test]
+fn scoped_append_checks_revocation_and_recognizes_one_lost_reply() {
+    let mut host = scoped_host();
+    let request = approval("sdk:p:T1");
+    host.revoked_at_append = true;
+    assert_eq!(attempt(&mut host, &request), Err(Error::StaleRevision));
+    assert!(host.journal.wire_event.is_none());
+    host.revoked_at_append = false;
+    host.journal.lose_claim_reply_once = true;
+    assert!(matches!(
+        attempt(&mut host, &request),
+        Err(Error::Journal(_))
+    ));
+    let event = host.journal.wire_event.clone().unwrap();
+    host.now += 1;
+    attempt(&mut host, &request).unwrap();
+    assert_eq!(host.journal.wire_event.as_deref(), Some(event.as_str()));
+    host.grant = None;
+    assert!(attempt(&mut host, &request).is_err());
+}
+
+#[test]
+fn scoped_grant_cannot_replace_schedule_or_gate() {
+    let mut host = scoped_host();
+    let mut request = approval("sdk:p:T1");
+    host.capacity = 0;
+    assert!(attempt(&mut host, &request).is_err());
+    host.capacity = 1;
+    request.g2_approved = false;
+    host.grant.as_mut().unwrap().request = request.clone();
+    assert!(attempt(&mut host, &request).is_err());
+    assert!(host.journal.wire_event.is_none());
 }
 
 fn schedule_inputs(snapshot_digest: &str) -> ozagia_portfolio_queue::ScheduleInputs {
