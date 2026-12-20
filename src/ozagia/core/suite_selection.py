@@ -254,6 +254,9 @@ def register(work, graph, git, packages):
     if parent not in work.results:
         return
     (member,) = [m for m in graph["members"] if m["id"] == "ozma-media"]
+    from ozagia.core import client_profile_review
+
+    client_profile_review.register(work, member, git, parent, stages)
     for phase, suite in SUITES.items():
         task = "ozma-media:media-fulfilment:Phase" + str(phase)
         row = stages["requirements"].get(task)
