@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import stat
 
 from ozagia.core.round_loop import save
 
@@ -74,6 +75,19 @@ def _note(out, text):
     out.flush()
     os.fsync(out.fileno())
 
+def _matches(raw, expected):
+    from ozagia.core.renewal_review import _unique
+    decoded = json.loads(raw, object_pairs_hook=_unique)
+    return json.dumps(decoded, sort_keys=True, allow_nan=False) == json.dumps(
+        expected, sort_keys=True, allow_nan=False)
+
+def _check_ledger(out, path, expected):
+    info = os.fstat(out.fileno())
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or not os.path.samestat(info, path.lstat())
+            or os.pread(out.fileno(), len(expected)+1, 0) != expected):
+        raise ValueError('changed receipt ledger')
+
 
 def reviewed_rows(root, version, reviewed, audit, load, project):
     """Host supplies independently reviewed batch digests, never observation times."""
@@ -102,8 +116,8 @@ def reviewed_rows(root, version, reviewed, audit, load, project):
     prior_rows = json.loads(_read(prior, 'portfolio.json'), object_pairs_hook=_unique)['ci']
     graph = load(prior / 'portfolio.json')
     if (graph['snapshot_digest'] != report['snapshot']
-            or graph != json.loads(_read(prior, 'graph.json'), object_pairs_hook=_unique)
-            or project(graph) != json.loads(_read(prior, 'queue.json'), object_pairs_hook=_unique)):
+            or not _matches(_read(prior, 'graph.json'), graph)
+            or not _matches(_read(prior, 'queue.json'), project(graph))):
         raise ValueError('changed source portfolio')
     checks = {k.removesuffix('_verification'): v for k, v in report.items() if k.endswith('_verification')}
     now = _now()
@@ -163,29 +177,34 @@ def publish(root, version, staged, ledger, reviewed, load, project, *, audit):
 
 def _publish(root, version, staged, ledger, verified, load, project, inspect):
     """Re-read source and queue before exposing the next numbered directory to watchers."""
+    from ozagia.core.renewal_review import _unique
     root, staged, ledger = map(Path, (root, staged, ledger))
+    staging = staged.lstat()
     latest = max(int(p.name[11:]) for p in root.glob('portfolio-v*') if p.name[11:].isdigit())
     dest = root/f'portfolio-v{version}'
     if (version != latest+1 or dest.exists() or dest.is_symlink() or staged.parent != root
-            or not staged.name.startswith('.') or staged.name=='..' or staged.is_symlink()):
+            or not staged.name.startswith('.') or staged.name=='..' or not stat.S_ISDIR(staging.st_mode)
+            or staging.st_mode & 0o077 or staging.st_uid != os.geteuid()):
         raise ValueError('expected a private staging directory and next portfolio version')
     prior=root/f'portfolio-v{latest}/portfolio.json'
     if ledger.is_symlink() or (ledger.exists() and (
-            not ledger.is_file() or ledger.stat().st_nlink != 1
-            or f'Prepared receipt refresh v{version} ' in ledger.read_text())):
+            not ledger.is_file() or ledger.stat().st_nlink != 1)):
+        raise ValueError('invalid ledger')
+    original = ledger.read_bytes() if ledger.exists() else b''
+    if f'Prepared receipt refresh v{version} '.encode() in original:
         raise ValueError('invalid ledger or unreconciled preparation')
-    previous = json.loads(prior.read_bytes())
+    previous = json.loads(prior.read_bytes(), object_pairs_hook=_unique)
     expected = merge_verified(previous['ci'], verified, _now())
     manifest = staged/'portfolio.json'
     manifest_bytes=manifest.read_bytes()
     queue_bytes=(staged/'queue.json').read_bytes()
-    if json.loads(manifest_bytes) != {**previous, 'ci':expected}:
+    if not _matches(manifest_bytes, {**previous, 'ci':expected}):
         raise ValueError('unexpected revision or manifest change')
     graph = load(manifest)
     digest = graph['snapshot_digest']
     queue = project(graph)
     if (not graph['ok'] or not digest or queue['snapshot_digest'] != digest
-            or queue != json.loads(queue_bytes)
+            or not _matches(queue_bytes, queue)
             or graph['counts']['stale_ci'] or graph['counts']['rejected_ci']
             or any(m['observed']['state']!='clean' or m['observed']['head']!=m['revision'] for m in graph['members'])
             or load(manifest) != graph):
@@ -202,11 +221,14 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
                 or any(p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1
                        or p.name not in ('portfolio.json','queue.json','graph.json','review.json') for p in staged.iterdir())
                 or {p.name: sha256(p.read_bytes()).digest() for p in staged.iterdir()} != staged_files
-                or json.loads(prior.read_bytes())!=previous or manifest.read_bytes()!=manifest_bytes
+                or not _matches(prior.read_bytes(), previous) or manifest.read_bytes()!=manifest_bytes
                 or (staged/'queue.json').read_bytes()!=queue_bytes
-                or json.loads((staged/'graph.json').read_bytes())!=published_graph
+                or not _matches((staged/'graph.json').read_bytes(), published_graph)
                 or merge_verified(previous['ci'],verified,_now())!=expected):
             raise ValueError('changed refresh inputs')
+        current = staged.lstat()
+        if not os.path.samestat(staging,current) or current.st_mode & 0o077 or current.st_uid != os.geteuid():
+            raise ValueError('changed staging identity or permissions')
     for path in staged.iterdir():
         if path.is_symlink() or not path.is_file():
             raise ValueError('indirect staged evidence')
@@ -218,15 +240,19 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
     finally:
         os.close(fd)
     recheck()
-    with ledger.open('a') as out:
+    flags = os.O_RDWR | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(ledger, flags, 0o600), 'a+', encoding='utf-8') as out:
+        _check_ledger(out, ledger, original)
         # The watcher checks for the digest immediately upon directory publication.
-        _note(out,f'Prepared receipt refresh v{version} {digest}; publication pending.')
+        note = f'Prepared receipt refresh v{version} {digest}; publication pending.'
+        prepared = original + ('\n'+note+'\n').encode()
+        _note(out,note)
         try:
             recheck()
-            if not os.path.samestat(os.fstat(out.fileno()), ledger.lstat()):
-                raise ValueError('replaced refresh ledger')
+            _check_ledger(out, ledger, prepared)
             staged.rename(dest)
         except Exception:
+            _check_ledger(out, ledger, prepared)
             _note(out,f'Receipt refresh v{version} {digest} not confirmed; reconcile before retry.')
             raise
         try:
@@ -235,7 +261,10 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
                 os.fsync(fd)
             finally:
                 os.close(fd)
-            _note(out,f'Published receipt refresh v{version} {digest}; {len(verified)} fresh checks.')
-        except OSError as exc:
+            _check_ledger(out, ledger, prepared)
+            published = f'Published receipt refresh v{version} {digest}; {len(verified)} fresh checks.'
+            _note(out,published)
+            _check_ledger(out, ledger, prepared + ('\n'+published+'\n').encode())
+        except (OSError, ValueError) as exc:
             raise RuntimeError('refresh already renamed; reconcile destination and ledger before retry') from exc
     return digest

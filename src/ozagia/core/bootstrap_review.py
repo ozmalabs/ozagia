@@ -78,7 +78,8 @@ REQUIRED = {
         "test_exact_results",
         "test_tap_and_rust_totals",
         *(f"test_reviewed_publication_rechecks_evidence_before_rename[{fault}]" for fault in (
-            "none", "digest", "unknown", "pause", "queue", "evidence", "timestamp", "record", "prepared", "review"
+            "none", "digest", "unknown", "pause", "queue", "evidence", "timestamp", "record", "prepared", "review",
+            "permissions", "truncate", "alias", "duplicate_queue", "duplicate_manifest", "lost_confirmation", "stage_swap"
         )),
         "test_renewal_completion_never_recreates_a_reservation[start]",
         "test_renewal_completion_never_recreates_a_reservation[finish]",

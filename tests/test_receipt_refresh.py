@@ -53,7 +53,7 @@ def test_publish_only_after_reconciliation(tmp_path):
     now = datetime.now(timezone.utc)
     row = dict(task='x',state='passed',revision='a',observed_revision='a',max_age_seconds=60)
     for folder,at in [(prior,now-timedelta(seconds=5)),(stage,now)]:
-        folder.mkdir()
+        folder.mkdir(mode=0o700)
         (folder/'portfolio.json').write_text(json.dumps({'ci':[dict(row,observed_at=at.isoformat())]}))
     queue = dict(snapshot_digest='new')
     (stage/'queue.json').write_text(json.dumps(queue))
@@ -76,7 +76,7 @@ def test_publication_cuts_preserve_previous_portfolio(tmp_path,monkeypatch,fault
     dest=tmp_path/'portfolio-v2'
     ledger=tmp_path/'ledger'
     prior.mkdir()
-    stage.mkdir()
+    stage.mkdir(mode=0o700)
     fresh=dict(task='t',state='passed',revision='r',observed_revision='r',observed_at=now.isoformat(),max_age_seconds=60)
     old=dict(fresh,observed_at=(now-timedelta(seconds=20)).isoformat())
     original=json.dumps({'ci':[old]})

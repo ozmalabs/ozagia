@@ -56,7 +56,9 @@ def test_reinspection_never_reissues_or_rewrites(tmp_path):
     assert before == {p: p.read_bytes() for p in tmp_path.iterdir()}
 
 
-@pytest.mark.parametrize('fault', ['none', 'digest', 'unknown', 'pause', 'queue', 'evidence', 'timestamp', 'record', 'prepared', 'review'])
+@pytest.mark.parametrize('fault', ['none', 'digest', 'unknown', 'pause', 'queue', 'evidence', 'timestamp', 'record', 'prepared', 'review',
+                                   'permissions', 'truncate', 'alias', 'duplicate_queue', 'duplicate_manifest',
+                                   'lost_confirmation', 'stage_swap'])
 def test_reviewed_publication_rechecks_evidence_before_rename(tmp_path, monkeypatch, fault):
     from hashlib import sha256
     from ozagia.core import receipt_refresh as refresh
@@ -107,6 +109,12 @@ def test_reviewed_publication_rechecks_evidence_before_rename(tmp_path, monkeypa
     (staged / 'portfolio.json').write_text(json.dumps({'ci': rows}))
     fresh_graph = load(staged / 'portfolio.json')
     (staged / 'queue.json').write_text(json.dumps(project(fresh_graph)))
+    if fault == 'duplicate_queue':
+        path = staged / 'queue.json'
+        path.write_text('{"snapshot_digest":"other",' + path.read_text()[1:])
+    if fault == 'duplicate_manifest':
+        path = staged / 'portfolio.json'
+        path.write_text('{"ci":[],' + path.read_text()[1:])
     (staged / 'graph.json').write_text(json.dumps(fresh_graph))
     review = refresh._review(fresh_graph, project(fresh_graph))
     if fault == 'review':
@@ -115,7 +123,18 @@ def test_reviewed_publication_rechecks_evidence_before_rename(tmp_path, monkeypa
     original = refresh._note
     def note(out, text):
         original(out, text)
+        if text.startswith('Published') and fault == 'lost_confirmation':
+            ledger.write_text('lost')
         if text.startswith('Prepared'):
+            if fault == 'permissions':
+                staged.chmod(0o755)
+            elif fault == 'truncate':
+                ledger.write_text('')
+            elif fault == 'alias':
+                (tmp_path/'alias').hardlink_to(ledger)
+            elif fault == 'stage_swap':
+                import shutil
+                shutil.copytree(staged.rename(tmp_path/'original'), staged)
             if fault == 'pause':
                 (state / 'PAUSE').touch()
             elif fault == 'queue':
@@ -130,6 +149,11 @@ def test_reviewed_publication_rechecks_evidence_before_rename(tmp_path, monkeypa
     if fault == 'none':
         assert run() == 'new'
         assert 'Published' in ledger.read_text()
+    elif fault == 'lost_confirmation':
+        with pytest.raises(RuntimeError, match='already renamed'):
+            run()
+        assert (tmp_path/'portfolio-v2').exists() and not staged.exists()
+        assert ledger.read_text() == 'lost'
     else:
         with pytest.raises(ValueError):
             run()
