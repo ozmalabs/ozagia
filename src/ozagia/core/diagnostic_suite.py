@@ -129,6 +129,9 @@ def run_suite(mounts, modules, exclude, scratch, *, objects=None, overlay=None):
             override = Path(tmp) / "control.py"
             override.write_bytes(raw)
             cmd.extend(["--ro-bind", str(override), "/work/" + name])
+        runner = RUN
+        if 'test_profile_qualification_matrix' in modules:
+            runner = "import sys\nsys.path.append('conformance')\n" + RUN
         cmd.extend(
             [
                 "--chdir",
@@ -136,7 +139,7 @@ def run_suite(mounts, modules, exclude, scratch, *, objects=None, overlay=None):
                 "/usr/bin/python3",
                 "-IB",
                 "-c",
-                RUN,
+                runner,
                 json.dumps(dict(modules=modules, exclude=exclude)),
             ]
         )

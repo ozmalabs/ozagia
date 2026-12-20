@@ -395,6 +395,35 @@ def test_storage_bundle(fault):
         m.validate(files, check, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'error', 'extra', 'grant', 'patch', 'duplicate', 'status'])
+def test_bundle_regression(monkeypatch, fault):
+    from ozagia.core import bundle_regression as m
+    base = dict(count=210, tests=[str(i) for i in range(210)], errors=[], excluded=['native'])
+    monkeypatch.setattr(m, 'BASELINES', {'rev': m.digest(base)})
+    expanded = dict(base, count=217, tests=base['tests'] + m.CASES)
+    result = dict(comparisons={'rev': dict(baseline=base, expanded=expanded)}, patch=m.storage_bundle.PIN,
+                  scope='offline SDK regression only', publication_authorized=False, **m.LIMITS)
+    if fault == 'valid':
+        m.validate(result)
+        return
+    if fault == 'missing':
+        expanded['tests'].pop()
+    elif fault == 'error':
+        expanded['errors'] = ['unexpected']
+    elif fault == 'extra':
+        result['comparisons']['other'] = {}
+    elif fault == 'grant':
+        result['publication_authorized'] = True
+    elif fault == 'patch':
+        result['patch'] = 'other'
+    elif fault == 'duplicate':
+        expanded['tests'][-1] = expanded['tests'][0]
+    elif fault == 'status':
+        base['excluded'] = []
+    with pytest.raises(ValueError):
+        m.validate(result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

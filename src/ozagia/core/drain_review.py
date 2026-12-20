@@ -399,6 +399,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     storage_owner.audit(graph, active_jobs, read)
     owner_repair.audit(graph, active_jobs, read)
     storage_bundle.audit(state, graph, active_jobs, read)
+    from ozagia.core import bundle_regression
+    bundle_regression.audit(graph, active_jobs, read)
     from ozagia.core.bootstrap_review import audit_handover
     audit_handover(state / ('generated-' + snapshot), graph, load(state, 'bootstrap'),
                    impl, queue, review, read)
