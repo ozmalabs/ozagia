@@ -105,6 +105,10 @@ REQUIRED = {
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         "test_checker_uses_verified_bytes",
+        *(f"test_scoped_prerequisite_review[{case}]" for case in (
+            "local", "missing", "cycle", "impact", "conditional", "foreign", "qualified", "ambiguous",
+            "omitted", "injected", "resolved", "grant"
+        )),
         *(f"test_operator_work_status[{fault}]" for fault in (
             "rank", "proposal", "reason", "blocked", "count", "diagnostics", "classification",
             "missing", "grant", "duplicate", "linked"

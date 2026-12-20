@@ -6,6 +6,58 @@ import pytest
 from ozagia.core.dependency_evidence import candidates, trace
 
 
+@pytest.mark.parametrize('case', ['local', 'missing', 'cycle', 'impact', 'conditional', 'foreign',
+                                  'qualified', 'ambiguous', 'omitted', 'injected', 'resolved', 'grant'])
+def test_scoped_prerequisite_review(case):
+    from ozagia.core.dependency_evidence import prerequisite_review, digest
+
+    def task(project, plan, name):
+        return dict(id=f'{project}:{plan}:{name}', project=project, local_id=name, plan=plan,
+                    source='plan.md', line=1, owner='unknown', status='planned',
+                    readiness='unknown', blockers=[], ci=dict(state='unknown'))
+
+    token = 'I1–I3'
+    source = task('p', 'a', 'G3')
+    tasks = [source] + [task(project, 'a', 'I'+str(i)) for project in ('p', 'q') for i in range(1, 4)]
+    edges = []
+    if case in ('missing', 'foreign'):
+        tasks.pop(2)
+    if case in ('cycle', 'impact'):
+        edges.append({'from': 'p:a:I2', 'to': source['id'], 'kind': 'depends_on' if case == 'cycle' else 'impacts'})
+    if case in ('conditional', 'foreign'):
+        token = 'I2 for writes'
+    if case in ('qualified', 'ambiguous'):
+        token = 'I2 candidate'
+        if case == 'ambiguous':
+            tasks.append(task('p', 'b', 'I2'))
+    source['unknown_dependencies'] = [token]
+    graph = dict(snapshot_digest='s', tasks=tasks, edges=edges)
+    row = dict(task=source['id'], token=token, candidates=candidates(source, token, tasks), resolved=False)
+    report = dict(snapshot='s', prerequisites=[row], approval=None, dispatch_authorized=False)
+    if case == 'omitted':
+        report['prerequisites'].clear()
+    if case == 'injected':
+        row['candidates'].append(dict(target='q:a:I2'))
+    if case == 'resolved':
+        row['resolved'] = 0
+    if case == 'grant':
+        report['approval'] = True
+    if case in ('omitted', 'injected', 'resolved', 'grant'):
+        with pytest.raises(ValueError):
+            prerequisite_review(graph, report)
+        return
+    before = digest(graph)
+    review = prerequisite_review(graph, report)
+    assert digest(graph) == before and review['approval'] is None and review['dispatch_authorized'] is False
+    output, = review['rows']
+    category = {'missing': 'incomplete', 'cycle': 'cycle', 'qualified': 'qualified_reference',
+                'conditional': 'conditional_reference', 'foreign': 'manual', 'ambiguous': 'manual'}.get(case, 'proposed')
+    assert output['category'] == category and output['resolved'] is False
+    assert output['targets'] == {'proposed': ['p:a:I1', 'p:a:I2', 'p:a:I3'],
+                                 'qualified_reference': ['p:a:I2'],
+                                 'conditional_reference': ['p:a:I2']}.get(category, [])
+
+
 def test_suite_review_does_not_promote_or_hide_exclusions(tmp_path):
     from ozagia.core.dependency_evidence import review_suites
 

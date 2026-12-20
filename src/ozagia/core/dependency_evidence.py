@@ -157,6 +157,61 @@ def trace(member, graph, git):
     )
 
 
+def prerequisite_review(graph, report):
+    """Separate plan-local proposals from qualified hints and unresolved owner text."""
+    from collections import Counter
+    from ozagia.core.implementation import prerequisite
+
+    tasks = {t['id']: t for t in graph['tasks']}
+    edges = {}
+    for edge in graph['edges']:
+        if edge['kind'] == 'depends_on':
+            edges.setdefault(edge['from'], []).append(edge['to'])
+    expected = Counter((t['id'], token) for t in tasks.values() for token in t.get('unknown_dependencies', []))
+    actual = Counter((r['task'], r['token']) for r in report['prerequisites'])
+    if (len(tasks) != len(graph['tasks']) or report['snapshot'] != graph['snapshot_digest']
+            or expected != actual or report['approval'] is not None or report['dispatch_authorized'] is not False):
+        raise ValueError('changed prerequisite inventory')
+    rows = []
+    for row in report['prerequisites']:
+        key, token = row['task'], row['token']
+        task = tasks[key]
+        hints = candidates(task, token, graph['tasks'])
+        if row['resolved'] is not False or digest(row['candidates']) != digest(hints):
+            raise ValueError('changed qualified prerequisite')
+        decision = prerequisite(token, key, tasks, edges)
+        kind = decision['status']
+        targets = decision.get('depends_on', [])
+        if hints:
+            kind = 'qualified_reference'
+            targets = [hint['target'] for hint in hints]
+        elif condition := re.fullmatch(r'([A-Z]+\d+) for (writes|adaptive UI|web services|Ozma-host cutover)', token):
+            local = prerequisite(condition[1], key, tasks, edges)
+            if local['status'] == 'proposed':
+                kind = 'conditional_reference'
+                targets = local['depends_on']
+        rows.append(dict(task=key, token=token, source=task['source'], line=task['line'],
+                         category=kind, targets=targets, resolved=False))
+    return dict(snapshot=report['snapshot'], evidence=digest(report), rows=rows,
+                counts=dict(Counter(row['category'] for row in rows)), approval=None,
+                acceptance=None, dispatch_authorized=False, live_handover=False)
+
+
+def audit_review(state, graph, impl, evidence):
+    from ozagia.core.renewal_review import _read, _unique
+
+    report = json.loads(_read(state, 'dependency-evidence.json'), object_pairs_hook=_unique)
+    review = json.loads(_read(state, 'prerequisite-review.json'), object_pairs_hook=_unique)
+    if digest(report) != evidence or digest(review) != digest(prerequisite_review(graph, report)):
+        raise ValueError('changed prerequisite review')
+    for row in review['rows']:
+        decision = impl['requirements'][row['task']]['dependencies'][row['token']]
+        if decision['status'] == 'proposed' or row['category'] == 'proposed':
+            if row['category'] != decision['status'] or row['targets'] != decision['depends_on']:
+                raise ValueError('changed prerequisite proposal')
+    return digest([report, review])
+
+
 def register(work, graph, git):
     ids = []
     for member in graph["members"]:
@@ -187,14 +242,15 @@ def register(work, graph, git):
     )
     if sorted((row["task"], row["token"]) for row in rows) != expected:
         raise ValueError("missing prerequisite report")
-    save(
-        work.state / "dependency-evidence.json",
-        dict(
-            snapshot=work.snapshot,
-            records=ids,
-            prerequisites=rows,
-            impacts=[item for k in ids for item in work.results[k]["impacts"]],
-            approval=None,
-            dispatch_authorized=False,
-        ),
+    report = dict(
+        snapshot=work.snapshot,
+        records=ids,
+        prerequisites=rows,
+        impacts=[item for k in ids for item in work.results[k]["impacts"]],
+        approval=None,
+        dispatch_authorized=False,
     )
+    save(work.state / 'dependency-evidence.json', report)
+    from ozagia.core.connected_fixture import V76
+    if work.snapshot == V76:
+        save(work.state / 'prerequisite-review.json', prerequisite_review(graph, report))
