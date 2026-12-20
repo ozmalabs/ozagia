@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'c77979a681aabecb1f071f99b463d45a6c214cef5348c612bc46f2a40133b9ce',
+    'coordination': 'd29ed983d8906c0c98830b683b89a40cafaea71af00a91f56f3a878911228fa1',
 }
 
 
@@ -746,6 +746,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['external_reviews'] = external_reviews(stages, packet, work.results[packet]['gates'])
         if 'path_review' in stages:
             queue['path_review'] = stages['path_review']
+        if 'plan_depth' in stages:
+            queue['plan_depth'] = stages['plan_depth']
     if ready and 'prerequisite_suite' in stages:
         queue['prerequisite_suite'] = stages['prerequisite_suite']
     if ready and 'access_projection' in stages:
@@ -811,7 +813,7 @@ def decision_queue(work, stages, report, packet, check):
 
 def prepare_queue(work, stages, report, packet, check, brief=None):
     from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76 and (brief is None or 'path_review' not in stages):
+    if work.snapshot == V76 and (brief is None or not {'path_review', 'plan_depth'} <= stages.keys()):
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
@@ -938,6 +940,8 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         expected['inventory_brief'] = inventory_brief.audit(graph, queue, packet, check, gates, proof, read)
         from ozagia.core import path_review
         path_review.audit(graph, stages, queue, read)
+        from ozagia.core import plan_depth
+        plan_depth.audit(graph, stages, queue, read)
     summary = dict(
         snapshot=snapshot,
         pins=bootstrap["pins"],

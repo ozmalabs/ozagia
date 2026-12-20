@@ -276,6 +276,7 @@ SUITES = {
         "tests/test_control_classification.py::test_pair_deferral",
         "tests/test_control_classification.py::test_sdk_successor",
         "tests/test_control_classification.py::test_path_review",
+        "tests/test_control_classification.py::test_plan_depth",
         "tests/test_control_classification.py::test_bundle_regression",
         "tests/test_control_classification.py::test_owner_repair",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
@@ -296,7 +297,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 734,
+    "coordination": 741,
     "recovery": 1,
     "writers": 9,
 }
@@ -475,6 +476,8 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
     storage_review.register(work, graph, impl)
     from ozagia.core import path_review
     path_review.register(work, graph, impl, keys.get('parity'))
+    from ozagia.core import plan_depth
+    plan_depth.register(work, graph, impl, keys.get('reimport'))
     save(work.state / "implementation.json", impl)
     status = {}
     for label, key in keys.items():

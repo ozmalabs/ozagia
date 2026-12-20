@@ -729,6 +729,40 @@ def test_path_review(fault):
         m.audit(graph, queue, queue, lambda k, kind: rows[k])
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'duplicate', 'cross', 'cycle', 'stale', 'grant'])
+def test_plan_depth(fault):
+    from ozagia.core import plan_depth as m
+    first, second = m.PREFIX + 'D1', m.PREFIX + 'D2'
+    rows = [dict(id=first, needs=[]), dict(id=second, needs=['D1']), dict(id=m.GATE, needs=['D2'])]
+    graph = dict(tasks=[rows[0], dict(id=second, needs=['range']), rows[2]],
+                 unresolved_dependencies=[dict(task=second, token='range')])
+    imported = dict(verified=True, applied=False, tasks=3, added_edges=[[second, first]],
+                    removed_ranges=[[second, 'range']])
+    delivered = dict(verified=True, commit=m.plan.COMMIT, acceptance=None, approval=None,
+                     dispatch_authorized=False, live_handover=False, tasks=3, added=1, edges=2)
+    if fault == 'valid':
+        result = m.compare(graph, imported, delivered, rows)
+        assert result['depth'] == [2, 3] and result['ancestor_pairs'] == [1, 3]
+        assert result['gate_before'] == [second] and result['gate_after'] == [first, second]
+        assert result['unresolved'] == [1, 0] and result['acceptance'] is None
+        return
+    if fault == 'missing':
+        imported['removed_ranges'] = []
+    elif fault == 'duplicate':
+        imported['added_edges'] *= 2
+        delivered['added'] = 2
+    elif fault == 'cross':
+        imported['added_edges'][0][1] = 'other:plan:D1'
+    elif fault == 'cycle':
+        rows[0] = dict(id=first, needs=['G2'])
+    elif fault == 'stale':
+        delivered['commit'] = 'other'
+    elif fault == 'grant':
+        delivered['acceptance'] = True
+    with pytest.raises(ValueError):
+        m.compare(graph, imported, delivered, rows)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
