@@ -209,4 +209,7 @@ def register(work, graph, git):
 
     media_delivery.register(work, stages, members['ozma-media'])
     media_handoff.register(work, stages)
+    from ozagia.core import consumer_intake
+
+    consumer_intake.register(work, stages, graph)
     save(work.state / "implementation.json", stages)

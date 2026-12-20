@@ -189,6 +189,9 @@ def audit(state, portfolio, snapshot, runtime, observed):
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
     media_handoff.audit(state, impl, queue, read)
+    from ozagia.core import consumer_intake
+
+    consumer_intake.audit(state, graph, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(
         check["result"]["verified"] is True

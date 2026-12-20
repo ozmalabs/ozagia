@@ -1,0 +1,147 @@
+import json
+import os
+
+import pytest
+
+from ozagia.core import consumer_intake as c
+from ozagia.core.work_generation import Worklist
+from ozagia.core.bootstrap_review import read_record
+
+
+@pytest.fixture
+def example(tmp_path):
+    graph = dict(
+        snapshot_digest="b" * 64,
+        members=[dict(id=k, revision="a" * 40) for k in c.CONSUMERS.values()]
+        + [dict(id="ozma-sdk", revision=c.CURRENT, root=os.getenv("G07_CHECKOUT", ""))],
+    )
+    expected = [
+        dict(
+            consumer=name,
+            consumer_revision="a" * 40,
+            owner="fixture",
+            owner_revision="1",
+            sdk_revision=c.CURRENT,
+            operation="test",
+            direction="read",
+            scope="offline",
+            target="fixture",
+            artifact_digest="e" * 64,
+            max_age_ms=20,
+            expires_at_ms=200,
+        )
+        for name in c.CONSUMERS
+    ]
+    observations = [dict(x, status="observed", observed_at_ms=100) for x in expected[:3]]
+    observations[1]["target"] = "different"
+    observations[2]["status"] = "skipped"
+
+    def save():
+        (tmp_path / c.NAMES[0]).write_text(
+            json.dumps(dict(snapshot=graph["snapshot_digest"], expected=expected))
+        )
+        (tmp_path / c.NAMES[1]).write_text(
+            json.dumps(dict(format=c.FORMAT, observations=observations))
+        )
+
+    save()
+    return graph, expected, observations, save
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "duplicate",
+        "symlink",
+        "oversize",
+        "bad_pin",
+        "wrong_sdk",
+        "future",
+        "boolean",
+        "missing",
+        "missing_both",
+        "wrong_snapshot",
+    ],
+)
+def test_invalid_or_incomplete(tmp_path, example, fault):
+    graph, expected, obs, save = example
+    left, right = [tmp_path / n for n in c.NAMES]
+    if fault == "duplicate":
+        right.write_text('{"format":0,' + right.read_text()[1:])
+    if fault == "symlink":
+        right.symlink_to(right.rename(tmp_path / "other"))
+    if fault == "oversize":
+        right.write_bytes(b" " * 65537)
+    if fault == "bad_pin":
+        expected[1]["consumer_revision"] = "changed"
+        save()
+    if fault == "wrong_sdk":
+        expected[0]["sdk_revision"] = "changed"
+        save()
+    if fault == "future":
+        obs[0]["observed_at_ms"] = 121
+        save()
+    if fault == "boolean":
+        obs[0]["max_age_ms"] = True
+        save()
+    if fault.startswith("missing"):
+        left.unlink()
+    if fault == "missing_both":
+        right.unlink()
+    if fault == "wrong_snapshot":
+        graph["snapshot_digest"] = "a" * 64
+    report, data = c.context(tmp_path, graph, 120)
+    assert data is None and report["status"] == (
+        "awaiting_inputs" if fault.startswith("missing") else "invalid_inputs"
+    )
+    assert report["approval"] is None and not report["owner_authenticated"]
+
+
+@pytest.mark.skipif(not os.getenv("G07_CHECKOUT"), reason="needs pinned SDK")
+def test_real_checker_and_event_boundaries(tmp_path, example, monkeypatch):
+    graph, expected, obs, save = example
+    snap = graph["snapshot_digest"]
+    stages = dict(
+        requirements={c.TASK: dict(stage="review_required", proposal="p", verification="v")}
+    )
+    now = 120
+    monkeypatch.setattr(c.time, "time_ns", lambda: now * 1000000)
+    work = Worklist(
+        tmp_path,
+        snap,
+        lambda jobs, done: dict(
+            selected=[x["id"] for x in jobs], dispatch_authorized=False, next_ms=None, deferred={}
+        ),
+    )
+    work.results.update(p=dict(test=1), v=dict(test=2))
+
+    def read(k, kind):
+        if k in ("p", "v"):
+            return dict(digest=c.digest(work.results[k]))
+        return read_record(work.folder, k, snap)
+
+    def advance():
+        c.register(work, stages, graph)
+        assert work.execute()
+        c.register(work, stages, graph)
+        assert not work.execute()
+        report = stages["consumer_intake"]
+        stages["missing_consumer_evidence"] = report["consumers"]
+        c.audit(tmp_path, graph, stages, stages, read)
+        return report
+
+    first = advance()
+    assert first["states"] == dict(
+        studio="matched", ozagia="mismatch", ozmaos="skipped", controller="missing"
+    )
+    assert first["next_ms"] == 121 and not first["owner_authenticated"]
+    now = 121
+    with pytest.raises(c.InputChanged):
+        c.audit(tmp_path, graph, stages, stages, read)
+    second = advance()
+    assert second["states"]["studio"] == "stale" and second["next_ms"] is None
+    assert first["record"] != second["record"]
+    obs.append(obs[0])
+    save()
+    assert advance()["status"] == "invalid_inputs"
+    assert not stages["consumer_intake"]["dispatch_authorized"]
