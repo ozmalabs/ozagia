@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '32563dd0a175d9027f5a8930d2f5cebbd0ff75c185495bef2d490a357ad62d3a',
+    'coordination': '9e65b919a2c74325fe6b1d86f9f35d6ae24a620ea7c1b1a7cebb8a4345a0a3d2',
 }
 
 
@@ -551,6 +551,7 @@ def withdraw_stale(state, snapshot, runtime):
         return
     from ozagia.core.renewal_review import _unique
     q, h = [json.loads(p.read_bytes(), object_pairs_hook=_unique) if p.exists() else {} for p in (queue, handover)]
+    from ozagia.core import storage_review
     if (
         q.get("snapshot") == h.get("snapshot") == snapshot
         and q.get("pins") == h.get("pins")
@@ -561,10 +562,12 @@ def withdraw_stale(state, snapshot, runtime):
         and h.get("packet_verified") is True
         and h.get("consistent") is True
         and review_binding(q, h)
+        and storage_review.current(state, q)
     ):
         return
     if (q.get('independent_review') is None and h.get('gate_packet') is None
             and 'inventory_brief' not in q and 'external_reviews' not in q
+            and 'storage_review' not in q
             and 'queue_digest' not in h and q.get('packet_verified') is not True
             and h.get('packet_verified') is not True
             and all(row.get('approval') is None and row.get('dispatch_authorized', False) is False

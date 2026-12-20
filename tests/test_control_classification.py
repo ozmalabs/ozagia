@@ -467,6 +467,34 @@ def test_storage_review(fault):
             audit()
 
 
+@pytest.mark.parametrize('fault', ['absent', 'changed', 'unverified', 'other'])
+def test_storage_deferral(tmp_path, monkeypatch, fault):
+    import json
+    from ozagia.core import bootstrap_review, storage_review as m
+
+    path = tmp_path / 'review.patch'
+    path.write_bytes(b'known')
+    path.chmod(0o600)
+    link = dict(file=path.name, publication_authorized=False)
+    queue = dict(snapshot=m.V76, storage_review=link)
+    monkeypatch.setattr(m, 'REVIEW_PIN', m.digest(link))
+    monkeypatch.setattr(m.storage_bundle, 'PIN', m.sha256(b'known').hexdigest())
+    assert m.current(tmp_path, queue)
+    if fault == 'absent':
+        path.unlink()
+    elif fault == 'changed':
+        path.write_bytes(b'other')
+    elif fault == 'other':
+        queue['snapshot'] = 'other'
+    else:
+        target = tmp_path / 'decision-queue.json'
+        target.write_text(json.dumps(queue))
+        bootstrap_review.withdraw_stale(tmp_path, m.V76, 'runtime')
+        assert 'storage_review' not in json.loads(target.read_bytes())
+        link['publication_authorized'] = True
+    assert not m.current(tmp_path, queue)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

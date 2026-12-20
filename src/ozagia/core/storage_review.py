@@ -1,12 +1,31 @@
 """Expose the independently checked SDK storage patch without releasing it."""
+from hashlib import sha256
+
 from ozagia.core import bundle_regression, owner_repair, storage_bundle, storage_owner
 from ozagia.core.cursor_boundary import LIMITS, V76
 from ozagia.core.media_handoff import verify_patch
 from ozagia.core.work_generation import digest
 
 REGRESSION = 'dc5e2f3c88629d32d566ff5ef674e680ef5571bfdd8006350277ce8924e9b031'
+REVIEW_PIN = '65d23a6d1a96830c36d9675cf17244aa39d723e75190e4981171070b1449af3c'
 PARENTS = {**storage_bundle.PARENTS, storage_bundle.KIND: bundle_regression.BUNDLE,
            bundle_regression.KIND: REGRESSION}
+
+
+def current(state, queue):
+    """Check an optional published pointer before deferral, even with a new queue digest."""
+    if 'storage_review' not in queue:
+        return True
+    link = queue['storage_review']
+    if queue.get('snapshot') != V76 or digest(link) != REVIEW_PIN:
+        return False
+    from ozagia.core.renewal_review import _read
+    try:
+        patch = _read(state, link['file'])
+        verify_patch(state / link['file'], patch)
+        return sha256(patch).hexdigest() == storage_bundle.PIN
+    except (ValueError, OSError):
+        return False
 
 
 def summary(results):
@@ -38,6 +57,8 @@ def checked(state, graph, results):
     storage_bundle.validate(files, check, bundle)
     bundle_regression.validate(results[REGRESSION])
     link = summary(results)
+    if digest(link) != REVIEW_PIN:
+        raise ValueError('unreviewed storage summary')
     verify_patch(state / link['file'], patch)
     return link
 
