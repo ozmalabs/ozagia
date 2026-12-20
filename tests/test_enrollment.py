@@ -27,7 +27,7 @@ from ozagia.core.work_generation import Worklist
         "grant",
     ],
 )
-def test_new_enrollment(tmp_path, fault):
+def test_new_enrollment(tmp_path, fault, monkeypatch):
     snap = "a" * 64
     task = e.PREFIX + "C0"
     project = task.split(":")[0]
@@ -156,6 +156,14 @@ def test_new_enrollment(tmp_path, fault):
     assert audit()["starts"] == 6
     if fault == "valid":
         assert audit() == audit() and audit()["live_handover"] is False
+        from ozagia.core import selection_history as selections
+
+        with pytest.raises(ValueError):
+            selections.audit(tmp_path, graph, recover_owner=lambda: None)
+        monkeypatch.setattr(e, "compatible", lambda *_: True)
+        assert selections.audit(tmp_path, graph, recover_owner=lambda: None) == audit()["selection"]
+        with pytest.raises(ValueError):
+            selections.audit(tmp_path, graph)
         return
     if fault == "orphan":
         events.pop(2)
@@ -194,3 +202,81 @@ def test_enrollment_never_reclassifies_history(tmp_path):
     with pytest.raises(ValueError):
         e.StartHistory(tmp_path, "b" * 64, readonly=True)
     assert not list(tmp_path.iterdir())
+
+
+def test_successor_binding_is_explicit(monkeypatch):
+    from ozagia.core import connected_fixture as fixture, media_delivery as media
+
+    snapshot = "f" * 64
+    pair = ("a" * 64, "b" * 64)
+    monkeypatch.setitem(fixture.BINDINGS, snapshot, pair)
+    monkeypatch.setattr(media, "REVIEWED_SNAPSHOTS", media.REVIEWED_SNAPSHOTS | {snapshot})
+    assert not e.compatible(snapshot, pair)
+    monkeypatch.setitem(e.SUCCESSORS, snapshot, pair)
+    assert not e.compatible(snapshot, pair)
+    monkeypatch.setattr(e, "FOLLOWUP_SNAPSHOTS", frozenset({snapshot}))
+    assert e.compatible(snapshot, pair) and not e.compatible(snapshot, pair[::-1])
+
+
+def test_unreviewed_rollover_before_admission(tmp_path):
+    from ozagia.core.receipt_refresh import confirm_publication
+
+    for version in (76, 77):
+        folder = tmp_path / f"portfolio-v{version}"
+        folder.mkdir()
+        for name in ("portfolio", "graph", "queue"):
+            save(folder / (name + ".json"), {})
+    with pytest.raises(ValueError, match="unreviewed successor history"):
+        confirm_publication(folder, "a" * 64)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "valid",
+        "missing_suite",
+        "count",
+        "missing_probe",
+        "extra_probe",
+        "held",
+        "pending",
+        "missing_followup",
+        "wrong_task",
+        "no_join",
+    ],
+)
+def test_complete_inventory(monkeypatch, fault):
+    report = dict(joined=True, pending_followups=[], held_followups=[])
+    probes = [[str(i), "probe"] for i in range(66)]
+    monkeypatch.setattr(e, "CONTROL_SET", e.digest(sorted(probes)))
+    inventory = {}
+    for task in e.SUITES.keys() | e.PROBES:
+        status = "suite_passed" if task in e.SUITES else "review_required"
+        inventory[task] = (
+            dict(status=status),
+            dict(task=task, status=status, evidence=dict(result=dict(count=e.SUITES.get(task)))),
+        )
+    followups = set(e.COUNTS)
+    if fault == "missing_suite":
+        inventory.pop(e.PREFIX + "C1")
+    if fault == "count":
+        inventory[e.PREFIX + "C2"][1]["evidence"]["result"]["count"] = 17
+    if fault == "missing_probe":
+        probes.pop()
+    if fault == "extra_probe":
+        probes.append(["other", "probe"])
+    if fault == "held":
+        report["held_followups"] = ["C0"]
+    if fault == "pending":
+        report["pending_followups"] = ["C3"]
+    if fault == "missing_followup":
+        followups.pop()
+    if fault == "wrong_task":
+        inventory[e.PREFIX + "Q1"][1]["task"] = "other"
+    if fault == "no_join":
+        report["joined"] = False
+    if fault == "valid":
+        e.require_complete(report, inventory, probes, followups)
+    else:
+        with pytest.raises(ValueError):
+            e.require_complete(report, inventory, probes, followups)

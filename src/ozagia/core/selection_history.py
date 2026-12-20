@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from ozagia.core.candidate_history import CandidateHistory, identity
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import REFRESH, SNAP, V76
 from ozagia.core.control_ledger import Controls
 from ozagia.core.followup_history import COUNTS, PREFIX
 from ozagia.core.migration_delivery import BASE
@@ -129,8 +129,11 @@ def reconcile(expected, events):
 
 def audit(state, graph, *, recover_owner=None):
     snapshot = graph["snapshot_digest"]
-    if snapshot != V76:
+    if snapshot in (SNAP, REFRESH):
         return None  # Earlier portfolios contain pre-journal enrollments.
+    if snapshot != V76:
+        from ozagia.core.enrollment import audit_successor
+        return audit_successor(state,graph,recover_owner)
 
     def load(name):
         return json.loads(_read(state, name), object_pairs_hook=_unique)

@@ -2,16 +2,60 @@
 
 import json
 import re
+from hashlib import sha256
 
 from ozagia.core.candidate_history import CandidateHistory
 from ozagia.core.connected_fixture import REFRESH, SNAP, V76
 from ozagia.core.control_ledger import Controls
-from ozagia.core.followup_history import PREFIX, inspect
+from ozagia.core.followup_history import COUNTS, PREFIX, inspect
 from ozagia.core.migration_delivery import BASE
 from ozagia.core.renewal_review import _read, _unique
 from ozagia.core.selection_history import candidate_id, reconcile
 from ozagia.core.stream_host import _plan_history, _plans
 from ozagia.core.work_generation import StartHistory, digest
+
+# Independent review must explicitly enroll each receipt-only successor.
+# Keys are snapshot digests; values are exact graph/queue SHA-256 pairs.
+SUCCESSORS = {}
+FOLLOWUP_SNAPSHOTS = frozenset()
+SUITES = {PREFIX + k: v for k, v in {**COUNTS, "C1": 12, "C2": 16, "Q1": 18}.items()}
+PROBES = {"ozma-sdk:meta:G07", "ozma-sdk:meta:G08"}
+CONTROL_SET = "67ebd6556780a397e0cc7651f8fda19ef1becbcbb3c004ae80efd4db65f2dacb"
+
+
+def compatible(snapshot, pair):
+    from ozagia.core.connected_fixture import BINDINGS
+    from ozagia.core.media_delivery import REVIEWED_SNAPSHOTS
+
+    return (
+        isinstance(pair, tuple)
+        and len(pair) == 2
+        and all(re.fullmatch("[0-9a-f]{64}", x) for x in pair)
+        and snapshot not in (SNAP, REFRESH, V76)
+        and snapshot in FOLLOWUP_SNAPSHOTS
+        and snapshot in REVIEWED_SNAPSHOTS
+        and snapshot in SUCCESSORS
+        and SUCCESSORS[snapshot] == pair == BINDINGS.get(snapshot)
+    )
+
+
+def require_complete(report, inventory, probes, followups):
+    require(report["joined"] and not report["pending_followups"] and not report["held_followups"])
+    require(set(followups) == set(COUNTS) and set(inventory) == SUITES.keys() | PROBES)
+    for task, (record, row) in inventory.items():
+        require(record["status"] == row["status"] and row["task"] == task)
+        if task in SUITES:
+            require(
+                row["status"]
+                in (
+                    ("suite_passed", "suite_reused") if task == PREFIX + "Q1" else ("suite_passed",)
+                )
+                and type(row["evidence"]["result"]["count"]) is int
+                and row["evidence"]["result"]["count"] == SUITES[task]
+            )
+        else:
+            require(row["status"] == "review_required")
+    require(len(probes) == 66 and digest(sorted(probes)) == CONTROL_SET)
 
 
 def require(ok):
@@ -19,7 +63,7 @@ def require(ok):
         raise ValueError("incomplete or inconsistent portfolio enrollment")
 
 
-def inspect_enrollment(state, graph):
+def inspect_enrollment(state, graph, *, complete=False):
     """Check the current prefix without creating directories, enrolling files or replaying work."""
     snapshot = graph["snapshot_digest"]
     require(re.fullmatch("[0-9a-f]{64}", snapshot))
@@ -71,7 +115,12 @@ def inspect_enrollment(state, graph):
     tasks = {task["id"] for task in graph["tasks"]}
     for key, row in candidates.rows.items():
         task = row["task"]
-        require(task in tasks and row["revision"] == BASE and controls.path.exists())
+        require(
+            task in tasks
+            and task in SUITES.keys() | PROBES
+            and row["revision"] == BASE
+            and controls.path.exists()
+        )
         name = candidate_id(snapshot, task, row["version"])
         add(name, task.split(":")[0], ["suite"], ["shared:join"], [key, row])
         if row.get("status") in ("suite_passed", "review_required"):
@@ -83,6 +132,7 @@ def inspect_enrollment(state, graph):
         return parents[task][0]
 
     baseline = "ozma-sdk:storage:baseline"
+    probes = []
     for name, checksum in controls.entries.items():
         key = name.split("/")[-1].removesuffix(".json").removeprefix("probe-")
         if checksum is None:
@@ -91,6 +141,12 @@ def inspect_enrollment(state, graph):
             row = controls.prepared["result"]
         else:
             row = load(name)
+        probes.append(
+            [
+                row.get("task", "shared"),
+                sha256(json.dumps(row.get("probe"), sort_keys=True).encode()).hexdigest(),
+            ]
+        )
         if name.startswith("probe-"):
             task = row["task"]
             add(key, task.split(":")[0], ["coverage"], [parent(task)], checksum)
@@ -112,6 +168,7 @@ def inspect_enrollment(state, graph):
     folder = state / ("generated-" + snapshot)
     starts = state / ("starts-" + snapshot)
     marker = starts.with_suffix(".initialized")
+    generated = {}
     require(not any(p.is_symlink() for p in (folder, starts, marker)))
     if any(p.exists() for p in (folder, starts, marker)):
         require(
@@ -129,7 +186,7 @@ def inspect_enrollment(state, graph):
                     and generated[dep]["digest"] == checksum
                 )
             add(key, scope["project"], ["review", "suite"], ["shared:join", *scope["parents"]], row)
-    return dict(
+    report = dict(
         snapshot=snapshot,
         selection=reconcile(expected, events),
         pending_followups=sorted(eligible - followups.keys()),
@@ -140,3 +197,48 @@ def inspect_enrollment(state, graph):
         dispatch_authorized=False,
         live_handover=False,
     )
+    if complete:
+        require(
+            controls.prepared is None and candidates.path.exists() and marker.exists() and generated
+        )
+        require(
+            all(
+                row.get("status") in ("suite_passed", "suite_reused", "review_required")
+                for row in candidates.rows.values()
+            )
+        )
+        # Historical blocked versions remain evidence. Only active jobs must be observed.
+        work = load("worklist.json")
+        require(
+            work["snapshot"] == snapshot
+            and work["dispatch_authorized"] is False
+            and work["approval"] is None
+            and work["jobs"]
+            and not work["deferred"]
+            and all(
+                key in generated and generated[key]["status"] == job["status"] == "observed"
+                for key, job in work["jobs"].items()
+            )
+        )
+        inventory = {}
+        for task, packet in latest["candidates"].items():
+            if packet.get("record"):
+                key = packet["record"].removesuffix(".json")
+                require(key in candidates.rows and candidates.rows[key]["task"] == task)
+                inventory[task] = (candidates.rows[key], load(key + ".json"))
+        require_complete(report, inventory, probes, followups)
+    return report
+
+
+def audit_successor(state, graph, recover_owner):
+    from ozagia.core.connected_fixture import BINDINGS
+
+    snapshot = graph["snapshot_digest"]
+    require(compatible(snapshot, BINDINGS.get(snapshot)))
+    report = inspect_enrollment(state, graph, complete=recover_owner is None)
+    if recover_owner is not None:
+        controls = Controls(state, snapshot, BASE, allow_prepared=True)
+        if controls.prepared:
+            controls.publish(recover_owner)
+            require(inspect_enrollment(state, graph) == report)
+    return report["selection"]

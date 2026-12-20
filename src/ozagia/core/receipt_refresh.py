@@ -156,6 +156,10 @@ def confirm_publication(folder, snapshot):
     manifest = _read(folder, 'portfolio.json')
     after = json.loads(manifest, object_pairs_hook=_unique)
     raw_graph, raw_queue = (_read(folder, name) for name in ('graph.json','queue.json'))
+    if version > 76:
+        from ozagia.core.enrollment import compatible
+        if not compatible(snapshot,(sha256(raw_graph).hexdigest(),sha256(raw_queue).hexdigest())):
+            raise ValueError('unreviewed successor history')
     graph = json.loads(raw_graph, object_pairs_hook=_unique)
     if (BINDINGS.get(snapshot) != (sha256(raw_graph).hexdigest(), sha256(raw_queue).hexdigest())
             or graph['snapshot_digest'] != snapshot or graph['manifest'] != str(folder/'portfolio.json')
@@ -258,6 +262,12 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
             or load(manifest) != graph):
         raise ValueError('unstable snapshot or queue')
     published_graph=dict(graph,manifest=str(dest/'portfolio.json'))
+    if version > 76:
+        from ozagia.core.enrollment import compatible
+        pair=(sha256(json.dumps(published_graph,indent=2,allow_nan=False).encode()).hexdigest(),
+              sha256(queue_bytes).hexdigest())
+        if not compatible(digest,pair):
+            raise ValueError('unreviewed successor history')
     save(staged/'graph.json', published_graph)
     staged_files = {p.name: sha256(p.read_bytes()).digest() for p in staged.iterdir()
                     if p.is_file() and not p.is_symlink()}

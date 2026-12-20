@@ -50,6 +50,9 @@ REQUIRED = {
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
         'test_enrollment_never_reclassifies_history',
+        'test_successor_binding_is_explicit',
+        'test_unreviewed_rollover_before_admission',
+        *(f"test_complete_inventory[{fault}]" for fault in ('valid','missing_suite','count','missing_probe','extra_probe','held','pending','missing_followup','wrong_task','no_join')),
         *(f"test_new_enrollment[{fault}]" for fault in ('valid','orphan','missing_join','duplicate','wrong_version','wrong_parent','lost_control','lost_followup','lost_generated','ambiguous','partial','grant')),
         *(f"test_prepared_control[{fault}-{kind}]" for fault in ('prepared','published','tamper','lost_owner','authority','missing') for kind in ('probe','shared','baseline')),
         *(f"test_candidate_preparation[{fault}]" for fault in ('prepared','published','blocked','unconfirmed','changed','grant','hardlink','replacement','next_version')),
