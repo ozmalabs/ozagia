@@ -193,4 +193,7 @@ def register(work, graph, git):
         from ozagia.core import qualification_bundle
 
         qualification_bundle.register(work, entries)
+        from ozagia.core import disposition_review
+
+        disposition_review.register(work, entries, sdk, git)
     save(work.state / "implementation.json", stages)
