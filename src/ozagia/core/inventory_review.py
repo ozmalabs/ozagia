@@ -5,6 +5,11 @@ import json
 from pathlib import Path
 import subprocess
 
+from ozagia.core.work_generation import digest
+
+TASK = "ozma-controller:parity:INV-1"
+REPORT = "6d2439debef92f9b39bf86d269aa6cf56e3ae45d37bbd1dd27f358eac76bcfe9"
+
 
 PIN = "853bd0e8f3357160cf5a8becd131046bb67aa4cf"
 LEFT = "d6e7d653728b6174a34d6c07e556f8682bbe3425"
@@ -106,10 +111,46 @@ def compare(root, git):
     )
 
 
+def evidence_matches(proposal):
+    return digest(proposal) == REPORT
+
+
+def verdict(ok):
+    return dict(
+        verified=ok,
+        scope="committed comparison only",
+        historical_working_tree_reconstructed=False,
+        remaining="C0 and A3 original working trees unavailable; retain historical observations",
+        approval=None,
+    )
+
+
 def verify(root, git, proposal):
+    if not evidence_matches(proposal):
+        return verdict(False)
+    inputs = {}
+
+    def read(name):
+        raw = git(root, "--no-replace-objects", "cat-file", "blob", PIN + ":" + name)
+        inputs[name] = sha256(raw).hexdigest()
+        return json.loads(raw)
+
+    history = historical(read)
     paths = {status: [] for status in ("A", "M", "D")}
     for line in (
-        git(root, "diff", "--no-renames", "--name-status", LEFT, RIGHT, "--", "controller")
+        git(
+            root,
+            "--no-replace-objects",
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-renames",
+            "--name-status",
+            LEFT,
+            RIGHT,
+            "--",
+            "controller",
+        )
         .decode()
         .splitlines()
     ):
@@ -128,6 +169,8 @@ def verify(root, git, proposal):
     }
     ok = (
         proposal["revision"] == PIN
+        and proposal["inputs"] == inputs
+        and proposal["history"] == history
         and proposal["committed"] == expected
         and proposal["history"]["reconstructed"] is False
         and proposal["g_core_accepted"] is False
@@ -139,17 +182,30 @@ def verify(root, git, proposal):
             for k, name in [("A", "added"), ("M", "changed"), ("D", "removed")]
         )
     )
-    return dict(
-        verified=ok,
-        scope="committed comparison only",
-        historical_working_tree_reconstructed=False,
-        remaining="C0 and A3 original working trees unavailable; retain historical observations",
-        approval=None,
-    )
+    return verdict(ok)
+
+
+VERSION = ["controller-comparison-v2", PIN, REPORT]
+
+
+def audit(graph, impl, read):
+    row = impl["requirements"].get(TASK, {})
+    if row.get("stage") != "review_required":
+        return
+    proposal = read(row["proposal"], "implementation-v1")
+    check = read(row["verification"], "independent-check-v1")
+    if not (
+        [m["revision"] for m in graph["members"] if m["id"] == "ozma-controller"] == [PIN]
+        and proposal["scope"]["inputs"] == check["scope"]["inputs"] == digest([TASK, VERSION])
+        and check["scope"]["parents"] == {row["proposal"]: REPORT}
+        and evidence_matches(proposal["result"])
+        and digest(check["result"]) == digest(verdict(True))
+    ):
+        raise ValueError("unbound controller inventory")
 
 
 def adapter(graph, queue, git):
-    task = "ozma-controller:parity:INV-1"
+    task = TASK
     if graph["snapshot_digest"] != queue["snapshot_digest"] or not any(
         t["id"] == task and not t["blockers"] and t["source_revision_state"] == "current"
         for t in queue["candidates"]
@@ -161,7 +217,7 @@ def adapter(graph, queue, git):
     root = Path(member["root"])
     return {
         task: (
-            ["controller-comparison-v1", PIN],
+            VERSION,
             lambda _: compare(root, git),
             lambda p: verify(root, git, p),
         )

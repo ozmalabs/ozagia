@@ -1,4 +1,5 @@
 import pytest
+from ozagia.core import inventory_review as inv
 
 from ozagia.core.inventory_review import historical, adapter, LEFT, C0, A3
 
@@ -29,3 +30,51 @@ def test_unsupported_revision_or_blockers_exclude_comparison():
     assert not adapter(graph, dict(snapshot_digest="s", candidates=[task]), None)
     task["blockers"] = ["missing"]
     assert not adapter(graph, dict(snapshot_digest="s", candidates=[task]), None)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    ["history", "missing", "digest", "authority", "parent", "version", "verdict", "revision"],
+)
+def test_inventory_drift(monkeypatch, fault):
+    proposal = dict(
+        history=dict(C0=dict(count=369, digest=C0), A3=dict(count=370, digest=A3)),
+        inputs={"file": "hash"},
+        approval=None,
+    )
+    pin = inv.digest(proposal)
+    monkeypatch.setattr(inv, "REPORT", pin)
+    scope = inv.digest([inv.TASK, inv.VERSION])
+    rows = {
+        "p": dict(scope=dict(inputs=scope), result=proposal),
+        "v": dict(scope=dict(inputs=scope, parents={"p": pin}), result=inv.verdict(True)),
+    }
+    impl = dict(
+        requirements={inv.TASK: dict(stage="review_required", proposal="p", verification="v")}
+    )
+    graph = dict(members=[dict(id="ozma-controller", revision=inv.PIN)])
+
+    def read(key, kind):
+        return rows[key]
+
+    inv.audit(graph, impl, read)
+    if fault == "history":
+        proposal["history"]["C0"]["count"] = 0
+    elif fault == "missing":
+        proposal["inputs"].clear()
+    elif fault == "digest":
+        proposal["inputs"]["file"] = "other"
+    elif fault == "authority":
+        proposal["approval"] = True
+    elif fault == "parent":
+        rows["v"]["scope"]["parents"] = {}
+    elif fault == "version":
+        rows["v"]["scope"]["inputs"] = "old"
+    elif fault == "revision":
+        graph["members"][0]["revision"] = LEFT
+    else:
+        rows["v"]["result"]["historical_working_tree_reconstructed"] = True
+    if fault in ("history", "missing", "digest", "authority"):
+        assert inv.verify(None, None, proposal)["verified"] is False
+    with pytest.raises(ValueError, match="unbound controller inventory"):
+        inv.audit(graph, impl, read)
