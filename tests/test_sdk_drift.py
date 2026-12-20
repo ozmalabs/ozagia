@@ -3,6 +3,23 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['patch', 'before', 'after', 'grant'])
+def test_lease_proposal(monkeypatch, fault):
+    from ozagia.core import sdk_expiry as expiry
+
+    proposal = dict(patch='original')
+    result = dict(before=4, after=0, approval=None)
+    monkeypatch.setattr(expiry, 'PROPOSAL', m.digest(proposal))
+    monkeypatch.setattr(expiry, 'EVIDENCE', m.digest(result))
+    expiry.validate(proposal, result)
+    if fault == 'patch':
+        proposal['patch'] = 'changed'
+    else:
+        result['approval' if fault == 'grant' else fault] = True
+    with pytest.raises(ValueError):
+        expiry.validate(proposal, result)
+
+
 def test_storage_runner_binding():
     from ozagia.core import bundle_regression as suite, storage_review as review, sdk_successor
 

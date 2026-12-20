@@ -409,6 +409,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_successor.audit(graph, active_jobs, read)
     from ozagia.core import sdk_delta
     sdk_delta.audit(graph, active_jobs, read)
+    from ozagia.core import sdk_expiry
+    sdk_expiry.audit(graph, active_jobs, read)
     from ozagia.core import storage_review
     storage_review.audit(graph, impl, queue, read)
     from ozagia.core.bootstrap_review import audit_handover

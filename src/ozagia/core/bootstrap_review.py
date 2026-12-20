@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '786c287b9a18f034353dc5a95cd2849765e826fcc35cb39087e9cdc07827ebef',
+    'coordination': '6669a7412195df65db32e4d0e2ec5bbe322c84d2f9a69aad194e3b419fbaefe6',
 }
 
 
