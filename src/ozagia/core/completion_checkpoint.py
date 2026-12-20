@@ -5,6 +5,7 @@ import re
 
 from ozagia.core.bootstrap_review import read_record
 from ozagia.core.round_loop import save
+from ozagia.core.work_generation import StartHistory
 
 
 def guarded(state, stage, check):
@@ -77,6 +78,8 @@ class CompletionGuard:
 def observed(state, snapshot):
     if not re.fullmatch("[0-9a-f]{64}", snapshot):
         raise ValueError("invalid snapshot")
+    if (state / ("starts-" + snapshot + ".initialized")).exists():
+        StartHistory(state, snapshot).audit(state / ("generated-" + snapshot))
     path = state / "worklist.json"
     if not path.exists():
         return {}

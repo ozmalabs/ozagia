@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 
@@ -189,6 +190,83 @@ def frontier(reports, requests, matches):
     )
 
 
+class StartHistory:
+    """Single-host start fences independent of the replaceable worklist summary."""
+
+    def __init__(self, state, snapshot):
+        self.folder = state / ("starts-" + snapshot)
+        if self.folder.with_suffix(".initialized").exists() and not self.folder.is_dir():
+            raise ValueError("missing start inventory")
+        self.folder.mkdir(exist_ok=True)
+        self.snapshot = snapshot
+
+    def reserve(self, key):
+        path = self.folder / key
+        with path.open("x") as f:
+            json.dump(dict(snapshot=self.snapshot, job=key), f)
+            f.flush()
+            os.fsync(f.fileno())
+        fd = os.open(self.folder, os.O_DIRECTORY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+    def check(self, key, row, *, readonly=False, legacy=False):
+        path = self.folder / key
+        if not path.exists():
+            if row is None and not readonly:
+                return
+            if not legacy:
+                raise ValueError("missing start marker: " + key)
+            self.reserve(key)
+        saved = json.loads(path.read_bytes())
+        identity = dict(snapshot=self.snapshot, job=key)
+        if row is None:
+            raise ValueError("missing previously started record: " + key)
+        if row["status"] == "running":
+            if saved != identity:
+                raise ValueError("changed start history: " + key)
+            return
+        final = dict(identity, status=row["status"], record=digest(row))
+        if saved == identity:
+            if not readonly:
+                save(path, final)
+        elif saved != final:
+            raise ValueError("changed terminal record: " + key)
+
+    def audit(self, folder, *, enroll=False):
+        keys = {p.name for p in self.folder.iterdir()}
+        keys.update(p.stem for p in folder.glob("*.json"))
+        for key in sorted(keys):
+            if not re.fullmatch("[0-9a-f]{64}", key):
+                raise ValueError("invalid start inventory entry")
+            record = folder / (key + ".json")
+            row = json.loads(record.read_bytes()) if record.exists() else None
+            if row is not None and (
+                digest(row["scope"]) != key
+                or row["scope"]["snapshot"] != self.snapshot
+                or row["approval"] is not None
+                or row["dispatch_authorized"] is not False
+                or row["status"] not in ("running", "observed", "blocked")
+                or (row["status"] == "observed" and digest(row["result"]) != row["digest"])
+            ):
+                raise ValueError("unbound started record: " + key)
+            self.check(key, row, readonly=not enroll, legacy=enroll)
+
+    def initialize(self, folder):
+        marker = self.folder.with_suffix(".initialized")
+        if marker.exists():
+            if marker.read_text() != self.snapshot:
+                raise ValueError("changed start inventory")
+            return
+        self.audit(folder, enroll=True)
+        with marker.open("x") as f:
+            f.write(self.snapshot)
+            f.flush()
+            os.fsync(f.fileno())
+
+
 class Worklist:
     """One immutable record per snapshot, operation, input and prerequisite result."""
 
@@ -198,6 +276,8 @@ class Worklist:
         self.state, self.snapshot, self.allocate = state, snapshot, allocate
         self.folder = state / ("generated-" + snapshot)
         self.folder.mkdir(exist_ok=True)
+        self.history = StartHistory(state, snapshot)
+        self.history.initialize(self.folder)
         self.pending, self.results, self.records = {}, {}, {}
 
     def add(self, project, kind, inputs, callback, *, heavy=False, parents=()):
@@ -227,12 +307,14 @@ class Worklist:
                 if row["digest"] != digest(row["result"]):
                     raise ValueError("changed work history")
                 self.results[key] = row["result"]
+            self.history.check(key, row)
             self.records[key] = dict(
                 project=project,
                 kind=kind,
                 status="interrupted" if row["status"] == "running" else row["status"],
             )
         else:
+            self.history.check(key, None)
             self.records[key] = dict(project=project, kind=kind, status="pending")
             self.pending[key] = (
                 job(
@@ -270,6 +352,7 @@ class Worklist:
             _, scope, callback = self.pending[key]
             path = self.folder / (key + ".json")
             row = dict(scope=scope, status="running", approval=None, dispatch_authorized=False)
+            self.history.reserve(key)
             save(path, row)
             try:
                 observed = callback()
@@ -279,6 +362,7 @@ class Worklist:
             except Exception as exc:
                 row.update(status="blocked", error=type(exc).__name__)
             save(path, row)
+            self.history.check(key, row)
             return key, row
 
         with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:

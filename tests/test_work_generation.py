@@ -60,8 +60,49 @@ def test_interrupt_and_no_allocation_are_visible(tmp_path):
     f = q.folder / (key + ".json")
     f.write_text(json.dumps(dict(json.loads(f.read_bytes()), status="running")))
     q = Worklist(tmp_path, "b" * 64, allocate)
+    with pytest.raises(ValueError, match="changed start history"):
+        q.add("a", "task", {}, lambda: pytest.fail("replayed"))
+    q = Worklist(tmp_path, "c" * 64, allocate)
+
+    def interrupt():
+        raise SystemExit(2)
+
+    key = q.add("a", "task", {}, interrupt)
+    with pytest.raises(SystemExit):
+        q.execute()
+    q = Worklist(tmp_path, "c" * 64, allocate)
     q.add("a", "task", {}, lambda: pytest.fail("replayed"))
     assert q.records[key]["status"] == "interrupted" and not q.execute()
+
+
+def test_legacy_records_enrolled_without_rewrite_or_replay(tmp_path):
+    from ozagia.core.work_generation import digest
+
+    snap = "d" * 64
+    folder = tmp_path / ("generated-" + snap)
+    folder.mkdir()
+    scope = dict(snapshot=snap, project="a", kind="test", parents={}, inputs=digest({}))
+    key = digest(scope)
+    path = folder / (key + ".json")
+    original = json.dumps(
+        dict(
+            scope=scope,
+            status="blocked",
+            error="ValueError",
+            approval=None,
+            dispatch_authorized=False,
+        )
+    )
+    path.write_text(original)
+    work = Worklist(tmp_path, snap, allocate)
+    assert path.read_text() == original
+    assert json.loads((work.history.folder / key).read_bytes())["status"] == "blocked"
+    path.unlink()
+    with pytest.raises(ValueError, match="previously started"):
+        Worklist(tmp_path, snap, allocate).add("a", "test", {}, lambda: pytest.fail("replayed"))
+    work.history.folder.rename(tmp_path / "removed")
+    with pytest.raises(ValueError, match="missing start inventory"):
+        Worklist(tmp_path, snap, allocate)
 
 
 def test_roots_cross_projects_without_promoting_impact():

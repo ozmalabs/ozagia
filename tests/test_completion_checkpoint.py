@@ -127,7 +127,32 @@ def test_drain_refuses_broken_lineage_even_with_individually_valid_records(tmp_p
         row["result"]["count"] = 2
         row["digest"] = digest(row["result"])
     path.write_text(json.dumps(row))
-    with pytest.raises(ValueError, match="parent"):
+    with pytest.raises(ValueError, match="parent|changed terminal record"):
         guard.drained()
-    with pytest.raises(ValueError, match="parent"):
+    with pytest.raises(ValueError, match="parent|changed terminal record"):
         CompletionGuard(tmp_path, snap, "b" * 40)
+
+
+@pytest.mark.parametrize("state", ["reservation", "observed", "blocked"])
+def test_lost_record_cannot_reenter_queue_even_without_summary(tmp_path, state):
+    from ozagia.core.completion_checkpoint import CompletionGuard
+
+    snap = "e" * 64
+
+    def allocate(items, done):
+        return dict(
+            selected=[i["id"] for i in items], dispatch_authorized=False, deferred={}, next_ms=None
+        )
+
+    q = Worklist(tmp_path, snap, allocate)
+    key = q.add("p", "sample", {}, lambda: {} if state == "blocked" else {"count": 1})
+    if state == "reservation":
+        q.history.reserve(key)
+    else:
+        assert q.execute()
+        (tmp_path / "worklist.json").unlink()
+        (q.folder / (key + ".json")).unlink()
+    with pytest.raises(ValueError, match="missing previously started"):
+        CompletionGuard(tmp_path, snap, "a" * 40)
+    with pytest.raises(ValueError, match="missing previously started"):
+        Worklist(tmp_path, snap, allocate).add("p", "sample", {}, lambda: pytest.fail("replayed"))
