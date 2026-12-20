@@ -371,6 +371,13 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
             ),
             [batch, *proposals],
         )
+    from ozagia.core import connected_fixture
+
+    if work.snapshot == connected_fixture.SNAP:
+        link = connected_fixture.register(work, impl, keys, pins, runtime, target, Path(manifest).parent)
+        if link:
+            impl["connected_fixture"] = link
+            save(work.state / "implementation.json", impl)
     status = {}
     for label, key in keys.items():
         result = work.results.get(key, {})

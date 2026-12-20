@@ -1,0 +1,282 @@
+"""Schedule the historical G07/G09 fixture; never admit either portfolio task."""
+
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import subprocess
+
+from ozagia.core.bootstrap_review import read_record
+from ozagia.core.work_generation import digest
+
+SNAP = "3eb5cd8c7d2353f6616b7cf831496b4b0b2ade84f44c01198a3c7efed22ddfb1"
+GRAPH = "aeeb3c8b6f388fa63a784dee3480c050469a04803c33cc6012dab3ad9a8ab2e7"
+QUEUE = "fb6a5769dc88d44f8dbf9900965842d5bfe2f37328ceb06a70db888e6415e5de"
+PRODUCT = "7bea854a27c326a79bb081818f02edbbf3682c9cf19d5424b0b88f14398d6a1c"
+RUBRIC = "fdedf7efbb580fc2db7426affe2755d1c12924caa5d3202d2a790fa80cb8a1c6"
+SDK = "05ebf951180f7b2a18e675c0b0fb3ca76ee49441"
+TASK = "ozma-sdk:meta:G07"
+LABEL = "historical fixture only"
+
+
+def require(ok):
+    if not ok:
+        raise ValueError("unbound connected fixture")
+
+
+def file_hash(path):
+    require(path.is_file() and not path.is_symlink())
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def inspect(root):
+    product = root / "consumer.json"
+    journal = root / "g07-fixture.jsonl"
+    require(file_hash(product) == PRODUCT and journal.stat().st_size < 65536)
+    checksum = file_hash(journal)
+    rows = [json.loads(line) for line in journal.read_bytes().splitlines()]
+    require(len(rows) == 6)
+    head = None
+    for i, row in enumerate(rows, 1):
+        expected = row.pop("hash")
+        require(row["seq"] == i and row["prev_hash"] == head and digest(row) == expected)
+        head = expected
+    claim, decision, start, finish, verdict, commit = [r["event"] for r in rows]
+    require(
+        claim["kind"] == "qualified_claim"
+        and claim["address"]
+        == dict(
+            portfolio_id="offline-fixture", project_id="ozma-sdk", plan_id="meta", task_id="G07"
+        )
+        and claim["source_revisions"]["ozma-sdk"] == SDK
+        and claim["snapshot_digest"] == SNAP
+    )
+    for event, kind in zip(
+        (decision, start, finish, verdict), ("decision", "start", "finish", "verdict"), strict=True
+    ):
+        evidence = event["evidence"]
+        require(
+            event["kind"] == "route_outcome_evidence"
+            and event["task"] == claim["task"]
+            and evidence["kind"] == kind
+            and evidence["scope"] == GRAPH
+            and evidence["task_revision"] == SNAP
+            and digest(evidence) == event["receipt"]
+        )
+    trace = decision["evidence"]["data"]["route"]["trace"]
+    require(
+        trace["real_admission"] == "InvalidApprovalReference"
+        and trace["real_dependent"] == "blocked"
+        and trace["G06_at_import"] == "verified_done"
+        and trace["fixture_prerequisites"] == ["G06", "G07"]
+    )
+    result = verdict["evidence"]["data"]
+    require(
+        finish["evidence"]["acknowledgement"] == "lost"
+        and finish["evidence"]["data"]["workspace"] == PRODUCT
+        and result["workspace"] == PRODUCT
+        and result["rubric"] == RUBRIC
+        and result["result"] == "accepted"
+        and result["dimensions"]["fixture"] is True
+        and commit["kind"] == "commit"
+        and commit["task"] == claim["task"]
+        and commit["receipt"] == verdict["receipt"]
+    )
+    return dict(
+        head=head,
+        journal=checksum,
+        receipt=commit["receipt"],
+        runner=claim["receipt"],
+        vector=PRODUCT,
+        scope=LABEL,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def environment(root, target):
+    return dict(
+        PATH=os.environ["PATH"],
+        HOME=str(root.parent),
+        TMPDIR=str(root.parent),
+        CARGO_HOME=os.environ.get("CARGO_HOME", str(Path.home() / ".cargo")),
+        RUSTUP_HOME=os.environ.get("RUSTUP_HOME", str(Path.home() / ".rustup")),
+        CARGO_TARGET_DIR=str(target),
+        CARGO_BUILD_JOBS="1",
+        CARGO_NET_OFFLINE="true",
+        G07_BRIDGE=str(target / "debug/examples/g07_fixture"),
+        LANG="C.UTF-8",
+    )
+
+
+def client(root, runtime, target, action, *args, code=0):
+    # Only the private fixture directory is mounted at the namespace's /tmp.
+    require(root.resolve() == root and root.stat().st_mode & 0o777 == 0o700)
+    cmd = [
+        "/usr/bin/unshare",
+        "-Ur",
+        "-m",
+        "-n",
+        "--propagation",
+        "private",
+        "/bin/sh",
+        "-ec",
+        '/usr/bin/mount --bind "$1" /tmp\nshift\ncd /tmp\nexport TMPDIR=/tmp HOME=/tmp\nexec "$@"',
+        "fixture",
+        root,
+        runtime / ".venv/bin/python",
+        "-IB",
+        runtime / "tests/g07_lifecycle.py",
+        action,
+        *args,
+    ]
+    proc = subprocess.run(cmd, env=environment(root, target), capture_output=True, timeout=55)
+    require(proc.returncode == code)
+    if not code:
+        return json.loads(proc.stdout)
+
+
+def produce(root, runtime, target, portfolio):
+    require(
+        file_hash(portfolio / "graph.json") == GRAPH
+        and file_hash(portfolio / "queue.json") == QUEUE
+    )
+    root.mkdir(mode=0o700)
+    subprocess.run(
+        [
+            "cargo",
+            "build",
+            "--locked",
+            "--offline",
+            "--manifest-path",
+            "rust/noncore/project-task-journal/Cargo.toml",
+            "--example",
+            "g07_fixture",
+        ],
+        cwd=runtime,
+        env=environment(root, target),
+        check=True,
+        timeout=120,
+    )
+    client(root, runtime, target, "begin", portfolio, code=73)
+    before = (root / "consumer.json").stat()
+    pending = client(root, runtime, target, "read")
+    require(pending["cursor"] == 3 and pending["status"] == "uncertain" and pending["ready"] == [])
+    done = client(root, runtime, target, "resume")
+    record = inspect(root)
+    require(
+        done["cursor"] == 6
+        and done["head"] == record["head"]
+        and done["ready"] == ["G09"]
+        and done["owner_acceptance"] is None
+        and done["integrated"] is False
+        and done["dispatch_authorized"] is False
+    )
+    require(client(root, runtime, target, "resume") == done and inspect(root) == record)
+    after = (root / "consumer.json").stat()
+    require((before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns))
+    return record
+
+
+def consume(work, key, runtime, target):
+    row = read_record(work.folder, key, work.snapshot)
+    root = work.state / ("connected-" + key)
+    require(
+        row["scope"]["kind"] == "connected-producer-v1"
+        and row["result"] == work.results[key] == inspect(root)
+    )
+    projection = client(root, runtime, target, "consume")
+    result = projection["consumer"]
+    require(
+        projection["head"] == row["result"]["head"]
+        and inspect(root) == row["result"]
+        and result
+        == dict(
+            task="G09",
+            scope=LABEL,
+            revision=SDK,
+            vector=PRODUCT,
+            check=RUBRIC,
+            receipt=row["result"]["receipt"],
+            invariant="missing owner attestations stay unknown",
+            fixture_result="passed",
+            owner_evidence="unobservable",
+            real_dependent="blocked",
+            dispatch_authorized=False,
+            acceptance=None,
+            live_handover=False,
+        )
+    )
+    return dict(
+        verified=True,
+        producer=key,
+        projection=result,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def audit_link(state, snapshot, impl, queue, read):
+    link = queue.get("connected_fixture")
+    require(link == impl.get("connected_fixture"))
+    if snapshot != SNAP:
+        require(link is None)
+        return
+    require(isinstance(link, dict) and link["scope"] == LABEL)
+    key = link["producer"]
+    producer = read(key, "connected-producer-v1")
+    consumer = read(link["consumer"], "connected-consumer-v1")
+    proof = inspect(state / ("connected-" + key))
+    result = consumer["result"]
+    require(
+        producer["result"] == proof
+        and consumer["scope"]["parents"] == {key: digest(proof)}
+        and result["producer"] == key
+        and result["verified"] is True
+        and result["approval"] is None
+        and result["acceptance"] is None
+        and result["dispatch_authorized"] is False
+        and result["live_handover"] is False
+        and result["projection"]["receipt"] == proof["receipt"]
+        and result["projection"]["real_dependent"] == "blocked"
+    )
+
+
+def register(work, impl, checks, pins, runtime, target, portfolio):
+    if work.snapshot != SNAP:
+        return
+    task = impl["requirements"].get(TASK, {})
+    parents = [checks[name] for name in ("journal", "admission", "recovery", "coordination")]
+    parents.extend(task.get(field) for field in ("check", "proposal", "verification"))
+    if not all(key in work.results for key in parents):
+        return
+    require(
+        all(work.results[key]["verified"] is True for key in parents[:4] + parents[-1:])
+        and work.results[parents[4]]["task"] == TASK
+        and task["stage"] == "review_required"
+    )
+    scope = [pins, GRAPH, QUEUE, PRODUCT, RUBRIC]
+    key = work.add(
+        "ozagia-bootstrap",
+        "connected-producer-v1",
+        scope,
+        lambda: produce(work.state / ("connected-" + key), runtime, target, portfolio),
+        heavy=True,
+        parents=parents,
+    )
+    if key not in work.results:
+        return
+    check = work.add(
+        "ozagia-bootstrap",
+        "connected-consumer-v1",
+        scope,
+        lambda: consume(work, key, runtime, target),
+        heavy=True,
+        parents=[key],
+    )
+    if check in work.results:
+        require(work.results[check]["verified"] is True)
+        return dict(producer=key, consumer=check, scope=LABEL)

@@ -1,0 +1,63 @@
+import pytest
+
+from ozagia.core import connected_fixture as fixture
+from ozagia.core.work_generation import Worklist
+
+
+def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, monkeypatch):
+    work = Worklist(
+        tmp_path,
+        fixture.SNAP,
+        lambda items, done: dict(
+            selected=[i["id"] for i in items], dispatch_authorized=False, next_ms=None, deferred={}
+        ),
+    )
+    checks = {name: name for name in ("journal", "admission", "recovery", "coordination")}
+    row = dict(
+        check="check", proposal="proposal", verification="verification", stage="review_required"
+    )
+    impl = dict(requirements={fixture.TASK: row})
+    calls = []
+
+    def register():
+        return fixture.register(work, impl, checks, {}, None, None, None)
+
+    def produce(*args):
+        calls.append("producer")
+        return {"done": True}
+
+    def consume(work, key, *args):
+        assert work.results[key] == {"done": True}
+        calls.append("consumer")
+        return {"verified": True}
+
+    monkeypatch.setattr(fixture, "produce", produce)
+    monkeypatch.setattr(fixture, "consume", consume)
+    assert register() is None and not work.pending
+    work.results.update({name: dict(verified=True) for name in checks})
+    work.results.update(
+        check=dict(task=fixture.TASK), proposal={}, verification=dict(verified=True)
+    )
+    for step in ("producer", "consumer"):
+        assert register() is None and len(work.pending) == 1
+        job = next(iter(work.pending.values()))[0]
+        assert job["demand"]["heavy"] == 1 and job["pools"] == ["offline"]
+        assert work.execute() and calls[-1] == step
+    link = register()
+    assert link["producer"] != link["consumer"] and not work.execute()
+    assert calls == ["producer", "consumer"]
+
+
+def test_missing_or_stale_links_fail_closed(tmp_path):
+    with pytest.raises(ValueError):
+        fixture.audit_link(tmp_path, fixture.SNAP, {}, {}, None)
+    with pytest.raises(ValueError):
+        fixture.audit_link(tmp_path, "new", {}, dict(connected_fixture={}), None)
+    fixture.audit_link(tmp_path, "new", {}, {}, None)
+
+
+def test_reject_changed_portfolio_before_creating_storage(tmp_path):
+    (tmp_path / "graph.json").write_bytes(b"{}")
+    with pytest.raises(ValueError):
+        fixture.produce(tmp_path / "unused", None, None, tmp_path)
+    assert not (tmp_path / "unused").exists()
