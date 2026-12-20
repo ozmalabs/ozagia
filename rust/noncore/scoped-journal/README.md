@@ -18,7 +18,7 @@ not become usable through receipt replay. No second journal is written.
 
 Run `cargo test --locked --offline -- --test-threads=1` inside a private
 Linux mount and network namespace with private scratch mounted at `/tmp`.
-The eleven integration tests use synthetic authority and real file-backed
+The twelve integration tests use synthetic authority and real file-backed
 append/reopen. They cannot demonstrate an enrolled issuer or live lease.
 
 `policy::PolicyStore::append` requires three detached Ed25519 signatures.
@@ -85,3 +85,23 @@ attempt and receipt, and include exactly one `repair:<verdict receipt>` in
 the previous verdict with the current verifier and rubric. Incompatible key
 or rubric changes, missing evidence and a second failure require escalation.
 The journal never generates successor grants or cancellation events.
+
+## Journal continuity
+
+Supply `PolicyStore.head` from a trusted host store separate from both the
+journal and the policy checkpoint. Use `JournalHead::Genesis` only at the
+explicit creation of a new empty journal. Missing host state must stop work.
+Under the same external fence, call `confirm` on each new successful append
+receipt, including controls and cancellation, then persist the head before
+releasing the fence. A duplicate does not advance the head. The host owns
+checkpoint integrity and durability; the sequence and parent hash guard
+against confirming a skipped record or advancing from the wrong branch.
+
+On restart, `JournalHead::recover` verifies the complete journal under lock.
+Every scoped append independently repeats the comparison. A missing record,
+unexpected extra record, torn write or checkpoint mismatch requires external
+reconciliation. Never rebuild a lost checkpoint from the suspect journal.
+Legacy replay still trims an incomplete tail after a valid unscoped prefix;
+keep scoped and legacy journals separate. A partial first record is preserved.
+The restart test uses a disposable checkpoint file and a fresh process. It
+cannot detect simultaneous rollback of the journal and trusted host state.

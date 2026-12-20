@@ -117,6 +117,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Error> {
 /// directory across policy replacement and checkpoint publication. The
 /// directory is provisioned separately from user workspaces and the journal.
 pub struct PolicyStore<'a> {
+    pub head: &'a super::JournalHead,
     pub workspace: &'a Path,
     pub directory: &'a Path,
     pub checkpoint: &'a Checkpoint,
@@ -193,7 +194,7 @@ impl PolicyStore<'_> {
             (
                 self.checkpoint.digest,
                 target.1,
-                &policy,
+                (&policy, self.head),
                 |current: &AuthorityView<'_>, _: &Trust| {
                     let now = recheck(current, self.checkpoint)?;
                     if let Some(expected) = expected {

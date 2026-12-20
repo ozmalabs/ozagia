@@ -392,6 +392,7 @@ pub struct FileJournal {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppendReceipt {
+    pub parent_hash: Option<String>,
     pub seq: u64,
     pub record_hash: String,
     pub receipt_id: Option<String>,
@@ -626,6 +627,7 @@ impl FileJournal {
         }
         self.append_checked(
             event,
+            false,
             |state| {
                 let task = match event {
                     Event::Cancel { .. } | Event::CoordinatorControl { .. } => return Ok(now),
@@ -679,6 +681,7 @@ impl FileJournal {
         }
         self.append_checked(
             event,
+            true,
             |state| {
                 let now = fence(state)?;
                 if event != claim_event {
@@ -737,12 +740,13 @@ impl FileJournal {
     fn append_checked(
         &self,
         event: &Event,
+        strict: bool,
         check: impl FnOnce(&State) -> Result<u64, Error>,
         sync_parent: impl FnOnce(&JournalAccess) -> Result<(), Error>,
     ) -> Result<AppendReceipt, Error> {
         let access = JournalAccess::new(&self.path)?;
         let _lock = JournalLock::acquire(&access)?;
-        let mut state = self.replay_unlocked(&access)?;
+        let mut state = self.replay_unlocked(&access, strict)?;
         let now = check(&state)?;
         if let Some(key) = idempotency_key(event) {
             if let Some((previous_event, receipt)) = state.idempotency_records.get(key) {
@@ -791,6 +795,7 @@ impl FileJournal {
             .map_err(|e| Error::CommitUncertain(e.to_string()))?;
         sync_parent(&access)?;
         let receipt = AppendReceipt {
+            parent_hash: record.prev_hash,
             seq,
             record_hash: hash,
             receipt_id: domain_receipt(event),
@@ -809,10 +814,10 @@ impl FileJournal {
     pub fn replay(&self) -> Result<State, Error> {
         let access = JournalAccess::new(&self.path)?;
         let _lock = JournalLock::acquire(&access)?;
-        self.replay_unlocked(&access)
+        self.replay_unlocked(&access, false)
     }
 
-    fn replay_unlocked(&self, access: &JournalAccess) -> Result<State, Error> {
+    fn replay_unlocked(&self, access: &JournalAccess, strict: bool) -> Result<State, Error> {
         let mut bytes = Vec::new();
         match access.open_read() {
             Ok(file) => file
@@ -827,14 +832,14 @@ impl FileJournal {
         }
         let complete_len = match bytes.iter().rposition(|b| *b == b'\n') {
             Some(index) => index + 1,
-            None if bytes.is_empty() => 0,
-            None => {
-                access.truncate(0)?;
-                0
-            }
+            None => 0,
         };
-        if complete_len < bytes.len() {
-            access.truncate(complete_len as u64)?;
+        if complete_len < bytes.len() && (strict || complete_len == 0) {
+            return Err(Error::CorruptJournal);
+        }
+        if strict && (bytes.first() == Some(&b'\n') || bytes.windows(2).any(|pair| pair == b"\n\n"))
+        {
+            return Err(Error::CorruptJournal);
         }
         let mut state = State::default();
         let mut expected_prev = None;
@@ -886,6 +891,7 @@ impl FileJournal {
                 return Err(Error::CorruptJournal);
             }
             let receipt = AppendReceipt {
+                parent_hash: record.prev_hash,
                 seq: record.seq,
                 record_hash: record.hash.clone(),
                 receipt_id: domain_receipt(&record.event),
@@ -902,6 +908,15 @@ impl FileJournal {
             }
             expected_prev = Some(record.hash);
             state.head_hash = expected_prev.clone();
+        }
+        if complete_len < bytes.len() {
+            if state.events.iter().any(|event| {
+                matches!(event, Event::QualifiedClaim { admission: Some(a), .. }
+                    if a.authority_scope_sha256.is_some())
+            }) {
+                return Err(Error::CorruptJournal);
+            }
+            access.truncate(complete_len as u64)?;
         }
         Ok(state)
     }

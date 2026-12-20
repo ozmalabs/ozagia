@@ -16,6 +16,53 @@ pub mod lifecycle;
 #[cfg(unix)]
 pub mod policy;
 
+/// Last confirmed journal position retained by the external host. Never
+/// derive it by reading the journal being checked after a restart.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub enum JournalHead {
+    Genesis,
+    Confirmed { seq: u64, hash: String },
+}
+
+impl JournalHead {
+    pub fn confirm(&mut self, receipt: &AppendReceipt) -> Result<(), JournalError> {
+        if receipt.duplicate {
+            return Err(JournalError::Fenced);
+        }
+        let (seq, parent) = match self {
+            Self::Genesis => (0, None),
+            Self::Confirmed { seq, hash } => (*seq, Some(hash.as_str())),
+        };
+        if parent != receipt.parent_hash.as_deref() || seq.checked_add(1) != Some(receipt.seq) {
+            return Err(JournalError::Fenced);
+        }
+        *self = Self::Confirmed {
+            seq: receipt.seq,
+            hash: receipt.record_hash.clone(),
+        };
+        Ok(())
+    }
+    fn check(&self, state: &crate::State) -> Result<(), JournalError> {
+        match self {
+            Self::Genesis if state.events.is_empty() && state.head_hash.is_none() => Ok(()),
+            Self::Confirmed { seq, hash }
+                if *seq == state.events.len() as u64 && state.head_hash.as_ref() == Some(hash) =>
+            {
+                Ok(())
+            }
+            _ => Err(JournalError::Fenced),
+        }
+    }
+    pub fn recover(&self, journal: &FileJournal) -> Result<crate::State, JournalError> {
+        let access = crate::JournalAccess::new(journal.path())?;
+        let _guard = crate::JournalLock::acquire(&access)?;
+        let state = journal.replay_unlocked(&access, true)?;
+        self.check(&state)?;
+        Ok(state)
+    }
+}
+
 /// Host configuration, separate from the submitted evidence. Never load
 /// these keys from a proposal, its journal, or the worker's workspace.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -122,6 +169,7 @@ pub struct AuthorityView<'a> {
 }
 
 struct Transaction<'a, F> {
+    head: &'a JournalHead,
     step: lifecycle::Step,
     policy: &'a policy::Policy,
     trust: &'a Trust,
@@ -207,6 +255,7 @@ impl<F: FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>> LockedAuthority for Tr
         let receipt = self
             .journal
             .append_scoped_transition(&event, &transition, |state| {
+                self.head.check(state)?;
                 let now = (self.recheck)(&self.view, self.trust).ok_or(JournalError::Fenced)?;
                 if now < self.view.now || now >= self.view.lease.expires_at {
                     return Err(JournalError::Fenced);
@@ -240,11 +289,11 @@ fn append_scoped(
     fence: (
         [u8; 32],
         lifecycle::Step,
-        &policy::Policy,
+        (&policy::Policy, &JournalHead),
         impl FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>,
     ),
 ) -> Result<(ClaimCapability, AppendReceipt), Error> {
-    let (checkpoint, step, policy, recheck) = fence;
+    let (checkpoint, step, (policy, head), recheck) = fence;
     let verified = authenticate(&view, trust, proof)?;
     let proof_digest = format!(
         "{:x}",
@@ -254,6 +303,7 @@ fn append_scoped(
             .finalize()
     );
     let mut tx = Transaction {
+        head,
         step,
         policy,
         trust,

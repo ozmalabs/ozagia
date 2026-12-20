@@ -18,7 +18,10 @@ use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf}
 
 const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"s","source_vector":[{"id":"demo","declared":"r","observed":"r","dirty_digest":"clean","plans":[]}],"members":[{"id":"demo"}],"tasks":[{"id":"demo:p:T","project":"demo","plan":"p","local_id":"T","summary":"fixture","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1}],"edges":[],"cycles":[],"counts":{}}"#;
 
+use ozagia_scoped_journal::JournalHead;
+use std::cell::RefCell;
 struct Case {
+    head: RefCell<JournalHead>,
     dir: PathBuf,
     grant: Grant,
 }
@@ -63,6 +66,7 @@ impl Case {
             receipt: "fixture-receipt".into(),
         };
         Self {
+            head: RefCell::new(JournalHead::Genesis),
             dir,
             grant: Grant {
                 issuer: "fixture-issuer".into(),
@@ -224,7 +228,9 @@ impl Case {
         if fault == "policy-hardlink" {
             fs::hard_link(&file, directory.join("alias")).unwrap();
         }
+        let head = self.head.borrow().clone();
         PolicyStore {
+            head: &head,
             workspace: &self.dir.join("work"),
             directory: &directory,
             checkpoint: &checkpoint,
@@ -250,7 +256,12 @@ impl Case {
                 }
             },
         )
-        .map(|(_, r)| r)
+        .map(|(_, r)| {
+            if !r.duplicate {
+                self.head.borrow_mut().confirm(&r).unwrap();
+            }
+            r
+        })
     }
     fn task(&self) -> String {
         self.grant.request.address.journal_key().unwrap()
@@ -382,7 +393,10 @@ fn cancelled_or_consumed_claim_cannot_reenter_via_receipt() {
             }
         };
         if cancelled {
-            case.journal().append(&event, 5).unwrap();
+            case.head
+                .borrow_mut()
+                .confirm(&case.journal().append(&event, 5).unwrap())
+                .unwrap();
         } else {
             assert_eq!(
                 case.journal().append(&event, 5),
@@ -431,7 +445,7 @@ fn exercise(case: &Case, expected_pass: bool) -> ([u8; 32], String) {
     let limit = if expected_pass { 4 } else { 5 };
     fs::write(&path, format!("pub const LIMIT: usize = {limit};\n")).unwrap();
     // The previous client left only the durable start and the product.
-    let state = case.journal().replay().unwrap();
+    let state = case.head.borrow().recover(&case.journal()).unwrap();
     assert_eq!(state.events.len(), 3);
     assert!(case
         .transition(Some(7), "policy-reopen", Step::Start { base })
@@ -535,7 +549,8 @@ fn rejected_attempt_allows_only_one_separately_bound_repair() {
         };
         next(&mut case, 2, &prior);
         assert!(case.submit(Some(10), "policy-reopen").is_err());
-        case.journal()
+        let cancellation = case
+            .journal()
             .append(
                 &Event::Cancel {
                     task: task.clone(),
@@ -544,6 +559,7 @@ fn rejected_attempt_allows_only_one_separately_bound_repair() {
                 11,
             )
             .unwrap();
+        case.head.borrow_mut().confirm(&cancellation).unwrap();
         next(&mut case, 2, "wrong");
         assert!(case.submit(Some(12), "policy-reopen").is_err());
         next(&mut case, 2, &prior);
@@ -604,7 +620,8 @@ fn rejected_attempt_allows_only_one_separately_bound_repair() {
             .unwrap();
             assert_eq!(case.journal().replay().unwrap().revisions[&task], 1);
         } else {
-            case.journal()
+            let cancellation = case
+                .journal()
                 .append(
                     &Event::Cancel {
                         task: task.clone(),
@@ -613,6 +630,7 @@ fn rejected_attempt_allows_only_one_separately_bound_repair() {
                     19,
                 )
                 .unwrap();
+            case.head.borrow_mut().confirm(&cancellation).unwrap();
             next(&mut case, 3, &receipt);
             assert_eq!(
                 case.submit(Some(20), "policy-reopen"),
@@ -622,6 +640,87 @@ fn rejected_attempt_allows_only_one_separately_bound_repair() {
         }
         assert_eq!(case.journal().replay().unwrap().events.len(), 12);
     }
+}
+
+#[test]
+fn checkpoint_refuses_torn_rolled_back_and_unconfirmed_history() {
+    if let Some(root) = std::env::var_os("OZAGIA_SCOPED_RESTART_FIXTURE") {
+        let root = PathBuf::from(root);
+        assert_eq!(root.parent(), Some(std::env::temp_dir().as_path()));
+        assert!(root
+            .file_name()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .starts_with("scoped-"));
+        let head: JournalHead =
+            serde_json::from_slice(&fs::read(root.join("checkpoint.json")).unwrap()).unwrap();
+        let state = head
+            .recover(&FileJournal::new(root.join("journal.jsonl")))
+            .unwrap();
+        assert_eq!(state.events.len(), 2);
+        return;
+    }
+    let case = Case::new("checkpoint");
+    let journal = case.journal();
+    let path = journal.path();
+    let first = case.append(Some(4)).unwrap();
+    let prior = case.head.borrow().clone();
+    let one = fs::read(path).unwrap();
+    let second = case
+        .transition(Some(5), "policy-reopen", Step::Decision)
+        .unwrap();
+    let mut other = JournalHead::Confirmed {
+        seq: 1,
+        hash: "0".repeat(64),
+    };
+    assert!(other.confirm(&second).is_err());
+    let both = fs::read(path).unwrap();
+    let current = case.head.borrow().clone();
+    fs::write(
+        case.dir.join("checkpoint.json"),
+        serde_json::to_vec(&current).unwrap(),
+    )
+    .unwrap();
+    let child = std::process::Command::new(std::env::current_exe().unwrap())
+        .env("OZAGIA_SCOPED_RESTART_FIXTURE", &case.dir)
+        .args([
+            "--exact",
+            "checkpoint_refuses_torn_rolled_back_and_unconfirmed_history",
+            "--test-threads=1",
+        ])
+        .output()
+        .unwrap();
+    assert!(child.status.success() && String::from_utf8_lossy(&child.stdout).contains("1 passed;"));
+    let duplicate = case.submit(Some(6), "policy-reopen").unwrap();
+    assert!(duplicate.duplicate);
+    assert!(case.head.borrow_mut().confirm(&duplicate).is_err());
+    assert!(case.head.borrow_mut().confirm(&first).is_err());
+    assert!(prior.recover(&journal).is_err());
+    assert_eq!(current.recover(&journal).unwrap().events.len(), 2);
+    let mut blank = both.clone();
+    blank.push(b'\n');
+    fs::write(path, &blank).unwrap();
+    assert!(current.recover(&journal).is_err());
+    assert!(case.submit(Some(7), "policy-reopen").is_err());
+    assert_eq!(fs::read(path).unwrap(), blank);
+    for damaged in [
+        &both[..both.len() - 1],
+        &one[..],
+        &one[..one.len() - 1],
+        &[],
+    ] {
+        fs::write(path, damaged).unwrap();
+        assert!(current.recover(&journal).is_err());
+        assert!(case.submit(Some(7), "policy-reopen").is_err());
+        if !damaged.is_empty() && !damaged.ends_with(b"\n") {
+            assert!(journal.replay().is_err());
+        }
+        assert_eq!(fs::read(path).unwrap(), damaged);
+    }
+    fs::remove_file(path).unwrap();
+    assert!(case.submit(Some(8), "policy-reopen").is_err());
+    assert!(!path.exists());
 }
 
 #[test]
