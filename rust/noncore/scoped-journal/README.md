@@ -18,7 +18,7 @@ not become usable through receipt replay. No second journal is written.
 
 Run `cargo test --locked --offline -- --test-threads=1` inside a private
 Linux mount and network namespace with private scratch mounted at `/tmp`.
-The ten integration tests use synthetic authority and real file-backed
+The eleven integration tests use synthetic authority and real file-backed
 append/reopen. They cannot demonstrate an enrolled issuer or live lease.
 
 `policy::PolicyStore::append` requires three detached Ed25519 signatures.
@@ -76,3 +76,12 @@ A rejected attempt requires escalation or a fresh authorized claim. Commit
 advances only a disposable journal revision. It does not publish a Git change.
 The test's separate Python process checks fixture bytes. The fixture harness
 owns all test keys and cannot demonstrate independent operational custody.
+
+At a given task revision the journal permits one repair after a signed
+rejection and explicit cancellation. The next grant must bind the same
+snapshot, source revisions and path, increment generation by one, use a new
+attempt and receipt, and include exactly one `repair:<verdict receipt>` in
+`evidence_refs`. Start must match the rejected product. The reader rechecks
+the previous verdict with the current verifier and rubric. Incompatible key
+or rubric changes, missing evidence and a second failure require escalation.
+The journal never generates successor grants or cancellation events.

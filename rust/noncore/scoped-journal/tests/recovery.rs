@@ -439,6 +439,12 @@ fn exercise(case: &Case, expected_pass: bool) -> ([u8; 32], String) {
     let workspace = Sha256::digest(fs::read(&path).unwrap()).into();
     case.transition(Some(7), "policy-reopen", Step::Reconciled { workspace })
         .unwrap();
+    let passed = verify_product(case, &path);
+    assert_eq!(passed, expected_pass);
+    signed_verdict(case, &state.events[0], workspace, passed)
+}
+
+fn verify_product(case: &Case, path: &std::path::Path) -> bool {
     let report = std::process::Command::new("/usr/bin/python3")
         .env_clear()
         .current_dir(case.dir.join("work"))
@@ -450,20 +456,27 @@ fn exercise(case: &Case, expected_pass: bool) -> ([u8; 32], String) {
     let mut lines = output.lines();
     assert_eq!(
         lines.next().unwrap(),
-        format!("{:x}", Sha256::digest(fs::read(&path).unwrap()))
+        format!("{:x}", Sha256::digest(fs::read(path).unwrap()))
     );
-    let passed = match lines.next() {
+    match lines.next() {
         Some("pass") => true,
         Some("fail") => false,
         _ => panic!("missing verifier result"),
-    };
-    assert_eq!(passed, expected_pass);
+    }
+}
+
+fn signed_verdict(
+    case: &Case,
+    claim: &Event,
+    workspace: [u8; 32],
+    passed: bool,
+) -> ([u8; 32], String) {
     let rubric = Sha256::digest(RUBRIC).into();
     let verifier = SigningKey::from_bytes(&[5; 32]);
-    let bytes = verdict_bytes(&state.events[0], &workspace, &rubric, passed).unwrap();
+    let bytes = verdict_bytes(claim, &workspace, &rubric, passed).unwrap();
     let signature = verifier.sign(&bytes).to_bytes();
     let wrong = verifier
-        .sign(&verdict_bytes(&state.events[0], &workspace, &[0; 32], passed).unwrap())
+        .sign(&verdict_bytes(claim, &workspace, &[0; 32], passed).unwrap())
         .to_bytes();
     assert!(case
         .transition(
@@ -502,6 +515,113 @@ fn exercise(case: &Case, expected_pass: bool) -> ([u8; 32], String) {
         )
         .unwrap();
     (workspace, receipt.receipt_id.unwrap())
+}
+
+#[test]
+fn rejected_attempt_allows_only_one_separately_bound_repair() {
+    for success in [true, false] {
+        let mut case = Case::new("bounded");
+        case.append(Some(4)).unwrap();
+        let (base, prior) = exercise(&case, false);
+        let task = case.task();
+        let next = |case: &mut Case, n: u64, receipt: &str| {
+            let req = &mut case.grant.request;
+            req.generation = n;
+            req.receipt = format!("receipt-{n}");
+            req.idempotency = format!("claim-{n}");
+            req.event_id = format!("event-{n}");
+            req.attempt_id = Some(format!("attempt-{n}"));
+            req.evidence_refs = vec![format!("repair:{receipt}")];
+        };
+        next(&mut case, 2, &prior);
+        assert!(case.submit(Some(10), "policy-reopen").is_err());
+        case.journal()
+            .append(
+                &Event::Cancel {
+                    task: task.clone(),
+                    generation: 1,
+                },
+                11,
+            )
+            .unwrap();
+        next(&mut case, 2, "wrong");
+        assert!(case.submit(Some(12), "policy-reopen").is_err());
+        next(&mut case, 2, &prior);
+        case.submit(Some(13), "policy-reopen").unwrap();
+        case.transition(Some(14), "policy-reopen", Step::Decision)
+            .unwrap();
+        let file = case.dir.join("work/src/example.rs");
+        let rejected = fs::read(&file).unwrap();
+        fs::write(&file, b"other").unwrap();
+        assert!(case
+            .transition(
+                Some(15),
+                "policy-reopen",
+                Step::Start {
+                    base: Sha256::digest(b"other").into()
+                }
+            )
+            .is_err());
+        fs::write(&file, rejected).unwrap();
+        case.transition(Some(16), "policy-reopen", Step::Start { base })
+            .unwrap();
+        let limit = if success { 4 } else { 6 };
+        fs::write(&file, format!("pub const LIMIT: usize = {limit};\n")).unwrap();
+        let workspace = Sha256::digest(fs::read(&file).unwrap()).into();
+        case.transition(Some(17), "policy-reopen", Step::Reconciled { workspace })
+            .unwrap();
+        let state = case.journal().replay().unwrap();
+        let claim = &state.events[6];
+        let rubric = Sha256::digest(RUBRIC).into();
+        let passed = verify_product(&case, &file);
+        assert_eq!(passed, success);
+        let signature = SigningKey::from_bytes(&[5; 32])
+            .sign(&verdict_bytes(claim, &workspace, &rubric, passed).unwrap())
+            .to_bytes();
+        let receipt = case
+            .transition(
+                Some(18),
+                "policy-reopen",
+                Step::Verdict {
+                    workspace,
+                    rubric,
+                    passed,
+                    signature,
+                },
+            )
+            .unwrap()
+            .receipt_id
+            .unwrap();
+        if passed {
+            case.transition(
+                Some(19),
+                "policy-reopen",
+                Step::Commit {
+                    workspace,
+                    verdict_receipt: receipt,
+                },
+            )
+            .unwrap();
+            assert_eq!(case.journal().replay().unwrap().revisions[&task], 1);
+        } else {
+            case.journal()
+                .append(
+                    &Event::Cancel {
+                        task: task.clone(),
+                        generation: 2,
+                    },
+                    19,
+                )
+                .unwrap();
+            next(&mut case, 3, &receipt);
+            assert_eq!(
+                case.submit(Some(20), "policy-reopen"),
+                Err(Error::Journal("Fenced".into()))
+            );
+            assert_eq!(case.journal().replay().unwrap().revisions[&task], 0);
+        }
+        assert_eq!(case.journal().replay().unwrap().events.len(), 12);
+    }
 }
 
 #[test]

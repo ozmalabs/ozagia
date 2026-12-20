@@ -10,6 +10,7 @@ from ozagia.core.round_loop import save
 
 REQUIRED = {
     "scoped_journal": (
+        "rejected_attempt_allows_only_one_separately_bound_repair",
         "changed_product_after_verdict_cannot_commit",
         "scoped_commit_requires_current_policy_and_exact_independent_verdict",
         "policy_reopen_and_revocation_preserve_history",

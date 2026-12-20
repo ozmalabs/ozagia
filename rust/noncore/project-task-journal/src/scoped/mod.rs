@@ -211,7 +211,7 @@ impl<F: FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>> LockedAuthority for Tr
                 if now < self.view.now || now >= self.view.lease.expires_at {
                     return Err(JournalError::Fenced);
                 }
-                lifecycle::check(state, &event, &transition, self.policy)?;
+                lifecycle::check(state, &event, &transition, self.policy, &grant.request)?;
                 Ok(now)
             })
             .map_err(|e| Error::Journal(format!("{e:?}")))?;

@@ -152,11 +152,38 @@ fn decode<const N: usize>(value: &serde_json::Value) -> Result<[u8; N], JournalE
     Ok(out)
 }
 
+fn confirm_verdict(
+    claim: &Event,
+    verdict: &serde_json::Value,
+    receipt: &str,
+    policy: &super::policy::Policy,
+    passed: bool,
+) -> Result<(), JournalError> {
+    if decode::<32>(&verdict["data"]["rubric"])? != policy.rubric
+        || hash(&serde_json::to_vec(verdict).map_err(|_| JournalError::Fenced)?) != receipt
+    {
+        return Err(JournalError::Fenced);
+    }
+    let signed = verdict_bytes(
+        claim,
+        &decode(&verdict["data"]["workspace"])?,
+        &policy.rubric,
+        passed,
+    )
+    .map_err(|_| JournalError::Fenced)?;
+    let signature = Signature::from_bytes(&decode(&verdict["data"]["evidence"][0])?);
+    VerifyingKey::from_bytes(&policy.verifier)
+        .map_err(|_| JournalError::Fenced)?
+        .verify_strict(&signed, &signature)
+        .map_err(|_| JournalError::Fenced)
+}
+
 pub(crate) fn check(
     state: &State,
     claim: &Event,
     event: &Event,
     policy: &super::policy::Policy,
+    request: &Approval,
 ) -> Result<(), JournalError> {
     let Event::QualifiedClaim {
         task,
@@ -175,6 +202,70 @@ pub(crate) fn check(
         .get(&(task.clone(), scope.clone()))
         .map(Vec::as_slice)
         .unwrap_or_default();
+    // B2 checks exact event equality on duplicate keys after the fence.
+    if event == claim && state.receipts.contains_key(&request.idempotency) {
+        return Ok(());
+    }
+    // A new generation is not a retry budget. Only a separately reviewed
+    // successor of a cancelled, rejected attempt may repair this revision.
+    let mut prior = state.events.iter().filter(|e| {
+        matches!(e,
+        Event::QualifiedClaim{task:t,revision,admission:Some(a),..}
+        if t==task && *revision==request.expected_journal_revision
+        && a.authority_scope_sha256.is_some() && *e!=claim)
+    });
+    let repair_refs: Vec<_> = request
+        .evidence_refs
+        .iter()
+        .filter_map(|s| s.strip_prefix("repair:"))
+        .collect();
+    if let Some(
+        previous_claim @ Event::QualifiedClaim {
+            admission: Some(previous),
+            paths,
+            generation,
+            receipt,
+            source_revisions,
+            snapshot_digest,
+            ..
+        },
+    ) = prior.next()
+    {
+        let old = previous
+            .authority_scope_sha256
+            .as_ref()
+            .ok_or(JournalError::Fenced)?;
+        let rejected = state
+            .route_outcomes
+            .get(&(task.clone(), old.clone()))
+            .and_then(|v| v.last())
+            .ok_or(JournalError::Fenced)?;
+        let expected = state
+            .receipts
+            .get(&format!("{old}:verdict"))
+            .ok_or(JournalError::Fenced)?;
+        confirm_verdict(previous_claim, rejected, expected, policy, false)?;
+        if prior.next().is_some()
+            || generation.checked_add(1) != Some(request.generation)
+            || paths != &request.workspace_paths
+            || source_revisions != &request.source_revisions
+            || snapshot_digest != &request.snapshot_digest
+            || receipt == &request.receipt
+            || repair_refs != [expected.as_str()]
+            || rejected["kind"] != "verdict"
+            || rejected["data"]["result"] != "rejected"
+            || rejected["attempt"] == request.attempt_id.as_deref().unwrap_or_default()
+            || !state
+                .events
+                .iter()
+                .any(|e| matches!(e,Event::Cancel{task:t,generation:g} if t==task && g==generation))
+            || matches!(event,Event::RouteOutcomeEvidence{evidence,..} if evidence["kind"]=="start" && evidence["data"]["workspace"]!=rejected["data"]["workspace"])
+        {
+            return Err(JournalError::Fenced);
+        }
+    } else if !repair_refs.is_empty() {
+        return Err(JournalError::Fenced);
+    }
     match event {
         Event::QualifiedClaim { .. } if rows.is_empty() || state.events.contains(claim) => Ok(()),
         Event::RouteOutcomeEvidence { evidence, .. } => {
@@ -204,24 +295,7 @@ pub(crate) fn check(
             let workspace = verdict["data"]["workspace"]
                 .as_str()
                 .ok_or(JournalError::Fenced)?;
-            if decode::<32>(&verdict["data"]["rubric"])? != policy.rubric {
-                return Err(JournalError::Fenced);
-            }
-            let signed = verdict_bytes(
-                claim,
-                &decode(&verdict["data"]["workspace"])?,
-                &decode(&verdict["data"]["rubric"])?,
-                true,
-            )
-            .map_err(|_| JournalError::Fenced)?;
-            let signature = Signature::from_bytes(&decode(&verdict["data"]["evidence"][0])?);
-            VerifyingKey::from_bytes(&policy.verifier)
-                .map_err(|_| JournalError::Fenced)?
-                .verify_strict(&signed, &signature)
-                .map_err(|_| JournalError::Fenced)?;
-            if hash(&serde_json::to_vec(verdict).map_err(|_| JournalError::Fenced)?) != *receipt {
-                return Err(JournalError::Fenced);
-            }
+            confirm_verdict(claim, verdict, receipt, policy, true)?;
             if idempotency != &format!("{scope}:commit:{workspace}")
                 || state.receipts.get(&format!("{scope}:verdict")) != Some(receipt)
             {
