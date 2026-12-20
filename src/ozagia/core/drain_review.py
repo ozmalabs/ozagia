@@ -199,6 +199,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     delivery_ci.audit(state, graph, impl, queue, read)
     sdk_drift.audit(state, graph, impl, queue, read)
     plan_delivery.audit(graph, impl, queue, read)
+    from ozagia.core import intent_review
+    dependencies = intent_review.audit(state, graph, impl, queue, read)
     from ozagia.core import consumer_intake, inventory_review, media_impact, media_regeneration, sdk_evidence
 
     sdk_evidence.audit(graph,impl,read)
@@ -224,4 +226,4 @@ def audit(state, portfolio, snapshot, runtime, observed):
     )
     from ozagia.core.stream_host import audit_plans
     return dict(selection=selection, review=review_index(impl, queue, diagnoses, read),
-                plans=audit_plans(state, graph))
+                plans=audit_plans(state, graph), dependencies=dependencies)

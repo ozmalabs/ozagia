@@ -94,7 +94,7 @@ def inspect_requirement(row, member, index, edges, git):
     }
 
 
-def propose_ranges(checked, member, git):
+def propose_ranges(checked, member, git, *, column=5):
     path = checked["source"]
     raw = git(Path(member["root"]), "show", member["revision"] + ":" + path)
     lines = raw.decode().splitlines(keepends=True)
@@ -105,10 +105,10 @@ def propose_ranges(checked, member, git):
         if decision["status"] != "proposed" or len(decision["depends_on"]) < 2:
             continue
         cells = lines[n].split("|")
-        if len(cells) < 7 or cells[5].count(token) != 1:
+        if column not in (2, 5) or len(cells) < column + 2 or cells[column].count(token) != 1:
             raise ValueError("ambiguous anchor")
         names = [t.rsplit(":", 1)[1] for t in decision["depends_on"]]
-        cells[5] = cells[5].replace(token, ", ".join(names))
+        cells[column] = cells[column].replace(token, ", ".join(names))
         lines[n] = "|".join(cells)
         changes[token] = names
     if not changes:
@@ -126,7 +126,7 @@ def propose_ranges(checked, member, git):
     )
 
 
-def verify_ranges(proposal, member, git, index, edges):
+def verify_ranges(proposal, member, git, index, edges, *, column=5):
     task = proposal["task"]
     row = index[task]
     raw = git(Path(member["root"]), "show", member["revision"] + ":" + row["source"])
@@ -162,8 +162,8 @@ def verify_ranges(proposal, member, git, index, edges):
             if right != expected:
                 return {"verified": False}
         targets.extend(lookup[name] for name in names)
-        parts = lines[n].split("|", 5)
-        if len(parts) != 6 or "|" not in parts[-1]:
+        parts = lines[n].split("|", column)
+        if column not in (2, 5) or len(parts) != column + 1 or "|" not in parts[-1]:
             return {"verified": False}
         field, tail = parts[-1].split("|", 1)
         if token not in [v.strip() for v in re.split("[,;]", field)]:

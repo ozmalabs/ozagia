@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_intent_range[{fault}]" for fault in ('valid','missing','reader','owner','source','cycle','grant','wrong_column')),
         'test_plan_fanout_and_join',
         *(f"test_plan_reconciliation[{fault}]" for fault in ('missing','lost_join','source','edge','unknown','impact','grant','duplicate','order','unselected','indirect','extra','no_log','torn')),
         *(f"test_held_drain_evidence[{fault}]" for fault in ('valid','action','status','kind','error','count','parent','duplicate','removed_marker','pending','replacement','interrupted','omit_job','proof_grant')),
@@ -479,6 +480,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_drift'] = stages['sdk_drift']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
+    if ready and 'intent_review' in stages:
+        queue['intent_review'] = stages['intent_review']
     if ready and 'media_change' in stages:
         queue['media_change'] = stages['media_change']
     if ready and 'media_handoff' in stages:
