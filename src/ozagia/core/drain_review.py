@@ -212,6 +212,53 @@ def frontier_index(state, graph, projected, impl, read):
     return digest(expected)
 
 
+def control_audit(jobs, diagnoses, read):
+    """Reconcile terminal diagnoses, including replacements for incomplete subtest traces."""
+    from collections import Counter
+    from ozagia.core.diagnostic_suite import classify
+
+    kinds = ('diagnose-v1', 'subtest-replay-v2')
+    rows = {key: read(key, job['kind']) for key, job in jobs.items() if job['kind'] in kinds}
+    superseded = set()
+    for key, row in rows.items():
+        scope = row['scope']
+        require(scope['project'] == jobs[key]['project'] and scope['kind'] == jobs[key]['kind'],
+                'changed diagnostic scope')
+        if scope['kind'] == 'diagnose-v1':
+            require(not scope['parents'], 'unexpected diagnostic parent')
+            continue
+        require(len(scope['parents']) == 1, 'missing replay parent')
+        parent, = scope['parents']
+        require(parent in rows and parent not in superseded and rows[parent]['scope']['kind'] == 'diagnose-v1'
+                and scope['parents'][parent] == rows[parent]['digest']
+                and all(scope[k] == rows[parent]['scope'][k] for k in ('project', 'inputs')),
+                'changed replay parent')
+        original = rows[parent]['result']['observation']
+        require(len(original.get('errors', [])) != len(original.get('details', [])), 'unnecessary diagnostic replay')
+        superseded.add(parent)
+    findings = diagnoses['findings']
+    key = diagnoses.get('classification')
+    classifications = {k for k, job in jobs.items() if job['kind'] == 'control-classification-v1'}
+    require(set(rows) - superseded == set(findings)
+            and classifications == ({key} if findings else set()), 'incomplete control diagnostics')
+    if not findings:
+        require(key is None, 'unexpected classification')
+        return
+    record = read(key, 'control-classification-v1')
+    scope = record['scope']
+    require(scope['project'] == 'ozagia' and scope['inputs'] == digest(findings)
+            and scope['parents'] == {k: rows[k]['digest'] for k in findings}, 'changed diagnostic parents')
+    items = {}
+    for k, ref in findings.items():
+        result = rows[k]['result']
+        require(set(ref) == {'source', 'line', 'status'} and ref['status'] == result['status']
+                and type(ref['line']) is int and ref['line'] > 0, 'changed diagnostic status')
+        items[k] = dict(ref, **classify(result))
+    expected = dict(items=items, counts=dict(Counter(v['category'] for v in items.values())),
+                    coverage_credit=False, approval=None, dispatch_authorized=False)
+    require(digest(record['result']) == digest(expected), 'changed diagnostic classification')
+
+
 def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
     """Verify the operator summary against the completed allocation and ranking."""
     from collections import Counter
@@ -229,6 +276,7 @@ def work_status_index(state, snapshot, ranking, diagnoses, observed, read):
             'incomplete operator worklist')
     counts = {'observed': len(observed)}
     findings = diagnoses['findings']
+    control_audit(jobs, diagnoses, read)
     require(digest(work['counts']) == digest(counts)
             and digest(diagnoses['counts']) == digest(Counter(v['status'] for v in findings.values())),
             'changed operator counts')

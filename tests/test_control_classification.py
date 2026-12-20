@@ -20,6 +20,60 @@ def example():
     )
 
 
+@pytest.mark.parametrize('fault', ['valid', 'category', 'counts', 'credit', 'stage', 'grant', 'parent',
+                                   'missing', 'empty'])
+def test_control_audit(fault):
+    from ozagia.core.drain_review import control_audit, digest
+
+    result = example()
+    ref = dict(source='example.py', line=8, status=result['status'])
+    findings = {'probe': ref}
+    diagnoses = dict(findings=findings, classification='check')
+    item = dict(ref, **classify(result))
+    summary = dict(items={'probe': item}, counts={'mixed': 1}, coverage_credit=False,
+                   approval=None, dispatch_authorized=False)
+    jobs = dict(probe=dict(kind='diagnose-v1', project='ozma-sdk'),
+                check=dict(kind='control-classification-v1', project='ozagia'))
+    rows = dict(probe=dict(scope=dict(jobs['probe'], parents={}, inputs='pin'), result=result, digest=digest(result)),
+                check=dict(scope=dict(jobs['check'], parents={'probe': digest(result)}, inputs=digest(findings)),
+                           result=summary))
+    if fault == 'category':
+        item['category'] = 'detected'
+    elif fault == 'counts':
+        summary['counts'] = {}
+    elif fault == 'credit':
+        summary['coverage_credit'] = 0
+    elif fault == 'stage':
+        item['stages'] = ['setup']
+    elif fault == 'grant':
+        summary['dispatch_authorized'] = True
+    elif fault == 'parent':
+        rows['check']['scope']['parents']['probe'] = 'other'
+    elif fault == 'missing':
+        del jobs['probe']
+    elif fault == 'empty':
+        diagnoses.update(findings={}, classification=None)
+
+    def audit():
+        control_audit(jobs, diagnoses, lambda key, kind: rows[key])
+
+    if fault != 'valid':
+        with pytest.raises(ValueError):
+            audit()
+        return
+    audit()
+    jobs['old'] = jobs['probe']
+    jobs['probe'] = dict(kind='subtest-replay-v2', project='ozma-sdk')
+    old = example()
+    old['observation']['details'] = []
+    rows['old'] = dict(scope=rows['probe']['scope'], result=old, digest=digest(old))
+    rows['probe']['scope'] = dict(jobs['probe'], parents={'old': digest(old)}, inputs='pin')
+    audit()
+    rows['probe']['scope']['inputs'] = 'other'
+    with pytest.raises(ValueError):
+        audit()
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

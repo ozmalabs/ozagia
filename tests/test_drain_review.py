@@ -13,9 +13,9 @@ def test_operator_work_status(tmp_path, fault):
     frontier = dict(ranked=[dict(task=str(i)) for i in range(11)])
     jobs = {'p': dict(status='observed', kind='migration-proposal-v1')}
     work = dict(snapshot='s', jobs=jobs, counts=dict(observed=1), deferred={})
-    diagnoses = dict(findings={'a': dict(status='error')}, counts=dict(error=1))
+    diagnoses = dict(findings={}, classification=None, counts={})
     report = dict(snapshot='s', reason='review or additional capabilities required',
-                  counts=dict(observed=1), blocked={}, diagnostics=1,
+                  counts=dict(observed=1), blocked={}, diagnostics=0,
                   next_requirements=frontier['ranked'][:10], proposals=['p'],
                   approval=None, dispatch_authorized=False)
     for name, value in [('worklist', work), ('frontier', frontier), ('work-status', report)]:
@@ -40,7 +40,7 @@ def test_operator_work_status(tmp_path, fault):
     if fault == 'count':
         report['counts']['observed'] = True
     if fault == 'diagnostics':
-        report['diagnostics'] = 0
+        report['diagnostics'] = 1
     if fault == 'classification':
         diagnoses['counts'] = {'other': 1}
     if fault == 'grant':
