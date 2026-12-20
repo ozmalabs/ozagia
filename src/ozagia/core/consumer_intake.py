@@ -40,6 +40,18 @@ def unique(pairs):
     return obj
 
 
+def identity(info):
+    return (info.st_dev, info.st_ino, info.st_mode, info.st_nlink, info.st_size,
+            info.st_mtime_ns, info.st_ctime_ns)
+
+
+def stamp(path):
+    try:
+        return identity(path.lstat())
+    except FileNotFoundError:
+        return None
+
+
 def load(path):
     try:
         info = path.lstat()
@@ -48,11 +60,13 @@ def load(path):
     if not stat.S_ISREG(info.st_mode) or info.st_size > LIMIT or info.st_nlink != 1:
         raise ValueError("invalid input file")
     with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
-        if not os.path.samestat(info, os.fstat(f.fileno())):
+        if identity(info) != identity(os.fstat(f.fileno())):
             raise ValueError("changed input")
         raw = f.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        raise ValueError("oversize input")
+        if len(raw) != info.st_size or identity(info) != identity(os.fstat(f.fileno())):
+            raise ValueError("changed input during read")
+    if stamp(path) != identity(info):
+        raise ValueError("replaced input")
     return raw
 
 
@@ -81,7 +95,14 @@ def context(state, graph, now):
         live_handover=False,
     )
     try:
-        inputs = [load(state / n) for n in NAMES]
+        paths = [state / name for name in NAMES]
+        before = [stamp(path) for path in paths]
+        inputs = [load(path) for path in paths]
+        # Same-size rewrites may share the filesystem timestamp tick.
+        if inputs != [load(path) for path in paths] or before != [stamp(path) for path in paths] or any(
+            (info is None) != (raw is None) for info, raw in zip(before, inputs, strict=True)
+        ):
+            raise ValueError("changed consumer input pair")
         report["files"] = {
             n: sha256(raw).hexdigest()
             for n, raw in zip(NAMES, inputs, strict=True)

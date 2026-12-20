@@ -107,6 +107,9 @@ REQUIRED = {
         *(f"test_only_state_changes_schedule_wake[{case}]" for case in (
             "skipped", "invalid", "duplicate", "mixed", "mismatch", "matched"
         )),
+        *(f"test_consumer_pair_race[{fault}]" for fault in (
+            "replace", "rewrite", "link", "remove", "arrive", "second"
+        )),
         *(f"test_independent_contract[{fault}]" for fault in (
             "owner", "digest", "skipped", "missing", "clock", "duplicate", "interval", "status", "field"
         )),

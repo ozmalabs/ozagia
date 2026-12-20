@@ -159,6 +159,50 @@ def test_audit_refuses_opposite_verdict(tmp_path, example, monkeypatch, invalid)
         c.audit(tmp_path, graph, stages, stages, read)
 
 
+@pytest.mark.parametrize('fault', ['replace', 'rewrite', 'link', 'remove', 'arrive', 'second'])
+def test_consumer_pair_race(tmp_path, example, monkeypatch, fault):
+    graph, _, _, _ = example
+    left, right = [tmp_path / name for name in c.NAMES]
+    original = left.read_bytes()
+    if fault == 'arrive':
+        left.unlink()
+    load = c.load
+    changed = False
+
+    def racing(path):
+        nonlocal changed
+        data = load(path)
+        if path == right and not changed:
+            changed = True
+            if fault == 'replace':
+                replacement = tmp_path / 'new'
+                replacement.write_bytes(original)
+                replacement.replace(left)
+            elif fault == 'rewrite':
+                left.write_bytes(original.replace(b'fixture', b'changed'))
+            elif fault == 'link':
+                (tmp_path / 'alias').hardlink_to(left)
+            elif fault == 'remove':
+                left.unlink()
+            elif fault == 'arrive':
+                left.write_bytes(original)
+            else:
+                right.write_bytes(data + b' ')
+        return data
+
+    monkeypatch.setattr(c, 'load', racing)
+    report, inputs = c.context(tmp_path, graph, 120)
+    assert inputs is None and report['status'] == 'invalid_inputs'
+    assert report['files'] == {} and report['next_ms'] is None
+    assert report['approval'] is None and not report['owner_authenticated']
+    monkeypatch.setattr(c, 'load', load)
+    if fault == 'link':
+        (tmp_path / 'alias').unlink()
+    if fault == 'remove':
+        left.write_bytes(original)
+    assert c.context(tmp_path, graph, 120)[1] is not None
+
+
 @pytest.mark.parametrize('case', ['skipped', 'invalid', 'duplicate', 'mixed', 'mismatch', 'matched'])
 def test_only_state_changes_schedule_wake(tmp_path, example, case):
     graph, expected, obs, save = example
