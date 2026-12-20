@@ -1,6 +1,6 @@
 """Durable, single-host supervised work queue. Host supplies trusted adapters."""
 import json
-from hashlib import sha256
+from ozagia.core.candidate_history import CandidateHistory, identity
 from pathlib import Path
 import os
 import tempfile
@@ -26,6 +26,7 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
         raise ValueError('unbound audit')
     choices = []
     review = {}
+    history = CandidateHistory(state,snapshot,save)
     for row in queue['candidates']:
         task = row['id']
         p = packets[task]
@@ -45,16 +46,10 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
             p = dict(p, disposition='; '.join(p['plan']['gaps']) if 'plan' in p else 'needs scoped implementation')
         else:
             version, _ = jobs[task]
-            key = sha256(json.dumps([snapshot, task, version]).encode()).hexdigest()
+            key = identity(snapshot,task,version)
             record = state / (key + '.json')
-            if record.exists():
-                previous = json.loads(record.read_bytes())
-                if (previous['task'] != task or previous['snapshot'] != snapshot
-                        or previous['dispatch_authorized'] is not False):
-                    raise ValueError('mismatched job record')
-                if previous['status'] == 'running':
-                    previous['status'] = 'interrupted: review before retry'
-                    save(record, previous)
+            previous = history.inspect(task,version,p.get('revision'))
+            if previous is not None:
                 p = dict(p, disposition=previous['status'], record=record.name)
             else:
                 choices.append((task, p['task']['summary']))
@@ -65,6 +60,7 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
         p = review[selected]
         record = state / p['record']
         entry = dict(snapshot=snapshot, task=selected, status='running', dispatch_authorized=False)
+        history.reserve(selected,jobs[selected][0],p.get('revision'))
         save(record, entry)
         try:
             result = jobs[selected][1](packets[selected])
@@ -85,6 +81,7 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
         except Exception as exc:
             entry.update(status='blocked', error=type(exc).__name__)
         save(record, entry)
+        history.finish(record.stem)
         p['disposition'] = entry['status']
     report = dict(snapshot=snapshot, selected=selected, candidates=review, dispatch_authorized=False,
                   profile=audit['qwen_review_profile'], queue=audit['queue'])

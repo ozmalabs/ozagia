@@ -7,6 +7,7 @@ from ozagia.core.bootstrap_review import read_record
 from ozagia.core.round_loop import save
 from ozagia.core.work_generation import StartHistory
 from ozagia.core.renewal_checks import renewal_attention
+from ozagia.core.candidate_history import candidate_attention
 
 
 def guarded(state, stage, check):
@@ -31,7 +32,7 @@ def guarded(state, stage, check):
 
 def escalations(state, snapshot):
     """Summarize held work without suppressing unrelated deadlines or retrying it."""
-    renewals = renewal_attention(state,snapshot)
+    renewals = {**renewal_attention(state,snapshot), **candidate_attention(state,snapshot)}
     path = state / "worklist.json"
     if not path.exists():
         return renewals
