@@ -157,11 +157,16 @@ def run(member, phase, git, packages, scratch, *, overlay=None):
     )
 
 
-def run_files(files, tests, packages, scratch):
+def run_files(files, tests, packages, scratch, *, functions=None):
     if not tests or any(name not in files or not name.startswith("tests/unit/") for name in tests):
         raise ValueError("invalid test selection")
     if any(Path(name).is_absolute() or ".." in Path(name).parts for name in files):
         raise ValueError("invalid projection path")
+    if functions is not None:
+        if (len(tests) != 1 or not functions or len(set(functions)) != len(functions)
+                or any(not name.isidentifier() or not name.startswith('test_') for name in functions)):
+            raise ValueError('invalid function selection')
+        tests = [tests[0] + '::' + name for name in functions]
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         for name, raw in files.items():
             path = Path(tmp) / name
@@ -260,6 +265,9 @@ def register(work, graph, git, packages):
     stages = json.loads((state / "implementation.json").read_bytes())
     if plans["snapshot"] != work.snapshot or stages["snapshot"] != work.snapshot:
         raise ValueError("stale requirement inventory")
+    from ozagia.core import prerequisite_suite
+    prerequisite_suite.register(work, graph, stages, packages)
+    save(state / 'implementation.json', stages)
     parent = plans["jobs"].get("ozma-media", {}).get("criteria")
     if parent not in work.results:
         return

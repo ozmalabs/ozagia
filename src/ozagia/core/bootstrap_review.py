@@ -105,6 +105,10 @@ REQUIRED = {
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         "test_checker_uses_verified_bytes",
+        *(f"test_prerequisite_inventory[{fault}]" for fault in (
+            "valid", "rename", "duplicate", "skip", "exit", "input", "grant", "parent", "scope",
+            "queue", "missing", "snapshot"
+        )),
         *(f"test_prerequisite_sources[{fault}]" for fault in (
             "source", "revision", "token", "grant", "duplicate", "valid"
         )),
@@ -510,6 +514,8 @@ def decision_queue(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    if ready and 'prerequisite_suite' in stages:
+        queue['prerequisite_suite'] = stages['prerequisite_suite']
     if ready and "candidate_review" in stages:
         queue["candidate_review"] = stages["candidate_review"]
     if ready and "dependent_evidence" in stages:
