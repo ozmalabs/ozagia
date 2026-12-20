@@ -217,6 +217,8 @@ def register(work, graph, git, *, packages):
     media_handoff.register(work, stages)
     media_impact.register(work, stages, graph)
     media_regeneration.register(work, stages, members['ozma-media'])
+    from ozagia.core import inventory_repair
+    inventory_repair.register(work, stages, members['ozma-controller'])
     from ozagia.core import consumer_intake
 
     consumer_intake.register(work, stages, graph)
