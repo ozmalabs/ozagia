@@ -7,6 +7,57 @@ from ozagia.core import bootstrap_evidence as evidence
 from ozagia.core.work_generation import Worklist
 
 
+def test_withdrawal_on_pin_or_packet_change(tmp_path):
+    from ozagia.core.bootstrap_review import withdraw_stale
+
+    queue = tmp_path / "decision-queue.json"
+    review = tmp_path / "handover-review.json"
+    common = dict(snapshot="s", pins=dict(runtime="r"), packet_verified=True, packet_check="check")
+    for snap, runtime, packet in [
+        ("s", "r", "other"),
+        ("s", "new", "packet"),
+        ("new", "r", "packet"),
+        ("s", "r", "packet"),
+    ]:
+        queue.write_text(json.dumps(dict(common, independent_review=packet)))
+        review.write_text(json.dumps(dict(common, gate_packet="packet", consistent=True)))
+        withdraw_stale(tmp_path, snap, runtime)
+        q, h = [json.loads(p.read_bytes()) for p in (queue, review)]
+        if (snap, runtime, packet) == ("s", "r", "packet"):
+            assert q["independent_review"] == h["gate_packet"] == "packet"
+        else:
+            assert q["independent_review"] is h["gate_packet"] is None
+            assert not q["packet_verified"] and not h["live_handover"]
+
+
+def test_pending_review_and_wrong_check_never_expose_packet(tmp_path):
+    from ozagia.core.bootstrap_review import register, publish_review
+
+    w = Worklist(tmp_path, "a" * 64, None)
+    stages = dict(snapshot=w.snapshot, requirements={})
+    report = dict(
+        snapshot=w.snapshot, pins={"runtime": "r"}, checks={"inventory": dict(status="pending")}
+    )
+    for name, data in [
+        ("implementation", stages),
+        ("bootstrap", report),
+        ("decision-queue", dict(independent_review="old")),
+    ]:
+        (tmp_path / (name + ".json")).write_text(json.dumps(data))
+    register(w, {})
+    read = lambda: json.loads((tmp_path / "decision-queue.json").read_bytes())
+    assert read()["independent_review"] is None
+    w.results["packet"] = {}
+    w.results["check"] = dict(
+        verified=True, packet="wrong", approval=None, dispatch_authorized=False, live_handover=False
+    )
+    assert not publish_review(w, stages, report, "packet", "check")
+    assert read()["independent_review"] is None
+    w.results["check"]["packet"] = "packet"
+    assert publish_review(w, stages, report, "packet", "check")
+    assert read()["independent_review"] == "packet" and read()["approval"] is None
+
+
 def test_writer_boundary_requires_append_under_lock():
     from ozagia.core.writer_review import inspect_boundary
 

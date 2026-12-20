@@ -260,10 +260,133 @@ def triage(stages, packet, work):
     )
 
 
+WRITE_GATE = "ozagia:ozagia-ui-001:G2"
+
+
+def withdraw_stale(state, snapshot, runtime):
+    """Invalidate review pointers before a new generation can defer work."""
+    queue = state / "decision-queue.json"
+    handover = state / "handover-review.json"
+    if not queue.exists() and not handover.exists():
+        return
+    q, h = [json.loads(p.read_bytes()) if p.exists() else {} for p in (queue, handover)]
+    if (
+        q.get("snapshot") == h.get("snapshot") == snapshot
+        and q.get("pins") == h.get("pins")
+        and q.get("pins", {}).get("runtime") == runtime
+        and q.get("independent_review") == h.get("gate_packet")
+        and q.get("packet_check") == h.get("packet_check")
+        and q.get("packet_verified") is True
+        and h.get("packet_verified") is True
+        and h.get("consistent") is True
+    ):
+        return
+    if q.get("independent_review") is None and h.get("gate_packet") is None:
+        return
+    pending = dict(
+        snapshot=snapshot,
+        pins=dict(runtime=runtime),
+        packet_verified=False,
+        packet_check=None,
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+    save(
+        queue,
+        dict(
+            pending,
+            independent_review=None,
+            engineering={},
+            operator_decisions=[],
+            missing_consumer_evidence={},
+            deferred_decisions=[],
+            status="pending",
+        ),
+    )
+    save(handover, dict(pending, gate_packet=None, status="pending", consistent=None))
+
+
+def verify_packet(folder, graph, report, review_id, packet_id):
+    snap = graph["snapshot_digest"]
+    review = read_record(folder, review_id, snap)
+    packet = read_record(folder, packet_id, snap)
+    if (
+        review["scope"]["kind"] != "bootstrap-review-v1"
+        or packet["scope"]["kind"] != "gate-packet-v1"
+        or any(
+            r["scope"]["project"] != "ozagia-bootstrap" or r["scope"]["inputs"] != digest(report)
+            for r in (review, packet)
+        )
+        or packet["scope"]["parents"] != {review_id: review["digest"]}
+    ):
+        raise ValueError("unbound gate packet")
+    fresh = reconcile(folder, report, graph)
+    if (
+        not fresh["consistent"]
+        or review["digest"] != digest(fresh)
+        or packet["digest"] != digest(gate_packet(graph, report, fresh))
+    ):
+        raise ValueError("changed gate evidence")
+    gates = packet["result"]["gates"]
+    if gates["ozagia-bootstrap:ozma-bootstrap-01:B6"]["evidence"] or any(
+        g["acceptance"] is not None for g in gates.values()
+    ):
+        raise ValueError("unexpected handover credit")
+    refs = [ref for gate in gates.values() for ref in gate["evidence"].values()]
+    expected = {
+        row["record"]: fresh["observations"][label] for label, row in report["checks"].items()
+    }
+    if (
+        review["scope"]["parents"] != expected
+        or {x["record"]: x["sha256"] for x in refs} != expected
+    ):
+        raise ValueError("incomplete gate references")
+    (gate,) = [t for t in graph["tasks"] if t["id"] == WRITE_GATE]
+    if gate["project"] != "ozagia" or gate["plan"] != "ozagia-ui-001" or gate["local_id"] != "G2":
+        raise ValueError("unexpected write gate")
+    return dict(
+        packet=packet_id,
+        verified=True,
+        references=len(refs),
+        observations=len(expected),
+        write_gate={k: gate[k] for k in ("id", "source", "line", "summary", "readiness", "status")},
+        approval=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def publish_review(work, stages, report, packet, check):
+    result = work.results.get(check, {})
+    ready = (
+        packet is not None
+        and packet in work.results
+        and result.get("verified") is True
+        and result.get("packet") == packet
+        and result.get("approval", False) is None
+        and result.get("dispatch_authorized") is False
+        and result.get("live_handover") is False
+    )
+    queue = triage(stages, packet if ready else None, work)
+    queue.update(
+        pins=report["pins"],
+        packet_check=check,
+        packet_verified=ready,
+        write_gate=result.get("write_gate") if ready else None,
+    )
+    save(work.state / "decision-queue.json", queue)
+    return ready
+
+
 def register(work, graph):
     report = json.loads((work.state / "bootstrap.json").read_bytes())
     checks = report["checks"]
+    stages = json.loads((work.state / "implementation.json").read_bytes())
+    if stages["snapshot"] != work.snapshot or report["snapshot"] != work.snapshot:
+        raise ValueError("stale implementation summary")
     if any(row["status"] == "pending" for row in checks.values()):
+        publish_review(work, stages, report, None, None)
         save(
             work.state / "handover-review.json",
             dict(
@@ -286,10 +409,8 @@ def register(work, graph):
         parents=parents,
     )
     review = work.results.get(key, {})
-    stages = json.loads((work.state / "implementation.json").read_bytes())
-    if stages["snapshot"] != work.snapshot:
-        raise ValueError("stale implementation summary")
     packet = None
+    check = None
     if review.get("consistent") is True:
         packet = work.add(
             "ozagia-bootstrap",
@@ -299,19 +420,31 @@ def register(work, graph):
             parents=[key],
         )
         if packet in work.results:
+            check = work.add(
+                "ozagia-bootstrap",
+                "gate-packet-check-v1",
+                [report, packet],
+                lambda: verify_packet(work.folder, graph, report, key, packet),
+                parents=[key, packet],
+            )
+        if check in work.results and work.results[check].get("verified") is True:
             for task in work.results[packet]["gates"]:
                 entry = stages["requirements"].get(task)
                 if entry and entry["stage"] == "adapter_required":
                     entry.update(stage="evidence_review", gate_packet=packet)
             save(work.state / "implementation.json", stages)
-    save(work.state / "decision-queue.json", triage(stages, packet, work))
+    ready = publish_review(work, stages, report, packet, check)
     save(
         work.state / "handover-review.json",
         dict(
             snapshot=work.snapshot,
             pins=report["pins"],
             record=key,
-            gate_packet=packet,
+            gate_packet=packet if ready else None,
+            candidate_packet=packet,
+            packet_check=check,
+            packet_verified=ready,
+            write_gate=WRITE_GATE,
             packet_status=work.records[packet]["status"] if packet else None,
             status=work.records[key]["status"],
             consistent=review.get("consistent"),
