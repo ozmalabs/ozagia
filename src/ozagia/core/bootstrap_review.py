@@ -48,6 +48,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_reconstruct_keeps_branch_and_permission_text",
+        "test_delivery_rejects_cycles_and_duplicate_targets",
+        "test_plan_delivery_parent_binding",
         "test_capture_change_and_restart",
         "test_failed_step_cannot_inherit_green_run",
         *(f"test_capture_refuses_wrong_workflow_inventory[{fault}]" for fault in (
@@ -425,6 +428,8 @@ def publish_review(work, stages, report, packet, check):
         queue['migration_delivery'] = stages['migration_delivery']
     if ready and 'delivery_ci' in stages:
         queue['delivery_ci'] = stages['delivery_ci']
+    if ready and 'plan_delivery' in stages:
+        queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'media_change' in stages:
         queue['media_change'] = stages['media_change']
     if ready and 'media_handoff' in stages:
