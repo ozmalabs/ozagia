@@ -4,6 +4,36 @@ import pytest
 from ozagia.core.renewal_checks import check_batches, check_due
 
 
+def test_missing_due_record_refuses_second_invocation(tmp_path):
+    now=datetime.now(timezone.utc)
+    batch=dict(phase='due',revision='r',tasks=['t'],expires_at=(now+timedelta(hours=1)).isoformat())
+    plan=dict(snapshot='s',approval=None,dispatch_authorized=False,lead_seconds=7200,batches=[batch])
+    calls=[]
+    def run():
+        return check_due(tmp_path,plan,'s','r',['t'],'v',lambda:calls.append(1) or {'t':'a'*64},clock=lambda:now)
+    path=run()
+    assert path.with_suffix('.started').exists()
+    path.unlink()
+    with pytest.raises(ValueError,match='unreconciled'):
+        run()
+    assert calls==[1]
+
+
+@pytest.mark.parametrize('status',['blocked','interrupted','outside_window','review_required'])
+def test_due_review_visible_without_worklist(tmp_path,status):
+    from ozagia.core.completion_checkpoint import escalations
+    path=tmp_path/'renewal.json'
+    plan=dict(snapshot='s',approval=None,dispatch_authorized=False,batches=[dict(tasks=['a'],phase='due'),dict(tasks=['b'],phase='upcoming')],
+        sdk_verification=dict(tasks=['a'],status=status),studio_verification=dict(tasks=['b'],status='upcoming'))
+    path.write_text(json.dumps(plan))
+    assert escalations(tmp_path,'s')=={'renewal:sdk':status}
+    assert not escalations(tmp_path,'other')
+    del plan['sdk_verification']
+    path.write_text(json.dumps(plan))
+    with pytest.raises(ValueError,match='missing due'):
+        escalations(tmp_path,'s')
+
+
 def test_preflight_all_bindings_and_isolate_simultaneous_results(tmp_path):
     now = datetime.now(timezone.utc)
     plan = dict(snapshot='s',approval=None,dispatch_authorized=False,lead_seconds=7200,

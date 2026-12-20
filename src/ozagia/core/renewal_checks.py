@@ -2,10 +2,51 @@
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import re
 
 from ozagia.core.round_loop import save
+
+
+def _reserve(marker,scope):
+    with marker.open('x') as out:
+        json.dump(scope,out,sort_keys=True)
+        out.flush()
+        os.fsync(out.fileno())
+    fd=os.open(marker.parent,os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def renewal_attention(state,snapshot):
+    path=Path(state)/'renewal.json'
+    if not path.exists():
+        return {}
+    plan=json.loads(path.read_bytes())
+    if plan['snapshot']!=snapshot:
+        return {}
+    if plan['approval'] is not None or plan['dispatch_authorized'] is not False:
+        raise ValueError('unexpected renewal authority')
+    due={tuple(batch['tasks']) for batch in plan['batches'] if batch['phase']=='due'}
+    held={}
+    for key,row in plan.items():
+        if not key.endswith('_verification'):
+            continue
+        tasks=tuple(row['tasks'])
+        if tasks not in due:
+            if row['status']!='upcoming':
+                raise ValueError('unexpected renewal state')
+            continue
+        due.remove(tasks)
+        if row['status'] not in ('blocked','interrupted','outside_window','review_required'):
+            raise ValueError('unknown renewal outcome')
+        held['renewal:'+key.removesuffix('_verification')]=row['status']
+    if due:
+        raise ValueError('missing due renewal result')
+    return held
 
 
 def check_batches(state, plan, snapshot, adapters, *, clock=None):
@@ -46,16 +87,26 @@ def check_due(state, plan, snapshot, revision, tasks, verifier_id, verify, *, cl
                  expires_at=batch['expires_at'])
     digest = sha256(json.dumps(scope,sort_keys=True).encode()).hexdigest()
     path = Path(state)/f'revalidation-{digest}.json'
+    marker=path.with_suffix('.started')
+    if marker.is_symlink() or path.is_symlink():
+        raise ValueError('indirect verification history')
+    if marker.exists():
+        if json.loads(marker.read_bytes())!=scope or not path.is_file():
+            raise ValueError('unreconciled renewal start')
     if path.exists():
         previous = json.loads(path.read_bytes())
         if (previous['scope']!=scope or previous['approval'] is not None
-                or previous['dispatch_authorized'] is not False):
+                or previous['dispatch_authorized'] is not False
+                or previous['status'] not in ('running','blocked','interrupted','review_required')):
             raise ValueError('changed verification history')
+        if not marker.exists():
+            _reserve(marker,scope)
         if previous['status']=='running':
             previous['status']='interrupted'
             save(path,previous)
         return path
     record = dict(scope=scope,status='running',started_at=now.isoformat(),approval=None,dispatch_authorized=False)
+    _reserve(marker,scope)
     save(path,record)
     try:
         evidence = verify()
