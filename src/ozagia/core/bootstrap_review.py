@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '6669a7412195df65db32e4d0e2ec5bbe322c84d2f9a69aad194e3b419fbaefe6',
+    'coordination': '1c40d28e42c6e9822e312aab3e4b47b6ac3cc4ab5b5eef610eb1e1810b3b71ba',
 }
 
 
@@ -589,7 +589,7 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
     except (ValueError, OSError, TypeError, AttributeError):
         publish_pending(state, snapshot, runtime)
         return
-    from ozagia.core import storage_review
+    from ozagia.core import storage_review, sdk_lease_review
     if (
         q.get("snapshot") == h.get("snapshot") == snapshot
         and q.get("pins") == h.get("pins")
@@ -601,12 +601,13 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
         and h.get("consistent") is True
         and review_binding(q, h)
         and storage_review.current(state, q)
+        and sdk_lease_review.current(state, q)
         and handover_current(state, graph, q, h)
     ):
         return
     if (q.get('independent_review') is None and h.get('gate_packet') is None
             and 'inventory_brief' not in q and 'external_reviews' not in q
-            and 'storage_review' not in q and 'transfer_review' not in q
+            and 'storage_review' not in q and 'transfer_review' not in q and 'lease_review' not in q
             and 'queue_digest' not in h and q.get('packet_verified') is not True
             and h.get('packet_verified') is not True
             and all(row.get('approval') is None and row.get('dispatch_authorized', False) is False
@@ -770,6 +771,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_drift'] = stages['sdk_drift']
     if ready and 'sdk_rollback' in stages:
         queue['sdk_rollback'] = stages['sdk_rollback']
+    if ready and 'lease_review' in stages:
+        queue['lease_review'] = stages['lease_review']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -881,16 +884,17 @@ def read_pair(state):
 
 
 def publish_pair(work, graph, queue, summary):
-    from ozagia.core import storage_review
+    from ozagia.core import storage_review, sdk_lease_review
     from ozagia.core.connected_fixture import V76
     if work.snapshot == V76:
         pending = (queue.get('packet_verified') is False and summary.get('packet_verified') is False
                    and queue.get('independent_review') is None and summary.get('gate_packet') is None
-                   and not {'inventory_brief', 'external_reviews', 'storage_review', 'transfer_review'}.intersection(queue)
+                   and not {'inventory_brief', 'external_reviews', 'storage_review', 'transfer_review', 'lease_review'}.intersection(queue)
                    and 'queue_digest' not in summary)
         if not pending and not (queue.get('packet_verified') is True and queue.get('snapshot') == work.snapshot
                 and review_binding(queue, summary)
                 and storage_review.current(work.state, queue)
+                and sdk_lease_review.current(work.state, queue)
                 and handover_current(work.state, graph, queue, summary)):
             publish_pending(work.state, work.snapshot, summary['pins']['runtime'])
             raise ValueError('unverified handover publication')

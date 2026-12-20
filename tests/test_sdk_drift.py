@@ -3,6 +3,33 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['prior', 'retry', 'result', 'patch', 'grant'])
+def test_lock_review(monkeypatch, fault):
+    from hashlib import sha256
+    from ozagia.core import sdk_lease_review as review
+
+    prior = dict(errors=['busy'])
+    retry = dict(patches={name: 'test' for name in review.expiry.BASE})
+    result = dict(patch=sha256(b'testtest').hexdigest(), approval=None)
+    for name, row in [('PRIOR', prior), ('PRODUCT', retry), ('RESULT', result)]:
+        monkeypatch.setattr(review, name, m.digest(row))
+    monkeypatch.setattr(review, 'PATCH', result['patch'])
+    assert review.checked(prior, retry, result) == b'testtest'
+    if fault == 'prior':
+        prior['errors'].clear()
+    elif fault == 'retry':
+        retry['attempt'] = 3
+    elif fault == 'patch':
+        retry['patches'][review.expiry.TEST] = 'other'
+        monkeypatch.setattr(review, 'PRODUCT', m.digest(retry))
+    elif fault == 'grant':
+        result['approval'] = True
+    else:
+        result['errors'] = ['busy']
+    with pytest.raises(ValueError):
+        review.checked(prior, retry, result)
+
+
 @pytest.mark.parametrize('fault', ['patch', 'before', 'after', 'grant'])
 def test_lease_proposal(monkeypatch, fault):
     from ozagia.core import sdk_expiry as expiry
