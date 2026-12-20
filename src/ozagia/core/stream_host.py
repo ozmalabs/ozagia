@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from hashlib import sha256
 import json
+import os
 from pathlib import Path
 import subprocess
 import time
@@ -59,6 +60,9 @@ def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms
     save(state/'streams.json',event)
     with (state/'stream-events.jsonl').open('a') as log:
         log.write(json.dumps(dict(result,now_ms=now))+'\n')
+        if result['selected']:
+            log.flush()
+            os.fsync(log.fileno())
     return result
 
 

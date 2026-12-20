@@ -190,6 +190,30 @@ def frontier(reports, requests, matches):
     )
 
 
+def prior_selections(state, snapshot):
+    """A selection is evidence of a possible start, never evidence of success."""
+    path = state / "stream-events.jsonl"
+    selected = Counter()
+    if not path.exists():
+        return selected
+    with path.open("rb") as events:
+        for line in events:
+            if not line.endswith(b"\n"):
+                raise ValueError("incomplete scheduler history")
+            event = json.loads(line)
+            if event["snapshot"] != snapshot:
+                continue
+            ids = event["selected"]
+            if (
+                event["dispatch_authorized"] is not False
+                or not isinstance(ids, list)
+                or not all(isinstance(k, str) for k in ids)
+            ):
+                raise ValueError("invalid scheduler history")
+            selected.update(k for k in ids if re.fullmatch("[a-f0-9]{64}", k))
+    return selected
+
+
 class StartHistory:
     """Single-host start fences independent of the replaceable worklist summary."""
 
@@ -270,7 +294,7 @@ class StartHistory:
 class Worklist:
     """One immutable record per snapshot, operation, input and prerequisite result."""
 
-    def __init__(self, state, snapshot, allocate):
+    def __init__(self, state, snapshot, allocate, *, require_journal=False):
         if not re.fullmatch("[a-f0-9]{64}", snapshot):
             raise ValueError("invalid snapshot")
         self.state, self.snapshot, self.allocate = state, snapshot, allocate
@@ -278,6 +302,14 @@ class Worklist:
         self.folder.mkdir(exist_ok=True)
         self.history = StartHistory(state, snapshot)
         self.history.initialize(self.folder)
+        self.prior = prior_selections(state, snapshot)
+        self.require_journal = require_journal
+        if require_journal:
+            if not (state / "stream-events.jsonl").is_file():
+                raise ValueError("missing scheduler journal")
+            for marker in self.history.folder.iterdir():
+                if self.prior[marker.name] != 1:
+                    raise ValueError("inconsistent scheduler history: " + marker.name)
         self.pending, self.results, self.records = {}, {}, {}
 
     def add(self, project, kind, inputs, callback, *, heavy=False, parents=()):
@@ -294,6 +326,8 @@ class Worklist:
         path = self.folder / (key + ".json")
         if key in self.records:
             return key
+        if self.prior[key] > 1:
+            raise ValueError("duplicate generated selection: " + key)
         if path.exists():
             row = json.loads(path.read_bytes())
             if (
@@ -315,6 +349,8 @@ class Worklist:
             )
         else:
             self.history.check(key, None)
+            if self.prior[key]:
+                raise ValueError("unreconciled scheduler selection: " + key)
             self.records[key] = dict(project=project, kind=kind, status="pending")
             self.pending[key] = (
                 job(
@@ -347,6 +383,11 @@ class Worklist:
             or sum(self.pending[k][0]["demand"].get("heavy", 0) for k in selected) > 1
         ):
             raise ValueError("invalid allocation")
+        if self.require_journal and selected:
+            current = prior_selections(self.state, self.snapshot)
+            if current != self.prior + Counter(selected):
+                raise ValueError("selection was not durably journaled")
+            self.prior = current
 
         def work(key):
             _, scope, callback = self.pending[key]

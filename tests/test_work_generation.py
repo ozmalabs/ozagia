@@ -105,6 +105,68 @@ def test_legacy_records_enrolled_without_rewrite_or_replay(tmp_path):
         Worklist(tmp_path, snap, allocate)
 
 
+def test_prior_selection_refuses_replay_when_both_files_are_missing(tmp_path):
+    snap = "d" * 64
+    q = Worklist(tmp_path, snap, allocate)
+    key = q.add("p", "inspect", {}, lambda: dict(ok=True))
+    event = dict(snapshot=snap, selected=[key], dispatch_authorized=False)
+    log = tmp_path / "stream-events.jsonl"
+    log.write_text(json.dumps(event) + "\n")
+    assert q.execute()
+
+    def restart():
+        restored = Worklist(tmp_path, snap, allocate)
+        restored.add("p", "inspect", {}, lambda: pytest.fail("replayed"))
+        return restored
+
+    assert restart().results[key] == {"ok": True}
+    log.write_text((json.dumps(event) + "\n") * 2)
+    with pytest.raises(ValueError, match="duplicate generated"):
+        restart()
+    log.write_text(json.dumps(event) + "\n")
+    (q.folder / (key + ".json")).unlink()
+    (q.history.folder / key).unlink()
+    with pytest.raises(ValueError, match="unreconciled scheduler"):
+        restart()
+    log.write_text(json.dumps(dict(event, snapshot="other")) + "\n")
+    assert key in restart().pending
+
+
+def test_partial_event_and_authorized_journal_fail_closed(tmp_path):
+    log = tmp_path / "stream-events.jsonl"
+    for raw in (
+        "{",
+        json.dumps(dict(snapshot="a" * 64, selected=[], dispatch_authorized=True)) + "\n",
+    ):
+        log.write_text(raw)
+        with pytest.raises(ValueError):
+            Worklist(tmp_path, "a" * 64, allocate)
+
+
+def test_journal_required_before_callback(tmp_path):
+    snap = "f" * 64
+    with pytest.raises(ValueError, match="missing scheduler journal"):
+        Worklist(tmp_path, snap, allocate, require_journal=True)
+    log = tmp_path / "stream-events.jsonl"
+    log.touch()
+    q = Worklist(tmp_path, snap, allocate, require_journal=True)
+    key = q.add("p", "inspect", {}, lambda: dict(ok=True))
+    with pytest.raises(ValueError, match="not durably journaled"):
+        q.execute()
+    assert not (q.folder / (key + ".json")).exists()
+
+    def journal(items, done):
+        result = allocate(items, done)
+        log.write_text(json.dumps(dict(result, snapshot=snap)) + "\n")
+        return result
+
+    q.allocate = journal
+    assert q.execute() and q.results[key]["ok"]
+    log.write_text("")
+    with pytest.raises(ValueError, match="inconsistent scheduler history"):
+        Worklist(tmp_path, snap, allocate, require_journal=True)
+
+
 def test_roots_cross_projects_without_promoting_impact():
     graph = dict(
         snapshot_digest="a",
