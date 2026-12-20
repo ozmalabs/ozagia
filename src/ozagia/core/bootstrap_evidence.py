@@ -272,6 +272,7 @@ SUITES = {
         "tests/test_control_classification.py::test_storage_deferral",
         "tests/test_control_classification.py::test_handover_deferral",
         "tests/test_control_classification.py::test_review_publication",
+        "tests/test_control_classification.py::test_pair_commit",
         "tests/test_control_classification.py::test_bundle_regression",
         "tests/test_control_classification.py::test_owner_repair",
         "tests/test_receipt_refresh.py::test_consumer_requires_published_refresh",
@@ -292,7 +293,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 706,
+    "coordination": 713,
     "recovery": 1,
     "writers": 9,
 }

@@ -3,6 +3,7 @@
 from collections import Counter
 from types import SimpleNamespace
 import json
+import os
 import re
 
 from ozagia.core.work_generation import digest
@@ -210,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '83a73104a14d27134ec9f9eb5ad289638e721cbf688d5d187f3e93c8e80faee4',
+    'coordination': '8ece650a0f215312d496d943af91f74775e43981622ad03045bb1f24f048494a',
 }
 
 
@@ -605,6 +606,7 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
 
 
 def publish_pending(state, snapshot, runtime):
+    invalidate_pair(state)
     queue = state / 'decision-queue.json'
     handover = state / 'handover-review.json'
     pending = dict(
@@ -810,8 +812,50 @@ def publish_queue(work, stages, report, packet, check, brief=None):
     if work.snapshot == V76 and brief is not None:
         raise ValueError('verified inventory requires paired handover publication')
     queue = prepare_queue(work, stages, report, packet, check, brief)
+    invalidate_pair(work.state)
     save(work.state / "decision-queue.json", queue)
     return queue
+
+
+PAIR = 'handover-publication.json'
+
+
+def sync_state(state):
+    fd = os.open(state, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def invalidate_pair(state):
+    try:
+        (state / PAIR).unlink()
+    except FileNotFoundError:
+        return
+    sync_state(state)
+
+
+def pair_copies(state):
+    from ozagia.core.renewal_review import _read, _unique
+    return [json.loads(_read(state, name), object_pairs_hook=_unique)
+            for name in ('decision-queue.json', 'handover-review.json')]
+
+
+def read_pair(state):
+    """Read one complete publication; callers still check active evidence and runtime."""
+    from ozagia.core.renewal_review import _read, _unique
+    from ozagia.core.connected_fixture import V76
+    raw = _read(state, PAIR)
+    queue, summary = pair_copies(state)
+    if (digest(json.loads(raw, object_pairs_hook=_unique)) != digest(dict(queue=queue, summary=summary))
+            or queue.get('snapshot') != V76 or summary.get('snapshot') != V76
+            or queue.get('packet_verified') is not True or summary.get('packet_verified') is not True
+            or queue.get('pins') != summary.get('pins') or queue.get('packet_check') != summary.get('packet_check')
+            or queue.get('independent_review') != summary.get('gate_packet')
+            or not review_binding(queue, summary) or _read(state, PAIR) != raw):
+        raise ValueError('inconsistent handover publication')
+    return queue, summary
 
 
 def publish_pair(work, graph, queue, summary):
@@ -828,8 +872,15 @@ def publish_pair(work, graph, queue, summary):
                 and handover_current(work.state, graph, queue, summary)):
             publish_pending(work.state, work.snapshot, summary['pins']['runtime'])
             raise ValueError('unverified handover publication')
+    invalidate_pair(work.state)
     save(work.state / 'decision-queue.json', queue)
     save(work.state / 'handover-review.json', summary)
+    if work.snapshot == V76 and queue['packet_verified']:
+        sync_state(work.state)
+        if digest(pair_copies(work.state)) != digest([queue, summary]):
+            raise ValueError('changed handover copies')
+        save(work.state / PAIR, dict(queue=queue, summary=summary))
+        sync_state(work.state)
 
 
 def publish_review(work, stages, report, packet, check, brief=None):

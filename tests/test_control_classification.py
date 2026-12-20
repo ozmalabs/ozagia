@@ -546,7 +546,13 @@ def test_review_publication(tmp_path, monkeypatch, fault):
     summary = dict(candidate_packet='packet', status='observed', packet_status='observed', pins=dict(runtime='r'),
                    queue_digest=b.digest(queue) if fault != 'digest' else 'wrong', **limits)
     writes = []
-    monkeypatch.setattr(b, 'save', lambda path, row: writes.append((path.name, row)))
+    save = b.save
+
+    def capture(path, row):
+        writes.append((path.name, row))
+        save(path, row)
+
+    monkeypatch.setattr(b, 'save', capture)
     monkeypatch.setattr(b, 'handover_current', lambda *args: fault != 'brief')
     if fault == 'standalone':
         with pytest.raises(ValueError):
@@ -554,7 +560,8 @@ def test_review_publication(tmp_path, monkeypatch, fault):
         assert not writes
     elif fault == 'valid':
         b.publish_pair(work, {}, queue, summary)
-        assert writes == [('decision-queue.json', queue), ('handover-review.json', summary)]
+        assert writes == [('decision-queue.json', queue), ('handover-review.json', summary),
+                          (b.PAIR, dict(queue=queue, summary=summary))]
         writes.clear()
         queue['packet_verified'] = summary['packet_verified'] = False
         with pytest.raises(ValueError):
@@ -564,6 +571,48 @@ def test_review_publication(tmp_path, monkeypatch, fault):
         with pytest.raises(ValueError):
             b.publish_pair(work, {}, queue, summary)
         assert len(writes) == 2 and all(row['packet_verified'] is False for _, row in writes)
+
+
+@pytest.mark.parametrize('fault', ['valid', 'first', 'second', 'final', 'changed', 'missing', 'pending'])
+def test_pair_commit(tmp_path, monkeypatch, fault):
+    from types import SimpleNamespace
+    from ozagia.core import bootstrap_review as b
+    from ozagia.core.connected_fixture import V76
+
+    work = SimpleNamespace(state=tmp_path, snapshot=V76)
+    limits = dict(approval=None, dispatch_authorized=False, live_handover=False)
+    common = dict(snapshot=V76, pins=dict(runtime='r'), packet_verified=True, packet_check='check', **limits)
+    queue = dict(common, independent_review='packet', inventory_brief=dict(record='a'*64, sha256='b'*64),
+                 external_reviews=dict(packet='packet', **limits))
+    summary = dict(common, candidate_packet='packet', gate_packet='packet', status='observed',
+                   packet_status='observed', queue_digest=b.digest(queue))
+    monkeypatch.setattr(b, 'handover_current', lambda *args: True)
+    b.publish_pair(work, {}, queue, summary)
+    assert b.read_pair(tmp_path) == (queue, summary)
+    if fault == 'valid':
+        return
+    if fault == 'changed':
+        b.save(tmp_path / 'handover-review.json', dict(summary, approval=True))
+    elif fault == 'missing':
+        (tmp_path / b.PAIR).unlink()
+    elif fault == 'pending':
+        b.publish_pending(tmp_path, V76, 'r')
+    else:
+        stop = {'first': 'decision-queue.json', 'second': 'handover-review.json', 'final': b.PAIR}[fault]
+        save = b.save
+
+        def interrupt(path, row):
+            if path.name == stop:
+                raise InterruptedError
+            save(path, row)
+
+        monkeypatch.setattr(b, 'save', interrupt)
+        queue['version'] = 2
+        summary['queue_digest'] = b.digest(queue)
+        with pytest.raises(InterruptedError):
+            b.publish_pair(work, {}, queue, summary)
+    with pytest.raises((OSError, ValueError)):
+        b.read_pair(tmp_path)
 
 
 def test_mixed_subtest_preserves_assertion():
