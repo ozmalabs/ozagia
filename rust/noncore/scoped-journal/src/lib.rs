@@ -12,9 +12,13 @@ use ozagia_project_task_journal::{
 };
 use sha2::{Digest, Sha256};
 
+#[cfg(unix)]
+pub mod policy;
+
 /// Host configuration, separate from the submitted evidence. Never load
 /// these keys from a proposal, its journal, or the worker's workspace.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Trust {
     pub issuer_id: String,
     pub epoch: u64,
@@ -220,16 +224,27 @@ pub struct Portfolio<'a> {
 /// Host must supply trusted keys independently, keep its external fence
 /// through return and recheck it under B2 lock. None denies the append.
 /// No issuer, grant creation, live dispatch or fallback writer is provided.
-pub fn append_scoped(
+fn append_scoped(
     journal: &FileJournal,
     trust: &Trust,
     proof: &Signatures,
     view: AuthorityView<'_>,
     portfolio: Portfolio<'_>,
     request: &Approval,
-    recheck: impl FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>,
+    fence: (
+        [u8; 32],
+        impl FnMut(&AuthorityView<'_>, &Trust) -> Option<u64>,
+    ),
 ) -> Result<(ClaimCapability, AppendReceipt), Error> {
-    let proof_digest = authenticate(&view, trust, proof)?;
+    let (checkpoint, recheck) = fence;
+    let verified = authenticate(&view, trust, proof)?;
+    let proof_digest = format!(
+        "{:x}",
+        Sha256::new()
+            .chain_update(checkpoint)
+            .chain_update(verified.as_bytes())
+            .finalize()
+    );
     let mut tx = Transaction {
         trust,
         proof_digest,

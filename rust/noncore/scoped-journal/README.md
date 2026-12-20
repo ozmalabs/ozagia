@@ -18,11 +18,11 @@ not become usable through receipt replay. No second journal is written.
 
 Run `cargo test --locked --offline -- --test-threads=1` inside a private
 Linux mount and network namespace with private scratch mounted at `/tmp`.
-The six integration tests use synthetic authority and real file-backed
+The eight integration tests use synthetic authority and real file-backed
 append/reopen. They cannot demonstrate an enrolled issuer or live lease.
 
-`append_scoped` requires three detached Ed25519 signatures. The host supplies
-`Trust` separately, with a nonzero epoch, issuer ID and three distinct public
+`policy::PolicyStore::append` requires three detached Ed25519 signatures.
+The policy contains a nonzero epoch, issuer ID and three distinct public
 keys. Never load trust from an incoming claim. Each reviewer signs the exact
 role-specific bytes returned by `review_bytes`. These include the key set,
 policy epoch, grant references, lease, complete request, ordered inventory and
@@ -36,3 +36,23 @@ current inside the locked callback. Key custody, identity verification,
 enrollment, revocation and actual resource reservation are external. Public
 test seeds are deliberately confined to `tests/recovery.rs`. Distinct keys
 alone cannot establish independent human reviewers.
+
+## Unix offline policy storage
+
+Provision an absolute canonical private directory outside project and journal
+storage. The sole reader accepts a regular single-link `policy.json` of at
+most 65536 bytes, with no group or other write access. The JSON envelope has
+`policy` (the `Policy` struct) and `signature` (64 octets). A fourth, distinct
+root signs `Policy::review_bytes()`. Supply `Checkpoint` independently: the
+root public key, current epoch and SHA-256 of the entire envelope. The reader
+never creates a policy or learns the checkpoint from the envelope.
+
+Administrators must serialize replacement with an exclusive lock on the same
+directory, publish a fresh checkpoint for each revision, and retain revocations
+when rotating keys. Hold the external authority fence first, then the policy
+directory lock, then B2. The callback must check that the checkpoint and all
+external inputs are still current. The reader checks the directory identity,
+policy bytes, scope, receipt revocation and lifetime again before append.
+Missing, suspended, stale, locked or changed policy blocks admission including
+receipt retries. Restoring both the policy and its external checkpoint cannot
+be detected locally. No operational checkpoint or signing service is provided.

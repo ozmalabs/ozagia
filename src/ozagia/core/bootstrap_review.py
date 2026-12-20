@@ -10,6 +10,8 @@ from ozagia.core.round_loop import save
 
 REQUIRED = {
     "scoped_journal": (
+        "policy_reopen_and_revocation_preserve_history",
+        "policy_rejects_rollback_substitution_and_invalid_scope",
         "signed_roles_and_trust_epoch_are_mandatory_before_append",
         "signed_replay_rechecks_external_trust_under_lock",
         "durable_scoped_retry_preserves_single_claim_and_provenance",

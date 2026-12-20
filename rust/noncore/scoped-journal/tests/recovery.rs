@@ -6,8 +6,13 @@ use ozagia_portfolio_admission::{
 };
 use ozagia_portfolio_queue::ScheduleInputs;
 use ozagia_project_task_journal::{AppendReceipt, Event, FileJournal};
-use ozagia_scoped_journal::{append_scoped, review_bytes, AuthorityView, Role, Signatures, Trust};
+use ozagia_scoped_journal::{
+    policy::{Checkpoint, Policy, PolicyStore},
+    review_bytes, AuthorityView, Role, Signatures, Trust,
+};
 use sha2::{Digest, Sha256};
+use std::os::unix::fs::PermissionsExt;
+use std::os::unix::io::AsRawFd;
 use std::{collections::BTreeMap, fs, os::unix::fs::DirBuilderExt, path::PathBuf};
 
 const GRAPH: &str = r#"{"schema":"ozagia.portfolio.v1","snapshot_digest":"s","source_vector":[{"id":"demo","declared":"r","observed":"r","dirty_digest":"clean","plans":[]}],"members":[{"id":"demo"}],"tasks":[{"id":"demo:p:T","project":"demo","plan":"p","local_id":"T","summary":"fixture","status":"Open","readiness":"unblocked_unknown","source_revision_state":"current","blockers":[],"needs":[],"unknown_dependencies":[],"source":"plan.md","line":1}],"edges":[],"cycles":[],"counts":{}}"#;
@@ -137,11 +142,79 @@ impl Case {
                 view.grant = &changed;
             }
             "valid" | "revoked" => (),
+            other if other.starts_with("policy-") => (),
             _ => panic!(),
         }
-        append_scoped(
+        let directory = self.dir.join("trust");
+        if !directory.exists() {
+            fs::DirBuilder::new()
+                .mode(0o700)
+                .create(&directory)
+                .unwrap();
+        }
+        let file = directory.join("policy.json");
+        let root = SigningKey::from_bytes(&[4; 32]);
+        let mut policy = Policy {
+            trust: trust.clone(),
+            portfolio_id: "fixture".into(),
+            project_id: "demo".into(),
+            valid_from: 1,
+            expires_at: 60,
+            revoked_receipts: vec![],
+            suspended: false,
+        };
+        match fault {
+            "policy-revoke" => policy.revoked_receipts.push(req.receipt.clone()),
+            "policy-suspend" => policy.suspended = true,
+            "policy-project" => policy.project_id = "other".into(),
+            "policy-expire" => policy.expires_at = 39,
+            "policy-rotate" => {
+                policy.trust.epoch += 1;
+                policy.trust.issuer = SigningKey::from_bytes(&[8; 32]).verifying_key().to_bytes();
+            }
+            _ => (),
+        }
+        let mut signature = root.sign(&policy.review_bytes().unwrap()).to_bytes();
+        if fault == "policy-signature" {
+            signature[0] ^= 1;
+        }
+        let bytes = serde_json::to_vec(
+            &serde_json::json!({"policy":policy,"signature":signature.to_vec()}),
+        )
+        .unwrap();
+        let mut checkpoint = Checkpoint {
+            root: root.verifying_key().to_bytes(),
+            epoch: policy.trust.epoch,
+            digest: Sha256::digest(&bytes).into(),
+        };
+        if fault == "policy-rollback" {
+            checkpoint.epoch += 1;
+        }
+        if fault == "policy-substitute" {
+            checkpoint.digest[0] ^= 1;
+        }
+        if !matches!(fault, "policy-reopen" | "policy-missing" | "policy-locked") {
+            fs::write(&file, &bytes).unwrap();
+            fs::set_permissions(
+                &file,
+                fs::Permissions::from_mode(if fault == "policy-mode" { 0o660 } else { 0o600 }),
+            )
+            .unwrap();
+        }
+        if fault == "policy-symlink" {
+            let original = directory.join("original");
+            fs::rename(&file, &original).unwrap();
+            std::os::unix::fs::symlink(original, &file).unwrap();
+        }
+        if fault == "policy-hardlink" {
+            fs::hard_link(&file, directory.join("alias")).unwrap();
+        }
+        PolicyStore {
+            directory: &directory,
+            checkpoint: &checkpoint,
+        }
+        .append(
             &self.journal(),
-            &trust,
             &proof,
             view,
             ozagia_scoped_journal::Portfolio {
@@ -150,8 +223,11 @@ impl Case {
                 revisions: &req.source_revisions,
             },
             req,
-            |_, policy| {
-                if fault == "revoked" || policy != &trust {
+            |_, pin| {
+                if fault == "policy-race" {
+                    fs::write(&file, b"changed").unwrap();
+                }
+                if fault == "revoked" || pin != &checkpoint {
                     None
                 } else {
                     now
@@ -162,6 +238,51 @@ impl Case {
     }
     fn task(&self) -> String {
         self.grant.request.address.journal_key().unwrap()
+    }
+}
+
+#[test]
+fn policy_reopen_and_revocation_preserve_history() {
+    let case = Case::new("persist");
+    case.append(Some(4)).unwrap();
+    assert!(case.submit(Some(5), "policy-reopen").unwrap().duplicate);
+    let lock = fs::File::open(case.dir.join("trust")).unwrap();
+    // SAFETY: the directory file remains open until the explicit drop.
+    assert_eq!(
+        unsafe { libc::flock(lock.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) },
+        0
+    );
+    assert!(case.submit(Some(5), "policy-locked").is_err());
+    drop(lock);
+    assert!(case.submit(Some(5), "policy-reopen").unwrap().duplicate);
+    for fault in [
+        "policy-revoke",
+        "policy-suspend",
+        "policy-rotate",
+        "policy-race",
+    ] {
+        assert!(case.submit(Some(6), fault).is_err(), "{fault}");
+        assert_eq!(case.journal().replay().unwrap().events.len(), 1);
+    }
+}
+
+#[test]
+fn policy_rejects_rollback_substitution_and_invalid_scope() {
+    for fault in [
+        "policy-missing",
+        "policy-mode",
+        "policy-symlink",
+        "policy-hardlink",
+        "policy-rollback",
+        "policy-substitute",
+        "policy-signature",
+        "policy-project",
+        "policy-expire",
+        "policy-race",
+    ] {
+        let case = Case::new(fault);
+        assert!(case.submit(Some(4), fault).is_err(), "{fault}");
+        assert!(!case.dir.join("journal.jsonl").exists());
     }
 }
 
