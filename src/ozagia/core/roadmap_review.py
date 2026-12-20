@@ -202,6 +202,8 @@ def register(work, graph, git, *, packages, controller_packages, typescript):
         from ozagia.core import operator_evidence
 
         operator_evidence.register(work, entries)
+        from ozagia.core import os_lease_review
+        os_lease_review.register(work, stages, members['ozmaos'])
     from ozagia.core import proposal_reconciliation
 
     proposal_reconciliation.register(work, stages, graph, git)

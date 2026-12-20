@@ -445,6 +445,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     media_hls_review.audit(graph, impl, queue, read)
     from ozagia.core import controller_hls
     controller_hls.audit(graph, impl, queue, read)
+    from ozagia.core import os_lease_review
+    os_lease_review.audit(graph, impl, queue, read)
     media_regeneration.audit(state,graph,impl,queue,read)
     from ozagia.core import inventory_repair
     inventory_repair.audit(graph,impl,queue,read)

@@ -3,6 +3,28 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['ignored', 'duplicate', 'absent', 'renamed', 'exit', 'summary'])
+def test_os_lease_results(fault):
+    from ozagia.core import os_lease_review as os_review
+
+    names = os_review.TESTS
+    text = 'running 12 tests\n' + ''.join(f'test {n} ... ok\n' for n in names)
+    text += 'test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 823 filtered out; finished in 0.1s\n'
+    assert os_review.completed(0, text) == sorted(names)
+    if fault == 'ignored':
+        text = text.replace('0 ignored', '1 ignored')
+    elif fault == 'duplicate':
+        text = text.replace(names[0], names[1])
+    elif fault == 'absent':
+        text = text.replace('... ok', '... ignored', 1)
+    elif fault == 'renamed':
+        text = text.replace(names[0], 'other')
+    elif fault == 'summary':
+        text += text.splitlines()[-1]
+    with pytest.raises(ValueError):
+        os_review.completed(int(fault == 'exit'), text)
+
+
 @pytest.mark.parametrize('fault', ['status', 'assertion', 'case', 'skip', 'dependency', 'exit'])
 def test_controller_hls(fault):
     import json

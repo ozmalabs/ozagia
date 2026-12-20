@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'd9cf17b1a0987b27afe6a1f6ad695ea7fd43160eaa6fe73ac281bae823b49c57',
+    'coordination': '669a14bc4ff8af41b15d87a791d563badafedd347852b2bd552ff7b130fd208e',
 }
 
 
@@ -787,6 +787,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['media_hls'] = stages['media_hls']
     if ready and 'controller_hls' in stages:
         queue['controller_hls'] = stages['controller_hls']
+    if ready and 'os_leases' in stages:
+        queue['os_leases'] = stages['os_leases']
     if ready and 'media_regeneration' in stages:
         queue['media_regeneration'] = stages['media_regeneration']
     if ready and 'inventory_repair' in stages:
