@@ -487,7 +487,9 @@ def test_inventory_brief(fault):
 
 @pytest.mark.parametrize('fault', ['valid', 'pending', 'packet', 'brief', 'grant', 'owner', 'check',
                                    'summary', 'missing', 'pin'])
-def test_review_withdrawal(tmp_path, fault):
+def test_review_withdrawal(tmp_path, fault, monkeypatch):
+    # This fixture exercises report-pair consistency without a generated portfolio.
+    monkeypatch.setattr('ozagia.core.bootstrap_review.handover_current', lambda *args: True)
     from ozagia.core import bootstrap_review as b
     from ozagia.core.connected_fixture import V76
 

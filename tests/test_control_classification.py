@@ -495,6 +495,41 @@ def test_storage_deferral(tmp_path, monkeypatch, fault):
     assert not m.current(tmp_path, queue)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'acceptance', 'brief', 'evidence', 'missing'])
+def test_handover_deferral(tmp_path, monkeypatch, fault):
+    import json
+    from ozagia.core import bootstrap_review as b
+    from ozagia.core.connected_fixture import V76
+
+    limits = dict(approval=None, dispatch_authorized=False, live_handover=False)
+    common = dict(snapshot=V76, pins=dict(runtime='r'), packet_verified=True, packet_check='proof', **limits)
+    brief = dict(record='a' * 64, sha256='b' * 64)
+    external = dict(packet='packet', gates={'B0': dict(acceptance=None)}, **limits)
+    queue = dict(common, independent_review='packet', inventory_brief=brief, external_reviews=external)
+    if fault == 'acceptance':
+        external['gates']['B0']['acceptance'] = 'invalid'
+    if fault == 'brief':
+        brief['record'] = 'c' * 64
+    review = dict(common, gate_packet='packet', candidate_packet='packet', consistent=True,
+                  status='observed', packet_status='observed', queue_digest=b.digest(queue))
+    target = tmp_path / 'decision-queue.json'
+    target.write_text(json.dumps(queue))
+    (tmp_path / 'handover-review.json').write_text(json.dumps(review))
+    (tmp_path / 'bootstrap.json').write_text(json.dumps(common))
+    if fault != 'missing':
+        (tmp_path / 'implementation.json').write_text(json.dumps(common))
+
+    def audit(folder, graph, bootstrap, stages, q, h, read):
+        if fault == 'evidence':
+            read('d' * 64, 'gate-packet-v1')
+        if q['external_reviews']['gates']['B0']['acceptance'] is not None or q['inventory_brief']['record'] != 'a' * 64:
+            raise ValueError('changed decision')
+
+    monkeypatch.setattr(b, 'audit_handover', audit)
+    b.withdraw_stale(tmp_path, V76, 'r', graph=dict(snapshot_digest=V76))
+    assert ('external_reviews' in json.loads(target.read_bytes())) == (fault == 'valid')
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"

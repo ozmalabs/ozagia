@@ -210,7 +210,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '9e65b919a2c74325fe6b1d86f9f35d6ae24a620ea7c1b1a7cebb8a4345a0a3d2',
+    'coordination': '3439d61bb9a6bc2a377cd5c4237bb67b528e0625992048f91317433cae11c72a',
 }
 
 
@@ -543,7 +543,34 @@ def review_binding(queue, summary):
     )
 
 
-def withdraw_stale(state, snapshot, runtime):
+def handover_current(state, graph, queue, review):
+    """Reconstruct v76 decisions before allowing an earlier publication to survive."""
+    from ozagia.core.connected_fixture import V76
+    from ozagia.core.renewal_review import _unique
+    if queue['snapshot'] != V76:
+        return True
+    if not graph or graph.get('snapshot_digest') != V76:
+        return False
+    folder = state / ('generated-' + V76)
+
+    def read(key, kind):
+        row = read_record(folder, key, V76)
+        if row['scope']['kind'] != kind:
+            raise ValueError('changed handover observation kind')
+        return row
+
+    try:
+        bootstrap, stages = [json.loads((state / name).read_bytes(), object_pairs_hook=_unique)
+                             for name in ('bootstrap.json', 'implementation.json')]
+        if bootstrap['snapshot'] != V76 or stages['snapshot'] != V76:
+            return False
+        audit_handover(folder, graph, bootstrap, stages, queue, review, read)
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+        return False
+    return True
+
+
+def withdraw_stale(state, snapshot, runtime, *, graph=None):
     """Invalidate review pointers before a new generation can defer work."""
     queue = state / "decision-queue.json"
     handover = state / "handover-review.json"
@@ -563,6 +590,7 @@ def withdraw_stale(state, snapshot, runtime):
         and h.get("consistent") is True
         and review_binding(q, h)
         and storage_review.current(state, q)
+        and handover_current(state, graph, q, h)
     ):
         return
     if (q.get('independent_review') is None and h.get('gate_packet') is None
