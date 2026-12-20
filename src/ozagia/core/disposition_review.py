@@ -164,7 +164,10 @@ def register(work, entries, sdk, git):
         return
     for phase in ("D6", "D9"):
         row = entries.get(PREFIX + phase, {})
-        if row.get("stage") == "adapter_required" and "qualification_review" in row:
+        if (
+            row.get("stage") in ("adapter_required", "evidence_review")
+            and "qualification_review" in row
+        ):
             row["disposition_review"] = dict(
                 observation=key,
                 verification=check,

@@ -3,6 +3,48 @@ import pytest
 from ozagia.core import rust_storage_review as review
 
 
+def test_named_origin_inventory_excludes_http_and_rejects_wrong_module():
+    tests = review.inventory()
+    assert len(tests) == len(set(tests)) == 12 and not any("http" in t for t in tests)
+    rust = (
+        "running 12 tests\n"
+        + "".join(f"test {t} ... ok\n" for t in sorted(tests))
+        + "\ntest result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 856 filtered out; finished in 0.01s\n"
+    )
+    python = (
+        "".join(
+            f"{n} (test_sqlite_reference.SqliteReferenceTests.{n}) ... ok\n" for n in review.PYTHON
+        )
+        + "\n"
+        + "-" * 70
+        + "\nRan 3 tests in 0.007s\n\nOK\n"
+    )
+    review.check_logs(rust, python, tests, qualified=True)
+    with pytest.raises(ValueError):
+        review.check_logs(
+            rust.replace(review.ORIGIN_PREFIX, review.PREFIX), python, tests, qualified=True
+        )
+
+
+def test_origin_reference_requires_reviewed_errors_and_memory_fixture():
+    raw = "".join(
+        "    #[test]\n    fn "
+        + name
+        + "() {\n        fetch_verified_object(MemoryOrigin(None));\n"
+        + "".join("        Err(OriginError::" + e + ");\n" for e in errors)
+        + "    }\n"
+        for name, errors in review.ORIGIN_TESTS.items()
+    ).encode()
+    assert len(review.origin_anchors(raw)) == 3
+    for changed in (
+        raw.replace(b"MemoryOrigin", b"HttpOrigin"),
+        raw.replace(b"NotFound", b"Timeout"),
+        raw.replace(b"#[test]", b"#[ignore]"),
+    ):
+        with pytest.raises(ValueError):
+            review.origin_anchors(changed)
+
+
 def test_shared_inventory_refuses_missing_or_duplicate_slice_tests():
     tests = review.TESTS + sum(review.EXTRA.values(), ())
     assert len(set(tests)) == len(tests) == 9

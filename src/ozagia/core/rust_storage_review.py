@@ -16,7 +16,14 @@ TESTS = (
     "file_entry_move_matches_shared_vector_across_rust_stores_and_reopen",
 )
 PREFIX = "sqlite_item_store::tests::"
-FILES = [RUST, "Cargo.lock", "core/ozmad/Cargo.toml", *SQLITE]
+ORIGIN = "core/ozmad/src/ozmafs_remote_origin.rs"
+ORIGIN_PREFIX = "ozmafs_remote_origin::tests::"
+ORIGIN_TESTS = {
+    "accepts_only_exact_content_addressed_bytes": ("DigestMismatch",),
+    "rejects_malformed_addresses_and_bounds_streaming_reads": ("InvalidDigest", "TooLarge"),
+    "reports_missing_object": ("NotFound",),
+}
+FILES = [RUST, ORIGIN, "Cargo.lock", "core/ozmad/Cargo.toml", *SQLITE]
 PYTHON = (
     "test_shared_storage_vector_matches_sqlite_provider_observables",
     "test_shared_request_id_conflict_vector_survives_reopen",
@@ -47,6 +54,33 @@ OPEN = {
 }
 
 
+def inventory():
+    return tuple(PREFIX + t for t in TESTS + sum(EXTRA.values(), ())) + tuple(
+        ORIGIN_PREFIX + t for t in ORIGIN_TESTS
+    )
+
+
+def origin_anchors(raw):
+    source = raw.decode()
+    anchors = {}
+    for name, errors in ORIGIN_TESTS.items():
+        before, after = source.split("    fn " + name + "() {")
+        body, sep, _ = after.partition("\n    }")
+        if (
+            not sep
+            or not before.rstrip().endswith("#[test]")
+            or "MemoryOrigin(" not in body
+            or "fetch_verified_object" not in body
+            or any(x in body for x in ("http", "Tcp", "Socket"))
+            or tuple(re.findall(r"Err\(OriginError::(\w+)\)", body)) != errors
+        ):
+            raise ValueError("unexpected origin test")
+        anchors[ORIGIN_PREFIX + name] = dict(
+            line=before.count("\n") + 1, errors=list(errors), body=sha256(body.encode()).hexdigest()
+        )
+    return anchors
+
+
 def run(member, git, scratch):
     if member["id"] != "ozmaos" or member["revision"] != PINS["ozmaos"][1]:
         raise ValueError("unreviewed provider")
@@ -54,6 +88,7 @@ def run(member, git, scratch):
     home = Path.home()
     tools = home / ".rustup/toolchains/stable-x86_64-unknown-linux-gnu"
     files = project_files(member, FILES + VECTORS, git)
+    origin_anchors(files[ORIGIN])
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         work = Path(tmp) / "src"
         work.mkdir()
@@ -140,7 +175,7 @@ def run(member, git, scratch):
                 "--format=pretty",
                 "--exact",
                 "--test-threads=1",
-                *[PREFIX + t for t in TESTS + sum(EXTRA.values(), ())],
+                *inventory(),
             ],
             timeout=190,
         )
@@ -169,10 +204,10 @@ def run(member, git, scratch):
     )
 
 
-def check_logs(rust, python, tests=TESTS):
+def check_logs(rust, python, tests=TESTS, *, qualified=False):
     expected = [
         f"running {len(tests)} tests",
-        *[f"test {PREFIX}{name} ... ok" for name in sorted(tests)],
+        *[f"test {'' if qualified else PREFIX}{name} ... ok" for name in sorted(tests)],
         "",
     ]
     lines = rust.strip().splitlines()
@@ -208,7 +243,7 @@ def verify(member, git, record, base):
         or record["dispatch_authorized"] is not False
     ):
         raise ValueError("unbound vector comparison")
-    check_logs(record["log"], record["python"], TESTS + sum(EXTRA.values(), ()))
+    check_logs(record["log"], record["python"], inventory(), qualified=True)
     tree = ast.parse(files[SQLITE[1]])
     rust = files[RUST].decode()
     pairs = []
@@ -248,7 +283,7 @@ def check_slice(member, git, record, phase):
         or any(record["inputs"][p] != sha256(raw).hexdigest() for p, raw in files.items())
     ):
         raise ValueError("unbound slice")
-    check_logs(record["log"], record["python"], TESTS + sum(EXTRA.values(), ()))
+    check_logs(record["log"], record["python"], inventory(), qualified=True)
     rust = files[RUST].decode()
     anchors = {}
     for name in EXTRA[phase]:
@@ -276,12 +311,59 @@ def check_slice(member, git, record, phase):
     )
 
 
+def check_origin(member, git, record):
+    raw = project_files(member, [ORIGIN], git)[ORIGIN]
+    if (
+        record["revision"] != member["revision"]
+        or record["inputs"][ORIGIN] != sha256(raw).hexdigest()
+        or record["approval"] is not None
+        or record["dispatch_authorized"] is not False
+    ):
+        raise ValueError("unbound origin input")
+    check_logs(record["log"], record["python"], inventory(), qualified=True)
+    return dict(
+        verified=True,
+        tests=origin_anchors(raw),
+        scope="in-memory OzmaFS origin only",
+        remote_tested=False,
+        ods_qualified=False,
+        approval=None,
+        dispatch_authorized=False,
+        acceptance=None,
+    )
+
+
 def register_slices(work, member, git, stages):
     rows = stages["requirements"]
     shared = rows.get("ozmaos:ozmads:D4", {}).get("shared_vectors", {})
     if shared.get("status") != "verified":
         return
     key = shared["observation"]
+    origin = rows.get("ozmaos:ozmads:D9", {})
+    if origin.get("stage") == "adapter_required" and "criteria" in origin:
+        check = work.add(
+            "ozmaos",
+            "origin-check-v1",
+            [ORIGIN, ORIGIN_TESTS],
+            lambda: check_origin(member, git, work.results[key]),
+            parents=[key, shared["verification"], origin["criteria"], origin["check"]],
+        )
+        origin.update(
+            observation=key,
+            verification=check,
+            stage="verification_" + work.records[check]["status"],
+        )
+        if check in work.results and work.results[check]["verified"] is True:
+            origin.update(
+                stage="evidence_review",
+                ods_qualified=False,
+                remote_tested=False,
+                outstanding=[
+                    "peer transport and isolation",
+                    "expiry in transit",
+                    "remote mutation reconciliation",
+                ],
+            )
     for phase, names in EXTRA.items():
         task = "ozmaos:ozmads:" + phase
         entry = rows.get(task)
