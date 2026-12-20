@@ -218,6 +218,8 @@ SUITES = {
         "tests/test_work_generation.py::test_blocked_diagnostic_restart",
         "tests/test_work_generation.py::test_reject_changed_diagnostic",
         "tests/test_completion_checkpoint.py::test_held_drain_evidence",
+        "tests/test_stream_host.py::test_plan_reconciliation",
+        "tests/test_stream_host.py::test_plan_fanout_and_join",
         "tests/test_renewal_checks.py::test_renewal_completion_never_recreates_a_reservation",
         "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
         "tests/test_renewal_index.py::test_renewal_window_crossing",
@@ -249,7 +251,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 258,
+    "coordination": 273,
     "recovery": 1,
     "writers": 9,
 }

@@ -66,44 +66,115 @@ def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms
     return result
 
 
-def project_checks(state, graph, schedule_batch):
-    """Independent read-only plan checks, then join their evidence for the shared DAG."""
-    snapshot = graph['snapshot_digest']
-    out = state/('plans-'+snapshot)
-    out.mkdir(exist_ok=True)
-    jobs, callbacks, completed = [], {}, set()
+def _plans(graph):
+    plans = {}
     for member in graph['members']:
         for plan in member['plans']:
             key = member['id']+':'+plan['id']
-            path = out/(sha256(key.encode()).hexdigest()+'.json')
-            if path.exists():
-                saved = json.loads(path.read_bytes())
-                if (saved['digest']!=plan['digest'] or saved['project']!=member['id']
-                        or saved['plan']!=plan['id'] or saved['snapshot']!=snapshot):
-                    raise ValueError('unbound plan history')
-                completed.add(key)
+            if key in plans or key == 'shared:join':
+                raise ValueError('ambiguous plan identity')
+            plans[key] = member, plan, sha256(key.encode()).hexdigest()+'.json'
+    return plans
+
+
+def _plan_starts(state, snapshot, plans):
+    from ozagia.core.renewal_review import _unique
+    starts = set()
+    log = state/'stream-events.jsonl'
+    if not log.exists():
+        return starts
+    if log.is_symlink() or log.stat().st_nlink != 1:
+        raise ValueError('indirect plan history')
+    with log.open('rb') as events:
+        for line in events:
+            if not line.endswith(b'\n'):
+                raise ValueError('incomplete plan history')
+            event = json.loads(line, object_pairs_hook=_unique)
+            if event['snapshot'] != snapshot:
                 continue
-            jobs.append(job(key,member['id'],'plan',[],pools=['inventory']))
-            callbacks[key] = (member,plan,path)
+            ids = event['selected']
+            if not isinstance(ids, list) or not all(isinstance(k, str) for k in ids):
+                raise ValueError('invalid plan history')
+            if not any(k in plans or k == 'shared:join' for k in ids):
+                continue
+            if (event['dispatch_authorized'] is not False or len(ids) > LIGHT_SLOTS
+                    or len(set(ids)) != len(ids) or starts.intersection(ids)):
+                raise ValueError('unbound plan selection')
+            if 'shared:join' in ids:
+                if ids != ['shared:join'] or starts != plans.keys():
+                    raise ValueError('premature plan join')
+            elif not set(ids) <= plans.keys() or len({plans[k][0]['id'] for k in ids}) != len(ids):
+                raise ValueError('invalid plan batch')
+            starts.update(ids)
+    return starts
+
+
+def _join(graph, rows):
+    ordered = [rows[k] for k in sorted(rows)]
+    needs = {k:v for row in ordered for k,v in row['needs'].items()}
+    if (len(needs) != len(graph['tasks']) or sum(len(row['needs']) for row in ordered) != len(needs)
+            or set(needs) != {t['id'] for t in graph['tasks']}):
+        raise ValueError('missing or ambiguous graph task')
+    return dict(snapshot=graph['snapshot_digest'],plans=sorted(rows),needs=needs,
+                unknown={k:v for row in ordered for k,v in row['unknown'].items()},
+                impacts=[e for row in ordered for e in row['impacts']],dispatch_authorized=False)
+
+
+def _plan_history(state, graph, plans):
+    from ozagia.core.renewal_review import _read, _unique
+    from ozagia.core.work_generation import digest
+    snapshot = graph['snapshot_digest']
+    out = state/('plans-'+snapshot)
+    starts = _plan_starts(state, snapshot, plans)
+    expected = {plans[k][2] if k in plans else 'shared.json' for k in starts}
+    if out.is_symlink() or {p.name for p in out.iterdir()} != expected:
+        raise ValueError('reconcile plan selections and evidence before continuing')
+    rows = {}
+    for key in sorted(starts & plans.keys()):
+        member, plan, name = plans[key]
+        row = json.loads(_read(out, name), object_pairs_hook=_unique)
+        if digest(row) != digest(dict(inspect_plan(member, plan, graph), snapshot=snapshot)):
+            raise ValueError('changed plan evidence')
+        rows[key] = row
+    if 'shared:join' in starts:
+        shared = json.loads(_read(out, 'shared.json'), object_pairs_hook=_unique)
+        if digest(shared) != digest(_join(graph, rows)):
+            raise ValueError('changed shared plan evidence')
+    return starts, rows
+
+
+def audit_plans(state, graph):
+    from ozagia.core.work_generation import digest
+    starts, rows = _plan_history(state, graph, _plans(graph))
+    if 'shared:join' not in starts:
+        raise ValueError('missing shared plan evidence')
+    return digest([rows, _join(graph, rows)])
+
+
+def project_checks(state, graph, schedule_batch):
+    """Reconcile durable selections before scheduling a plan or joining the shared DAG."""
+    snapshot = graph['snapshot_digest']
+    out = state/('plans-'+snapshot)
+    out.mkdir(exist_ok=True)
+    plans = _plans(graph)
+    starts, rows = _plan_history(state, graph, plans)
+    if 'shared:join' in starts:
+        return None
+    jobs = [job(k, member['id'], 'plan', [], pools=['inventory'])
+            for k, (member, _, _) in plans.items() if k not in starts]
     if not jobs:
-        target = out/'shared.json'
-        if target.exists():
-            return None
-        jobs.append(job('shared:join','ozagia','join',completed,pools=['inventory']))
-        result = schedule_batch(jobs,completed)
-        if result['selected']:
-            rows = [json.loads((out/(sha256(key.encode()).hexdigest()+'.json')).read_bytes()) for key in sorted(completed)]
-            needs = {k:v for row in rows for k,v in row['needs'].items()}
-            if len(needs)!=len(graph['tasks']):
-                raise ValueError('missing or ambiguous graph task')
-            save(target,dict(snapshot=snapshot,plans=sorted(completed),needs=needs,
-                unknown={k:v for row in rows for k,v in row['unknown'].items()},
-                impacts=[e for row in rows for e in row['impacts']],dispatch_authorized=False))
+        jobs.append(job('shared:join','ozagia','join',starts,pools=['inventory']))
+    result = schedule_batch(jobs, set(starts))
+    selected = result['selected']
+    if (len(set(selected)) != len(selected) or not set(selected) <= {j['id'] for j in jobs}
+            or _plan_starts(state, snapshot, plans) != starts.union(selected)):
+        raise ValueError('plan selection was not durably journaled')
+    if selected == ['shared:join']:
+        save(out/'shared.json', _join(graph, rows))
         return result
-    result = schedule_batch(jobs,completed)
     def check(key):
-        member,plan,path = callbacks[key]
-        save(path,dict(inspect_plan(member,plan,graph),snapshot=snapshot))
+        member,plan,name = plans[key]
+        save(out/name,dict(inspect_plan(member,plan,graph),snapshot=snapshot))
     with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:
         list(pool.map(check,result['selected']))
     return result

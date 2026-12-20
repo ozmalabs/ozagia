@@ -49,6 +49,8 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        'test_plan_fanout_and_join',
+        *(f"test_plan_reconciliation[{fault}]" for fault in ('missing','lost_join','source','edge','unknown','impact','grant','duplicate','order','unselected','indirect','extra','no_log','torn')),
         *(f"test_held_drain_evidence[{fault}]" for fault in ('valid','action','status','kind','error','count','parent','duplicate','removed_marker','pending','replacement','interrupted','omit_job','proof_grant')),
         *(f"test_blocked_diagnostic_restart[{fault}]" for fault in ('alias','timeout','subprocess','custom','nan','infinite')),
         *(f"test_reject_changed_diagnostic[{fault}]" for fault in ('action','line','module','digest','grant')),

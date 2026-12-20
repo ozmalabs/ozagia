@@ -222,4 +222,6 @@ def audit(state, portfolio, snapshot, runtime, observed):
         and queue["write_gate"]["id"] == review["write_gate"],
         "unbound packet",
     )
-    return dict(selection=selection, review=review_index(impl, queue, diagnoses, read))
+    from ozagia.core.stream_host import audit_plans
+    return dict(selection=selection, review=review_index(impl, queue, diagnoses, read),
+                plans=audit_plans(state, graph))
