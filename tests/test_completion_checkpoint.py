@@ -62,6 +62,42 @@ def test_no_batch_for_missing_progress_or_another_snapshot(tmp_path):
         observed(tmp_path, "../")
 
 
+@pytest.mark.parametrize("stage", ["startup", "checkpoint", "drain"])
+def test_evidence_failure_pauses_without_overwriting_operator(tmp_path, stage):
+    from ozagia.core.completion_checkpoint import guarded
+
+    path = tmp_path / "worklist.json"
+    marker = tmp_path / "PAUSE"
+    assert guarded(tmp_path, stage, lambda: False) is False
+    assert not marker.exists()
+    path.write_text("{")
+    assert guarded(tmp_path, stage, lambda: observed(tmp_path, "a" * 64)) is None
+    assert stage in marker.read_text()
+    marker.write_text("operator hold")
+    path.write_text("{}")
+    assert guarded(tmp_path, stage, lambda: observed(tmp_path, "a" * 64)) is None
+    assert marker.read_text() == "operator hold"
+
+
+def test_escalations_are_snapshot_scoped_and_read_only(tmp_path):
+    from ozagia.core.completion_checkpoint import escalations
+
+    path = tmp_path / "worklist.json"
+    raw = json.dumps(
+        dict(
+            snapshot="s",
+            attention="no allocation",
+            jobs={k: dict(status=k) for k in ("observed", "pending", "blocked", "interrupted")},
+        )
+    )
+    path.write_text(raw)
+    assert not escalations(tmp_path, "other")
+    assert escalations(tmp_path, "s") == dict(
+        blocked="blocked", interrupted="interrupted", allocation="stalled"
+    )
+    assert path.read_text() == raw
+
+
 @pytest.mark.parametrize("change", ["omit", "replace"])
 def test_drain_refuses_broken_lineage_even_with_individually_valid_records(tmp_path, change):
     from ozagia.core.completion_checkpoint import CompletionGuard

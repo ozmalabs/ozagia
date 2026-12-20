@@ -7,6 +7,44 @@ from ozagia.core.bootstrap_review import read_record
 from ozagia.core.round_loop import save
 
 
+def guarded(state, stage, check):
+    """Keep the watcher available for operator recovery after evidence errors."""
+    if stage not in ("startup", "checkpoint", "drain"):
+        raise ValueError("unknown checkpoint stage")
+    try:
+        return check()
+    except (ValueError, KeyError, TypeError, AttributeError, OSError, RecursionError) as error:
+        try:
+            with (state / "PAUSE").open("x") as marker:
+                marker.write(
+                    f"Completion guard refused {stage}: {type(error).__name__}; inspect events.log before resuming.\n"
+                )
+        except FileExistsError:
+            pass
+        import traceback
+
+        traceback.print_exc()
+        return None
+
+
+def escalations(state, snapshot):
+    """Summarize held work without suppressing unrelated deadlines or retrying it."""
+    path = state / "worklist.json"
+    if not path.exists():
+        return {}
+    report = json.loads(path.read_bytes())
+    if report["snapshot"] != snapshot:
+        return {}
+    held = {
+        key: job["status"]
+        for key, job in report["jobs"].items()
+        if job["status"] in ("blocked", "interrupted")
+    }
+    if report.get("attention"):
+        held["allocation"] = "stalled"
+    return held
+
+
 class CompletionGuard:
     """Only a successful completion event consumes a round; waiting consumes none."""
 
