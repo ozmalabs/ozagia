@@ -24,7 +24,7 @@ pub struct Lease {
 
 /// Supplied by the trusted lookup, never by the requesting worker. The
 /// issuer binds the complete operator-reviewed request and execution context.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     pub issuer: String,
     pub operator_ref: String,
@@ -47,7 +47,12 @@ pub trait LockedAuthority {
     fn verified_grant(&self, receipt: &str) -> Option<&Grant>;
     /// Must recheck the fence at the atomic B2 append and recognize only
     /// the identical event on retry. Never fall back to another writer.
-    fn append_if_current(&mut self, grant: &Grant, claim: &ApprovedClaim) -> Result<(), Error>;
+    fn append_if_current(
+        &mut self,
+        grant: &Grant,
+        claim: &ApprovedClaim,
+        readiness: &str,
+    ) -> Result<(), Error>;
 }
 
 fn valid(s: &str) -> bool {
@@ -133,6 +138,6 @@ pub fn admit_scheduled(
     let prepared =
         prepare_scheduled_claim(graph, snapshot, revisions, request, host.current_schedule())?;
     let grant = binding(host, request)?;
-    host.append_if_current(&grant, &prepared.claim)?;
+    host.append_if_current(&grant, &prepared.claim, &prepared.capability.readiness)?;
     Ok(prepared.capability)
 }

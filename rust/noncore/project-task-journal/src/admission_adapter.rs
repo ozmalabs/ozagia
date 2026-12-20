@@ -317,6 +317,7 @@ pub fn prepare_claim(
         unreachable!("qualified adapter always constructs a qualified claim")
     };
     *admission = Some(AdmissionEvidence {
+        authority_scope_sha256: None,
         schema: ADMISSION_EVIDENCE_SCHEMA.into(),
         operator_approval_ref: request.operator_approval_ref,
         g2_approval_ref: request.g2_approval_ref,

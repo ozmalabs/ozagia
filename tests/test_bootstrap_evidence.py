@@ -205,7 +205,8 @@ def test_bootstrap_restart_never_replays_or_confers_handover(tmp_path, monkeypat
     monkeypatch.setattr(evidence, "inventory", lambda *args: dict(commands=["a"]))
     monkeypatch.setattr(evidence, "parity", lambda *args: dict(verified=True))
     monkeypatch.setattr(evidence, "offline_check", check)
-    for _ in range(10):
+    # One slot: inventory, parity, every suite, reconciliation, then drain.
+    for _ in range(len(evidence.SUITES) + 4):
         work = Worklist(tmp_path, snap, allocate)
         evidence.bootstrap(
             work,
@@ -219,7 +220,8 @@ def test_bootstrap_restart_never_replays_or_confers_handover(tmp_path, monkeypat
             "hash",
             tmp_path,
         )
-        work.execute()
+        advanced = work.execute()
+    assert not advanced
     result = json.loads((tmp_path / "bootstrap.json").read_bytes())
     assert sorted(calls) == sorted(evidence.SUITES)
     assert json.loads((tmp_path / "handover-review.json").read_bytes())["consistent"] is False

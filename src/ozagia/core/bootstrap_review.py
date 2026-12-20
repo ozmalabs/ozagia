@@ -9,6 +9,12 @@ from ozagia.core.round_loop import save
 
 
 REQUIRED = {
+    "scoped_journal": (
+        "durable_scoped_retry_preserves_single_claim_and_provenance",
+        "cancelled_or_consumed_claim_cannot_reenter_via_receipt",
+        "locked_fence_rechecks_expiry_and_revocation",
+        "changed_lease_epoch_cannot_reuse_durable_identity",
+    ),
     "writers": (
         "test_concurrent_process_writers_serialize",
         "test_concurrent_duplicate_writes_store_one_record",
@@ -170,7 +176,7 @@ GATES = {
     ),
     "B2": (("journal",), "Accept journal scope and independent recovery evidence"),
     "B3": (
-        ("admission", "journal"),
+        ("admission", "journal", "scoped_journal"),
         "Trusted claim authority, host lease and G2 required for writes",
     ),
     "B4": (("recovery",), "Review scripted fixture recovery and costs; no live inference credit"),

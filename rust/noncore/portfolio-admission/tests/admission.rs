@@ -194,7 +194,12 @@ impl LockedAuthority for FixtureHost {
     fn verified_grant(&self, receipt: &str) -> Option<&Grant> {
         self.grant.as_ref().filter(|g| g.request.receipt == receipt)
     }
-    fn append_if_current(&mut self, grant: &Grant, claim: &ApprovedClaim) -> Result<(), Error> {
+    fn append_if_current(
+        &mut self,
+        grant: &Grant,
+        claim: &ApprovedClaim,
+        _: &str,
+    ) -> Result<(), Error> {
         if self.revoked_at_append || grant.lease != self.lease {
             return Err(Error::StaleRevision);
         }

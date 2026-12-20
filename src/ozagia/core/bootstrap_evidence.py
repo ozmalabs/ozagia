@@ -207,6 +207,7 @@ SUITES = {
     ),
     "journal": ("cargo", "project-task-journal"),
     "admission": ("cargo", "portfolio-admission"),
+    "scoped_journal": ("cargo", "scoped-journal"),
     "portfolio": ("pytest", "tests/test_portfolio.py"),
     "recovery": ("pytest", "tests/test_harness_native.py::test_bootstrap_b4_lost_edit_reply"),
     "coordination": (
@@ -218,6 +219,7 @@ SUITES = {
 EXPECTED = {
     "journal": 58,
     "admission": 23,
+    "scoped_journal": 4,
     "portfolio": 41,
     "coordination": 44,
     "recovery": 1,
@@ -239,9 +241,9 @@ def rust_inventory(text):
 
 def offline_check(name, runtime, scratch, target):
     kind, *args = SUITES[name]
-    # The journal rejects group-writable ancestors, including the workspace.
-    # Use a private directory under the sticky system temp root for its fixtures.
-    with tempfile.TemporaryDirectory(dir="/tmp" if name == "journal" else scratch) as temp:
+    # Journal files require private ancestors. Bind the coordination scratch
+    # at /tmp only in the test's private mount and network namespace.
+    with tempfile.TemporaryDirectory(dir=scratch) as temp:
         env = dict(
             PATH=os.environ["PATH"],
             HOME=temp,
@@ -282,6 +284,12 @@ def offline_check(name, runtime, scratch, target):
                 "--basetemp",
                 temp + "/test",
                 *args,
+            ]
+        if name in ("journal", "scoped_journal"):
+            cmd = [
+                "unshare", "-Ur", "-m", "-n", "--propagation", "private",
+                "/bin/sh", "-ec", '/usr/bin/mount --bind "$TMPDIR" /tmp\nexport TMPDIR=/tmp HOME=/tmp\nexec "$@"',
+                "journal", *cmd,
             ]
         proc = subprocess.run(
             cmd, cwd=runtime, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=160

@@ -1,0 +1,17 @@
+[package]
+name = "ozagia-scoped-journal"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+publish = false
+
+[dependencies]
+ozagia-portfolio-admission = { path = "../portfolio-admission" }
+ozagia-portfolio-queue = { path = "../portfolio-queue" }
+ozagia-project-task-journal = { path = "../project-task-journal" }
+serde_json = "=1.0.133"
+
+sha2 = "=0.10.9"
+
+[workspace]

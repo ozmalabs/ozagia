@@ -39,6 +39,8 @@ pub struct TaskAddress {
 /// This is provenance, not an authentication credential or grant decision.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AdmissionEvidence {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub authority_scope_sha256: Option<String>,
     pub schema: String,
     pub operator_approval_ref: String,
     pub g2_approval_ref: String,
@@ -616,9 +618,83 @@ impl FileJournal {
         now: u64,
         sync_parent: impl FnOnce(&JournalAccess) -> Result<(), Error>,
     ) -> Result<AppendReceipt, Error> {
+        if matches!(event, Event::QualifiedClaim { admission: Some(a), .. } if a.authority_scope_sha256.is_some())
+        {
+            return Err(Error::Fenced);
+        }
+        self.append_checked(event, |_| Ok(now), sync_parent)
+    }
+
+    /// Offline scoped admission only. Recheck the external fence under the
+    /// journal lock, including on retry. A historical receipt alone cannot
+    /// establish an active claim. The caller holds its authority transaction
+    /// until this method returns; the callback must not re-enter this journal.
+    pub fn append_current_claim(
+        &self,
+        event: &Event,
+        fence: impl FnOnce() -> Result<u64, Error>,
+    ) -> Result<AppendReceipt, Error> {
+        let Event::QualifiedClaim {
+            task,
+            revision,
+            owner,
+            generation,
+            expires_at,
+            paths,
+            admission: Some(evidence),
+            idempotency,
+            ..
+        } = event
+        else {
+            return Err(Error::InvalidAddress);
+        };
+        if evidence.authority_scope_sha256.is_none() {
+            return Err(Error::Fenced);
+        }
+        self.append_checked(
+            event,
+            |state| {
+                let now = fence()?;
+                if now >= *expires_at {
+                    return Err(Error::Expired);
+                }
+                if state.coordinator.get(task).is_some_and(|control| {
+                    control.status != CoordinatorStatus::Active || control.directive.is_some()
+                }) {
+                    return Err(Error::Fenced);
+                }
+                if state.idempotency_records.contains_key(idempotency) {
+                    let claim = state.claims.get(task).ok_or(Error::UnknownTask)?;
+                    if claim.cancelled {
+                        return Err(Error::Cancelled);
+                    }
+                    if claim.generation != *generation
+                        || claim.owner != *owner
+                        || claim.expires_at != *expires_at
+                        || state.paths.get(task) != Some(paths)
+                    {
+                        return Err(Error::Fenced);
+                    }
+                    if state.revisions.get(task) != Some(revision) {
+                        return Err(Error::StaleRevision);
+                    }
+                }
+                Ok(now)
+            },
+            |access| access.sync_parent(),
+        )
+    }
+
+    fn append_checked(
+        &self,
+        event: &Event,
+        check: impl FnOnce(&State) -> Result<u64, Error>,
+        sync_parent: impl FnOnce(&JournalAccess) -> Result<(), Error>,
+    ) -> Result<AppendReceipt, Error> {
         let access = JournalAccess::new(&self.path)?;
         let _lock = JournalLock::acquire(&access)?;
         let mut state = self.replay_unlocked(&access)?;
+        let now = check(&state)?;
         if let Some(key) = idempotency_key(event) {
             if let Some((previous_event, receipt)) = state.idempotency_records.get(key) {
                 if previous_event == event {
@@ -1173,6 +1249,9 @@ impl State {
                 }
                 if admission.as_ref().is_some_and(|evidence| {
                     evidence.schema != admission_adapter::ADMISSION_EVIDENCE_SCHEMA
+                        || evidence.authority_scope_sha256.as_ref().is_some_and(|s| {
+                            s.len() != 64 || !s.bytes().all(|c| c.is_ascii_hexdigit())
+                        })
                         || evidence.operator_approval_ref.trim().is_empty()
                         || evidence.operator_approval_ref.trim() != evidence.operator_approval_ref
                         || evidence.operator_approval_ref.chars().any(char::is_control)
