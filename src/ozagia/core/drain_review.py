@@ -1,0 +1,190 @@
+"""Cross-check published review indexes before reporting an offline drain."""
+
+import json
+
+from ozagia.core.bootstrap_review import read_record
+from ozagia.core.work_generation import digest
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def portfolio_index(graph, queue, latest):
+    snap = graph["snapshot_digest"]
+    require(
+        queue["snapshot_digest"] == latest["snapshot"] == snap
+        and latest["selected"] is None
+        and latest["dispatch_authorized"] is False,
+        "changed selection scope",
+    )
+    tasks = {t["id"]: t for t in graph["tasks"]}
+    members = {m["id"]: m["revision"] for m in graph["members"]}
+    counts = {k: len(queue[k]) for k in ("blocked", "unknown", "verified_done", "candidates")}
+    require(
+        len(tasks) == len(graph["tasks"]) == sum(counts.values())
+        and counts == latest["queue"]
+        and len(members) == len(graph["members"])
+        and not queue["ambiguous"],
+        "incomplete queue",
+    )
+    seen = set()
+    for group in counts:
+        for row in queue[group]:
+            key = row["id"]
+            task = tasks[key]
+            # The queue can conservatively classify a blocked graph task as unknown.
+            require(
+                key not in seen
+                and all(
+                    row[k] == task[k]
+                    for k in ("project", "source_revision_state", "status", "blockers")
+                )
+                and (
+                    row["readiness"] == task["readiness"]
+                    or (group, row["readiness"], task["readiness"])
+                    == ("unknown", "unknown", "blocked")
+                ),
+                "changed queue entry",
+            )
+            seen.add(key)
+    candidates = latest["candidates"]
+    require(
+        set(candidates) == {r["id"] for r in queue["candidates"]}, "changed candidate inventory"
+    )
+    for key, report in candidates.items():
+        task = tasks[key]
+        require(
+            report["ok"] is True
+            and report["task"] == task
+            and report["snapshot"] == snap
+            and report["revision"] == members[task["project"]]
+            and report["mode"] == "review only"
+            and report["dispatch_authorized"] is False
+            and not report["blockers"]
+            and not task["blockers"]
+            and task["readiness"] == "unknown"
+            and task["source_revision_state"] == "current",
+            "unbound candidate",
+        )
+    return digest([queue, candidates])
+
+
+def review_index(impl, queue, diagnoses, read):
+    stages = {}
+    refs = {}
+    for task, row in impl["requirements"].items():
+        stages.setdefault(row["stage"], []).append(task)
+        if row["stage"] == "review_required":
+            refs[task] = [row[x] for x in ("check", "proposal", "verification")]
+        if task.startswith("ozmastudio:"):
+            require(row["stage"] == "design_only", "Studio restriction changed")
+    require(queue["engineering"] == stages, "changed engineering queue")
+    key = impl.get("proposal_reconciliation")
+    require(queue.get("proposal_reconciliation") == key, "stale proposal review")
+    if key:
+        record = read(key, "proposal-reconciliation-v1")
+        result = record["result"]
+        require(
+            set(record["scope"]["parents"])
+            == {impl["combined_ranges"]} | {k for triple in refs.values() for k in triple}
+            and set(result["links"]) == set(refs)
+            and result["verified"] is True
+            and result["acceptance"] is None,
+            "changed proposal review inventory",
+        )
+        for task, (_, proposal, verification) in refs.items():
+            link = result["links"][task]
+            require(
+                (link["proposal"], link["verification"]) == (proposal, verification),
+                "swapped proposal link",
+            )
+    for field, task, kind in [
+        ("offline_report", "ozmaos:ozmads:D11", "operator-summary-check-v1"),
+        ("write_prerequisites", "ozagia:ozagia-ui-001:G0", "write-gate-check-v1"),
+    ]:
+        row = impl["requirements"].get(task, {})
+        expected = (
+            row.get("scope") == "offline report only"
+            if field == "offline_report"
+            else bool(row.get("write_gate"))
+        )
+        require((field in queue) == expected, "missing or unexpected review link")
+        if not expected:
+            continue
+        link = queue[field]
+        check = read(link["verification"], kind)
+        require(
+            all(row[k] == link[k] for k in ("observation", "verification"))
+            and link["observation"] in check["scope"]["parents"]
+            and check["result"]["verified"] is True,
+            "unbound review link",
+        )
+        if field == "write_prerequisites":
+            require(
+                check["result"]["gate"] == queue["write_gate"]["id"] == row["write_gate"]
+                and check["result"]["missing_ci"] == link["missing_ci"] == row["missing_ci"],
+                "changed write prerequisites",
+            )
+    classification = diagnoses.get("classification")
+    if classification:
+        record = read(classification, "control-classification-v1")
+        result = record["result"]
+        require(
+            set(record["scope"]["parents"]) == set(result["items"]) == set(diagnoses["findings"])
+            and result["coverage_credit"] is False,
+            "changed control classification",
+        )
+        for k, ref in diagnoses["findings"].items():
+            require(
+                all(result["items"][k][f] == v for f, v in ref.items()),
+                "changed diagnostic reference",
+            )
+    return digest([impl, queue, diagnoses])
+
+
+def audit(state, portfolio, snapshot, runtime, observed):
+    def load(root, name):
+        return json.loads((root / (name + ".json")).read_bytes())
+
+    def read(key, kind):
+        record = read_record(state / ("generated-" + snapshot), key, snapshot)
+        require(
+            record["scope"]["kind"] == kind and observed.get(key) == record["digest"],
+            "inactive review record",
+        )
+        return record
+
+    latest, impl, queue, diagnoses, review = [
+        load(state, name)
+        for name in ("latest", "implementation", "decision-queue", "diagnoses", "handover-review")
+    ]
+    for report in (latest, impl, queue, diagnoses, review):
+        require(
+            report["snapshot"] == snapshot
+            and report.get("approval") is None
+            and report["dispatch_authorized"] is False
+            and report.get("live_handover", False) is False,
+            "unexpected authority or snapshot",
+        )
+    require(
+        queue["pins"] == review["pins"]
+        and review["pins"]["runtime"] == runtime
+        and queue["packet_verified"] is review["packet_verified"]
+        and queue["independent_review"] == review["gate_packet"]
+        and queue["packet_check"] == review["packet_check"],
+        "stale packet index",
+    )
+    selection = portfolio_index(load(portfolio, "graph"), load(portfolio, "queue"), latest)
+    if not queue["packet_verified"]:
+        return dict(selection=selection, review=None)
+    check = read(queue["packet_check"], "gate-packet-check-v1")
+    require(
+        check["result"]["verified"] is True
+        and check["result"]["packet"] == queue["independent_review"]
+        and check["result"]["write_gate"] == queue["write_gate"]
+        and queue["write_gate"]["id"] == review["write_gate"],
+        "unbound packet",
+    )
+    return dict(selection=selection, review=review_index(impl, queue, diagnoses, read))
