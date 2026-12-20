@@ -49,6 +49,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_media_declarations[{fault}]" for fault in (
+            "valid", "converter", "method", "duplicate", "receiver", "handler", "file", "dynamic", "extra"
+        )),
         "test_media_impact_cannot_promote_advisory_link",
         *(f"test_media_impact_inventory[{fault}]" for fault in (
             "path", "method", "duplicate", "id", "history", "count", "signoff"

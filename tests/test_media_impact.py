@@ -4,6 +4,82 @@ from ozagia.core import media_impact as m
 
 
 @pytest.mark.parametrize(
+    "fault",
+    [
+        "valid",
+        "converter",
+        "method",
+        "duplicate",
+        "receiver",
+        "handler",
+        "file",
+        "dynamic",
+        "extra",
+    ],
+)
+def test_media_declarations(fault):
+    path = "/hls/{id}/{asset_path:path}"
+    source = """raise RuntimeError("must not import")
+@app.api_route("/content",methods=["GET","HEAD"])
+async def content(): pass
+@app.get("/hls/{id}/{asset_path:path}")
+async def serve(): pass
+"""
+    manifest = dict(
+        routes=[dict(path="/content", methods=["GET", "HEAD"]), dict(path=path, methods=["GET"])]
+    )
+    data = dict(
+        media_owned_paths=[
+            dict(
+                path="/content",
+                methods=["get", "head"],
+                location="controller/api.py:1",
+                handler="content",
+            ),
+            dict(
+                path="/hls/{id}/{asset_path}",
+                methods=["get"],
+                location="controller/api.py:2",
+                handler="serve",
+            ),
+        ],
+        jellyfin_compat_handlers_missing_from_both_openapi_specs=[],
+    )
+    if fault == "converter":
+        source = source.replace(":path", "")
+    elif fault == "method":
+        source = source.replace("HEAD", "POST")
+    elif fault == "duplicate":
+        source += source
+    elif fault == "receiver":
+        source = source.replace("app.get", "other.get")
+    elif fault == "handler":
+        source = source.replace("serve", "wrong")
+    elif fault == "file":
+        data["media_owned_paths"][1]["location"] = "other.py:2"
+    elif fault == "dynamic":
+        source = source.replace('["GET","HEAD"]', "methods()")
+    elif fault == "extra":
+        source = source.replace('"HEAD"', '"HEAD","POST"')
+    args = manifest, data, {"controller/api.py": source}
+    if fault == "valid":
+        result = m.declarations(*args)
+        assert result["operations"] == 3 and result["converters"] == [
+            dict(
+                inventory="/hls/{id}/{asset_path}",
+                manifest=path,
+                method="GET",
+                source="controller/api.py",
+                line=4,
+                handler="serve",
+            )
+        ]
+    else:
+        with pytest.raises(ValueError):
+            m.declarations(*args)
+
+
+@pytest.mark.parametrize(
     "fault", ["path", "method", "duplicate", "id", "history", "count", "signoff"]
 )
 def test_media_impact_inventory(fault):

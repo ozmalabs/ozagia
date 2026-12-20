@@ -1,5 +1,6 @@
 """Trace the unresolved advisory media link without adding a scheduling edge."""
 
+import ast
 from collections import Counter
 from hashlib import sha256
 import json
@@ -14,7 +15,11 @@ from ozagia.core.work_generation import digest
 
 SOURCE = "ozma-sdk-coherence:interface-intent:I2"
 TARGET = "ozma-media:media-fulfilment:R-media.impl"
-KIND = "media-impact-review-v1"
+KIND = "media-impact-review-v2"
+SOURCES = {
+    "controller/api.py": "ac232adc9e79b3decd89df41a6c418554cf73135fb837aa284e1cadbe8aba340",
+    "controller/jellyfin_compat.py": "fc69a917a2ae4a72a20434d9d13e9f819da25bedc9f7f32a92b5c628b3038b93",
+}
 FILES = {
     "docs/controller-capability-migration-plan.md": "beffccf06aa4024939d16458a59a6a55c10ac87637f73329ffca2a63a447e084",
     "docs/media-fulfilment-plan.md": "72848fc031b02411299568f3c6d05206aed04ea706e26f12cc38028b607d665a",
@@ -73,6 +78,71 @@ def compare(manifest, data, signoff, history):
     )
 
 
+def declarations(manifest, data, sources):
+    """Check literal decorators, without importing the controller or assuming route precedence."""
+    routes = {(r["path"], method) for r in manifest["routes"] for method in r["methods"]}
+    paths = {p for p, _ in routes}
+    declared = {}
+    for filename, source in sources.items():
+        receiver = "app" if filename == "controller/api.py" else "router"
+        for node in ast.walk(ast.parse(source)):
+            if not isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)):
+                continue
+            for dec in node.decorator_list:
+                if not (
+                    isinstance(dec, ast.Call)
+                    and isinstance(dec.func, ast.Attribute)
+                    and isinstance(dec.func.value, ast.Name)
+                    and dec.func.value.id == receiver
+                    and dec.args
+                    and isinstance(dec.args[0], ast.Constant)
+                    and dec.args[0].value in paths
+                ):
+                    continue
+                path = dec.args[0].value
+                methods = [dec.func.attr.upper()]
+                if dec.func.attr == "api_route":
+                    (values,) = [kw.value for kw in dec.keywords if kw.arg == "methods"]
+                    require(
+                        isinstance(values, (ast.List, ast.Tuple))
+                        and all(isinstance(v, ast.Constant) for v in values.elts)
+                    )
+                    methods = [v.value for v in values.elts]
+                for method in methods:
+                    require((path, method) not in declared)
+                    declared[path, method] = dict(
+                        source=filename, line=dec.lineno, handler=node.name
+                    )
+    require(declared.keys() == routes)
+    compared = set()
+    differences = []
+    for item in (
+        data["media_owned_paths"] + data["jellyfin_compat_handlers_missing_from_both_openapi_specs"]
+    ):
+        path = item["path"]
+        literal = path
+        if path.endswith("/{asset_path}") and "/hls/" in path:
+            literal = path.removesuffix("{asset_path}") + "{asset_path:path}"
+        handlers = set()
+        for method in item["methods"] if "methods" in item else [item["method"]]:
+            key = literal, method.upper()
+            require(key in declared and key not in compared)
+            compared.add(key)
+            ref = declared[key]
+            require(ref["source"] == item["location"].split(":")[0])
+            handlers.add(ref["handler"])
+            if path != literal:
+                differences.append(dict(inventory=path, manifest=literal, method=key[1], **ref))
+        require(sorted(handlers) == sorted(item["handler"].split(", ")))
+    require(compared == routes)
+    return dict(
+        scope="literal decorators only",
+        operations=len(compared),
+        converters=differences,
+        declarations_digest=digest([[*k, declared[k]] for k in sorted(declared)]),
+    )
+
+
 def inspect(graph, proposal, check):
     links = [e for e in graph["edges"] if e["from"] == SOURCE and e["to"] == TARGET]
     require(
@@ -90,7 +160,7 @@ def inspect(graph, proposal, check):
 
     def text(name):
         raw = original(Path(member["root"]), "cat-file", "blob", inventory.PIN + ":" + name)
-        require(sha256(raw).hexdigest() == FILES[name])
+        require(sha256(raw).hexdigest() == (FILES | SOURCES)[name])
         return raw.decode()
 
     controller, media, signoff, manifest, data = map(text, FILES)
@@ -101,12 +171,11 @@ def inspect(graph, proposal, check):
         "controller-capability-migration-plan.md" in media
         and "`R-media.impl`" in media.splitlines()[10]
     )
-    comparison = compare(
-        json.loads(manifest, object_pairs_hook=_unique)["manifest"],
-        json.loads(data, object_pairs_hook=_unique),
-        signoff,
-        proposal["history"],
-    )
+    manifest = json.loads(manifest, object_pairs_hook=_unique)["manifest"]
+    data = json.loads(data, object_pairs_hook=_unique)
+    comparison = compare(manifest, data, signoff, proposal["history"])
+    source_check = declarations(manifest, data, {name: text(name) for name in SOURCES})
+    source_check["sources"] = SOURCES
     return dict(
         link=links[0],
         revision=inventory.PIN,
@@ -115,6 +184,7 @@ def inspect(graph, proposal, check):
         media_line=11,
         declared_needs=row.split("|")[4].strip().split(", "),
         comparison=comparison,
+        source_check=source_check,
         status="source_review_required",
         scheduling_effect="none",
         approval=None,
@@ -134,6 +204,7 @@ def register(work, stages, graph):
         KIND,
         [FILES, digest(Path(__file__).read_text())],
         lambda: inspect(graph, *(work.results[k] for k in parents)),
+        heavy=True,
         parents=parents,
     )
     if key in work.results:
