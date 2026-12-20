@@ -4,6 +4,27 @@
 
 ## Follow-up: read-only dependent execution
 
+### Disposable rollback after consumption
+
+After the producer and consumer jobs, `connected-rollback-v1` takes a private
+copy of the journal, product and single transaction backup. The copy's journal
+must be owner-only. The driver validates the backed-up bytes against the start
+event and the product against the verified finish before restoring via
+`edit.txn`. It exits with code 74 before acknowledging the restore. Fresh
+clients must refuse `consume` and `resume` because the working bytes have
+changed. The historical verdict stays in the journal. The host checks the
+original and reverse backup, unchanged journal and restored product at drain
+and restart. This tests a disposable file restore, not owner release or a
+production rollback. The original producer directory remains intact.
+
+The expanded run passed ten connected tests, seven scheduling/backup tests,
+twelve drain tests and three native DAG tests. Include `tests/test_connected_fixture.py`
+in the pytest command below. The first scratch copy inherited group-write
+permissions and the Rust reader refused it. The final copy is created with
+mode 0600; the journal reader and its policy are unchanged.
+
+### Earlier consumer results
+
 The original six-test result below describes commit `0c525922`. The follow-up
 adds three connected tests. It checks G09's full `G06, G07` prerequisite list
 and G06's verified status and SDK pin **at historical import**. After the

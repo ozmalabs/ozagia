@@ -85,6 +85,27 @@ def test_changed_effect_and_journal_only_replay(interrupted):
     assert "CorruptJournal" in client(interrupted, "replay", code=1)
 
 
+def test_rollback_copy_refuses_stale_verdict_and_second_restore(interrupted):
+    from ozagia.core.connected_fixture import inspect, only_backup, ORIGINAL, PRODUCT, restored
+
+    product = interrupted / "consumer.json"
+    result = client(interrupted, "resume")
+    proof = inspect(interrupted)
+    backup = only_backup(interrupted, ORIGINAL)
+    backup.rename(interrupted / "fixture-original.bin")
+    (interrupted / ".ozagia").rename(interrupted / "old-state")
+    client(interrupted, "restore-copy", code=74)
+    assert product.read_bytes() == b"{}\n"
+    assert restored(interrupted, proof)["prior"] == PRODUCT
+    assert client(interrupted, "replay") == result
+    before = product.stat()
+    for action in ("consume", "resume"):
+        assert "changed effect" in client(interrupted, action, code=1)
+    assert "already attempted" in client(interrupted, "restore-copy", code=1)
+    assert product.stat().st_ino == before.st_ino
+    assert restored(interrupted, proof)["restored"] == ORIGINAL
+
+
 def test_rejection(interrupted):
     (interrupted / "consumer.json").write_bytes(b'{"ci":"passed"}')
     result = client(interrupted, "resume")

@@ -33,6 +33,13 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
 
     monkeypatch.setattr(fixture, "produce", produce)
     monkeypatch.setattr(fixture, "consume", consume)
+
+    def rollback(work, key, check, *args):
+        assert work.results[key]["done"] and work.results[check]["verified"]
+        calls.append("rollback")
+        return dict(verified=True)
+
+    monkeypatch.setattr(fixture, "rollback", rollback)
     assert register() is None and not work.pending
     work.results.update({name: dict(verified=True) for name in checks})
     work.results.update(
@@ -56,14 +63,35 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
             )
         },
     )
-    for step in ("producer", "consumer"):
+    for step in ("producer", "consumer", "rollback"):
         assert register() is None and len(work.pending) == 1
         job = next(iter(work.pending.values()))[0]
         assert job["demand"]["heavy"] == 1 and job["pools"] == ["offline"]
         assert work.execute() and calls[-1] == step
     link = register()
     assert link["producer"] != link["consumer"] and not work.execute()
-    assert calls == ["producer", "consumer"]
+    assert calls == ["producer", "consumer", "rollback"]
+
+
+@pytest.mark.parametrize("fault", ["missing", "duplicate", "symlink", "changed"])
+def test_rollback_requires_one_exact_local_backup(tmp_path, fault):
+    folder = tmp_path / ".ozagia/edits/backups"
+    folder.mkdir(parents=True)
+    path = folder / "first_consumer.json"
+    path.write_bytes(b"{}\n")
+    assert fixture.only_backup(tmp_path, fixture.ORIGINAL) == path
+    if fault == "missing":
+        path.unlink()
+    elif fault == "duplicate":
+        (folder / "second_consumer.json").write_bytes(b"{}\n")
+    elif fault == "changed":
+        path.write_bytes(b"other")
+    else:
+        target = tmp_path / "other"
+        path.rename(target)
+        path.symlink_to(target)
+    with pytest.raises(ValueError):
+        fixture.only_backup(tmp_path, fixture.ORIGINAL)
 
 
 def test_missing_or_stale_links_fail_closed(tmp_path):

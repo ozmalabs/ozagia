@@ -274,6 +274,31 @@ def recover(action):
     )
 
 
+def restore_copy():
+    # The caller supplies only a disposable copy, never the producer directory.
+    original = Path("fixture-original.bin")
+    require(
+        original.is_file() and not original.is_symlink() and original.read_bytes() == b"{}\n",
+        "invalid backup",
+    )
+    require(not Path(".ozagia").exists() and not Path(".ozagia").is_symlink(), "already attempted")
+    state = recover("read")
+    require(state["verified_fixture"] and state["ready"] == ["G09"], "uncommitted fixture")
+    require(
+        state["rows"][1]["data"]["workspace"] == sha(original.read_bytes()), "wrong initial bytes"
+    )
+    src = txn.read_source(
+        Path.cwd(), str(PRODUCT), suffixes=(".json",), max_bytes=4096, error_cls=ValueError
+    )
+    txn.check_base(src, state["rows"][2]["data"]["workspace"], ValueError)
+    backup = txn.write_source(Path.cwd(), src, original.read_bytes().decode(), error_cls=ValueError)
+    require(
+        Path(backup).read_bytes() == src.raw and PRODUCT.read_bytes() == original.read_bytes(),
+        "rollback mismatch",
+    )
+    os._exit(74)  # interrupt before the host learns whether restoration finished
+
+
 if __name__ == "__main__":
     require(Path.cwd().stat().st_mode & 0o777 == 0o700, "private fixture only")
     os.environ.pop("OZAGIA_STATE_DIR", None)
@@ -283,6 +308,8 @@ if __name__ == "__main__":
     action = sys.argv[1]
     if action == "begin":
         begin(Path(sys.argv[2]))
+    elif action == "restore-copy":
+        restore_copy()
     elif action == "revoke":
         print(json.dumps(journal("revoke")))
     elif action in ("read", "resume", "replay", "consume"):

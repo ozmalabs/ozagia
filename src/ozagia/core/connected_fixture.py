@@ -135,6 +135,8 @@ def client(root, runtime, target, action, *args, code=0):
     require(proc.returncode == code)
     if not code:
         return json.loads(proc.stdout)
+    if code == 1:
+        require(not proc.stdout and proc.stderr.rstrip().endswith(b"ValueError: changed effect"))
 
 
 def produce(root, runtime, target, portfolio):
@@ -219,6 +221,77 @@ def consume(work, key, runtime, target):
     )
 
 
+ORIGINAL = sha256(b"{}\n").hexdigest()
+
+
+def only_backup(root, expected):
+    folder = root / ".ozagia/edits/backups"
+    require(folder.resolve() == folder and folder.is_dir())
+    files = list(folder.iterdir())
+    require(
+        len(files) == 1
+        and files[0].name.endswith("_consumer.json")
+        and file_hash(files[0]) == expected
+    )
+    return files[0]
+
+
+def restored(root, proof):
+    require(root.resolve() == root and root.stat().st_mode & 0o777 == 0o700)
+    require(
+        file_hash(root / "g07-fixture.jsonl") == proof["journal"]
+        and file_hash(root / "fixture-original.bin") == ORIGINAL
+        and file_hash(root / "consumer.json") == ORIGINAL
+    )
+    only_backup(root, PRODUCT)
+    return dict(
+        verified=True,
+        original=ORIGINAL,
+        restored=ORIGINAL,
+        prior=PRODUCT,
+        journal=proof["journal"],
+        stale_consumption="refused",
+        scope=LABEL,
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def rollback(work, key, check, runtime, target):
+    source = work.state / ("connected-" + key)
+    proof = inspect(source)
+    require(
+        work.results[key] == proof
+        and work.results[check]["producer"] == key
+        and work.results[check]["verified"] is True
+    )
+    original = only_backup(source, ORIGINAL)
+    root = work.state / ("rollback-" + check)
+    root.mkdir(mode=0o700)
+    for name, path in [
+        ("consumer.json", source / "consumer.json"),
+        ("g07-fixture.jsonl", source / "g07-fixture.jsonl"),
+        ("fixture-original.bin", original),
+    ]:
+        with os.fdopen(
+            os.open(root / name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb"
+        ) as out:
+            out.write(path.read_bytes())
+            out.flush()
+            os.fsync(out.fileno())
+    require(inspect(root) == proof)
+    client(root, runtime, target, "restore-copy", code=74)
+    product = (root / "consumer.json").stat()
+    for action in ("consume", "resume"):
+        client(root, runtime, target, action, code=1)
+    current = (root / "consumer.json").stat()
+    require((product.st_ino, product.st_mtime_ns) == (current.st_ino, current.st_mtime_ns))
+    require(inspect(source) == proof)
+    return restored(root, proof)
+
+
 def audit_link(state, snapshot, impl, queue, read):
     link = queue.get("connected_fixture")
     require(link == impl.get("connected_fixture"))
@@ -235,6 +308,12 @@ def audit_link(state, snapshot, impl, queue, read):
     )
     consumer = read(link["consumer"], "connected-consumer-v1")
     proof = inspect(state / ("connected-" + key))
+    only_backup(state / ("connected-" + key), ORIGINAL)
+    drill = read(link["rollback"], "connected-rollback-v1")
+    require(
+        drill["scope"]["parents"] == {key: producer["digest"], link["consumer"]: consumer["digest"]}
+        and drill["result"] == restored(state / ("rollback-" + link["consumer"]), proof)
+    )
     result = consumer["result"]
     require(
         producer["result"] == proof
@@ -296,4 +375,14 @@ def register(work, impl, checks, pins, runtime, target, portfolio):
     )
     if check in work.results:
         require(work.results[check]["verified"] is True)
-        return dict(producer=key, consumer=check, scope=LABEL)
+        drill = work.add(
+            "ozagia-bootstrap",
+            "connected-rollback-v1",
+            [scope, ORIGINAL],
+            lambda: rollback(work, key, check, runtime, target),
+            heavy=True,
+            parents=[key, check],
+        )
+        if drill in work.results:
+            require(work.results[drill]["verified"] is True)
+            return dict(producer=key, consumer=check, rollback=drill, scope=LABEL)
