@@ -253,6 +253,45 @@ def test_receipt_repair(monkeypatch, fault):
         m.validate(parent, result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'error', 'scope', 'grant', 'patch', 'symlink', 'duplicate'])
+def test_storage_delivery(tmp_path, fault):
+    from copy import deepcopy
+    from hashlib import sha256
+    from ozagia.core import storage_delivery as m
+
+    patch = b'private patch'
+    path = tmp_path / 'storage.patch'
+    if fault in ('symlink', 'duplicate'):
+        if fault == 'symlink':
+            path.symlink_to(tmp_path / 'absent')
+        else:
+            m.export(path, patch)
+        with pytest.raises(FileExistsError):
+            m.export(path, patch)
+        return
+    parent = dict(baseline=['a'], controls={'34': dict(failures=1, failed_tests=['b']), '48': {}})
+    check = dict(baseline=['a', 'b'], control=dict(failures=2, failed_tests=[m.repair.CASE, 'b']))
+    expected = dict(baseline=['a'], expanded=['a', 'b'], controls={'34': check['control'], '48': check['control']})
+    result = dict(comparisons={k: deepcopy(expected) for k in (m.REV, m.NEW)}, files={'a': 'hash'},
+                  patch=sha256(patch).hexdigest(), excluded=[29], coverage_credit=False,
+                  publication_authorized=False, scope='private SDK test patch only', **m.LIMITS)
+    if fault == 'missing':
+        del result['comparisons'][m.NEW]
+    elif fault == 'error':
+        result['comparisons'][m.REV]['controls']['34']['errors'] = ['a']
+    elif fault == 'scope':
+        result['files']['extra'] = 'other'
+    elif fault == 'grant':
+        result['publication_authorized'] = True
+    elif fault == 'patch':
+        patch += b'changed'
+    if fault == 'valid':
+        m.validate(parent, check, patch, {'a': 'hash'}, result)
+    else:
+        with pytest.raises(ValueError):
+            m.validate(parent, check, patch, {'a': 'hash'}, result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
