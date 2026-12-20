@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_candidate_preparation[{fault}]" for fault in ('prepared','published','blocked','unconfirmed','changed','grant','hardlink','replacement','next_version')),
         *(f"test_candidate_event_version[{fault}]" for fault in ('valid','missing','duplicate','wrong_version','wrong_stream','stale','grant','other_task','legacy','lost_row')),
         *(f"test_selection_inventory[{fault}]" for fault in ('versions','missing_start','extra_start','duplicate','unselected','parent','same_batch','stream','authority','lost_version','missing_control','unknown')),
         *(f"test_followup_history[{fault}]" for fault in ('valid','lost','duplicate','parent','grant','scope','evidence','no_log','blocked','interrupt','summary','wrong_pool')),

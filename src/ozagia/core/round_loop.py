@@ -74,14 +74,16 @@ def tick(state, audit, queue, packets, jobs, worker, *, plans=None):
                     raise ValueError('missing original observation')
                 evidence = result['result']
                 if (result['revision'] != packets[selected]['revision'] or not result['inputs']
+                        or result['executed'] is not (result['status']=='suite_passed')
+                        or type(evidence['failures']) is not int or evidence.get('failed_tests')
                         or type(evidence['count']) is not int or evidence['count'] < 1
                         or evidence['errors'] != [] or evidence['failures'] != 0):
                     raise ValueError('missing suite evidence')
+            json.dumps(result,allow_nan=False)
             entry.update(status=result['status'], evidence=result)
         except Exception as exc:
             entry.update(status='blocked', error=type(exc).__name__)
-        save(record, entry)
-        history.finish(record.stem)
+        history.complete(record.stem,entry)
         p['disposition'] = entry['status']
     report = dict(snapshot=snapshot, selected=selected, candidates=review, dispatch_authorized=False,
                   profile=audit['qwen_review_profile'], queue=audit['queue'])

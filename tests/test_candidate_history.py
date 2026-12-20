@@ -112,3 +112,74 @@ def test_missing_initialization_requires_reconciliation(tmp_path):
     with pytest.raises(ValueError):
         run(tmp_path, calls)
     assert calls == ["v"]
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
+        "prepared",
+        "published",
+        "blocked",
+        "unconfirmed",
+        "changed",
+        "grant",
+        "hardlink",
+        "replacement",
+        "next_version",
+    ],
+)
+def test_candidate_preparation(tmp_path, monkeypatch, fault):
+    from ozagia.core import round_loop
+
+    key = identity("s", "x", "v")
+    path = tmp_path / (key + ".json")
+    calls = []
+
+    def interrupt(target, data):
+        save(target, data)
+        if target == path and data.get("status") != "running" and fault == "published":
+            raise SystemExit(2)
+        if fault != "published" and "prepared" in data.get("jobs", {}).get(key, {}):
+            raise SystemExit(2)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(round_loop, "save", interrupt)
+        with pytest.raises(SystemExit):
+            run(tmp_path, calls, fail=fault == "blocked")
+    history = next(tmp_path.glob("candidate-starts-*.json"))
+    before = history.read_bytes(), path.read_bytes()
+    CandidateHistory(tmp_path, "s", None)
+    assert before == (history.read_bytes(), path.read_bytes())
+    doc = json.loads(before[0])
+    item = doc["jobs"][key]
+    if fault == "unconfirmed":
+        save(path, item.pop("prepared"))
+        item.pop("product")
+        item.pop("running_sha256")
+        save(history, doc)
+    elif fault == "changed":
+        item["prepared"]["evidence"]["extra"] = True
+        save(history, doc)
+    elif fault == "grant":
+        item["prepared"]["dispatch_authorized"] = 0
+        save(history, doc)
+    elif fault == "hardlink":
+        (tmp_path / "alias").hardlink_to(path)
+    elif fault == "replacement":
+        path.write_bytes(before[1] + b" ")
+    elif fault == "next_version":
+        run(tmp_path, calls, "v2")
+        assert (
+            calls == ["v", "v2"] and "prepared" not in json.loads(history.read_bytes())["jobs"][key]
+        )
+        return
+    else:
+        for _ in range(2):
+            assert run(tmp_path, calls)["selected"] is None
+        final = json.loads(history.read_bytes())["jobs"][key]
+        assert final["status"] == ("blocked" if fault == "blocked" else "review_required")
+        assert "prepared" not in final and calls == ["v"]
+        return
+    with pytest.raises(ValueError):
+        run(tmp_path, calls)
+    assert calls == ["v"]

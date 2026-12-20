@@ -15,6 +15,57 @@ def require(ok):
         raise ValueError("unreconciled candidate history")
 
 
+def _bytes(row):
+    return json.dumps(row, indent=2, allow_nan=False).encode()
+
+
+def _running(snapshot, task):
+    return dict(snapshot=snapshot, task=task, status="running", dispatch_authorized=False)
+
+
+def _validate(row, snapshot, item):
+    status = row["status"]
+    require(
+        row["snapshot"] == snapshot
+        and row["task"] == item["task"]
+        and row["dispatch_authorized"] is False
+        and row.get("approval") is None
+        and status
+        in (
+            "running",
+            "blocked",
+            "interrupted: review before retry",
+            "review_required",
+            "suite_passed",
+            "suite_reused",
+        )
+    )
+    if status in ("review_required", "suite_passed", "suite_reused") or "evidence" in row:
+        ev = row["evidence"]
+        require(
+            ev["task"] == item["task"]
+            and ev["snapshot"] == snapshot
+            and ev["status"] == status
+            and ev["approval"] is None
+            and ev["dispatch_authorized"] is False
+            and (item["revision"] is None or ev["revision"] == item["revision"])
+        )
+        if status in ("suite_passed", "suite_reused"):
+            result = ev["result"]
+            require(
+                ev["inputs"]
+                and ev["executed"] is (status == "suite_passed")
+                and type(result["count"]) is int
+                and result["count"] > 0
+                and result["errors"] == []
+                and type(result["failures"]) is int
+                and result["failures"] == 0
+                and not result.get("failed_tests")
+            )
+            if status == "suite_reused":
+                require(ev["source_snapshot"] and ev["source_sha256"])
+
+
 class CandidateHistory:
     def __init__(self, state, snapshot, save):
         self.state = state
@@ -29,7 +80,9 @@ class CandidateHistory:
         self.legacy = {}
         if self.path.exists():
             require(self.marker.exists())
-            data = json.loads(self.path.read_bytes())
+            from ozagia.core.renewal_review import _read, _unique
+
+            data = json.loads(_read(state, self.path.name), object_pairs_hook=_unique)
             require(
                 data["snapshot"] == snapshot
                 and data["dispatch_authorized"] is False
@@ -99,36 +152,37 @@ class CandidateHistory:
             os.close(fd)
 
     def check(self, key, item):
+        from ozagia.core.renewal_review import _read, _unique
+
         path = self.state / (key + ".json")
         require(path.is_file() and not path.is_symlink())
-        raw = path.read_bytes()
-        row = json.loads(raw)
-        require(
-            row["snapshot"] == self.snapshot
-            and row["task"] == item["task"]
-            and row["dispatch_authorized"] is False
-            and row.get("approval") is None
-            and row["status"]
-            in (
-                "running",
-                "blocked",
-                "interrupted: review before retry",
-                "review_required",
-                "suite_passed",
-                "suite_reused",
-            )
-        )
-        if item.get("sha256") is not None:
-            require(item["sha256"] == sha256(raw).hexdigest() and item["status"] == row["status"])
-        if row["status"] in ("review_required", "suite_passed", "suite_reused"):
-            ev = row["evidence"]
+        raw = _read(self.state, path.name)
+        row = json.loads(raw, object_pairs_hook=_unique)
+        _validate(row, self.snapshot, item)
+        if "prepared" in item:
+            prepared = item["prepared"]
+            _validate(prepared, self.snapshot, item)
             require(
-                ev["task"] == item["task"]
-                and ev["snapshot"] == self.snapshot
-                and ev["status"] == row["status"]
-                and ev["approval"] is None
-                and ev["dispatch_authorized"] is False
-                and (item["revision"] is None or ev["revision"] == item["revision"])
+                set(item)
+                == {"task", "version", "revision", "prepared", "product", "running_sha256"}
+                and prepared["status"] != "running"
+                and item["product"] == sha256(_bytes(prepared)).hexdigest()
+                and (
+                    (
+                        row["status"] == "running"
+                        and set(row) == set(_running(self.snapshot, item["task"]))
+                        and sha256(raw).hexdigest() == item["running_sha256"]
+                    )
+                    or raw == _bytes(prepared)
+                )
+            )
+        elif item.get("sha256") is not None:
+            require(item["sha256"] == sha256(raw).hexdigest() and item["status"] == row["status"])
+        elif key in self.rows:
+            require(
+                set(item) == {"task", "version", "revision"}
+                and row["status"] == "running"
+                and set(row) == set(_running(self.snapshot, item["task"]))
             )
         return row
 
@@ -139,8 +193,10 @@ class CandidateHistory:
         item = dict(task=task, version=version, revision=revision)
         previous = self.rows.get(key)
         if previous is None and not path.exists():
-            for prior in self.rows.values():
+            for prior_key, prior in self.rows.items():
                 if prior["task"] == task:
+                    if "prepared" in prior:
+                        self.publish(prior_key)
                     require(
                         prior.get("status") in ("review_required", "suite_passed", "suite_reused")
                     )
@@ -153,13 +209,19 @@ class CandidateHistory:
             require(all(previous[k] == v for k, v in item.items()))
             item = previous
         row = self.check(key, item)
+        if "prepared" in item:
+            return self.publish(key)
         if row["status"] == "running":
-            row["status"] = "interrupted: review before retry"
-            self.save(path, row)
+            require(previous is not None)
+            return self.complete(
+                key, dict(_running(self.snapshot, task), status="interrupted: review before retry")
+            )
         if "sha256" not in item:
-            self.legacy.pop(key, None)
-            self.rows[key] = item
-            self.finish(key)
+            require(
+                key in self.legacy and self.legacy[key] == sha256(path.read_bytes()).hexdigest()
+            )
+            self.rows[key] = dict(item, status=row["status"], sha256=self.legacy.pop(key))
+            self.persist()
         return row
 
     def reserve(self, task, version, revision):
@@ -169,15 +231,36 @@ class CandidateHistory:
         self.rows[key] = dict(task=task, version=version, revision=revision)
         self.persist()
 
-    def finish(self, key):
+    def complete(self, key, entry):
         item = self.rows[key]
-        row = self.check(key, item)
-        require(row["status"] != "running")
+        require(
+            self.save is not None
+            and set(item) == {"task", "version", "revision"}
+            and self.check(key, item)["status"] == "running"
+        )
+        _validate(entry, self.snapshot, item)
+        require(entry["status"] != "running")
         item.update(
-            status=row["status"],
-            sha256=sha256((self.state / (key + ".json")).read_bytes()).hexdigest(),
+            prepared=entry,
+            product=sha256(_bytes(entry)).hexdigest(),
+            running_sha256=sha256((self.state / (key + ".json")).read_bytes()).hexdigest(),
         )
         self.persist()
+        return self.publish(key)
+
+    def publish(self, key):
+        item = self.rows[key]
+        require(self.save is not None and "prepared" in item)
+        row = self.check(key, item)
+        if row["status"] == "running":
+            self.save(self.state / (key + ".json"), item["prepared"])
+            row = self.check(key, item)
+        require(row["status"] != "running")
+        item.pop("prepared")
+        item.pop("running_sha256")
+        item.update(status=row["status"], sha256=item.pop("product"))
+        self.persist()
+        return row
 
 
 def candidate_attention(state, snapshot):
