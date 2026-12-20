@@ -8,8 +8,69 @@ from ozagia.core import stream_host as host
 
 
 @pytest.mark.parametrize(
+    "fault", ["counter", "deadline", "running", "missing_log", "duplicate_usage"]
+)
+def test_serialized_preflight(tmp_path, monkeypatch, fault):
+    binary = tmp_path / "scheduler"
+    binary.write_bytes(b"fixture")
+    limits = host.resource_limits(["a"])
+    jobs = [host.job("next", "a", "plan", [], pools=["inventory"])]
+    prior = dict(
+        snapshot="s",
+        selected=[],
+        deferred={},
+        next_ms=None,
+        dispatch_authorized=False,
+        now_ms=50,
+        remaining={k: v["capacity"] for k, v in limits.items()},
+    )
+    if fault != "missing_log":
+        (tmp_path / "stream-events.jsonl").write_text(json.dumps(prior) + "\n")
+    usage = tmp_path / "stream-usage.json"
+    if fault == "running":
+        jobs[0]["running"] = True
+    if fault == "duplicate_usage":
+        usage.write_text('{"global":{},"global":{}}')
+    if fault in ("deadline", "counter"):
+        usage.write_text(json.dumps({"global": dict(starts=int(fault == "counter"), next_ms=10)}))
+    monkeypatch.setattr(
+        host.subprocess, "check_output", lambda *a, **kw: pytest.fail("scheduler invoked")
+    )
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    with pytest.raises((ValueError, FileNotFoundError)):
+        host.schedule(
+            tmp_path,
+            binary,
+            sha256(binary.read_bytes()).hexdigest(),
+            "s",
+            limits,
+            jobs,
+            [],
+            now_ms=100,
+            serialized=True,
+        )
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == before
+
+
+@pytest.mark.parametrize(
     "fault",
-    ["valid", "global", "project", "pool", "stream", "deadline", "journal", "selected", "policy"],
+    [
+        "valid",
+        "global",
+        "project",
+        "pool",
+        "stream",
+        "deadline",
+        "journal",
+        "selected",
+        "policy",
+        "transfer",
+        "clock",
+        "legacy",
+        "rate",
+        "overdraw",
+        "bool",
+    ],
 )
 def test_idle_resources(tmp_path, fault):
     projects = ["ozma-sdk", "ozma-sdk-coherence"]
@@ -31,6 +92,10 @@ def test_idle_resources(tmp_path, fault):
         usage["pool/sdk"]["starts"] = 0
     if fault == "stream":
         usage["stream/ozma-sdk/suite"]["starts"] = 0
+    if fault == "transfer":
+        usage["stream/ozma-sdk/coverage"] = usage.pop("stream/ozma-sdk/suite")
+    if fault == "clock":
+        usage["stream/ozma-sdk/suite"]["next_ms"] = 9
     for k, v in limits.items():
         v.update(usage.get(k, dict(starts=0, next_ms=0)))
     if fault == "policy":
@@ -48,7 +113,24 @@ def test_idle_resources(tmp_path, fault):
     )
     if fault == "selected":
         event["selected"] = ["unexpected"]
-    prior = dict(event, selected=["one"], now_ms=10)
+    prior = dict(
+        event,
+        selected=["one"],
+        now_ms=10,
+        remaining={k: dict(v) for k, v in event["remaining"].items()},
+    )
+    for k in ("global", "project/ozma-sdk", "stream/ozma-sdk/suite", "pool/sdk", "pool/offline"):
+        prior["remaining"][k]["slots"] -= 1
+        prior["remaining"][k]["heavy"] -= 1
+    if fault == "legacy":
+        prior["remaining"]["global"]["slots"] = 1
+        prior["remaining"]["pool/inventory"]["slots"] = 2
+    if fault == "rate":
+        prior.update(deferred={"wait": "rate:100"}, next_ms=100)
+    if fault == "overdraw":
+        prior["remaining"]["global"]["heavy"] = -1
+    if fault == "bool":
+        prior["remaining"]["stream/ozma-sdk/suite"]["slots"] = False
     (tmp_path / "stream-events.jsonl").write_text(
         json.dumps(prior)
         + "\n"

@@ -105,6 +105,46 @@ def verify(request, result):
     require(canonical(result) == canonical(expected))
 
 
+# Only this exact historical journal prefix used the two-slot host policy.
+EARLY = "818f5921c6d8274eca8e367b0ee15284df5c0f67b7783d56babcedd47e0190aa"
+
+
+def reconstruct(event, limits, usage, early):
+    """The serialized watcher finishes its previous batch before requesting more work."""
+    now = event["now_ms"]
+    require(type(now) is int and 0 <= now < 2**64)
+    remaining = event["remaining"]
+    require(remaining.keys() == limits.keys())
+    expected = {k: dict(v["capacity"]) for k, v in limits.items()}
+    if early:
+        for k in ("global", "pool/inventory"):
+            expected[k]["slots"] = 2
+    active = []
+    for key in limits:
+        if key.startswith("stream/") and remaining[key]["slots"] == 0:
+            _, project, stream = key.split("/")
+            heavy = stream in ("coverage", "suite")
+            pools = ["pool/offline" if heavy else "pool/inventory"]
+            if heavy and project in ("ozma-sdk", "ozma-sdk-coherence"):
+                pools.append("pool/sdk")
+            active.append((heavy, ["global", "project/" + project, key, *pools]))
+    require(len(active) == len(event["selected"]))
+    for heavy, keys in active:
+        for key in keys:
+            expected[key]["slots"] -= 1
+            expected[key]["heavy"] -= int(heavy)
+            require(min(expected[key].values()) >= 0)
+            previous = usage.get(key, dict(starts=0, next_ms=0))
+            require(now >= previous["next_ms"])
+            usage[key] = dict(
+                starts=previous["starts"] + 1, next_ms=now + limits[key]["interval_ms"]
+            )
+    require(canonical(expected) == canonical(remaining))
+    delayed = [int(v[5:]) for v in event["deferred"].values() if v.startswith("rate:")]
+    require(canonical(event["next_ms"]) == canonical(min(delayed, default=None)))
+    require(all(d > now and any(v["next_ms"] == d for v in usage.values()) for d in delayed))
+
+
 def audit_idle(state, graph):
     """Reconcile the final no-work preview with cumulative host usage and selections."""
     from ozagia.core.renewal_review import _read, _unique
@@ -139,12 +179,32 @@ def audit_idle(state, graph):
         dict(event, completed=[]),
         {k: v for k, v in event.items() if k not in ("jobs", "now_ms", "limits")},
     )
+    last, starts, selection_digest = reconcile_usage(state, limits, usage)
+    require(
+        canonical(last)
+        == canonical({k: v for k, v in event.items() if k not in ("jobs", "limits")})
+    )
+    require(starts == policy["global"]["starts"])
+    # The event clock advances on a no-work restart; the usage and limits must not.
+    return sha256(
+        canonical([event["snapshot"], policy, usage, selection_digest]).encode()
+    ).hexdigest()
+
+
+def reconcile_usage(state, limits, usage):
+    """Only for serialized batches: a running allocation must not be counted as a new start."""
+    from ozagia.core.renewal_review import _unique
+
     starts = 0
     log = state / "stream-events.jsonl"
     require(log.resolve() == log and log.stat().st_nlink == 1)
     last = None
+    recovered = {}
+    prefix = sha256()
+    legacy = False
+    selections = sha256()
     with log.open("rb") as events:
-        for line in events:
+        for number, line in enumerate(events, 1):
             require(line.endswith(b"\n"))
             last = json.loads(line, object_pairs_hook=_unique)
             ids = last["selected"]
@@ -156,25 +216,14 @@ def audit_idle(state, graph):
                 and len(set(ids)) == len(ids)
             )
             starts += len(ids)
-    require(
-        canonical(last)
-        == canonical({k: v for k, v in event.items() if k not in ("jobs", "limits")})
-    )
-
-    def count(key):
-        return policy[key]["starts"]
-
-    require(starts == count("global") == sum(count("project/" + p) for p in projects))
-    pools = {"inventory": 0, "offline": 0, "sdk": 0}
-    for project in projects:
-        prefix = "stream/" + project + "/"
-        light = sum(count(prefix + k) for k in ("plan", "join", "review"))
-        heavy = sum(count(prefix + k) for k in ("suite", "coverage"))
-        require(light + heavy == count("project/" + project))
-        pools["inventory"] += light
-        pools["offline"] += heavy
-        if project in ("ozma-sdk", "ozma-sdk-coherence"):
-            pools["sdk"] += heavy
-    require(all(count("pool/" + p) == v for p, v in pools.items()))
-    # The event clock advances on a no-work restart; the usage and limits must not.
-    return sha256(canonical([event["snapshot"], policy, usage]).encode()).hexdigest()
+            if number == 1:
+                legacy = last["remaining"]["global"]["slots"] + len(ids) == 2
+            early = legacy and number <= 30
+            if early:
+                prefix.update(line)
+            reconstruct(last, limits, recovered, early)
+            if ids:
+                selections.update(line)
+    require(not legacy or prefix.hexdigest() == EARLY)
+    require(canonical(recovered) == canonical(usage))
+    return last, starts, selections.hexdigest()

@@ -35,14 +35,18 @@ def job(identity, project, stream, needs, *, heavy=False, pools=()):
                 pools=list(pools),demand={'slots':1,'heavy':1} if heavy else {'slots':1})
 
 
-def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms=None):
-    from ozagia.core.renewal_review import _unique
-    from ozagia.core.schedule_review import verify, scopes
+def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms=None, serialized=False):
+    from ozagia.core.renewal_review import _read, _unique
+    from ozagia.core.schedule_review import verify, scopes, reconcile_usage
     if sha256(binary.read_bytes()).hexdigest()!=digest:
         raise ValueError('unreviewed scheduler')
     now = time.time_ns()//1_000_000 if now_ms is None else now_ms
     path = state/'stream-usage.json'
-    usage = json.loads(path.read_bytes()) if path.exists() else {}
+    usage = json.loads(_read(state,path.name),object_pairs_hook=_unique) if path.exists() else {}
+    if serialized and jobs:
+        if any(item['running'] for item in jobs):
+            raise ValueError('serialized host has running allocations')
+        reconcile_usage(state,limits,usage)
     policy = {k:dict(v,starts=usage.get(k,{}).get('starts',0),
                      next_ms=usage.get(k,{}).get('next_ms',0)) for k,v in limits.items()}
     request = dict(snapshot=snapshot,now_ms=now,limits=policy,jobs=jobs,completed=sorted(completed))
@@ -56,7 +60,8 @@ def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms
             usage[scope] = dict(starts=usage.get(scope,{}).get('starts',0)+1,
                                 next_ms=now+limits[scope]['interval_ms'])
     # Conservatively debit starts before handing control to a callback, including on interruption.
-    save(path,usage)
+    if result['selected'] or not serialized:
+        save(path,usage)
     event = dict(result,jobs=jobs,limits=policy,now_ms=now)
     save(state/'streams.json',event)
     with (state/'stream-events.jsonl').open('a') as log:
