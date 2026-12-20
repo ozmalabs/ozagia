@@ -3,6 +3,35 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['success', 'wrong_case', 'missing', 'unexpected', 'skip', 'setup'])
+def test_console_probe(fault):
+    import json
+    from types import SimpleNamespace
+    from ozagia.core import console_contract as console
+
+    rows = console.expected(True)
+    failure = b"E   AssertionError: ('settings', 200)\nE   assert 200 == 201\n"
+    proc = SimpleNamespace(returncode=1, stdout=failure + json.dumps(rows).encode())
+    assert console.inspect(proc, True) == rows
+    if fault == 'success':
+        proc.returncode = 0
+    elif fault == 'wrong_case':
+        rows[4][0] = 'other'
+    elif fault == 'missing':
+        rows.pop()
+    elif fault == 'unexpected':
+        rows.append(rows[0])
+    elif fault == 'skip':
+        rows[4][2] = 'skipped'
+    else:
+        rows[3][2] = 'failed'
+    proc.stdout = failure + json.dumps(rows).encode()
+    with pytest.raises(ValueError):
+        console.inspect(proc, True)
+    with pytest.raises(ValueError):
+        console.inspect(SimpleNamespace(returncode=1, stdout=json.dumps(console.expected(True)).encode()), True)
+
+
 @pytest.mark.parametrize('fault', ['prior', 'retry', 'result', 'patch', 'grant'])
 def test_lock_review(monkeypatch, fault):
     from hashlib import sha256

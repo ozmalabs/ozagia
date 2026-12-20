@@ -238,4 +238,6 @@ def register(work, graph, git, *, packages, controller_packages, typescript):
     from ozagia.core import consumer_intake
 
     consumer_intake.register(work, stages, graph)
+    from ozagia.core import console_contract
+    console_contract.register(work, stages, members, packages)
     save(work.state / "implementation.json", stages)

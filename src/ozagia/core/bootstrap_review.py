@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '1c40d28e42c6e9822e312aab3e4b47b6ac3cc4ab5b5eef610eb1e1810b3b71ba',
+    'coordination': '7d45f76bf8ffbfb21bc551d2f47763e74de7885ab5c15ab95aa33c14f16967fc',
 }
 
 
@@ -795,6 +795,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['mobile_projection'] = stages['mobile_projection']
     if ready and 'consumer_intake' in stages:
         queue['consumer_intake'] = stages['consumer_intake']
+    if ready and 'console_contract' in stages:
+        queue['console_contract'] = stages['console_contract']
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
     if (
         ready

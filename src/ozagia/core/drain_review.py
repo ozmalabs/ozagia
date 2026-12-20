@@ -413,6 +413,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_expiry.audit(graph, active_jobs, read)
     from ozagia.core import sdk_lease_review
     sdk_lease_review.audit(state, active_jobs, impl, queue, read)
+    from ozagia.core import console_contract
+    console_contract.audit(graph, impl, queue, read)
     from ozagia.core import storage_review
     storage_review.audit(graph, impl, queue, read)
     from ozagia.core.bootstrap_review import audit_handover
