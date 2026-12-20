@@ -17,6 +17,9 @@ SNAPSHOT = "969625aa59ceaa5d96a290ace73caa0496a9a743c78b266db2dea887de2ee711"
 REVIEWED_SNAPSHOTS = frozenset({SNAPSHOT, V76})
 BASE = "74ecd54ca63182e8124352dd22a2689365e53ea3"
 REVIEW_TREE = "264ec3bc1c919f4b3ecfd9bf9fd4a23134768ab8"
+# Canonical sorted pytest node IDs from BASE and the additions in REVIEW_TREE.
+BASELINE_IDS = "87cf5740d0f64b8e779ff0db67ea8ab611c44f3fcb045c41a121b81103c8e8d5"
+ADDED_IDS = "c1fae8d7c7f08b5741f4a809d548b81419c762046dedae7b6a2dfa99af198b01"
 PROJECT = "ozma-media"
 TARGETS = {MEDIA + phase: "tests/unit/" + path for phase, path in FILES.items()}
 KIND = "media-review-index-v1"
@@ -158,13 +161,14 @@ def inspect_index(root, files, edits, tree):
 def compare(before, after):
     for run in (before, after):
         require(
-            run["code"] == 0
-            and not run["failed"]
+            type(run["code"]) is int and run["code"] == 0
+            and run["failed"] == []
             and sorted(run["collected"]) == sorted(run["passed"])
             and len(set(run["passed"])) == len(run["passed"])
         )
     old, new = set(before["passed"]), set(after["passed"])
     require(len(old) == 139 and old < new and len(new) == 148)
+    require(digest(sorted(old)) == BASELINE_IDS and digest(sorted(new - old)) == ADDED_IDS)
     for path, count in zip(TARGETS.values(), (2, 1, 2, 1, 3), strict=True):
         require(sum(x.startswith(path + "::") for x in new - old) == count)
     return dict(
@@ -224,6 +228,13 @@ def register(work, stages, member):
             stages["media_change"] = dict(index=job, verification=check, **LIMITS)
 
 
+def check_combined(result, index):
+    require(index['tree'] == REVIEW_TREE and digest(result['added']) == ADDED_IDS)
+    expected = dict(verified=True, baseline=139, passed=148, added=result['added'],
+                    tree=index['tree'], patch=index['patch'], **LIMITS)
+    require(digest(result) == digest(expected))
+
+
 def audit(state, graph, impl, queue, read):
     link = queue.get("media_change")
     require(link == impl.get("media_change"))
@@ -257,19 +268,5 @@ def audit(state, graph, impl, queue, read):
     (member,) = [m for m in graph["members"] if m["id"] == PROJECT]
     files, edits = prepare(member, proof["result"], results, snapshot=graph["snapshot_digest"])
     index = inspect_index(state / ("media-review-" + job), files, edits, staged["result"]["tree"])
-    result = tested["result"]
-    require(
-        index == staged["result"]
-        and index["tree"] == REVIEW_TREE
-        and len(set(result["added"])) == 9
-        and result
-        == dict(
-            verified=True,
-            baseline=139,
-            passed=148,
-            added=result["added"],
-            tree=index["tree"],
-            patch=index["patch"],
-            **LIMITS,
-        )
-    )
+    require(digest(index) == digest(staged["result"]))
+    check_combined(tested["result"], index)

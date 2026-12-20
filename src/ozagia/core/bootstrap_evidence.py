@@ -231,6 +231,8 @@ SUITES = {
         "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
         "tests/test_renewal_index.py::test_renewal_window_crossing",
         "tests/test_media_delivery.py::test_receipt_refresh_does_not_reuse_old_proposal",
+        "tests/test_media_delivery.py::test_combined_inventory",
+        "tests/test_media_delivery.py::test_combined_drain_identity",
         "tests/test_result_checks.py",
         "tests/test_migration_delivery.py",
         "tests/test_delivery_ci.py",
@@ -258,7 +260,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 418,
+    "coordination": 428,
     "recovery": 1,
     "writers": 9,
 }

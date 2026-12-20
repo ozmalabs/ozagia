@@ -8,9 +8,10 @@ def run(ids):
 
 
 @pytest.mark.parametrize(
-    "fault", ["dropped", "duplicate", "failed", "wrong_suite", "skipped", "exit"]
+    "fault", ["dropped", "duplicate", "failed", "wrong_suite", "skipped", "exit",
+              "renamed_added", "renamed_baseline", "boolean_exit"]
 )
-def test_combined_inventory(fault):
+def test_combined_inventory(fault, monkeypatch):
     ids = [str(i) for i in range(139)]
     extra = [
         f"{path}::{i}"
@@ -19,6 +20,8 @@ def test_combined_inventory(fault):
     ]
     before = run(ids)
     after = run(ids + extra)
+    monkeypatch.setattr(m, 'BASELINE_IDS', m.digest(sorted(ids)))
+    monkeypatch.setattr(m, 'ADDED_IDS', m.digest(sorted(extra)))
     assert m.compare(before, after)["passed"] == 148
     if fault == "dropped":
         after["passed"][0] = "different"
@@ -32,8 +35,27 @@ def test_combined_inventory(fault):
         after["collected"] = after["passed"] + ["x"]
     if fault == "exit":
         after["code"] = 1
+    if fault == 'renamed_added':
+        after['passed'][-1] += '_other'
+    if fault == 'renamed_baseline':
+        before['passed'][0] = after['passed'][0] = 'replacement'
+    if fault == 'boolean_exit':
+        before['code'] = False
     with pytest.raises(ValueError):
         m.compare(before, after)
+
+
+def test_combined_drain_identity(monkeypatch):
+    index = dict(tree=m.REVIEW_TREE, patch='p')
+    added = [f'test.py::case{i}' for i in range(9)]
+    monkeypatch.setattr(m, 'ADDED_IDS', m.digest(added))
+    result = dict(verified=True, baseline=139, passed=148, added=added, **index, **m.LIMITS)
+    m.check_combined(result, index)
+    for change in (dict(added=added[:-1]+['test.py::other']), dict(added=added[::-1]),
+                   dict(added=added+[added[0]]), dict(verified=1), dict(dispatch_authorized=0),
+                   dict(patch='changed'), dict(approval=True)):
+        with pytest.raises(ValueError):
+            m.check_combined(dict(result, **change), index)
 
 
 def test_private_review_index(tmp_path, monkeypatch):

@@ -123,6 +123,11 @@ REQUIRED = {
             "none", "extra", "parent", "bytes", "tests", "approval", "scope"
         )),
         "test_receipt_refresh_does_not_reuse_old_proposal",
+        "test_combined_drain_identity",
+        *(f"test_combined_inventory[{fault}]" for fault in (
+            "dropped", "duplicate", "failed", "wrong_suite", "skipped", "exit",
+            "renamed_added", "renamed_baseline", "boolean_exit"
+        )),
         "test_exact_results",
         "test_tap_and_rust_totals",
         *(f"test_reviewed_publication_rechecks_evidence_before_rename[{fault}]" for fault in (
