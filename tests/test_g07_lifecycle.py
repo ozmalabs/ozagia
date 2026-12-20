@@ -1,0 +1,112 @@
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+
+pytestmark = pytest.mark.skipif(
+    not os.getenv("G07_BRIDGE"), reason="requires pinned v74 and Rust fixture"
+)
+DRIVER = Path(__file__).with_name("g07_lifecycle.py")
+
+
+def client(root, *args, code=0):
+    proc = subprocess.run(
+        [sys.executable, "-B", DRIVER, *args], cwd=root, capture_output=True, timeout=30
+    )
+    assert proc.returncode == code, proc.stderr.decode()
+    return json.loads(proc.stdout) if not code else proc.stderr.decode()
+
+
+@pytest.fixture
+def interrupted(tmp_path):
+    tmp_path.chmod(0o700)
+    client(tmp_path, "begin", os.environ["G07_PORTFOLIO"], code=73)
+    return tmp_path
+
+
+def test_restart(interrupted):
+    root = interrupted
+    product = root / "consumer.json"
+    before = product.stat()
+    journal = root / "g07-fixture.jsonl"
+    prefix = journal.read_bytes()
+    pending = client(root, "read")
+    assert pending["cursor"] == 3 and pending["status"] == "uncertain"
+    assert pending["ready"] == [] and not pending["verified_fixture"]
+    assert journal.read_bytes() == prefix
+    assert pending["trace"]["real_admission"] == "InvalidApprovalReference"
+    assert pending["claim"]["admission"]["readiness"] == "unknown"
+    assert pending == client(root, "replay")
+    # Remove the whole edit backup tree from the recovery path.
+    (root / ".ozagia").rename(root / "unused-backup")
+    result = client(root, "resume")
+    assert result["cursor"] == 6 and result["revision"] == 1
+    assert result["ready"] == ["G09"] and result["verified_fixture"]
+    assert result["owner_acceptance"] is None
+    assert not any(result[k] for k in ("dispatch_authorized", "integrated", "live_handover"))
+    assert result["rows"][2]["acknowledgement"] == "lost"
+    assert result["commit"] == result["verdict"]
+    after = journal.read_bytes()
+    assert after.startswith(prefix)
+    assert client(root, "resume") == client(root, "read") == result
+    assert client(root, "replay") == result
+    assert journal.read_bytes() == after and not (root / ".ozagia").exists()
+    assert (before.st_ino, before.st_mtime_ns) == (
+        product.stat().st_ino,
+        product.stat().st_mtime_ns,
+    )
+    print(
+        json.dumps(
+            dict(
+                path=str(root),
+                head=result["head"],
+                runner=result["claim"]["receipt"],
+                receipt=result["commit"],
+                ready=result["ready"],
+            )
+        )
+    )
+
+
+def test_changed_effect_and_journal_only_replay(interrupted):
+    result = client(interrupted, "resume")
+    product = interrupted / "consumer.json"
+    product.write_bytes(b"{}")
+    assert "changed effect" in client(interrupted, "read", code=1)
+    product.unlink()
+    (interrupted / ".ozagia").rename(interrupted.parent / "removed-backups")
+    assert client(interrupted, "replay") == result
+    journal = interrupted / "g07-fixture.jsonl"
+    journal.write_bytes(journal.read_bytes().replace(b'"accepted"', b'"rejected"'))
+    assert "CorruptJournal" in client(interrupted, "replay", code=1)
+
+
+def test_rejection(interrupted):
+    (interrupted / "consumer.json").write_bytes(b'{"ci":"passed"}')
+    result = client(interrupted, "resume")
+    assert result["rows"][-1]["data"]["result"] == "rejected"
+    assert not result["verified_fixture"] and not result["ready"] and result["commit"] is None
+    assert client(interrupted, "resume") == result
+
+
+def test_revocation(interrupted):
+    assert client(interrupted, "revoke")["cancelled"]
+    assert "revoked" in client(interrupted, "resume", code=1)
+
+
+def test_missing_effect(interrupted):
+    (interrupted / "consumer.json").write_bytes(b"{}\n")
+    assert "effect unresolved" in client(interrupted, "resume", code=1)
+    assert client(interrupted, "read")["cursor"] == 3
+
+
+def test_changed_runner(interrupted, monkeypatch):
+    binary = interrupted / "different-runner"
+    binary.write_bytes(Path(os.environ["G07_BRIDGE"]).read_bytes() + b"different")
+    binary.chmod(0o700)
+    monkeypatch.setenv("G07_BRIDGE", str(binary))
+    assert "runner changed" in client(interrupted, "resume", code=1)

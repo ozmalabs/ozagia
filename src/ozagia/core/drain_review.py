@@ -83,6 +83,7 @@ def review_index(impl, queue, diagnoses, read):
     require(queue["engineering"] == stages, "changed engineering queue")
     key = impl.get("proposal_reconciliation")
     require(queue.get("proposal_reconciliation") == key, "stale proposal review")
+    require(not refs or key, "missing proposal reconciliation")
     if key:
         record = read(key, "proposal-reconciliation-v1")
         result = record["result"]
@@ -128,6 +129,7 @@ def review_index(impl, queue, diagnoses, read):
                 "changed write prerequisites",
             )
     classification = diagnoses.get("classification")
+    require(not diagnoses.get("findings") or classification, "missing control classification")
     if classification:
         record = read(classification, "control-classification-v1")
         result = record["result"]
@@ -177,8 +179,7 @@ def audit(state, portfolio, snapshot, runtime, observed):
         "stale packet index",
     )
     selection = portfolio_index(load(portfolio, "graph"), load(portfolio, "queue"), latest)
-    if not queue["packet_verified"]:
-        return dict(selection=selection, review=None)
+    require(queue["packet_verified"] is True, "handover packet needs verification")
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(
         check["result"]["verified"] is True

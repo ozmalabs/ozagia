@@ -182,6 +182,11 @@ class Plan:
     def steps(self):
         return sum(step.steps for step in self.workers) + (self.follow_up.steps if self.follow_up else 0)
 
+    def ready_wave(self, remaining, completed):
+        ready = [step for step in self.workers if step.id in remaining
+                 and all(dep in completed for dep in step.depends_on)]
+        return ready[:1] if self.kind == 'implementation' else ready
+
     def payload(self):
         return {'goal': self.goal, 'kind': self.kind,
                 'workers': [{'id': step.id, 'title': step.title, 'task': step.task, 'steps': step.steps,

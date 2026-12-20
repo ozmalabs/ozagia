@@ -1,6 +1,8 @@
 import pytest
 
-from ozagia.core.drain_review import portfolio_index, review_index
+import json
+
+from ozagia.core.drain_review import audit, portfolio_index, review_index
 
 
 def fixture():
@@ -93,6 +95,25 @@ def test_proposal_must_match_published_link_and_verifier():
     queue.pop("proposal_reconciliation")
     with pytest.raises(ValueError, match="stale"):
         check()
+    impl.pop("proposal_reconciliation")
+    with pytest.raises(ValueError, match="missing proposal"):
+        check()
+
+
+def test_missing_classification():
+    with pytest.raises(ValueError, match="missing control"):
+        review_index(dict(requirements={}), dict(engineering={}), dict(findings={"x": {}}), None)
+
+
+def test_unverified_packet_needs_attention(tmp_path):
+    graph, queue, latest = fixture()
+    common = dict(snapshot="s", dispatch_authorized=False, pins=dict(runtime="r"),
+                  independent_review=None, gate_packet=None, packet_verified=False, packet_check=None)
+    for name, value in {"graph": graph, "queue": queue, "latest": latest, "implementation": common,
+                        "diagnoses": common, "decision-queue": common, "handover-review": common}.items():
+        (tmp_path / (name + ".json")).write_text(json.dumps(value))
+    with pytest.raises(ValueError, match="needs verification"):
+        audit(tmp_path, tmp_path, "s", "r", {})
 
 
 def test_no_studio_promotion():

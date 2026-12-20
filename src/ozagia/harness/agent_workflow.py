@@ -258,15 +258,12 @@ class AgentWorkflow:
                 if self.cancellation.requested:
                     chain_complete = False
                     break
-                ready = [step for step in plan.workers
-                         if step.id in remaining
-                         and all(dep in completed for dep in step.depends_on)]
-                if not ready:
+                wave = plan.ready_wave(remaining, completed)
+                if not wave:
                     chain_complete = False
                     emit('Coordinator', f'Stopped the full plan: {len(remaining)} task(s) have unmet dependencies '
                                         'and were not started.')
                     break
-                wave = [ready[0]] if plan.kind == 'implementation' else ready
                 if plan.kind == 'implementation':
                     dep_context = '\n\n'.join(
                         f'{dep} · {steps_by_id[dep].title} · Reported:\n'
