@@ -379,6 +379,8 @@ def publish_review(work, stages, report, packet, check):
         queue["proposal_reconciliation"] = stages["proposal_reconciliation"]
     if ready and 'media_change' in stages:
         queue['media_change'] = stages['media_change']
+    if ready and 'media_handoff' in stages:
+        queue['media_handoff'] = stages['media_handoff']
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
     if (
         ready

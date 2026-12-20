@@ -21,3 +21,14 @@ The queue links both jobs under `media_change`. Inspect the staged diff with
 unchanged and review a separate copy for publication. A new base or source
 requires a new comparison. Task acceptance, main integration and live
 operation remain outside this worker. The review is scoped to v75.
+
+## Contributor certification
+
+The separate supervised review commit `852e2345` lacks the sign-off required
+by Ozma's `CONTRIBUTING.md`. Do not merge it. The export job checks the
+pinned contribution policy, tested tree and exact patch before producing
+`media-<record>.patch`. `decision-queue.json` → `media_handoff` identifies
+the patch, base and contributor action. The worker has no publication path.
+An eligible contributor must review the change and provide their own DCO
+certification on a fresh commit before submission. The watcher rechecks the
+policy, evidence and exported bytes at drain and restart.

@@ -180,7 +180,7 @@ def audit(state, portfolio, snapshot, runtime, observed):
     )
     graph, projected = load(portfolio, "graph"), load(portfolio, "queue")
     selection = portfolio_index(graph, projected, latest)
-    from ozagia.core import candidate_review, dependent_evidence, media_delivery
+    from ozagia.core import candidate_review, dependent_evidence, media_delivery, media_handoff
     from ozagia.core.connected_fixture import audit_link
 
     audit_link(state, snapshot, impl, queue, read)
@@ -188,6 +188,7 @@ def audit(state, portfolio, snapshot, runtime, observed):
     candidate_review.audit(graph, projected, impl, queue, read)
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
+    media_handoff.audit(state, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(
         check["result"]["verified"] is True
