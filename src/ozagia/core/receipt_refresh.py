@@ -62,31 +62,68 @@ def merge_verified(previous, verified, now):
     return list(old.values())
 
 
+def _now():
+    return datetime.now(timezone.utc)
+
+
+def _note(out, text):
+    out.write('\n'+text+'\n')
+    out.flush()
+    os.fsync(out.fileno())
+
+
 def publish(root, version, staged, ledger, verified, load, project):
     """Re-read source and queue before exposing the next numbered directory to watchers."""
     root, staged, ledger = map(Path, (root, staged, ledger))
     latest = max(int(p.name[11:]) for p in root.glob('portfolio-v*') if p.name[11:].isdigit())
     dest = root/f'portfolio-v{version}'
-    if version != latest+1 or dest.exists() or staged.parent != root or not staged.name.startswith('.'):
+    if (version != latest+1 or dest.exists() or dest.is_symlink() or staged.parent != root
+            or not staged.name.startswith('.') or staged.name=='..' or staged.is_symlink()):
         raise ValueError('expected a private staging directory and next portfolio version')
-    previous = json.loads((root/f'portfolio-v{latest}/portfolio.json').read_bytes())
-    expected = merge_verified(previous['ci'], verified, datetime.now(timezone.utc))
+    prior=root/f'portfolio-v{latest}/portfolio.json'
+    previous = json.loads(prior.read_bytes())
+    expected = merge_verified(previous['ci'], verified, _now())
     manifest = staged/'portfolio.json'
-    if json.loads(manifest.read_bytes()) != {**previous, 'ci':expected}:
+    manifest_bytes=manifest.read_bytes()
+    queue_bytes=(staged/'queue.json').read_bytes()
+    if json.loads(manifest_bytes) != {**previous, 'ci':expected}:
         raise ValueError('unexpected revision or manifest change')
     graph = load(manifest)
     digest = graph['snapshot_digest']
     queue = project(graph)
     if (not graph['ok'] or not digest or queue['snapshot_digest'] != digest
-            or queue != json.loads((staged/'queue.json').read_bytes())
+            or queue != json.loads(queue_bytes)
             or graph['counts']['stale_ci'] or graph['counts']['rejected_ci']
             or any(m['observed']['state']!='clean' or m['observed']['head']!=m['revision'] for m in graph['members'])
-            or load(manifest)['snapshot_digest'] != digest):
+            or load(manifest) != graph):
         raise ValueError('unstable snapshot or queue')
-    save(staged/'graph.json', dict(graph,manifest=str(dest/'portfolio.json')))
+    published_graph=dict(graph,manifest=str(dest/'portfolio.json'))
+    save(staged/'graph.json', published_graph)
+    def recheck():
+        if (dest.exists() or dest.is_symlink() or staged.is_symlink()
+                or any((staged/name).is_symlink() for name in ('portfolio.json','queue.json','graph.json'))
+                or json.loads(prior.read_bytes())!=previous or manifest.read_bytes()!=manifest_bytes
+                or (staged/'queue.json').read_bytes()!=queue_bytes
+                or json.loads((staged/'graph.json').read_bytes())!=published_graph
+                or merge_verified(previous['ci'],verified,_now())!=expected):
+            raise ValueError('changed refresh inputs')
+    recheck()
     with ledger.open('a') as out:
-        out.write(f'\nVerified receipt refresh v{version} {digest}; {len(verified)} fresh checks.\n')
-        out.flush()
-        os.fsync(out.fileno())
-    staged.rename(dest)
+        # The watcher checks for the digest immediately upon directory publication.
+        _note(out,f'Prepared receipt refresh v{version} {digest}; publication pending.')
+        try:
+            recheck()
+            staged.rename(dest)
+        except (OSError,ValueError,TypeError,KeyError):
+            _note(out,f'Receipt refresh v{version} {digest} not confirmed; reconcile before retry.')
+            raise
+        try:
+            fd=os.open(root,os.O_DIRECTORY)
+            try:
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+            _note(out,f'Published receipt refresh v{version} {digest}; {len(verified)} fresh checks.')
+        except OSError as exc:
+            raise RuntimeError('refresh already renamed; reconcile destination and ledger before retry') from exc
     return digest

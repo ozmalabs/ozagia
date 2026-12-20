@@ -64,3 +64,45 @@ def test_publish_only_after_reconciliation(tmp_path):
     assert not final.exists() and not ledger.exists()
     assert publish(*args,lambda _:queue)=='new'
     assert 'new' in ledger.read_text() and (final/'graph.json').exists() and not stage.exists()
+    assert ledger.read_text().index('Prepared') < ledger.read_text().index('Published')
+
+
+@pytest.mark.parametrize('fault',['expiry','rename','after','graph','manifest','queue'])
+def test_publication_cuts_preserve_previous_portfolio(tmp_path,monkeypatch,fault):
+    from ozagia.core import receipt_refresh as refresh
+    now=datetime.now(timezone.utc)
+    prior=tmp_path/'portfolio-v1'
+    stage=tmp_path/'.stage'
+    dest=tmp_path/'portfolio-v2'
+    ledger=tmp_path/'ledger'
+    prior.mkdir()
+    stage.mkdir()
+    fresh=dict(task='t',state='passed',revision='r',observed_revision='r',observed_at=now.isoformat(),max_age_seconds=60)
+    old=dict(fresh,observed_at=(now-timedelta(seconds=20)).isoformat())
+    original=json.dumps({'ci':[old]})
+    (prior/'portfolio.json').write_text(original)
+    (stage/'portfolio.json').write_text(json.dumps({'ci':[fresh]}))
+    queue=dict(snapshot_digest='new')
+    graph=dict(queue,ok=True,members=[],counts=dict(stale_ci=0,rejected_ci=0))
+    (stage/'queue.json').write_text(json.dumps(queue))
+    def clock():
+        return now+timedelta(seconds=60) if fault=='expiry' and ledger.exists() else now
+    monkeypatch.setattr(refresh,'_now',clock)
+    original_note=refresh._note
+    def note(out,text):
+        if fault=='after' and dest.exists():
+            raise OSError('ledger unavailable')
+        original_note(out,text)
+        if text.startswith('Prepared') and fault in ('manifest','queue','graph'):
+            (stage/('portfolio.json' if fault=='manifest' else fault+'.json')).write_text('{}')
+    monkeypatch.setattr(refresh,'_note',note)
+    if fault=='rename':
+        def fail(*args):
+            raise OSError('rename refused')
+        monkeypatch.setattr(type(stage),'rename',fail)
+    with pytest.raises({'after':RuntimeError,'rename':OSError}.get(fault,ValueError)):
+        publish(tmp_path,2,stage,ledger,[fresh],lambda _:graph,lambda _:queue)
+    assert dest.exists()==(fault=='after') and stage.exists()!=(fault=='after')
+    assert (prior/'portfolio.json').read_text()==original
+    assert 'Published' not in ledger.read_text()
+    assert ('not confirmed' in ledger.read_text())==(fault!='after')
