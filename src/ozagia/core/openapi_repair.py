@@ -60,7 +60,13 @@ def require(ok):
         raise ValueError("unbound OpenAPI repair")
 
 
+PACKAGE_ROOT = "4787196bb394e9c3a1ebbbf4b61c1edaeb5738a7b685385a533add37cd359ba7"
+
+
 def dependencies(packages, target):
+    # The host's project directory is an alias. Only accept the reviewed destination.
+    packages = packages.resolve(strict=True)
+    require(sha256(str(packages).encode()).hexdigest() == PACKAGE_ROOT)
     rows = []
     for name in PACKAGES:
         root = packages / name
@@ -236,7 +242,7 @@ def verify(root, folder, proposal):
 
 
 def scope():
-    return [ARCHIVE, DEPS, PYTHON, digest(Path(__file__).read_text())]
+    return [ARCHIVE, PACKAGE_ROOT, DEPS, PYTHON, digest(Path(__file__).read_text())]
 
 
 def register(work, stages, member, packages):

@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        "test_openapi_package_alias",
         *(f"test_openapi_repair_scope[{fault}]" for fault in ('valid','extra','schema','method','duplicate','unchanged','id')),
         *(f"test_static_repair_holds[{fault}]" for fault in ('source','schema','callback','promote','missing','provider','owner','report')),
         *(f"test_c2_comparison_scope[{fault}]" for fault in ('native','error','missing','extra','changed','wrong_test','count')),

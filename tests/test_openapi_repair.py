@@ -4,6 +4,30 @@ import pytest
 from ozagia.core import openapi_repair as m
 
 
+def test_openapi_package_alias(tmp_path, monkeypatch):
+    packages = tmp_path / 'packages'
+    packages.mkdir()
+    alias = tmp_path / 'alias'
+    alias.symlink_to(packages)
+    item = packages / 'module.py'
+    item.write_bytes(b'pass')
+    monkeypatch.setattr(m, 'PACKAGES', [item.name])
+    monkeypatch.setattr(m, 'PACKAGE_ROOT', m.sha256(str(packages).encode()).hexdigest())
+    rows = [(item.name, m.sha256(b'pass').hexdigest())]
+    monkeypatch.setattr(m, 'DEPS', m.sha256(m.json.dumps(rows).encode()).hexdigest())
+    m.dependencies(alias, tmp_path / 'copy')
+    assert (tmp_path / 'copy/module.py').read_bytes() == b'pass'
+    item.unlink()
+    item.symlink_to(tmp_path / 'copy/module.py')
+    with pytest.raises(ValueError):
+        m.dependencies(alias, tmp_path / 'forbidden')
+    alias.unlink()
+    alias.symlink_to(tmp_path / 'copy')
+    with pytest.raises(ValueError):
+        m.dependencies(alias, tmp_path / 'forbidden')
+    assert not (tmp_path / 'forbidden').exists()
+
+
 @pytest.mark.parametrize(
     "fault", ["valid", "extra", "schema", "method", "duplicate", "unchanged", "id"]
 )
