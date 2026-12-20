@@ -49,6 +49,7 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_storage_trigger[{fault}]" for fault in ('later_reuse','early_baseline','early_check','same_batch','no_survivor','wrong_inputs','lost_link','extra_link','changed_outcome','missing_shared')),
         'test_enrollment_never_reclassifies_history',
         'test_successor_binding_is_explicit',
         'test_unreviewed_rollover_before_admission',

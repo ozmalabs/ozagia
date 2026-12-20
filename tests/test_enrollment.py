@@ -155,6 +155,7 @@ def test_new_enrollment(tmp_path, fault, monkeypatch):
     work.execute()
     assert audit()["starts"] == 6
     if fault == "valid":
+        save(tmp_path/'review.json',dict(snapshot=snap,coverage={},shared={}))
         assert audit() == audit() and audit()["live_handover"] is False
         from ozagia.core import selection_history as selections
 

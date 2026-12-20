@@ -1,6 +1,7 @@
 """Match every v76 scheduler selection to durable evidence before further admission."""
 
 from collections import Counter
+from hashlib import sha256
 import json
 from pathlib import Path
 
@@ -27,12 +28,12 @@ def select_candidate(state, snapshot, items, done, jobs, allocate):
     require(len(names) == len(items) == len(set(names.values())))
     log = state / "stream-events.jsonl"
     require(log.resolve() == log and log.stat().st_nlink == 1)
-    with log.open('rb') as events:
+    with log.open("rb") as events:
         for line in events:
-            require(line.endswith(b'\n'))
+            require(line.endswith(b"\n"))
             event = json.loads(line, object_pairs_hook=_unique)
-            if event['snapshot'] == snapshot:
-                require(not names.keys() & set(event['selected']))
+            if event["snapshot"] == snapshot:
+                require(not names.keys() & set(event["selected"]))
     batch = [dict(item, id=name) for item, name in zip(items, names, strict=True)]
     result = allocate(batch, done)
     picked = result["selected"]
@@ -127,13 +128,74 @@ def reconcile(expected, events):
     return digest([expected, timeline])
 
 
+BASELINE = "ozma-sdk:storage:baseline"
+OWNER_TEST = "conformance/suites/core/test_storage_reference.py"
+OWNER_SHA = "1bdc3491969c14e13427c874a6847cc6e48a157df0d33b9c84edda061e39d23d"
+
+
+def storage_parents(rows, events, *, review=None):
+    """Reconstruct triggers at selection time, then check all eventual consumers at drain."""
+    position = {key: i for i, event in enumerate(events) for key in event["selected"]}
+    consumers = {}
+    checks = {}
+    baseline = None
+    for name, row in rows.items():
+        key = Path(name).stem.removeprefix("probe-")
+        if key == "storage-suite":
+            baseline = row
+        elif not name.startswith("probe-"):
+            checks[key] = row
+        elif (
+            row["outcome"] == "survived"
+            and row["probe"].get("source") == "tools/storage_reference.py"
+            and "modules" in row["probe"]
+        ):
+            probe = dict(
+                row["probe"],
+                modules=["test_storage_reference"],
+                exclude=[],
+                test=OWNER_TEST,
+                test_sha256=OWNER_SHA,
+            )
+            shared = sha256(json.dumps(probe, sort_keys=True).encode()).hexdigest()
+            require(key in position)
+            consumers.setdefault(shared, {})[key] = dict(task=row["task"], record=name)
+
+    def earlier(key, parents):
+        require(key in position)
+        prior = sorted(p for p in parents if position[p] < position[key])
+        require(prior)
+        return prior
+
+    result = {}
+    if baseline is not None:
+        result[BASELINE] = earlier(BASELINE, [p for group in consumers.values() for p in group])
+    for key, row in checks.items():
+        require(
+            baseline is not None
+            and key in consumers
+            and digest(row["probe"]["inputs"]) == digest(baseline["inputs"])
+        )
+        result[key] = earlier(key, consumers[key])
+    if review is not None:
+        require(set(review) == set(consumers) == set(checks))
+        for key, group in consumers.items():
+            item = review[key]
+            require(
+                item["outcome"] == checks[key]["outcome"]
+                and sorted(map(digest, item["parents"])) == sorted(map(digest, group.values()))
+            )
+    return result
+
+
 def audit(state, graph, *, recover_owner=None):
     snapshot = graph["snapshot_digest"]
     if snapshot in (SNAP, REFRESH):
         return None  # Earlier portfolios contain pre-journal enrollments.
     if snapshot != V76:
         from ozagia.core.enrollment import audit_successor
-        return audit_successor(state,graph,recover_owner)
+
+        return audit_successor(state, graph, recover_owner)
 
     def load(name):
         return json.loads(_read(state, name), object_pairs_hook=_unique)
@@ -179,14 +241,21 @@ def audit(state, graph, *, recover_owner=None):
 
     controls = Controls(state, snapshot, BASE, allow_prepared=recover_owner is not None)
     require(controls.path.is_file() and controls.marker.is_file())
+    records = {
+        name: load(name) if checksum is not None else controls.prepared["result"]
+        for name, checksum in controls.entries.items()
+    }
+    triggers = storage_parents(
+        records, events, review=load("review.json")["shared"] if recover_owner is None else None
+    )
     for name, checksum in controls.entries.items():
         prepared = controls.prepared if checksum is None else None
         if prepared:
-            require(prepared['name']==name)
-            checksum=prepared['product']
+            require(prepared["name"] == name)
+            checksum = prepared["product"]
         key = Path(name).stem.removeprefix("probe-")
         if name.startswith("probe-"):
-            task = (prepared['result'] if prepared else load(name))["task"]
+            task = records[name]["task"]
             project = task.split(":")[0]
             parents = [task]
         else:
@@ -197,7 +266,7 @@ def audit(state, graph, *, recover_owner=None):
                 parents = ["shared:join"]
             else:
                 parents = [baseline]
-        add(key, project, ["coverage"], parents, [checksum])
+        add(key, project, ["coverage"], parents + triggers.get(key, []), [checksum])
     for name in COUNTS:
         record = load("shared-" + snapshot + "/followup-" + name + ".json")
         add(name, "ozma-sdk-coherence", ["suite"], [PREFIX + name], [digest(record)])

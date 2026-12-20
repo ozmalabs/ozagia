@@ -7,6 +7,71 @@ from ozagia.core.selection_history import reconcile
 @pytest.mark.parametrize(
     "fault",
     [
+        "later_reuse",
+        "early_baseline",
+        "early_check",
+        "same_batch",
+        "no_survivor",
+        "wrong_inputs",
+        "lost_link",
+        "extra_link",
+        "changed_outcome",
+        "missing_shared",
+    ],
+)
+def test_storage_trigger(fault):
+    from ozagia.core import selection_history as m
+
+    probe = dict(
+        source="tools/storage_reference.py", modules=["consumer"], inputs={"pin": "a"}, test="test"
+    )
+    owner = dict(
+        probe,
+        modules=["test_storage_reference"],
+        exclude=[],
+        test=m.OWNER_TEST,
+        test_sha256=m.OWNER_SHA,
+    )
+    key = m.sha256(json.dumps(owner, sort_keys=True).encode()).hexdigest()
+    rows = {
+        "probe-a.json": dict(task="first", outcome="survived", probe=probe),
+        "probe-b.json": dict(task="later", outcome="survived", probe=probe),
+        "shared/storage-suite.json": dict(inputs={"pin": "a"}),
+        "shared/" + key + ".json": dict(probe=owner, outcome="detected"),
+    }
+    events = [dict(selected=[name]) for name in ["a", m.BASELINE, key, "b"]]
+    parents = [
+        dict(task=rows[name]["task"], record=name) for name in rows if name.startswith("probe-")
+    ]
+    report = {key: dict(parents=parents, outcome="detected")}
+    if fault == "early_baseline":
+        events[0], events[1] = events[1], events[0]
+    if fault == "early_check":
+        events[0], events[2] = events[2], events[0]
+    if fault == "same_batch":
+        events[2]["selected"].append(events.pop(0)["selected"][0])
+    if fault == "no_survivor":
+        rows["probe-a.json"]["outcome"] = "error_review"
+    if fault == "wrong_inputs":
+        rows["shared/storage-suite.json"]["inputs"] = {}
+    if fault == "lost_link":
+        parents.pop()
+    if fault == "extra_link":
+        parents.append(parents[0])
+    if fault == "changed_outcome":
+        report[key]["outcome"] = "survived"
+    if fault == "missing_shared":
+        rows.pop("shared/" + key + ".json")
+    if fault == "later_reuse":
+        assert m.storage_parents(rows, events, review=report) == {m.BASELINE: ["a"], key: ["a"]}
+    else:
+        with pytest.raises(ValueError):
+            m.storage_parents(rows, events, review=report)
+
+
+@pytest.mark.parametrize(
+    "fault",
+    [
         "valid",
         "missing",
         "duplicate",
@@ -68,8 +133,14 @@ def test_candidate_event_version(tmp_path, monkeypatch, fault):
         return
     assert select() == [task]
     with pytest.raises(ValueError):
-        m.select_candidate(tmp_path,snap,[dict(id=task)],set(),{task:('new',None)},
-                           lambda *args:pytest.fail('repeated debit'))
+        m.select_candidate(
+            tmp_path,
+            snap,
+            [dict(id=task)],
+            set(),
+            {task: ("new", None)},
+            lambda *args: pytest.fail("repeated debit"),
+        )
     if fault != "lost_row":
         rows[new] = dict(task=task, version="new")
     if fault == "other_task":

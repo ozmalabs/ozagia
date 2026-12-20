@@ -10,7 +10,7 @@ from ozagia.core.control_ledger import Controls
 from ozagia.core.followup_history import COUNTS, PREFIX, inspect
 from ozagia.core.migration_delivery import BASE
 from ozagia.core.renewal_review import _read, _unique
-from ozagia.core.selection_history import candidate_id, reconcile
+from ozagia.core.selection_history import candidate_id, reconcile, storage_parents
 from ozagia.core.stream_host import _plan_history, _plans
 from ozagia.core.work_generation import StartHistory, digest
 
@@ -133,6 +133,7 @@ def inspect_enrollment(state, graph, *, complete=False):
 
     baseline = "ozma-sdk:storage:baseline"
     probes = []
+    control_rows = {}
     for name, checksum in controls.entries.items():
         key = name.split("/")[-1].removesuffix(".json").removeprefix("probe-")
         if checksum is None:
@@ -141,6 +142,7 @@ def inspect_enrollment(state, graph, *, complete=False):
             row = controls.prepared["result"]
         else:
             row = load(name)
+        control_rows[name] = row
         probes.append(
             [
                 row.get("task", "shared"),
@@ -155,6 +157,9 @@ def inspect_enrollment(state, graph, *, complete=False):
         else:
             add(key, "ozma-sdk", ["coverage"], [baseline], checksum)
 
+    triggers=storage_parents(control_rows,events,review=load('review.json')['shared'] if complete else None)
+    for key,dependencies in triggers.items():
+        expected[key]['parents']=sorted(expected[key]['parents']+dependencies)
     latest = load("latest.json") if (state / "latest.json").exists() else {}
     if latest.get("snapshot") != snapshot:
         latest = dict(snapshot=snapshot, candidates={})
