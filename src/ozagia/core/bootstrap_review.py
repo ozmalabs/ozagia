@@ -369,6 +369,8 @@ def publish_review(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    if ready and "proposal_reconciliation" in stages:
+        queue["proposal_reconciliation"] = stages["proposal_reconciliation"]
     operator = stages["requirements"].get("ozmaos:ozmads:D11", {})
     if (
         ready

@@ -202,4 +202,7 @@ def register(work, graph, git):
         from ozagia.core import operator_evidence
 
         operator_evidence.register(work, entries)
+    from ozagia.core import proposal_reconciliation
+
+    proposal_reconciliation.register(work, stages, graph, git)
     save(work.state / "implementation.json", stages)
