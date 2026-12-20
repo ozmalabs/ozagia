@@ -12,6 +12,7 @@ from ozagia.edit import txn
 from ozagia.harness import coordinator
 
 VERIFY = Path(__file__).with_name("g07_verify.py")
+CONSUMER = Path(__file__).with_name("g09_consume.py")
 PRODUCT = Path("consumer.json")
 TASK = "ozma-sdk:meta:G07"
 OWNERS = ["Studio", "Ozagia", "OzmaOS", "controller"]
@@ -30,6 +31,7 @@ def runner():
     paths = [
         Path(__file__),
         VERIFY,
+        CONSUMER,
         Path(coordinator.__file__),
         Path(txn.__file__),
         Path(os.environ["G07_BRIDGE"]),
@@ -86,6 +88,9 @@ def begin(portfolio):
         task["needs"] == ["G03"]
         and task["ci"]["state"] == "unknown"
         and tasks["ozma-sdk:meta:G03"]["readiness"] == "verified_done"
+        and tasks["ozma-sdk:meta:G06"]["readiness"] == "verified_done"
+        and tasks["ozma-sdk:meta:G06"]["ci"]["observed_revision"] == source["ozma-sdk"]
+        and tasks["ozma-sdk:meta:G09"]["needs"] == ["G06", "G07"]
         and tasks["ozma-sdk:meta:G09"]["blockers"] == [TASK]
         and source["ozma-sdk"] == source["ozma-sdk-coherence"],
         "changed graph",
@@ -129,6 +134,8 @@ def begin(portfolio):
         missing=OWNERS,
         real_admission="InvalidApprovalReference",
         real_dependent="blocked",
+        fixture_prerequisites=tasks["ozma-sdk:meta:G09"]["needs"],
+        G06_at_import=tasks["ozma-sdk:meta:G06"]["readiness"],
     )
     state = route(
         state,
@@ -235,10 +242,29 @@ def recover(action):
             state = journal("commit", cursor=state["cursor"])
     done = verified and state["revision"] == 1 and state["commit"] == state["verdict"]
     wave = recipe.ready_wave({"G09"}, {"G07"} if done else set())
+    consumer = None
+    if action == "consume":
+        require(done and [step.id for step in wave] == ["G09"], "dependent blocked")
+        payload = dict(state=state, product=json.loads(raw), rubric=sha(VERIFY.read_bytes()))
+        output = subprocess.check_output(
+            [sys.executable, "-IB", CONSUMER], input=json.dumps(payload).encode(), timeout=10
+        )
+        consumer = json.loads(output)
+        require(
+            consumer["vector"] == workspace
+            and consumer["receipt"] == state["commit"]
+            and consumer["check"] == payload["rubric"]
+            and consumer["fixture_result"] == "passed"
+            and consumer["dispatch_authorized"] is False
+            and consumer["acceptance"] is None
+            and consumer["live_handover"] is False,
+            "changed dependent result",
+        )
     return dict(
         state,
         trace=decision["trace"],
         ready=[step.id for step in wave],
+        consumer=consumer,
         proposal=True,
         verified_fixture=verified,
         owner_acceptance=None,
@@ -259,7 +285,7 @@ if __name__ == "__main__":
         begin(Path(sys.argv[2]))
     elif action == "revoke":
         print(json.dumps(journal("revoke")))
-    elif action in ("read", "resume", "replay"):
+    elif action in ("read", "resume", "replay", "consume"):
         print(json.dumps(recover(action)))
     else:
         raise ValueError("unknown fixture action")

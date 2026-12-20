@@ -2,7 +2,32 @@
 
 **Fixture evidence only. All real gates remain open.** Base `5a3062f0b4db263ba341a1493f869d3c863151b9` plus local changes. No member edit, new grant, CI refresh, integration, handover or live dispatch. No host round. The failed 813 → 814 changed-runner comparison remains failed.
 
-## Scope and architecture
+## Follow-up: read-only dependent execution
+
+The original six-test result below describes commit `0c525922`. The follow-up
+adds three connected tests. It checks G09's full `G06, G07` prerequisite list
+and G06's verified status and SDK pin **at historical import**. After the
+fixture G07 commit, `consume` starts `tests/g09_consume.py` in a separate
+isolated interpreter. This read-only worker joins canonical product bytes,
+revision, graph and snapshot pins, rubric, verdict digest and commit receipt.
+It reports missing owner evidence as unobservable and real G09 as blocked.
+The worker is a repeatable projection with no durable completion claim. It
+does not run on `resume` or historical `replay`. No new G09 grant is issued.
+
+24 Python tests passed (9 connected, 12 drain and 3 native DAG). The consumer
+refused an uncertain or rejected producer, changed bytes, a wrong revision and
+a substituted commit. Two reads returned the same projection and left the
+journal unchanged. The new runner changed the historical heads, as expected.
+`g09-review-nfmsxf4b/pytest-of-matt/pytest-0/test_restart0/` recorded:
+
+| Item | SHA-256 |
+|---|---|
+| Runner | `df0b58056745a87aca4b56f2a4f682c5d8c30c1caaceecc58a232a27fa063773` |
+| Cursor 3 | `797b0ba8e693af2e85dbd09c948d584ebd21decc7104362a0d4b851ad975d4d2` |
+| Cursor 6 | `caa46ba5a84f91bf2d1a8281eaf4e7706eb943f38816501ba1cd1492c5e3a170` |
+| Journal | `fddd343d6c3493eee9ea0e07b58f3105a2139d43cc6d21abfb1b5df8d0999d53` |
+
+## Original scope and architecture at 0c525922
 
 The test requires exact `portfolio-v74` graph and queue bytes. Snapshot `3eb5cd8c7d2353f6616b7cf831496b4b0b2ade84f44c01198a3c7efed22ddfb1`, graph SHA-256 `aeeb3c8b6f388fa63a784dee3480c050469a04803c33cc6012dab3ad9a8ab2e7`, queue `fb6a5769dc88d44f8dbf9900965842d5bfe2f37328ceb06a70db888e6415e5de`. The sorted compact JSON map of all eight observed revisions hashes to `3fa2fa12130935ff208ce1bf184efc9a17191ec1ea5fc9849780a913413aabd9`. SDK and SDK coherence share `05ebf951180f7b2a18e675c0b0fb3ca76ee49441`. These are historical observations; freshness was not reassessed.
 

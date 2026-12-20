@@ -110,3 +110,41 @@ def test_changed_runner(interrupted, monkeypatch):
     binary.chmod(0o700)
     monkeypatch.setenv("G07_BRIDGE", str(binary))
     assert "runner changed" in client(interrupted, "resume", code=1)
+
+
+def test_consumer_joins_committed_evidence_without_writes(interrupted):
+    assert "dependent blocked" in client(interrupted, "consume", code=1)
+    producer = client(interrupted, "resume")
+    journal = interrupted / "g07-fixture.jsonl"
+    before = journal.read_bytes()
+    result = client(interrupted, "consume")["consumer"]
+    assert result["task"] == "G09" and result["receipt"] == producer["commit"]
+    assert result["owner_evidence"] == "unobservable" and result["real_dependent"] == "blocked"
+    assert result["fixture_result"] == "passed" and not result["dispatch_authorized"]
+    assert client(interrupted, "consume")["consumer"] == result
+    assert journal.read_bytes() == before
+    (interrupted / "consumer.json").write_bytes(b"{}")
+    assert "changed effect" in client(interrupted, "consume", code=1)
+
+
+def test_rejected_producer_cannot_activate_worker(interrupted):
+    (interrupted / "consumer.json").write_bytes(b'{"ci":"passed"}')
+    assert not client(interrupted, "resume")["ready"]
+    assert "dependent blocked" in client(interrupted, "consume", code=1)
+
+
+def test_consumer_independently_refuses_stale_revision_and_wrong_receipt(interrupted):
+    state = client(interrupted, "resume")
+    product = json.loads((interrupted / "consumer.json").read_bytes())
+    rubric = state["rows"][3]["data"]["rubric"]
+    for changed, body in [
+        (state, dict(product, revision="different")),
+        (dict(state, commit="other"), product),
+    ]:
+        result = subprocess.run(
+            [sys.executable, "-IB", DRIVER.with_name("g09_consume.py")],
+            input=json.dumps(dict(state=changed, product=body, rubric=rubric)).encode(),
+            capture_output=True,
+            timeout=10,
+        )
+        assert result.returncode == 1 and b"ValueError" in result.stderr and not result.stdout
