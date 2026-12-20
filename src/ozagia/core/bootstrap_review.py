@@ -48,6 +48,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_reviewed_publication_rechecks_evidence_before_rename[{fault}]" for fault in (
+            "none", "digest", "unknown", "pause", "queue", "evidence", "timestamp", "record", "prepared", "review"
+        )),
         "test_renewal_completion_never_recreates_a_reservation[start]",
         "test_renewal_completion_never_recreates_a_reservation[finish]",
         "test_renewal_completion_never_recreates_a_reservation[changed]",

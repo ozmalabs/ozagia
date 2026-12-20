@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from ozagia.core.receipt_refresh import merge_verified, publish, renewal_plan
+from ozagia.core.receipt_refresh import merge_verified, _publish, renewal_plan
 
 
 def test_renewal_events_and_scope():
@@ -60,9 +60,9 @@ def test_publish_only_after_reconciliation(tmp_path):
     graph = dict(queue,ok=True,members=[],counts=dict(stale_ci=0,rejected_ci=0))
     args = (tmp_path,2,stage,ledger,[dict(row,observed_at=now.isoformat())],lambda _:graph)
     with pytest.raises(ValueError):
-        publish(*args,lambda _:dict(snapshot_digest='wrong'))
+        _publish(*args,lambda _:dict(snapshot_digest='wrong'),lambda:args[4])
     assert not final.exists() and not ledger.exists()
-    assert publish(*args,lambda _:queue)=='new'
+    assert _publish(*args,lambda _:queue,lambda:args[4])=='new'
     assert 'new' in ledger.read_text() and (final/'graph.json').exists() and not stage.exists()
     assert ledger.read_text().index('Prepared') < ledger.read_text().index('Published')
 
@@ -101,7 +101,7 @@ def test_publication_cuts_preserve_previous_portfolio(tmp_path,monkeypatch,fault
             raise OSError('rename refused')
         monkeypatch.setattr(type(stage),'rename',fail)
     with pytest.raises({'after':RuntimeError,'rename':OSError}.get(fault,ValueError)):
-        publish(tmp_path,2,stage,ledger,[fresh],lambda _:graph,lambda _:queue)
+        _publish(tmp_path,2,stage,ledger,[fresh],lambda _:graph,lambda _:queue,lambda:[fresh])
     assert dest.exists()==(fault=='after') and stage.exists()!=(fault=='after')
     assert (prior/'portfolio.json').read_text()==original
     assert 'Published' not in ledger.read_text()

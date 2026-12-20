@@ -216,6 +216,7 @@ SUITES = {
         "tests/test_work_generation.py::test_unconfirmed_terminal_row_cannot_upgrade_a_start",
         "tests/test_work_generation.py::test_restart_finishes_prepared_result_once",
         "tests/test_renewal_checks.py::test_renewal_completion_never_recreates_a_reservation",
+        "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
         "tests/test_project_runner.py",
         "tests/test_split_project_runner.py",
     ),
@@ -225,7 +226,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 55,
+    "coordination": 65,
     "recovery": 1,
     "writers": 9,
 }
