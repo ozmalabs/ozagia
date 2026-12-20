@@ -221,6 +221,8 @@ def register(work, graph, git, *, packages, controller_packages):
     inventory_repair.register(work, stages, members['ozma-controller'])
     from ozagia.core import openapi_repair
     openapi_repair.register(work, stages, members['ozma-controller'], controller_packages)
+    from ozagia.core import schema_repair
+    schema_repair.register(work, stages, members['ozma-controller'])
     from ozagia.core import consumer_intake
 
     consumer_intake.register(work, stages, graph)
