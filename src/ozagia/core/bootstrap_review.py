@@ -48,6 +48,9 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_contributor_hold[{fault}]" for fault in (
+            "hardlink", "mode", "special", "numeric", "record", "fifo", "replaced"
+        )),
         "test_audit_refuses_opposite_verdict[True]",
         "test_audit_refuses_opposite_verdict[False]",
         *(f"test_independent_contract[{fault}]" for fault in (

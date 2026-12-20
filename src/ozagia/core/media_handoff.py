@@ -2,6 +2,7 @@
 
 from hashlib import sha256
 import os
+import stat
 from pathlib import Path
 
 from ozagia.core.media_delivery import BASE, LIMITS, REVIEW_TREE, git, require
@@ -38,13 +39,39 @@ def inspect(root, index, check):
     )
 
 
+def verify_patch(path, patch, *, created=None):
+    def identity(info):
+        require(
+            stat.S_ISREG(info.st_mode)
+            and stat.S_IMODE(info.st_mode) == 0o600
+            and info.st_nlink == 1
+            and info.st_uid == os.geteuid()
+            and info.st_size == len(patch)
+        )
+        return info.st_dev, info.st_ino, info.st_ctime_ns, info.st_mtime_ns
+
+    initial = identity(path.lstat())
+    if created is not None:
+        require(identity(created) == initial)
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as stream:
+        require(identity(os.fstat(stream.fileno())) == initial)
+        require(stream.read(len(patch) + 1) == patch)
+        require(identity(os.fstat(stream.fileno())) == initial == identity(path.lstat()))
+
+
 def export(path, root, index, check):
     patch, result = inspect(root, index, check)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
         out.write(patch)
         out.flush()
         os.fsync(out.fileno())
-    require(path.read_bytes() == patch)
+        created = os.fstat(out.fileno())
+    directory_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+    verify_patch(path, patch, created=created)
     return result
 
 
@@ -69,7 +96,7 @@ def register(work, stages):
 
 def audit(state, impl, queue, read):
     link = queue.get("media_handoff")
-    require(link == impl.get("media_handoff"))
+    require(digest(link) == digest(impl.get("media_handoff")))
     if not queue.get("media_change"):
         require(link is None)
         return
@@ -86,11 +113,7 @@ def audit(state, impl, queue, read):
     patch, result = inspect(state / ("media-review-" + job), index["result"], verified["result"])
     path = state / ("media-" + key + ".patch")
     require(
-        handoff["result"] == result
-        and link == dict(record=key, file=path.name, **result)
-        and path.is_file()
-        and not path.is_symlink()
-        and path.stat().st_mode & 0o777 == 0o600
-        and path.stat().st_size == len(patch)
-        and path.read_bytes() == patch
+        digest(handoff["result"]) == digest(result)
+        and digest(link) == digest(dict(record=key, file=path.name, **result))
     )
+    verify_patch(path, patch)
