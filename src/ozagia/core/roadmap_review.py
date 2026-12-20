@@ -190,4 +190,7 @@ def register(work, graph, git):
         from ozagia.core import measurement_review
 
         measurement_review.register(work, entries, sdk, git)
+        from ozagia.core import qualification_bundle
+
+        qualification_bundle.register(work, entries)
     save(work.state / "implementation.json", stages)
