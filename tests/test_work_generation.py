@@ -50,6 +50,76 @@ def test_children_require_observation_and_do_not_replay(tmp_path):
     assert json.loads((q.folder / (key + ".json")).read_bytes())["result"] == {"count": 4}
 
 
+@pytest.mark.parametrize('fault', ['alias', 'timeout', 'subprocess', 'custom', 'nan', 'infinite'])
+def test_blocked_diagnostic_restart(tmp_path, fault):
+    import subprocess
+    from hashlib import sha256
+    from pathlib import Path
+    from ozagia.core import openapi_repair
+
+    secret = 'sensitive-input-never-persist'
+    calls = []
+
+    def fail():
+        calls.append(1)
+        if fault == 'alias':
+            openapi_repair.dependencies(tmp_path, tmp_path / secret)
+        if fault == 'timeout':
+            raise subprocess.TimeoutExpired([secret], 1, output=secret)
+        if fault == 'subprocess':
+            raise subprocess.CalledProcessError(1, [secret], stderr=secret)
+        if fault == 'custom':
+            raise type(secret, (Exception,), {})(secret)
+        return {secret: float('nan' if fault == 'nan' else 'inf')}
+
+    actions = dict(alias='inspect_validation', timeout='inspect_execution_limit',
+                   subprocess='inspect_offline_check', custom='inspect_callback',
+                   nan='inspect_validation', infinite='inspect_validation')
+    for first in (True, False):
+        work = Worklist(tmp_path, 'e' * 64, allocate)
+        key = work.add('p', 'check', {}, fail)
+        other = work.add('q', 'independent', {}, lambda: {'ok': True})
+        assert work.execute() is first
+        assert calls == [1] and work.results == {other: {'ok': True}}
+        row = json.loads((tmp_path / 'worklist.json').read_bytes())['jobs'][key]
+        assert row['status'] == 'blocked' and row['diagnostic']['action'] == actions[fault]
+        if fault == 'alias':
+            site = row['diagnostic']['site']
+            source = Path(openapi_repair.__file__)
+            assert site['module'] == source.name and site['sha256'] == sha256(source.read_bytes()).hexdigest()
+            assert 'PACKAGE_ROOT' in source.read_text().splitlines()[site['line'] - 1]
+        assert not any(secret in p.read_text() for p in tmp_path.rglob('*') if p.is_file())
+        with pytest.raises(ValueError, match='unobserved prerequisite'):
+            work.add('p', 'dependent', {}, lambda: {}, parents=[key])
+
+
+@pytest.mark.parametrize('fault', ['action', 'line', 'module', 'digest', 'grant'])
+def test_reject_changed_diagnostic(tmp_path, fault):
+    from ozagia.core.work_generation import digest
+
+    work = Worklist(tmp_path, 'a' * 64, allocate)
+    key = work.add('p', 'check', {}, lambda: {})
+    assert work.execute()
+    path = work.folder / (key + '.json')
+    row = json.loads(path.read_bytes())
+    info = row['diagnostic']
+    if fault == 'action':
+        info['action'] = 'retry'
+    elif fault == 'line':
+        info['site']['line'] = True
+    elif fault == 'module':
+        info['site']['module'] = '../outside.py'
+    elif fault == 'digest':
+        info['site']['sha256'] = 'unknown'
+    else:
+        info['approval'] = True
+    path.write_text(json.dumps(row))
+    marker = work.history.folder / key
+    marker.write_text(json.dumps(dict(json.loads(marker.read_bytes()), record=digest(row))))
+    with pytest.raises(ValueError, match='invalid blocked diagnostic'):
+        work.history.audit(work.folder)
+
+
 def test_interrupt_and_no_allocation_are_visible(tmp_path):
     q = Worklist(tmp_path, "b" * 64, lambda items, done: dict(allocate(items, done), selected=[]))
     key = q.add("a", "task", {}, lambda: {})

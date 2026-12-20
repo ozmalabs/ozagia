@@ -49,6 +49,8 @@ REQUIRED = {
     ),
     "recovery": ("test_bootstrap_b4_lost_edit_reply",),
     "coordination": (
+        *(f"test_blocked_diagnostic_restart[{fault}]" for fault in ('alias','timeout','subprocess','custom','nan','infinite')),
+        *(f"test_reject_changed_diagnostic[{fault}]" for fault in ('action','line','module','digest','grant')),
         *(f"test_mobile_projection[{fault}]" for fault in ('valid','grant','extra','wrong_path','wrong_error','method','missing')),
         *(f"test_display_projection[{fault}]" for fault in ('valid','collision','request','window','swap','description','extra','type')),
         "test_openapi_package_alias",

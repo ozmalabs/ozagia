@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import tempfile
 
 from ozagia.core.round_loop import save
@@ -237,6 +238,61 @@ def _publish(path, row):
     _sync_directory(path.parent.parent)
 
 
+_ACTIONS = {
+    'FileNotFoundError': 'inspect_missing_input',
+    'PermissionError': 'inspect_access_boundary',
+    'TimeoutExpired': 'inspect_execution_limit',
+    'TimeoutError': 'inspect_execution_limit',
+    'CalledProcessError': 'inspect_offline_check',
+    'ValueError': 'inspect_validation',
+    'TypeError': 'inspect_result_shape',
+    'Exception': 'inspect_callback',
+}
+
+
+def _diagnostic(exc):
+    # Never retain exception text, subprocess arguments, locals or absolute paths.
+    known = (FileNotFoundError, PermissionError, subprocess.TimeoutExpired, TimeoutError,
+             subprocess.CalledProcessError, ValueError, TypeError, Exception)
+    error = next(t.__name__ for t in known if isinstance(exc, t))
+    site = None
+    frame = exc.__traceback__
+    while frame is not None:
+        code = frame.tb_frame.f_code
+        path = Path(code.co_filename)
+        if (path.parent == Path(__file__).parent and re.fullmatch(r'[a-zA-Z0-9_]{1,252}\.py', path.name)
+                and frame.tb_frame.f_globals.get('__file__') == code.co_filename
+                and code.co_name != 'require' and 0 < frame.tb_lineno <= 1_000_000):
+            try:
+                site = dict(module=path.name, line=frame.tb_lineno,
+                            sha256=sha256(path.read_bytes()).hexdigest())
+            except OSError:
+                pass
+        frame = frame.tb_next
+    return dict(error=error, diagnostic=dict(action=_ACTIONS[error], site=site))
+
+
+def _blocked_fields(row):
+    error = row.get('error')
+    if not isinstance(error, str):
+        raise ValueError('invalid blocked error')
+    if 'diagnostic' not in row:
+        return dict(error=error)  # Historical records contain only the class name.
+    info = row['diagnostic']
+    if (error not in _ACTIONS or not isinstance(info, dict) or set(info) != {'action', 'site'}
+            or info['action'] != _ACTIONS[error]):
+        raise ValueError('invalid blocked diagnostic')
+    site = info['site']
+    if site is not None and (
+        not isinstance(site, dict) or set(site) != {'module', 'line', 'sha256'}
+        or type(site['line']) is not int or not 0 < site['line'] <= 1_000_000
+        or not isinstance(site['module'], str) or not re.fullmatch(r'[a-zA-Z0-9_]{1,252}\.py', site['module'])
+        or not isinstance(site['sha256'], str) or not re.fullmatch('[0-9a-f]{64}', site['sha256'])
+    ):
+        raise ValueError('invalid blocked diagnostic site')
+    return dict(error=error, diagnostic=info)
+
+
 class StartHistory:
     """Single-host start fences independent of the replaceable worklist summary."""
 
@@ -285,7 +341,7 @@ class StartHistory:
             if status == "observed" and isinstance(prepared.get("result"), dict) and prepared["result"]:
                 expected.update(status=status, result=prepared["result"], digest=digest(prepared["result"]))
             elif status == "blocked" and isinstance(prepared.get("error"), str):
-                expected.update(status=status, error=prepared["error"])
+                expected.update(status=status, **_blocked_fields(prepared))
             else:
                 raise ValueError("invalid prepared completion: " + key)
             if (digest(row["scope"]) != key or row["scope"]["snapshot"] != self.snapshot
@@ -310,6 +366,10 @@ class StartHistory:
         final = dict(identity, status=row["status"], record=digest(row))
         if saved != final:
             raise ValueError("changed terminal record: " + key)
+        if row['status'] == 'blocked':
+            expected = dict(self.running(row['scope']), status='blocked', **_blocked_fields(row))
+            if digest(expected) != digest(row):
+                raise ValueError('invalid blocked record: ' + key)
         return row
 
     def audit(self, folder, *, enroll=False):
@@ -410,6 +470,8 @@ class Worklist:
                 kind=kind,
                 status="interrupted" if row["status"] == "running" else row["status"],
             )
+            if row['status'] == 'blocked':
+                self.records[key].update(_blocked_fields(row))
         else:
             self.history.check(key, None)
             if self.prior[key]:
@@ -468,14 +530,21 @@ class Worklist:
                 observed = callback()
                 if not isinstance(observed, dict) or not observed:
                     raise ValueError("missing observation")
-                row.update(status="observed", result=observed, digest=digest(observed))
+                # Check the durable JSON representation before preparing a terminal record.
+                encoded = json.dumps(observed, allow_nan=False, sort_keys=True)
+                result = json.loads(encoded)
+                if digest(result) != digest(observed):
+                    raise ValueError('unstable observation')
+                row.update(status="observed", result=result, digest=digest(result))
             except Exception as exc:
-                row.update(status="blocked", error=type(exc).__name__)
+                row.update(status="blocked", **_diagnostic(exc))
             return key, self.history.complete(key, row)
 
         with ThreadPoolExecutor(max_workers=LIGHT_SLOTS) as pool:
             for key, row in pool.map(work, selected):
                 self.records[key]["status"] = row["status"]
+                if row['status'] == 'blocked':
+                    self.records[key].update(_blocked_fields(row))
                 del self.pending[key]
                 if row["status"] == "observed":
                     self.results[key] = row["result"]

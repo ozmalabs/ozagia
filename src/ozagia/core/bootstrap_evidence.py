@@ -215,6 +215,8 @@ SUITES = {
         "tests/test_work_generation.py::test_durable_preparation_survives_process_exit",
         "tests/test_work_generation.py::test_unconfirmed_terminal_row_cannot_upgrade_a_start",
         "tests/test_work_generation.py::test_restart_finishes_prepared_result_once",
+        "tests/test_work_generation.py::test_blocked_diagnostic_restart",
+        "tests/test_work_generation.py::test_reject_changed_diagnostic",
         "tests/test_renewal_checks.py::test_renewal_completion_never_recreates_a_reservation",
         "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
         "tests/test_renewal_index.py::test_renewal_window_crossing",
@@ -246,7 +248,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 233,
+    "coordination": 244,
     "recovery": 1,
     "writers": 9,
 }
