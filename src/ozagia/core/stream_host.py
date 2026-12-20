@@ -36,6 +36,8 @@ def job(identity, project, stream, needs, *, heavy=False, pools=()):
 
 
 def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms=None):
+    from ozagia.core.renewal_review import _unique
+    from ozagia.core.schedule_review import verify, scopes
     if sha256(binary.read_bytes()).hexdigest()!=digest:
         raise ValueError('unreviewed scheduler')
     now = time.time_ns()//1_000_000 if now_ms is None else now_ms
@@ -44,14 +46,13 @@ def schedule(state, binary, digest, snapshot, limits, jobs, completed, *, now_ms
     policy = {k:dict(v,starts=usage.get(k,{}).get('starts',0),
                      next_ms=usage.get(k,{}).get('next_ms',0)) for k,v in limits.items()}
     request = dict(snapshot=snapshot,now_ms=now,limits=policy,jobs=jobs,completed=sorted(completed))
-    result = json.loads(subprocess.check_output([binary],input=json.dumps(request).encode(),timeout=10))
-    if result['snapshot']!=snapshot or result['dispatch_authorized'] is not False:
-        raise ValueError('unbound schedule')
+    result = json.loads(subprocess.check_output([binary],input=json.dumps(request).encode(),timeout=10),
+                        object_pairs_hook=_unique)
+    verify(request, result)
     by_id = {j['id']:j for j in jobs}
     for key in result['selected']:
         item = by_id[key]
-        scopes = ['global','project/'+item['project'],'stream/'+item['project']+'/'+item['stream']]
-        for scope in scopes+['pool/'+pool for pool in item['pools']]:
+        for scope in scopes(item):
             usage[scope] = dict(starts=usage.get(scope,{}).get('starts',0)+1,
                                 next_ms=now+limits[scope]['interval_ms'])
     # Conservatively debit starts before handing control to a callback, including on interruption.

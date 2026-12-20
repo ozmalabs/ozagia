@@ -225,5 +225,6 @@ def audit(state, portfolio, snapshot, runtime, observed):
         "unbound packet",
     )
     from ozagia.core.stream_host import audit_plans
+    from ozagia.core.schedule_review import audit_idle
     return dict(selection=selection, review=review_index(impl, queue, diagnoses, read),
-                plans=audit_plans(state, graph), dependencies=dependencies)
+                plans=audit_plans(state, graph), dependencies=dependencies, resources=audit_idle(state,graph))

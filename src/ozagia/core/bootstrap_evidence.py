@@ -220,6 +220,7 @@ SUITES = {
         "tests/test_completion_checkpoint.py::test_held_drain_evidence",
         "tests/test_stream_host.py::test_plan_reconciliation",
         "tests/test_stream_host.py::test_plan_fanout_and_join",
+        "tests/test_schedule_review.py",
         "tests/test_intent_review.py",
         "tests/test_renewal_checks.py::test_renewal_completion_never_recreates_a_reservation",
         "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
@@ -252,7 +253,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 281,
+    "coordination": 303,
     "recovery": 1,
     "writers": 9,
 }
