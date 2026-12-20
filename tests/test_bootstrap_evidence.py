@@ -446,6 +446,45 @@ def test_external_reviews(fault):
     assert all(v['acceptance'] is v['owner'] is None for v in result['gates'].values())
 
 
+@pytest.mark.parametrize('fault', ['valid', 'grant', 'missing', 'extra', 'changed', 'owner', 'duplicate',
+                                   'source', 'drift'])
+def test_inventory_brief(fault):
+    from ozagia.core import inventory_brief as m
+
+    graph = dict(snapshot_digest='s', manifest_digest='manifest', counts={'tasks': 1},
+                 tasks=[dict(id=m.TASK, source='plan', line=2, summary='inventory', owner='unknown')],
+                 edges=[dict(kind='depends_on'), dict(kind='impacts', state='unresolved')],
+                 unresolved_dependencies=[], rejected_rows=[])
+    results = dict(inventory=dict(writer_evidence=dict(project_journal=dict(authority=None))),
+                   parity=dict(verified=True, graph=m.digest(graph), counts={'tasks': 1}),
+                   portfolio=dict(verified=True, tests=['a']), writers=dict(verified=True, tests=['b']))
+    if fault == 'grant':
+        results['writers']['dispatch_authorized'] = True
+    refs = {k: dict(record=k, sha256=m.digest(v)) for k, v in results.items()}
+    gate = dict(evidence=refs, source='plan', line=2, requirement='inventory', owner='unknown', acceptance=None)
+    if fault == 'missing':
+        del refs['parity']
+    elif fault == 'extra':
+        refs['other'] = refs['writers']
+    elif fault == 'changed':
+        results['portfolio']['tests'] = []
+    elif fault == 'owner':
+        gate['owner'] = 'assumed'
+    elif fault == 'duplicate':
+        refs['writers'] = refs['portfolio']
+    elif fault == 'source':
+        gate['line'] = 1
+    elif fault == 'drift':
+        graph['manifest_digest'] = 'other'
+    if fault != 'valid':
+        with pytest.raises(ValueError):
+            m.build(graph, 'packet', gate, results)
+        return
+    brief = m.build(graph, 'packet', gate, results)
+    assert brief['unresolved_links'] == [graph['edges'][1]] and brief['owner'] is brief['acceptance'] is None
+    assert brief['tests'] == {'portfolio': ['a'], 'writers': ['b']}
+
+
 def test_review_refuses_changed_observation_and_handover_claim(tmp_path):
     from ozagia.core.bootstrap_review import read_record, reconcile
     from ozagia.core.work_generation import digest
