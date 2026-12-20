@@ -3,6 +3,19 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['before', 'after', 'grant', 'incident'])
+def test_delta_projection(monkeypatch, fault):
+    from ozagia.core import sdk_delta as delta
+
+    monkeypatch.setattr(delta, 'BEFORE', m.digest(['FileNotFoundError']))
+    monkeypatch.setattr(delta, 'AFTER', m.digest([]))
+    result = dict(before=['FileNotFoundError'], after=[], incident=delta.INCIDENT)
+    delta.validate(result)
+    result[fault] = True
+    with pytest.raises(ValueError):
+        delta.validate(result)
+
+
 @pytest.mark.parametrize('fault', ['forward', 'reverse', 'errors', 'removed', 'extra', 'grant'])
 def test_registry_rollback(monkeypatch, fault):
     from ozagia.core import sdk_rollback as rollback

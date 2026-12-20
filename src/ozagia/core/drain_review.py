@@ -407,6 +407,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     bundle_regression.audit(graph, active_jobs, read)
     from ozagia.core import sdk_successor
     sdk_successor.audit(graph, active_jobs, read)
+    from ozagia.core import sdk_delta
+    sdk_delta.audit(graph, active_jobs, read)
     from ozagia.core import storage_review
     storage_review.audit(graph, impl, queue, read)
     from ozagia.core.bootstrap_review import audit_handover

@@ -57,7 +57,7 @@ print(json.dumps(dict(count=len(ids),tests=ids,excluded=excluded,details=result.
     errors=[t.id() for t,_ in result.errors])))"""
 
 
-def run_suite(mounts, modules, exclude, scratch, *, objects=None, overlay=None):
+def run_suite(mounts, modules, exclude, scratch, *, objects=None, overlay=None, incident=None):
     """Only host-selected directories, module names and explicit exclusions."""
     if (
         not modules
@@ -107,6 +107,12 @@ def run_suite(mounts, modules, exclude, scratch, *, objects=None, overlay=None):
                     "/packages" if key == "packages" else "/work/" + key,
                 ]
             )
+        if incident is not None:
+            if 'test_delta_operations' not in modules or not isinstance(incident, bytes):
+                raise ValueError('invalid incident example scope')
+            example = Path(tmp) / 'incident.py'
+            example.write_bytes(incident)
+            cmd.extend(['--ro-bind', str(example), '/work/examples/infrastructure/incident.py'])
         if objects:
             git = Path(tmp) / "git"
             (git / "refs/heads").mkdir(parents=True)

@@ -212,6 +212,8 @@ def register(work, graph, git, *, packages, controller_packages, typescript):
     sdk_drift.register(work, stages, members['ozma-sdk-coherence'], packages)
     from ozagia.core import sdk_rollback
     sdk_rollback.register(work, stages, members['ozma-sdk'], packages)
+    from ozagia.core import sdk_delta
+    sdk_delta.register(work, stages, members['ozma-sdk'], packages)
     plan_delivery.register(work, stages, members['ozagia'])
     from ozagia.core import intent_review
     intent_review.register(work, stages, members['ozma-sdk-coherence'], graph)
