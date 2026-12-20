@@ -127,7 +127,7 @@ def reconcile(expected, events):
     return digest([expected, timeline])
 
 
-def audit(state, graph):
+def audit(state, graph, *, recover_owner=None):
     snapshot = graph["snapshot_digest"]
     if snapshot != V76:
         return None  # Earlier portfolios contain pre-journal enrollments.
@@ -174,12 +174,16 @@ def audit(state, graph):
     for task, versions in grouped.items():
         add(task, task.split(":")[0], ["suite"], ["shared:join"], versions)
 
-    controls = Controls(state, snapshot, BASE)
+    controls = Controls(state, snapshot, BASE, allow_prepared=recover_owner is not None)
     require(controls.path.is_file() and controls.marker.is_file())
     for name, checksum in controls.entries.items():
+        prepared = controls.prepared if checksum is None else None
+        if prepared:
+            require(prepared['name']==name)
+            checksum=prepared['product']
         key = Path(name).stem.removeprefix("probe-")
         if name.startswith("probe-"):
-            task = load(name)["task"]
+            task = (prepared['result'] if prepared else load(name))["task"]
             project = task.split(":")[0]
             parents = [task]
         else:
@@ -218,4 +222,7 @@ def audit(state, graph):
             ["shared:join", *scope["parents"]],
             [digest(row)],
         )
-    return reconcile(expected, events)
+    binding = reconcile(expected, events)
+    if controls.prepared:
+        controls.publish(recover_owner)
+    return binding
