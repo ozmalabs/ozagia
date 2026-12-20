@@ -38,6 +38,24 @@ def test_scheduler_requires_successful_producer_and_does_not_replay(tmp_path, mo
     work.results.update(
         check=dict(task=fixture.TASK), proposal={}, verification=dict(verified=True)
     )
+    assert register() is None and not work.pending
+    impl["candidate_review"] = dict(verification="edges")
+    work.results["edges"] = dict(
+        verified=True,
+        snapshot=fixture.SNAP,
+        candidates={
+            fixture.TASK: dict(
+                prerequisites=["ozma-sdk:meta:G03"], revision=fixture.SDK, mode="review_only"
+            )
+        },
+        dependents={
+            "ozma-sdk:meta:G09": dict(
+                candidates=[fixture.TASK],
+                other_blockers=[],
+                verified_at_import=["ozma-sdk:meta:G06"],
+            )
+        },
+    )
     for step in ("producer", "consumer"):
         assert register() is None and len(work.pending) == 1
         job = next(iter(work.pending.values()))[0]

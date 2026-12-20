@@ -228,6 +228,11 @@ def audit_link(state, snapshot, impl, queue, read):
     require(isinstance(link, dict) and link["scope"] == LABEL)
     key = link["producer"]
     producer = read(key, "connected-producer-v1")
+    review = queue["candidate_review"]["verification"]
+    require(
+        producer["scope"]["parents"].get(review)
+        == read(review, "candidate-edge-check-v1")["digest"]
+    )
     consumer = read(link["consumer"], "connected-consumer-v1")
     proof = inspect(state / ("connected-" + key))
     result = consumer["result"]
@@ -249,6 +254,18 @@ def register(work, impl, checks, pins, runtime, target, portfolio):
     if work.snapshot != SNAP:
         return
     task = impl["requirements"].get(TASK, {})
+    review = impl.get("candidate_review", {}).get("verification")
+    if review not in work.results:
+        return
+    evidence = work.results[review]
+    require(
+        evidence["verified"] is True
+        and evidence["snapshot"] == work.snapshot
+        and evidence["candidates"][TASK]
+        == dict(prerequisites=["ozma-sdk:meta:G03"], revision=SDK, mode="review_only")
+        and evidence["dependents"]["ozma-sdk:meta:G09"]
+        == dict(candidates=[TASK], other_blockers=[], verified_at_import=["ozma-sdk:meta:G06"])
+    )
     parents = [checks[name] for name in ("journal", "admission", "recovery", "coordination")]
     parents.extend(task.get(field) for field in ("check", "proposal", "verification"))
     if not all(key in work.results for key in parents):
@@ -265,7 +282,7 @@ def register(work, impl, checks, pins, runtime, target, portfolio):
         scope,
         lambda: produce(work.state / ("connected-" + key), runtime, target, portfolio),
         heavy=True,
-        parents=parents,
+        parents=[*parents, review],
     )
     if key not in work.results:
         return

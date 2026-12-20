@@ -178,11 +178,14 @@ def audit(state, portfolio, snapshot, runtime, observed):
         and queue["packet_check"] == review["packet_check"],
         "stale packet index",
     )
-    selection = portfolio_index(load(portfolio, "graph"), load(portfolio, "queue"), latest)
+    graph, projected = load(portfolio, "graph"), load(portfolio, "queue")
+    selection = portfolio_index(graph, projected, latest)
+    from ozagia.core import candidate_review
     from ozagia.core.connected_fixture import audit_link
 
     audit_link(state, snapshot, impl, queue, read)
     require(queue["packet_verified"] is True, "handover packet needs verification")
+    candidate_review.audit(graph, projected, impl, queue, read)
     check = read(queue["packet_check"], "gate-packet-check-v1")
     require(
         check["result"]["verified"] is True

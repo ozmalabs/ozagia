@@ -369,6 +369,8 @@ def publish_review(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
+    if ready and "candidate_review" in stages:
+        queue["candidate_review"] = stages["candidate_review"]
     if ready and 'connected_fixture' in stages:
         queue['connected_fixture'] = stages['connected_fixture']
     if ready and "proposal_reconciliation" in stages:

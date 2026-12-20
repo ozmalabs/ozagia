@@ -178,7 +178,9 @@ def test_reimport_rejects_hidden_approval_or_missing_edges():
 
 
 def test_bootstrap_restart_never_replays_or_confers_handover(tmp_path, monkeypatch):
-    from ozagia.core import bootstrap_review
+    from ozagia.core import bootstrap_review, candidate_review
+
+    monkeypatch.setattr(candidate_review, "register", lambda *_: None)
 
     monkeypatch.setattr(
         bootstrap_review, "reconcile", lambda *_: dict(consistent=False, failures=["recovery"])
