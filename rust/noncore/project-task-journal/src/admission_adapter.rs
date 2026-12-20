@@ -653,8 +653,14 @@ mod tests {
             state.coordinator[&task].directive.as_deref(),
             Some("run the independent consumer checks")
         );
+        assert_eq!(
+            journal.append(&blocked_claim.event, blocked_claim.decision_time),
+            Err(Error::Fenced)
+        );
+        replacement.decision_time = 13;
+        let resumed = prepare_claim(&queue, graph_export, replacement).unwrap();
         journal
-            .append(&blocked_claim.event, blocked_claim.decision_time)
+            .append(&resumed.event, resumed.decision_time)
             .unwrap();
 
         state = journal.replay().unwrap();

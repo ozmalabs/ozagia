@@ -352,6 +352,7 @@ pub struct State {
     pub route_outcomes: BTreeMap<(String, String), Vec<serde_json::Value>>,
     pub events: Vec<Event>,
     operation_indexes: BTreeMap<String, usize>,
+    decision_floor: u64,
     head_hash: Option<String>,
     idempotency_records: BTreeMap<String, (Event, AppendReceipt)>,
 }
@@ -710,6 +711,9 @@ impl FileJournal {
                 }
                 if now >= *expires_at {
                     return Err(Error::Expired);
+                }
+                if now < state.decision_floor {
+                    return Err(Error::Fenced);
                 }
                 if state.coordinator.get(task).is_some_and(|control| {
                     control.status != CoordinatorStatus::Active || control.directive.is_some()
@@ -1131,6 +1135,16 @@ impl State {
             if self.receipts.contains_key(key) || self.process_intents.contains_key(key) {
                 return Err(Error::IdempotencyConflict);
             }
+        }
+        // Only accepted events advance the floor. Untimed cancellation and
+        // historical receipt recovery must remain possible after clock loss.
+        if now < self.decision_floor
+            && matches!(
+                event,
+                Event::Claim { .. } | Event::QualifiedClaim { .. } | Event::Commit { .. }
+            )
+        {
+            return Err(Error::Fenced);
         }
         match &event {
             Event::Preview {
@@ -1587,6 +1601,7 @@ impl State {
         if let Some(key) = idempotency_key(&event) {
             self.operation_indexes.insert(key.into(), self.events.len());
         }
+        self.decision_floor = self.decision_floor.max(now);
         self.events.push(event);
         Ok(())
     }
@@ -1909,6 +1924,65 @@ mod tests {
         std::fs::write(&path, rewritten).unwrap();
         assert_eq!(journal.replay(), Err(Error::CorruptJournal));
         remove_journal(&journal);
+    }
+
+    #[test]
+    fn expired_commit_cannot_revive_after_overlapping_handoff() {
+        let mut state = seeded();
+        let old = task_key("a");
+        let new = task_key("b");
+        state.claim(&old, 0, "a", 1, 10, 1).unwrap();
+        state.claim(&new, 0, "b", 1, 20, 10).unwrap();
+        let before = state.clone();
+        assert_eq!(
+            state.commit(&old, 0, 1, "late", "old", 9),
+            Err(Error::Fenced)
+        );
+        assert_eq!(state, before);
+        state.commit(&new, 0, 1, "new", "ok", 11).unwrap();
+        assert_eq!(state.commit(&new, 0, 1, "new", "ok", 7).unwrap(), "ok");
+        assert_eq!(state.revisions[&new], 1);
+    }
+
+    #[test]
+    fn replay_retains_claim_time_across_clock_regression() {
+        let journal = FileJournal::new(journal_path());
+        let mut state = seeded();
+        for event in &state.events {
+            journal.append(event, 0).unwrap();
+        }
+        let task = task_key("a");
+        let claim = state.claim(&task, 0, "a", 1, 30, 20).unwrap();
+        journal.append(&claim, 20).unwrap();
+        let commit = Event::Commit {
+            task,
+            revision: 0,
+            generation: 1,
+            idempotency: "request".into(),
+            receipt: "receipt".into(),
+        };
+        let before = std::fs::read(journal.path()).unwrap();
+        let reopened = FileJournal::new(journal.path());
+        assert_eq!(reopened.append(&commit, 19), Err(Error::Fenced));
+        assert_eq!(std::fs::read(journal.path()).unwrap(), before);
+        let first = reopened.append(&commit, 20).unwrap();
+        let retry = reopened.append(&commit, 19).unwrap();
+        assert!(retry.duplicate);
+        assert_eq!(first.record_hash, retry.record_hash);
+        assert_eq!(reopened.replay().unwrap().events.len(), 4);
+        remove_journal(&journal);
+    }
+
+    #[test]
+    fn backdated_claim_cannot_start_already_expired() {
+        let mut state = seeded();
+        let task = task_key("a");
+        state.claim(&task, 0, "a", 1, 30, 20).unwrap();
+        state.cancel(&task, 1).unwrap();
+        let before = state.clone();
+        assert_eq!(state.claim(&task, 0, "b", 2, 15, 10), Err(Error::Fenced));
+        assert_eq!(state, before);
+        state.claim(&task, 0, "b", 2, 40, 21).unwrap();
     }
 
     #[test]
@@ -2522,7 +2596,7 @@ mod tests {
             receipt: "sync-recovery-receipt".into(),
         };
         assert!(matches!(
-            journal.append_with_parent_sync(&event, 0, |_| {
+            journal.append_with_parent_sync(&event, 2, |_| {
                 Err(Error::CommitUncertain(
                     "injected parent sync failure".into(),
                 ))
@@ -3107,7 +3181,7 @@ mod tests {
                     receipt: format!("receipt-{attempt}"),
                 };
                 worker_barrier.wait();
-                journal.append(&event, 0)
+                journal.append(&event, 2)
             }));
         }
         barrier.wait();
