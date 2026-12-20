@@ -1,0 +1,89 @@
+import pytest
+
+from ozagia.core import media_delivery as m
+
+
+def run(ids):
+    return dict(collected=ids, passed=ids, failed=[], code=0)
+
+
+@pytest.mark.parametrize(
+    "fault", ["dropped", "duplicate", "failed", "wrong_suite", "skipped", "exit"]
+)
+def test_combined_inventory(fault):
+    ids = [str(i) for i in range(139)]
+    extra = [
+        f"{path}::{i}"
+        for path, n in zip(m.TARGETS.values(), (2, 1, 2, 1, 3), strict=True)
+        for i in range(n)
+    ]
+    before = run(ids)
+    after = run(ids + extra)
+    assert m.compare(before, after)["passed"] == 148
+    if fault == "dropped":
+        after["passed"][0] = "different"
+    if fault == "duplicate":
+        after["passed"][-1] = extra[-2]
+    if fault == "failed":
+        after["failed"] = ["a"]
+    if fault == "wrong_suite":
+        after["passed"][-1] = "other::case"
+    if fault == "skipped":
+        after["collected"] = after["passed"] + ["x"]
+    if fault == "exit":
+        after["code"] = 1
+    with pytest.raises(ValueError):
+        m.compare(before, after)
+
+
+def test_private_review_index(tmp_path, monkeypatch):
+    source = tmp_path / "source"
+    source.mkdir()
+    m.git(source, "init", "-q", "--template=")
+    files = {name: b"old = True\n" for name in m.TARGETS.values()}
+    for name, data in files.items():
+        path = source / name
+        path.parent.mkdir(exist_ok=True, parents=True)
+        path.write_bytes(data)
+    m.git(source, "add", "tests")
+    m.git(
+        source,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+    )
+    monkeypatch.setattr(m, "BASE", m.git(source, "rev-parse", "HEAD").decode().strip())
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    edits = dict.fromkeys(files, "old = False\n")
+    root = tmp_path / "review"
+    record = m.stage(root, source, files, edits)
+    assert record["approval"] is None and not record["integrated"]
+    assert not m.git(source, "status", "--porcelain")
+    with pytest.raises(FileExistsError):
+        m.stage(root, source, files, edits)
+    path = root / next(iter(files))
+    path.write_bytes(b"changed")
+    with pytest.raises(ValueError):
+        m.inspect_index(root, files, edits, record["tree"])
+    m.git(root, "add", "tests")
+    with pytest.raises(ValueError):
+        m.inspect_index(root, files, edits, record["tree"])
+
+
+def test_no_implicit_scope_or_approval(tmp_path):
+    with pytest.raises(ValueError):
+        m.stage(tmp_path / "review", None, {}, dict(other="x"))
+    with pytest.raises(ValueError):
+        m.audit(tmp_path, dict(snapshot_digest=m.SNAPSHOT), {}, {}, None)
+    with pytest.raises(ValueError):
+        m.audit(tmp_path, dict(snapshot_digest="other"), {}, dict(media_change={}), None)
+    with pytest.raises(ValueError):
+        m.prepare(
+            dict(id=m.PROJECT, revision=m.PINS[m.PROJECT][1]),
+            dict(verified=True, approval="unexpected"),
+            {},
+        )

@@ -145,6 +145,23 @@ def run(member, phase, git, packages, scratch, *, overlay=None):
         ):
             raise ValueError("unreviewed change")
         files.update(overlay)
+    result = run_files(files, [test], packages, scratch)
+    return dict(
+        test=test,
+        revision=member["revision"],
+        inputs={k: sha256(v).hexdigest() for k, v in files.items()},
+        result=result,
+        **({"comparison": comparison_scope()} if phase == 1 else {}),
+        approval=None,
+        dispatch_authorized=False,
+    )
+
+
+def run_files(files, tests, packages, scratch):
+    if not tests or any(name not in files or not name.startswith("tests/unit/") for name in tests):
+        raise ValueError("invalid test selection")
+    if any(Path(name).is_absolute() or ".." in Path(name).parts for name in files):
+        raise ValueError("invalid projection path")
     with tempfile.TemporaryDirectory(dir=scratch) as tmp:
         for name, raw in files.items():
             path = Path(tmp) / name
@@ -184,18 +201,11 @@ def run(member, phase, git, packages, scratch, *, overlay=None):
         ]
         for package in PACKAGES:
             cmd.extend(["--ro-bind", packages / package, "/deps/" + package])
+        runner = RUN if len(tests) == 1 else RUN.replace("sys.argv[1]", "*sys.argv[1:]")
         raw = subprocess.check_output(
-            [*cmd, "/usr/bin/python3", "-IB", "-c", RUN, test], timeout=50
+            [*cmd, "/usr/bin/python3", "-IB", "-c", runner, *tests], timeout=50
         )
-    return dict(
-        test=test,
-        revision=member["revision"],
-        inputs={k: sha256(v).hexdigest() for k, v in files.items()},
-        result=json.loads(raw),
-        **({"comparison": comparison_scope()} if phase == 1 else {}),
-        approval=None,
-        dispatch_authorized=False,
-    )
+    return json.loads(raw)
 
 
 def test_names(raw):
