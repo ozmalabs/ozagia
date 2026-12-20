@@ -149,6 +149,40 @@ def test_cursor_boundary(fault):
             m.validate(result)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'baseline', 'exception', 'missing', 'duplicate', 'wrong_case',
+                                   'grant', 'control'])
+def test_storage_boundaries(fault):
+    from ozagia.core import storage_boundaries as m
+    cases = dict(zip(('31', '34', '48', '57', '65'),
+                     ('conflict', 'stale', 'receipt', 'unavailable', 'caller'), strict=True))
+    names = [m.TEST + '::test_' + n for n in cases.values()]
+    controls = {k: dict(code=1, collected=[n], passed=[], failed=[n])
+                for k, n in zip(cases, names, strict=True)}
+    error = [m.TEST + '::test_first_commit_error']
+    result = dict(baseline=dict(code=0, collected=names, passed=names.copy(), failed=[]),
+                  controls=controls, setup_error=dict(code=0, collected=error, passed=error, failed=[]),
+                  excluded=[29], scope='isolated reference model only', coverage_credit=False, **m.LIMITS)
+    if fault == 'valid':
+        m.validate(result)
+        return
+    if fault == 'baseline':
+        result['baseline']['code'] = False
+    elif fault == 'exception':
+        controls['31']['code'] = 3
+    elif fault == 'missing':
+        controls.pop('48')
+    elif fault == 'duplicate':
+        result['baseline']['passed'][1] = names[0]
+    elif fault == 'wrong_case':
+        controls['57'] = controls['65']
+    elif fault == 'grant':
+        result['coverage_credit'] = True
+    elif fault == 'control':
+        result['excluded'] = []
+    with pytest.raises(ValueError):
+        m.validate(result)
+
+
 def test_mixed_subtest_preserves_assertion():
     row = example()
     assert classify(row)["category"] == "mixed"
