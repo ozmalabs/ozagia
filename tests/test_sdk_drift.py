@@ -3,6 +3,42 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'altered', 'candidate', 'failed', 'duplicate', 'discovery'])
+def test_sdk_base_ci(tmp_path, monkeypatch, fault):
+    import json
+    from hashlib import sha256
+    from ozagia.core import sdk_base_ci as ci
+
+    rows = []
+    ok = dict(status='completed', conclusion='success')
+    for name, run in ci.RUNS.items():
+        workflow, _, jobs = ci.delivery_ci.RUNS[name]
+        url = f'https://github.com/ozmalabs/ozma-sdk/actions/runs/{run}'
+        row = dict(ok, name=name, headSha=ci.sdk_delta.REV, headBranch='main', event='push', attempt=1,
+                   databaseId=run, workflowDatabaseId=workflow, url=url, jobs=[])
+        for index, (label, count) in enumerate(jobs.items()):
+            key = run * 10 + index
+            steps = [dict(ok, name=str(n), number=n) for n in range(1, count + 1)]
+            if label == 'python-minimum' and fault != 'discovery':
+                steps[0]['name'] = ci.DISCOVERY
+            row['jobs'].append(dict(ok, name=label, databaseId=key, url=f'{url}/job/{key}', steps=steps))
+        rows.append(row)
+    if fault == 'candidate':
+        rows[0]['headSha'] = ci.sdk_integration.TREE
+    elif fault == 'failed':
+        rows[0]['jobs'][0]['steps'][0]['conclusion'] = 'failure'
+    elif fault == 'duplicate':
+        rows[0]['jobs'][0]['steps'][1]['number'] = 1
+    raw = json.dumps(rows).encode()
+    monkeypatch.setattr(ci, 'PIN', sha256(raw).hexdigest())
+    if fault != 'missing':
+        (tmp_path / ci.NAME).write_bytes(raw + (b' ' if fault == 'altered' else b''))
+    result = ci.capture(tmp_path)
+    assert result['candidate_ci'] is None and result['approval'] is None
+    assert result['status'] == {'missing': 'awaiting_capture', 'altered': 'unreviewed_capture',
+                                'valid': 'observed'}.get(fault, 'invalid_capture')
+
+
 @pytest.mark.parametrize('fault', ['valid', 'duplicate', 'changed', 'missing', 'stale', 'override'])
 def test_sdk_recovery(tmp_path, monkeypatch, fault):
     from hashlib import sha256
