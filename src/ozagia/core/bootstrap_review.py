@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '60ae53d0f3e20ed229460b66286c084550615d4545d4294540d14882292e77a9',
+    'coordination': '97994650104d6459a4d737ef353c0ff186cffc150bc1fc1d67af6dde32d49de9',
 }
 
 
@@ -788,7 +788,7 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_tip'] = stages['sdk_tip']
     if ready and 'sdk_service' in stages:
         queue['sdk_service'] = stages['sdk_service']
-    for name in ('sdk_collaboration', 'sdk_authority'):
+    for name in ('sdk_collaboration', 'sdk_authority', 'sdk_local_dispatch'):
         if ready and name in stages:
             queue[name] = stages[name]
     if ready and 'sdk_context_bridge' in stages:
@@ -913,7 +913,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
+DELIVERY_CLAIMS = frozenset({'sdk_local_dispatch', 'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
                              'sdk_context_bridge', 'sdk_tip', 'sdk_provider_matrix', 'sdk_range',
                              'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
 
@@ -956,6 +956,9 @@ def audit_deliveries(graph, stages, queue, read):
     sdk_history.audit(graph, stages, queue, read)
     from ozagia.core import sdk_successors
     sdk_successors.audit(graph, stages, queue, read)
+    if 'sdk_local_dispatch' in stages or 'sdk_local_dispatch' in queue:
+        from ozagia.core import sdk_local_dispatch
+        sdk_local_dispatch.audit(graph, stages, queue, read)
     if 'sdk_tip' in stages or 'sdk_tip' in queue:
         from ozagia.core import sdk_tip
         sdk_tip.audit(graph, stages, queue, read)

@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'repeat', 'swapped', 'fence', 'missing', 'grant'])
+def test_local_dispatch(fault):
+    from ozagia.core import sdk_local_dispatch as dispatch
+
+    events = {phase: dispatch.expected(phase) for phase in dispatch.PHASES}
+    if fault == 'repeat':
+        events['reopen'] = events['forward']
+    elif fault == 'swapped':
+        events['reverse'].reverse()
+    elif fault == 'fence':
+        events['reverse'][0][-1] = 1
+    elif fault == 'missing':
+        events['forward'].pop()
+    elif fault == 'grant':
+        events['approval'] = True
+    if fault == 'valid':
+        dispatch.validate(events)
+        assert [e[0] for e in events['reverse']] == ['consume', 'verify', 'apply']
+    else:
+        with pytest.raises(ValueError):
+            dispatch.validate(events)
+
+
 @pytest.mark.parametrize('fault', ['first', 'second', 'future', 'missing', 'modified', 'duplicate'])
 def test_successor_selection(fault):
     from ozagia.core import sdk_successors as successor
