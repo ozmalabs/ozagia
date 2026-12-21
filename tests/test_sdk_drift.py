@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'skipped', 'duplicate', 'version', 'modified'])
+def test_context_bridge(monkeypatch, fault):
+    from ozagia.core import sdk_context_bridge as bridge
+
+    prior = dict(both=dict(passed=['test_repository_context.original'], skipped=[(bridge.CASE, 'unavailable')]))
+    result = dict(passed=sorted([*prior['both']['passed'], bridge.CASE]), version='local')
+    if fault == 'skipped':
+        result['passed'].remove(bridge.CASE)
+    if fault == 'duplicate':
+        result['passed'].append(bridge.CASE)
+    monkeypatch.setattr(bridge.sdk_tip, 'RESULT', m.digest(prior))
+    monkeypatch.setattr(bridge, 'RESULT', m.digest(result))
+    if fault == 'version':
+        result['version'] = 'other'
+    if fault == 'modified':
+        prior['both']['skipped'].clear()
+    if fault == 'valid':
+        assert bridge.reconcile(prior, result) == []
+    else:
+        with pytest.raises(ValueError):
+            bridge.reconcile(prior, result)
+
+
 @pytest.mark.parametrize('fault', ['matched', 'advanced', 'missing', 'symbolic', 'indirect', 'invalid', 'replay'])
 def test_sdk_tip(tmp_path, fault):
     from ozagia.core import sdk_tip as tip
