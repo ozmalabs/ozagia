@@ -65,11 +65,15 @@ def dependencies(tmp, packages):
 
 
 def compare(repo, state, queue, packages, original):
+    return run_comparison(repo, state, queue, packages, REV, sdk_local_dispatch.REV,
+                          TREES, PATCHES, selection(original), [SUPPLEMENT])
+
+
+def run_comparison(repo, state, queue, packages, revision, parent, trees, pins, selected, added):
     require(matrix.current(state, queue) and matrix.sdk_lease_review.current(state, queue)
             and storage_review.current(state, queue))
-    patches = [matrix._read(state, queue[name]['file']) for name in PATCHES]
-    require([sha256(raw).hexdigest() for raw in patches] == list(PATCHES.values()))
-    selected = selection(original)
+    patches = [matrix._read(state, queue[name]['file']) for name in pins]
+    require([sha256(raw).hexdigest() for raw in patches] == list(pins.values()) and len(trees) == len(pins) + 1)
     with tempfile.TemporaryDirectory(dir=state) as scratch:
         tmp = Path(scratch).resolve()
         merged = dependencies(tmp, packages)
@@ -83,20 +87,20 @@ def compare(repo, state, queue, packages, original):
                                   timeout=45, check=True).stdout.decode().strip()
 
         def check(index):
-            require(git('write-tree') == TREES[index] and not git('diff', '--name-only')
-                    and not git('ls-files', '--others') and git('rev-parse', 'HEAD') == REV)
+            require(git('write-tree') == trees[index] and not git('diff', '--name-only')
+                    and not git('ls-files', '--others') and git('rev-parse', 'HEAD') == revision)
 
         git('init', '--template=', '-b', 'private-review')
-        git('fetch', '--no-tags', '--no-recurse-submodules', str(repo.resolve()), REV)
-        git('checkout', '--detach', REV)
-        require(git('rev-parse', 'HEAD^') == sdk_local_dispatch.REV and not git('remote'))
+        git('fetch', '--no-tags', '--no-recurse-submodules', str(repo.resolve()), revision)
+        git('checkout', '--detach', revision)
+        require(git('rev-parse', 'HEAD^') == parent and not git('remote'))
         check(0)
         baseline = sdk_range.selected_tests(root, merged, selected)
         check(0)
         for i, patch in enumerate(patches):
             git('apply', '--index', '--whitespace=error', '-', data=patch)
             check(i + 1)
-        candidate = sdk_range.selected_tests(root, merged, selected + [SUPPLEMENT], repaired=True)
+        candidate = sdk_range.selected_tests(root, merged, selected + added, repaired=True)
         check(len(patches))
         for i in reversed(range(len(patches))):
             git('apply', '--reverse', '--index', '-', data=patches[i])
@@ -104,7 +108,7 @@ def compare(repo, state, queue, packages, original):
         restored = sdk_range.selected_tests(root, merged, selected)
         check(0)
         require(restored == baseline)
-        return dict(baseline=baseline, candidate=candidate, restored=restored, trees=TREES, revision=REV)
+        return dict(baseline=baseline, candidate=candidate, restored=restored, trees=trees, revision=revision)
 
 
 def validate(result):

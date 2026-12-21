@@ -3,6 +3,59 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+def test_suite_import_path(tmp_path):
+    import json
+    import subprocess
+    import sys
+    from ozagia.core import sdk_range
+
+    modules = tmp_path / 'cases'
+    tools = tmp_path / 'tools'
+    modules.mkdir()
+    tools.mkdir()
+    (tools / 'late_tool.py').write_text('value = 7\n')
+    test = modules / 'test_late.py'
+    test.write_text(f'''import sys, unittest
+sys.path.insert(0, {str(tools)!r})
+class Deferred(unittest.TestCase):
+    def test_run(self):
+        import late_tool
+        self.assertEqual(late_tool.value, 7)
+        self.assertNotIn({str(modules)!r}, sys.path)
+''')
+    raw = subprocess.check_output([sys.executable, '-IB', '-c', sdk_range.SUITE], cwd=tmp_path,
+                                  input=json.dumps([str(test)]).encode())
+    assert json.loads(raw) == dict(passed=['test_late.Deferred.test_run'], skipped=[], errors=[])
+
+
+@pytest.mark.parametrize('fault', ['valid', 'dropped', 'replay', 'skipped', 'errors', 'tree', 'duplicate'])
+def test_meta_comparison(fault):
+    from copy import deepcopy
+    from ozagia.core import sdk_meta_review as meta
+
+    old = dict(baseline=dict(passed=['one'], errors=['rclone'], skipped=['mount']),
+               candidate=dict(passed=['one', 'rclone'], errors=[], skipped=['mount']))
+    result = deepcopy(old)
+    result['baseline']['passed'].append('archive')
+    result['candidate']['passed'].extend(['archive', 'retry'])
+    result.update(revision=meta.REV, trees=meta.TREES[:], restored=deepcopy(result['baseline']))
+    if fault == 'valid':
+        meta.validate(result, old)
+        return
+    if fault == 'dropped':
+        result['candidate']['passed'].remove('one')
+    elif fault == 'replay':
+        result['restored']['passed'].append('retry')
+    elif fault == 'tree':
+        result['trees'].reverse()
+    elif fault == 'duplicate':
+        result['candidate']['passed'].append('one')
+    else:
+        result['candidate'][fault].append('extra')
+    with pytest.raises(ValueError):
+        meta.validate(result, old)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'wrong', 'missing', 'survived', 'error', 'duplicate'])
 def test_receipt_controls(fault):
     from ozagia.core import sdk_receipt_tests as receipts

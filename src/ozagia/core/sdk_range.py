@@ -67,14 +67,15 @@ passed=[]
 suite=unittest.TestSuite()
 for path in json.load(sys.stdin):
     p=Path(path)
-    sys.path.insert(0,str(p.parent.resolve()))
+    suite_dir=str(p.parent.resolve())
+    sys.path.insert(0,suite_dir)
     module=__import__(p.stem)
     if p.stem=='test_infrastructure':
         for cls in vars(module).values():
             if isinstance(cls,type) and issubclass(cls,unittest.TestCase) and hasattr(cls,'test_real_apply'):
                 cls.test_real_apply=unittest.skip('Terraform apply excluded')(cls.test_real_apply)
     suite.addTests(unittest.defaultTestLoader.loadTestsFromModule(module))
-    sys.path.pop(0)
+    sys.path[:]=[entry for entry in sys.path if entry is not suite_dir]
 out=io.StringIO()
 result=unittest.TextTestRunner(stream=out,resultclass=Results).run(suite)
 if result.failures or result.testsRun!=len(passed)+len(result.skipped)+len(result.errors):

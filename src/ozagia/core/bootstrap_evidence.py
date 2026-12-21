@@ -300,7 +300,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 913,
+    "coordination": 921,
     "recovery": 1,
     "writers": 9,
 }
@@ -485,6 +485,8 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
     sdk_receipt_tests.register(work, graph, impl)
     from ozagia.core import sdk_stack
     sdk_stack.register(work, graph, impl)
+    from ozagia.core import sdk_meta_review
+    sdk_meta_review.register(work, graph, impl)
     from ozagia.core import path_review
     path_review.register(work, graph, impl, keys.get('parity'))
     from ozagia.core import plan_depth

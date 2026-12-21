@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'd65a5458c7206dc61c5eb5aac1afa1fb64e003acc983fca99cc4580f7d93c9a5',
+    'coordination': '86cace8a22327064b856d665f1981f369929d61c51efbf4d7010ebf96186fd22',
 }
 
 
@@ -768,6 +768,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_receipt_tests'] = stages['sdk_receipt_tests']
     if ready and 'sdk_stack' in stages:
         queue['sdk_stack'] = stages['sdk_stack']
+    if ready and 'sdk_meta_review' in stages:
+        queue['sdk_meta_review'] = stages['sdk_meta_review']
     if ready and 'connected_fixture' in stages:
         queue['connected_fixture'] = stages['connected_fixture']
     if ready and "proposal_reconciliation" in stages:
@@ -923,7 +925,8 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack', 'sdk_dispatch_tests', 'inventory_subject',
+DELIVERY_CLAIMS = frozenset({'sdk_meta_review', 'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack',
+                             'sdk_dispatch_tests', 'inventory_subject',
                              'sdk_lost_ack', 'sdk_local_dispatch',
                              'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
                              'sdk_context_bridge', 'sdk_tip', 'sdk_provider_matrix', 'sdk_range',
@@ -1053,6 +1056,9 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         if 'sdk_stack' in stages or 'sdk_stack' in queue:
             from ozagia.core import sdk_stack
             sdk_stack.audit(graph, stages, queue, read)
+        if 'sdk_meta_review' in stages or 'sdk_meta_review' in queue:
+            from ozagia.core import sdk_meta_review
+            sdk_meta_review.audit(graph, stages, queue, read)
     summary = dict(
         snapshot=snapshot,
         pins=bootstrap["pins"],
