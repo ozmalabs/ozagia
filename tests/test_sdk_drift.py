@@ -3,6 +3,39 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('name', ['os_leases', 'controller_hls', 'media_hls', 'console_contract', 'sdk_rollback', 'absent'])
+def test_delivery_reconstruction(name):
+    from ozagia.core import bootstrap_review as review, sdk_evidence, os_lease_review
+
+    graph = dict(snapshot_digest=m.delivery.V76)
+    stages = dict(requirements={task: dict(verification='verified') for task in (sdk_evidence.G07, sdk_evidence.G08,
+                                                                              os_lease_review.TASK)})
+    queue = dict(media_impact=dict(record='impact'), sdk_drift=dict(record='drift'))
+    seen = []
+
+    def read(key, kind):
+        seen.append(kind)
+        raise ValueError('missing durable record')
+
+    review.audit_deliveries(graph, stages, queue, read)
+    assert not seen
+    if name == 'absent':
+        return
+    if name == 'controller_hls':
+        from ozagia.core import media_hls_review
+        # The prerequisite is independently checked by its own test case.
+        from unittest.mock import patch
+        queue['media_hls'] = dict(record='parent')
+        with patch.object(media_hls_review, 'audit'), pytest.raises(ValueError, match='missing durable record'):
+            stages[name] = queue[name] = dict(record='unbound')
+            review.audit_deliveries(graph, stages, queue, read)
+    else:
+        stages[name] = queue[name] = dict(record='unbound')
+        with pytest.raises(ValueError, match='missing durable record'):
+            review.audit_deliveries(graph, stages, queue, read)
+    assert len(seen) == 1
+
+
 @pytest.mark.parametrize('fault', ['ignored', 'duplicate', 'absent', 'renamed', 'exit', 'summary'])
 def test_os_lease_results(fault):
     from ozagia.core import os_lease_review as os_review
