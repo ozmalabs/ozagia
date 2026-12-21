@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '7dc97ad5d1da1773c3def5b5abffd6bf3d58e397e0a3c7ceb685b96bcd70ea2a',
+    'coordination': 'd04aea4747158c40534c664d5bcbdf95cd0a8cb1a0209033330d89f4723f2a96',
 }
 
 
@@ -589,7 +589,7 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
     except (ValueError, OSError, TypeError, AttributeError):
         publish_pending(state, snapshot, runtime)
         return
-    from ozagia.core import storage_review, sdk_lease_review
+    from ozagia.core import storage_review, sdk_lease_review, sdk_provider_matrix
     if (
         q.get("snapshot") == h.get("snapshot") == snapshot
         and q.get("pins") == h.get("pins")
@@ -602,10 +602,11 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
         and review_binding(q, h)
         and storage_review.current(state, q)
         and sdk_lease_review.current(state, q)
+        and sdk_provider_matrix.current(state, q)
         and handover_current(state, graph, q, h)
     ):
         return
-    if (q.get('independent_review') is None and h.get('gate_packet') is None
+    if (not DELIVERY_CLAIMS.intersection(q) and q.get('independent_review') is None and h.get('gate_packet') is None
             and 'inventory_brief' not in q and 'external_reviews' not in q
             and 'storage_review' not in q and 'transfer_review' not in q and 'lease_review' not in q
             and 'queue_digest' not in h and q.get('packet_verified') is not True
@@ -781,6 +782,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_minimum'] = stages['sdk_minimum']
     if ready and 'sdk_range' in stages:
         queue['sdk_range'] = stages['sdk_range']
+    if ready and 'sdk_provider_matrix' in stages:
+        queue['sdk_provider_matrix'] = stages['sdk_provider_matrix']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -899,11 +902,15 @@ def read_pair(state):
     return queue, summary
 
 
+DELIVERY_CLAIMS = frozenset({'sdk_provider_matrix', 'sdk_range', 'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
+
+
 def publish_pair(work, graph, queue, summary):
-    from ozagia.core import storage_review, sdk_lease_review
+    from ozagia.core import storage_review, sdk_lease_review, sdk_provider_matrix
     from ozagia.core.connected_fixture import V76
     if work.snapshot == V76:
         pending = (queue.get('packet_verified') is False and summary.get('packet_verified') is False
+                   and not DELIVERY_CLAIMS.intersection(queue)
                    and queue.get('independent_review') is None and summary.get('gate_packet') is None
                    and not {'inventory_brief', 'external_reviews', 'storage_review', 'transfer_review', 'lease_review'}.intersection(queue)
                    and 'queue_digest' not in summary)
@@ -911,6 +918,7 @@ def publish_pair(work, graph, queue, summary):
                 and review_binding(queue, summary)
                 and storage_review.current(work.state, queue)
                 and sdk_lease_review.current(work.state, queue)
+                and sdk_provider_matrix.current(work.state, queue)
                 and handover_current(work.state, graph, queue, summary)):
             publish_pending(work.state, work.snapshot, summary['pins']['runtime'])
             raise ValueError('unverified handover publication')
@@ -931,6 +939,9 @@ def publish_review(work, stages, report, packet, check, brief=None):
 
 def audit_deliveries(graph, stages, queue, read):
     """Reconstruct each published claim, including while other jobs remain pending."""
+    if 'sdk_provider_matrix' in stages or 'sdk_provider_matrix' in queue:
+        from ozagia.core import sdk_provider_matrix
+        sdk_provider_matrix.audit(graph, stages, queue, read)
     if 'sdk_range' in stages or 'sdk_range' in queue:
         from ozagia.core import sdk_range
         sdk_range.audit(graph, stages, queue, read)

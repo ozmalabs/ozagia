@@ -421,6 +421,10 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_minimum.audit(graph, impl, queue, read)
     from ozagia.core import sdk_range
     sdk_range.audit(graph, impl, queue, read)
+    from ozagia.core import sdk_provider_matrix
+    sdk_provider_matrix.audit(graph, impl, queue, read)
+    if not sdk_provider_matrix.current(state, queue):
+        raise ValueError('SDK provider patch mismatch')
     from ozagia.core import console_contract
     console_contract.audit(graph, impl, queue, read)
     from ozagia.core import storage_review

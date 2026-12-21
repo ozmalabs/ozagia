@@ -3,6 +3,34 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'skipped', 'missing', 'duplicate', 'replay', 'authority'])
+def test_provider_matrix(tmp_path, monkeypatch, fault):
+    from hashlib import sha256
+    from ozagia.core import sdk_provider_matrix as matrix
+
+    raw = b'private patch'
+    monkeypatch.setattr(matrix, 'PATCH', sha256(raw).hexdigest())
+    link = matrix.summary('a' * 64)
+    path = tmp_path / link['file']
+    matrix.storage_delivery.export(path, raw)
+    queue = dict(snapshot=matrix.migration_delivery.V76, sdk_provider_matrix=link)
+    assert matrix.current(tmp_path, queue)
+    if fault == 'valid':
+        assert link['acceptance'] is None and not link['publication_authorized']
+        return
+    if fault == 'skipped':
+        link['skipped_per_tree'] = 0
+    elif fault == 'missing':
+        path.unlink()
+    elif fault == 'duplicate':
+        path.write_bytes(raw * 2)
+    elif fault == 'replay':
+        queue['snapshot'] = 'b' * 64
+    else:
+        link['publication_authorized'] = True
+    assert not matrix.current(tmp_path, queue)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'stale', 'missing', 'duplicate', 'finding', 'fallback'])
 def test_sdk_range(fault):
     from ozagia.core import sdk_range as review
