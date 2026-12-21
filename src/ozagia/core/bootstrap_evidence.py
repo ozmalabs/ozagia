@@ -301,7 +301,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 936,
+    "coordination": 943,
     "recovery": 1,
     "writers": 9,
 }
