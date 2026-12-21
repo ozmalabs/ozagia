@@ -271,6 +271,8 @@ def main(argv=None):
             "recover",
             "squashfs",
             "readonly",
+            "widget",
+            "widget-inspect",
             "ro-read",
             "ro-verify",
             "send",
@@ -304,6 +306,12 @@ def main(argv=None):
         "--compression", choices=["gzip", "xz", "lz4", "zstd", "lzo", "none", "zlib"]
     )
     parser.add_argument("--pin", help="Trusted SHA-256 header pin for native read-only images")
+    parser.add_argument(
+        "--direct", action="append", default=[], help="Store this resource as aligned raw blocks"
+    )
+    parser.add_argument(
+        "--base-image", type=Path, help="Reuse encoded blocks from this image with --pin"
+    )
     parser.add_argument(
         "--links", action="store_true", help="Recreate safe relative symlinks during recovery"
     )
@@ -361,7 +369,24 @@ def main(argv=None):
             target = a.package if a.action == "zfs-import" else a.output
             if not target or target.resolve().is_relative_to(root):
                 raise ValueError("select destination outside source checkout")
-        if a.action in ("ro-read", "ro-verify"):
+        if a.action in ("widget", "widget-inspect"):
+            from ._delta import ozmapack_widget
+
+            if a.action == "widget":
+                if (
+                    not a.source
+                    or os.environ.get("OZAGIA_EDIT_TICKET")
+                    or authority.policy(root)
+                    or a.package.resolve().is_relative_to(root)
+                ):
+                    raise ValueError(
+                        "use --source under --root and a new destination outside it as unrestricted operator"
+                    )
+                with open_regular(root, root / governed.relative(a.source)) as src:
+                    result = ozmapack_widget.create(a.package, src.read())
+            else:
+                result = ozmapack_widget.inspect(a.package, at=a.at)
+        elif a.action in ("ro-read", "ro-verify"):
             from ._delta.ozmapack_ro import Image
 
             if not a.pin:
@@ -408,15 +433,28 @@ def main(argv=None):
                     if a.action == "readonly":
                         from ._delta import ozmapack_ro
 
-                        if a.compression not in (None, "zlib", "none"):
-                            raise ValueError("native format supports zlib or none")
-                        result = ozmapack_ro.export(
-                            p,
-                            a.output,
-                            expected=a.at,
-                            block_size=16384 if a.block_size is None else a.block_size,
-                            compress=a.compression != "none",
-                        )
+                        from contextlib import ExitStack
+
+                        if a.compression not in (None, "zlib", "none", "lz4", "zstd"):
+                            raise ValueError("native format supports zlib, lz4, zstd or none")
+                        with ExitStack() as stack:
+                            if a.base_image and not a.pin:
+                                raise ValueError("provide --pin for base image")
+                            base = (
+                                stack.enter_context(ozmapack_ro.Image(a.base_image, pin=a.pin))
+                                if a.base_image
+                                else None
+                            )
+                            result = ozmapack_ro.export(
+                                p,
+                                a.output,
+                                expected=a.at,
+                                block_size=16384 if a.block_size is None else a.block_size,
+                                codec=a.compression,
+                                direct=a.direct,
+                                alignment=4096 if a.alignment is None else a.alignment,
+                                base=base,
+                            )
                         print(json.dumps(result, sort_keys=True))
                         return 0
                     if a.action == "squashfs":
@@ -565,6 +603,7 @@ def main(argv=None):
         print(json.dumps(result, sort_keys=True))
         return 0
     except (
+        ImportError,
         ValueError,
         KeyError,
         TypeError,

@@ -128,6 +128,22 @@ text. For trusted backups use `--hardlinks` and `--links` to restore topology;
 absolute and parent-traversing symlinks are rejected when recreating links.
 Use `--mode shared` on compatible aligned volumes for strict reflinks.
 
+## Widgets as packs
+
+```sh
+ozagia-pack widget ../temperature.ozma --source temperature-widgets.json
+ozagia-pack widget-inspect ../temperature.ozma
+ozagia-pack readonly ../temperature.ozma --at "$HEAD" --output ../temperature.ozro
+ozagia-pack ro-read ../temperature.ozro --pin "$PIN" --key widget:outdoor-temperature --limit 512
+```
+
+Start from one Widget IR object or a versioned SDK widget-set JSON file.
+Use the returned `head` and `pin` from the relevant steps. The original
+source is `authoring-source`. Each `widget:ID` and `relation:ID` is an
+independent binding. Inspection checks packaging consistency; validate the
+full schema and host capabilities separately before activation. No renderer
+is started or authorized by opening a widget pack.
+
 ## Native read-only images
 
 ```sh
@@ -145,6 +161,13 @@ from 4096 to 65536 (default 16384). Compression defaults to zlib with raw
 fallback. Use `--compression none` for the minimal Rust reader, or enable
 the SDK `ozmapack-boot` crate's `deflate` feature. Keep the image immutable.
 Use SquashFS when the target needs a Linux mount.
+
+Use repeated `--direct ID` with `--alignment 4096` for raw aligned resource
+blocks. `--base-image OLD.ozro --pin OLD_PIN` permits verified reuse from an
+ancestor while writing a complete new image. Python can also use `--compression
+lz4` or `--compression zstd` with the optional lz4 or zstandard package. Use
+raw or zlib for the current Rust device provider. Older readers may reject
+inline values in newly generated images. External block callbacks are SDK-only.
 
 ## Read-only SquashFS and SD images
 

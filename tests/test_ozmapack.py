@@ -4,6 +4,17 @@ import pytest
 from ozagia.integrations.ozma.pack import Package, create, replace, main
 
 
+def test_widget_pack(tmp_path, capsys):
+    root = tmp_path / "src"
+    root.mkdir()
+    path = tmp_path / "widget.ozma"
+    (root / "one.json").write_text('{"id":"temperature","kind":"number"}')
+    assert main(["widget", str(path), "--source", "one.json", "--root", str(root)]) == 0
+    head = json.loads(capsys.readouterr().out)["head"]
+    assert main(["widget-inspect", str(path), "--at", head]) == 0
+    assert json.loads(capsys.readouterr().out)["widgets"] == ["temperature"]
+
+
 def test_readonly_projection(tmp_path, capsys):
     path = tmp_path / "p"
     image = tmp_path / "image"
