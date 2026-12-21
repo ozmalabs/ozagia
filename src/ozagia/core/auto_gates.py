@@ -27,15 +27,12 @@ and the two private helpers named above.
 """
 from __future__ import annotations
 
-import contextlib
-import fcntl
-import json
-import os
 import time
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
 from ozagia.config import state_path
+from ozagia.core import access_audit
 from ozagia.core import gate_policy
 from ozagia.core import instruction_store
 from ozagia.core.outcomes.errors import OutcomeError, OutcomeNotFoundError, OutcomeStaleError, OutcomeTransitionError
@@ -184,19 +181,7 @@ MAX_AUDIT_BYTES = 10 * 1024 * 1024
 def _audit(owner_root: Any, entry: Mapping[str, Any]) -> None:
     """Append one owner audit line, under a file lock so the console and the CLI can share the log."""
     path = state_path(owner_root, "access", "audit.jsonl")
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with contextlib.suppress(FileNotFoundError):
-        if path.stat().st_size > MAX_AUDIT_BYTES:
-            # The same rotation as the console: keep one previous file.
-            os.replace(path, path.with_suffix(".jsonl.1"))
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "a", encoding="utf-8") as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        try:
-            handle.write(json.dumps(dict(entry), sort_keys=True, separators=(",", ":")) + "\n")
-            handle.flush()
-        finally:
-            fcntl.flock(handle, fcntl.LOCK_UN)
+    access_audit.append(path, entry, MAX_AUDIT_BYTES)
 
 
 def _row(project_id: str, intent_id: str | None, gate_id: str | None, **fields: Any) -> dict[str, Any]:

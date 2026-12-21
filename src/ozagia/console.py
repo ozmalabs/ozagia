@@ -57,6 +57,7 @@ from typing import Any, Callable, Iterable, Mapping
 from ozagia.config import repo_root, state_path
 from ozagia.core import actions as core_actions
 from ozagia.core import access as core_access
+from ozagia.core import access_audit
 from ozagia.core import agent_bridge as core_runs
 from ozagia.core import attention as core_attention
 from ozagia.core import auto_gates as core_auto_gates
@@ -941,7 +942,6 @@ def _projects_payload(projects: tuple[ProjectRegistration, ...],
 # made each change.
 _ACTOR: contextvars.ContextVar[str] = contextvars.ContextVar(
     "console_actor", default="local-console-operator")
-_AUDIT_LOCK = threading.Lock()
 SESSION_COOKIE = "ozagia_session"
 MAX_AUDIT_BYTES = 10 * 1024 * 1024
 LOGIN_COOKIE = "ozagia_login"
@@ -1078,15 +1078,7 @@ def _audit(state: ConsoleState, caller: _Caller, route: str, project_id: Any,
             entry["duplicate"] = result["duplicate"]
     path = state_path(state.root, "access", "audit.jsonl")
     try:
-        with _AUDIT_LOCK:
-            if path.exists() and path.stat().st_size > MAX_AUDIT_BYTES:
-                # Keep one previous file. The journal records each change's
-                # actor too, so rotation never loses who made a change.
-                os.replace(path, path.with_suffix(".jsonl.1"))
-            path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND | getattr(os, "O_NOFOLLOW", 0), 0o600)
-            with os.fdopen(fd, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(entry, sort_keys=True, separators=(",", ":")) + "\n")
+        access_audit.append(path, entry, MAX_AUDIT_BYTES)
     except OSError:
         LOGGER.exception("could not append to the access audit log")
 

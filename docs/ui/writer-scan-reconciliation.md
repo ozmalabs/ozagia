@@ -8,6 +8,22 @@ candidate families whose path, authority, or recovery contract was only
 grouped in those audits. Source lines refer to this checkout and may move.
 No tests, runtime checks, crash drills, or restore drills were run.
 
+### Development follow-up, 2026-12-21
+
+The original scan below describes the December 16 baseline. In the supervised
+development branch, `console._audit` and `auto_gates._audit` now use
+`core/access_audit.py`. Both hold `access/audit.lock` across the size check,
+single-generation rotation, append and file sync. Creation and rotation also
+sync the containing directory. Keep the lock file in place between writes.
+The console still logs an audit I/O error; the gate writer propagates it.
+
+`tests/test_access_audit.py` exercises separate processes sharing the log,
+exclusion during rotation, indirect lock refusal, and a process exit after
+rename. In that last case the prior generation survives and the next writer
+creates a fresh log. The interrupted entry was never appended. This does
+not provide torn-line repair, power-loss recovery, coordination with older
+writers, or a production writer designation.
+
 ## Reconciliation result
 
 The scan is a syntax candidate list, not 288 independent stores. Several
