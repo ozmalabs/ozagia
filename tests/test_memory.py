@@ -23,6 +23,52 @@ def _write(p: Path, text: str) -> None:
     p.write_text(text, encoding="utf-8")
 
 
+@pytest.mark.parametrize('statement,base', [
+    ('import unittest', 'unittest.TestCase'),
+    ('import unittest as ut', 'ut.IsolatedAsyncioTestCase'),
+    ('from unittest import TestCase as Case', 'Case'),
+    ('from unittest.case import TestCase', 'TestCase'),
+])
+def test_unittest_edges(tmp_path, statement, base):
+    _write(tmp_path / 'lease.py', 'class Lease: pass\n')
+    _write(tmp_path / 'tests/test_lease.py', f'''{statement}
+from lease import Lease
+class LeaseChecks({base}):
+    def test_retire(self):
+        def test_helper(): pass
+        assert Lease()
+    async def test_restart(self): pass
+class Helper(other.TestCase):
+    def test_unrelated(self): pass
+''')
+    dump = tmp_path / 'snapshot.json'
+    build_index(tmp_path, dump, include_git=False, include_docs='none')
+    graph = json.loads(dump.read_bytes())
+    tests = {n['id']: n['attrs']['qualname'] for n in graph['nodes'] if n['type'] == 'Test'}
+    assert sorted(tests.values()) == ['LeaseChecks.test_restart', 'LeaseChecks.test_retire']
+    target, = [n['id'] for n in graph['nodes'] if n.get('key') == 'file:lease.py']
+    assert {e['src'] for e in graph['edges'] if e['type'] == 'tests_module' and e['tgt'] == target} == set(tests)
+
+
+def test_unittest_import_binding_order(tmp_path):
+    from ozagia.core.memory import _python_parse
+
+    parsed = _python_parse(tmp_path / 'test_sample.py', '''
+class Early(Case):
+    def test_early(self): pass
+from unittest import TestCase as Case
+class Actual(Case):
+    def test_real(self): pass
+Case = object
+class Late(Case):
+    def test_late(self): pass
+class TestOuter:
+    class TestInner:
+        def test_nested(self): pass
+''')
+    assert [t['qualname'] for t in parsed.tests] == ['Actual.test_real', 'TestOuter.TestInner.test_nested']
+
+
 def _fixture(root: Path) -> None:
     _write(root / "domains" / "foo.py", '''"""Foo domain."""
 

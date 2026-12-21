@@ -348,6 +348,36 @@ def _python_parse(path: Path, src: str | None = None) -> PyParse | None:
 
     out = PyParse(module_doc=_first_line(ast.get_docstring(tree)), source=src)
 
+    # unittest discovers TestCase subclasses regardless of the class name.
+    # Resolve only explicit module-level imports, without importing the project.
+    unittest_bases: set[str] = set()
+    unittest_classes: set[int] = set()
+    for statement in tree.body:
+        if isinstance(statement, ast.ClassDef) and any(
+                isinstance(base, (ast.Name, ast.Attribute)) and ast.unparse(base) in unittest_bases
+                for base in statement.bases):
+            unittest_classes.add(id(statement))
+        if isinstance(statement, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+            bound = {statement.name}
+        elif isinstance(statement, (ast.Import, ast.ImportFrom)):
+            bound = {item.asname or item.name.split('.')[0] for item in statement.names}
+        elif isinstance(statement, (ast.Assign, ast.AnnAssign, ast.Delete)):
+            bound = {v.id for v in ast.walk(statement) if isinstance(v, ast.Name)
+                     and isinstance(v.ctx, (ast.Store, ast.Del))}
+        else:
+            continue
+        unittest_bases = {b for b in unittest_bases if b.split('.')[0] not in bound}
+        if isinstance(statement, ast.Import):
+            for item in statement.names:
+                if item.name == 'unittest':
+                    alias = item.asname or item.name
+                    unittest_bases.update((alias + '.TestCase', alias + '.IsolatedAsyncioTestCase'))
+        elif isinstance(statement, ast.ImportFrom) and not statement.level:
+            for item in statement.names:
+                if (statement.module in ('unittest', 'unittest.case') and item.name == 'TestCase'
+                        or statement.module == 'unittest' and item.name == 'IsolatedAsyncioTestCase'):
+                    unittest_bases.add(item.asname or item.name)
+
     def decorators(n: ast.AST) -> list[str]:
         got = []
         for d in getattr(n, "decorator_list", []) or []:
@@ -411,8 +441,8 @@ def _python_parse(path: Path, src: str | None = None) -> PyParse | None:
                               ast.ClassDef)):
                 add_symbol(n, prefix, in_test_class=in_test_class)
                 q = f"{prefix}.{n.name}" if prefix else n.name
-                child_test = in_test_class or (
-                    isinstance(n, ast.ClassDef) and n.name.startswith("Test"))
+                child_test = isinstance(n, ast.ClassDef) and (
+                    (n.name.startswith("Test") and (not prefix or in_test_class)) or id(n) in unittest_classes)
                 walk(n.body, q, in_test_class=child_test)
             else:
                 # Keep looking inside non-definition statements for imports
