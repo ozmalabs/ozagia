@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'wrong', 'missing', 'survived', 'error', 'duplicate'])
+def test_receipt_controls(fault):
+    from ozagia.core import sdk_receipt_tests as receipts
+
+    tests = ['retry', 'instance']
+    row = dict(tests=tests[:], errors=[], details=[], excluded=[], failures=1, failed_tests=['retry'])
+    if fault == 'valid':
+        assert receipts.detected(row, tests) == ['retry']
+        return
+    if fault == 'wrong':
+        row['failed_tests'] = ['unrelated']
+    elif fault == 'missing':
+        row['tests'].pop()
+    elif fault == 'survived':
+        row.update(failures=0, failed_tests=[])
+    elif fault == 'error':
+        row['errors'].append('instance')
+    else:
+        row.update(failures=2, failed_tests=['retry', 'retry'])
+    with pytest.raises(ValueError):
+        receipts.detected(row, tests)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'missing', 'duplicate', 'error', 'setup', 'survived'])
 def test_interaction_contracts(fault):
     from ozagia.core import sdk_interaction_tests as contracts

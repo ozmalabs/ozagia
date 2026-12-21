@@ -448,6 +448,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_dispatch_tests.audit(state, graph, impl, queue, read)
     from ozagia.core import sdk_interaction_tests
     sdk_interaction_tests.audit(state, graph, impl, queue, read)
+    from ozagia.core import sdk_receipt_tests
+    sdk_receipt_tests.audit(state, graph, impl, queue, read)
     from ozagia.core import sdk_stack
     sdk_stack.audit(graph, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)

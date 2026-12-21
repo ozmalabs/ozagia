@@ -300,7 +300,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 907,
+    "coordination": 913,
     "recovery": 1,
     "writers": 9,
 }
@@ -481,6 +481,8 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
                 impl["connected_fixture"] = link
     from ozagia.core import storage_review
     storage_review.register(work, graph, impl)
+    from ozagia.core import sdk_receipt_tests
+    sdk_receipt_tests.register(work, graph, impl)
     from ozagia.core import sdk_stack
     sdk_stack.register(work, graph, impl)
     from ozagia.core import path_review
