@@ -10,7 +10,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 from ozagia.config import state_path
-from ozagia.core.bounded_read import read_bytes
+from ozagia.core.bounded_read import open_regular
 from ozagia.edit import txn
 from . import authority
 from ozagia.edit.code_edit import CodeEditError
@@ -78,7 +78,8 @@ def relative(file):
 def observe(root, file):
     root = Path(root).resolve()
     try:
-        return txn.sha256_bytes(read_bytes(root, root / file, 64 * 1024**2))
+        with open_regular(root, root / file) as stream:
+            return hashlib.file_digest(stream, 'sha256').hexdigest()
     except (OSError, ValueError):
         return None
 
@@ -95,6 +96,11 @@ def snapshot(root, file, digest, fmt=None):
     value = {
         k: info[k] for k in ("schema", "version", "revision", "graph", "provenance", "base_sha256")
     }
+    if 'sections' in info['graph'] and info['capabilities'].get('aperture'):
+        from ozagia.integrations.ozma._delta.delta_edits import archive_stream
+        root = Path(root).resolve()
+        with open_regular(root, root/file) as stream:
+            value['archive'] = archive_stream(database(root), stream, digest)
     if Path(file).suffix.lower() in (".md", ".markdown", ".docx"):
         from .representations import paragraphs
 

@@ -1219,6 +1219,7 @@ def main(argv: list[str] | None = None) -> int:
     location.add_argument('--retire',action='store_true',help='Retire a deleted binding; requires --identity')
     p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history','paragraphs'])
     p.add_argument('--representation',help='Explicit SDK representation for native JSON inspection')
+    p.add_argument('--aperture',type=json.loads,help='JSON section, offset, limit, budget and expected revision')
     mode.add_argument("--script",
                    help="JSON file: {file, base_sha256?, ops: [...]}")
     p.add_argument("--apply", action="store_true")
@@ -1269,6 +1270,13 @@ def main(argv: list[str] | None = None) -> int:
             elif a.receipt:
                 from ozagia.integrations.ozma._delta.delta_edits import graph_at
                 result=graph_at(governed.database(a.root),governed.relative(a.file),a.receipt,phase=a.phase)
+                if a.aperture is not None:
+                    from ozagia.integrations.ozma._delta.delta_edits import archived_file
+                    from ozagia.integrations.ozma._delta.ocelot_data import Seed,Graph,SEED
+                    frozen=archived_file(governed.database(a.root),governed.relative(a.file),a.receipt,phase=a.phase)
+                    cls=Seed if result['graph']['schema']==SEED else Graph
+                    with frozen.open() as stream,cls.aperture(stream) as view:
+                        result['graph']=view.page(**a.aperture)
             elif a.reconcile:
                 result=governed.reconcile(a.root,a.file,a.reconcile)
             elif a.moved_to or a.retire:
@@ -1276,7 +1284,7 @@ def main(argv: list[str] | None = None) -> int:
                     p.error('location changes require --identity')
                 result=governed.relocate(a.root,a.file,a.identity,a.moved_to)
             else:
-                result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity,fmt=a.representation)
+                result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity,fmt=a.representation,aperture=a.aperture)
         else:
             script = json.loads(Path(a.script).read_text(encoding="utf-8"))
             if a.sign_as:

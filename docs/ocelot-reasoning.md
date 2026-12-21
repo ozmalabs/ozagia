@@ -114,7 +114,7 @@ seed = base.edit([{'op': 'append', 'section': 'nodes', 'item': {
 graph = Graph.create()
 ```
 
-`raw` preserves original bytes until a change; edits produce formatted JSON.
+`raw` preserves original bytes until a change; eager edits produce formatted JSON.
 `data` returns a detached dict. `Graph` uses integer IDs and `next_id`; seed
 edges use `{"local": 1}` or external selectors. Use `append`, guarded
 `replace`/`remove` (section, zero-based index and exact before object),
@@ -122,9 +122,50 @@ edges use `{"local": 1}` or external selectors. Use `append`, guarded
 edges, and for seeds, productions, rules and reflexes. Batch edits validate
 the final structure. External references, rule bodies, DSL types, production
 admission and runtime behavior still require Ocelot qualification. Do not
-execute untrusted graphs or manifests. The direct SDK byte ceiling is 256 MiB;
-large edits may consume several times that in memory. Representation previews
-are capped at 64 MiB. Very large resources omit the line diff.
+execute untrusted graphs or manifests.
+
+### Working through an aperture
+
+For large resources, use a seekable binary stream or `PinnedFile.open()`.
+`Graph.aperture` and `Seed.aperture` index sections and node IDs in temporary
+SQLite storage. The eager byte constructors and `Resource.preview` retain
+their 256 and 64 MiB allocation guards. Ozagia chooses streaming edits
+automatically and pages inspections above 1 MiB. Total file length has no
+application-level ceiling on the streaming path.
+
+```python
+from tempfile import TemporaryFile
+from ozma_sdk.ocelot_data import Seed
+
+with open('seeds/grounded_lexicon.json', 'rb') as src, Seed.aperture(src) as view:
+    page = view.page('graph.nodes', offset=2000, limit=4, budget=65536)
+    fragment = view.read('graph.nodes', 2000, 0, 1024)
+    with TemporaryFile() as candidate:
+        report = view.render([{'op':'metadata', 'fields':{'version':'2.0.0'}}],
+                             candidate, expected=view.revision)
+```
+
+```sh
+ozagia-edit --file seeds/grounded_lexicon.json --representation ocelot-seed \
+  --aperture '{"section":"graph.nodes","offset":2000,"limit":4}'
+```
+
+Use `next` as the next offset and pass `expected` with the previous revision.
+`dev_file` accepts the same aperture object with `action=inspect`. For a large
+historical snapshot, combine `--receipt POINT --phase observed` with `--aperture`.
+The ledger archives content-addressed 256 KiB chunks and a verified index.
+An omitted row has an index and byte count; use SDK `read` for raw slices.
+Pages contain at most 256 entries and 8 MiB of source spans. One decoded
+section entry or metadata value must fit an 8 MiB compact JSON window. An
+oversized individual value needs partitioning. This is structural paging,
+not arbitrary subdivision of a single JSON scalar. A batch uses original
+coordinates; split overlapping operations. Unchanged spans are copied verbatim.
+Large previews list operations and revision hashes instead of full diffs.
+Use immutable input streams. Opening a view scans the source, and each CLI
+invocation rebuilds the index. Reuse an open SDK view for repeated reads.
+Full validation, publication and backup remain linear in source bytes and
+require temporary disk space. Concurrent external replacements still have
+the filesystem race described in the governed editing guide.
 
 Ozagia detects `.ocgraph` and `.ocseed`. For existing JSON use
 `ozagia-edit --file seeds/review.json --representation ocelot-seed --action capabilities`

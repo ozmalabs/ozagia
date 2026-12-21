@@ -153,3 +153,38 @@ def test_native_authoring(tmp_path, file, seed):
         "graph"
     ]["native"]["nodes"]
     assert applied["applied"]
+
+
+def test_large_archive_and_unseen_drift(tmp_path):
+    from ozagia.edit import governed, representations
+    from ozagia.edit.dispatch import apply_edit_script
+    from ozagia.integrations.ozma._delta.delta_edits import archived_file
+    from ozagia.integrations.ozma._delta.ocelot_data import Seed
+
+    file = "large.ocseed"
+    path = tmp_path / file
+    raw = (
+        b'{"id":"demo","nodes":['
+        + b",".join(
+            json.dumps({"local_id": i, "type": "Concept", "attrs": {"name": "x" * 16384}}).encode()
+            for i in range(72)
+        )
+        + b"]}"
+    )
+    path.write_bytes(raw)
+    page = representations.inspect(tmp_path, file, aperture={"offset": 70, "limit": 1})["graph"]
+    assert page["items"][0]["item"]["local_id"] == 70 and page["next"] == 71
+    script = {"file": file, "ops": [{"op": "set_attrs", "id": 70, "attrs": {"name": "changed"}}]}
+    preview = apply_edit_script(tmp_path, script, write=False)
+    script.update({k: preview[k] for k in ("base_sha256", "review")})
+    path.write_bytes(raw + b" ")
+    with pytest.raises(ValueError, match="stale"):
+        apply_edit_script(tmp_path, script, write=True)
+    path.write_bytes(raw)
+    apply_edit_script(tmp_path, script, write=True)
+    point = representations.inspect(tmp_path, file, "history")["history"][0]["point"]
+    path.unlink()
+    for phase, expected in [("before", "x" * 16384), ("observed", "changed")]:
+        frozen = archived_file(governed.database(tmp_path), file, point, phase=phase)
+        with frozen.open() as stream, Seed.aperture(stream) as view:
+            assert view.node(70)["attrs"]["name"] == expected

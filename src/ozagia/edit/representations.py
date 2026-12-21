@@ -84,7 +84,7 @@ def paragraphs(root, file, digest, *, previous=None):
     return graph(file, src.raw, previous=previous)
 
 
-def inspect(root, file, action="inspect", *, resource_id=None, fmt=None):
+def inspect(root, file, action="inspect", *, resource_id=None, fmt=None, aperture=None):
     if action not in (
         "capabilities",
         "inspect",
@@ -105,9 +105,6 @@ def inspect(root, file, action="inspect", *, resource_id=None, fmt=None):
     prior = governed.history(governed.database(root), file, resource_id=resource_id)
     if action == "history":
         return prior
-    src = _read(root, file, fmt)
-    if action == "paragraphs":
-        return paragraphs(root, file, src.sha256)
 
     def wrap(graph, revision, authority):
         result = capability_catalog.envelope(
@@ -118,10 +115,52 @@ def inspect(root, file, action="inspect", *, resource_id=None, fmt=None):
             resource_id=prior.get("active_id"),
             code_suffixes=suffixes(),
         )
-        result['resource']['path'] = file
+        result["resource"]["path"] = file
         return result
 
     try:
+        provider = resolve(file, fmt)
+        if (
+            provider
+            and provider.aperture
+            and (aperture is not None or (Path(root) / file).stat().st_size > 1024**2)
+        ):
+            from ozagia.core.bounded_read import open_regular
+
+            root = Path(root).resolve()
+            with open_regular(root, root / file) as source, provider.aperture(source) as view:
+                if action == "validate":
+                    return {"valid": True, "revision": view.revision}
+                options = dict(aperture or {})
+                expected = options.pop("expected", None)
+                if expected is not None and expected != view.revision:
+                    raise ValueError("stale aperture")
+                if "nodes" not in view.sections and "graph.nodes" in view.sections:
+                    options.setdefault("section", "graph.nodes")
+                if view.sections:
+                    options.setdefault(
+                        "section",
+                        next(iter(view.sections)) if "nodes" not in view.sections else "nodes",
+                    )
+                    page = view.page(**options)
+                else:
+                    page = {
+                        "schema": view.cls.schema,
+                        "revision": view.revision,
+                        "size": view.size,
+                        "sections": {},
+                        "items": [],
+                    }
+                return {
+                    "file": file,
+                    "base_sha256": view.revision,
+                    "format": provider.name,
+                    **wrap(page, view.revision, "source"),
+                    "capabilities": capabilities(file, fmt),
+                }
+        src = _read(root, file, fmt)
+        if action == "paragraphs":
+            return paragraphs(root, file, src.sha256)
         if resolve(file, fmt) is None:
             from ozagia.program_graph.native import document
             from ozagia.program_graph._sdk import current, project
@@ -165,7 +204,40 @@ def edit(root, script, *, write):
     for key in FORBIDDEN_SCRIPT_KEYS:
         if key in script:
             raise CodeEditError(f"raw {key!r} is forbidden")
-    fmt = script.get('representation')
+    fmt = script.get("representation")
+    provider = resolve(script["file"], fmt)
+    if provider and provider.aperture:
+        from ozagia.core.bounded_read import open_regular
+        import tempfile
+
+        file = script["file"]
+        root = Path(root).resolve()
+        with (
+            open_regular(root, root / file) as source,
+            provider.aperture(source) as view,
+            tempfile.TemporaryFile() as output,
+        ):
+            report = view.render(
+                script.get("ops"), output, expected=script.get("base_sha256", view.revision)
+            )
+            digest = report["new_sha256"]
+            backup = (
+                txn.write_stream(root, file, source, output, view.revision, digest, CodeEditError)
+                if write
+                else None
+            )
+            return {
+                **report,
+                "ok": True,
+                "file": file,
+                "format": provider.name,
+                "applied": write,
+                "ops": script["ops"],
+                "before": {"sha256": view.revision, "bytes": view.size},
+                "after": {"sha256": digest, "bytes": report["size"]},
+                "graph_stale": write,
+                "backup": backup,
+            }
     src = _read(root, script["file"], fmt)
     txn.check_base(src, script.get("base_sha256"), CodeEditError)
     try:

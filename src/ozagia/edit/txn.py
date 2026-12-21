@@ -187,6 +187,54 @@ def write_source(root: str | Path, src: SourceFile, new_text: str, *,
 reviewed = ContextVar('reviewed',default=None)
 
 
+def write_stream(root, file, source, candidate, base, digest, error_cls):
+    """Publish a reviewed streaming candidate with an independently hashed backup."""
+    from ozagia.core.bounded_read import open_regular
+    root = Path(root).resolve()
+    target = root / file
+    if reviewed.get() != (file, base, digest, None) or target.resolve() != target:
+        raise error_cls('stale reviewed candidate')
+    directory = state_path(root, 'edits', 'backups')
+    directory.mkdir(parents=True, exist_ok=True)
+    if directory.resolve() != directory:
+        raise error_cls('linked backup path')
+
+    def copy(inp, out, expected):
+        inp.seek(0)
+        sha = hashlib.sha256()
+        while chunk := inp.read(256 * 1024):
+            out.write(chunk)
+            sha.update(chunk)
+        if sha.hexdigest() != expected:
+            raise error_cls('stale source or candidate')
+        out.flush()
+        os.fsync(out.fileno())
+
+    with tempfile.NamedTemporaryFile(dir=directory, prefix=base[:12], delete=False) as backup:
+        copy(source, backup, base)
+    with tempfile.NamedTemporaryFile(dir=target.parent, suffix='.ozagia_tmp', delete=False) as tmp:
+        try:
+            copy(candidate, tmp, digest)
+            mode = os.fstat(source.fileno()).st_mode
+            os.fchmod(tmp.fileno(), stat.S_IMODE(mode) & 0o777)
+            with open_regular(root, target) as current:
+                before = os.fstat(current.fileno())
+                if hashlib.file_digest(current, 'sha256').hexdigest() != base:
+                    raise error_cls('stale base during publication')
+                after = target.lstat()
+                if (before.st_dev, before.st_ino, before.st_ctime_ns) != (after.st_dev, after.st_ino, after.st_ctime_ns):
+                    raise error_cls('target replaced during publication')
+                os.replace(tmp.name, target)
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+    fd = os.open(target.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+    return backup.name
+
+
 def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
                 error_cls: type[Exception]) -> str:
     """Back up the bytes that were read, then replace the file atomically.
