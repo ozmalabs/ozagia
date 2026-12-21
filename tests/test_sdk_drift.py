@@ -3,6 +3,28 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['missing', 'engine', 'result', 'duplicate', 'grant'])
+def test_sdk_minimum(monkeypatch, fault):
+    from ozagia.core import sdk_minimum as minimum
+
+    row = dict(sqlite='3.53.1', tests=['read', 'write'], failures=[])
+    result = dict(baseline={}, candidate={'3.11.17': row})
+    monkeypatch.setattr(minimum, 'RESULT', m.digest(result))
+    minimum.validate(result)
+    if fault == 'missing':
+        result['candidate'].clear()
+    elif fault == 'engine':
+        row['sqlite'] = 'other'
+    elif fault == 'result':
+        row['failures'].append('read')
+    elif fault == 'duplicate':
+        row['tests'][1] = 'read'
+    else:
+        result['approval'] = True
+    with pytest.raises(ValueError):
+        minimum.validate(result)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'missing', 'altered', 'candidate', 'failed', 'duplicate', 'discovery'])
 def test_sdk_base_ci(tmp_path, monkeypatch, fault):
     import json

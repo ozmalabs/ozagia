@@ -417,6 +417,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_integration.audit(graph, impl, queue, read)
     from ozagia.core import sdk_base_ci
     sdk_base_ci.audit(state, graph, impl, queue, read)
+    from ozagia.core import sdk_minimum
+    sdk_minimum.audit(graph, impl, queue, read)
     from ozagia.core import console_contract
     console_contract.audit(graph, impl, queue, read)
     from ozagia.core import storage_review

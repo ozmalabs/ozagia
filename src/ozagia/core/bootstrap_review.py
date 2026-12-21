@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'e954ed9099091ab468fdf3b086593d46fba1ad3e4bbe7b725e0d9ba15fafa045',
+    'coordination': 'cc50cbacc2d5b018d1166a47f1b4fba84d370c20fbbe9cfd48de80deaf8a8048',
 }
 
 
@@ -777,6 +777,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_integration'] = stages['sdk_integration']
     if ready and 'sdk_base_ci' in stages:
         queue['sdk_base_ci'] = stages['sdk_base_ci']
+    if ready and 'sdk_minimum' in stages:
+        queue['sdk_minimum'] = stages['sdk_minimum']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -930,10 +932,11 @@ def audit_deliveries(graph, stages, queue, read):
     if 'sdk_base_ci' in stages or 'sdk_base_ci' in queue:
         from ozagia.core import sdk_base_ci
         sdk_base_ci.audit_record(graph, stages, queue, read)
-    from ozagia.core import console_contract, controller_hls, media_hls_review, os_lease_review, sdk_rollback, sdk_integration
+    from ozagia.core import console_contract, controller_hls, media_hls_review, os_lease_review, sdk_rollback, sdk_integration, sdk_minimum
     for name, module in [('sdk_rollback', sdk_rollback), ('console_contract', console_contract),
                          ('media_hls', media_hls_review), ('controller_hls', controller_hls),
-                         ('os_leases', os_lease_review), ('sdk_integration', sdk_integration)]:
+                         ('os_leases', os_lease_review), ('sdk_integration', sdk_integration),
+                         ('sdk_minimum', sdk_minimum)]:
         if name in stages or name in queue:
             module.audit(graph, stages, queue, read)
 
