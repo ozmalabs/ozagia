@@ -17,16 +17,21 @@ def main(argv=None):
     group.add_argument('--calibrate', action='store_true')
     group.add_argument('--events', action='store_true', help='read one local failure per JSON line from stdin')
     group.add_argument('--results', action='store_true', help='consume trusted local unittest result events')
+    group.add_argument('--signed-events', action='store_true', help='verify signed OzmaDelta failure envelopes')
+    parser.add_argument('--subscription', help='host-selected local policy outside the target checkout')
+    parser.add_argument('--sdk', help='local repository containing the pinned SDK verifier')
     parser.add_argument('--repair', action='store_true', help='allow a pinned local restoration for --events')
     parser.add_argument('--verify-restoration', action='store_true', help='verify pinned SDK repair in isolated Python environments')
     args = parser.parse_args(argv)
-    if args.repair and not (args.events or args.results):
-        parser.error('--repair requires --events or --results')
+    if args.signed_events != bool(args.subscription and args.sdk) or (not args.signed_events and (args.subscription or args.sdk)):
+        parser.error('use --signed-events, --subscription and --sdk together')
+    if args.repair and not (args.events or args.results or args.signed_events):
+        parser.error('--repair requires --events, --signed-events or --results')
     if args.verify_restoration and (not args.repair or args.project != 'ozma-sdk'):
         parser.error('--verify-restoration requires --repair and --project ozma-sdk')
     try:
-        if args.events or args.results:
-            from ozagia.core.failure_events import handle, unittest_event
+        if args.events or args.results or args.signed_events:
+            from ozagia.core.failure_events import handle, signed, unittest_event
             from ozagia.core.renewal_review import _unique
             limit = 65536 if args.results else 4096
             while line := sys.stdin.readline(limit + 1):
@@ -40,7 +45,11 @@ def main(argv=None):
                     if event is None:
                         print('{"status":"no_failure"}', flush=True)
                         continue
-                result = handle(args.root, args.project, event, repair=args.repair, verify=args.verify_restoration)
+                if args.signed_events:
+                    result = signed(args.root, args.project, event, args.subscription, args.sdk,
+                                    repair=args.repair, verify=args.verify_restoration)
+                else:
+                    result = handle(args.root, args.project, event, repair=args.repair, verify=args.verify_restoration)
                 print(json.dumps(result, sort_keys=True), flush=True)
             return 0
         packet = (audit.calibrate(args.root, args.project) if args.calibrate else

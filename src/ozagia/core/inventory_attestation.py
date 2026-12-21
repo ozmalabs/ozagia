@@ -42,7 +42,7 @@ def subject(export):
                 runtime=proof['pins']['runtime'], boundaries=item['boundaries'], comparison=digest(comparison))
 
 
-def verify(repo, pairs):
+def verify(repo, pairs, *, failure=False):
     raw = migration_delivery.original(repo, 'archive', SDK, '--', 'python/ozma_sdk')
     require(sha256(raw).hexdigest() == ARCHIVE)
     with tempfile.TemporaryDirectory() as tmp:
@@ -53,9 +53,22 @@ def verify(repo, pairs):
                '--symlink', 'usr/lib', '/lib', '--symlink', 'usr/lib64', '/lib64', '--dev', '/dev',
                '--proc', '/proc', '--tmpfs', '/tmp', '--clearenv', '--chdir', '/tmp',
                '--ro-bind', Path(tmp) / 'python', '/sdk', '/usr/bin/python3', '-IB', '-c', VERIFY]
+        if failure:
+            cmd[-1] = FAILURE
         proc = subprocess.run(cmd, input=json.dumps(pairs, allow_nan=False).encode(), capture_output=True, timeout=20)
+        if failure and proc.returncode:
+            raise ValueError('unverified failure notification')
         require(proc.returncode == 0)
         return consumer_intake.parse(proc.stdout)
+
+
+FAILURE = '''import json,sys
+sys.path.insert(0, '/sdk')
+from ozma_sdk.delta_events import failure_notification
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+event, scope, project, signer, key = json.load(sys.stdin)
+print(json.dumps(failure_notification(event, scope=scope, project=project, signer=signer,
+    public_key=Ed25519PublicKey.from_public_bytes(bytes.fromhex(key))), allow_nan=False))'''
 
 
 def inspect(export, policy, events, repo, clock):

@@ -98,7 +98,47 @@ def verify_sdk(root, source, guard):
     return dict(minimum=minimum, enabled=enabled, archive=txn.sha256_bytes(raw))
 
 
-def handle(root, project, event, *, repair=False, verify=False):
+def signed(root, project, envelope, policy_path, sdk, *, repair=False, verify=False):
+    """Consume a signed event under a separately supplied, short-lived local subscription."""
+    import time
+    from ozagia.core import consumer_intake, inventory_attestation
+
+    root = audit.git._repository_root(root)
+    _guard(root, state_dir(root))
+    path = Path(policy_path).absolute()
+    if path.resolve() != path or path.is_relative_to(root):
+        raise ValueError('subscription must be outside the target checkout')
+    raw = consumer_intake.load(path)
+    if not raw:
+        raise ValueError('missing failure subscription')
+    policy = consumer_intake.parse(raw)
+    if (type(policy) is not dict or set(policy) != {'scope', 'project', 'signer', 'key', 'root', 'valid_from',
+                                                  'expires_at', 'points'}
+            or policy['root'] != str(root) or policy['project'] != project
+            or any(type(policy[k]) is not int for k in ('valid_from', 'expires_at'))
+            or any(not isinstance(policy[k], str) or not re.fullmatch('[A-Za-z0-9_.:-]{1,128}', policy[k])
+                   for k in ('scope', 'signer'))
+            or not isinstance(policy['key'], str) or not re.fullmatch('[0-9a-f]{64}', policy['key'])
+            or type(policy['points']) is not list or not policy['points']
+            or any(not isinstance(p, str) or not re.fullmatch('[0-9a-f]{64}', p) for p in policy['points'])):
+        raise ValueError('invalid failure subscription')
+    started = time.time_ns() // 1_000_000_000
+
+    def recheck():
+        if (path.resolve() != path or consumer_intake.load(path) != raw
+                or not 0 <= policy['valid_from'] <= started <= time.time_ns() // 1_000_000_000 < policy['expires_at']):
+            raise ValueError('changed or expired failure subscription')
+
+    recheck()
+    event = inventory_attestation.verify(Path(sdk).absolute(), [envelope, policy['scope'], project,
+                                         policy['signer'], policy['key']], failure=True)
+    if event['id'] not in policy['points']:
+        raise ValueError('unlisted failure point')
+    recheck()
+    return handle(root, project, event, repair=repair, verify=verify, recheck=recheck)
+
+
+def handle(root, project, event, *, repair=False, verify=False, recheck=None):
     """Consume a local command exit. An event cannot supply a command, path or write flag."""
     if (type(verify) is not bool or (verify and (not repair or project != 'ozma-sdk'))
             or type(repair) is not bool or type(event) is not dict or set(event) != {'id', 'exit', 'head', 'project', 'signal'}
@@ -131,6 +171,8 @@ def handle(root, project, event, *, repair=False, verify=False):
         db.execute('BEGIN IMMEDIATE')
         def current():
             _guard(root, state)
+            if recheck is not None:
+                recheck()
             if audit.git._resolve_commit(root, 'HEAD', 'head') != head:
                 raise ValueError('stale failure event')
 
@@ -159,6 +201,8 @@ def handle(root, project, event, *, repair=False, verify=False):
 
         prior = db.execute('SELECT binding,result FROM events WHERE id=?', (identity,)).fetchone()
         if prior:
+            if recheck is not None:
+                recheck()
             if prior[0] != binding:
                 raise ValueError('changed event retry')
             return finish(json.loads(prior[1]))

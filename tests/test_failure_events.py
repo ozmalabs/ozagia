@@ -37,6 +37,54 @@ def case(tmp_path, monkeypatch):
                                 signal=events.SIGNALS[project]), bad, good
 
 
+@pytest.mark.parametrize('fault', ['ok', 'expired', 'scope', 'point', 'root', 'indirect', 'revoked', 'project'])
+def test_subscription(case, monkeypatch, fault):
+    from ozagia.core import inventory_attestation
+    root, path, event, bad, good = case
+    event['id'] = '1' * 64
+    policy = dict(root=str(root), project='ozma-sdk', scope='local', signer='test', key='b' * 64,
+                  valid_from=0, expires_at=4000000000, points=[event['id']])
+    subscription = root.parent / (root.name + '.policy')
+    if fault == 'expired':
+        policy['expires_at'] = 1
+    elif fault == 'point':
+        policy['points'] = ['2' * 64]
+    elif fault in ('project', 'scope', 'root'):
+        policy[fault] = 'other'
+    subscription.write_text(json.dumps(policy))
+    if fault == 'indirect':
+        link = subscription.with_suffix('.link')
+        link.symlink_to(subscription)
+        subscription = link
+
+    def verify(repo, data, *, failure):
+        assert failure and data[0] == {'fixture': True}
+        if data[1:] != ['local', 'ozma-sdk', 'test', 'b' * 64]:
+            raise ValueError('unexpected subscription')
+        return event
+
+    monkeypatch.setattr(inventory_attestation, 'verify', verify)
+    if fault == 'revoked':
+        calibrate = events.audit.calibrate
+
+        def revoke(*args):
+            subscription.unlink()
+            return calibrate(*args)
+
+        monkeypatch.setattr(events.audit, 'calibrate', revoke)
+
+    def consume():
+        return events.signed(root, 'ozma-sdk', {'fixture': True}, subscription, root, repair=True)
+
+    if fault == 'ok':
+        assert consume() == consume() and path.read_text() == good
+    else:
+        with pytest.raises(ValueError):
+            consume()
+        assert path.read_text() == bad
+        assert not (root / '.ozagia/edits/backups').exists()
+
+
 def test_cli_preview(case, monkeypatch, capsys):
     root, path, event, bad, _ = case
     monkeypatch.setattr('sys.stdin', io.StringIO(json.dumps(event) + '\n'))

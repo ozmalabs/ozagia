@@ -91,3 +91,25 @@ Generated work checkpoints also emit `failure-reviews.json` from the worklist. I
 digest binds the worklist; discard a mismatched report. A known media tree failure
 suggests a comparison against reloaded arguments. Unknown failures remain held.
 Neither path changes OutcomeStore or approves, repeats or publishes an effect.
+
+### Signed local subscriptions
+
+Use `--signed-events --subscription POLICY --sdk SDK_REPO` instead of `--events`
+to consume one signed OzmaDelta envelope per line. The SDK repository must
+contain the pinned `e0c3c40b` verifier. Ozagia checks the archive digest before
+running `failure_notification` in an isolated process. A rejected envelope stops
+the stream with exit 2. The producer should retain unacknowledged input.
+
+Supply a trusted, host-controlled regular JSON file outside the checkout. Its
+exact keys are `root` (absolute resolved checkout), `project`, `scope`, `signer`,
+`key` (lowercase hex Ed25519 public key), `valid_from` and `expires_at` (Unix
+seconds) and `points` (explicit list of permitted failure ledger points).
+The host must authenticate this file, maintain trusted time, and prevent
+replacement or rollback. Do not accept policy from the event producer. Removal,
+expiry or a changed file during review stops processing. A write interrupted
+after reservation still requires reconciliation. Keep the local producer trusted
+and give it no control over the command line or checkout.
+
+Preview remains the default. The host can add `--repair --verify-restoration`
+for the exact SDK incident above. This does not install a service, register a
+writer, or authorize any other failure class.
