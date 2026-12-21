@@ -1,0 +1,327 @@
+"""Build and inspect OzmaPack snapshots and publish reviewed resource replacements."""
+
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+from ozagia.core.bounded_read import open_regular
+from ozagia.edit import authority, governed
+from ._delta.ozmapack import Package
+from ._delta.delta_ledger import Ledger
+
+
+def _put(batch, root, rel, fmt, *, key=None, metadata=None, shared=False):
+    rel = governed.relative(rel)
+    key = key or "file:" + rel
+    metadata = {"path": rel} if metadata is None else metadata
+    with open_regular(root, root / rel) as stream:
+        prior = os.fstat(stream.fileno())
+        if fmt in ("ocelot-seed", "ocelot-graph"):
+            revision = batch.ocelot(key, stream, seed=fmt == "ocelot-seed", metadata=metadata)
+        else:
+            revision = batch.put(key, stream, kind=fmt, metadata=metadata, reflink=shared)
+        if prior.st_ctime_ns != os.fstat(stream.fileno()).st_ctime_ns or not os.path.samestat(
+            prior, (root / rel).lstat()
+        ):
+            raise ValueError("source changed during export")
+        return revision
+
+
+def create(path, root, files, seeds, graphs, tracked, events, *, alignment=None, shared=False):
+    if shared and (seeds or graphs):
+        raise ValueError("use --file to clone unchanged native bytes")
+    if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
+        raise ValueError("export requires an unrestricted local operator")
+    if path.resolve().is_relative_to(root):
+        raise ValueError("export outside the source checkout")
+    selected = {}
+    if tracked:
+        raw = subprocess.check_output(
+            ["git", "-C", str(root), "ls-files", "-z", "--cached", "--", "."]
+        )
+        selected.update((os.fsdecode(f), "bytes") for f in raw.split(b"\0") if f)
+    for paths, kind in ((files, "bytes"), (seeds, "ocelot-seed"), (graphs, "ocelot-graph")):
+        for rel in paths:
+            rel = governed.relative(rel)
+            if rel in selected and selected[rel] != "bytes":
+                raise ValueError("duplicate representation")
+            selected[rel] = kind
+    if not selected and not events:
+        raise ValueError("select --file, --seed, --graph, --tracked or --events")
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / "snapshot.ozma"
+        with Package.create(staged, alignment=alignment or (4096 if shared else None)) as p:
+            # The private staging file permits many bounded batches before export.
+            names = sorted(selected)
+            for i in range(0, len(names), 256):
+                with p.workspace(expected=p.head, evidence={"origin": "ozagia:export"}) as batch:
+                    for rel in names[i : i + 256]:
+                        _put(batch, root, rel, selected[rel], shared=shared)
+            if events:
+                db = governed.database(root)
+                if not db.is_file():
+                    raise ValueError("missing edit history")
+                with p.workspace(
+                    expected=p.head, evidence={"origin": "ozagia:edit-events"}
+                ) as batch:
+                    batch.ledger(Ledger(db))
+            result = p.verify()
+        os.chmod(staged, 0o600)
+        os.link(staged, path)
+        return result
+
+
+class _Preview(Exception):
+    pass
+
+
+def replace(path, root, key, source, *, review=None, approvals=None):
+    """Recompute the candidate under the transaction lock; preview rolls back."""
+    if path.is_symlink() or path.resolve() != path.absolute() or path.stat().st_nlink != 1:
+        raise ValueError("linked package")
+    if path.resolve().is_relative_to(root):
+        raise ValueError("package must be outside the source checkout")
+    if os.environ.get("OZAGIA_EDIT_TICKET"):
+        raise ValueError("worker tickets do not grant package publication")
+    policy = authority.policy(root)
+    with Package.open(path, writable=True) as p:
+        base = p.head
+        current = p.resolve(key, at=base)
+        rel = current.metadata.get("path")
+        if not rel or current.kind not in (
+            "bytes",
+            "org.ozma.ocelot.seed/1",
+            "org.ozma.ocelot.graph/1",
+        ):
+            raise ValueError("expected an exported file resource")
+        fmt = {
+            "org.ozma.ocelot.seed/1": "ocelot-seed",
+            "org.ozma.ocelot.graph/1": "ocelot-graph",
+        }.get(current.kind, "bytes")
+        script = {"file": rel, "ops": [{"op": "package_replace"}], "approvals": approvals or {}}
+        try:
+            with p.workspace(expected=base) as batch:
+                candidate = _put(batch, root, source, fmt, key=key, metadata=current.metadata)
+                data = {
+                    "package": p.id,
+                    "destination": str(path.resolve()),
+                    "base": base,
+                    "key": key,
+                    "before": current.revision,
+                    "candidate": candidate,
+                    "source": source,
+                    "root": str(root),
+                    "policy": policy,
+                }
+                pin = hashlib.sha256(
+                    json.dumps(data, sort_keys=True, allow_nan=False).encode()
+                ).hexdigest()
+                result = {
+                    "review": pin,
+                    "base": base,
+                    "candidate": candidate,
+                    "before": current.revision,
+                    "applied": False,
+                }
+                if review is None:
+                    raise _Preview
+                if review != pin:
+                    raise ValueError("stale package review")
+                reviewers = authority.approve(policy, pin, script)
+                batch.text = json.dumps(
+                    {
+                        "review": pin,
+                        "reviewers": reviewers,
+                        "approvals": script["approvals"] if reviewers else {},
+                        "operation": "package_replace",
+                        "inputs": data,
+                    },
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    ensure_ascii=False,
+                )
+        except _Preview:
+            return result
+        observed = p.resolve(key, at=batch.generation)
+        if observed.revision != candidate:
+            raise ValueError("published revision mismatch")
+        return {**result, "applied": True, "head": batch.generation}
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "action",
+        choices=[
+            "create",
+            "verify",
+            "list",
+            "history",
+            "read",
+            "page",
+            "replace",
+            "restore",
+            "standalone",
+            "snapshot",
+            "zfs-import",
+            "zfs-export",
+            "zfs-record",
+        ],
+    )
+    parser.add_argument("--alignment", type=int, help="Optional volume extent alignment in bytes")
+    parser.add_argument("--mode", choices=["shared", "independent"], default="independent")
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--base-guid")
+    parser.add_argument("package", type=Path)
+    parser.add_argument("--root", type=Path, default=Path.cwd())
+    for name in ("file", "seed", "graph"):
+        parser.add_argument("--" + name, action="append", default=[])
+    parser.add_argument(
+        "--tracked", action="store_true", help="export current bytes of Git-tracked files"
+    )
+    parser.add_argument("--events", action="store_true", help="include local edit ledger events")
+    parser.add_argument("--key")
+    parser.add_argument("--rep", default="native")
+    parser.add_argument("--at")
+    parser.add_argument("--offset", type=int, default=0)
+    parser.add_argument("--limit", type=int, default=16)
+    parser.add_argument("--section", default="nodes")
+    parser.add_argument("--source")
+    parser.add_argument("--review")
+    parser.add_argument("--approvals", type=json.loads)
+    a = parser.parse_args(argv)
+    root = a.root.resolve()
+    try:
+        from ._delta import ozmapack_zfs as zfs
+
+        if a.action in ("restore", "standalone", "snapshot", "zfs-import"):
+            if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
+                raise ValueError("unrestricted operator required")
+            target = a.package if a.action == "zfs-import" else a.output
+            if not target or target.resolve().is_relative_to(root):
+                raise ValueError("select destination outside source checkout")
+        if a.action == "create":
+            result = create(
+                a.package,
+                root,
+                a.file,
+                a.seed,
+                a.graph,
+                a.tracked,
+                a.events,
+                alignment=a.alignment,
+                shared=a.mode == "shared",
+            )
+        elif a.action == "zfs-import":
+            if a.mode == "shared":
+                raise ValueError("a pipe cannot share physical allocations")
+            if a.package.exists():
+                if not a.at:
+                    raise ValueError("append needs --at with expected package head")
+                with Package.open(a.package, writable=True) as p:
+                    result = zfs.ingest(
+                        p, sys.stdin.buffer, expected=a.at, key=a.key, expected_base=a.base_guid
+                    )
+            else:
+                if a.at:
+                    raise ValueError("missing base package")
+                with tempfile.TemporaryDirectory(dir=a.package.parent) as tmp:
+                    staged = Path(tmp) / "new"
+                    with Package.create(staged, alignment=a.alignment) as p:
+                        result = zfs.ingest(
+                            p,
+                            sys.stdin.buffer,
+                            expected=p.head,
+                            key=a.key,
+                            expected_base=a.base_guid,
+                        )
+                    os.chmod(staged, 0o600)
+                    os.link(staged, a.package)
+        elif a.action == "replace":
+            if not a.source or not a.key or a.rep != "native" or a.at:
+                parser.error(
+                    "replace needs --key and --source on the current native representation"
+                )
+            result = replace(
+                a.package, root, a.key, a.source, review=a.review, approvals=a.approvals
+            )
+        else:
+            from itertools import islice
+
+            if not 0 <= a.offset or not 1 <= a.limit <= 1048576:
+                raise ValueError("invalid aperture")
+            with Package.open(a.package) as p:
+                at = a.at or p.head
+                if a.action == "verify":
+                    result = p.verify(expected=a.at)
+                elif a.action == "zfs-export":
+                    zfs.export(p, a.key, sys.stdout.buffer, at=at, expected_base=a.base_guid)
+                    return 0
+                elif a.action == "zfs-record":
+                    result = zfs.record(p, a.key, a.offset, at=at)
+                elif a.action == "restore":
+                    resource = p.resolve(a.key, a.rep, at=at)
+                    resource.restore(a.output, mode=a.mode)
+                    result = {
+                        "revision": resource.revision,
+                        "mode": a.mode,
+                        "output": str(a.output),
+                    }
+                elif a.action in ("standalone", "snapshot"):
+                    if a.at and p.head != a.at:
+                        raise ValueError("snapshot requires current head")
+                    if a.action == "standalone":
+                        if a.mode == "shared":
+                            raise ValueError("standalone requires independent writes")
+                        p.standalone(a.output)
+                    else:
+                        p.snapshot(a.output, alignment=a.alignment, reflink=a.mode == "shared")
+                    result = {"head": p.head, "output": str(a.output)}
+                elif a.action == "list":
+                    result = {
+                        "head": at,
+                        "items": [
+                            {
+                                "key": r.resource_id,
+                                "rep": r.representation_id,
+                                "kind": r.kind,
+                                "revision": r.revision,
+                                "size": r.size,
+                            }
+                            for r in islice(
+                                p.resources(at=at), a.offset, a.offset + min(256, a.limit)
+                            )
+                        ],
+                    }
+                elif a.action == "history":
+                    result = list(
+                        islice(p.history(a.key, a.rep), a.offset, a.offset + min(256, a.limit))
+                    )
+                else:
+                    r = p.resolve(a.key, a.rep, at=at)
+                    if a.action == "page":
+                        result = r.page(a.section, a.offset, a.limit, at=at)
+                    else:
+                        result = {
+                            "revision": r.revision,
+                            "base64": base64.b64encode(r.pinned().read(a.offset, a.limit)).decode(),
+                        }
+        print(json.dumps(result, sort_keys=True))
+        return 0
+    except (
+        ValueError,
+        KeyError,
+        TypeError,
+        OSError,
+        sqlite3.Error,
+        subprocess.SubprocessError,
+    ) as exc:
+        print(json.dumps({"error": str(exc)}), file=sys.stderr)
+        return 1
