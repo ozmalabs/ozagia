@@ -3,6 +3,43 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'duplicate', 'changed', 'missing', 'stale', 'override'])
+def test_sdk_recovery(tmp_path, monkeypatch, fault):
+    from hashlib import sha256
+    from ozagia.core import sdk_integration as sdk
+
+    monkeypatch.delenv('OZAGIA_STATE_DIR', raising=False)
+    root = tmp_path.resolve()
+    names = ('lease.py', 'test_lease.py')
+    files, original, backups = {}, {}, {}
+    for name in names:
+        (root / name).write_text('# ' + name)
+        src = sdk.read(root, name)
+        original[name] = src.sha256
+        backups[name] = sdk.txn.write_source(root, src, '# new', error_cls=ValueError)
+        files[name] = sha256(b'# new').hexdigest()
+    monkeypatch.setattr(sdk.sdk_expiry, 'BASE', original)
+    monkeypatch.setattr(sdk.sdk_lease_review, 'PRODUCT', sdk.digest({}))
+    backup = root / backups[names[0]]
+    if fault == 'valid':
+        pending, found = sdk.apply(root, {}, files)
+        assert pending == [] and set(found) == set(names)
+        return
+    if fault == 'duplicate':
+        backup.with_name('copy_' + backup.name).write_bytes(backup.read_bytes())
+    elif fault == 'changed':
+        backup.write_text('modified')
+    elif fault == 'missing':
+        backup.unlink()
+    elif fault == 'stale':
+        (root / names[0]).write_text('external edit')
+    else:
+        monkeypatch.setenv('OZAGIA_STATE_DIR', 'other')
+    with pytest.raises(ValueError):
+        sdk.apply(root, {}, files)
+    assert (root / names[1]).read_text() == '# new'
+
+
 @pytest.mark.parametrize('name', ['os_leases', 'controller_hls', 'media_hls', 'console_contract', 'sdk_rollback', 'absent'])
 def test_delivery_reconstruction(name):
     from ozagia.core import bootstrap_review as review, sdk_evidence, os_lease_review

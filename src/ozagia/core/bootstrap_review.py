@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'c6bfde210bdf4d95d8c5c0aa72240c62f4859a1d25fe3cffedf4b8eb4a9dfc69',
+    'coordination': '5ab514933eb8634928498ca87e4c40d241697c229f66b8dcfee0f411a842be05',
 }
 
 
@@ -773,6 +773,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_rollback'] = stages['sdk_rollback']
     if ready and 'lease_review' in stages:
         queue['lease_review'] = stages['lease_review']
+    if ready and 'sdk_integration' in stages:
+        queue['sdk_integration'] = stages['sdk_integration']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -923,10 +925,10 @@ def publish_review(work, stages, report, packet, check, brief=None):
 
 def audit_deliveries(graph, stages, queue, read):
     """Reconstruct each published claim, including while other jobs remain pending."""
-    from ozagia.core import console_contract, controller_hls, media_hls_review, os_lease_review, sdk_rollback
+    from ozagia.core import console_contract, controller_hls, media_hls_review, os_lease_review, sdk_rollback, sdk_integration
     for name, module in [('sdk_rollback', sdk_rollback), ('console_contract', console_contract),
                          ('media_hls', media_hls_review), ('controller_hls', controller_hls),
-                         ('os_leases', os_lease_review)]:
+                         ('os_leases', os_lease_review), ('sdk_integration', sdk_integration)]:
         if name in stages or name in queue:
             module.audit(graph, stages, queue, read)
 
