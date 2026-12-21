@@ -6,6 +6,24 @@ KIND = 'inventory-brief-v1'
 LABELS = ('inventory', 'parity', 'portfolio', 'writers')
 
 
+def review_subject(brief, link, packet, check, pins):
+    """Group identical inventory content; keep all run-specific evidence mandatory."""
+    if (brief['task'] != TASK or brief['packet'] != packet or digest(brief) != link['sha256']
+            or set(brief['evidence']) != set(LABELS) or brief['owner'] is not None
+            or brief['approval'] is not None or brief['acceptance'] is not None
+            or brief['dispatch_authorized'] is not False or brief['live_handover'] is not False
+            or brief['inventory']['writer_evidence']['project_journal']['authority'] is not None):
+        raise ValueError('unbound B0 review subject')
+    content = {k: v for k, v in brief.items() if k not in ('packet', 'evidence')}
+    evidence = dict(brief=link, packet=packet, packet_check=check, pins=pins, observations=brief['evidence'])
+    return dict(task=TASK, subject=digest(content), run=digest(evidence), evidence=evidence,
+                snapshot=brief['snapshot'], revision=brief['inventory']['revision'],
+                boundaries=sorted(brief['inventory']['writer_evidence']['boundaries']),
+                review_required=['designate accountable writer', 'independently review this inventory and run'],
+                scope='inventory comparison only; no decision carries across runs',
+                owner=None, acceptance=None, approval=None, dispatch_authorized=False, live_handover=False)
+
+
 def build(graph, packet, gate, results):
     refs = gate['evidence']
     if (set(refs) != set(LABELS) or gate['owner'] != 'unknown' or gate['acceptance'] is not None

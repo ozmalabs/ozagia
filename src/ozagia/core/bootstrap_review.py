@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '52403fbf0441e81ff765a63be366bd304980d30dc9f83c19bcce912e5e018c12',
+    'coordination': '4c5e2a26ae4c3cf52bc9e023b29d64609599f2ffc6331ef21c02618e0bc95730',
 }
 
 
@@ -853,7 +853,9 @@ def prepare_queue(work, stages, report, packet, check, brief=None, transfer=None
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
     if queue['packet_verified'] and brief is not None:
+        from ozagia.core.inventory_brief import review_subject
         queue['inventory_brief'] = brief
+        queue['inventory_subject'] = review_subject(work.results[brief['record']], brief, packet, check, report['pins'])
         if transfer is not None:
             queue['transfer_review'] = transfer
     return queue
@@ -913,7 +915,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_lost_ack', 'sdk_local_dispatch', 'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
+DELIVERY_CLAIMS = frozenset({'inventory_subject', 'sdk_lost_ack', 'sdk_local_dispatch', 'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
                              'sdk_context_bridge', 'sdk_tip', 'sdk_provider_matrix', 'sdk_range',
                              'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
 
@@ -1017,6 +1019,9 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
     if 'external_reviews' in expected:
         from ozagia.core import inventory_brief
         expected['inventory_brief'] = inventory_brief.audit(graph, queue, packet, check, gates, proof, read)
+        link = expected['inventory_brief']
+        brief = read(link['record'], inventory_brief.KIND)['result']
+        expected['inventory_subject'] = inventory_brief.review_subject(brief, link, packet, check, bootstrap['pins'])
         from ozagia.core import path_review
         path_review.audit(graph, stages, queue, read)
         from ozagia.core import plan_depth

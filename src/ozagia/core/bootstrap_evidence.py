@@ -258,6 +258,7 @@ SUITES = {
         "tests/test_bootstrap_evidence.py::test_writer_inventory",
         "tests/test_bootstrap_evidence.py::test_external_reviews",
         "tests/test_bootstrap_evidence.py::test_inventory_brief",
+        "tests/test_bootstrap_evidence.py::test_inventory_subject",
         "tests/test_bootstrap_evidence.py::test_review_withdrawal",
         "tests/test_control_classification.py::test_control_audit",
         "tests/test_control_classification.py::test_gap_review",
@@ -299,7 +300,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 882,
+    "coordination": 889,
     "recovery": 1,
     "writers": 9,
 }

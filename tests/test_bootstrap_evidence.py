@@ -501,6 +501,41 @@ def test_inventory_brief(fault):
     assert brief['tests'] == {'portfolio': ['a'], 'writers': ['b']}
 
 
+@pytest.mark.parametrize('fault', ['valid', 'run', 'writer', 'tests', 'scope', 'grant', 'replay'])
+def test_inventory_subject(fault):
+    from ozagia.core import inventory_brief as m
+
+    inventory = dict(revision='base', writer_evidence=dict(project_journal=dict(authority=None),
+                                                          boundaries={'journal': 'path'}))
+    brief = dict(task=m.TASK, packet='one', snapshot='v76', owner=None, acceptance=None, approval=None,
+                 dispatch_authorized=False, live_handover=False, inventory=inventory, tests=['test_a'],
+                 evidence={label: label for label in m.LABELS})
+
+    def review(packet):
+        return m.review_subject(brief, dict(record=packet, sha256=m.digest(brief)), packet, 'check', {'runtime': packet})
+
+    before = review('one')
+    if fault == 'run':
+        brief['packet'] = 'two'
+        brief['evidence']['writers'] = 'fresh'
+    elif fault == 'writer':
+        inventory['writer_evidence']['boundaries']['journal'] = 'changed'
+    elif fault == 'tests':
+        brief['tests'].append('test_b')
+    elif fault == 'scope':
+        brief['snapshot'] = 'other'
+    elif fault == 'grant':
+        brief['acceptance'] = True
+    if fault in ('grant', 'replay'):
+        with pytest.raises(ValueError):
+            review('two' if fault == 'replay' else 'one')
+        return
+    after = review(brief['packet'])
+    assert (after['subject'] == before['subject']) == (fault in ('valid', 'run'))
+    assert (after['run'] == before['run']) == (fault == 'valid')
+    assert after['owner'] is after['acceptance'] is None and not after['dispatch_authorized']
+
+
 @pytest.mark.parametrize('fault', ['valid', 'pending', 'packet', 'brief', 'grant', 'owner', 'check',
                                    'summary', 'missing', 'pin'])
 def test_review_withdrawal(tmp_path, fault, monkeypatch):
