@@ -3,6 +3,30 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'stale', 'missing', 'duplicate', 'finding', 'fallback'])
+def test_sdk_range(fault):
+    from ozagia.core import sdk_range as review
+
+    path = 'conformance/suites/python/test_delta_lease.py'
+    plan = dict(fallback_used=fault == 'fallback', counts=dict(cap_exceeded=False),
+                changed_files=list(review.sdk_expiry.BASE), selected_files=[path, 'other.py'])
+    report = dict(test_plan=plan, base_commit=review.sdk_delta.REV, head_commit='h', preflight=dict(ok=True),
+                  graph=dict(freshness='stale' if fault == 'stale' else 'fresh', snapshot_head='h'),
+                  findings=['issue'] if fault == 'finding' else [], model_review=dict(status='not_run'),
+                  tests_executed=False)
+    edge = dict(src=1, tgt=2, type='tests_module')
+    graph = dict(nodes=[dict(id=1, type='Test', attrs=dict(file=path, qualname='Cases.test_one')),
+                        dict(id=2, key='file:python/ozma_sdk/delta_lease.py')],
+                 edges=[edge, edge] if fault == 'duplicate' else [edge])
+    ran = [] if fault == 'missing' else ['test_delta_lease.Cases.test_one']
+    if fault == 'valid':
+        result = review.reconcile(report, graph, 'h', ran)
+        assert result['without_execution_record'] == ['other.py'] and result['acceptance'] is None
+    else:
+        with pytest.raises(ValueError):
+            review.reconcile(report, graph, 'h', ran)
+
+
 @pytest.mark.parametrize('fault', ['missing', 'engine', 'result', 'duplicate', 'grant'])
 def test_sdk_minimum(monkeypatch, fault):
     from ozagia.core import sdk_minimum as minimum

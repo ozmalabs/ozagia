@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'cc50cbacc2d5b018d1166a47f1b4fba84d370c20fbbe9cfd48de80deaf8a8048',
+    'coordination': '7dc97ad5d1da1773c3def5b5abffd6bf3d58e397e0a3c7ceb685b96bcd70ea2a',
 }
 
 
@@ -779,6 +779,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_base_ci'] = stages['sdk_base_ci']
     if ready and 'sdk_minimum' in stages:
         queue['sdk_minimum'] = stages['sdk_minimum']
+    if ready and 'sdk_range' in stages:
+        queue['sdk_range'] = stages['sdk_range']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -929,6 +931,9 @@ def publish_review(work, stages, report, packet, check, brief=None):
 
 def audit_deliveries(graph, stages, queue, read):
     """Reconstruct each published claim, including while other jobs remain pending."""
+    if 'sdk_range' in stages or 'sdk_range' in queue:
+        from ozagia.core import sdk_range
+        sdk_range.audit(graph, stages, queue, read)
     if 'sdk_base_ci' in stages or 'sdk_base_ci' in queue:
         from ozagia.core import sdk_base_ci
         sdk_base_ci.audit_record(graph, stages, queue, read)
