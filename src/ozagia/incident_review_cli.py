@@ -2,6 +2,7 @@
 import argparse
 import json
 import sqlite3
+import subprocess
 import sys
 
 from ozagia.core import incident_review as audit
@@ -17,9 +18,12 @@ def main(argv=None):
     group.add_argument('--events', action='store_true', help='read one local failure per JSON line from stdin')
     group.add_argument('--results', action='store_true', help='consume trusted local unittest result events')
     parser.add_argument('--repair', action='store_true', help='allow a pinned local restoration for --events')
+    parser.add_argument('--verify-restoration', action='store_true', help='verify pinned SDK repair in isolated Python environments')
     args = parser.parse_args(argv)
     if args.repair and not (args.events or args.results):
         parser.error('--repair requires --events or --results')
+    if args.verify_restoration and (not args.repair or args.project != 'ozma-sdk'):
+        parser.error('--verify-restoration requires --repair and --project ozma-sdk')
     try:
         if args.events or args.results:
             from ozagia.core.failure_events import handle, unittest_event
@@ -36,12 +40,12 @@ def main(argv=None):
                     if event is None:
                         print('{"status":"no_failure"}', flush=True)
                         continue
-                result = handle(args.root, args.project, event, repair=args.repair)
+                result = handle(args.root, args.project, event, repair=args.repair, verify=args.verify_restoration)
                 print(json.dumps(result, sort_keys=True), flush=True)
             return 0
         packet = (audit.calibrate(args.root, args.project) if args.calibrate else
                   audit.review(args.root, args.project, args.range))
-    except (ValueError, OSError, sqlite3.Error, audit.git.CodeReviewError) as exc:
+    except (ValueError, OSError, sqlite3.Error, subprocess.SubprocessError, audit.git.CodeReviewError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(json.dumps(packet, sort_keys=True, allow_nan=False))

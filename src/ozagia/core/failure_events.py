@@ -66,9 +66,42 @@ def _source(root, path):
     return txn.read_source(root, path, suffixes=('.py',), max_bytes=1_000_000, error_cls=ValueError)
 
 
-def handle(root, project, event, *, repair=False):
+def verify_sdk(root, source, guard):
+    """Run the exact restored test against a pinned archive, never the local Python tree."""
+    import io
+    import tarfile
+    import tempfile
+    from ozagia.core import delta_order, migration_delivery
+
+    rule = audit.RULES['ozma-sdk']
+    raw = migration_delivery.original(root, 'archive', rule['good'], '--', 'python/ozma_sdk', rule['path'])
+    if txn.sha256_bytes(raw) != '482617ff3d961b8c637473dee3a17a4ce6da5173435b7aa35883d00c3cdc72b8':
+        raise ValueError('unexpected SDK verifier archive')
+    with tempfile.TemporaryDirectory() as tmp:
+        with tarfile.open(fileobj=io.BytesIO(raw)) as archive:
+            if not all(m.isfile() or m.isdir() for m in archive):
+                raise ValueError('indirect SDK archive member')
+            archive.extractall(tmp, filter='data')
+        path = Path(tmp) / rule['path']
+        if path.read_bytes() != source.raw:
+            raise ValueError('changed SDK test bytes')
+        guard()
+        minimum = delta_order.run_tests(Path(tmp), path, True)
+        guard()
+        enabled = delta_order.run_tests(Path(tmp), path, False)
+    prefix = 'test_delta_evolution.Evolution.test_'
+    delegate, history = prefix + 'delegation', prefix + 'history_and_replanning'
+    expected = dict(count=2, passed=[history], skips=[[delegate, 'optional cryptography']], errors=[], failures=0)
+    if (audit.digest(minimum) != audit.digest(expected)
+            or audit.digest(enabled) != audit.digest(dict(expected, passed=[delegate, history], skips=[]))):
+        raise ValueError('restoration regression failed')
+    return dict(minimum=minimum, enabled=enabled, archive=txn.sha256_bytes(raw))
+
+
+def handle(root, project, event, *, repair=False, verify=False):
     """Consume a local command exit. An event cannot supply a command, path or write flag."""
-    if (type(repair) is not bool or type(event) is not dict or set(event) != {'id', 'exit', 'head', 'project', 'signal'}
+    if (type(verify) is not bool or (verify and (not repair or project != 'ozma-sdk'))
+            or type(repair) is not bool or type(event) is not dict or set(event) != {'id', 'exit', 'head', 'project', 'signal'}
             or not isinstance(event['signal'], str) or not 0 < len(event['signal']) <= 128
             or event['project'] != project or type(event['exit']) is not int or not 1 <= event['exit'] <= 255
             or not isinstance(event['id'], str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', event['id'])
@@ -96,17 +129,39 @@ def handle(root, project, event, *, repair=False):
         db.execute('PRAGMA synchronous=FULL')
         db.execute('CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, binding TEXT, result TEXT)')
         db.execute('BEGIN IMMEDIATE')
-        prior = db.execute('SELECT binding,result FROM events WHERE id=?', (identity,)).fetchone()
-        if prior:
-            if prior[0] != binding:
-                raise ValueError('changed event retry')
-            return json.loads(prior[1])
-
         def current():
             _guard(root, state)
             if audit.git._resolve_commit(root, 'HEAD', 'head') != head:
                 raise ValueError('stale failure event')
 
+        def finish(result):
+            if not verify or result['status'] not in ('restored_pending_tests', 'verified_restoration'):
+                return result
+
+            def guard():
+                current()
+                backup = Path(result['backup'])
+                if (backup.parent != Path('edits/backups') or result['product'] != good or result['revision'] != rule['good']
+                        or head != rule['bad'] or event['signal'] != SIGNALS[project] or result['event'] != identity
+                        or _source(state, backup).sha256 != bad or _source(root, path).sha256 != good
+                        or audit.git._git_required(root, ['diff', '--cached', '--name-only', '--no-ext-diff', head, '--', path])):
+                    raise ValueError('changed restoration evidence')
+
+            guard()
+            if result['status'] == 'verified_restoration':
+                return result
+            tests = verify_sdk(root, _source(root, path), guard)
+            guard()
+            result.update(status='verified_restoration', tests=tests, acceptance=None, live_handover=False)
+            db.execute('UPDATE events SET result=? WHERE id=?', (json.dumps(result), identity))
+            db.commit()
+            return result
+
+        prior = db.execute('SELECT binding,result FROM events WHERE id=?', (identity,)).fetchone()
+        if prior:
+            if prior[0] != binding:
+                raise ValueError('changed event retry')
+            return finish(json.loads(prior[1]))
         current()
         packet = audit.review(root, project, head + '..' + head)
         result = dict(event=identity, packet=packet, status='hold', approval=None, dispatch_authorized=False)
@@ -138,6 +193,9 @@ def handle(root, project, event, *, repair=False):
                           product=good, revision=rule['good'])
             db.execute('UPDATE events SET result=? WHERE id=?', (json.dumps(result), identity))
             db.commit()
+            if verify:
+                db.execute('BEGIN IMMEDIATE')
+                return finish(json.loads(db.execute('SELECT result FROM events WHERE id=?', (identity,)).fetchone()[0]))
         return result
     finally:
         db.close()

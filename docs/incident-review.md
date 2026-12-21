@@ -76,6 +76,17 @@ under `.ozagia`; repeated responses describe the original event, not current hea
 Root and state STOP/PAUSE markers block handling. This local adapter requires local
 state and is separate from the portfolio coordinator.
 
+For the pinned SDK incident, `--repair --verify-restoration` also runs the restored
+test in two isolated processes using the reviewed SDK archive. This requires Linux
+bubblewrap and the pinned Python 3.11.17 and 3.12.3 installations. The minimum
+run must skip only optional signing; both tests must pass with signing available.
+The host must provide an exclusive checkout and enforce its resource limits.
+The listener checks HEAD, the index, original backup, product bytes and markers
+before and after testing. A verifier error leaves the restoration pending. Resend
+the same event with both flags to finish the checks without repeating the edit.
+`verified_restoration` records the original test results. Replaying with verification
+rechecks the files and returns those results. It grants no authority to integrate.
+
 Generated work checkpoints also emit `failure-reviews.json` from the worklist. Its
 digest binds the worklist; discard a mismatched report. A known media tree failure
 suggests a comparison against reloaded arguments. Unknown failures remain held.

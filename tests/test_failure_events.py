@@ -70,6 +70,46 @@ def test_lost_ack(case, monkeypatch):
         events.handle(root, 'ozma-sdk', event, repair=True)
     assert path.read_text() == good
     assert events.handle(root, 'ozma-sdk', event, repair=True)['status'] == 'reconcile_required'
+    assert events.handle(root, 'ozma-sdk', event, repair=True, verify=True)['status'] == 'reconcile_required'
+
+
+@pytest.mark.parametrize('fault', ['retry', 'pause', 'source', 'backup', 'staged', 'replay'])
+def test_verified_restore(case, monkeypatch, fault):
+    root, path, event, bad, good = case
+    calls = []
+
+    def verify(repo, source, guard):
+        calls.append(source.sha256)
+        if fault == 'retry' and len(calls) == 1:
+            raise ValueError('failed tests')
+        if fault == 'pause':
+            (root / 'PAUSE').symlink_to('missing')
+        if fault == 'source':
+            path.write_text('new work')
+        if fault == 'backup':
+            next((repo / '.ozagia/edits/backups').iterdir()).write_text('changed')
+        if fault == 'staged':
+            subprocess.check_call(['git', '-C', repo, 'add', '--', path])
+        return {'fixture': True}
+
+    monkeypatch.setattr(events, 'verify_sdk', verify)
+
+    def run():
+        return events.handle(root, 'ozma-sdk', event, repair=True, verify=True)
+
+    if fault != 'replay':
+        with pytest.raises(ValueError):
+            run()
+    if fault in ('replay', 'retry'):
+        result = run()
+        assert result == run() and result['status'] == 'verified_restoration'
+        assert result['acceptance'] is None and not result['dispatch_authorized']
+        assert len(calls) == (2 if fault == 'retry' else 1)
+        assert path.read_text() == good and (root / '.ozagia' / result['backup']).read_text() == bad
+        path.write_text('later work')
+        with pytest.raises(ValueError):
+            run()
+    assert len(list((root / '.ozagia/edits/backups').iterdir())) == 1
 
 
 @pytest.mark.parametrize('fault', ['STOP', 'PAUSE', 'stale', 'command', 'success', 'indirect'])
