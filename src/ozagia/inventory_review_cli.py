@@ -55,9 +55,42 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('state', type=Path)
     parser.add_argument('graph', type=Path)
+    parser.add_argument('--subject-only', action='store_true', help='export the exact B0 signing subject')
+    parser.add_argument('--policy', type=Path, help='independently authenticated host policy')
+    parser.add_argument('--events', type=Path, help='two signed OzmaDelta inventory events')
+    parser.add_argument('--sdk', type=Path, help='SDK repository containing the pinned verifier')
     args = parser.parse_args()
-    print(json.dumps(export(args.state.absolute(), args.graph.absolute(), Path(__file__).resolve().parents[2]),
-                     sort_keys=True, indent=2, allow_nan=False))
+    paths = (args.policy, args.events, args.sdk)
+    if any(paths) and (not all(paths) or args.subject_only):
+        parser.error('use --policy, --events and --sdk together, separate from --subject-only')
+    from ozagia.core import inventory_attestation as attest, consumer_intake
+    import time
+
+    def current():
+        return export(args.state.absolute(), args.graph.absolute(), Path(__file__).resolve().parents[2])
+
+    result = current()
+    if args.subject_only:
+        result = attest.subject(result)
+    elif args.policy:
+        def read(path):
+            path = path.absolute()
+            if path.resolve() != path:
+                parser.error('indirect evidence input')
+            raw = consumer_intake.load(path)
+            if not raw:
+                parser.error('missing inventory evidence')
+            return consumer_intake.parse(raw)
+
+        policy, events = read(args.policy), read(args.events)
+        def clock():
+            return time.time_ns() // 1_000_000_000
+        result = attest.inspect(result, policy, events, args.sdk.absolute(), clock)
+        if (attest.subject(current()) != result['binding'] or digest(read(args.policy)) != result['policy']
+                or digest(read(args.events)) != digest(events)
+                or not result['evaluated_at'] <= clock() < result['expires_at']):
+            parser.error('inventory evidence changed during review')
+    print(json.dumps(result, sort_keys=True, indent=2, allow_nan=False))
 
 
 if __name__ == '__main__':
