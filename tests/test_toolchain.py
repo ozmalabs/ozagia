@@ -297,7 +297,11 @@ def test_python_extras_are_optional_and_not_forced_on_all_or_dev() -> None:
         (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(
             encoding="utf-8"))
     extras = pyproject["project"]["optional-dependencies"]
-    assert pyproject["project"]["dependencies"] == []
+    # Native document, graph, approval and reasoning runtimes ship by default.
+    assert set(pyproject["project"]["dependencies"]) == {
+        "lxml>=5.3", "tree-sitter>=0.25", "tree-sitter-rust>=0.24",
+        "defusedxml>=0.7.1", "cryptography>=43", "wasmtime>=30,<52",
+    }
     detection_text = json.dumps(extras) + json.dumps(
         pyproject["project"]["dependencies"])
     for name in ("cli-tool-audit", "whichcraft", "find-exe", "pox"):
