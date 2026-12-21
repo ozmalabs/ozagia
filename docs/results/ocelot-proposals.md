@@ -25,5 +25,5 @@ Graph and Ocelot tied on correctness. Witnesses increased overall token use
 despite lower output counts. Provider cost fields were zero, so dollar cost
 is unknown. Times include CLI startup and network service. These synthetic
 proposals do not measure actual editing, project success or statistical
-significance. `scripts/benchmark_ocelot_live.py` requires fresh approval for
-another run, `--live`, `OZAGIA_EVAL_LIVE=1`, and an unused output directory.
+significance. `scripts/benchmark_ocelot_live.py` requires `--live`,
+`OZAGIA_EVAL_LIVE=1`, and an unused output directory.

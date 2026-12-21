@@ -155,6 +155,32 @@ def replace(path, root, key, source, *, review=None, approvals=None):
         return {**result, "applied": True, "head": batch.generation}
 
 
+def _diff(package, before, after):
+    """Merge two ordered binding streams without loading payloads or full catalogs."""
+    from heapq import merge
+    from itertools import groupby
+    from operator import itemgetter
+
+    def bindings(point, side):
+        for r in package.resources(at=point):
+            yield (r.resource_id, r.representation_id), side, r.revision
+
+    rows = merge(bindings(before, 0), bindings(after, 1))
+    for (key, rep), group in groupby(rows, key=itemgetter(0)):
+        revisions = [None, None]
+        for _, side, revision in group:
+            revisions[side] = revision
+        old, new = revisions
+        if old != new:
+            yield {
+                "resource_id": key,
+                "representation_id": rep,
+                "before_revision_id": old,
+                "after_revision_id": new,
+                "change": "added" if old is None else "removed" if new is None else "modified",
+            }
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -164,6 +190,7 @@ def main(argv=None):
             "verify",
             "list",
             "history",
+            "diff",
             "read",
             "page",
             "replace",
@@ -190,6 +217,11 @@ def main(argv=None):
     parser.add_argument("--key")
     parser.add_argument("--rep", default="native")
     parser.add_argument("--at")
+    parser.add_argument(
+        "--from",
+        dest="from_generation",
+        help="Base generation for diff; --at defaults to the current head",
+    )
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--limit", type=int, default=16)
     parser.add_argument("--section", default="nodes")
@@ -284,6 +316,15 @@ def main(argv=None):
                     else:
                         p.snapshot(a.output, alignment=a.alignment, reflink=a.mode == "shared")
                     result = {"head": p.head, "output": str(a.output)}
+                elif a.action == "diff":
+                    if not a.from_generation:
+                        raise ValueError("diff requires --from generation")
+                    changes = _diff(p, a.from_generation, at)
+                    result = {
+                        "from": a.from_generation,
+                        "at": at,
+                        "items": list(islice(changes, a.offset, a.offset + min(256, a.limit))),
+                    }
                 elif a.action == "list":
                     result = {
                         "head": at,

@@ -12,7 +12,14 @@ ozagia-pack verify ../project.ozma
 ozagia-pack replace ../project.ozma --key file:seeds/example.json --source seeds/example.json
 # After checking the preview, repeat with --review DIGEST
 ozagia-pack history ../project.ozma --key file:seeds/example.json
+ozagia-pack diff ../project.ozma --from BASE_GENERATION --at TARGET_GENERATION --limit 20
 ```
+
+`diff` compares resource and representation bindings in ID order. It reports
+added, modified and removed revisions without opening their payloads. Omit
+`--at` to compare with the head. For subsequent pages use the returned `at`
+generation and increase `--offset` by the number of items received. Pages
+default to 16 changes and are capped at 256. Equal endpoints return no items.
 
 Export destinations must be outside `--root` and absent. `--tracked` reads
 the current working bytes of tracked regular files. No Git history, symlinks,

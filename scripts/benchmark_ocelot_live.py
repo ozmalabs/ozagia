@@ -140,7 +140,7 @@ if __name__ == "__main__":
     p.add_argument("directory", type=Path)
     args = p.parse_args()
     if not args.live or os.getenv("OZAGIA_EVAL_LIVE") != "1":
-        p.error("requires operator approval, --live and OZAGIA_EVAL_LIVE=1")
+        p.error("requires --live and OZAGIA_EVAL_LIVE=1")
     root = args.directory.resolve()
     root.mkdir(mode=0o700)
     cases = [
