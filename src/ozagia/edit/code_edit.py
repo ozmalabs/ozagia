@@ -1196,6 +1196,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     mode=p.add_mutually_exclusive_group(required=True)
     mode.add_argument('--file',help='inspect an SDK representation')
+    mode.add_argument('--resources',help='local resource JSON request (record: or fs:)')
+    mode.add_argument('--analyze',action='store_true',help='analyze local edit receipts')
+    mode.add_argument('--policy-path',action='store_true',help='print the external admission policy path')
+    p.add_argument('--sign-as',help='sign a reviewed script as this configured operator')
+    p.add_argument('--key',help='private Ed25519 PEM for --sign-as')
+    mode.add_argument('--scan-locations',action='store_true',help='reconcile unique external moves')
+    p.add_argument('--retire-missing',action='store_true',help='explicitly retire absent bindings during scan')
+    p.add_argument('--through')
+    p.add_argument('--since-ns',type=int)
+    p.add_argument('--until-ns',type=int)
+    p.add_argument('--track',help='tracked document review JSON request')
+    p.add_argument('--bind',action='store_true',help='register a resource or attach another representation using --identity')
     mode.add_argument('--change-set',help='JSON dependency map: {items:{name:{requires:[],script:{...}}}}')
     mode.add_argument('--counts-through',help='Local edit ledger event counts at a historical Delta point')
     p.add_argument('--reconcile',help='Close a pending execution by observation only, after stopping active writers')
@@ -1205,19 +1217,39 @@ def main(argv: list[str] | None = None) -> int:
     location=p.add_mutually_exclusive_group()
     location.add_argument('--moved-to',help='Record a completed external rename; requires --identity')
     location.add_argument('--retire',action='store_true',help='Retire a deleted binding; requires --identity')
-    p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history'])
+    p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history','paragraphs'])
     mode.add_argument("--script",
                    help="JSON file: {file, base_sha256?, ops: [...]}")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--pretty", action="store_true")
     a = p.parse_args(argv)
-    if (a.file or a.counts_through) and a.apply or not a.file and (a.action or a.reconcile or a.identity or a.moved_to or a.retire):
+    if (a.key or a.sign_as) and not (a.key and a.sign_as and a.script and not a.apply):
+        p.error('signing requires --script --sign-as --key without --apply')
+    if a.policy_path and a.apply:
+        p.error('--policy-path is read only')
+    if a.retire_missing and not a.scan_locations:
+        p.error('--retire-missing requires --scan-locations')
+    if (a.file or a.counts_through or a.analyze or a.scan_locations) and a.apply or not a.file and (a.action or a.reconcile or (a.identity and not a.analyze) or a.moved_to or a.retire or a.track or a.bind):
         p.error('use --action with --file and --apply with --script')
-    if (a.receipt and not a.file) or sum(map(bool,[a.action,a.reconcile,a.moved_to,a.retire,a.receipt]))>1:
+    if (a.receipt and not a.file) or sum(map(bool,[a.action,a.reconcile,a.moved_to,a.retire,a.receipt,a.track,a.bind]))>1:
         p.error('choose one file operation')
     try:
         from ozagia.edit.dispatch import apply_edit_script as dispatch
-        if a.counts_through:
+        from ozagia.integrations.ozma._delta.record_provider import Rejected,StaleVersion
+        from ozagia.edit import governed
+        if a.policy_path:
+            from ozagia.edit.authority import host
+            result={'path':str(host(a.root)/'policy.json')}
+        elif a.resources:
+            from ozagia.edit.resources import resource_command
+            result=resource_command(a.root,json.loads(Path(a.resources).read_text()),write=a.apply)
+        elif a.scan_locations:
+            from ozagia.edit.identities import scan
+            result=scan(a.root,retire_missing=a.retire_missing)
+        elif a.analyze:
+            from ozagia.integrations.ozma._delta.edit_analysis import analyze
+            result=analyze(governed.database(a.root),through=a.through,resource_id=a.identity,since_ns=a.since_ns,until_ns=a.until_ns)
+        elif a.counts_through:
             from ozagia.edit.governed import analytics
             result=analytics(a.root,a.counts_through)
         elif a.change_set:
@@ -1226,8 +1258,14 @@ def main(argv: list[str] | None = None) -> int:
             result=change_set(a.root,plan.get('items'),write=a.apply,review=plan.get('review'))
         elif a.file:
             from ozagia.edit.representations import inspect
-            from ozagia.edit import governed
-            if a.receipt:
+            if a.bind:
+                from ozagia.edit.identities import attach
+                result=attach(a.root,a.file,a.identity)
+            elif a.track:
+                from ozagia.edit.resources import review_command
+                request=json.loads(Path(a.track).read_text())
+                result=review_command(a.root,a.file,request,decide=request.get('action')=='decide')
+            elif a.receipt:
                 from ozagia.integrations.ozma._delta.delta_edits import graph_at
                 result=graph_at(governed.database(a.root),governed.relative(a.file),a.receipt,phase=a.phase)
             elif a.reconcile:
@@ -1240,8 +1278,12 @@ def main(argv: list[str] | None = None) -> int:
                 result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity)
         else:
             script = json.loads(Path(a.script).read_text(encoding="utf-8"))
-            result = dispatch(a.root, script, write=a.apply)
-    except (ValueError,OSError,sqlite3.Error) as e:
+            if a.sign_as:
+                from ozagia.edit.authority import sign_preview
+                result=sign_preview(a.root,script,script.get('review'),a.sign_as,a.key)
+            else:
+                result = dispatch(a.root, script, write=a.apply)
+    except (ValueError,OSError,sqlite3.Error,LookupError,TypeError,Rejected,StaleVersion) as e:
         print(json.dumps({"ok": False, "error": str(e)},
                          indent=2 if a.pretty else None))
         return 1

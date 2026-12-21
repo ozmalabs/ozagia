@@ -224,7 +224,7 @@ _TOOLS: list[dict[str, Any]] = [
             "DOCX returns editable paragraph runs with zero-based addresses and base_sha256. "
             "Set code_graph=true for an indexed OzmaDS document. For SDK representations, use action=capabilities to discover operations and fields, then dev_edit for previews or application."),
         "inputSchema": _schema({
-            "action": {"type":"string","enum":["capabilities","inspect","graph","validate","observe","history"]},
+            "action": {"type":"string","enum":["capabilities","inspect","graph","validate","observe","history","paragraphs","analysis"]},
             "code_graph": {"type":"boolean", "default":False},
             "path": {"type": "string",
                      "description": "Repo-relative path, e.g. domains/teach.py."},
@@ -300,7 +300,7 @@ _TOOLS: list[dict[str, Any]] = [
             "Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a "
             "text diff: Python (replace_symbol, replace_body, insert_import, "
             "replace_node, insert_before_node, insert_after_node, delete_node, "
-            "wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview "
+            "wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after; suggest_run adds author for tracked revisions), JSON (path ops). Preview "
             "by default; "
             "copy review and base_sha256 from preview and set apply=true to write atomically (with a backup and journal "
             "entry). A raw diff/patch is refused; `diff_view` is output only."),
@@ -311,9 +311,11 @@ _TOOLS: list[dict[str, Any]] = [
                     "description": "Ordered semantic operations."},
             "graph_head": {"type":"string", "description":"Expected SDK head for rename/integer operations by node id."},
             "apply": {"type": "boolean", "default": False},
+            "track":{"type":"object","description":"Separate review: send ops:[] and track.action state, suggest, comment, import or export. Include base_sha256 inside track after state. No acceptance authority."},
             "base_sha256": {"type": "string",
                             "description": "Required on apply: original revision from preview."},
             "review": {"type":"string","description":"Required on apply: exact review pin from preview."},
+            "approvals":{"type":"object","description":"Reviewer IDs to base64 signatures when required by host policy."},
             "cst_graph": {"type": "object",
                           "description": "Optional synthetic/post-parsed CstNode graph for .rs/.lua when tree-sitter is unavailable."},
             "task": {"type": "string",
@@ -2011,6 +2013,14 @@ class DevMemoryServer:
                                            limit=a.get("limit", 20))}
 
     def _file(self, a: dict[str, Any]) -> Any:
+        if a.get('action')=='analysis':
+            from ozagia.edit import governed
+            from ozagia.integrations.ozma._delta.edit_analysis import analyze
+            db=governed.database(self.mem.raw_repo_root)
+            rid=governed.history(db,governed.relative(a['path']))['resource_id']
+            if not rid:
+                raise ValueError('no bound resource history')
+            return analyze(db,resource_id=rid)
         if 'action' in a:
             from ozagia.edit.representations import inspect
             return inspect(self.mem.raw_repo_root,str(a['path']),a['action'])
@@ -2061,6 +2071,11 @@ class DevMemoryServer:
                             max_nodes=a.get("max_nodes", 200))
 
     def _edit(self, a: dict[str, Any]) -> Any:
+        if 'track' in a:
+            from ozagia.edit.resources import review_command
+            if a.get('ops') or a.get('apply'):
+                raise ValueError('tracked review requires empty ops and no apply')
+            return review_command(self.mem.raw_repo_root,a['file'],a['track'])
         script = {
             "file": a["file"],
             "ops": a["ops"],
@@ -2074,6 +2089,8 @@ class DevMemoryServer:
             script['graph_head']=a['graph_head']
         if a.get('review'):
             script['review']=a['review']
+        if 'approvals' in a:
+            script['approvals']=a['approvals']
         with self._acting():
             return self.mem.edit(script, task=a.get("task"),
                                  diagnostics=a.get("diagnostics", False))

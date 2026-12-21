@@ -990,6 +990,14 @@ def reingest(mem: Any, paths: Iterable[str], *, write: bool = True) -> GraphDelt
     delta = txn.delta(files)
     timings["write"] = 0.0
     if write and (not delta.empty or digest_changed or files):
+        if files and not getattr(mem,'defer_writes',False) and any(not (root/f).exists() for f in files):
+            from ozagia.edit import governed,identities
+            import sqlite3
+            try:
+                if governed.database(root).is_file():
+                    mem.last_location_scan=identities.scan(root)
+            except (OSError,ValueError,sqlite3.Error) as exc:
+                mem.last_location_scan={'error':str(exc)}
         if getattr(mem, "defer_writes", False):
             # A long-lived owner (the daemon) writes once, at the end.
             mem.snapshot_dirty = True

@@ -477,10 +477,14 @@ def main(argv=None):
                 task += repair_contract.brief(contract)
             if note := runner.approval_note(row['work_id']):
                 task += '\nOperator retry clarification: ' + note
-            _, status, _, worker_id = coordinator.run(
-                Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
-                'implementation', None, bounded=True,
-                edit_paths=tuple(config['paths']), cwd=checkout)
+            from ozagia.edit.authority import issue
+            from ozagia.edit.governed import project_work
+            with issue(checkout or root,project_work.get(),config['paths'],config['edit_seconds'],origin=root) as ticket:
+                coordinator.edit_ticket=ticket
+                _, status, _, worker_id = coordinator.run(
+                    Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
+                    'implementation', None, bounded=True,
+                    edit_paths=tuple(config['paths']), cwd=checkout)
             telemetry = worker_telemetry(
                 store.directory / 'coordinator-workers', worker_id, status)
         finally:

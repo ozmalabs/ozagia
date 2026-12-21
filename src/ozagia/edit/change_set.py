@@ -56,7 +56,14 @@ def change_set(root, items, *, write=False, review=None):
             for field in ("review", "base_sha256"):
                 scripts[key][field] = items[key]["script"].get(field)
     nodes = {k: {"requires": dependencies[k], "script": scripts[k]} for k in order}
-    pin = hashlib.sha256(json.dumps(nodes, sort_keys=True, allow_nan=False).encode()).hexdigest()
+    unsigned = {
+        name: {
+            "requires": node["requires"],
+            "script": {k: v for k, v in node["script"].items() if k != "approvals"},
+        }
+        for name, node in nodes.items()
+    }
+    pin = hashlib.sha256(json.dumps(unsigned, sort_keys=True, allow_nan=False).encode()).hexdigest()
     if not write:
         return {"review": pin, "items": nodes, "previews": results}
     if review != pin:

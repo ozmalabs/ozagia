@@ -387,7 +387,11 @@ class Coordinator:
         config = {'mode': 'primary', 'permissions': permissions}
         if steps is not None:
             config['steps'] = steps
-        return dict(os.environ, OPENCODE_CONFIG_CONTENT=json.dumps({'agents': {agent: config}}))
+        env=dict(os.environ, OPENCODE_CONFIG_CONTENT=json.dumps({'agents': {agent: config}}))
+        env.pop('OZAGIA_EDIT_TICKET',None)
+        if kind=='implementation' and getattr(self,'edit_ticket',None):
+            env['OZAGIA_EDIT_TICKET']=self.edit_ticket
+        return env
 
     def structured_turn(self, agent, prompt):
         parts = []

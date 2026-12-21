@@ -65,8 +65,9 @@ same operations. Preview this script first, add the two pins, then use
 ```
 
 Indices start at zero. Signed packages and tracked or field-bearing target paragraphs are
-refused. This edits plain runs while retaining formatting and other package parts;
-it does not create Word Track Changes. `lxml` is installed by default.
+refused. `replace_run` edits plain runs directly. Use `suggest_run` with the same
+fields plus `author` for Word Track Changes in the existing package. Both keep
+run formatting and unrelated parts. `lxml` is installed by default.
 For `.md` and `.markdown`, use e.g. `{"op":"replace_section_body","section":"Status","text":"Approved"}`.
 Applied scripts return an OzmaDelta `delta_point` and a backup; `delta_error`
 reports an unavailable edit ledger after a successful write. Keep local state

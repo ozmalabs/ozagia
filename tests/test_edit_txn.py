@@ -197,7 +197,12 @@ def test_bom_file_base_sha_covers_bom(tmp_path: Path) -> None:
 def test_adapters_write_only_through_the_txn_helper() -> None:
     for name in ADAPTERS:
         text = (SCRIPTS / name).read_text(encoding="utf-8")
-        assert "from ozagia.edit.txn import" in text, name
+        if name=='markdown.py':
+            assert 'return apply_edit_script(' in text
+            assert 'representations.edit(' in (SCRIPTS/'dispatch.py').read_text()
+            assert 'txn.write_bytes(' in (SCRIPTS/'representations.py').read_text()
+        else:
+            assert "from ozagia.edit.txn import" in text, name
         assert "os.replace(" not in text, name
         assert ".ozagia_tmp" not in text, name
         assert "shutil.copy2(" not in text, name

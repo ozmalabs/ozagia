@@ -278,12 +278,12 @@ def tool_edit(workdir: Path, inp: dict[str, Any], **_: Any) -> str:
     if old == new:
         raise ToolError("oldString and newString must be different")
     if old == "":
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(new, encoding="utf-8")
+        _commit_text(workdir,target,new)
         return "Edit applied successfully."
     if not target.is_file():
         raise ToolError(f"File {target} not found")
-    text = target.read_text(encoding="utf-8", errors="surrogateescape")
+    original=target.read_bytes()
+    text=original.decode('utf-8','surrogateescape').replace('\r\n','\n').replace('\r','\n')
     count = text.count(old)
     if count == 0:
         raise ToolError("oldString not found in content")
@@ -293,8 +293,23 @@ def tool_edit(workdir: Path, inp: dict[str, Any], **_: Any) -> str:
                         "correct match.")
     text = text.replace(old, new) if inp.get("replaceAll") else text.replace(
         old, new, 1)
-    target.write_text(text, encoding="utf-8", errors="surrogateescape")
+    _commit_text(workdir,target,text,original)
     return "Edit applied successfully."
+
+
+def _commit_text(workdir,target,text,original=None):
+    from ozagia.edit import governed,txn
+    rel=target.relative_to(workdir.resolve()).as_posix()
+    if '.ozagia' in target.relative_to(workdir.resolve()).parts:
+        raise ToolError('protected Ozagia state')
+    data=text.encode('utf-8','surrogateescape')
+    if original is None and not target.exists():
+        governed.create_file(workdir,rel,data)
+        return
+    src=txn.read_source(workdir,rel,suffixes=(target.suffix.lower(),),max_bytes=64*1024**2,error_cls=ToolError,binary=True)
+    if original is not None and src.raw!=original:
+        raise ToolError('stale base')
+    txn.write_bytes(workdir,src,data,error_cls=ToolError)
 
 
 def tool_write(workdir: Path, inp: dict[str, Any], **_: Any) -> str:
@@ -304,8 +319,7 @@ def tool_write(workdir: Path, inp: dict[str, Any], **_: Any) -> str:
         raise ToolError("content is required")
     if target.is_dir():
         raise ToolError(f"{target} is a directory")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(content, encoding="utf-8")
+    _commit_text(workdir,target,content)
     return "Wrote file successfully."
 
 

@@ -30,6 +30,8 @@ def capabilities(file):
         raise CodeEditError("no SDK representation registered for this extension")
     info = capability_catalog.describe(file, code_suffixes=suffixes())
     info["actions"].append("history")
+    if Path(file).suffix.lower() in (".docx", ".md", ".markdown"):
+        info["actions"].append("paragraphs")
     if info["operations"]:
         info["actions"].append("apply")
         info["constraints"]["requires"] = sorted(
@@ -60,8 +62,36 @@ def _read(root, file):
     )
 
 
+def paragraphs(root, file, digest, *, previous=None):
+    from . import governed
+    from ozagia.integrations.ozma._delta.document_graph import graph
+    from ozagia.integrations.ozma._delta.delta_edits import graph_at
+
+    src = _read(root, file)
+    if src.sha256 != digest:
+        raise CodeEditError("document changed during capture")
+    if previous is None:
+        for row in governed.history(governed.database(root), file)["history"]:
+            if row.get("observed_snapshot"):
+                saved = graph_at(governed.database(root), file, row["point"], phase="observed")
+                previous = saved.get("document")
+                if previous and saved["base_sha256"] == digest:
+                    return previous
+                if previous:
+                    break
+    return graph(file, src.raw, previous=previous)
+
+
 def inspect(root, file, action="inspect", *, resource_id=None):
-    if action not in ("capabilities", "inspect", "graph", "validate", "observe", "history"):
+    if action not in (
+        "capabilities",
+        "inspect",
+        "graph",
+        "validate",
+        "observe",
+        "history",
+        "paragraphs",
+    ):
         raise CodeEditError("unknown representation operation")
     if action == "capabilities":
         return capabilities(file)
@@ -74,6 +104,8 @@ def inspect(root, file, action="inspect", *, resource_id=None):
     if action == "history":
         return prior
     src = _read(root, file)
+    if action == "paragraphs":
+        return paragraphs(root, file, src.sha256)
 
     def wrap(graph, revision, authority):
         return capability_catalog.envelope(

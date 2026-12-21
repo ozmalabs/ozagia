@@ -194,6 +194,12 @@ def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
     Returns the backup path. Raises `error_cls` if the file changed on disk
     after it was read; the temp file is removed in that case.
     """
+    if reviewed.get() is None:
+        from .governed import direct_write
+        try:
+            return direct_write(root,src,data,error_cls)
+        except (OSError,ValueError) as exc:
+            raise error_cls(str(exc)) from exc
     if pin:=reviewed.get():
         if src.rel==pin[0]:
             if src.sha256!=pin[1] or sha256_bytes(data)!=pin[2]:
@@ -232,10 +238,14 @@ def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
             fh.flush()
             os.fsync(fh.fileno())
         os.chmod(tmp, stat.S_IMODE(src.mode))
-        if sha256_bytes(_current_bytes(src.path)) != src.sha256:
+        prior=src.path.lstat()
+        if not stat.S_ISREG(prior.st_mode) or sha256_bytes(_current_bytes(src.path)) != src.sha256:
             raise error_cls(
                 "stale base: file changed on disk after it was read; "
                 "re-read and retry")
+        current=src.path.lstat()
+        if (prior.st_dev,prior.st_ino,prior.st_ctime_ns)!=(current.st_dev,current.st_ino,current.st_ctime_ns):
+            raise error_cls('stale base: target changed during final read')
         os.replace(tmp, src.path)
     except BaseException:
         try:
