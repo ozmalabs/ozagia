@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'duplicate', 'error', 'setup', 'survived'])
+def test_interaction_contracts(fault):
+    from ozagia.core import sdk_interaction_tests as contracts
+
+    expected = ['registry', 'controller', 'command', 'rpc']
+    row = dict(tests=expected[:], errors=[], details=[], excluded=[], failures=1, failed_tests=['registry'])
+    if fault == 'valid':
+        assert contracts.detected(row, expected) == ['registry']
+        return
+    if fault == 'missing':
+        row = dict(load_error='ValueError')
+    elif fault == 'duplicate':
+        row.update(failures=2, failed_tests=['registry', 'registry'])
+    elif fault == 'error':
+        row['errors'].append('command')
+    elif fault == 'setup':
+        row['details'].append(dict(stage='setup'))
+    else:
+        row.update(failures=0, failed_tests=[])
+    with pytest.raises(ValueError):
+        contracts.detected(row, expected)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'dropped', 'duplicate', 'skip', 'error', 'rollback', 'tree'])
 def test_stack_review(fault):
     from ozagia.core import sdk_stack as stack

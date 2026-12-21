@@ -300,7 +300,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 901,
+    "coordination": 907,
     "recovery": 1,
     "writers": 9,
 }
@@ -473,6 +473,8 @@ def bootstrap(work, graph, queue, git, runtime, importer, manifest, client, clie
             impl["dependent_evidence"] = evidence
             from ozagia.core import sdk_dispatch_tests
             sdk_dispatch_tests.register(work, graph, impl)
+            from ozagia.core import sdk_interaction_tests
+            sdk_interaction_tests.register(work, graph, impl)
         if work.snapshot in connected_fixture.BINDINGS:
             link = connected_fixture.register(work, impl, keys, pins, runtime, target, Path(manifest).parent)
             if link:
