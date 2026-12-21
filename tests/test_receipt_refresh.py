@@ -6,6 +6,42 @@ import pytest
 from ozagia.core.receipt_refresh import merge_verified, _publish, renewal_plan
 
 
+@pytest.mark.parametrize('fault', ['valid', 'operator', 'stop', 'indirect', 'early', 'partial', 'replace'])
+def test_expiry_recovery_requires_unchanged_hold_and_new_observations(tmp_path, fault):
+    from ozagia.core.receipt_refresh import expiry_marker
+    now = datetime.now(timezone.utc)
+    state = tmp_path / 'ozagia-rounds'
+    state.mkdir()
+    marker = state / 'PAUSE'
+    text = 'Expired receipts; revalidate and refresh portfolio: a\n'
+    marker.write_text(text)
+    prior = [dict(task=k, revision='x', observed_revision='x', state='passed', max_age_seconds=60,
+                  observed_at=(now - timedelta(seconds=n)).isoformat()) for k, n in [('a', 70), ('b', 68)]]
+    fresh = [dict(row, observed_at=now.isoformat()) for row in prior]
+    binding = expiry_marker(tmp_path, prior, fresh, now)
+    if fault == 'valid':
+        assert expiry_marker(tmp_path, prior, fresh, now) == binding and marker.read_text() == text
+        return
+    if fault == 'replace':
+        marker.rename(state / 'previous')
+        marker.write_text(text)
+        assert expiry_marker(tmp_path, prior, fresh, now) != binding
+        return
+    if fault == 'operator':
+        marker.write_text('operator pause')
+    elif fault == 'stop':
+        (state / 'STOP').symlink_to('missing')
+    elif fault == 'indirect':
+        marker.rename(state / 'original')
+        marker.symlink_to('original')
+    elif fault == 'early':
+        fresh[0]['observed_at'] = (now - timedelta(seconds=11)).isoformat()
+    else:
+        fresh.pop()
+    with pytest.raises(ValueError):
+        expiry_marker(tmp_path, prior, fresh, now)
+
+
 @pytest.mark.parametrize('fault', ['valid','prepared','reversed','count','duplicate','unconfirmed',
                                    'scope','queue','stale','other_wave','wrong_digest',
                                    'missing_review','review_mode','review_type','review_extra',
@@ -124,14 +160,15 @@ def test_renewal_keeps_scope_and_unchecked_times():
         merge_verified([old,other],[fresh],now+timedelta(seconds=41))
 
 
-def test_publish_only_after_reconciliation(tmp_path):
+@pytest.mark.parametrize('recovery', [False, True])
+def test_publish_only_after_reconciliation(tmp_path, recovery):
     prior = tmp_path/'portfolio-v1'
     stage = tmp_path/'.stage'
     final = tmp_path/'portfolio-v2'
     ledger = tmp_path/'ledger'
     now = datetime.now(timezone.utc)
     row = dict(task='x',state='passed',revision='a',observed_revision='a',max_age_seconds=60)
-    for folder,at in [(prior,now-timedelta(seconds=5)),(stage,now)]:
+    for folder,at in [(prior,now-timedelta(seconds=65 if recovery else 5)),(stage,now)]:
         folder.mkdir(mode=0o700)
         (folder/'portfolio.json').write_text(json.dumps({'ci':[dict(row,observed_at=at.isoformat())]}))
     queue = dict(snapshot_digest='new')
@@ -141,7 +178,19 @@ def test_publish_only_after_reconciliation(tmp_path):
     with pytest.raises(ValueError):
         _publish(*args,lambda _:dict(snapshot_digest='wrong'),lambda:args[4])
     assert not final.exists() and not ledger.exists()
-    assert _publish(*args,lambda _:queue,lambda:args[4])=='new'
+    options = {}
+    if recovery:
+        from ozagia.core.receipt_refresh import expiry_marker
+        marker = tmp_path / 'ozagia-rounds/PAUSE'
+        marker.parent.mkdir()
+        marker.write_text('Expired receipts; revalidate and refresh portfolio: x\n')
+        with pytest.raises(ValueError, match='held'):
+            _publish(*args,lambda _:queue,lambda:args[4])
+        options['expiry_binding'] = expiry_marker(tmp_path, json.loads((prior/'portfolio.json').read_bytes())['ci'],
+                                                  args[4], now)
+    assert _publish(*args,lambda _:queue,lambda:args[4],**options)=='new'
+    if recovery:
+        assert marker.lstat().st_ino == options['expiry_binding'][1]
     assert 'new' in ledger.read_text() and (final/'graph.json').exists() and not stage.exists()
     assert ledger.read_text().index('Prepared') < ledger.read_text().index('Published')
 

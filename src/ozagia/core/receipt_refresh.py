@@ -236,7 +236,31 @@ def publish(root, version, staged, ledger, reviewed, load, project, *, audit):
     return _publish(root, version, staged, ledger, inspect(), load, checked_project, inspect)
 
 
-def _publish(root, version, staged, ledger, verified, load, project, inspect):
+def expiry_marker(root, previous, verified, now):
+    """Bind recovery to a regular expiry marker and fresh checks of exactly the expired tasks."""
+    state = Path(root) / 'ozagia-rounds'
+    marker = state / 'PAUSE'
+    info = marker.lstat()
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or info.st_uid != os.geteuid()
+            or os.path.lexists(state / 'STOP')):
+        raise ValueError('unsafe expiry marker')
+    expired = {}
+    for row in previous:
+        end = datetime.fromisoformat(row['observed_at']) + timedelta(seconds=row['max_age_seconds'])
+        if end <= now:
+            expired[row['task']] = end
+    merge_verified(previous, verified, now)
+    if (not expired or set(expired) != {row['task'] for row in verified}
+            or any(datetime.fromisoformat(row['observed_at']) <= expired[row['task']] for row in verified)):
+        raise ValueError('expected fresh post-expiry checks')
+    first = sorted(k for k, end in expired.items() if end == min(expired.values()))
+    expected = ('Expired receipts; revalidate and refresh portfolio: ' + ', '.join(first) + '\n').encode()
+    if marker.read_bytes() != expected or marker.lstat().st_ctime_ns != info.st_ctime_ns:
+        raise ValueError('not the expected expiry hold')
+    return info.st_dev, info.st_ino, info.st_ctime_ns, sha256(expected).hexdigest()
+
+
+def _publish(root, version, staged, ledger, verified, load, project, inspect, *, expiry_binding=None):
     """Re-read source and queue before exposing the next numbered directory to watchers."""
     from ozagia.core.renewal_review import _unique
     root, staged, ledger = map(Path, (root, staged, ledger))
@@ -255,6 +279,12 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
     if f'Prepared receipt refresh v{version} '.encode() in original:
         raise ValueError('invalid ledger or unreconciled preparation')
     previous = json.loads(prior.read_bytes(), object_pairs_hook=_unique)
+    def held():
+        if expiry_binding is None:
+            return any(os.path.lexists(root/'ozagia-rounds'/name) for name in ('STOP','PAUSE'))
+        return expiry_marker(root, previous['ci'], verified, _now()) != expiry_binding
+    if held():
+        raise ValueError('receipt publication held')
     expected = merge_verified(previous['ci'], verified, _now())
     manifest = staged/'portfolio.json'
     manifest_bytes=manifest.read_bytes()
@@ -283,7 +313,7 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
     def recheck():
         if (load(manifest) != graph or project(graph) != queue or inspect() != verified
                 or dest.exists() or dest.is_symlink() or staged.is_symlink()
-                or any(os.path.lexists(root/'ozagia-rounds'/name) for name in ('STOP','PAUSE'))
+                or held()
                 or any(int(p.name[11:]) >= version for p in root.glob('portfolio-v*') if p.name[11:].isdigit())
                 or any(p.is_symlink() or not p.is_file() or p.stat().st_nlink != 1
                        or p.name not in ('portfolio.json','queue.json','graph.json','review.json') for p in staged.iterdir())
@@ -317,6 +347,8 @@ def _publish(root, version, staged, ledger, verified, load, project, inspect):
         try:
             recheck()
             _check_ledger(out, ledger, prepared)
+            if held():
+                raise ValueError('changed controls at publication')
             staged.rename(dest)
         except Exception:
             _check_ledger(out, ledger, prepared)
