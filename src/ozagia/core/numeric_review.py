@@ -148,9 +148,24 @@ def additions(text, choices):
     return text
 
 
+def declaration_order(source, test, choices):
+    # Journal JSON sorts object keys. Recover constructor order from pinned source.
+    from ozagia.core.work_generation import digest
+    available = discover(source, test)
+    by_digest = {digest(item): item for item in available}
+    if not choices or len(set(map(digest, choices))) != len(choices):
+        raise ValueError('missing or repeated boundary')
+    try:
+        return [by_digest[digest(item)] for item in choices]
+    except KeyError as exc:
+        raise ValueError('boundary differs from pinned source') from exc
+
+
 def repair(member, phase, git, packages, scratch, base, packet, choices):
     test, files = projection(member, phase, git)
     source = SOURCES[phase]
+    if choices:
+        choices = declaration_order(files[source], files[test], choices)
     selected = []
     checks = []
 
@@ -202,7 +217,7 @@ def verify(member, phase, git, packages, scratch, base, report):
     test, files = projection(member, phase, git)
     source = SOURCES[phase]
     candidate = report["candidate"].encode()
-    selected = report["selected"]
+    selected = declaration_order(files[source], files[test], report["selected"])
     available = discover(files[source], files[test])
     if (
         report["base"] != sha256(files[test]).hexdigest()
@@ -284,7 +299,7 @@ def register(work, member, git, packages, task, row, record, check, phase):
     proposal = work.add(
         member["id"],
         "numeric-repair-v1",
-        packet,
+        dict(packet, constructor_order='source-v1'),
         lambda: repair(member, phase, git, packages, work.state, base, packet, choices),
         parents=[key, record],
         heavy=True,

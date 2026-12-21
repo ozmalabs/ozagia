@@ -1,8 +1,9 @@
 import ast
+import json
 
 import pytest
 
-from ozagia.core.numeric_review import additions, discover
+from ozagia.core.numeric_review import additions, declaration_order, discover
 
 
 SOURCE = """@dataclass(frozen=True)
@@ -30,6 +31,20 @@ def test_infers_unseen_bound_and_reuses_only_literal_arguments():
         additions(text, [item])
     assert not discover(SOURCE, TEST.replace('"example"', "load()"))
     assert not discover(SOURCE, TEST.replace('"example"', '"https://example.invalid/?token=x"'))
+
+
+def test_reopen_recovers_source_order_and_rejects_drift():
+    source = SOURCE.replace('name: str', 'name: str\n    alias: str')
+    test = TEST.replace('"example"', '"example", "second"')
+    choices = discover(source, test)
+    loaded = json.loads(json.dumps(choices, sort_keys=True))
+    assert additions(test, loaded) != additions(test, choices)
+    assert additions(test, declaration_order(source, test, loaded)) == additions(test, choices)
+    with pytest.raises(ValueError):
+        declaration_order(source, test, loaded * 2)
+    loaded[0]['seed']['alias'] = 'different'
+    with pytest.raises(ValueError):
+        declaration_order(source, test, loaded)
 
 
 def test_unreviewed_shapes_do_not_generate_cases():

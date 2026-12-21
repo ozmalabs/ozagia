@@ -47,5 +47,36 @@ creation through host admission. The host must establish authorship and prevent 
 
 Coverage is deliberately limited to two historical defects. Authorization, concurrency,
 architecture and aggregate resource budgets need their own incident-specific detectors.
-This is an explicit CLI and SDK API. No watcher hook, automatic enrollment, production
-ledger or change to OutcomeStore is installed.
+## Local events
+
+Pipe trusted local test-runner notifications to `python -IB -m ozagia.incident_review_cli
+--root /path/to/sdk --project ozma-sdk --events`. One JSON object per line, for example:
+
+```json
+{"id":"build:1","project":"ozma-sdk","exit":1,"head":"b8502b415cd5081ec548b8209c84f60227849dab","signal":"test_delta_evolution.Evolution.test_delegation:missing-cryptography"}
+```
+
+The process blocks on stdin. Each result is flushed immediately. Exit 0 means the
+stream was processed; inspect each `status`. The other supported signal is
+`sdk_range:deferred-import-failed` for project `ozagia`. Only use a trusted local
+producer with exclusive workspace access. Never pipe network input to repair mode.
+For automatic recognition, use `--results` instead of `--events` and send JSON lines
+with `id`, `head` and `result` (the `delta_order.run_tests` dictionary containing
+`count`, `passed`, `skips`, `errors`, `failures`). Only the exact minimum Python
+delegation error with the companion test passing selects the SDK repair. Other
+failures produce holds. Successful suites emit `no_failure`. No test output is stored.
+Default is preview. `--repair` permits one transaction restoring a reviewed file on
+its exact broken commit, with both Git objects available and matching source hashes.
+No commands are accepted from events. Unrelated signals, edits or absent evidence
+cannot authorize restoration. No staging, commit, dispatch or test rerun is implied.
+Verify `restored_pending_tests` independently. On `reconcile_required` inspect the
+backup and current bytes before further action. Never retry with a different ID to
+work around an ambiguous result. SQLite stores event identities and prior responses
+under `.ozagia`; repeated responses describe the original event, not current health.
+Root and state STOP/PAUSE markers block handling. This local adapter requires local
+state and is separate from the portfolio coordinator.
+
+Generated work checkpoints also emit `failure-reviews.json` from the worklist. Its
+digest binds the worklist; discard a mismatched report. A known media tree failure
+suggests a comparison against reloaded arguments. Unknown failures remain held.
+Neither path changes OutcomeStore or approves, repeats or publishes an effect.

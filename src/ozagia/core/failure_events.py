@@ -1,0 +1,143 @@
+"""Review local failure events. Only explicit host policy can restore a known fix."""
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+
+from ozagia.config import state_dir
+from ozagia.core import incident_review as audit
+from ozagia.edit import txn
+
+PINS = {
+    'ozma-sdk': ('3d32a3c6837f883d850032243a7c568ffca05f344888de0fd346b0822fb3a0f7',
+                 'c4faac222e084e78e94c49bc8c1ceeb969abb98a75e9b951a53175c5d86a2cad'),
+    'ozagia': ('a771244e4b91ad6f723a9ddc0806e454bd5ad33aeb428d16da63964c10bee8cf',
+               '56e46891cd23111c8800d5da2ecf88a621acb8f87f992f576dc9e011e4d038d6'),
+}
+SIGNALS = {'ozma-sdk': 'test_delta_evolution.Evolution.test_delegation:missing-cryptography',
+           'ozagia': 'sdk_range:deferred-import-failed'}
+
+
+def unittest_event(project, head, run_id, result):
+    """Translate a trusted local unittest result. Do not retain logs or traceback text."""
+    if (type(result) is not dict or set(result) != {'count', 'passed', 'skips', 'errors', 'failures'}
+            or any(type(result[k]) is not int or result[k] < 0 for k in ('count', 'failures'))
+            or any(type(result[k]) is not list for k in ('skips', 'errors', 'passed'))
+            or result['count'] != result['failures'] + sum(len(result[k]) for k in ('skips', 'errors', 'passed'))):
+        raise ValueError('invalid local test result')
+    if not result['errors'] and not result['failures']:
+        return None
+    prefix = 'test_delta_evolution.Evolution.test_'
+    known = (project == 'ozma-sdk' and result['errors'] == [
+        [prefix + 'delegation', "ModuleNotFoundError: No module named 'cryptography'"]]
+        and result['passed'] == [prefix + 'history_and_replanning'] and result['count'] == 2)
+    return dict(project=project, head=head, id=run_id, exit=1,
+                signal=SIGNALS[project] if known else 'unclassified')
+
+
+def blocked_reviews(summary):
+    """Classify durable scheduler failures without invoking the failed callback."""
+    reviews = {}
+    for key, job in summary['jobs'].items():
+        if job['status'] != 'blocked':
+            continue
+        site = job.get('diagnostic', {}).get('site') or {}
+        reason = 'unclassified'
+        if (job['project'], job['kind'], job.get('error'), site.get('module'), site.get('line'),
+                site.get('sha256')) == ('ozma-media', 'media-combined-tests-v1', 'ValueError',
+                                        'media_delivery.py', 180,
+                                        '37fb7f69e5ef9fa998110fc718a6dfd53b891ac3cd9f9218a9bc2c199a9aa104'):
+            reason = 'review_tree_mismatch: compare generated constructor order after JSON reload'
+        reviews[key] = dict(reason=reason, evidence=audit.digest(job), outcome='hold', score=0,
+                            retry=False, approval=None, dispatch_authorized=False)
+    return dict(snapshot=summary['snapshot'], reviews=reviews, worklist=audit.digest(summary))
+
+
+def _guard(root, state):
+    if any(os.path.lexists(folder / name) for folder in (root, state) for name in ('STOP', 'PAUSE')):
+        raise ValueError('local review paused or stopped')
+
+
+def _source(root, path):
+    target = root / path
+    if target.resolve() != target or target.stat().st_nlink != 1:
+        raise ValueError('indirect target')
+    return txn.read_source(root, path, suffixes=('.py',), max_bytes=1_000_000, error_cls=ValueError)
+
+
+def handle(root, project, event, *, repair=False):
+    """Consume a local command exit. An event cannot supply a command, path or write flag."""
+    if (type(repair) is not bool or type(event) is not dict or set(event) != {'id', 'exit', 'head', 'project', 'signal'}
+            or not isinstance(event['signal'], str) or not 0 < len(event['signal']) <= 128
+            or event['project'] != project or type(event['exit']) is not int or not 1 <= event['exit'] <= 255
+            or not isinstance(event['id'], str) or not re.fullmatch(r'[A-Za-z0-9_.:-]{1,128}', event['id'])
+            or not isinstance(event['head'], str) or not re.fullmatch('[0-9a-f]{40}', event['head'])):
+        raise ValueError('invalid local failure event')
+    root = audit.git._repository_root(root)
+    state = state_dir(root)
+    if (state != root / '.ozagia' or state.resolve() != state
+            or (state / 'edits/backups').resolve() != state / 'edits/backups'):
+        raise ValueError('local state required')
+    _guard(root, state)
+    state.mkdir(mode=0o700, exist_ok=True)
+    dbpath = state / 'incident-events.sqlite3'
+    if any(os.path.lexists(p) and (p.is_symlink() or p.stat().st_nlink != 1 or not p.is_file())
+           for p in [dbpath, *state.glob(dbpath.name + '-*')]):
+        raise ValueError('indirect event database')
+    rule = audit.RULES[project]
+    path = rule['path']
+    bad, good = PINS[project]
+    head = event['head']
+    identity = audit.digest([project, event['id']])
+    binding = audit.digest([event, rule, bad, good, repair])
+    db = sqlite3.connect(dbpath, timeout=5)
+    try:
+        db.execute('PRAGMA synchronous=FULL')
+        db.execute('CREATE TABLE IF NOT EXISTS events(id TEXT PRIMARY KEY, binding TEXT, result TEXT)')
+        db.execute('BEGIN IMMEDIATE')
+        prior = db.execute('SELECT binding,result FROM events WHERE id=?', (identity,)).fetchone()
+        if prior:
+            if prior[0] != binding:
+                raise ValueError('changed event retry')
+            return json.loads(prior[1])
+
+        def current():
+            _guard(root, state)
+            if audit.git._resolve_commit(root, 'HEAD', 'head') != head:
+                raise ValueError('stale failure event')
+
+        current()
+        packet = audit.review(root, project, head + '..' + head)
+        result = dict(event=identity, packet=packet, status='hold', approval=None, dispatch_authorized=False)
+        if (event['signal'] == SIGNALS[project] and packet['after']['outcome'] == 'fail'
+                and packet['after']['blob'] == bad):
+            src = _source(root, path)
+            if head == rule['bad'] and src.sha256 == bad and not audit.git._git_required(root, ['diff', '--cached', '--name-only',
+                                                                       '--no-ext-diff', head, '--', path]):
+                result.update(status='preview', expected=good)
+        if repair and result['status'] == 'preview':
+            verified = audit.calibrate(root, project)
+            raw = audit.git._git_required(root, ['cat-file', 'blob', rule['good'] + ':' + path])
+            text = raw.decode('utf-8')
+            txn.check_base(src, bad, ValueError)
+            if (verified['after']['blob'] != good or txn.sha256_bytes(txn.encode_text(src, text)) != good
+                    or verified['before']['blob'] != bad or head != rule['bad']):
+                raise ValueError('unbound repair')
+            result['status'] = 'reconcile_required'
+        db.execute('INSERT INTO events VALUES(?,?,?)', (identity, binding, json.dumps(result)))
+        db.commit()
+        if result['status'] == 'reconcile_required':
+            current()
+            backup = txn.write_source(root, src, text, error_cls=ValueError)
+            readback = _source(root, path)
+            current()
+            if readback.sha256 != good or audit.inspect(project, readback.raw)[0] != 'pass':
+                raise ValueError('repair requires reconciliation')
+            result.update(status='restored_pending_tests', backup=str(Path(backup).relative_to(state)),
+                          product=good, revision=rule['good'])
+            db.execute('UPDATE events SET result=? WHERE id=?', (json.dumps(result), identity))
+            db.commit()
+        return result
+    finally:
+        db.close()

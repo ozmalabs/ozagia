@@ -1,6 +1,7 @@
 """Review a pinned incident criterion. Exit 0 pass, 1 defect, 2 incomplete/error."""
 import argparse
 import json
+import sqlite3
 import sys
 
 from ozagia.core import incident_review as audit
@@ -13,11 +14,34 @@ def main(argv=None):
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--range')
     group.add_argument('--calibrate', action='store_true')
+    group.add_argument('--events', action='store_true', help='read one local failure per JSON line from stdin')
+    group.add_argument('--results', action='store_true', help='consume trusted local unittest result events')
+    parser.add_argument('--repair', action='store_true', help='allow a pinned local restoration for --events')
     args = parser.parse_args(argv)
+    if args.repair and not (args.events or args.results):
+        parser.error('--repair requires --events or --results')
     try:
+        if args.events or args.results:
+            from ozagia.core.failure_events import handle, unittest_event
+            from ozagia.core.renewal_review import _unique
+            limit = 65536 if args.results else 4096
+            while line := sys.stdin.readline(limit + 1):
+                if len(line) > limit:
+                    raise ValueError('event too large')
+                event = json.loads(line, object_pairs_hook=_unique)
+                if args.results:
+                    if type(event) is not dict or set(event) != {'head', 'id', 'result'}:
+                        raise ValueError('invalid result event')
+                    event = unittest_event(args.project, event['head'], event['id'], event['result'])
+                    if event is None:
+                        print('{"status":"no_failure"}', flush=True)
+                        continue
+                result = handle(args.root, args.project, event, repair=args.repair)
+                print(json.dumps(result, sort_keys=True), flush=True)
+            return 0
         packet = (audit.calibrate(args.root, args.project) if args.calibrate else
                   audit.review(args.root, args.project, args.range))
-    except (ValueError, audit.git.CodeReviewError) as exc:
+    except (ValueError, OSError, sqlite3.Error, audit.git.CodeReviewError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(json.dumps(packet, sort_keys=True, allow_nan=False))
