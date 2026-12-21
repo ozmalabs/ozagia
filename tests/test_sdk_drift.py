@@ -3,6 +3,20 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['same', 'advanced', 'absent', 'invalid'])
+def test_service_history(fault):
+    from ozagia.core import sdk_history as history
+
+    tip = history.sdk_tip
+    value = {'same': tip.REV, 'advanced': 'b' * 40, 'absent': None, 'invalid': 'invalid'}[fault]
+    stages = dict(sdk_tip=tip.report(value), sdk_service=tip.report(tip.REV))
+    historical = history.service_view(stages)
+    assert historical['sdk_tip']['tracking'] == tip.REV
+    assert stages['sdk_tip']['tracking'] == value
+    assert (stages['sdk_tip']['status'] == 'compared') == (fault == 'same')
+    assert historical['sdk_tip']['acceptance'] is None
+
+
 @pytest.mark.parametrize('fault', ['valid', 'duplicate', 'omitted', 'changed', 'error', 'overlap'])
 def test_extra_sdk(fault):
     from ozagia.core import sdk_optional as extra
