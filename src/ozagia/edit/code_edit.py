@@ -1191,7 +1191,7 @@ def apply_edit_script(root: str | Path, script: dict[str, Any], *,
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    p = argparse.ArgumentParser(description="graph-addressed Python edits")
+    p = argparse.ArgumentParser(description="graph-addressed code and document edits")
     p.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     p.add_argument("--script", required=True,
                    help="JSON file: {file, base_sha256?, ops: [...]}")
@@ -1200,7 +1200,8 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     script = json.loads(Path(a.script).read_text(encoding="utf-8"))
     try:
-        result = apply_edit_script(a.root, script, write=a.apply)
+        from ozagia.edit.dispatch import apply_edit_script as dispatch
+        result = dispatch(a.root, script, write=a.apply)
     except CodeEditError as e:
         print(json.dumps({"ok": False, "error": str(e)},
                          indent=2 if a.pretty else None))

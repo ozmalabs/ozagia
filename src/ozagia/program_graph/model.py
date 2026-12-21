@@ -10,6 +10,11 @@ from ._sdk import append as _append, create, current as current
 
 
 def ingest(path: str, data: bytes, *, authority: str = "source") -> dict:
+    supplied = syntax.code_languages.ingest(path,data)
+    if supplied is not None:
+        if authority=='source':
+            return supplied
+        return create(current(supplied),authority=authority)
     return create(syntax.parse(path, data), authority=authority)
 
 
@@ -47,7 +52,7 @@ def edit(doc: dict, expected: str, operations: list[dict]) -> dict:
         else:
             raise ValueError("unsupported operation or token kind")
         node["data"] = base64.b64encode(after.encode()).decode()
-    reparsed = syntax.parse(tree["path"], syntax.project(tree))
+    reparsed = current(ingest(tree["path"], syntax.project(tree)))
     if list(_shape(tree)) != list(_shape(reparsed)):
         raise ValueError("edit changed syntax structure or parser unavailable")
     return _append(doc, tree, "edit")

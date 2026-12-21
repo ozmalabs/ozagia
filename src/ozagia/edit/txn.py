@@ -105,7 +105,7 @@ def _check_encoding_cookie(text: str, rel: str, error_cls: type[Exception]) -> N
 
 
 def read_source(root: str | Path, file: str, *, suffixes: tuple[str, ...],
-                max_bytes: int, error_cls: type[Exception]) -> SourceFile:
+                max_bytes: int, error_cls: type[Exception], binary: bool = False) -> SourceFile:
     """Read one repo file as bytes, decoded text and its metadata."""
     if not str(file or "").strip():
         raise error_cls("edit script needs file")
@@ -124,6 +124,13 @@ def read_source(root: str | Path, file: str, *, suffixes: tuple[str, ...],
     if path.stat().st_size > max_bytes:
         raise error_cls(f"file exceeds {max_bytes} bytes")
 
+    if binary:
+        from ozagia.core.bounded_read import read_bytes
+        try:
+            raw = read_bytes(root_path, root_path / file, max_bytes)
+        except (OSError, ValueError) as exc:
+            raise error_cls('cannot read binary target safely') from exc
+        return SourceFile(rel,path,raw,'',False,'',sha256_bytes(raw),path.stat().st_mode)
     raw = path.read_bytes()
     bom = raw.startswith(_BOM)
     body = raw[len(_BOM):] if bom else raw
@@ -173,6 +180,11 @@ def _current_bytes(path: Path) -> bytes:
 
 def write_source(root: str | Path, src: SourceFile, new_text: str, *,
                  error_cls: type[Exception]) -> str:
+    return write_bytes(root,src,encode_text(src,new_text),error_cls=error_cls)
+
+
+def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
+                error_cls: type[Exception]) -> str:
     """Back up the bytes that were read, then replace the file atomically.
 
     Returns the backup path. Raises `error_cls` if the file changed on disk
@@ -196,7 +208,6 @@ def write_source(root: str | Path, src: SourceFile, new_text: str, *,
     if backup is None:
         raise error_cls("could not create a unique backup file")
 
-    data = encode_text(src, new_text)
     fd, tmp_name = tempfile.mkstemp(
         dir=str(src.path.parent), prefix=f".{src.path.name}.",
         suffix=".ozagia_tmp")

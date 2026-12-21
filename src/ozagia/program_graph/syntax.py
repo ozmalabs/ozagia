@@ -4,9 +4,17 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib
+from pathlib import Path
 from typing import Any
 
 from ._sdk import project as project, validate as validate
+from ozagia.index.tag_languages import LANGUAGES
+from ozagia.integrations.ozma._delta import code_languages
+
+
+def suffixes():
+    return tuple(sorted(set(LANGUAGES) | {'.pyi'} | code_languages.providers().keys()))
 
 
 def _parser(language: str) -> tuple[Any | None, str]:
@@ -14,13 +22,11 @@ def _parser(language: str) -> tuple[Any | None, str]:
     try:
         from tree_sitter import Language, Parser
 
-        if language == "python":
-            import tree_sitter_python as grammar
-        elif language == "rust":
-            import tree_sitter_rust as grammar
-        else:
+        entry = next((item for item in LANGUAGES.values() if item['language']==language),None)
+        if entry is None:
             return None, "unsupported"
-        parser = Parser(Language(grammar.language()))
+        grammar=importlib.import_module(entry['module'])
+        parser = Parser(Language(getattr(grammar,entry['factory'])()))
         return parser, "available"
     except (ImportError, AttributeError, TypeError, ValueError):
         return None, "unavailable"
@@ -31,11 +37,11 @@ def _id(path: str, kind: str) -> str:
 
 
 def parse(path: str, data: bytes) -> dict:
-    """Parse supported Python/Rust files, preserving all source bytes in gap leaves."""
+    """Parse registered syntax, preserving all source bytes in gap leaves."""
     if not isinstance(path, str) or not isinstance(data, bytes):
         raise TypeError("path must be str and data must be bytes")
-    suffix = path.rsplit(".", 1)[-1].lower() if "." in path else ""
-    language = {"py": "python", "pyi": "python", "rs": "rust"}.get(suffix, "opaque")
+    suffix = Path(path).suffix.lower()
+    language = LANGUAGES.get('.py' if suffix=='.pyi' else suffix,{}).get('language','opaque')
     nodes: dict[str, dict] = {}
     if language == "opaque":
         root = _id(path, "opaque")

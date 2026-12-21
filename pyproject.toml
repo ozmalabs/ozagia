@@ -18,8 +18,8 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Topic :: Software Development",
 ]
-# The core is standard library only. Parsers and language servers are extras.
-dependencies = []
+# Native Rust graphs and Word runs are available in a standard installation.
+dependencies = ["lxml>=5.3", "tree-sitter>=0.25", "tree-sitter-rust>=0.24"]
 
 [project.optional-dependencies]
 treesitter = [

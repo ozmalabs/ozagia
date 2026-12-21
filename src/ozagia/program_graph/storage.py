@@ -1,4 +1,4 @@
-"""Explicit persistence for the single graph-owned Rust source pair."""
+"""Explicit persistence for a graph-owned source pair with a validated path."""
 
 from __future__ import annotations
 
@@ -12,23 +12,18 @@ from ozagia.edit import txn
 from . import model
 
 _GRAPH = "program.json"
-_SOURCE = "src/lib.rs"
 
 
 def _read(root: Path):
     root = Path(root).absolute()
     graph = root / _GRAPH
-    source = root / _SOURCE
-    for path in (root, graph, source.parent, source):
+    for path in (root, graph):
         if path.is_symlink():
             raise ValueError(f"symlink not allowed: {path.relative_to(root)}")
     gs = txn.read_source(
         root, _GRAPH, suffixes=(".json",), max_bytes=64 * 1024 * 1024, error_cls=ValueError
     )
-    ss = txn.read_source(
-        root, _SOURCE, suffixes=(".rs",), max_bytes=64 * 1024 * 1024, error_cls=ValueError
-    )
-    if gs.rel != _GRAPH or ss.rel != _SOURCE:
+    if gs.rel != _GRAPH:
         raise ValueError("wrong storage path")
     try:
         doc = json.loads(gs.text)
@@ -37,8 +32,18 @@ def _read(root: Path):
     if not isinstance(doc, dict) or doc.get("authority") != "graph":
         raise ValueError("program graph authority must be graph")
     tree = model.current(doc)
-    if tree.get("path") != _SOURCE:
-        raise ValueError("graph source path must be src/lib.rs")
+    from .syntax import suffixes
+    rel = Path(tree['path'])
+    if rel.is_absolute() or '..' in rel.parts or any(part.startswith('.') for part in rel.parts) or rel.as_posix()!=tree['path']:
+        raise ValueError('invalid graph source path')
+    source=root
+    for part in rel.parts:
+        source=source/part
+        if source.is_symlink():
+            raise ValueError('symlink not allowed')
+    ss=txn.read_source(root,tree['path'],suffixes=suffixes(),max_bytes=64*1024*1024,error_cls=ValueError)
+    if ss.rel!=tree['path']:
+        raise ValueError('wrong storage path')
     return root, gs, ss, doc, tree
 
 
@@ -98,8 +103,8 @@ def _commit(
     if not isinstance(candidate, dict) or candidate.get("authority") != "graph":
         raise ValueError("candidate graph authority must be graph")
     tree = model.current(candidate)
-    if tree.get("path") != _SOURCE:
-        raise ValueError("candidate source path must be src/lib.rs")
+    if tree.get('path')!=ss.rel or tree['language']!=old_tree['language']:
+        raise ValueError('candidate path or language changed')
     # Candidate is a direct descendant, never a detached/imported alternate history.
     if candidate["head"] != expected:
         rec = candidate["history"][candidate["head"]]
@@ -120,8 +125,8 @@ def _commit(
         difflib.unified_diff(
             ss.text.splitlines(keepends=True),
             text.splitlines(keepends=True),
-            fromfile=_SOURCE,
-            tofile=_SOURCE,
+            fromfile=ss.rel,
+            tofile=ss.rel,
         )
     )
     result = {

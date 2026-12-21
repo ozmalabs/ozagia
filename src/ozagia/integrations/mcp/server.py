@@ -220,8 +220,11 @@ _TOOLS: list[dict[str, Any]] = [
         "name": "dev_file",
         "description": (
             "Everything the graph knows about one file: symbols, tests, "
-            "imports/imported_by, docs, known failures and recent commits."),
+            "imports/imported_by, docs, known failures and recent commits. "
+            "DOCX returns editable paragraph runs with zero-based addresses and base_sha256. "
+            "Set code_graph=true to read an indexed OzmaDS document and its revision."),
         "inputSchema": _schema({
+            "code_graph": {"type":"boolean", "default":False},
             "path": {"type": "string",
                      "description": "Repo-relative path, e.g. domains/teach.py."},
         }, ["path"]),
@@ -296,15 +299,16 @@ _TOOLS: list[dict[str, Any]] = [
             "Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a "
             "text diff: Python (replace_symbol, replace_body, insert_import, "
             "replace_node, insert_before_node, insert_after_node, delete_node, "
-            "wrap_node, ...), Markdown (section ops), JSON (path ops). Preview "
+            "wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview "
             "by default; "
             "set apply=true to write atomically (with a backup and journal "
             "entry). A raw diff/patch is refused; `diff_view` is output only."),
         "inputSchema": _schema({
             "file": {"type": "string",
-                     "description": "Repo-relative .py, .md, .json, .rs or .lua path."},
+                     "description": "Repo-relative code or document path, including .docx, .md and .markdown."},
             "ops": {"type": "array", "items": {"type": "object"},
                     "description": "Ordered semantic operations."},
+            "graph_head": {"type":"string", "description":"Expected SDK head for rename/integer operations by node id."},
             "apply": {"type": "boolean", "default": False},
             "base_sha256": {"type": "string",
                             "description": "Optional optimistic-concurrency check."},
@@ -2005,6 +2009,8 @@ class DevMemoryServer:
                                            limit=a.get("limit", 20))}
 
     def _file(self, a: dict[str, Any]) -> Any:
+        if a.get('code_graph') is True:
+            return self.mem.code_graph(str(a['path']))
         return self.mem.file(str(a["path"]))
 
     def _symbol(self, a: dict[str, Any]) -> Any:
@@ -2059,6 +2065,8 @@ class DevMemoryServer:
             script["base_sha256"] = a["base_sha256"]
         if a.get("cst_graph") is not None:
             script["cst_graph"] = a["cst_graph"]
+        if a.get('graph_head'):
+            script['graph_head']=a['graph_head']
         with self._acting():
             return self.mem.edit(script, task=a.get("task"),
                                  diagnostics=a.get("diagnostics", False))

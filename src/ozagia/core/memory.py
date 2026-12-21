@@ -76,6 +76,7 @@ from typing import Any, Iterable
 from ozagia.config import load_project_config, repo_root, state_path, state_rel
 from ozagia.core import git_safety as GS
 from ozagia.core.bounded_read import open_regular, read_bytes
+from ozagia.program_graph import native as native_graph
 from ozagia.core.keys import format_key, parse_key
 
 ROOT = repo_root()
@@ -714,6 +715,7 @@ def _read_stamped(path: Path, *, limit: int = MAX_PARSE_BYTES
     except OSError:
         return None, stamp
     stamp["sha256"] = hashlib.sha256(data).hexdigest()
+    stamp['raw'] = data
     if st.st_size > limit:
         return None, stamp
     text = data.decode("utf-8", errors="replace")
@@ -808,14 +810,14 @@ def file_role(root: Path, rel: str, *, include_docs: str = "features",
     suffix = Path(rel).suffix
     if not in_state and _is_test_path(rel):
         return "test"
-    if not in_state and suffix in (".py", ".rs", ".lua"):
+    if not in_state and suffix in native_graph.suffixes():
         src_dirs = [d for d in SOURCE_DIRS
                     if include_scripts or d != "scripts"]
         if any(_under_dir(rel, d) for d in src_dirs):
             return "source"
-    if include_docs != "none" and suffix.lower() == ".md":
+    if include_docs != "none" and suffix.lower() in (".md", ".markdown"):
         globs = ALL_DOC_GLOBS if include_docs == "all" else DOC_GLOBS
-        if any(_glob_regex(g).match(rel) for g in globs):
+        if any(_glob_regex(g).match(rel) or _glob_regex(g).match(str(Path(rel).with_suffix('.md'))) for g in globs):
             return "doc"
     return None
 
@@ -916,6 +918,12 @@ class FileIndexer:
         text, stamp = _read_stamped(p, limit=limit)
         if stamp.get("sha256"):
             self.b.attrs(fid)["sha256"] = stamp["sha256"]
+            if role in ('source','test'):
+                attrs=self.b.attrs(fid)
+                try:
+                    attrs['code_graph']=native_graph.describe(self.root,rel,stamp['raw'])
+                except (ValueError, OSError, TypeError, ImportError, RecursionError) as exc:
+                    attrs['code_graph_error']=type(exc).__name__
         entry = {"role": role, "ctx": 0, "refs": [],
                  "size": stamp.get("size"), "mtime_ns": stamp.get("mtime_ns"),
                  "ctime_ns": stamp.get("ctime_ns")}
@@ -1496,7 +1504,7 @@ def build_index(root: str | Path = ROOT, out: str | Path = DEFAULT_DUMP,
         src_dirs = [d for d in src_dirs if d != "scripts"]
     seen_src: set[str] = set()
     for rel_dir in src_dirs:
-        for p in _iter_paths(root, rel_dir, (".py", ".rs", ".lua")):
+        for p in _iter_paths(root, rel_dir, native_graph.suffixes()):
             rel = _rel(root, p)
             # Overlapping source dirs index a file once; test files are left
             # to the test walk below.
@@ -1528,10 +1536,11 @@ def build_index(root: str | Path = ROOT, out: str | Path = DEFAULT_DUMP,
     doc_paths: list[Path] = []
     if include_docs != "none":
         globs = ALL_DOC_GLOBS if include_docs == "all" else DOC_GLOBS
+        globs = [*globs, *(g[:-3]+'.markdown' for g in globs if g.endswith('.md'))]
         seen_docs: set[str] = set()
         for pattern in globs:
             for p in root.glob(pattern):
-                if not p.is_file() or p.suffix.lower() != ".md":
+                if not p.is_file() or p.suffix.lower() not in (".md", ".markdown"):
                     continue
                 rel = _rel(root, p)
                 if rel in seen_docs or _skipped(rel):
@@ -2853,7 +2862,22 @@ class DevMemory:
                 frontier.append((nxt, depth + 1))
         return [self.view(x) for x in out]
 
+    def code_graph(self,path: str) -> dict[str,Any]:
+        """Load only the indexed SDK revision. Reingest after a source change."""
+        nid=self._file_node(path)
+        attrs=(self.node(nid) or {}).get('attrs',{}) if nid is not None else {}
+        if 'code_graph' not in attrs:
+            raise ValueError('no indexed native graph')
+        return native_graph.load(self.raw_repo_root,attrs['path'],attrs['code_graph'],MAX_PARSE_BYTES)
+
     def file(self, path: str) -> dict[str, Any]:
+        if Path(path).suffix.lower()=='.docx':
+            from ozagia.edit.word import inspect_runs
+            from ozagia.edit.code_edit import CodeEditError
+            try:
+                return {'ok':True,'format':'docx',**inspect_runs(self.raw_repo_root,path)}
+            except (CodeEditError,OSError) as exc:
+                return {'ok':False,'error':str(exc)}
         nid = self._file_node(path)
         if nid is None:
             return {"ok": False, "error": f"no File node for {path!r}"}

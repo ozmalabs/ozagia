@@ -6,6 +6,7 @@ One edit-script contract, multiple format adapters:
                            adapter edit engine (`engine: <name>`, or one of
                            its ops; see `ozagia.adapters`)
     .md / .markdown     -> ozagia.edit.markdown (section ops)
+    .docx               -> OzmaDelta Word paragraph runs
     .json               -> ozagia.edit.json_edit (span-preserving path ops)
     .tf / .tofu / .hcl   -> ozagia.edit.hcl (block/attribute ops)
     .yaml / .yml         -> ozagia.edit.yaml_edit (optional round-trip parser)
@@ -46,6 +47,8 @@ def adapter_for(file: str) -> str:
         return "python"
     if suffix in (".md", ".markdown"):
         return "markdown"
+    if suffix == '.docx':
+        return 'docx'
     if suffix == ".json":
         return "json"
     if suffix in (".tf", ".tofu", ".hcl"):
@@ -84,12 +87,41 @@ def _python_engine(root: str | Path, script: dict[str, Any]) -> Any:
 
 def apply_edit_script(root: str | Path, script: dict[str, Any], *,
                       write: bool = False) -> dict[str, Any]:
+    result=_apply(root,script,write=write)
+    if result.get('applied'):
+        from ozagia.config import state_path
+        from ozagia.integrations.ozma._delta.delta_ledger import Ledger
+        try:
+            path=state_path(root,'edits','ozmadelta.sqlite3')
+            path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+            if path.is_symlink():
+                raise ValueError('linked edit ledger')
+            ledger=Ledger(path)
+            result['delta_point']=ledger.append('ozagia:edits','ozagia-edit/1',{
+                'path':result['file'],'before':result['base_sha256'],'after':result['new_sha256'],
+                'format':result.get('format','source'),'operations':script['ops'],'backup':result.get('backup')})
+        except Exception as exc:
+            result['delta_error']=str(exc)
+    return result
+
+
+def _apply(root,script,*,write):
     if not isinstance(script, dict):
         raise CodeEditError("edit script must be an object")
     file = str(script.get("file") or "").strip()
     if not file:
         raise CodeEditError("edit script needs file")
     kind = adapter_for(file)
+    from ozagia.program_graph import syntax
+    if Path(file).suffix.lower() in syntax.suffixes():
+        from ozagia.edit.native_graph import apply_native, owned
+        if owned(root,file) or script.get('graph_head'):
+            return apply_native(root,script,write=write)
+    if script.get('graph_head'):
+        raise CodeEditError('graph_head requires a registered code language')
+    if kind == 'docx':
+        from ozagia.edit.word import edit
+        return edit(root, script, write=write)
     if kind == "python":
         engine = _python_engine(root, script)
         if engine is not None:

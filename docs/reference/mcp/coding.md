@@ -162,12 +162,13 @@ LSP document symbol hierarchy for a file.
 | `language` | string |  |  | — |
 ### `dev_edit`
 
-Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a text diff: Python (replace_symbol, replace_body, insert_import, replace_node, insert_before_node, insert_after_node, delete_node, wrap_node, ...), Markdown (section ops), JSON (path ops). Preview by default; set apply=true to write atomically (with a backup and journal entry). A raw diff/patch is refused; `diff_view` is output only.
+Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a text diff: Python (replace_symbol, replace_body, insert_import, replace_node, insert_before_node, insert_after_node, delete_node, wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview by default; set apply=true to write atomically (with a backup and journal entry). A raw diff/patch is refused; `diff_view` is output only.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
-| `file` | string | yes |  | Repo-relative .py, .md, .json, .rs or .lua path. |
+| `file` | string | yes |  | Repo-relative code or document path, including .docx, .md and .markdown. |
 | `ops` | array | yes |  | Ordered semantic operations. |
+| `graph_head` | string |  |  | Expected SDK head for rename/integer operations by node id. |
 | `apply` | boolean |  | false | — |
 | `base_sha256` | string |  |  | Optional optimistic-concurrency check. |
 | `cst_graph` | object |  |  | Optional synthetic/post-parsed CstNode graph for .rs/.lua when tree-sitter is unavailable. |
@@ -189,10 +190,11 @@ Input schema: `{"type": "object", "properties": {}, "required": [], "additionalP
 
 ### `dev_file`
 
-Everything the graph knows about one file: symbols, tests, imports/imported_by, docs, known failures and recent commits.
+Everything the graph knows about one file: symbols, tests, imports/imported_by, docs, known failures and recent commits. DOCX returns editable paragraph runs with zero-based addresses and base_sha256. Set code_graph=true to read an indexed OzmaDS document and its revision.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
+| `code_graph` | boolean |  | false | — |
 | `path` | string | yes |  | Repo-relative path, e.g. domains/teach.py. |
 ### `dev_files_explain`
 

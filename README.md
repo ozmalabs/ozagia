@@ -9,6 +9,43 @@ Ozagia uses [OzmaDelta](docs/unattended_project_runner.md#native-ozmadelta) for
 outcome history, project dependencies and verified completion. The SDK binding
 ships with Ozagia and runs locally without network access or installation flags.
 
+### Native graphs and document editing
+
+The ordinary index records an OzmaDS `org.ozma.data.code-graph/1` head for
+supported source files under the parse limit. `dev_file` exposes `attrs.code_graph`;
+use `code_graph: true` or `DevMemory.code_graph(path)` for the validated document.
+Rust uses `language: rust` and its grammar ships as a default dependency. Other
+languages without a grammar can retain an opaque byte projection. A standalone `.ozgraph` file
+holds a native JSON graph. A root `program.json` with graph authority owns the
+source projection named by its tree. Check `drift` before editing. Ordinary
+indexing never converts or overwrites source files. Source-derived graphs are
+reconstructed on demand and reject stale heads. Reindex after changing providers.
+
+Installed SDK language packages register an `ozma.code_graph.v1` Python entry
+point named for the file extension. The provider takes `(relative_path, bytes)`
+and returns a lossless source-authority graph. Install only trusted providers.
+No Ozagia changes are required for discovery, validated reads and compatible
+`identifier` / `integer` token edits. Supply `graph_head` and an op such as
+`{"op":"rename","id":"NODE","before":"old","after":"new"}`. Semantic rename,
+compiler checks and cross-file references remain language-specific.
+
+For Word, `dev_file` returns `base_sha256` and editable direct WordprocessingML
+runs. `dev_edit` and `ozagia-edit --root ROOT --script edit.json` preview the
+same operations. Use `apply: true` in MCP or `--apply` on the CLI to commit:
+
+```json
+{"file":"report.docx","ops":[{"op":"replace_run","paragraph":0,"run":0,"before":"Draft","after":"Approved"}]}
+```
+
+Indices start at zero. Include `base_sha256` from inspection for a whole-file
+precondition. Signed packages and tracked or field-bearing target paragraphs are
+refused. This edits plain runs while retaining formatting and other package parts;
+it does not create Word Track Changes. `lxml` is installed by default.
+For `.md` and `.markdown`, use e.g. `{"op":"replace_section_body","section":"Status","text":"Approved"}`.
+Applied scripts return an OzmaDelta `delta_point` and a backup; `delta_error`
+reports an unavailable edit ledger after a successful write. Keep local state
+private because it contains document edits and backups.
+
 Status: alpha. The library, the MCP server, the OpenCode capture plugin and
 the agent harnesses work; the Claude Code, Codex and Kiro hooks are implemented
 but untested against a live host. Measurements are in `docs/results/`; plans in `docs/plans/`; release sequencing
