@@ -2,7 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 
-from ozagia.core import consumer_intake, delivery_ci, migration_delivery
+from ozagia.core import consumer_intake, delivery_ci, migration_delivery, schedule_delivery as schedule
 from ozagia.core.connected_fixture import V78
 from ozagia.core.work_generation import digest
 
@@ -106,7 +106,20 @@ def register(work, stages, member):
         return
     key = work.add('ozma-sdk', KIND, scope(), lambda: reconcile(Path(member['root']), folder))
     if key in work.results:
-        stages['integration_results'] = dict(record=key, **work.results[key])
+        result = dict(record=key, **work.results[key])
+        if (folder / (schedule.FIX + '.json')).exists():
+            repo = Path(member['root'])
+            check = work.add('ozma-sdk', schedule.KIND, schedule.scope(),
+                             lambda: schedule.replay(repo, work.state), heavy=True)
+            if check not in work.results:
+                return
+            delivery_ci.require(digest(work.results[check]) == digest(schedule.expected()))
+            proof = work.add('ozma-sdk', schedule.CI, schedule.scope(),
+                             lambda: schedule.capture(repo, folder), parents=[check, key])
+            if proof not in work.results:
+                return
+            result['schedule'] = dict(record=proof, check=check, revision=schedule.FIX, **work.results[proof])
+        stages['integration_results'] = result
 
 
 def audit(state, graph, stages, queue, read):
@@ -121,7 +134,10 @@ def audit(state, graph, stages, queue, read):
     result = reconcile(Path(member['root']), folder)
     key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=V78, inputs=digest(scope()), parents={}))
     row = read(key, KIND)
+    expected = dict(record=key, **result)
+    if (folder / (schedule.FIX + '.json')).exists():
+        expected['schedule'] = schedule.audit(Path(member['root']), folder, V78, key, digest(result), read)
     if (digest(row['scope']) != key or digest(row['result']) != row['digest'] or row['digest'] != digest(result)
-            or any(digest(source['integration_results']) != digest(dict(record=key, **result))
+            or any(digest(source['integration_results']) != digest(expected)
                    for source in (stages, queue))):
         raise ValueError('changed SDK integration result')
