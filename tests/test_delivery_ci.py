@@ -56,6 +56,32 @@ def test_capture_refuses_wrong_workflow_inventory(fault):
         ci.inspect(rows)
 
 
+@pytest.mark.parametrize('fault', ['valid', 'name', 'number', 'job', 'run', 'extra', 'missing'])
+def test_skip_requires_exact_expected_identity(fault):
+    rows = example()
+    job = rows[0]['jobs'][0]
+    step = job['steps'][0]
+    step['conclusion'] = 'skipped'
+    assert not ci.inspect(rows)['verified']
+    expected = [rows[0]['databaseId'], job['name'], step['number'], step['name']]
+    if fault in ('name', 'number', 'job', 'run'):
+        index = ['run', 'job', 'number', 'name'].index(fault)
+        expected[index] = 999 if index % 2 == 0 else 'changed'
+    elif fault == 'extra':
+        job['steps'][1]['conclusion'] = 'skipped'
+    elif fault == 'missing':
+        step['conclusion'] = 'success'
+
+    def inspect():
+        return ci.inspect_commit(rows, ci.COMMIT, ci.RUNS, expected_skips=[tuple(expected)])
+
+    if fault == 'valid':
+        assert inspect()['verified']
+    else:
+        with pytest.raises(ValueError):
+            inspect()
+
+
 def test_failed_step_cannot_inherit_green_run():
     rows = example()
     rows[0]["jobs"][0]["steps"][0]["conclusion"] = "failure"

@@ -36,11 +36,12 @@ def inspect(rows):
     return inspect_commit(rows, COMMIT, RUNS)
 
 
-def inspect_commit(rows, commit, runs):
+def inspect_commit(rows, commit, runs, *, expected_skips=()):
     require(len(rows) == len(runs) and {r["name"] for r in rows} == runs.keys())
     jobs = set()
     total = 0
     failures = []
+    skipped = []
     for run in rows:
         workflow, number, expected = runs[run["name"]]
         url = f"https://github.com/ozmalabs/ozma-sdk/actions/runs/{number}"
@@ -80,12 +81,17 @@ def inspect_commit(rows, commit, runs):
                     )
                     == 1
                 )
-            if any(
-                s["status"] != "completed" or s["conclusion"] != "success" for s in [job, *steps]
-            ):
+            failed = job['status'] != 'completed' or job['conclusion'] != 'success'
+            for step in steps:
+                if step['status'] == 'completed' and step['conclusion'] == 'skipped' and expected_skips:
+                    skipped.append((number, job['name'], step['number'], step['name']))
+                elif step['status'] != 'completed' or step['conclusion'] != 'success':
+                    failed = True
+            if failed:
                 failures.append(run["name"] + ":" + job["name"])
             jobs.add(key)
             total += len(steps)
+    require(sorted(skipped) == sorted(expected_skips))
     return dict(
         runs=sorted(x[1] for x in runs.values()),
         jobs=len(jobs),

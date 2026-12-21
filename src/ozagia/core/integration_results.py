@@ -7,6 +7,15 @@ from ozagia.core.connected_fixture import V78
 from ozagia.core.work_generation import digest
 
 KIND = 'sdk-integration-results-v1'
+FIX = '81e564b7c65a864119c959df5287f373893785b8'
+BROKEN = 'f151bd7c6a7e2abbf73805e75dd666edf12085b4'
+CAPTURE = '73498cabbba7cbcc48ecf587d3adf66cd53c62ad106a1477c2506090f579a973'
+WIDGET = 'Widget and app authoring'
+VALIDATION = 'Run python tools/validate-authoring.py examples/authoring/*.json'
+SKIP = (50796038292, 'generate, build and test', 3, 'Check snapshot version')
+OLD = 'examples/authoring/delivery-records.json'
+NEW = 'examples/delivery/delivery-records.json'
+READERS = ['conformance/suites/python/test_delivery.py', 'spec/prose/delivery-host.md', 'tools/check_delivery_browser.py']
 DELIVERIES = {
     'b2777c84418bc6ab086a0d6a7d38ec5245a03153': (
         'da8cbaaf1759a17d14671a5160adaf14777b2728', 'a1818d598880ef24ce3944267bdf90d97db32b38692aee4ef6d4b307915f1be7',
@@ -20,6 +29,50 @@ DELIVERIES = {
         (50791256008, 50791256176, 50791256191),
         ['conformance/suites/core/test_interaction_contracts.py', 'conformance/suites/core/test_receipt_recovery.py']),
 }
+
+
+def widget_runs(rows):
+    require = delivery_ci.require
+    runs = {name: (workflow, number, jobs) for (name, (workflow, _, jobs)), number in
+            zip(delivery_ci.RUNS.items(), (50796033689, 50796033677, 50796033614), strict=True)}
+    runs[WIDGET] = (440446549, 50796033758, {'validate-examples': 9})
+    runs['TypeScript SDK'] = (438942443, SKIP[0], {SKIP[1]: 13})
+    previous = [row for row in rows if row['headSha'] == BROKEN]
+    current = [row for row in rows if row['headSha'] == FIX]
+    require(len(previous) == 1 and len(rows) == 6)
+    before = delivery_ci.inspect_commit(previous, BROKEN, {WIDGET: (440446549, 50794843358, {'validate-examples': 9})})
+    after = delivery_ci.inspect_commit(current, FIX, runs, expected_skips=[SKIP])
+    bad = previous[0]
+    job, = bad['jobs']
+    good, = [row for row in current if row['name'] == WIDGET]
+    steps = job['steps']
+    require(after['verified'] and not before['verified'] and bad['status'] == job['status'] == 'completed'
+            and bad['conclusion'] == job['conclusion'] == 'failure'
+            and all(step['status'] == 'completed' for step in steps)
+            and [s['conclusion'] for s in steps] == ['success'] * 4 + ['failure', 'skipped', 'skipped'] + ['success'] * 2
+            and steps[4]['name'] == VALIDATION
+            and [(s['number'], s['name']) for s in steps] == [(s['number'], s['name']) for s in good['jobs'][0]['steps']])
+    return dict(after, skipped=[list(SKIP)], successful_steps=after['steps'] - 1,
+                regression=dict(parent=BROKEN, failed=50794843358, fixed=50796033758, step=VALIDATION))
+
+
+def widget_delivery(repo, folder):
+    raw = consumer_intake.load(folder / (FIX + '.json'))
+    delivery_ci.require(raw is not None and sha256(raw).hexdigest() == CAPTURE)
+    report = widget_runs(consumer_intake.parse(raw))
+
+    def git(*args):
+        return migration_delivery.original(repo, *args)
+
+    paths = sorted([OLD, NEW, *READERS])
+    delivery_ci.require(git('show', '-s', '--format=%P', FIX).decode().strip() == BROKEN
+                        and git('diff', '--no-renames', '--name-only', BROKEN, FIX).decode().splitlines() == paths
+                        and git('show', BROKEN + ':' + OLD) == git('show', FIX + ':' + NEW))
+    for path in READERS:
+        source = git('show', BROKEN + ':' + path)
+        delivery_ci.require(source.count(OLD.encode()) == 1
+                            and source.replace(OLD.encode(), NEW.encode()) == git('show', FIX + ':' + path))
+    return dict(report, files=paths, parent=BROKEN, capture=CAPTURE)
 
 
 def reconcile(repo, folder):
@@ -36,6 +89,7 @@ def reconcile(repo, folder):
         if parents != parent or paths != changed or not row['verified']:
             raise ValueError('unverified SDK delivery')
         results[revision] = dict(row, parent=parent, files=paths, capture=pin)
+    results[FIX] = widget_delivery(repo, folder)
     return dict(deliveries=results, scope='published SDK commits only', approval=None, acceptance=None,
                 live_handover=False, dispatch_authorized=False)
 
