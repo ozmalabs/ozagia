@@ -92,3 +92,32 @@ def test_context_and_watch(tmp_path):
     source.write_text("def calculate(): return 30\n")
     mem.reingest(["src/logic.py"])
     assert mem.reasoning_updates[0]["status"] == "assessed"
+
+
+@pytest.mark.parametrize("extension", ["md", "docx"])
+def test_policy_document(tmp_path, extension, capsys):
+    from ozagia.integrations.ozma.ocelot import main
+    from ozagia.integrations.ozma._delta.delta_docx import export_docx
+
+    text = "Policy R: age <= 900 s\nSetting C: age = 1800 s\nProposal P: age = 900 s"
+    path = tmp_path / ("policy." + extension)
+    path.write_bytes(text.encode() if extension == "md" else export_docx({"text": text}))
+    assert main(["--root", str(tmp_path), "--scope", "age", "--document", path.name]) == 0
+    result = json.loads(capsys.readouterr().out)["result"]
+    assert result["sources"]["P"]["index"] == 2
+    assert ("P", "within_bound") in {(f["subject"], f["kind"]) for f in result["findings"]}
+    assert any(n["type"] == "OzmaFinding" for n in result["native_graph"]["nodes"])
+
+
+def test_ready_order(tmp_path, monkeypatch):
+    from ozagia.integrations.ozma.ocelot import order_ready
+
+    monkeypatch.delenv("OZAGIA_STATE_DIR", raising=False)
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src/a.py").write_text("def f(): pass\n")
+    (tmp_path / "src/b.py").write_text("from src.a import f\n")
+    tasks = {k: {"paths": [f"src/{k}.py"]} for k in "ab"}
+    rows = [{"work_id": k} for k in "ba"]
+    assert order_ready(tmp_path, tasks, rows) == rows
+    build_index(tmp_path, tmp_path / ".ozagia/graph.json", include_git=False)
+    assert order_ready(tmp_path, tasks, rows) == rows[::-1]

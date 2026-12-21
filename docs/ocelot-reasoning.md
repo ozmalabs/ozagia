@@ -51,13 +51,52 @@ ozagia-reason --scope timeout --request amended.json --expected "$POINT"
 ```
 
 The caller supplies facts, identities, revisions and relations. Ocelot compares
-explicit integer upper bounds with identical units; differing units yield
-`unknown`. Prose extraction and arbitrary contract interpretation are outside
-this profile. Explicit requests require explicit resubmission after changes.
+explicit integer lower and upper bounds with identical units; differing units yield
+`unknown`. Arbitrary prose and contract interpretation are outside this profile.
+Explicit requests require resubmission after changes.
 OzmaDelta retains the supplied graph, observations, finding points and causal
 parents in checkout-specific SQLite state. Avoid putting secrets in requests.
 `superseded` lists transitions for that assessment. Unchanged findings keep
 their points; a historical point preserves its original inputs and result.
+
+## Documents and alternatives
+
+`ozagia-reason --scope expiry --document policy.md` projects explicit clauses
+from Markdown or DOCX paragraphs. Keep one clause per paragraph, for example:
+
+```text
+Policy R: timeout <= 900 seconds
+Setting C: timeout = 1800 seconds
+Proposal A: timeout = 900 seconds
+Proposal B: timeout = 1200 seconds
+```
+
+Identifiers must be unique. `>=` supplies a lower bound. Metrics match exactly.
+The SDK records paragraph indices and source digests. Results compare each
+candidate independently with every matching bound. A candidate meeting one
+bound may still fail another. This projection inherits the SDK's text-only
+Word limitations and does not accept or edit any document. The three leading
+keywords are reserved; malformed clauses fail the request.
+
+The bundled profile stores a native `graph_to_dict` snapshot with finding and
+premise edges. With a trusted Ocelot checkout on `PYTHONPATH` and a compatible
+native wheel installed, `ozagia-reason --scope expiry --compare BEFORE AFTER`
+restores two current-profile assessments and runs seeded structural analogy.
+Use trusted local history only. The output includes seed hashes and a separate
+graph checkpoint; OzmaDelta records both parents. Correspondences are hypotheses.
+At most 64 findings per assessment can be compared. Process state, compiled
+rules and learned runtime caches are outside the checkpoint.
+
+## Project execution
+
+On an indexed checkout the serial and split project runners prioritize eligible
+tasks that affect other tasks. The split runner defers related peers during
+active attempts. Workers receive an impact count and projection digest, without
+extra write grants. The approved DAG, verifier, candidate checks and quotas
+remain authoritative. A missing, stale or clipped index can miss relationships;
+only explicit plan dependencies guarantee ordering and prerequisite handoff.
+Scheduling uses bounded graph findings and falls back to approved order when
+the index is absent or unreadable. Refresh the index after external changes.
 
 ## Packaging and qualification
 

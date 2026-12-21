@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 import subprocess
 
-REVISION = '5f1e49658363a380d74917c738f4306fccc8ccf2'
+REVISION = '4c2fd6eb5abb055388657032b6aef505e6123dd0'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')

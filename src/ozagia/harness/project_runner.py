@@ -297,6 +297,8 @@ class ProjectRunner:
         if all(work[key]['state'] == 'completed' for key in self.tasks):
             return self.complete_milestone(detail)
         frontier = self.store.ready_work(self.intent, limit=100)['items']
+        from ozagia.integrations.ozma.ocelot import order_ready
+        frontier = order_ready(self.store.root, self.tasks, frontier)
         row = next((r for r in frontier if r['work_id'] in self.tasks), None)
         if row is None:
             return 'blocked: no approved task is eligible'
@@ -473,6 +475,13 @@ def main(argv=None):
                                       store.directory / 'coordinator-workers')
             description = row['details']['description']
             task = f'{description}\nEdit only: {", ".join(config["paths"])}. Operator verification is separate.'
+            from ozagia.integrations.ozma.ocelot import plan
+            hint = plan(root, runner.tasks).get(row['work_id'])
+            if hint:
+                task += ('\nOcelot snapshot suggests impacts on other work. '
+                         'Review assumptions within authorized paths only. '
+                         f'Dependent task count: {len(hint["affected_tasks"])}. '
+                         f'Projection: {hint["request"]}. Partial: {hint["clipped"]}.')
             if contract := config.get('repair_contract'):
                 task += repair_contract.brief(contract)
             if note := runner.approval_note(row['work_id']):

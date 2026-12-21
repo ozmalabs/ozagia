@@ -414,16 +414,28 @@ class SplitProjectRunner(ProjectRunner):
         if all(w['state'] == 'completed' for w in detail['work'] if w['work_id'] in self.tasks):
             return self.complete_milestone(detail)
         frontier = self.store.ready_work(self.intent, limit=100)['items']
+        from ozagia.integrations.ozma.ocelot import order_ready, plan
+        hints = plan(self.store.root, self.tasks)
+        frontier = order_ready(self.store.root, self.tasks, frontier, hints=hints)
+        deferred = set()
+        def reserve_peers(work_id):
+            deferred.update(hints.get(work_id, {}).get('affected_tasks', []))
+            deferred.update(k for k, hint in hints.items() if work_id in hint['affected_tasks'])
+        for attempt in active.values():
+            reserve_peers(attempt['work_id'])
         for row in frontier:
             if len(self.futures) >= self.policy['inference_slots']:
                 break
             key = row['work_id']
+            if key in deferred:
+                continue
             if key not in self.tasks or sum(a['work_id'] == key for a in detail['attempts']) >= self.policy['max_attempts']:
                 continue
             config = self.tasks[key]
             attempt, _ = self.claim(key, config['edit_seconds'] + config['verify_seconds'])
             future = self.pool.submit(self.inference, row, attempt, config, paths(config['paths']))
             self.futures[attempt['attempt_id']] = (attempt, future)
+            reserve_peers(key)
         if active or self.futures:
             return 'waiting'
         # Reload after repair/admission so the explanation describes the durable frontier.

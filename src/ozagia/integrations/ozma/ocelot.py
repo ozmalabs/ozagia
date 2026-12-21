@@ -8,8 +8,8 @@ from itertools import islice
 from ozagia.config import state_path
 from ._delta import reasoning as sdk
 
-REVISION = "c59ba58e5181180af07fded9919205541bd6b81e"
-PIN = "bf2713ab03af8af83fcab7cc9e226c725cb62604499e0978cca73635a3ec45d1"
+REVISION = "f0cb8e84a731dec00162c915ed196e9297ef0896"
+PIN = "007071e4bf7199e77f9e501750aad7bd19a040d0c3510389494eca7f0d3e6e02"
 ENGINE = sdk.Ocelot(Path(__file__).with_name("ocelot_ozma.wasm"), PIN)
 
 
@@ -80,12 +80,59 @@ def project(mem, anchors, depth=2):
     )
 
 
-def investigate(root, scope, graph, *, expected=None):
+def investigate(root, scope, graph, *, expected=None, sources=None):
     database = database_path(root)
     if database.is_symlink() or database.parent.is_symlink():
         raise ValueError("linked reasoning state")
     database.parent.mkdir(mode=0o700, exist_ok=True, parents=True)
-    return sdk.History(database, scope).run(ENGINE, graph, expected=expected)
+    return sdk.History(database, scope).run(ENGINE, graph, expected=expected, sources=sources)
+
+
+def plan(root, tasks):
+    """Advisory dependencies among already authorized tasks on an indexed checkout."""
+    from ozagia.core.memory import DevMemory
+    from ozagia.core.keys import file_key
+
+    dump = state_path(root, "graph.json")
+    if len(tasks) < 2 or not dump.is_file() or dump.is_symlink() or dump.parent.is_symlink():
+        return {}
+    try:
+        mem = DevMemory(dump)
+        if Path(mem.raw_repo_root).resolve() != Path(root).resolve():
+            return {}
+        owners = {file_key(p): k for k, task in tasks.items() for p in task["paths"]}
+        hints = {}
+        for key, task in tasks.items():
+            anchors = [
+                nid for p in task["paths"] if (nid := mem.node_by_key(file_key(p))) is not None
+            ]
+            if not anchors:
+                continue
+            _, out = related(mem, anchors, limit=64)
+            peers = sorted(
+                {owners[f["subject"]] for f in out.get("findings", []) if f["subject"] in owners}
+                - {key}
+            )
+            if peers:
+                hints[key] = {
+                    "affected_tasks": peers,
+                    "request": out["request"],
+                    "clipped": out["clipped"],
+                }
+        return hints
+    except Exception:
+        return {}
+
+
+def order_ready(root, tasks, frontier, *, hints=None):
+    if hints is None:
+        hints = plan(
+            root,
+            {row["work_id"]: tasks[row["work_id"]] for row in frontier if row["work_id"] in tasks},
+        )
+    return sorted(
+        frontier, key=lambda row: -len(hints.get(row["work_id"], {}).get("affected_tasks", []))
+    )
 
 
 def watch(mem, file, depth=2):
@@ -193,6 +240,13 @@ def main(argv=None):
         "--watch", help="Persist an exact indexed file investigation and reassess on reingest"
     )
     mode.add_argument("--request", type=Path)
+    mode.add_argument("--document", help="Extract explicit Policy, Setting and Proposal clauses")
+    mode.add_argument(
+        "--compare",
+        nargs=2,
+        metavar=("BEFORE", "AFTER"),
+        help="Compare two trusted assessment points using installed Ocelot seeds",
+    )
     mode.add_argument("--point")
     mode.add_argument("--latest", action="store_true")
     p.add_argument("--expected")
@@ -207,6 +261,16 @@ def main(argv=None):
             result = watch(mem, args.watch, args.depth)
         elif not args.scope:
             p.error("--scope is required for request and history operations")
+        elif args.document:
+            from ozagia.edit.representations import _read
+
+            if args.scope.startswith("watch:"):
+                raise ValueError("reserved investigation scope")
+            src = _read(args.root.resolve(), args.document)
+            graph, sources = sdk.document_request(args.document, src.raw)
+            result = investigate(
+                args.root, args.scope, graph, expected=args.expected, sources=sources
+            )
         elif args.request:
             if args.scope.startswith("watch:"):
                 raise ValueError("reserved investigation scope")
@@ -219,11 +283,30 @@ def main(argv=None):
             db = database_path(args.root)
             if not db.is_file() or db.is_symlink() or db.parent.is_symlink():
                 raise ValueError("no local reasoning history")
-            result = sdk.History(db, args.scope).latest(args.point)
+            history = sdk.History(db, args.scope)
+            if args.compare:
+                from domains.ozma_reasoning import analogies
+
+                records = [history.latest(point) for point in args.compare]
+                if not all(
+                    r and r["status"] == "assessed" and r["result"]["profile"] == PIN
+                    for r in records
+                ):
+                    raise ValueError("expected two assessed points from this profile")
+                result = analogies(*(r["result"] for r in records))
+                result["parents"] = args.compare
+                result["point"] = history.ledger.append(
+                    history.scope,
+                    "ocelot-analogy/1",
+                    result,
+                    parents=list(dict.fromkeys(args.compare)),
+                )
+            else:
+                result = history.latest(args.point)
             if result is None:
                 raise ValueError("unknown investigation or point")
         print(json.dumps(result, sort_keys=True))
         return 0
-    except (OSError, ValueError, KeyError, TypeError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, ImportError, RuntimeError) as exc:
         print(json.dumps({"error": str(exc)}))
         return 1
