@@ -779,6 +779,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['migration_delivery'] = stages['migration_delivery']
     if ready and 'delivery_ci' in stages:
         queue['delivery_ci'] = stages['delivery_ci']
+    if ready and 'integration_results' in stages:
+        queue['integration_results'] = stages['integration_results']
     if ready and 'sdk_drift' in stages:
         queue['sdk_drift'] = stages['sdk_drift']
     if ready and 'sdk_rollback' in stages:
@@ -928,7 +930,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'delta_project', 'sdk_meta_review', 'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack',
+DELIVERY_CLAIMS = frozenset({'integration_results', 'delta_project', 'sdk_meta_review', 'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack',
                              'sdk_dispatch_tests', 'inventory_subject',
                              'sdk_lost_ack', 'sdk_local_dispatch',
                              'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
@@ -1049,6 +1051,9 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         from ozagia.core import transfer_review
         expected['transfer_review'] = transfer_review.audit(graph, queue, packet, check, read)
         audit_deliveries(graph, stages, queue, read)
+        if 'integration_results' in stages or 'integration_results' in queue:
+            from ozagia.core import integration_results
+            integration_results.audit(folder.parent, graph, stages, queue, read)
         if 'delta_project' in stages or 'delta_project' in queue:
             from ozagia.core import delta_portfolio
             delta_portfolio.audit(graph, stages, queue, read)

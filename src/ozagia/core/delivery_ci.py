@@ -33,15 +33,19 @@ def require(ok):
 
 
 def inspect(rows):
-    require(len(rows) == len(RUNS) and {r["name"] for r in rows} == RUNS.keys())
+    return inspect_commit(rows, COMMIT, RUNS)
+
+
+def inspect_commit(rows, commit, runs):
+    require(len(rows) == len(runs) and {r["name"] for r in rows} == runs.keys())
     jobs = set()
     total = 0
     failures = []
     for run in rows:
-        workflow, number, expected = RUNS[run["name"]]
+        workflow, number, expected = runs[run["name"]]
         url = f"https://github.com/ozmalabs/ozma-sdk/actions/runs/{number}"
         require(
-            run["headSha"] == COMMIT
+            run["headSha"] == commit
             and run["headBranch"] == "main"
             and run["event"] == "push"
             and run["url"] == url
@@ -83,7 +87,7 @@ def inspect(rows):
             jobs.add(key)
             total += len(steps)
     return dict(
-        runs=sorted(x[1] for x in RUNS.values()),
+        runs=sorted(x[1] for x in runs.values()),
         jobs=len(jobs),
         steps=total,
         failures=sorted(failures),

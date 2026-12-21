@@ -234,6 +234,8 @@ def register(work, graph, git, *, packages, controller_packages, typescript):
     sdk_tip.register(work, stages, members['ozma-sdk'], packages)
     from ozagia.core import sdk_tracking
     sdk_tracking.register(work, stages)
+    from ozagia.core import integration_results
+    integration_results.register(work, stages, members['ozma-sdk'])
     from ozagia.core import sdk_history
     sdk_history.register(work, stages, members['ozma-sdk'], packages)
     from ozagia.core import sdk_successors
