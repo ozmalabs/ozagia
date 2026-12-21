@@ -3186,6 +3186,8 @@ class DevMemory:
         expanded.sort(key=lambda h: order.get(h["type"], 9))
         hits.extend(expanded)
         seen_ids = {x["id"] for x in hits}
+        from ozagia.integrations.ozma.ocelot import related as reason_related
+        candidates, reasoning = reason_related(self, anchors, limit=min(12, max(0, max_items * 2)))
         # A project's explicit key-doc list is evidence of intended reading
         # priority. Promote matching indexed docs ahead of fuzzy document
         # hits; this does not infer freshness or mark other docs historical.
@@ -3232,6 +3234,10 @@ class DevMemory:
             if hit["id"] not in seen_ids:
                 hits.append(hit)
                 seen_ids.add(hit["id"])
+        for h in candidates:
+            if h["type"] in ("File", "Test", "Doc", "Symbol") and h["id"] not in seen_ids:
+                hits.append(h)
+                seen_ids.add(h['id'])
         for h in self.search(task, limit=max_items * 5):
             if h["id"] not in seen_ids:
                 hits.append(h)
@@ -3255,6 +3261,15 @@ class DevMemory:
         invariant_context["estimated_tokens"] = invariant_tokens
         invariant_context["budget_tokens"] = invariant_budget
         item_budget = total_budget - invariant_tokens
+        reasoning_cost = 0
+        if reasoning.get("findings"):
+            available = min(item_budget // 6, 600)
+            while reasoning["findings"] and self._estimate_tokens(json.dumps(reasoning)) > available:
+                reasoning["findings"].pop()
+                reasoning["clipped"] = True
+            if reasoning["findings"]:
+                reasoning_cost = self._estimate_tokens(json.dumps(reasoning))
+                item_budget -= reasoning_cost
 
         picked: list[dict[str, Any]] = []
         total_tokens = 0
@@ -3313,9 +3328,11 @@ class DevMemory:
         pack = {"task": task, "repo": repo, "items": picked,
                 "invariants": invariant_context,
                 "budget": {"mode": mode, "budget_tokens": int(budget_tokens),
-                           "estimated_tokens": total_tokens + invariant_tokens,
+                           "estimated_tokens": total_tokens + invariant_tokens + reasoning_cost,
                            "items": len(picked),
                            "invariants": len(selected_invariants)}}
+        if reasoning_cost or reasoning.get("status") == "unavailable":
+            pack["reasoning"] = reasoning
         if allow_project_adapters:
             changed = self.changed(limit=20)
             pack["changed"] = changed.get("files") if changed.get("ok") else []
@@ -3747,9 +3764,14 @@ class DevMemory:
     def impact(self, file: str, *, depth: int = 2,
                scip_path: str | None = None) -> dict[str, Any]:
         from ozagia.core.repo_map import impact as _impact
-        return _impact(self.raw_repo_root, file=file, depth=depth,
+        result = _impact(self.raw_repo_root, file=file, depth=depth,
                        cache_path=self._tag_cache(),
                        scip_path=self._scip_arg(scip_path))
+        nid = self._file_node(file)
+        if nid is not None and depth > 0 and self.node(nid)["attrs"]["path"] == file:
+            from ozagia.integrations.ozma.ocelot import related
+            _, result["reasoning"] = related(self, [nid], depth=depth)
+        return result
 
     # -- symbol graph (syntactic; optional LSP refinement) ----------------- #
     def symbol_graph(self, op: str, symbol: str, *, depth: int | None = None,

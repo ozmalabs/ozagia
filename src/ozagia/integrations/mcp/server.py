@@ -90,8 +90,8 @@ _TOOLS: list[dict[str, Any]] = [
             "when starting a task in this repo: it returns the relevant seed / "
             "rule / file / symbol / test / doc nodes with file paths and line "
             "ranges, so you can read the actual source rather than guess. The "
-            "pack is selected mechanically from the repo graph; it is not a "
-            "decision about what to change."),
+            "pack includes bounded Ocelot dependency findings when available. "
+            "These are suggestions for investigation."),
         "inputSchema": _schema({
             "task": {"type": "string",
                      "description": "Natural-language task or question."},
@@ -160,7 +160,7 @@ _TOOLS: list[dict[str, Any]] = [
         "description": (
             "Transitive dependents of a file over the tree-sitter reference "
             "graph (who references symbols defined here). Use before changing "
-            "a widely used module."),
+            "a widely used module. Ocelot adds potential impact and evidence to recheck."),
         "inputSchema": _schema({
             "file": {"type": "string"},
             "depth": {"type": "integer", "default": 2},

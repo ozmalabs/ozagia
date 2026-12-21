@@ -1,5 +1,7 @@
 # Governed edits
 
+See [Ocelot reasoning](ocelot-reasoning.md) for dependency witnesses and evidence reassessment.
+
 `ozagia-edit`, `dev_edit`, `DevMemory.edit` and the shared edit dispatcher
 require a preview before writing. Use the same checkout and original request:
 

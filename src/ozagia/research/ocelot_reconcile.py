@@ -120,7 +120,10 @@ def _inprocess_output(payload: Mapping[str, Any], *, root: Path,
     script = worker or _worker_path()
     if not script.is_file():
         raise OcelotReconcileError(f"Ocelot worker not found: {script}")
-    paths = [str(root), str(root / "runners" / "dsl" / "python")]
+    # Prefer a wheel built for this host over a checkout's prebuilt extension.
+    paths = [str(root)]
+    if importlib.util.find_spec('substrate_rs') is None:
+        paths.append(str(root / 'runners' / 'dsl' / 'python'))
     added = [path for path in paths if path not in sys.path]
     for path in reversed(added):
         sys.path.insert(0, path)

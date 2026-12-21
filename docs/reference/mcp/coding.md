@@ -116,7 +116,7 @@ Lexical hybrid code search: BM25 over paths/symbols/source lines, reranked by re
 | `include_snippet` | boolean |  | true | — |
 ### `dev_context`
 
-Build a cited context pack for a development task. Use this FIRST when starting a task in this repo: it returns the relevant seed / rule / file / symbol / test / doc nodes with file paths and line ranges, so you can read the actual source rather than guess. The pack is selected mechanically from the repo graph; it is not a decision about what to change.
+Build a cited context pack for a development task. Use this FIRST when starting a task in this repo: it returns the relevant seed / rule / file / symbol / test / doc nodes with file paths and line ranges, so you can read the actual source rather than guess. The pack includes bounded Ocelot dependency findings when available. These are suggestions for investigation.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
@@ -228,7 +228,7 @@ LSP hover/type/documentation at a position. Positions are 0-based LSP (line and 
 | `language` | string |  |  | — |
 ### `dev_impact`
 
-Transitive dependents of a file over the tree-sitter reference graph (who references symbols defined here). Use before changing a widely used module.
+Transitive dependents of a file over the tree-sitter reference graph (who references symbols defined here). Use before changing a widely used module. Ocelot adds potential impact and evidence to recheck.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|

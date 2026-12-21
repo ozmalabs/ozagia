@@ -4,7 +4,7 @@
 
 Generated from the code by `scripts/docs/generate_docs.py`: the command inventory from `[project.scripts]`, the command pages from each module's argparse tree, the MCP pages from the server's tool lists, and the configuration page from the settings registry. Regenerate after changing any of them.
 
-## Commands (41)
+## Commands (42)
 
 | command | what it does | reference |
 |---|---|---|
@@ -42,6 +42,7 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-mcp` | ozagia.integrations.mcp.server — stdio MCP server over the dev-memory snapshot. | [cli/ozagia-mcp.md](cli/ozagia-mcp.md) |
 | `ozagia-research` | Integration layer for research graph, source lookup and mechanical checks. | [cli/ozagia-research.md](cli/ozagia-research.md) |
 | `ozagia-edit` | ozagia.edit.code_edit — graph-addressed structural edits for Python source. | [cli/ozagia-edit.md](cli/ozagia-edit.md) |
+| `ozagia-reason` | Ozagia graph projection, bounded context selection and Ocelot transport. | [cli/ozagia-reason.md](cli/ozagia-reason.md) |
 | `ozagia-symbols` | ozagia.core.symbol_graph — symbol-level callers, callees and impact. | [cli/ozagia-symbols.md](cli/ozagia-symbols.md) |
 | `ozagia-eval` | ozagia.eval.agent — end-to-end task-success harness for coding agents. | [cli/ozagia-eval.md](cli/ozagia-eval.md) |
 | `ozagia-eval-retrieval` | ozagia.eval.retrieval — deterministic, offline retrieval evaluation. | [cli/ozagia-eval-retrieval.md](cli/ozagia-eval-retrieval.md) |

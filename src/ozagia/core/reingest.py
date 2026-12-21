@@ -1003,6 +1003,12 @@ def reingest(mem: Any, paths: Iterable[str], *, write: bool = True) -> GraphDelt
             mem.snapshot_dirty = True
         else:
             timings["write"] = mem.write_snapshot()
+            if files:
+                from ozagia.integrations.ozma.ocelot import refresh
+                try:
+                    mem.reasoning_updates = refresh(mem)
+                except Exception as exc:
+                    mem.reasoning_updates = [{"status": "unavailable", "error": str(exc)}]
     delta.seconds = round(time.perf_counter() - t0, 4)
     timings["adapter_pass"] = 1.0 if adapter_pass else 0.0
     mem.last_reingest_timings = {k: round(v, 4) for k, v in timings.items()}

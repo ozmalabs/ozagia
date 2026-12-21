@@ -19,7 +19,7 @@ classifiers = [
     "Topic :: Software Development",
 ]
 # Native Rust graphs and Word runs are available in a standard installation.
-dependencies = ["lxml>=5.3", "tree-sitter>=0.25", "tree-sitter-rust>=0.24", "defusedxml>=0.7.1", "cryptography>=43"]
+dependencies = ["lxml>=5.3", "tree-sitter>=0.25", "tree-sitter-rust>=0.24", "defusedxml>=0.7.1", "cryptography>=43", "wasmtime>=30,<52"]
 
 [project.optional-dependencies]
 treesitter = [
@@ -113,6 +113,7 @@ ozagia-files = "ozagia.files_cli:main"
 ozagia-mcp = "ozagia.integrations.mcp.server:main"
 ozagia-research = "ozagia.research.service:main"
 ozagia-edit = "ozagia.edit.code_edit:main"
+ozagia-reason = "ozagia.integrations.ozma.ocelot:main"
 ozagia-symbols = "ozagia.core.symbol_graph:main"
 ozagia-eval = "ozagia.eval.agent:main"
 ozagia-eval-retrieval = "ozagia.eval.retrieval:main"
