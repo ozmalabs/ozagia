@@ -270,6 +270,9 @@ def main(argv=None):
             "backup",
             "recover",
             "squashfs",
+            "readonly",
+            "ro-read",
+            "ro-verify",
             "send",
             "receive",
             "standalone",
@@ -295,11 +298,12 @@ def main(argv=None):
         "--sd", action="store_true", help="Wrap SquashFS in a one-partition MBR disk image"
     )
     parser.add_argument(
-        "--block-size", type=int, default=131072, help="SquashFS block size in bytes"
+        "--block-size", type=int, help="Block bytes: native default 16384, SquashFS default 131072"
     )
     parser.add_argument(
-        "--compression", choices=["gzip", "xz", "lz4", "zstd", "lzo", "none"], default="gzip"
+        "--compression", choices=["gzip", "xz", "lz4", "zstd", "lzo", "none", "zlib"]
     )
+    parser.add_argument("--pin", help="Trusted SHA-256 header pin for native read-only images")
     parser.add_argument(
         "--links", action="store_true", help="Recreate safe relative symlinks during recovery"
     )
@@ -357,7 +361,27 @@ def main(argv=None):
             target = a.package if a.action == "zfs-import" else a.output
             if not target or target.resolve().is_relative_to(root):
                 raise ValueError("select destination outside source checkout")
-        if a.action in ("backup", "recover", "send", "receive", "squashfs"):
+        if a.action in ("ro-read", "ro-verify"):
+            from ._delta.ozmapack_ro import Image
+
+            if not a.pin:
+                raise ValueError("provide trusted --pin")
+            with Image(a.package, pin=a.pin) as image:
+                if a.action == "ro-verify":
+                    result = image.verify()
+                else:
+                    if not a.key or not 0 <= a.offset or not 1 <= a.limit <= 1048576:
+                        raise ValueError("expected key and valid range")
+                    r = image.resolve(a.key, a.rep, at=a.at)
+                    result = {
+                        "revision": r.revision,
+                        "size": r.size,
+                        "kind": r.kind,
+                        "base64": base64.b64encode(
+                            r.read(a.offset, min(a.limit, r.size - a.offset))
+                        ).decode(),
+                    }
+        elif a.action in ("backup", "recover", "send", "receive", "squashfs", "readonly"):
             from ._delta import ozmapack_backup as archive
 
             if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
@@ -381,6 +405,20 @@ def main(argv=None):
                         return 0
                     if not a.output or a.output.resolve().is_relative_to(root):
                         raise ValueError("choose a new --output outside --root")
+                    if a.action == "readonly":
+                        from ._delta import ozmapack_ro
+
+                        if a.compression not in (None, "zlib", "none"):
+                            raise ValueError("native format supports zlib or none")
+                        result = ozmapack_ro.export(
+                            p,
+                            a.output,
+                            expected=a.at,
+                            block_size=16384 if a.block_size is None else a.block_size,
+                            compress=a.compression != "none",
+                        )
+                        print(json.dumps(result, sort_keys=True))
+                        return 0
                     if a.action == "squashfs":
                         from ._delta import ozmapack_squashfs
 
@@ -391,8 +429,8 @@ def main(argv=None):
                             layout=a.layout,
                             target=a.target,
                             sd=a.sd,
-                            compression=a.compression,
-                            block_size=a.block_size,
+                            compression=a.compression or "gzip",
+                            block_size=131072 if a.block_size is None else a.block_size,
                             alignment=4096 if a.alignment is None else a.alignment,
                             max_bytes=a.max_bytes,
                             links=a.links,

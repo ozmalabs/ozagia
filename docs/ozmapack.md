@@ -128,6 +128,24 @@ text. For trusted backups use `--hardlinks` and `--links` to restore topology;
 absolute and parent-traversing symlinks are rejected when recreating links.
 Use `--mode shared` on compatible aligned volumes for strict reflinks.
 
+## Native read-only images
+
+```sh
+ozagia-pack readonly ../source.ozma --at "$HEAD" --output ../source.ozro
+# Authenticate the returned header pin separately.
+ozagia-pack ro-verify ../source.ozro --pin "$PIN"
+ozagia-pack ro-read ../source.ozro --pin "$PIN" --key file:README.md --limit 128
+```
+
+`OZMARO01` stores native resource bindings, history, changes and relationship
+indexes. `ro-read` supports historical `--at`, `--rep` and `--offset` and
+returns base64 of stored bytes. It authenticates accessed pages and blocks.
+`ro-verify` checks all reachable records. `--block-size` selects powers of two
+from 4096 to 65536 (default 16384). Compression defaults to zlib with raw
+fallback. Use `--compression none` for the minimal Rust reader, or enable
+the SDK `ozmapack-boot` crate's `deflate` feature. Keep the image immutable.
+Use SquashFS when the target needs a Linux mount.
+
 ## Read-only SquashFS and SD images
 
 On Linux install `squashfs-tools` on the build host. Choose a codec supported

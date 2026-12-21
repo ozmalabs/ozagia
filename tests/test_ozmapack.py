@@ -4,6 +4,22 @@ import pytest
 from ozagia.integrations.ozma.pack import Package, create, replace, main
 
 
+def test_readonly_projection(tmp_path, capsys):
+    path = tmp_path / "p"
+    image = tmp_path / "image"
+    with Package.create(path) as p:
+        with p.workspace(expected=p.head) as w:
+            w.put("name", b"abc")
+        head = p.head
+    assert main(["readonly", str(path), "--at", head, "--output", str(image)]) == 0
+    pin = json.loads(capsys.readouterr().out)["pin"]
+    path.unlink()
+    assert main(["ro-read", str(image), "--pin", pin, "--key", "name"]) == 0
+    assert json.loads(capsys.readouterr().out)["base64"] == "YWJj"
+    assert main(["ro-verify", str(image), "--pin", pin]) == 0
+    assert main(["ro-verify", str(image), "--pin", "0" * 64]) == 1
+
+
 def test_pack_workspace(tmp_path, capsys):
     from ozagia.cli import main as cli
 
