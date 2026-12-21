@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 
 from ozagia.core import dependency_evidence, implementation
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import HANDOVER
 from ozagia.core.migration_delivery import BASE, original
 from ozagia.core.portfolio import _parse_plan
 from ozagia.core.renewal_review import _read, _unique
@@ -94,7 +94,7 @@ def scope():
 
 
 def register(work, stages, member, graph):
-    if work.snapshot != V76 or TASK not in stages["requirements"]:
+    if work.snapshot not in HANDOVER or TASK not in stages["requirements"]:
         return
     parent = stages["requirements"][TASK]["check"]
     if parent not in work.results:
@@ -113,7 +113,7 @@ def register(work, stages, member, graph):
 
 def audit(state, graph, impl, queue, read):
     link = queue.get("intent_review")
-    if graph["snapshot_digest"] != V76:
+    if graph["snapshot_digest"] not in HANDOVER:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("intent_review")))
@@ -157,7 +157,7 @@ def audit(state, graph, impl, queue, read):
         rows.extend(item["result"]["prerequisites"])
         impacts.extend(item["result"]["impacts"])
     expected = dict(
-        snapshot=V76,
+        snapshot=graph['snapshot_digest'],
         records=report["records"],
         prerequisites=rows,
         impacts=impacts,

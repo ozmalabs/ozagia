@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '86cace8a22327064b856d665f1981f369929d61c51efbf4d7010ebf96186fd22',
+    'coordination': '0a0089582a63f26aabd8c8c61579682145e6919f6da16442c6cdd0deb0caba20',
 }
 
 
@@ -525,8 +525,8 @@ WRITE_GATE = "ozagia:ozagia-ui-001:G2"
 
 def review_binding(queue, summary):
     """Check publication continuity before deferral. Full record review still runs at drain."""
-    from ozagia.core.connected_fixture import V76
-    if queue.get('snapshot') != V76:
+    from ozagia.core.connected_fixture import HANDOVER
+    if queue.get('snapshot') not in HANDOVER:
         return 'inventory_brief' not in queue and 'external_reviews' not in queue
     packet = queue.get('independent_review')
     external = queue.get('external_reviews')
@@ -545,17 +545,18 @@ def review_binding(queue, summary):
 
 
 def handover_current(state, graph, queue, review):
-    """Reconstruct v76 decisions before allowing an earlier publication to survive."""
-    from ozagia.core.connected_fixture import V76
+    """Reconstruct decisions before allowing an earlier publication to survive."""
+    from ozagia.core.connected_fixture import HANDOVER
     from ozagia.core.renewal_review import _unique
-    if queue['snapshot'] != V76:
+    snapshot = queue['snapshot']
+    if snapshot not in HANDOVER:
         return True
-    if not graph or graph.get('snapshot_digest') != V76:
+    if not graph or graph.get('snapshot_digest') != snapshot:
         return False
-    folder = state / ('generated-' + V76)
+    folder = state / ('generated-' + snapshot)
 
     def read(key, kind):
-        row = read_record(folder, key, V76)
+        row = read_record(folder, key, snapshot)
         if row['scope']['kind'] != kind:
             raise ValueError('changed handover observation kind')
         return row
@@ -563,7 +564,7 @@ def handover_current(state, graph, queue, review):
     try:
         bootstrap, stages = [json.loads((state / name).read_bytes(), object_pairs_hook=_unique)
                              for name in ('bootstrap.json', 'implementation.json')]
-        if bootstrap['snapshot'] != V76 or stages['snapshot'] != V76:
+        if bootstrap['snapshot'] != snapshot or stages['snapshot'] != snapshot:
             return False
         audit_handover(folder, graph, bootstrap, stages, queue, review, read)
     except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError):
@@ -578,10 +579,10 @@ def withdraw_stale(state, snapshot, runtime, *, graph=None):
     if not os.path.lexists(queue) and not os.path.lexists(handover):
         invalidate_pair(state)
         return
-    from ozagia.core.connected_fixture import V76
+    from ozagia.core.connected_fixture import HANDOVER
     try:
         q, h = pair_copies(state)
-        if snapshot == V76 and (q.get('packet_verified') is True or h.get('packet_verified') is True):
+        if snapshot in HANDOVER and (q.get('packet_verified') is True or h.get('packet_verified') is True):
             if digest(read_pair(state)) != digest([q, h]):
                 raise ValueError('changed publication during deferral')
         else:
@@ -732,7 +733,7 @@ def external_reviews(stages, packet, gates):
 
 
 def decision_queue(work, stages, report, packet, check):
-    from ozagia.core.connected_fixture import V76
+    from ozagia.core.connected_fixture import HANDOVER
     result = work.results.get(check, {})
     ready = (
         packet is not None
@@ -744,7 +745,7 @@ def decision_queue(work, stages, report, packet, check):
         and result.get("live_handover") is False
     )
     queue = triage(stages, packet if ready else None, work)
-    if ready and work.snapshot == V76:
+    if ready and work.snapshot in HANDOVER:
         queue['external_reviews'] = external_reviews(stages, packet, work.results[packet]['gates'])
         if 'path_review' in stages:
             queue['path_review'] = stages['path_review']
@@ -857,8 +858,8 @@ def decision_queue(work, stages, report, packet, check):
 
 
 def prepare_queue(work, stages, report, packet, check, brief=None, transfer=None):
-    from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76 and (brief is None or transfer is None
+    from ozagia.core.connected_fixture import HANDOVER
+    if work.snapshot in HANDOVER and (brief is None or transfer is None
                                  or not {'path_review', 'plan_depth', 'connected_fixture'} <= stages.keys()):
         packet = check = None
     queue = decision_queue(work, stages, report, packet, check)
@@ -872,8 +873,8 @@ def prepare_queue(work, stages, report, packet, check, brief=None, transfer=None
 
 
 def publish_queue(work, stages, report, packet, check, brief=None):
-    from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76 and brief is not None:
+    from ozagia.core.connected_fixture import HANDOVER
+    if work.snapshot in HANDOVER and brief is not None:
         raise ValueError('verified inventory requires paired handover publication')
     queue = prepare_queue(work, stages, report, packet, check, brief)
     invalidate_pair(work.state)
@@ -912,11 +913,11 @@ def pair_copies(state):
 def read_pair(state):
     """Read one complete publication; callers still check active evidence and runtime."""
     from ozagia.core.renewal_review import _read, _unique
-    from ozagia.core.connected_fixture import V76
+    from ozagia.core.connected_fixture import HANDOVER
     raw = _read(state, PAIR)
     queue, summary = pair_copies(state)
     if (digest(json.loads(raw, object_pairs_hook=_unique)) != digest(dict(queue=queue, summary=summary))
-            or queue.get('snapshot') != V76 or summary.get('snapshot') != V76
+            or queue.get('snapshot') not in HANDOVER or summary.get('snapshot') != queue['snapshot']
             or queue.get('packet_verified') is not True or summary.get('packet_verified') is not True
             or queue.get('pins') != summary.get('pins') or queue.get('packet_check') != summary.get('packet_check')
             or queue.get('independent_review') != summary.get('gate_packet')
@@ -935,8 +936,8 @@ DELIVERY_CLAIMS = frozenset({'sdk_meta_review', 'sdk_receipt_tests', 'sdk_intera
 
 def publish_pair(work, graph, queue, summary):
     from ozagia.core import storage_review, sdk_lease_review, sdk_provider_matrix
-    from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76:
+    from ozagia.core.connected_fixture import HANDOVER
+    if work.snapshot in HANDOVER:
         pending = (queue.get('packet_verified') is False and summary.get('packet_verified') is False
                    and not DELIVERY_CLAIMS.intersection(queue)
                    and queue.get('independent_review') is None and summary.get('gate_packet') is None
@@ -953,7 +954,7 @@ def publish_pair(work, graph, queue, summary):
     invalidate_pair(work.state)
     save(work.state / 'decision-queue.json', queue)
     save(work.state / 'handover-review.json', summary)
-    if work.snapshot == V76 and queue['packet_verified']:
+    if work.snapshot in HANDOVER and queue['packet_verified']:
         sync_state(work.state)
         if digest(pair_copies(work.state)) != digest([queue, summary]):
             raise ValueError('changed handover copies')
@@ -1138,9 +1139,9 @@ def register(work, graph):
                 if entry and entry["stage"] == "adapter_required":
                     entry.update(stage="evidence_review", gate_packet=packet)
             save(work.state / "implementation.json", stages)
-    from ozagia.core.connected_fixture import V76
+    from ozagia.core.connected_fixture import HANDOVER
     brief = None
-    if work.snapshot == V76 and check in work.results and work.results[check].get('verified') is True:
+    if work.snapshot in HANDOVER and check in work.results and work.results[check].get('verified') is True:
         from ozagia.core import inventory_brief
         brief = inventory_brief.register(work, graph, packet, check)
     transfer = None

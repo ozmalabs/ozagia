@@ -7,14 +7,14 @@ import subprocess
 import sys
 
 from ozagia.core import suite_selection as suites
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import V76, V77
 from ozagia.core.plan_evidence import MEDIA as CONTRACT, TEST, PINS
 from ozagia.core.proposal_reconciliation import FILES, MEDIA, replay
 from ozagia.core.work_generation import digest
 from ozagia.edit import txn
 
 SNAPSHOT = "969625aa59ceaa5d96a290ace73caa0496a9a743c78b266db2dea887de2ee711"
-REVIEWED_SNAPSHOTS = frozenset({SNAPSHOT, V76})
+REVIEWED_SNAPSHOTS = frozenset({SNAPSHOT, V76, V77})
 BASE = "74ecd54ca63182e8124352dd22a2689365e53ea3"
 REVIEW_TREE = "264ec3bc1c919f4b3ecfd9bf9fd4a23134768ab8"
 # Canonical sorted pytest node IDs from BASE and the additions in REVIEW_TREE.

@@ -256,8 +256,8 @@ def register(work, graph, git):
         dispatch_authorized=False,
     )
     save(work.state / 'dependency-evidence.json', report)
-    from ozagia.core.connected_fixture import V76
-    if work.snapshot == V76:
+    from ozagia.core.connected_fixture import HANDOVER
+    if work.snapshot in HANDOVER:
         from ozagia.core.prerequisite_sources import inspect
         review = prerequisite_review(graph, report)
         save(work.state / 'prerequisite-review.json', review)

@@ -5,7 +5,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from ozagia.core import plan_delivery as plan
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import HANDOVER
 from ozagia.core.work_generation import digest
 
 KIND = 'ui-plan-depth-v1'
@@ -78,7 +78,7 @@ def link(key, result):
 def register(work, graph, stages, reimport):
     stages.pop('plan_depth', None)
     delivery = stages.get('plan_delivery', {}).get('record')
-    if work.snapshot != V76 or reimport not in work.results or delivery not in work.results:
+    if work.snapshot not in HANDOVER or reimport not in work.results or delivery not in work.results:
         return
     key = work.add('ozagia-bootstrap', KIND, scope(graph),
                    lambda: build(graph, work.results[reimport], work.results[delivery]), parents=[reimport, delivery])

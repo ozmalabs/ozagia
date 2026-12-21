@@ -205,6 +205,27 @@ def test_enrollment_never_reclassifies_history(tmp_path):
     assert not list(tmp_path.iterdir())
 
 
+@pytest.mark.parametrize('fault', ['valid', 'graph', 'queue', 'media', 'history', 'followup', 'unknown'])
+def test_receipt_successor(monkeypatch, fault):
+    from ozagia.core import connected_fixture as fixture, media_delivery as media
+    snap = fixture.V77
+    graph, queue = fixture.BINDINGS[snap]
+    assert snap in fixture.HANDOVER and fixture.V76 in fixture.HANDOVER
+    if fault == 'graph':
+        graph = '0' * 64
+    elif fault == 'queue':
+        queue = '0' * 64
+    elif fault == 'media':
+        monkeypatch.setattr(media, 'REVIEWED_SNAPSHOTS', media.REVIEWED_SNAPSHOTS - {snap})
+    elif fault == 'history':
+        monkeypatch.delitem(e.SUCCESSORS, snap)
+    elif fault == 'followup':
+        monkeypatch.setattr(e, 'FOLLOWUP_SNAPSHOTS', frozenset())
+    elif fault == 'unknown':
+        snap = '0' * 64
+    assert e.compatible(snap, (graph, queue)) == (fault == 'valid')
+
+
 def test_successor_binding_is_explicit(monkeypatch):
     from ozagia.core import connected_fixture as fixture, media_delivery as media
 

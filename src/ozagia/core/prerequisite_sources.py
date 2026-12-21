@@ -4,7 +4,7 @@ import ast
 from hashlib import sha256
 from pathlib import Path
 
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import HANDOVER, V76 as V76
 from ozagia.core.write_gate_review import PREFIX, REV
 
 SECRETS = 'src/ozagia/core/secrets.py'
@@ -70,7 +70,7 @@ def locations(source, tests, symbol, alias):
 
 def inspect(graph, review, git):
     member, = [m for m in graph['members'] if m['id'] == 'ozagia']
-    if graph['snapshot_digest'] != V76 or review['snapshot'] != V76 or member['revision'] != REV:
+    if graph['snapshot_digest'] not in HANDOVER or review['snapshot'] != graph['snapshot_digest'] or member['revision'] != REV:
         raise ValueError('unreviewed prerequisite source')
     trees = {}
     for path, expected in PINS.items():
@@ -89,5 +89,5 @@ def inspect(graph, review, git):
         refs = [locations(trees[src], trees[tests], name, alias) for name in symbols]
         rows.append(dict(task=task, token=token, plan_line=row['line'], source=src, tests=tests,
                          declarations=refs, resolved=False))
-    return dict(snapshot=V76, revision=REV, files=dict(PINS), rows=rows, executed=False,
+    return dict(snapshot=graph['snapshot_digest'], revision=REV, files=dict(PINS), rows=rows, executed=False,
                 approval=None, acceptance=None, dispatch_authorized=False, live_handover=False)

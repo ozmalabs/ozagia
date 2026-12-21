@@ -31,7 +31,7 @@ def build(graph, packet, check, brief, connected, results):
     gate = results[packet]['gates'][TASK]
     inventory = results[brief['record']]
     refs = sources(packet, check, brief, connected)
-    if (graph['snapshot_digest'] != fixture.V76 or sha256(raw).hexdigest() != PIN or plan['digest'] != PIN
+    if (graph['snapshot_digest'] not in fixture.HANDOVER or sha256(raw).hexdigest() != PIN or plan['digest'] != PIN
             or task['source'] != DOC or task['line'] != 108 or task['summary'] not in raw.decode().splitlines()[107]
             or gate['requirement'] != task['summary'] or gate['owner'] != 'unknown' or gate['acceptance'] is not None
             or gate['evidence'] != {} or gate['needs'] != ['B5', 'operator-approved live pilot']
@@ -83,7 +83,7 @@ def audit(graph, queue, packet, check, read):
     refs = sources(packet, check, brief, connected)
     rows = {key: read(key, kind) for key, kind in refs.items()}
     expected = build(graph, packet, check, brief, connected, {k: row['result'] for k, row in rows.items()})
-    binding = dict(project='ozagia-bootstrap', kind=KIND, snapshot=fixture.V76, inputs=digest(scope(graph)),
+    binding = dict(project='ozagia-bootstrap', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(scope(graph)),
                    parents={k: v['digest'] for k, v in rows.items()})
     link = queue['transfer_review']
     validate(link, read(link['record'], KIND), expected, binding)

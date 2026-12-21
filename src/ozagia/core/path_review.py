@@ -2,7 +2,7 @@
 from graphlib import TopologicalSorter
 from pathlib import Path
 
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import HANDOVER, V76 as V76
 from ozagia.core.work_generation import digest
 
 KIND = 'portfolio-path-review-v1'
@@ -76,7 +76,7 @@ def link(key, result):
 
 def register(work, graph, stages, parity):
     stages.pop('path_review', None)
-    if work.snapshot != V76 or parity not in work.results:
+    if work.snapshot not in HANDOVER or parity not in work.results:
         return
     key = work.add('ozagia-bootstrap', KIND, scope(graph), lambda: build(graph, work.results[parity]),
                    parents=[parity])
@@ -85,7 +85,7 @@ def register(work, graph, stages, parity):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] != V76:
+    if graph['snapshot_digest'] not in HANDOVER:
         return
     ref = queue['external_reviews']['gates'][TASK]['evidence']['parity']
     parity = read(ref['record'], 'bootstrap-parity')

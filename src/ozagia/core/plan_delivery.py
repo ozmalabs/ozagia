@@ -4,7 +4,7 @@ import graphlib
 from hashlib import sha256
 from pathlib import Path
 
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import HANDOVER, V76 as V76
 from ozagia.core.migration_delivery import original
 from ozagia.core.portfolio import _parse_plan
 from ozagia.core.proposal_reconciliation import DOC, PLAN, replay
@@ -151,7 +151,7 @@ def inspect(member, batch, proof):
 
 def register(work, stages, member):
     parents = [stages.get("combined_ranges"), stages.get("proposal_reconciliation")]
-    if work.snapshot != V76 or not all(k in work.results for k in parents):
+    if work.snapshot not in HANDOVER or not all(k in work.results for k in parents):
         return
     key = work.add(
         "ozagia",
@@ -167,7 +167,7 @@ def register(work, stages, member):
 def audit(graph, impl, queue, read):
     link = queue.get("plan_delivery")
     require(link == impl.get("plan_delivery"))
-    if graph["snapshot_digest"] != V76:
+    if graph["snapshot_digest"] not in HANDOVER:
         require(link is None)
         return
     require(isinstance(link, dict))

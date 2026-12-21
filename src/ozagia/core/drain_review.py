@@ -380,8 +380,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
         "stale packet index",
     )
     graph, projected = load(portfolio, "graph"), load(portfolio, "queue")
-    from ozagia.core.connected_fixture import V76
-    if snapshot == V76:
+    from ozagia.core.connected_fixture import HANDOVER
+    if snapshot in HANDOVER:
         from ozagia.core.bootstrap_review import read_pair
         require(digest(read_pair(state)) == digest([queue, review]), 'uncommitted handover reports')
     selection = portfolio_index(graph, projected, latest)
