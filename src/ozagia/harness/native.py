@@ -797,7 +797,18 @@ def run(workdir: str | Path, prompt: str, *, mode: str, base_url: str,
                                  "finish_reason": choices[0].get("finish_reason"),
                                  "system_fingerprint": fingerprint if isinstance(fingerprint, str) else None,
                                  "content": content, "tools": []}
+        finish_reason = choices[0].get("finish_reason")
+        if finish_reason in ("length", "content_filter"):
+            stopped = "error"
+            summary["error"] = f"model response ended with finish_reason={finish_reason}"
+            _record(transcript, entry | {"error": summary["error"]}, scrub)
+            break
         if not calls:
+            if finish_reason in ("tool_calls", "function_call"):
+                stopped = "error"
+                summary["error"] = f"finish_reason={finish_reason} but response has no tool calls"
+                _record(transcript, entry | {"error": summary["error"]}, scrub)
+                break
             summary["final_text"] = content
             _record(transcript, entry, scrub)
             stopped = "done"

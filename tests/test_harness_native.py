@@ -70,6 +70,38 @@ def final(text: str = "Fixed.", **kw: Any) -> dict:
     return reply(content=text, **kw)
 
 
+def test_run_fails_closed_for_truncated_and_malformed_responses(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    target = repo / "created.txt"
+    truncated = reply(tool_call("write", {"path": "created.txt", "content": "partial"}),
+                      content="partial")
+    truncated["choices"][0]["finish_reason"] = "length"
+    malformed = reply(content="")
+    malformed["choices"][0]["finish_reason"] = "tool_calls"
+    with StubLLM([truncated]) as stub:
+        summary = _run(stub, repo, tmp_path / "length-log")
+    assert summary["stopped"] == "error" and summary["exit_code"] != 0
+    assert "length" in summary["error"]
+    assert not target.exists()
+
+    with StubLLM([malformed]) as stub:
+        summary = _run(stub, repo, tmp_path / "malformed-log")
+    assert summary["stopped"] == "error" and summary["exit_code"] != 0
+    assert "no tool calls" in summary["error"]
+
+
+def test_run_fails_closed_on_content_filter(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    response = reply(content="filtered")
+    response["choices"][0]["finish_reason"] = "content_filter"
+    with StubLLM([response]) as stub:
+        summary = _run(stub, repo, tmp_path / "filter-log")
+    assert summary["stopped"] == "error" and summary["exit_code"] != 0
+    assert "content_filter" in summary["error"]
+
+
 def status(code: int, body: str = "busy") -> dict:
     return {"_status": code, "_body": body}
 
