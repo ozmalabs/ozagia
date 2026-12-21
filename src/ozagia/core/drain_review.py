@@ -427,6 +427,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
         raise ValueError('SDK provider patch mismatch')
     from ozagia.core import sdk_tip
     sdk_tip.audit(graph, impl, queue, read, state)
+    from ozagia.core import sdk_tracking
+    sdk_tracking.audit(graph, impl, queue, read, state)
     from ozagia.core import sdk_history
     sdk_history.audit(graph, impl, queue, read, complete=True)
     from ozagia.core import sdk_successors

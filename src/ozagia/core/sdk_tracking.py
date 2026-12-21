@@ -1,0 +1,47 @@
+"""Observe a successor's local SDK tracking ref without inheriting prior comparisons."""
+from pathlib import Path
+import re
+
+from ozagia.core import consumer_intake, sdk_tip
+from ozagia.core.connected_fixture import V78
+from ozagia.core.work_generation import digest
+
+KIND = 'sdk-tracking-observation-v1'
+
+
+def report(tip):
+    if tip not in (None, 'invalid') and (not isinstance(tip, str) or not re.fullmatch('[0-9a-f]{40}', tip)):
+        raise ValueError('invalid tracking observation')
+    return dict(tracking=tip, source='local loose origin/main', candidate_ci=None,
+                status='tracking_unavailable' if tip in (None, 'invalid') else 'revision_review_required',
+                **sdk_tip.sdk_expiry.LIMITS)
+
+
+def inputs(tip):
+    return [tip, digest(Path(__file__).read_text()), digest(Path(sdk_tip.__file__).read_text())]
+
+
+def register(work, stages):
+    if work.snapshot != V78:
+        return
+    tip = sdk_tip.observe(sdk_tip.tracking(work.state))
+    key = work.add('ozma-sdk', KIND, inputs(tip), lambda: report(tip))
+    if key in work.results:
+        if digest(work.results[key]) != digest(report(tip)):
+            raise ValueError('changed SDK observation')
+        stages['sdk_tip'] = dict(record=key, **report(tip))
+
+
+def audit(graph, stages, queue, read, state=None):
+    if graph['snapshot_digest'] != V78:
+        return
+    tip = queue['sdk_tip']['tracking']
+    result = report(tip)
+    key = digest(dict(project='ozma-sdk', kind=KIND, snapshot=V78, inputs=digest(inputs(tip)), parents={}))
+    row = read(key, KIND)
+    if (digest(row['scope']) != key or row['digest'] != digest(result) or digest(row['result']) != row['digest']
+            or digest(dict(record=key, **result)) != digest(stages['sdk_tip'])
+            or digest(stages['sdk_tip']) != digest(queue['sdk_tip'])):
+        raise ValueError('unbound successor tracking claim')
+    if state is not None and sdk_tip.observe(sdk_tip.tracking(state)) != tip:
+        raise consumer_intake.InputChanged('reassess local SDK tracking ref')

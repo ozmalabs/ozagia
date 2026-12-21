@@ -983,6 +983,8 @@ def audit_deliveries(graph, stages, queue, read):
     if 'sdk_tip' in stages or 'sdk_tip' in queue:
         from ozagia.core import sdk_tip
         sdk_tip.audit(graph, stages, queue, read)
+        from ozagia.core import sdk_tracking
+        sdk_tracking.audit(graph, stages, queue, read)
     if 'sdk_provider_matrix' in stages or 'sdk_provider_matrix' in queue:
         from ozagia.core import sdk_provider_matrix
         sdk_provider_matrix.audit(graph, stages, queue, read)
