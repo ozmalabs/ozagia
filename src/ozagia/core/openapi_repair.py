@@ -246,7 +246,7 @@ def scope():
 
 
 def register(work, stages, member, packages):
-    if work.snapshot != prior.V76 or "inventory_repair" not in stages:
+    if work.snapshot not in prior.DELIVERY_SNAPSHOTS or "inventory_repair" not in stages:
         return
     parent = stages["inventory_repair"]["verification"]
     root = Path(member["root"])
@@ -275,7 +275,7 @@ def register(work, stages, member, packages):
 
 def audit(state, graph, impl, queue, read):
     link = queue.get("openapi_repair")
-    if graph["snapshot_digest"] != prior.V76:
+    if graph["snapshot_digest"] not in prior.DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("openapi_repair")))

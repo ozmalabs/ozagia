@@ -8,6 +8,7 @@ import tarfile
 import tempfile
 
 from ozagia.core import sdk_evidence, migration_delivery
+from ozagia.core.connected_fixture import DELIVERY_SNAPSHOTS
 from ozagia.core.work_generation import digest
 
 KIND = 'ozagia-console-consumer-v1'
@@ -95,7 +96,7 @@ def compare(state, members, packages):
 
 def register(work, stages, members, packages):
     entry = stages['requirements'].get(sdk_evidence.G07, {})
-    if work.snapshot != migration_delivery.V76 or 'verification' not in entry:
+    if work.snapshot not in DELIVERY_SNAPSHOTS or 'verification' not in entry:
         return
     key = work.add('ozagia', KIND, scope(), lambda: compare(work.state, members, packages),
                    parents=[entry['verification']], heavy=True)
@@ -104,10 +105,12 @@ def register(work, stages, members, packages):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] != migration_delivery.V76:
+    if graph['snapshot_digest'] not in DELIVERY_SNAPSHOTS:
+        if 'console_contract' in stages or 'console_contract' in queue:
+            raise ValueError('unsupported console evidence')
         return
     parent = stages['requirements'][sdk_evidence.G07]['verification']
-    binding = dict(project='ozagia', kind=KIND, inputs=digest(scope()), snapshot=migration_delivery.V76,
+    binding = dict(project='ozagia', kind=KIND, inputs=digest(scope()), snapshot=graph['snapshot_digest'],
                    parents={parent: read(parent, 'independent-check-v1')['digest']})
     key = digest(binding)
     row = read(key, KIND)

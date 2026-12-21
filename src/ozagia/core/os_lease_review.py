@@ -98,7 +98,8 @@ def scope():
 
 def register(work, stages, member):
     entry = stages['requirements'].get(TASK, {})
-    if work.snapshot != delivery.V76 or entry.get('stage') != 'evidence_review':
+    from ozagia.core.connected_fixture import DELIVERY_SNAPSHOTS
+    if work.snapshot not in DELIVERY_SNAPSHOTS or entry.get('stage') != 'evidence_review':
         return
     key = work.add('ozmaos', KIND, scope(), lambda: compare(member, work.state),
                    parents=[entry['verification']], heavy=True)
@@ -107,10 +108,13 @@ def register(work, stages, member):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] != delivery.V76:
+    from ozagia.core.connected_fixture import DELIVERY_SNAPSHOTS
+    if graph['snapshot_digest'] not in DELIVERY_SNAPSHOTS:
+        if 'os_leases' in stages or 'os_leases' in queue:
+            raise ValueError('unsupported lease evidence')
         return
     parent = stages['requirements'][TASK]['verification']
-    binding = dict(project='ozmaos', kind=KIND, snapshot=delivery.V76, inputs=digest(scope()),
+    binding = dict(project='ozmaos', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(scope()),
                    parents={parent: read(parent, 'roadmap-check-v1')['digest']})
     key = digest(binding)
     row = read(key, KIND)

@@ -133,7 +133,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot != export.prior.V76 or "openapi_repair" not in stages:
+    if work.snapshot not in export.prior.DELIVERY_SNAPSHOTS or "openapi_repair" not in stages:
         return
     parent = stages["openapi_repair"]
     key = work.add(
@@ -160,7 +160,7 @@ def register(work, stages, member):
 
 def audit(state, graph, impl, queue, read):
     link = queue.get("schema_repair")
-    if graph["snapshot_digest"] != export.prior.V76:
+    if graph["snapshot_digest"] not in export.prior.DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("schema_repair")))

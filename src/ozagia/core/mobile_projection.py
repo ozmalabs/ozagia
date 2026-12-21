@@ -242,7 +242,7 @@ def scope():
 
 
 def register(work, stages, member, lib):
-    if work.snapshot != schema.export.prior.V76 or "schema_repair" not in stages:
+    if work.snapshot not in schema.export.prior.DELIVERY_SNAPSHOTS or "schema_repair" not in stages:
         return
     root = Path(member["root"])
     parent = stages["schema_repair"]
@@ -270,7 +270,7 @@ def register(work, stages, member, lib):
 
 def audit(graph, impl, queue, read):
     link = queue.get("mobile_projection")
-    if graph["snapshot_digest"] != schema.export.prior.V76:
+    if graph["snapshot_digest"] not in schema.export.prior.DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("mobile_projection")))

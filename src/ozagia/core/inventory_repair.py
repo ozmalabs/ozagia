@@ -11,7 +11,7 @@ import tarfile
 import tempfile
 
 from ozagia.core import inventory_review, media_regeneration
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import DELIVERY_SNAPSHOTS, V76 as V76
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _unique
 from ozagia.core.work_generation import digest
@@ -267,7 +267,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot != V76 or "media_regeneration" not in stages:
+    if work.snapshot not in DELIVERY_SNAPSHOTS or "media_regeneration" not in stages:
         return
     parent = stages["media_regeneration"]["record"]
     root = Path(member["root"])
@@ -295,7 +295,7 @@ def register(work, stages, member):
 
 def audit(graph, impl, queue, read):
     link = queue.get("inventory_repair")
-    if graph["snapshot_digest"] != V76:
+    if graph["snapshot_digest"] not in DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("inventory_repair")))

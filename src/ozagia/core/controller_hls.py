@@ -102,7 +102,7 @@ def summary(key):
 
 
 def register(work, stages, member, packages):
-    if work.snapshot != media.impact.V76 or 'media_hls' not in stages:
+    if work.snapshot not in media.impact.DELIVERY_SNAPSHOTS or 'media_hls' not in stages:
         return
     key = work.add('ozma-controller', KIND, scope(), lambda: compare(Path(member['root']), work.state, packages),
                    parents=[stages['media_hls']['record']], heavy=True)
@@ -111,10 +111,12 @@ def register(work, stages, member, packages):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] != media.impact.V76:
+    if graph['snapshot_digest'] not in media.impact.DELIVERY_SNAPSHOTS:
+        if 'controller_hls' in stages or 'controller_hls' in queue:
+            raise ValueError('unsupported controller evidence')
         return
     parent = queue['media_hls']['record']
-    binding = dict(project='ozma-controller', kind=KIND, snapshot=media.impact.V76, inputs=digest(scope()),
+    binding = dict(project='ozma-controller', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(scope()),
                    parents={parent: read(parent, media.KIND)['digest']})
     key = digest(binding)
     row = read(key, KIND)

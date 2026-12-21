@@ -102,7 +102,7 @@ def summary(key):
 
 
 def register(work, stages, member, packages):
-    if work.snapshot != impact.V76 or 'media_impact' not in stages:
+    if work.snapshot not in impact.DELIVERY_SNAPSHOTS or 'media_impact' not in stages:
         return
     link = stages['media_impact']
     rows = link['source_check']['converters']
@@ -114,12 +114,14 @@ def register(work, stages, member, packages):
 
 
 def audit(graph, stages, queue, read):
-    if graph['snapshot_digest'] != impact.V76:
+    if graph['snapshot_digest'] not in impact.DELIVERY_SNAPSHOTS:
+        if 'media_hls' in stages or 'media_hls' in queue:
+            raise ValueError('unsupported media evidence')
         return
     parent = queue['media_impact']['record']
     prior = read(parent, impact.KIND)
     rows = prior['result']['source_check']['converters']
-    binding = dict(project='ozma-media', kind=KIND, snapshot=impact.V76, inputs=digest(scope(rows)),
+    binding = dict(project='ozma-media', kind=KIND, snapshot=graph['snapshot_digest'], inputs=digest(scope(rows)),
                    parents={parent: prior['digest']})
     key = digest(binding)
     row = read(key, KIND)

@@ -214,7 +214,7 @@ def scope():
 
 
 def register(work, stages, member):
-    if work.snapshot != media_impact.V76 or "media_impact" not in stages:
+    if work.snapshot not in media_impact.DELIVERY_SNAPSHOTS or "media_impact" not in stages:
         return
     parent = stages["media_impact"]["record"]
     key = work.add(
@@ -233,7 +233,7 @@ def register(work, stages, member):
 
 def audit(state, graph, impl, queue, read):
     link = queue.get("media_regeneration")
-    if graph["snapshot_digest"] != media_impact.V76:
+    if graph["snapshot_digest"] not in media_impact.DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("media_regeneration")))

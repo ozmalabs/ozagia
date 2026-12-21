@@ -8,7 +8,7 @@ from pathlib import Path
 import re
 
 from ozagia.core import inventory_review as inventory
-from ozagia.core.connected_fixture import V76
+from ozagia.core.connected_fixture import DELIVERY_SNAPSHOTS, V76 as V76
 from ozagia.core.migration_delivery import original
 from ozagia.core.renewal_review import _unique
 from ozagia.core.work_generation import digest
@@ -196,7 +196,7 @@ def inspect(graph, proposal, check):
 
 def register(work, stages, graph):
     entry = stages["requirements"].get(inventory.TASK, {})
-    if work.snapshot != V76 or entry.get("stage") != "review_required":
+    if work.snapshot not in DELIVERY_SNAPSHOTS or entry.get("stage") != "review_required":
         return
     parents = [entry["proposal"], entry["verification"]]
     key = work.add(
@@ -213,7 +213,7 @@ def register(work, stages, graph):
 
 def audit(graph, impl, queue, read):
     link = queue.get("media_impact")
-    if graph["snapshot_digest"] != V76:
+    if graph["snapshot_digest"] not in DELIVERY_SNAPSHOTS:
         require(link is None)
         return
     require(isinstance(link, dict) and digest(link) == digest(impl.get("media_impact")))
