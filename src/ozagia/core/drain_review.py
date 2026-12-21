@@ -446,6 +446,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     dependent_evidence.audit(state, graph, latest, impl, queue, read)
     from ozagia.core import sdk_dispatch_tests
     sdk_dispatch_tests.audit(state, graph, impl, queue, read)
+    from ozagia.core import sdk_stack
+    sdk_stack.audit(graph, impl, queue, read)
     media_delivery.audit(state, graph, impl, queue, read)
     media_handoff.audit(state, impl, queue, read)
     from ozagia.core import delivery_ci, migration_delivery, plan_delivery, sdk_drift

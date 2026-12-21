@@ -3,6 +3,32 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'dropped', 'duplicate', 'skip', 'error', 'rollback', 'tree'])
+def test_stack_review(fault):
+    from ozagia.core import sdk_stack as stack
+
+    prior = dict(passed=['one'], errors=['test_ozma_s3.Visibility.test_rclone'], skipped=[], rclone_status=501)
+    after = dict(passed=prior['passed'] + prior['errors'] + ['two'], errors=[], skipped=[])
+    result = dict(baseline=prior, restored=prior.copy(), candidate=after, revision=stack.REV, trees=stack.TREES[:])
+    if fault == 'valid':
+        stack.validate(result)
+        return
+    if fault == 'dropped':
+        after['passed'].remove('one')
+    elif fault == 'duplicate':
+        after['passed'].append('two')
+    elif fault == 'skip':
+        after['skipped'].append('three')
+    elif fault == 'error':
+        after['errors'].append('three')
+    elif fault == 'rollback':
+        result['restored']['errors'] = []
+    else:
+        result['trees'].reverse()
+    with pytest.raises(ValueError):
+        stack.validate(result)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'missing', 'shifted', 'changed', 'replay'])
 def test_dispatch_proposal(fault):
     from ozagia.core import sdk_dispatch_tests as dispatch

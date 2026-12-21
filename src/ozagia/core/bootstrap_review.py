@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'c778fd1ffc6109ed832b659ceff9b8afcab7ccdc6766658a45c84320b82be420',
+    'coordination': '91030769b98966ed32b51f525cf548a993b4ba5e0dfd586933d7f590b9f6d2b9',
 }
 
 
@@ -762,6 +762,8 @@ def decision_queue(work, stages, report, packet, check):
         queue["dependent_evidence"] = stages["dependent_evidence"]
     if ready and 'sdk_dispatch_tests' in stages:
         queue['sdk_dispatch_tests'] = stages['sdk_dispatch_tests']
+    if ready and 'sdk_stack' in stages:
+        queue['sdk_stack'] = stages['sdk_stack']
     if ready and 'connected_fixture' in stages:
         queue['connected_fixture'] = stages['connected_fixture']
     if ready and "proposal_reconciliation" in stages:
@@ -917,7 +919,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_dispatch_tests', 'inventory_subject', 'sdk_lost_ack', 'sdk_local_dispatch',
+DELIVERY_CLAIMS = frozenset({'sdk_stack', 'sdk_dispatch_tests', 'inventory_subject', 'sdk_lost_ack', 'sdk_local_dispatch',
                              'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
                              'sdk_context_bridge', 'sdk_tip', 'sdk_provider_matrix', 'sdk_range',
                              'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
@@ -1037,6 +1039,9 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         if 'sdk_dispatch_tests' in stages or 'sdk_dispatch_tests' in queue:
             from ozagia.core import sdk_dispatch_tests
             sdk_dispatch_tests.audit(folder.parent, graph, stages, queue, read)
+        if 'sdk_stack' in stages or 'sdk_stack' in queue:
+            from ozagia.core import sdk_stack
+            sdk_stack.audit(graph, stages, queue, read)
     summary = dict(
         snapshot=snapshot,
         pins=bootstrap["pins"],
