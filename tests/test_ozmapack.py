@@ -1,6 +1,62 @@
 import json
+import subprocess
 import pytest
 from ozagia.integrations.ozma.pack import Package, create, replace, main
+
+
+def test_pack_workspace(tmp_path, capsys):
+    from ozagia.cli import main as cli
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    work = tmp_path / "work"
+    image = tmp_path / "source.ozma"
+
+    def git(*args):
+        subprocess.run(["git", "-C", repo, *args], check=True)
+
+    git("init", "-q")
+    (repo / "input").write_text("base")
+    git("add", "input")
+    git(
+        "-c",
+        "user.name=Fixture",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "base",
+    )
+    assert main(["import", "git", "--root", str(repo), "--output", str(image)]) == 0
+    base = json.loads(capsys.readouterr().out)["head"]
+    assert cli(["work", str(image), "--output", str(work)]) == 0
+    assert json.loads(capsys.readouterr().out)["base"] == base
+    assert (work / "input").read_text() == "base"
+    (work / "new").write_text("first")
+    args = [
+        "capture",
+        str(image),
+        "--root",
+        str(work),
+        "--at",
+        base,
+        "--file",
+        "new",
+        "--remove",
+        "input",
+    ]
+    assert main(args) == 0
+    review = json.loads(capsys.readouterr().out)["review"]
+    (work / "new").write_text("second")
+    assert main([*args, "--review", review]) == 1
+    (work / "new").write_text("first")
+    assert main([*args, "--review", review]) == 0
+    assert main([*args, "--review", review]) == 1
+    with Package.open(image) as p:
+        assert p.resolve("file:new").read(0, 5) == b"first"
+        with pytest.raises(KeyError):
+            p.resolve("file:input")
+        assert p.resolve("file:input", at=base).read(0, 4) == b"base"
 
 
 def test_export_and_review(tmp_path, capsys):

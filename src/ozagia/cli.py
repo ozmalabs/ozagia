@@ -247,8 +247,13 @@ def _profile_run_main(argv: list[str]) -> int:
     return main(["run", *argv], prog=f"{PROG} profile-run")
 
 
+def _pack_work_main(argv):
+    from ozagia.integrations.ozma.pack import main
+    return main(["work", *argv])
+
 # name -> (main(argv) -> int, help). Looked up at call time so tests can patch.
 DELEGATES: dict[str, tuple[str, str]] = {
+    "work": ("_pack_work_main", "project an OzmaPack source generation and optionally run the native agent"),
     "access": ("_access_main", "who may see and change which projects on a signed-in console "
                                "(list|grant|revoke|system)"),
     "agent-service": ("_service_main", "local persistent agent service: serve|status|submit|session|drain|stop"),

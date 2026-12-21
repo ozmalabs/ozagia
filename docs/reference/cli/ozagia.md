@@ -221,6 +221,11 @@ usage: ozagia agent [-h] [--workdir WORKDIR] [--prompt PROMPT | --opencode-ui |
 | `--no-mesh` |  |  |  | do not join the session mesh, even when [mesh] enabled or OZAGIA_MESH says so |
 | `--mesh-model` |  |  |  | model exposure for the session mesh (default: [mesh] model, OZAGIA_MESH_MODEL, else read); coordinate adds the bounded ozagia_mesh tool |
 
+## `ozagia work`
+
+Delegates every argument to `python -m ozagia.integrations.ozma.pack` (its own `--help` shows the flags).
+Reference: [ozagia-pack](cli/ozagia-pack.md).
+
 ## `ozagia access`
 
 Delegates every argument to `python -m ozagia.access_cli` (its own `--help` shows the flags).

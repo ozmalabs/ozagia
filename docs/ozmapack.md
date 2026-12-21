@@ -33,6 +33,57 @@ Publication rechecks the base head and candidate, records review evidence
 and uses a single local transaction. CLI exports and restores are local
 operator actions, unavailable under worker grants or organizational policy.
 
+## Develop and publish a Git snapshot
+
+From a trusted local Git checkout (clone remote repositories first):
+
+```sh
+ozagia-pack import git --ref HEAD --output ../source.ozma
+ozagia work ../source.ozma --output ../work
+# Edit and test ../work, then select only intended changes.
+ozagia-pack capture ../source.ozma --root ../work --at BASE --file src/example.py
+# Repeat with --review DIGEST to commit the preview to the pack.
+ozagia-pack diff ../source.ozma --from BASE
+ozagia-pack publish ../source.ozma --at HEAD_GENERATION --expected GIT_BASE --message 'Update example'
+# Inspect the tree and diff. Repeat with --review DIGEST to push.
+```
+
+Use the import's `head` as BASE and `commit` as GIT_BASE. `capture` accepts
+repeated `--file` and `--remove` arguments. Inspect the actual edits before
+approving. `publish` defaults to `--remote origin --branch main` in `--root`;
+it checks the upstream base and pushes a child commit using an exact lease.
+The caller's index and worktree remain unchanged. Import a fresh base for
+the next publication. Git history and submodules are outside this snapshot.
+Links appear as inert target text in the work directory and retain their
+original Git modes on publication. Work directories contain no `.git`.
+
+For agent work add `--goal TEXT --live --base-url URL --model MODEL` and
+optionally `--api-key-env ENV_NAME` to `ozagia work`, with `OZAGIA_EVAL_LIVE=1`.
+Only use trusted projects and a suitable isolated host. This invokes the native
+graph agent in the projected directory; capture and publication stay explicit.
+
+## Build and distribute programs
+
+```sh
+ozagia-pack build ../source.ozma --at BASE --trusted-build \
+  --recipe scripts/ozmapack-view-linux.json --output ../view.ozma
+ozagia-pack executable ../view.ozma --output ../ozagia-view
+../ozagia-view --list-apertures
+```
+
+The example builds the Rust report viewer on x86-64 Linux. The host recipe
+can list multiple `binaries`, each with a name, target and argv array that
+writes `$OZMA_OUTPUT` from a fresh source projection. Commands run **without
+a sandbox**, inheriting the caller's environment. Inspect sources and recipes
+before building. The binary pack records the input generation, recipe digest,
+targeted binaries and OzmaOS release index. The Linux launcher embeds the
+compatible entries. Use `--ozma-list`, then `./suite NAME [arguments]` for
+multiple programs. Single programs take arguments directly. Build launchers
+with `cc` and OpenSSL development files. Hosts need compatible libc, libcrypto,
+`/proc`, executable memfds and each program's runtime dependencies. Sign the
+final executable separately for distribution; the internal checksum checks
+integrity and does not establish publisher trust.
+
 ## Choose sharing on import and restore independently
 
 ```sh

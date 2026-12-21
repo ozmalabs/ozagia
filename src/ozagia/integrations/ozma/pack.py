@@ -181,6 +181,78 @@ def _diff(package, before, after):
             }
 
 
+WORK_ACTIONS = ("import", "work", "capture", "publish", "build", "executable")
+
+
+def _workflow(a, root):
+    from ._delta import ozmapack_build as builder, ozmapack_git as bridge
+
+    if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
+        raise ValueError("unrestricted operator required")
+    if a.action in ("import", "work", "build", "executable"):
+        if not a.output or a.output.resolve().is_relative_to(root) or a.output.exists():
+            raise ValueError("choose an absent --output outside --root")
+    if a.action == "import":
+        if a.package != Path("git"):
+            raise ValueError("use import git --root LOCAL_REPOSITORY")
+        return bridge.snapshot(root, a.output, a.ref)
+    if a.action == "capture" and a.package.resolve().is_relative_to(root):
+        raise ValueError("keep the package outside the workspace")
+    with Package.open(a.package, writable=a.action == "capture") as p:
+        point = a.at or p.head
+        if a.action == "executable":
+            return builder.executable(p, point, a.output)
+        if a.action == "build":
+            if not a.recipe or not a.at or not a.trusted_build:
+                raise ValueError("build needs --recipe, --at and --trusted-build (unsandboxed)")
+            return builder.build(p, point, a.output, json.loads(a.recipe.read_text()))
+        if a.action == "publish":
+            if not all([a.expected, a.at, a.message]):
+                raise ValueError("publish needs --expected Git commit, --at and --message")
+            return bridge.publish(
+                p, point, root, a.remote, a.branch, a.expected, a.message, a.review
+            )
+        if a.action == "capture":
+            if not a.at:
+                raise ValueError("capture requires --at")
+            return bridge.capture(
+                p, point, a.file, a.remove, lambda name: open_regular(root, root / name), a.review
+            )
+        if a.goal and not (
+            a.live and os.getenv("OZAGIA_EVAL_LIVE") == "1" and a.model and a.base_url
+        ):
+            raise ValueError("a goal needs --live, OZAGIA_EVAL_LIVE=1, --model and --base-url")
+        p.verify()
+        bridge.checkout(p, point, a.output)
+    result = {"base": point, "workspace": str(a.output)}
+    if a.goal:
+        with tempfile.TemporaryDirectory() as tmp:
+            prompt = Path(tmp) / "prompt"
+            prompt.write_text(a.goal)
+            command = [
+                sys.executable,
+                "-m",
+                "ozagia.harness.native",
+                "run",
+                "--mode",
+                "graph",
+                "--workdir",
+                str(a.output.resolve()),
+                "--prompt-file",
+                str(prompt),
+                "--model",
+                a.model,
+                "--base-url",
+                a.base_url,
+                "--timeout",
+                "300",
+            ]
+            if a.api_key_env:
+                command.extend(["--api-key-env", a.api_key_env])
+            subprocess.run(command, check=True, stdout=sys.stderr)
+    return result
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -200,12 +272,30 @@ def main(argv=None):
             "zfs-import",
             "zfs-export",
             "zfs-record",
+            *WORK_ACTIONS,
         ],
     )
     parser.add_argument("--alignment", type=int, help="Optional volume extent alignment in bytes")
     parser.add_argument("--mode", choices=["shared", "independent"], default="independent")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--base-guid")
+    parser.add_argument("--ref", default="HEAD")
+    parser.add_argument("--remove", action="append", default=[])
+    parser.add_argument("--remote", default="origin")
+    parser.add_argument("--branch", default="main")
+    parser.add_argument("--expected", help="Exact upstream Git commit")
+    parser.add_argument("--message")
+    parser.add_argument("--recipe", type=Path)
+    parser.add_argument(
+        "--trusted-build",
+        action="store_true",
+        help="Run trusted host build commands without a sandbox",
+    )
+    parser.add_argument("--goal")
+    parser.add_argument("--model")
+    parser.add_argument("--base-url")
+    parser.add_argument("--api-key-env")
+    parser.add_argument("--live", action="store_true")
     parser.add_argument("package", type=Path)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     for name in ("file", "seed", "graph"):
@@ -239,7 +329,9 @@ def main(argv=None):
             target = a.package if a.action == "zfs-import" else a.output
             if not target or target.resolve().is_relative_to(root):
                 raise ValueError("select destination outside source checkout")
-        if a.action == "create":
+        if a.action in WORK_ACTIONS:
+            result = _workflow(a, root)
+        elif a.action == "create":
             result = create(
                 a.package,
                 root,

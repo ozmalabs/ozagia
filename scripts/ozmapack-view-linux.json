@@ -1,0 +1,9 @@
+{
+  "id": "org.ozma.ozagia.view",
+  "version": "0.1.0",
+  "binaries": [{
+    "name": "ozagia-view",
+    "target": "x86_64-linux",
+    "argv": ["sh", "-ec", "cd rust; cargo build --locked --release -p ozagia-view-cli --target-dir target; cp target/release/ozagia-view \"$OZMA_OUTPUT\""]
+  }]
+}
