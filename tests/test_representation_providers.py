@@ -51,6 +51,7 @@ def test_discover_preview_apply_and_history(tmp_path, monkeypatch):
         preview = call("dev_edit", **script)
         assert not preview["applied"] and path.read_bytes() == b"one"
         script["base_sha256"] = preview["base_sha256"]
+        script['review']=preview['review']
         result = call("dev_edit", **script, apply=True)
         assert path.read_bytes() == b"two" and result["verified"]
         assert result["observed_sha256"] == preview["new_sha256"]
@@ -106,7 +107,8 @@ def test_readback_mismatch_is_recorded(tmp_path, monkeypatch):
         "file": path.name,
         "ops": [{"op": "replace_section_body", "section": "Status", "text": "Approved"}],
     }
-    result = apply_edit_script(tmp_path, script, write=True)
+    from review_helpers import reviewed
+    result = apply_edit_script(tmp_path, reviewed(tmp_path,script), write=True)
     assert result["applied"] and not result["ok"]
     row = inspect(tmp_path, path.name, "history")["history"][0]
     assert not row["verified"] and row["observed_sha256"] != row["after"]

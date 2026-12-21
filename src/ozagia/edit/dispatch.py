@@ -14,8 +14,8 @@ One edit-script contract, multiple format adapters:
                            tree-sitter backend or a supplied synthetic graph)
     .rs                 -> ozagia.edit.rust_edit (symbol/body/import/rename ops)
 
-The adapters share the transaction contract: preview by default, optional
-`base_sha256` staleness check, parse/structural validation, atomic write,
+The adapters share the transaction contract: preview by default, mandatory
+`base_sha256` and `review` pins for writes, parse/structural validation, atomic write,
 backup under `.ozagia/edits/backups/`, and a `diff_view` that is only a
 rendering. Raw diff/patch input is refused everywhere.
 
@@ -85,23 +85,14 @@ def _python_engine(root: str | Path, script: dict[str, Any]) -> Any:
 
 def apply_edit_script(root: str | Path, script: dict[str, Any], *,
                       write: bool = False) -> dict[str, Any]:
-    result=_apply(root,script,write=write)
-    if result.get('applied'):
-        from ozagia.config import state_path
-        from ozagia.integrations.ozma._delta.delta_ledger import Ledger
-        try:
-            path=state_path(root,'edits','ozmadelta.sqlite3')
-            path.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
-            if path.is_symlink():
-                raise ValueError('linked edit ledger')
-            ledger=Ledger(path)
-            result['delta_point']=ledger.append('ozagia:edits','ozagia-edit/1',{
-                'path':result['file'],'before':result['base_sha256'],'after':result['new_sha256'],
-                'format':result.get('format','source'),'operations':script['ops'],'backup':result.get('backup'),
-                **{k:result[k] for k in ('observed_sha256','verified','observation_error','graph_head') if k in result}})
-        except Exception as exc:
-            result['delta_error']=str(exc)
-    return result
+    import sqlite3
+    from .governed import dispatch
+    try:
+        return dispatch(root,script,write,_apply)
+    except CodeEditError:
+        raise
+    except (ValueError,sqlite3.Error,OSError) as exc:
+        raise CodeEditError(str(exc)) from exc
 
 
 def _apply(root,script,*,write):

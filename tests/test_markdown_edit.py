@@ -6,6 +6,7 @@ including HTML comments and trailing spaces.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_markdown, reviewed_memory
 from pathlib import Path
 
 import pytest
@@ -115,7 +116,7 @@ def test_apply_backup_and_journal(tmp_path: Path) -> None:
                 include_scripts=False)
     mem = DevMemory(tmp_path / "var" / "g.json",
                     tmp_path / "var" / "j.jsonl")
-    r = mem.edit({
+    r = reviewed_memory(mem, {
         "file": "doc.md", "apply": True,
         "ops": [{"op": "replace_section_body", "section": "Beta",
                  "text": "Changed beta."}],
@@ -157,9 +158,9 @@ def test_crlf_section_replace_and_append_match_lf_result(tmp_path: Path) -> None
         {"op": "replace_section_body", "section": "Alpha", "text": "New alpha."},
         {"op": "append_to_section", "section": "Gamma", "text": "Appended."},
     ]
-    r = apply_markdown_edit_script(tmp_path, {"file": "crlf.md", "ops": ops},
+    r = reviewed_markdown(tmp_path, {"file": "crlf.md", "ops": ops},
                                    write=True)
-    apply_markdown_edit_script(tmp_path, {"file": "lf.md", "ops": ops}, write=True)
+    reviewed_markdown(tmp_path, {"file": "lf.md", "ops": ops}, write=True)
     data = (tmp_path / "crlf.md").read_bytes()
     assert r["newline"] == "crlf"
     assert re.search(rb"(?<!\r)\n", data) is None
@@ -180,7 +181,7 @@ def test_latin1_markdown_is_refused_with_utf8_message(tmp_path: Path) -> None:
 def test_two_appends_to_one_section_keep_op_order(tmp_path: Path) -> None:
     p = tmp_path / "doc.md"
     p.write_text("# T\n\n## S\n\nbody\n", encoding="utf-8")
-    apply_markdown_edit_script(tmp_path, {"file": "doc.md", "ops": [
+    reviewed_markdown(tmp_path, {"file": "doc.md", "ops": [
         {"op": "append_to_section", "section": "S", "text": "one"},
         {"op": "append_to_section", "section": "S", "text": "two"}]},
         write=True)
@@ -190,7 +191,7 @@ def test_two_appends_to_one_section_keep_op_order(tmp_path: Path) -> None:
 def test_crlf_frontmatter_is_replaced_in_place(tmp_path: Path) -> None:
     p = tmp_path / "doc.md"
     p.write_bytes(b"---\r\ntitle: Old\r\n---\r\n# Body\r\n")
-    apply_markdown_edit_script(tmp_path, {"file": "doc.md", "ops": [
+    reviewed_markdown(tmp_path, {"file": "doc.md", "ops": [
         {"op": "replace_frontmatter", "text": "title: New"}]}, write=True)
     assert p.read_bytes() == b"---\r\ntitle: New\r\n---\r\n# Body\r\n"
 
@@ -198,7 +199,7 @@ def test_crlf_frontmatter_is_replaced_in_place(tmp_path: Path) -> None:
 def test_four_dashes_do_not_close_frontmatter(tmp_path: Path) -> None:
     p = tmp_path / "doc.md"
     p.write_text("---\ntitle: Old\n----\nkey: 1\n---\n# Body\n", encoding="utf-8")
-    apply_markdown_edit_script(tmp_path, {"file": "doc.md", "ops": [
+    reviewed_markdown(tmp_path, {"file": "doc.md", "ops": [
         {"op": "replace_frontmatter", "text": "title: New"}]}, write=True)
     assert p.read_text(encoding="utf-8") == "---\ntitle: New\n---\n# Body\n"
 
@@ -213,7 +214,7 @@ def test_frontmatter_closed_only_by_four_dashes_is_refused(tmp_path: Path) -> No
 def test_cookie_text_in_heading_does_not_block_markdown_edit(tmp_path: Path) -> None:
     # dt-w4-fixes-b review 5: only Python files carry PEP 263 cookies.
     (tmp_path / "doc.md").write_bytes(b"# Secure coding: rules\n\n## Alpha\n\nold\n")
-    r = apply_markdown_edit_script(tmp_path, {"file": "doc.md", "ops": [
+    r = reviewed_markdown(tmp_path, {"file": "doc.md", "ops": [
         {"op": "replace_section_body", "section": "Alpha", "text": "new"}]},
         write=True)
     assert r["applied"] is True

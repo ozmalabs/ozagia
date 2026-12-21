@@ -18,6 +18,7 @@ needs pyright. The live pyright check is a separate script, not a gate.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_memory
 import json
 import sys
 from pathlib import Path
@@ -361,7 +362,7 @@ def test_post_edit_diagnostics_reflect_the_new_content(
     before = mem.lsp_diagnostics("domains/edit_me.py", timeout=5.0)
     assert before["ok"] is True and before["count"] == 0
 
-    res = mem.edit({"file": "domains/edit_me.py", "apply": True,
+    res = reviewed_memory(mem, {"file": "domains/edit_me.py", "apply": True,
                     "ops": [{"op": "replace_body", "symbol": "tweak",
                              "text": "return 'BROKEN'"}]},
                    diagnostics=True)
@@ -389,7 +390,7 @@ def test_post_edit_diagnostics_can_be_turned_off(
         repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_fake_server(monkeypatch, repo)
     mem = _memory(repo)
-    res = mem.edit({"file": "domains/edit_me.py", "apply": True,
+    res = reviewed_memory(mem, {"file": "domains/edit_me.py", "apply": True,
                     "ops": [{"op": "replace_body", "symbol": "tweak",
                              "text": "return 2"}]}, diagnostics=False)
     assert res["applied"] is True
@@ -413,7 +414,7 @@ def test_edit_succeeds_and_records_skip_when_no_server(
         repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _install_missing_server(monkeypatch)
     mem = _memory(repo)
-    res = mem.edit({"file": "domains/edit_me.py", "apply": True,
+    res = reviewed_memory(mem, {"file": "domains/edit_me.py", "apply": True,
                     "ops": [{"op": "replace_body", "symbol": "tweak",
                              "text": "return 4"}]}, diagnostics=True)
     assert res["applied"] is True
@@ -499,7 +500,7 @@ def _fake_ready_server(monkeypatch: pytest.MonkeyPatch, diag_fn) -> None:
 
 def test_diagnostics_are_off_unless_requested(repo: Path) -> None:
     mem = _memory(repo)
-    res = mem.edit({"file": "domains/edit_me.py", "apply": True,
+    res = reviewed_memory(mem, {"file": "domains/edit_me.py", "apply": True,
                     "ops": [{"op": "replace_body", "symbol": "tweak",
                              "text": "return 5"}]})
     assert res["applied"] is True
@@ -519,7 +520,7 @@ def test_diagnostics_are_off_unless_requested(repo: Path) -> None:
 def test_diagnostics_verdict(repo: Path, monkeypatch: pytest.MonkeyPatch,
                              res: dict, verdict: str) -> None:
     _fake_ready_server(monkeypatch, lambda self, file, timeout=8.0: res)
-    out = _memory(repo).edit({"file": "domains/edit_me.py", "apply": True,
+    out = reviewed_memory(_memory(repo), {"file": "domains/edit_me.py", "apply": True,
                               "ops": [{"op": "replace_body", "symbol": "tweak",
                                        "text": "return 7"}]},
                              diagnostics=True)
@@ -536,7 +537,7 @@ def test_journal_entry_exists_before_the_diagnostics_wait(
         return {"ok": True, "diagnostics": [], "published": True}
 
     _fake_ready_server(monkeypatch, fake)
-    out = _memory(repo).edit({"file": "domains/edit_me.py", "apply": True,
+    out = reviewed_memory(_memory(repo), {"file": "domains/edit_me.py", "apply": True,
                               "ops": [{"op": "replace_body", "symbol": "tweak",
                                        "text": "return 8"}]},
                              task="order check", diagnostics=True)

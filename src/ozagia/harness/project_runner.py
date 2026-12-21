@@ -334,7 +334,9 @@ class ProjectRunner:
         attempt_id = attempt['attempt_id']
         passed, refs, note = False, [], 'No verified result.'
         try:
-            self.execute(row, config, self.paused)
+            from ozagia.edit.governed import project_attempt
+            with project_attempt(self.intent,row['work_id'],attempt):
+                self.execute(row, config, self.paused)
             if self.is_paused():
                 raise ValueError('Paused before verification; reconcile saved edits before retry.')
             after = candidate(self.store.root)

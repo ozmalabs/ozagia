@@ -6,6 +6,7 @@ surrounding long description/indentation is byte-identical.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_memory
 import json
 from pathlib import Path
 
@@ -117,7 +118,7 @@ def test_apply_backup_and_journal(tmp_path: Path) -> None:
                 include_scripts=False)
     mem = DevMemory(tmp_path / "var" / "g.json",
                     tmp_path / "var" / "j.jsonl")
-    r = mem.edit({
+    r = reviewed_memory(mem, {
         "file": "seeds/demo.json",
         "apply": True,
         "ops": [{"op": "set", "path": ["version"], "value": "1.2.0"}],

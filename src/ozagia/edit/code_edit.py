@@ -1191,27 +1191,57 @@ def apply_edit_script(root: str | Path, script: dict[str, Any], *,
 # --------------------------------------------------------------------------- #
 def main(argv: list[str] | None = None) -> int:
     import argparse
+    import sqlite3
     p = argparse.ArgumentParser(description="graph-addressed code and document edits")
     p.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
     mode=p.add_mutually_exclusive_group(required=True)
     mode.add_argument('--file',help='inspect an SDK representation')
+    mode.add_argument('--change-set',help='JSON dependency map: {items:{name:{requires:[],script:{...}}}}')
+    mode.add_argument('--counts-through',help='Local edit ledger event counts at a historical Delta point')
+    p.add_argument('--reconcile',help='Close a pending execution by observation only, after stopping active writers')
+    p.add_argument('--identity',help='Select a historical resource ID or confirm a location change')
+    p.add_argument('--receipt',help='Read a historical graph by Delta receipt')
+    p.add_argument('--phase',choices=['before','observed'],default='before')
+    location=p.add_mutually_exclusive_group()
+    location.add_argument('--moved-to',help='Record a completed external rename; requires --identity')
+    location.add_argument('--retire',action='store_true',help='Retire a deleted binding; requires --identity')
     p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history'])
     mode.add_argument("--script",
                    help="JSON file: {file, base_sha256?, ops: [...]}")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--pretty", action="store_true")
     a = p.parse_args(argv)
-    if a.file and a.apply or a.script and a.action:
+    if (a.file or a.counts_through) and a.apply or not a.file and (a.action or a.reconcile or a.identity or a.moved_to or a.retire):
         p.error('use --action with --file and --apply with --script')
+    if (a.receipt and not a.file) or sum(map(bool,[a.action,a.reconcile,a.moved_to,a.retire,a.receipt]))>1:
+        p.error('choose one file operation')
     try:
         from ozagia.edit.dispatch import apply_edit_script as dispatch
-        if a.file:
+        if a.counts_through:
+            from ozagia.edit.governed import analytics
+            result=analytics(a.root,a.counts_through)
+        elif a.change_set:
+            from ozagia.edit.change_set import change_set
+            plan=json.loads(Path(a.change_set).read_text(encoding='utf-8'))
+            result=change_set(a.root,plan.get('items'),write=a.apply,review=plan.get('review'))
+        elif a.file:
             from ozagia.edit.representations import inspect
-            result=inspect(a.root,a.file,a.action or 'inspect')
+            from ozagia.edit import governed
+            if a.receipt:
+                from ozagia.integrations.ozma._delta.delta_edits import graph_at
+                result=graph_at(governed.database(a.root),governed.relative(a.file),a.receipt,phase=a.phase)
+            elif a.reconcile:
+                result=governed.reconcile(a.root,a.file,a.reconcile)
+            elif a.moved_to or a.retire:
+                if not a.identity:
+                    p.error('location changes require --identity')
+                result=governed.relocate(a.root,a.file,a.identity,a.moved_to)
+            else:
+                result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity)
         else:
             script = json.loads(Path(a.script).read_text(encoding="utf-8"))
             result = dispatch(a.root, script, write=a.apply)
-    except CodeEditError as e:
+    except (ValueError,OSError,sqlite3.Error) as e:
         print(json.dumps({"ok": False, "error": str(e)},
                          indent=2 if a.pretty else None))
         return 1

@@ -5,6 +5,7 @@ is only a rendered view; raw diff input is refused.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_memory
 import ast
 from pathlib import Path
 
@@ -83,7 +84,7 @@ def test_apply_backup_and_journal(tmp_path: Path) -> None:
     mem = DevMemory(tmp_path / "var" / "g.json",
                     tmp_path / "var" / "j.jsonl")
     before = p.read_text()
-    r = mem.edit({
+    r = reviewed_memory(mem, {
         "file": "mod.py",
         "apply": True,
         "ops": [{"op": "replace_body", "symbol": "add",

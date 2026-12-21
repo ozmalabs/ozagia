@@ -23,31 +23,19 @@ def resolve(file):
 
 
 def capabilities(file):
-    provider = resolve(file)
-    if provider is None:
-        from ozagia.program_graph.syntax import suffixes
+    from ozagia.integrations.ozma._delta import capability_catalog
+    from ozagia.program_graph.syntax import suffixes
 
-        if Path(file).suffix.lower() in suffixes():
-            token = {"id": "node id", "before": "string", "after": "string"}
-            return {
-                "format": "code-graph",
-                "actions": [
-                    "inspect",
-                    "graph",
-                    "validate",
-                    "observe",
-                    "history",
-                    "preview",
-                    "apply",
-                ],
-                "operations": {"rename": token, "integer": token},
-                "requires": "graph_head and compatible parsed token kinds",
-            }
+    if resolve(file) is None and Path(file).suffix.lower() not in suffixes():
         raise CodeEditError("no SDK representation registered for this extension")
-    info = provider.capabilities()
+    info = capability_catalog.describe(file, code_suffixes=suffixes())
     info["actions"].append("history")
-    if provider.operations:
+    if info["operations"]:
         info["actions"].append("apply")
+        info["constraints"]["requires"] = sorted(
+            set(info["constraints"]["requires"]) | {"base_sha256", "review"}
+        )
+        info["effects"]["writes"] = True
     return info
 
 
@@ -72,40 +60,31 @@ def _read(root, file):
     )
 
 
-def inspect(root, file, action="inspect"):
+def inspect(root, file, action="inspect", *, resource_id=None):
     if action not in ("capabilities", "inspect", "graph", "validate", "observe", "history"):
         raise CodeEditError("unknown representation operation")
     if action == "capabilities":
         return capabilities(file)
-    src = _read(root, file)
-    if action == "history":
-        import sqlite3
-        import json
-        from contextlib import closing
-        from ozagia.config import state_path
+    from . import governed
+    from ozagia.integrations.ozma._delta import capability_catalog
+    from ozagia.program_graph.syntax import suffixes
 
-        path = state_path(root, "edits", "ozmadelta.sqlite3")
-        rows = []
-        if path.is_file() and not path.is_symlink():
-            with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
-                for point, ref in db.execute(
-                    "SELECT point,ref FROM delta_ledger WHERE scope='ozagia:edits' AND kind='ozagia-edit/1' AND json_extract(ref,'$.path')=? ORDER BY seq DESC LIMIT 100",
-                    (src.rel,),
-                ):
-                    item = json.loads(ref)
-                    rows.append(
-                        {
-                            "point": point,
-                            "before": item["before"],
-                            "after": item["after"],
-                            **{
-                                k: item[k]
-                                for k in ("observed_sha256", "verified", "graph_head")
-                                if k in item
-                            },
-                        }
-                    )
-        return {"file": src.rel, "history": rows}
+    file = governed.relative(file)
+    prior = governed.history(governed.database(root), file, resource_id=resource_id)
+    if action == "history":
+        return prior
+    src = _read(root, file)
+
+    def wrap(graph, revision, authority):
+        return capability_catalog.envelope(
+            file,
+            revision,
+            graph,
+            authority=authority,
+            resource_id=prior.get("active_id"),
+            code_suffixes=suffixes(),
+        )
+
     try:
         if resolve(file) is None:
             from ozagia.program_graph.native import document
@@ -124,7 +103,7 @@ def inspect(root, file, action="inspect"):
                 "file": src.rel,
                 "base_sha256": src.sha256,
                 "revision": doc["head"],
-                "graph": doc,
+                **wrap(doc, doc["head"], doc["authority"]),
                 "drift": drift,
                 "capabilities": capabilities(file),
             }
@@ -134,7 +113,8 @@ def inspect(root, file, action="inspect"):
         return {
             "file": src.rel,
             "base_sha256": src.sha256,
-            **resource.observe(),
+            **wrap(resource.graph(), resource.revision, "source"),
+            "format": resource.provider.name,
             "capabilities": capabilities(file),
         }
     except Exception as exc:
@@ -142,6 +122,10 @@ def inspect(root, file, action="inspect"):
 
 
 def edit(root, script, *, write):
+    if write and txn.reviewed.get() is None:
+        from .dispatch import apply_edit_script
+
+        return apply_edit_script(root, script, write=True)
     for key in FORBIDDEN_SCRIPT_KEYS:
         if key in script:
             raise CodeEditError(f"raw {key!r} is forbidden")
@@ -188,11 +172,4 @@ def edit(root, script, *, write):
             },
         )
     result["backup"] = txn.write_bytes(root, src, data, error_cls=CodeEditError) if write else None
-    if write:
-        try:
-            result["observed_sha256"] = _read(root, src.rel).sha256
-            result["verified"] = result["observed_sha256"] == report["new_sha256"]
-        except (OSError, CodeEditError) as exc:
-            result.update(verified=False, observation_error=str(exc))
-        result["ok"] = result["verified"]
     return result

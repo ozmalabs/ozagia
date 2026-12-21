@@ -22,15 +22,20 @@ ozagia-edit --root . --file report.md --action history
 
 `inspect`, `graph` and `observe` return the current graph and revision.
 `validate` checks provider readability or code projection consistency. `history`
-lists the latest 100 local edit receipts for the current path. Preview with
-`dev_edit` or `--script`, then pass the preview's `base_sha256` when applying.
-Document writes report `verified` after reading back the actual bytes.
+lists the latest 100 local edit receipts even after deletion. Preview with
+`dev_edit` or `--script`, then add **both** `base_sha256` and `review` from
+the preview to the original script before applying. This is a breaking change
+for callers that previously applied unpinned scripts. The review hash binds the
+checkout, target, operations, base, candidate and current identity. It proves
+consistency; local automated admission does not authenticate a human approval.
+See [governed edits](docs/governed-edits.md) for recovery and multi-file work.
 
 Markdown and Word use the bundled SDK representation registry. Other trusted
 packages can register `ozma.representation.v1` entry points for new extensions
 without changing Ozagia. Restart after installation. Providers run in-process;
 only install trusted code. Existing code and reserved adapter extensions take
-precedence. See the [provider contract and example](https://github.com/ozmalabs/ozma-sdk/blob/b8502b4/docs/representation-providers.md).
+precedence. The SDK also reads its bounded single-sheet XLSX profile without
+evaluating formulas. See the [provider contract and example](https://github.com/ozmalabs/ozma-sdk/blob/2f53eaa/docs/representation-providers.md).
 
 The ordinary index records an OzmaDS `org.ozma.data.code-graph/1` head for
 supported source files under the parse limit. `dev_file` exposes `attrs.code_graph`;
@@ -52,14 +57,14 @@ compiler checks and cross-file references remain language-specific.
 
 For Word, `dev_file` returns `base_sha256` and editable direct WordprocessingML
 runs. `dev_edit` and `ozagia-edit --root ROOT --script edit.json` preview the
-same operations. Use `apply: true` in MCP or `--apply` on the CLI to commit:
+same operations. Preview this script first, add the two pins, then use
+`apply: true` in MCP or `--apply` on the CLI:
 
 ```json
 {"file":"report.docx","ops":[{"op":"replace_run","paragraph":0,"run":0,"before":"Draft","after":"Approved"}]}
 ```
 
-Indices start at zero. Include `base_sha256` from inspection for a whole-file
-precondition. Signed packages and tracked or field-bearing target paragraphs are
+Indices start at zero. Signed packages and tracked or field-bearing target paragraphs are
 refused. This edits plain runs while retaining formatting and other package parts;
 it does not create Word Track Changes. `lxml` is installed by default.
 For `.md` and `.markdown`, use e.g. `{"op":"replace_section_body","section":"Status","text":"Approved"}`.

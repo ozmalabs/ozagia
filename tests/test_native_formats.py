@@ -3,6 +3,7 @@ import json
 from zipfile import ZipFile
 
 import pytest
+from review_helpers import reviewed
 
 from ozagia.core.memory import DevMemory, build_index
 from ozagia.edit.dispatch import CodeEditError, apply_edit_script
@@ -71,7 +72,7 @@ def test_provider_and_native_document(tmp_path, monkeypatch):
         "ops": [{"op": "rename", "id": "r", "before": "alpha", "after": "beta"}],
     }
     assert not apply_edit_script(tmp_path, edit)["applied"]
-    assert apply_edit_script(tmp_path, edit, write=True)["delta_point"]
+    assert apply_edit_script(tmp_path, reviewed(tmp_path,edit), write=True)["delta_point"]
     with pytest.raises(ValueError, match="stale"):
         mem.code_graph("src/library.example")
     mem.reingest(["src/library.example"])
@@ -79,7 +80,7 @@ def test_provider_and_native_document(tmp_path, monkeypatch):
     owned = create(model.current(graph), authority="graph")
     file.write_bytes(b"alpha")
     (tmp_path / "program.json").write_text(json.dumps(owned))
-    result = apply_edit_script(tmp_path, edit, write=True)
+    result = apply_edit_script(tmp_path, reviewed(tmp_path,edit), write=True)
     assert result["graph_head"] == json.loads((tmp_path / "program.json").read_text())["head"]
     assert file.read_bytes() == b"beta"
 
@@ -102,7 +103,7 @@ def test_word_and_markdown_transactions(tmp_path):
     }
     preview = mem.edit(script)
     assert not preview["applied"] and file.read_bytes() == original
-    applied = mem.edit({**script, "apply": True})
+    applied = mem.edit({**script, "review":preview["review"], "apply": True})
     assert applied["delta_point"] and applied["new_sha256"] == preview["new_sha256"]
     assert mem.file("report.docx")["runs"][0]["before"] == "New"
     with ZipFile(file) as z:
@@ -119,6 +120,6 @@ def test_word_and_markdown_transactions(tmp_path):
     preview = apply_edit_script(tmp_path, script)
     assert "Old" in markdown.read_text()
     assert apply_edit_script(
-        tmp_path, {**script, "base_sha256": preview["base_sha256"]}, write=True
+        tmp_path, {**script, "base_sha256": preview["base_sha256"],"review":preview["review"]}, write=True
     )["delta_point"]
     assert "New" in markdown.read_text()

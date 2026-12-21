@@ -196,7 +196,9 @@ class SplitProjectRunner(ProjectRunner):
         baseline_tree = self.tree(checkout)
         started = now_ms()
         clock = time.monotonic()
-        worker = worker_telemetry(self.execute(row, config, self.paused, checkout))
+        from ozagia.edit.governed import project_attempt
+        with project_attempt(self.intent,row['work_id'],attempt):
+            worker = worker_telemetry(self.execute(row, config, self.paused, checkout))
         elapsed = round((time.monotonic() - clock) * 1000)
         finished = now_ms()
         after = candidate(checkout)

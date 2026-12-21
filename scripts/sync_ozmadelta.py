@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 import subprocess
 
-REVISION = 'b8502b415cd5081ec548b8209c84f60227849dab'
+REVISION = '2f53eaa1d646ca7fe6b612bfa4f200b306dc1de2'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')
@@ -17,7 +17,8 @@ if args.check:
         raise SystemExit('OzmaDelta license drift')
 else:
     (target / 'LICENSE').write_bytes(license_text)
-pending = ['delta_projects', 'delta_intent', 'delta_temporal', 'code_languages', 'representations']
+pending = ['delta_projects', 'delta_intent', 'delta_temporal', 'capability_catalog', 'delta_edits',
+           'delta_workflow','coauthor','delta_docx','delta_word','delta_index']
 seen = set()
 while pending:
     name = pending.pop()

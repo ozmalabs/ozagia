@@ -302,7 +302,7 @@ _TOOLS: list[dict[str, Any]] = [
             "replace_node, insert_before_node, insert_after_node, delete_node, "
             "wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview "
             "by default; "
-            "set apply=true to write atomically (with a backup and journal "
+            "copy review and base_sha256 from preview and set apply=true to write atomically (with a backup and journal "
             "entry). A raw diff/patch is refused; `diff_view` is output only."),
         "inputSchema": _schema({
             "file": {"type": "string",
@@ -312,7 +312,8 @@ _TOOLS: list[dict[str, Any]] = [
             "graph_head": {"type":"string", "description":"Expected SDK head for rename/integer operations by node id."},
             "apply": {"type": "boolean", "default": False},
             "base_sha256": {"type": "string",
-                            "description": "Optional optimistic-concurrency check."},
+                            "description": "Required on apply: original revision from preview."},
+            "review": {"type":"string","description":"Required on apply: exact review pin from preview."},
             "cst_graph": {"type": "object",
                           "description": "Optional synthetic/post-parsed CstNode graph for .rs/.lua when tree-sitter is unavailable."},
             "task": {"type": "string",
@@ -2071,6 +2072,8 @@ class DevMemoryServer:
             script["cst_graph"] = a["cst_graph"]
         if a.get('graph_head'):
             script['graph_head']=a['graph_head']
+        if a.get('review'):
+            script['review']=a['review']
         with self._acting():
             return self.mem.edit(script, task=a.get("task"),
                                  diagnostics=a.get("diagnostics", False))

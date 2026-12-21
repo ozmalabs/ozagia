@@ -33,6 +33,8 @@ def edit(doc: dict, expected: str, operations: list[dict]) -> dict:
     tree = copy.deepcopy(current(doc, expected))
     touched = set()
     for op in operations:
+        if type(op) is not dict or set(op)!={'id','op','before','after'} or not all(isinstance(v,str) for v in op.values()):
+            raise ValueError('expected exact string token operation fields')
         key = op["id"]
         node = tree["nodes"].get(key)
         if not node or "data" not in node or key in touched:

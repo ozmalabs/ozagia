@@ -160,7 +160,7 @@ LSP document symbol hierarchy for a file.
 | `language` | string |  |  | — |
 ### `dev_edit`
 
-Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a text diff: Python (replace_symbol, replace_body, insert_import, replace_node, insert_before_node, insert_after_node, delete_node, wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview by default; set apply=true to write atomically (with a backup and journal entry). A raw diff/patch is refused; `diff_view` is output only.
+Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a text diff: Python (replace_symbol, replace_body, insert_import, replace_node, insert_before_node, insert_after_node, delete_node, wrap_node, ...), Markdown (section ops), DOCX (replace_run: paragraph, run, before, after), JSON (path ops). Preview by default; copy review and base_sha256 from preview and set apply=true to write atomically (with a backup and journal entry). A raw diff/patch is refused; `diff_view` is output only.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
@@ -168,7 +168,8 @@ Apply a GRAPH-ADDRESSED edit script. The ops are semantic, not a text diff: Pyth
 | `ops` | array | yes |  | Ordered semantic operations. |
 | `graph_head` | string |  |  | Expected SDK head for rename/integer operations by node id. |
 | `apply` | boolean |  | false | — |
-| `base_sha256` | string |  |  | Optional optimistic-concurrency check. |
+| `base_sha256` | string |  |  | Required on apply: original revision from preview. |
+| `review` | string |  |  | Required on apply: exact review pin from preview. |
 | `cst_graph` | object |  |  | Optional synthetic/post-parsed CstNode graph for .rs/.lua when tree-sitter is unavailable. |
 | `task` | string |  |  | Optional journal task label. |
 | `diagnostics` | boolean |  | false | set diagnostics=true to wait up to 8 s for language-server diagnostics on the edited file. Only after an applied write; skipped when no server is available. Ignored in preview. |

@@ -22,6 +22,7 @@ import re
 import stat
 import tempfile
 import time
+from contextvars import ContextVar
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -183,6 +184,9 @@ def write_source(root: str | Path, src: SourceFile, new_text: str, *,
     return write_bytes(root,src,encode_text(src,new_text),error_cls=error_cls)
 
 
+reviewed = ContextVar('reviewed',default=None)
+
+
 def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
                 error_cls: type[Exception]) -> str:
     """Back up the bytes that were read, then replace the file atomically.
@@ -190,6 +194,16 @@ def write_bytes(root: str | Path, src: SourceFile, data: bytes, *,
     Returns the backup path. Raises `error_cls` if the file changed on disk
     after it was read; the temp file is removed in that case.
     """
+    if pin:=reviewed.get():
+        if src.rel==pin[0]:
+            if src.sha256!=pin[1] or sha256_bytes(data)!=pin[2]:
+                raise error_cls('stale reviewed candidate')
+        elif src.rel=='program.json' and pin[3]:
+            import json
+            if json.loads(data)['head']!=pin[3]:
+                raise error_cls('stale graph candidate')
+        else:
+            raise error_cls('unexpected write outside reviewed resource')
     backup_dir = state_path(root, "edits", "backups")
     backup_dir.mkdir(parents=True, exist_ok=True)
     backup = None

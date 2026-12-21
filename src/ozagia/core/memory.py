@@ -4054,6 +4054,11 @@ class DevMemory:
                 ops=script.get("ops"),
                 base_sha256=result.get("base_sha256"),
                 new_sha256=result.get("new_sha256"),
+                delta_point=result.get('delta_point'),
+                resource_id=result.get('resource_id'),
+                execution=result.get('execution'),
+                verified=result.get('verified'),
+                observed_sha256=result.get('observed_sha256'),
                 backup=result.get("backup"),
                 diagnostics="requested" if diagnostics else "skipped",
             )
@@ -4499,6 +4504,10 @@ def _cmd_query(args: argparse.Namespace, mem: DevMemory) -> int:
         else:
             raise SystemExit("edit needs --script or --ops-json")
         script["file"] = args.file
+        if args.review:
+            script['review']=args.review
+        if args.base_sha256:
+            script['base_sha256']=args.base_sha256
         if args.apply:
             script["apply"] = True
         out = mem.edit(script, task=args.task,
@@ -4728,6 +4737,8 @@ def main(argv: list[str] | None = None) -> int:
                     help="JSON {file, base_sha256?, ops: [...]} (file overridden)")
     ed.add_argument("--ops-json", default=None,
                     help="inline JSON array of ops")
+    ed.add_argument('--review',help='candidate pin from preview, required on apply')
+    ed.add_argument('--base-sha256',help='original SHA-256 from preview, required on apply')
     ed.add_argument("--apply", action="store_true")
     ed.add_argument("--task", default=None,
                     help="journal task label")

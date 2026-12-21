@@ -7,6 +7,7 @@ Ocelot tree.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_memory
 import json
 import math
 from pathlib import Path
@@ -646,7 +647,7 @@ def test_process_root_override_acts_on_that_checkout(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="not a Python file"):
         DevMemory(out, tmp_path / "journal2.jsonl").ast("domains/only_here.py")
 
-    res = mem.edit({**ADD_EDIT_OPS, "apply": True})
+    res = reviewed_memory(mem, {**ADD_EDIT_OPS, "apply": True})
     assert res["applied"] is True
     assert "return a + b + 1" in (other / "domains" / "foo.py").read_text(
         encoding="utf-8")
@@ -834,10 +835,13 @@ def test_cli_root_flag_selects_the_checkout_that_is_edited(
     a_before = (snap_root / "domains" / "foo.py").read_text(encoding="utf-8")
     ops = json.dumps([{"op": "replace_body", "symbol": "add",
                        "text": "return a + b + 1"}])
+    from review_helpers import reviewed
+    pins=reviewed(target,{'file':'domains/foo.py','ops':json.loads(ops)})
     rc = dev_memory_main(["--dump", str(out),
                           "--journal", str(tmp_path / "journal.jsonl"),
                           "edit", "--file", "domains/foo.py",
                           "--ops-json", ops, "--apply",
+                          '--review',pins['review'],'--base-sha256',pins['base_sha256'],
                           "--root", str(target)])
     assert rc == 0
     printed = json.loads(capsys.readouterr().out)

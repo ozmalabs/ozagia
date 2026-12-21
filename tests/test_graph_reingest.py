@@ -7,6 +7,7 @@ type, target key) multisets.
 """
 from __future__ import annotations
 
+from review_helpers import reviewed_memory
 import json
 import os
 import random
@@ -460,7 +461,7 @@ def test_refresh_finds_changed_new_and_deleted(repo) -> None:
 def test_edit_returns_graph_delta(repo) -> None:
     root, dump = repo
     mem = _mem(dump, root)
-    res = mem.edit({"file": "pkg/b.py", "apply": True, "ops": [
+    res = reviewed_memory(mem, {"file": "pkg/b.py", "apply": True, "ops": [
         {"op": "replace_body", "symbol": "beta", "text": "return 3"}]})
     assert res.get("applied"), res
     gd = res["graph_delta"]
