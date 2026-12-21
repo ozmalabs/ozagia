@@ -3,6 +3,31 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'duplicate', 'omitted', 'changed', 'error', 'overlap'])
+def test_extra_sdk(fault):
+    from ozagia.core import sdk_optional as extra
+
+    prior = dict(passed=['existing'])
+    remaining = ['a', 'b', 'c', 'd', 'pending']
+    result = dict(passed=['existing', 'a', 'b', 'c', 'd'], errors=[], skipped=[])
+    if fault == 'duplicate':
+        result['passed'].append('existing')
+    elif fault == 'omitted':
+        result['passed'].pop()
+    elif fault == 'changed':
+        result['passed'][0] = 'unrelated'
+    elif fault == 'error':
+        result['errors'].append('a')
+    elif fault == 'overlap':
+        remaining.append('existing')
+    if fault == 'valid':
+        assert extra.coverage(prior, remaining, result) == dict(additional=remaining[:4], unique_passed=6,
+                                                               remaining_skips=['pending'])
+    else:
+        with pytest.raises(ValueError):
+            extra.coverage(prior, remaining, result)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'skipped', 'duplicate', 'version', 'modified'])
 def test_context_bridge(monkeypatch, fault):
     from ozagia.core import sdk_context_bridge as bridge
