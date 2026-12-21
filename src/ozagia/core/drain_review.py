@@ -433,6 +433,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_successors.audit(graph, impl, queue, read, complete=True)
     from ozagia.core import sdk_local_dispatch
     sdk_local_dispatch.audit(graph, impl, queue, read)
+    from ozagia.core import sdk_lost_ack
+    sdk_lost_ack.audit(graph, impl, queue, read)
     from ozagia.core import console_contract
     console_contract.audit(graph, impl, queue, read)
     from ozagia.core import storage_review

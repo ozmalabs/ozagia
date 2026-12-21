@@ -3,6 +3,35 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'mutated', 'replay', 'outcome', 'premature', 'fence'])
+def test_lost_ack(fault):
+    from ozagia.core import sdk_lost_ack as ack
+
+    evidence = {}
+    for name, version in [('before', 0), ('after', 1)]:
+        row = dict(nodes={'publish': 'running', 'consume': 'pending'}, version=version,
+                   body=ack.matrix.PATCH if version else None)
+        evidence[name] = dict(exit=41 + version, interrupted=dict(row, active=1, fence=1),
+                              reopened=dict(row, active=0, fence=2))
+    if fault == 'valid':
+        link = ack.summary('key', evidence)
+        assert not link['dispatch_authorized'] and link['acceptance'] is None
+        return
+    target = evidence['after']['reopened']
+    if fault == 'mutated':
+        target['body'] = None
+    elif fault == 'replay':
+        target['version'] = 2
+    elif fault == 'outcome':
+        target['nodes']['publish'] = 'succeeded'
+    elif fault == 'premature':
+        target['nodes']['consume'] = 'running'
+    else:
+        target['fence'] = 1
+    with pytest.raises(ValueError):
+        ack.summary('key', evidence)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'repeat', 'swapped', 'fence', 'missing', 'grant'])
 def test_local_dispatch(fault):
     from ozagia.core import sdk_local_dispatch as dispatch
