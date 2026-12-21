@@ -267,6 +267,10 @@ def main(argv=None):
             "page",
             "replace",
             "restore",
+            "backup",
+            "recover",
+            "send",
+            "receive",
             "standalone",
             "snapshot",
             "zfs-import",
@@ -279,6 +283,13 @@ def main(argv=None):
     parser.add_argument("--mode", choices=["shared", "independent"], default="independent")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--base-guid")
+    parser.add_argument(
+        "--links", action="store_true", help="Recreate safe relative symlinks during recovery"
+    )
+    parser.add_argument(
+        "--hardlinks", action="store_true", help="Recreate original hard link groups"
+    )
+    parser.add_argument("--max-bytes", type=int, help="Maximum incoming transfer size")
     parser.add_argument("--ref", default="HEAD")
     parser.add_argument("--remove", action="append", default=[])
     parser.add_argument("--remote", default="origin")
@@ -329,7 +340,39 @@ def main(argv=None):
             target = a.package if a.action == "zfs-import" else a.output
             if not target or target.resolve().is_relative_to(root):
                 raise ValueError("select destination outside source checkout")
-        if a.action in WORK_ACTIONS:
+        if a.action in ("backup", "recover", "send", "receive"):
+            from ._delta import ozmapack_backup as archive
+
+            if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
+                raise ValueError("unrestricted operator required")
+            if a.action != "backup" and not a.at:
+                raise ValueError("provide trusted head with --at")
+            if a.action == "backup":
+                result = archive.backup(
+                    root, a.package, alignment=a.alignment, shared=a.mode == "shared"
+                )
+            elif a.action == "receive":
+                if not a.max_bytes or a.package.resolve().is_relative_to(root):
+                    raise ValueError("provide --max-bytes and a destination outside --root")
+                result = archive.receive(
+                    sys.stdin.buffer, a.package, expected=a.at, max_bytes=a.max_bytes
+                )
+            else:
+                with Package.open(a.package) as p:
+                    if a.action == "send":
+                        archive.send(p, sys.stdout.buffer, expected=a.at)
+                        return 0
+                    if not a.output or a.output.resolve().is_relative_to(root):
+                        raise ValueError("choose a new --output outside --root")
+                    result = archive.recover(
+                        p,
+                        a.output,
+                        expected=a.at,
+                        mode=a.mode,
+                        links=a.links,
+                        hardlinks=a.hardlinks,
+                    )
+        elif a.action in WORK_ACTIONS:
             result = _workflow(a, root)
         elif a.action == "create":
             result = create(

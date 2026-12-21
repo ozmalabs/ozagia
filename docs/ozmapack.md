@@ -104,6 +104,30 @@ all history blocks into a new compact catalog, retaining internal content
 deduplication and explicit cross-package links. Use the SDK to supply external
 block readers and codec keys. No automatic fetching or key discovery.
 
+## Back up, transfer and recover a directory
+
+```sh
+ozagia-pack backup ../backup.ozma --root ./data
+# Save the reported head separately and set HEAD to that value.
+ozagia-pack send ../backup.ozma --at "$HEAD" | \
+  ozagia-pack receive ../received.ozma --at "$HEAD" --max-bytes 10737418240
+ozagia-pack recover ../received.ozma --at "$HEAD" --output ../restored
+```
+
+The example allows 10 GiB of incoming bytes. Choose a budget for your data.
+Use an authenticated channel and an independently trusted head. Transfer
+stages a full portable image with history on disk and works for source and
+binary packs too. It does not transport outer sealing or physical allocations.
+Keep backups on independent storage. Use a quiescent directory or snapshot.
+All hidden files and mounted subtrees are included. Special files fail backup.
+This profile preserves ordinary permissions, modification times, empty
+directories and file contents. It omits ownership, ACLs, xattrs and sparse
+layout. Linux recovery requires an absent destination outside `--root`.
+By default hard links become independent files and symlinks become target
+text. For trusted backups use `--hardlinks` and `--links` to restore topology;
+absolute and parent-traversing symlinks are rejected when recreating links.
+Use `--mode shared` on compatible aligned volumes for strict reflinks.
+
 ## ZFS sends
 
 ```sh

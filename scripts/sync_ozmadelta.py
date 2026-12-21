@@ -5,7 +5,7 @@ import ast
 from pathlib import Path
 import subprocess
 
-REVISION = 'a9ef8a858276bbd46c063111bd0aceaea7a7be68'
+REVISION = '45468eb85cff20b48126418cca21f5c13fc46f2d'
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('sdk', type=Path)
 parser.add_argument('--check', action='store_true')
@@ -19,7 +19,7 @@ else:
     (target / 'LICENSE').write_bytes(license_text)
 pending = ['delta_projects', 'delta_intent', 'delta_temporal', 'capability_catalog', 'delta_edits',
            'delta_workflow','coauthor','delta_docx','delta_word','delta_index',
-           'record_batch','resource_access','document_graph','edit_analysis','reasoning','ocelot_data','ozmapack','ozmapack_zfs','ozmapack_build']
+           'record_batch','resource_access','document_graph','edit_analysis','reasoning','ocelot_data','ozmapack','ozmapack_zfs','ozmapack_build','ozmapack_backup']
 seen = set()
 while pending:
     name = pending.pop()
