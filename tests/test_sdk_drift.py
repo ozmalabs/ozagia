@@ -3,6 +3,33 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['valid', 'missing', 'shifted', 'changed', 'replay'])
+def test_dispatch_proposal(fault):
+    from ozagia.core import sdk_dispatch_tests as dispatch
+
+    lines = ['\n'] * 224
+    lines[19] = '        verify(self.doc)\n'
+    for n in (100, 110, 143, 168):
+        lines[n-1] = '        verify(doc)\n'
+    for n in (209, 214, 220):
+        lines[n-1] = '        self.assertEqual(unit_observation(unit), {})\n'
+    lines[25] = '            verify(doc)\n'
+    if fault == 'missing':
+        lines[19] = '\n'
+    elif fault == 'shifted':
+        lines.insert(0, '\n')
+    elif fault == 'changed':
+        lines[208] = '        unit_observation(unit)\n'
+    source = ''.join(lines)
+    if fault == 'valid':
+        result = dispatch.propose(source)
+        assert 'def test_reference_dispatch' in result and '            verify(doc)\n' in result
+        assert result.count('self.observe_supported_unit(') == 3
+    else:
+        with pytest.raises(ValueError):
+            dispatch.propose(dispatch.propose(source) if fault == 'replay' else source)
+
+
 @pytest.mark.parametrize('fault', ['valid', 'mutated', 'replay', 'outcome', 'premature', 'fence'])
 def test_lost_ack(fault):
     from ozagia.core import sdk_lost_ack as ack
