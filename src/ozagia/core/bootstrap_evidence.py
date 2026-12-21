@@ -233,6 +233,7 @@ SUITES = {
         "tests/test_candidate_history.py::test_candidate_preparation",
         "tests/test_control_ledger.py::test_prepared_control",
         "tests/test_intent_review.py",
+        "tests/test_delta_portfolio.py",
         "tests/test_renewal_checks.py::test_renewal_completion_never_recreates_a_reservation",
         "tests/test_renewal_index.py::test_reviewed_publication_rechecks_evidence_before_rename",
         "tests/test_renewal_index.py::test_renewal_window_crossing",
@@ -300,7 +301,7 @@ EXPECTED = {
     "admission": 23,
     "scoped_journal": 12,
     "portfolio": 41,
-    "coordination": 928,
+    "coordination": 936,
     "recovery": 1,
     "writers": 9,
 }

@@ -16,12 +16,14 @@ from typing import Any
 def _parser(prog: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog=prog, description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
-    for command in ("graph", "brief", "impact"):
+    for command in ("graph", "brief", "impact", "delta"):
         item = sub.add_parser(command)
         if command == "brief":
             item.add_argument("task_id")
         elif command == "impact":
             item.add_argument("query")
+        elif command == 'delta':
+            item.add_argument('--sdk', required=True, type=Path, help='local SDK repository containing the reviewed revision')
         item.add_argument("--manifest", required=True, help="explicit local portfolio JSON manifest")
         item.add_argument("--access-root", help="state root containing the access registry")
         item.add_argument("--issuer", help="principal issuer; requires --subject and --access-root")
@@ -53,6 +55,9 @@ def run(argv: list[str] | None = None, *, prog: str = "ozagia portfolio") -> int
         result = graph
     elif args.command == "brief":
         result = portfolio.brief(graph, args.task_id)
+    elif args.command == 'delta':
+        from ozagia.core.delta_portfolio import project
+        result = dict(ok=True, **project(args.sdk, graph))
     else:
         result = portfolio.impact(graph, args.query)
     print(json.dumps(result, ensure_ascii=False, indent=2, sort_keys=True))

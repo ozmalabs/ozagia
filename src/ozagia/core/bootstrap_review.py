@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': '0a0089582a63f26aabd8c8c61579682145e6919f6da16442c6cdd0deb0caba20',
+    'coordination': '2cfd21b88f78c7ef48e9fa890d739a2757b8afee61addb0c5803eb28132b76a9',
 }
 
 
@@ -810,6 +810,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
         queue['intent_review'] = stages['intent_review']
+    if ready and 'delta_project' in stages:
+        queue['delta_project'] = stages['delta_project']
     if ready and 'media_change' in stages:
         queue['media_change'] = stages['media_change']
     if ready and 'media_handoff' in stages:
@@ -926,7 +928,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_meta_review', 'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack',
+DELIVERY_CLAIMS = frozenset({'delta_project', 'sdk_meta_review', 'sdk_receipt_tests', 'sdk_interaction_tests', 'sdk_stack',
                              'sdk_dispatch_tests', 'inventory_subject',
                              'sdk_lost_ack', 'sdk_local_dispatch',
                              'sdk_collaboration', 'sdk_authority', 'sdk_service', 'sdk_optional',
@@ -1045,6 +1047,9 @@ def audit_handover(folder, graph, bootstrap, stages, queue, review, read):
         from ozagia.core import transfer_review
         expected['transfer_review'] = transfer_review.audit(graph, queue, packet, check, read)
         audit_deliveries(graph, stages, queue, read)
+        if 'delta_project' in stages or 'delta_project' in queue:
+            from ozagia.core import delta_portfolio
+            delta_portfolio.audit(graph, stages, queue, read)
         if 'sdk_dispatch_tests' in stages or 'sdk_dispatch_tests' in queue:
             from ozagia.core import sdk_dispatch_tests
             sdk_dispatch_tests.audit(folder.parent, graph, stages, queue, read)

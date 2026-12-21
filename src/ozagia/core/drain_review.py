@@ -466,6 +466,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     plan_delivery.audit(graph, impl, queue, read)
     from ozagia.core import dependency_evidence, intent_review
     dependencies = intent_review.audit(state, graph, impl, queue, read)
+    from ozagia.core import delta_portfolio
+    delta_portfolio.audit(graph, impl, queue, read)
     if dependencies is not None:
         dependencies = dependency_evidence.audit_review(state, graph, impl, dependencies)
     from ozagia.core import consumer_intake, inventory_review, media_impact, media_regeneration, sdk_evidence
