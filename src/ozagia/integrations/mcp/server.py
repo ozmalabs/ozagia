@@ -225,6 +225,7 @@ _TOOLS: list[dict[str, Any]] = [
             "Set code_graph=true for an indexed OzmaDS document. For SDK representations, use action=capabilities to discover operations and fields, then dev_edit for previews or application."),
         "inputSchema": _schema({
             "action": {"type":"string","enum":["capabilities","inspect","graph","validate","observe","history","paragraphs","analysis"]},
+            "representation": {"type":"string", "description":"SDK representation for native JSON, e.g. ocelot-seed or ocelot-graph"},
             "code_graph": {"type":"boolean", "default":False},
             "path": {"type": "string",
                      "description": "Repo-relative path, e.g. domains/teach.py."},
@@ -2023,7 +2024,7 @@ class DevMemoryServer:
             return analyze(db,resource_id=rid)
         if 'action' in a:
             from ozagia.edit.representations import inspect
-            return inspect(self.mem.raw_repo_root,str(a['path']),a['action'])
+            return inspect(self.mem.raw_repo_root,str(a['path']),a['action'],fmt=a.get('representation'))
         if a.get('code_graph') is True:
             return self.mem.code_graph(str(a['path']))
         return self.mem.file(str(a["path"]))

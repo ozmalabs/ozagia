@@ -198,6 +198,7 @@ Everything the graph knows about one file: symbols, tests, imports/imported_by, 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
 | `action` | string |  |  | — |
+| `representation` | string |  |  | SDK representation for native JSON, e.g. ocelot-seed or ocelot-graph |
 | `code_graph` | boolean |  | false | — |
 | `path` | string | yes |  | Repo-relative path, e.g. domains/teach.py. |
 ### `dev_files_explain`

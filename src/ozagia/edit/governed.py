@@ -83,13 +83,13 @@ def observe(root, file):
         return None
 
 
-def snapshot(root, file, digest):
+def snapshot(root, file, digest, fmt=None):
     from .representations import inspect, resolve
     from ozagia.program_graph.syntax import suffixes
 
-    if resolve(file) is None and Path(file).suffix.lower() not in suffixes():
+    if resolve(file, fmt) is None and Path(file).suffix.lower() not in suffixes():
         return None
-    info = inspect(root, file)
+    info = inspect(root, file, fmt=fmt)
     if info["base_sha256"] != digest:
         raise CodeEditError("resource changed during graph capture")
     value = {
@@ -280,8 +280,9 @@ def _dispatch(root, script, write, apply):
     from .representations import capabilities, resolve
     from ozagia.program_graph.syntax import suffixes
 
+    fmt = script.get('representation')
     catalog = (
-        capabilities(file) if resolve(file) or Path(file).suffix.lower() in suffixes() else None
+        capabilities(file, fmt) if resolve(file, fmt) or Path(file).suffix.lower() in suffixes() else None
     )
     fields = {
         k: v for k, v in script.items() if k not in ("base_sha256", "review", "apply", "approvals")
@@ -312,7 +313,7 @@ def _dispatch(root, script, write, apply):
         raise CodeEditError("stale or missing review: supply base_sha256 and review from preview")
     voters = authority.approve(policy, pin, script)
     events = log(root)
-    before_graph = snapshot(root, file, base)
+    before_graph = snapshot(root, file, base, fmt)
     prepared = events.prepare(
         "local-editor",
         "local-pins-v1",
@@ -352,7 +353,7 @@ def _dispatch(root, script, write, apply):
         txn.reviewed.reset(token)
     try:
         digest = observe(root, file)
-        graph = snapshot(root, file, digest) if digest == candidate else None
+        graph = snapshot(root, file, digest, fmt) if digest == candidate else None
         if graph and before_graph and "document" in before_graph and "document" in graph:
             from .representations import paragraphs
 

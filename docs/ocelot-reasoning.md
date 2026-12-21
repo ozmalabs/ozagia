@@ -98,7 +98,48 @@ only explicit plan dependencies guarantee ordering and prerequisite handoff.
 Scheduling uses bounded graph findings and falls back to approved order when
 the index is absent or unreadable. Refresh the index after external changes.
 
-## Packaging and qualification
+## Authoring native graphs and seeds
+
+The SDK exposes `ozma_sdk.ocelot_data.Seed` and `Graph`. Use `Seed(raw)` or
+`Graph(raw)` to open native UTF-8 JSON, including graph snapshots from
+`Graph.from_dict(result['native_graph'])`. To author a seed:
+
+```python
+from ozma_sdk.ocelot_data import Seed, Graph
+
+base = Seed.create('review', depends_on=['shape_vocabulary'])
+seed = base.edit([{'op': 'append', 'section': 'nodes', 'item': {
+    'local_id': 1, 'type': 'Concept', 'attrs': {'name': 'review'}
+}}], expected=base.revision)
+graph = Graph.create()
+```
+
+`raw` preserves original bytes until a change; edits produce formatted JSON.
+`data` returns a detached dict. `Graph` uses integer IDs and `next_id`; seed
+edges use `{"local": 1}` or external selectors. Use `append`, guarded
+`replace`/`remove` (section, zero-based index and exact before object),
+`set_attrs`, `remove_node`, or seed `metadata`. Sections include nodes,
+edges, and for seeds, productions, rules and reflexes. Batch edits validate
+the final structure. External references, rule bodies, DSL types, production
+admission and runtime behavior still require Ocelot qualification. Do not
+execute untrusted graphs or manifests. The direct SDK byte ceiling is 256 MiB;
+large edits may consume several times that in memory. Representation previews
+are capped at 64 MiB. Very large resources omit the line diff.
+
+Ozagia detects `.ocgraph` and `.ocseed`. For existing JSON use
+`ozagia-edit --file seeds/review.json --representation ocelot-seed --action capabilities`
+or the same `representation` field in `dev_file`. Example edit script:
+
+```json
+{"file":"seeds/review.json","representation":"ocelot-seed",
+ "ops":[{"op":"set_attrs","id":1,"attrs":{"name":"reviewed"}}]}
+```
+
+Preview and apply with the normal review pins. Ordinary JSON retains its
+existing adapter. Graph snapshots and seed edits are data operations; they
+do not load executable rules into the agent.
+
+## Building the runtime
 
 The standard wheel ships a SHA-256-pinned Wasm profile and uses Wasmtime.
 Build the revision in `src/ozagia/integrations/ozma/ocelot.py` from Ocelot's

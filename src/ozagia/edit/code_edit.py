@@ -1218,6 +1218,7 @@ def main(argv: list[str] | None = None) -> int:
     location.add_argument('--moved-to',help='Record a completed external rename; requires --identity')
     location.add_argument('--retire',action='store_true',help='Retire a deleted binding; requires --identity')
     p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history','paragraphs'])
+    p.add_argument('--representation',help='Explicit SDK representation for native JSON inspection')
     mode.add_argument("--script",
                    help="JSON file: {file, base_sha256?, ops: [...]}")
     p.add_argument("--apply", action="store_true")
@@ -1275,7 +1276,7 @@ def main(argv: list[str] | None = None) -> int:
                     p.error('location changes require --identity')
                 result=governed.relocate(a.root,a.file,a.identity,a.moved_to)
             else:
-                result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity)
+                result=inspect(a.root,a.file,a.action or 'inspect',resource_id=a.identity,fmt=a.representation)
         else:
             script = json.loads(Path(a.script).read_text(encoding="utf-8"))
             if a.sign_as:

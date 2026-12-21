@@ -6,9 +6,11 @@ from ozagia.edit.code_edit import CodeEditError, FORBIDDEN_SCRIPT_KEYS
 from ozagia.integrations.ozma._delta import representations as sdk
 
 
-def resolve(file):
+def resolve(file, fmt=None):
     from ozagia.program_graph.syntax import suffixes
 
+    if fmt is not None:
+        return sdk.resolve(file, fmt=fmt)
     suffix = Path(file).suffix.lower()
     if (
         suffix
@@ -22,13 +24,13 @@ def resolve(file):
         raise CodeEditError(f"Invalid representation registration: {exc}") from exc
 
 
-def capabilities(file):
+def capabilities(file, fmt=None):
     from ozagia.integrations.ozma._delta import capability_catalog
     from ozagia.program_graph.syntax import suffixes
 
-    if resolve(file) is None and Path(file).suffix.lower() not in suffixes():
+    if resolve(file, fmt) is None and Path(file).suffix.lower() not in suffixes():
         raise CodeEditError("no SDK representation registered for this extension")
-    info = capability_catalog.describe(file, code_suffixes=suffixes())
+    info = capability_catalog.describe(sdk.representation_path(file, fmt), code_suffixes=suffixes())
     info["actions"].append("history")
     if Path(file).suffix.lower() in (".docx", ".md", ".markdown"):
         info["actions"].append("paragraphs")
@@ -41,8 +43,8 @@ def capabilities(file):
     return info
 
 
-def _read(root, file):
-    provider = resolve(file)
+def _read(root, file, fmt=None):
+    provider = resolve(file, fmt)
     if (
         file != file.strip()
         or txn.in_git_dir(file)
@@ -82,7 +84,7 @@ def paragraphs(root, file, digest, *, previous=None):
     return graph(file, src.raw, previous=previous)
 
 
-def inspect(root, file, action="inspect", *, resource_id=None):
+def inspect(root, file, action="inspect", *, resource_id=None, fmt=None):
     if action not in (
         "capabilities",
         "inspect",
@@ -94,7 +96,7 @@ def inspect(root, file, action="inspect", *, resource_id=None):
     ):
         raise CodeEditError("unknown representation operation")
     if action == "capabilities":
-        return capabilities(file)
+        return capabilities(file, fmt)
     from . import governed
     from ozagia.integrations.ozma._delta import capability_catalog
     from ozagia.program_graph.syntax import suffixes
@@ -103,22 +105,24 @@ def inspect(root, file, action="inspect", *, resource_id=None):
     prior = governed.history(governed.database(root), file, resource_id=resource_id)
     if action == "history":
         return prior
-    src = _read(root, file)
+    src = _read(root, file, fmt)
     if action == "paragraphs":
         return paragraphs(root, file, src.sha256)
 
     def wrap(graph, revision, authority):
-        return capability_catalog.envelope(
-            file,
+        result = capability_catalog.envelope(
+            sdk.representation_path(file, fmt),
             revision,
             graph,
             authority=authority,
             resource_id=prior.get("active_id"),
             code_suffixes=suffixes(),
         )
+        result['resource']['path'] = file
+        return result
 
     try:
-        if resolve(file) is None:
+        if resolve(file, fmt) is None:
             from ozagia.program_graph.native import document
             from ozagia.program_graph._sdk import current, project
 
@@ -139,7 +143,7 @@ def inspect(root, file, action="inspect", *, resource_id=None):
                 "drift": drift,
                 "capabilities": capabilities(file),
             }
-        resource = sdk.Resource(src.rel, src.raw)
+        resource = sdk.Resource(src.rel, src.raw, fmt=fmt)
         if action == "validate":
             return {"valid": resource.validate(), "revision": src.sha256}
         return {
@@ -147,7 +151,7 @@ def inspect(root, file, action="inspect", *, resource_id=None):
             "base_sha256": src.sha256,
             **wrap(resource.graph(), resource.revision, "source"),
             "format": resource.provider.name,
-            "capabilities": capabilities(file),
+            "capabilities": capabilities(file, fmt),
         }
     except Exception as exc:
         raise CodeEditError(str(exc)) from exc
@@ -161,10 +165,11 @@ def edit(root, script, *, write):
     for key in FORBIDDEN_SCRIPT_KEYS:
         if key in script:
             raise CodeEditError(f"raw {key!r} is forbidden")
-    src = _read(root, script["file"])
+    fmt = script.get('representation')
+    src = _read(root, script["file"], fmt)
     txn.check_base(src, script.get("base_sha256"), CodeEditError)
     try:
-        resource = sdk.Resource(src.rel, src.raw)
+        resource = sdk.Resource(src.rel, src.raw, fmt=fmt)
         data, report = resource.preview(script.get("ops"), expected=src.sha256)
     except Exception as exc:
         raise CodeEditError(str(exc)) from exc

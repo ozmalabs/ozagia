@@ -121,3 +121,35 @@ def test_ready_order(tmp_path, monkeypatch):
     assert order_ready(tmp_path, tasks, rows) == rows
     build_index(tmp_path, tmp_path / ".ozagia/graph.json", include_git=False)
     assert order_ready(tmp_path, tasks, rows) == rows[::-1]
+
+
+@pytest.mark.parametrize(
+    "file,seed", [("seeds/sample.json", True), ("sample.ocseed", True), ("sample.ocgraph", False)]
+)
+def test_native_authoring(tmp_path, file, seed):
+    from ozagia.integrations.ozma._delta.ocelot_data import Seed, Graph
+    from ozagia.edit.dispatch import apply_edit_script
+    from ozagia.edit import governed, representations
+    from ozagia.integrations.ozma._delta.delta_edits import graph_at
+
+    resource = Seed.create("sample") if seed else Graph.create()
+    governed.create_file(tmp_path, file, resource.raw)
+    item = {"type": "Concept", "attrs": {"name": "alpha"}}
+    if seed:
+        item["local_id"] = 0
+    script = {"file": file, "ops": [{"op": "append", "section": "nodes", "item": item}]}
+    if file.endswith(".json"):
+        script["representation"] = "ocelot-seed"
+    preview = apply_edit_script(tmp_path, script, write=False)
+    assert (tmp_path / file).read_bytes() == resource.raw
+    script.update({k: preview[k] for k in ("base_sha256", "review")})
+    applied = apply_edit_script(tmp_path, script, write=True)
+    assert type(resource)((tmp_path / file).read_bytes()).node(0)["attrs"]["name"] == "alpha"
+    assert representations.inspect(tmp_path, file, fmt=script.get("representation"))["graph"][
+        "native"
+    ]["nodes"]
+    history = representations.inspect(tmp_path, file, "history")["history"]
+    assert graph_at(governed.database(tmp_path), file, history[0]["point"], phase="observed")[
+        "graph"
+    ]["native"]["nodes"]
+    assert applied["applied"]

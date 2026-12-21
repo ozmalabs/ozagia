@@ -109,7 +109,7 @@ def _apply(root,script,*,write):
             return apply_native(root,script,write=write)
     if script.get('graph_head'):
         raise CodeEditError('graph_head requires a registered code language')
-    if representations.resolve(file):
+    if representations.resolve(file, script.get('representation')):
         return representations.edit(root,script,write=write)
     if kind == "python":
         engine = _python_engine(root, script)
