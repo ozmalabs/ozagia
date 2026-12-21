@@ -35,7 +35,7 @@ from ozagia.edit.cst import apply_cst_edit_script
 from ozagia.edit.rust_edit import SYMBOL_OPS as _RUST_SYMBOL_OPS
 from ozagia.edit.rust_edit import apply_rust_edit_script
 from ozagia.edit.json_edit import apply_json_edit_script
-from ozagia.edit.markdown import apply_markdown_edit_script
+from ozagia.edit import representations
 from ozagia.adapters import registry
 
 __all__ = ["CodeEditError", "apply_edit_script", "adapter_for"]
@@ -45,10 +45,8 @@ def adapter_for(file: str) -> str:
     suffix = Path(str(file or "")).suffix.lower()
     if suffix == ".py":
         return "python"
-    if suffix in (".md", ".markdown"):
-        return "markdown"
-    if suffix == '.docx':
-        return 'docx'
+    if provider := representations.resolve(str(file or '')):
+        return provider.name
     if suffix == ".json":
         return "json"
     if suffix in (".tf", ".tofu", ".hcl"):
@@ -99,7 +97,8 @@ def apply_edit_script(root: str | Path, script: dict[str, Any], *,
             ledger=Ledger(path)
             result['delta_point']=ledger.append('ozagia:edits','ozagia-edit/1',{
                 'path':result['file'],'before':result['base_sha256'],'after':result['new_sha256'],
-                'format':result.get('format','source'),'operations':script['ops'],'backup':result.get('backup')})
+                'format':result.get('format','source'),'operations':script['ops'],'backup':result.get('backup'),
+                **{k:result[k] for k in ('observed_sha256','verified','observation_error','graph_head') if k in result}})
         except Exception as exc:
             result['delta_error']=str(exc)
     return result
@@ -119,16 +118,13 @@ def _apply(root,script,*,write):
             return apply_native(root,script,write=write)
     if script.get('graph_head'):
         raise CodeEditError('graph_head requires a registered code language')
-    if kind == 'docx':
-        from ozagia.edit.word import edit
-        return edit(root, script, write=write)
+    if representations.resolve(file):
+        return representations.edit(root,script,write=write)
     if kind == "python":
         engine = _python_engine(root, script)
         if engine is not None:
             return engine(root, script, write=write)
         return apply_python_edit(root, script, write=write)
-    if kind == "markdown":
-        return apply_markdown_edit_script(root, script, write=write)
     if kind == "json":
         return apply_json_edit_script(root, script, write=write)
     if kind == "hcl":

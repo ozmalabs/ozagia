@@ -190,10 +190,11 @@ Input schema: `{"type": "object", "properties": {}, "required": [], "additionalP
 
 ### `dev_file`
 
-Everything the graph knows about one file: symbols, tests, imports/imported_by, docs, known failures and recent commits. DOCX returns editable paragraph runs with zero-based addresses and base_sha256. Set code_graph=true to read an indexed OzmaDS document and its revision.
+Everything the graph knows about one file: symbols, tests, imports/imported_by, docs, known failures and recent commits. DOCX returns editable paragraph runs with zero-based addresses and base_sha256. Set code_graph=true for an indexed OzmaDS document. For SDK representations, use action=capabilities to discover operations and fields, then dev_edit for previews or application.
 
 | parameter | type | required | default | description |
 |---|---|---|---|---|
+| `action` | string |  |  | — |
 | `code_graph` | boolean |  | false | — |
 | `path` | string | yes |  | Repo-relative path, e.g. domains/teach.py. |
 ### `dev_files_explain`

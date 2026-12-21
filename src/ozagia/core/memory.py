@@ -2871,11 +2871,12 @@ class DevMemory:
         return native_graph.load(self.raw_repo_root,attrs['path'],attrs['code_graph'],MAX_PARSE_BYTES)
 
     def file(self, path: str) -> dict[str, Any]:
-        if Path(path).suffix.lower()=='.docx':
-            from ozagia.edit.word import inspect_runs
+        from ozagia.edit import representations
+        if representations.resolve(path) and Path(path).suffix.lower() not in ('.md','.markdown'):
             from ozagia.edit.code_edit import CodeEditError
             try:
-                return {'ok':True,'format':'docx',**inspect_runs(self.raw_repo_root,path)}
+                item=representations.inspect(self.raw_repo_root,path)
+                return {'ok':True,**item,**({'runs':item['graph']['runs']} if item['format']=='docx' else {})}
             except (CodeEditError,OSError) as exc:
                 return {'ok':False,'error':str(exc)}
         nid = self._file_node(path)

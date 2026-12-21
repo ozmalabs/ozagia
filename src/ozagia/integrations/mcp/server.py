@@ -222,8 +222,9 @@ _TOOLS: list[dict[str, Any]] = [
             "Everything the graph knows about one file: symbols, tests, "
             "imports/imported_by, docs, known failures and recent commits. "
             "DOCX returns editable paragraph runs with zero-based addresses and base_sha256. "
-            "Set code_graph=true to read an indexed OzmaDS document and its revision."),
+            "Set code_graph=true for an indexed OzmaDS document. For SDK representations, use action=capabilities to discover operations and fields, then dev_edit for previews or application."),
         "inputSchema": _schema({
+            "action": {"type":"string","enum":["capabilities","inspect","graph","validate","observe","history"]},
             "code_graph": {"type":"boolean", "default":False},
             "path": {"type": "string",
                      "description": "Repo-relative path, e.g. domains/teach.py."},
@@ -2009,6 +2010,9 @@ class DevMemoryServer:
                                            limit=a.get("limit", 20))}
 
     def _file(self, a: dict[str, Any]) -> Any:
+        if 'action' in a:
+            from ozagia.edit.representations import inspect
+            return inspect(self.mem.raw_repo_root,str(a['path']),a['action'])
         if a.get('code_graph') is True:
             return self.mem.code_graph(str(a['path']))
         return self.mem.file(str(a["path"]))

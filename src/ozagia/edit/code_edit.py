@@ -1193,21 +1193,30 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
     p = argparse.ArgumentParser(description="graph-addressed code and document edits")
     p.add_argument("--root", default=str(Path(__file__).resolve().parent.parent))
-    p.add_argument("--script", required=True,
+    mode=p.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--file',help='inspect an SDK representation')
+    p.add_argument('--action',choices=['capabilities','inspect','graph','validate','observe','history'])
+    mode.add_argument("--script",
                    help="JSON file: {file, base_sha256?, ops: [...]}")
     p.add_argument("--apply", action="store_true")
     p.add_argument("--pretty", action="store_true")
     a = p.parse_args(argv)
-    script = json.loads(Path(a.script).read_text(encoding="utf-8"))
+    if a.file and a.apply or a.script and a.action:
+        p.error('use --action with --file and --apply with --script')
     try:
         from ozagia.edit.dispatch import apply_edit_script as dispatch
-        result = dispatch(a.root, script, write=a.apply)
+        if a.file:
+            from ozagia.edit.representations import inspect
+            result=inspect(a.root,a.file,a.action or 'inspect')
+        else:
+            script = json.loads(Path(a.script).read_text(encoding="utf-8"))
+            result = dispatch(a.root, script, write=a.apply)
     except CodeEditError as e:
         print(json.dumps({"ok": False, "error": str(e)},
                          indent=2 if a.pretty else None))
         return 1
     print(json.dumps(result, indent=2 if a.pretty else None))
-    return 0
+    return 1 if result.get('ok') is False or result.get('valid') is False else 0
 
 
 if __name__ == "__main__":

@@ -11,6 +11,27 @@ ships with Ozagia and runs locally without network access or installation flags.
 
 ### Native graphs and document editing
 
+Discover the operations available for a file with `dev_file` (`path` and
+`action: "capabilities"`) or the CLI:
+
+```bash
+ozagia-edit --root . --file report.md --action capabilities
+ozagia-edit --root . --file report.md --action inspect
+ozagia-edit --root . --file report.md --action history
+```
+
+`inspect`, `graph` and `observe` return the current graph and revision.
+`validate` checks provider readability or code projection consistency. `history`
+lists the latest 100 local edit receipts for the current path. Preview with
+`dev_edit` or `--script`, then pass the preview's `base_sha256` when applying.
+Document writes report `verified` after reading back the actual bytes.
+
+Markdown and Word use the bundled SDK representation registry. Other trusted
+packages can register `ozma.representation.v1` entry points for new extensions
+without changing Ozagia. Restart after installation. Providers run in-process;
+only install trusted code. Existing code and reserved adapter extensions take
+precedence. See the [provider contract and example](https://github.com/ozmalabs/ozma-sdk/blob/b8502b4/docs/representation-providers.md).
+
 The ordinary index records an OzmaDS `org.ozma.data.code-graph/1` head for
 supported source files under the parse limit. `dev_file` exposes `attrs.code_graph`;
 use `code_graph: true` or `DevMemory.code_graph(path)` for the validated document.
