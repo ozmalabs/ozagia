@@ -270,14 +270,19 @@ def test_approve_rejects_same_worker_verifier_before_journal_authorization(tmp_p
             self.directory = type(self).directory
 
         def inspect(self, _intent):
-            return {'work': [
+            rows = [
                 {'work_id': task_id, 'kind': 'task', 'project_ref': 'project-1',
                  'details': {'milestone_id': milestone_id}, 'depends_on': []},
                 {'work_id': sibling_id, 'kind': 'task', 'project_ref': 'project-1',
                  'details': {'milestone_id': milestone_id}, 'depends_on': sibling_dependencies},
                 {'work_id': milestone_id, 'kind': 'milestone', 'project_ref': 'project-1',
                  'depends_on': [task_id, sibling_id]},
-            ], 'attempts': []}
+            ]
+            for row in rows:
+                row.update(title=row['work_id'], revision_hash=policy['revision'])
+                row.setdefault('details', {})
+            return {'work': rows, 'attempts': [], 'intent': {'revision_hash': policy['revision'],
+                                                           'requested_outcome': 'fixture'}}
 
         def append_event(self, *_args, **_kwargs):
             self.events.append(_args)

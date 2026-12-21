@@ -269,6 +269,10 @@ Reference: [ozagia-hooks](cli/ozagia-hooks.md).
 
 Delegates every argument to `python -m ozagia.federation_cli` (its own `--help` shows the flags).
 
+## `ozagia portfolio`
+
+Delegates every argument to `python -m ozagia.portfolio_cli` (its own `--help` shows the flags).
+
 ## `ozagia profile`
 
 Delegates every argument to `python -m ozagia.profile_cli` (its own `--help` shows the flags).
@@ -3121,7 +3125,7 @@ usage: ozagia mesh prune [-h] [--root ROOT] [--json] [--harness HARNESS]
 
 ```
 usage: ozagia outcomes [-h]
-                       {recover,show,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
+                       {recover,show,delta,list,events,evidence,attempt,quota,telemetry-config-check,telemetry-baseline-review,telemetry-estimator-inputs,return-to-work,advisory-timeout,advisory-timeout-scan,calendar-import,calendar-due,calendar-notify-local,calendar-notify-due-local,calendar-notify-supervise-local,calendar-notification-reconcile,forecast,work-add,work-interrupt,work-cancel-request,work-cancel-finalize,work-retry,workflow-set,workflow-branch-gate,consultation-respond,consultation-status,consultation-gate,decision-record,workflow-branch-select,consultation-resolve,expertise-define,expertise-export,expertise-signature,expertise-import,expertise-fetch,expertise-list,expertise-check,expertise-activate,expertise-revoke,expertise-score,project-scope-grant,project-scope-revoke,settings-preview,settings-gate,settings-apply,settings-rollback,effect,effect-local,reconcile,validate,measurement,measure} ...
 ```
 
 ### `ozagia outcomes recover`
@@ -3156,6 +3160,23 @@ usage: ozagia outcomes show [-h] [--root ROOT] [--state-dir STATE_DIR] [--json]
 | `--state-dir` |  |  |  | explicit outcome state directory |
 | `--json` |  |  |  | print versioned JSON |
 | `--events-limit` | int |  | 50 | recent event rows (default 50) |
+
+### `ozagia outcomes delta`
+
+```
+usage: ozagia outcomes delta [-h] [--root ROOT] [--state-dir STATE_DIR] [--json]
+                             intent
+```
+
+| argument | type | values | required | help |
+|---|---|---|---|---|
+| `intent` |  |  | yes | intent id |
+
+| option | type | values | default | help |
+|---|---|---|---|---|
+| `--root` |  |  |  | repository root |
+| `--state-dir` |  |  |  | explicit outcome state directory |
+| `--json` |  |  |  | print versioned JSON |
 
 ### `ozagia outcomes list`
 

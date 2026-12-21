@@ -4,7 +4,7 @@
 
 Generated from the code by `scripts/docs/generate_docs.py`: the command inventory from `[project.scripts]`, the command pages from each module's argparse tree, the MCP pages from the server's tool lists, and the configuration page from the settings registry. Regenerate after changing any of them.
 
-## Commands (40)
+## Commands (41)
 
 | command | what it does | reference |
 |---|---|---|
@@ -48,6 +48,7 @@ Generated from the code by `scripts/docs/generate_docs.py`: the command inventor
 | `ozagia-eval-benchmarks` | Hugging Face benchmark ingestion and retrieval verification. | [cli/ozagia-eval-benchmarks.md](cli/ozagia-eval-benchmarks.md) |
 | `ozagia-bench` | ozagia.eval.bench — timing bench for the warm repo index. | [cli/ozagia-bench.md](cli/ozagia-bench.md) |
 | `ozagia-profile` | Join profiler/telemetry artifacts to the repository graph | [cli/ozagia-profile.md](cli/ozagia-profile.md) |
+| `ozagia-recipe` | Convert DeepSeek API requests and render V4/V4.1 prompts. | [cli/ozagia-recipe.md](cli/ozagia-recipe.md) |
 
 ## MCP tools
 

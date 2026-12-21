@@ -186,8 +186,10 @@ class Admission:
                            unit=STEP_UNIT, windows=windows, required_window_ids=required, now_ms=now)
                 reservation = key
             self.check()
+            baseline = self.store.delta_head(self.intent_id)
             attempt = self.store.start_attempt(self.intent_id, work_id, revision_hash=self.revision,
-                                               worker_ref=worker_id, quota_reservation_id=reservation)
+                                               worker_ref=worker_id, quota_reservation_id=reservation,
+                                               baseline_ref=baseline)
         except OutcomeError:
             self.store.transition_work(self.intent_id, work_id, 'cancelled', expected_state='queued',
                                        reason='Worker admission changed before dispatch')

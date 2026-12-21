@@ -20,6 +20,8 @@ import contextlib
 import base64
 import hashlib
 import json
+import logging
+import sqlite3
 import os
 import secrets
 import stat
@@ -1164,6 +1166,18 @@ class OutcomeStore:
             "path": self.journal.as_posix(),
         }
 
+    def delta_head(self, intent_id: str | None = None) -> str | None:
+        """Catch up the local Delta history after recovery or import without starting a worker."""
+        from ozagia.integrations.ozma.outcome_delta import project
+        with _locked(self.directory):
+            scan = self._scan()
+            if scan.torn_bytes:
+                raise OutcomeStoreError('Recover the torn outcome journal before synchronizing OzmaDelta.')
+            try:
+                return project(self.directory, S.replay_records(scan.records).records, intent=intent_id)
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                raise OutcomeStoreError(f'Cannot synchronize OzmaDelta: {exc}') from exc
+
     # -- write execution -------------------------------------------------
 
     def _request_matches(self, record: R.OutcomeRecord,
@@ -1270,6 +1284,12 @@ class OutcomeStore:
                 new_records.append(record)
                 previous = record.record_hash
             _append_locked(self.journal, new_records)
+            # Journal commit wins. A crash here is recoverable from its validated prefix.
+            from ozagia.integrations.ozma.outcome_delta import project
+            try:
+                project(self.directory, state.records)
+            except (OSError, sqlite3.Error, ValueError) as exc:
+                logging.getLogger(__name__).warning('Outcome committed; OzmaDelta catch-up required: %s', exc)
         return _WriteResult(new_records, False, state, truncated)
 
     # -- intent lifecycle ------------------------------------------------

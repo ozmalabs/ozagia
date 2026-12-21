@@ -1,5 +1,42 @@
 # Unattended project pilot
 
+## Native OzmaDelta
+
+Every outcome journal append also projects the validated event into the bundled
+OzmaDelta ledger in `outcomes/ozmadelta.sqlite3`. Each intent has its own causal
+chain. Keep this private database and its SQLite side files under the same access
+controls as the journal. The JSONL journal remains the recovery authority. If a
+projection fails after commit, Ozagia logs a warning; `OutcomeStore.delta_head()`
+and subsequent writes catch up from the journal. Never repeat a worker effect to
+repair a projection. Project dispatch requires a successful synchronization.
+
+Both serial and split runners require the approved project graph before claiming
+work. Approval pins the intent revision, work definitions, policy and dependencies.
+Older approvals acquire a binding on first use. Ozagia maps the intent to an
+objective, tasks and milestone to pinned requests, and native verification records
+to satisfaction evidence. The milestone requires all approved tasks. A modified
+receipt or parked candidate blocks synchronization even after restart. Approval,
+quota, pause, workspace and verification checks still apply.
+
+With the controller stopped, inspect or rebuild the approved projection without
+launching workers:
+
+```sh
+python -m ozagia.harness.project_runner delta --root ROOT --policy POLICY
+```
+
+The JSON includes the immutable baseline, attempt and result points, native states,
+queued dependency-ready work, dependency schedule and workspace comparison. The
+schedule uses phase limits in seconds. It describes prerequisites; readiness does
+not grant a quota reservation or authorize execution. The command takes the same
+exclusive controller lock as `run` and may write derived state.
+
+`scripts/sync_ozmadelta.py /path/to/ozma-sdk --check` compares the offline binding
+against the pinned Git revision. Refresh it by updating the revision and running
+the same command without `--check`. Change the shared modules upstream.
+
+## Operation
+
 `python -m ozagia.harness.project_runner` runs a bounded batch of pre-approved
 tasks in an isolated checkout. It uses the native outcomes journal for project
 links, dependency readiness, attempt generations, quota reservations, control

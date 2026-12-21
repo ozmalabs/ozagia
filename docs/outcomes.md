@@ -1,5 +1,13 @@
 # Durable outcome journal
 
+OzmaDelta is built in. Every committed outcome event is projected to a local
+ledger point with the previous point of that intent as its causal parent.
+`ozagia outcomes delta INTENT --json` catches up older journals and returns the
+current point. A torn journal must be recovered explicitly. Terminal workers pin
+the intent point at admission; unattended project workers pin the approved
+[project baseline](unattended_project_runner.md#native-ozmadelta). No SDK install,
+network service or policy flag is required.
+
 Status: Stage 1 complete for the local slice (S1-A store, S1-B
 effects/validation/gates, S1-C view/CLI, S1-D integration). This documents the
 library contract and the disposable-Git exit proof of

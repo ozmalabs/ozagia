@@ -269,6 +269,8 @@ def _add_commands(parser: argparse.ArgumentParser) -> None:
     show = _common(sub.add_parser(
         "show", help="show one intent as ozagia.outcomes.view.v1"))
     show.add_argument("intent", help="intent id")
+    delta = _common(sub.add_parser('delta', help='synchronize and show the OzmaDelta point for an intent'))
+    delta.add_argument('intent', help='intent id')
     show.add_argument("--events-limit", type=int, default=DEFAULT_EVENTS,
                       help=f"recent event rows (default {DEFAULT_EVENTS})")
     listing = _common(sub.add_parser(
@@ -1656,6 +1658,8 @@ def render_text(payload: dict[str, Any]) -> str:
         return (f"forecast {payload['forecast_id']} recorded for "
                 f"{payload['intent_id']}; deadline estimate={estimate}; "
                 f"duplicate={payload['duplicate']}")
+    if payload.get('schema') == 'ozagia.outcomes.delta.v1':
+        return f"{payload['intent_id']} OzmaDelta {payload['point']}"
     if kind == "effect_reconciliation":
         effect = payload["effect"]
         return (f"{effect['intent_id']} effect {effect['effect_key']} "
@@ -1809,6 +1813,10 @@ def run(args: argparse.Namespace) -> int:
                     "torn_bytes": preview["torn_bytes"],
                     "recovered": False, "applied": False,
                 }
+        elif args.action == 'delta':
+            store.inspect(args.intent)
+            payload = {'schema': 'ozagia.outcomes.delta.v1', 'intent_id': args.intent,
+                       'point': store.delta_head(args.intent)}
         elif args.action == "show":
             payload = view(args.intent, store,
                            events_limit=args.events_limit)

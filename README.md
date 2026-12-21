@@ -5,6 +5,10 @@ agents: index a repository into typed nodes (files, symbols, tests, docs,
 imports, call edges), keep it current while the agent edits, and put it in the
 agent's path. MIT licensed.
 
+Ozagia uses [OzmaDelta](docs/unattended_project_runner.md#native-ozmadelta) for
+outcome history, project dependencies and verified completion. The SDK binding
+ships with Ozagia and runs locally without network access or installation flags.
+
 Status: alpha. The library, the MCP server, the OpenCode capture plugin and
 the agent harnesses work; the Claude Code, Codex and Kiro hooks are implemented
 but untested against a live host. Measurements are in `docs/results/`; plans in `docs/plans/`; release sequencing

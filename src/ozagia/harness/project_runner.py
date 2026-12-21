@@ -20,6 +20,7 @@ from ozagia.core.outcomes.quota import active_hard_window_ids, admit_work, settl
 from ozagia.harness.coordinator import Assignment, Coordinator, WorkerCancellation
 from ozagia.harness.coordinator_admission import Admission
 from ozagia.harness import repair_contract
+from ozagia.integrations.ozma import project_delta
 
 ACTOR = 'local-project-runner'
 UNIT = 'runner-seconds'
@@ -187,6 +188,9 @@ class ProjectRunner:
                              'work_id': work_id, 'note': note})
 
     def claim(self, work_id, units):
+        projection = project_delta.sync(self)
+        if work_id not in projection['ready'] or not projection['workspace_matches']:
+            raise ValueError('OzmaDelta prerequisite or workspace check failed.')
         now = time.time_ns() // 1_000_000
         window = dict(self.policy['window'], observed_at_ms=now)
         if active_hard_window_ids(self.store.materialize(), at_ms=now) - {window['window_id']}:
@@ -201,6 +205,7 @@ class ProjectRunner:
             raise ValueError('Paused after reservation; reconcile before issuing another claim.')
         attempt = self.store.start_attempt(self.intent, work_id, worker_ref=ACTOR, lease_generation=generation,
                                            lease_ref=reservation, assignment_ref=self.policy['policy_id'],
+                                           baseline_ref=projection['baseline'],
                                            revision_hash=self.revision, quota_reservation_id=reservation)
         return attempt, reservation
 
@@ -248,6 +253,8 @@ class ProjectRunner:
                                                      for ref in row['evidence_refs']],
                                       require_current_evidence=True)
             self.settle(reservation, 1)
+        if milestone['work_id'] not in project_delta.sync(self)['results']:
+            return 'blocked: OzmaDelta milestone is unverified'
         return ('complete' if milestone['state'] in {'queued', 'completed'}
                 else 'blocked: milestone requires review')
 
@@ -418,7 +425,7 @@ def validate_distinct_worker_verifier(policy, root):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry'])
+    parser.add_argument('op', choices=['approve', 'run', 'pause', 'resume', 'retry', 'delta'])
     parser.add_argument('--renew-from', type=Path, help='approve a split policy differing only in its quota window')
     parser.add_argument('--repair-retrofit', action='store_true',
                         help='with --renew-from, also approve repair contracts, a new verifier, and a bounded attempt limit')
@@ -510,6 +517,9 @@ def main(argv=None):
     store.directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (store.directory / 'project-runner.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.op == 'delta':
+            print(json.dumps(project_delta.sync(runner), sort_keys=True))
+            return 0
         if args.op == 'approve':
             if candidate(root) != policy['baseline']:
                 raise ValueError('Current checkout does not match the proposed baseline.')
@@ -551,7 +561,9 @@ def main(argv=None):
                 prior_verifiers = {**approvals[-1].get('prior_verifiers', {}), old['policy_id']: old['verify_sha256']}
                 for prior in prior_policies:
                     prior_verifiers.setdefault(prior, old['verify_sha256'])
+            definition = project_delta.definition(runner, detail)
             runner.log('authorization', {
+                'delta_definition': project_delta.fingerprint(definition),
                 'policy': policy['policy_id'], 'tasks': list(runner.tasks),
                 'milestone': policy['milestone'], 'inference_slots': policy.get('inference_slots', 1),
                 'verifier_slots': policy.get('verifier_slots', 1), 'split': 'inference_slots' in policy,
