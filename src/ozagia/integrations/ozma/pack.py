@@ -269,6 +269,7 @@ def main(argv=None):
             "restore",
             "backup",
             "recover",
+            "squashfs",
             "send",
             "receive",
             "standalone",
@@ -283,6 +284,22 @@ def main(argv=None):
     parser.add_argument("--mode", choices=["shared", "independent"], default="independent")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--base-guid")
+    parser.add_argument(
+        "--layout",
+        choices=["backup", "binary", "pack"],
+        default="backup",
+        help="SquashFS directory, target programs or embedded compact pack",
+    )
+    parser.add_argument("--target", help="Binary layout ELF target, e.g. aarch64-linux")
+    parser.add_argument(
+        "--sd", action="store_true", help="Wrap SquashFS in a one-partition MBR disk image"
+    )
+    parser.add_argument(
+        "--block-size", type=int, default=131072, help="SquashFS block size in bytes"
+    )
+    parser.add_argument(
+        "--compression", choices=["gzip", "xz", "lz4", "zstd", "lzo", "none"], default="gzip"
+    )
     parser.add_argument(
         "--links", action="store_true", help="Recreate safe relative symlinks during recovery"
     )
@@ -340,7 +357,7 @@ def main(argv=None):
             target = a.package if a.action == "zfs-import" else a.output
             if not target or target.resolve().is_relative_to(root):
                 raise ValueError("select destination outside source checkout")
-        if a.action in ("backup", "recover", "send", "receive"):
+        if a.action in ("backup", "recover", "send", "receive", "squashfs"):
             from ._delta import ozmapack_backup as archive
 
             if os.environ.get("OZAGIA_EDIT_TICKET") or authority.policy(root):
@@ -364,6 +381,24 @@ def main(argv=None):
                         return 0
                     if not a.output or a.output.resolve().is_relative_to(root):
                         raise ValueError("choose a new --output outside --root")
+                    if a.action == "squashfs":
+                        from ._delta import ozmapack_squashfs
+
+                        result = ozmapack_squashfs.export(
+                            p,
+                            a.output,
+                            expected=a.at,
+                            layout=a.layout,
+                            target=a.target,
+                            sd=a.sd,
+                            compression=a.compression,
+                            block_size=a.block_size,
+                            alignment=4096 if a.alignment is None else a.alignment,
+                            max_bytes=a.max_bytes,
+                            links=a.links,
+                        )
+                        print(json.dumps(result, sort_keys=True))
+                        return 0
                     result = archive.recover(
                         p,
                         a.output,

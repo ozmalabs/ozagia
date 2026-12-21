@@ -128,6 +128,30 @@ text. For trusted backups use `--hardlinks` and `--links` to restore topology;
 absolute and parent-traversing symlinks are rejected when recreating links.
 Use `--mode shared` on compatible aligned volumes for strict reflinks.
 
+## Read-only SquashFS and SD images
+
+On Linux install `squashfs-tools` on the build host. Choose a codec supported
+by the device kernel. Supply the trusted package head as `HEAD`.
+
+```sh
+ozagia-pack squashfs ../backup.ozma --at "$HEAD" --output ../data.squashfs \
+  --compression gzip --block-size 65536 --max-bytes 67108864
+ozagia-pack squashfs ../backup.ozma --at "$HEAD" --sd --output ../data.img
+unsquashfs -s -offset 1048576 ../data.img
+```
+
+The default layout projects a backup as ordinary files, including hard links.
+Use `--links` for safe relative symlinks. `--layout binary --target aarch64-linux`
+selects programs from a matching binary release into `/bin`. `--layout pack`
+embeds `/content.ozma` with history. Output is plaintext. Ownership becomes
+root, timestamps become zero, and xattrs are omitted. Keep the original pack.
+
+`--sd` adds an MBR and one Linux partition at the larger of 1 MiB and
+`--alignment`. The receipt gives the byte offset, size and SHA-256. Use a
+raw filesystem for existing partitions or board-specific layouts. The tool
+creates files only. No bootloader, writable overlay or device flashing is
+included. Verify the receipt and test on the intended board before deployment.
+
 ## ZFS sends
 
 ```sh
