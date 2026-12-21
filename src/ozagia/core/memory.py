@@ -3329,6 +3329,7 @@ class DevMemory:
                 "invariants": invariant_context,
                 "budget": {"mode": mode, "budget_tokens": int(budget_tokens),
                            "estimated_tokens": total_tokens + invariant_tokens + reasoning_cost,
+                           "reasoning_tokens": reasoning_cost,
                            "items": len(picked),
                            "invariants": len(selected_invariants)}}
         if reasoning_cost or reasoning.get("status") == "unavailable":

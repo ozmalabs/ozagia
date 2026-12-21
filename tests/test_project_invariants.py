@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from ozagia.core.memory import DevMemory, build_index
@@ -124,8 +125,9 @@ checks = ["tests/test_world.py"]
                          for item in context["items"])
     assert invariant_info["invariants"]
     assert invariant_info["estimated_tokens"] > 0
+    assert budget["reasoning_tokens"] == memory._estimate_tokens(json.dumps(context["reasoning"]))
     assert budget["estimated_tokens"] == (
-        snippet_tokens + invariant_info["estimated_tokens"])
+        snippet_tokens + invariant_info["estimated_tokens"] + budget["reasoning_tokens"])
     assert budget["estimated_tokens"] <= budget["budget_tokens"]
 
 
