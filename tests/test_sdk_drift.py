@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['first', 'second', 'future', 'missing', 'modified', 'duplicate'])
+def test_successor_selection(fault):
+    from ozagia.core import sdk_successors as successor
+
+    paths = [f'test_{i}.py' for i in range(40)]
+    rev = successor.SECOND if fault == 'second' else successor.FIRST
+    if fault == 'future':
+        rev = 'a' * 40
+    elif fault == 'missing':
+        paths.pop()
+    elif fault == 'modified':
+        paths[0] = 'test_delta_etcd_live.py'
+    elif fault == 'duplicate':
+        paths[0] = paths[1]
+    if fault in ('first', 'second'):
+        selected = successor.selection(rev, paths)
+        assert len(selected) == (58 if fault == 'first' else 64)
+        assert ('conformance/suites/python/test_delta_sharepoint.py' in selected) == (fault == 'second')
+    else:
+        with pytest.raises(ValueError):
+            successor.selection(rev, paths)
+
+
 @pytest.mark.parametrize('fault', ['same', 'advanced', 'absent', 'invalid'])
 def test_service_history(fault):
     from ozagia.core import sdk_history as history

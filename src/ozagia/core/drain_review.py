@@ -429,6 +429,8 @@ def audit(state, portfolio, snapshot, runtime, observed):
     sdk_tip.audit(graph, impl, queue, read, state)
     from ozagia.core import sdk_history
     sdk_history.audit(graph, impl, queue, read, complete=True)
+    from ozagia.core import sdk_successors
+    sdk_successors.audit(graph, impl, queue, read, complete=True)
     from ozagia.core import console_contract
     console_contract.audit(graph, impl, queue, read)
     from ozagia.core import storage_review
