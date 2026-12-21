@@ -3,6 +3,29 @@ import pytest
 from ozagia.core import sdk_drift as m
 
 
+@pytest.mark.parametrize('fault', ['matched', 'advanced', 'missing', 'symbolic', 'indirect', 'invalid', 'replay'])
+def test_sdk_tip(tmp_path, fault):
+    from ozagia.core import sdk_tip as tip
+
+    path = tmp_path / 'main'
+    if fault == 'indirect':
+        path.symlink_to(tmp_path / 'absent')
+    elif fault != 'missing':
+        path.write_text({'advanced': 'b' * 40, 'symbolic': 'ref: refs/heads/main',
+                         'invalid': 'abc'}.get(fault, tip.REV) + '\n')
+    value = tip.observe(path)
+    assert tip.report(value)['status'] == {'matched': 'compared', 'replay': 'compared',
+                                          'advanced': 'revision_review_required'}.get(fault, 'tracking_unavailable')
+    if value == tip.REV:
+        with pytest.raises(ValueError):
+            tip.summary('key', value, tip.report(None))
+    else:
+        assert tip.summary('key', value, tip.report(value))['acceptance'] is None
+    if fault == 'replay':
+        with pytest.raises(ValueError):
+            tip.summary('key', 'a' * 40, tip.report('b' * 40))
+
+
 @pytest.mark.parametrize('fault', ['valid', 'skipped', 'missing', 'duplicate', 'replay', 'authority'])
 def test_provider_matrix(tmp_path, monkeypatch, fault):
     from hashlib import sha256

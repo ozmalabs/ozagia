@@ -211,7 +211,7 @@ INVENTORIES = {
     'scoped_journal': '09941886e7602ea3b7e963d840c88d5f84dc1d63603eab58da95615c4b9c760f',
     'portfolio': '3a834ee80258ed99c49456b592099049f79cd7e7de93cf3a5cc375e90f6bb341',
     'recovery': '24440a4dcb3c92f30d1ba85bc84619df5b5d394790caa853357ac6c166915f61',
-    'coordination': 'd04aea4747158c40534c664d5bcbdf95cd0a8cb1a0209033330d89f4723f2a96',
+    'coordination': '66ded5ffa60de720032eee23b3628dc2d1224b8c886a159694fe5be40abb8aef',
 }
 
 
@@ -784,6 +784,8 @@ def decision_queue(work, stages, report, packet, check):
         queue['sdk_range'] = stages['sdk_range']
     if ready and 'sdk_provider_matrix' in stages:
         queue['sdk_provider_matrix'] = stages['sdk_provider_matrix']
+    if ready and 'sdk_tip' in stages:
+        queue['sdk_tip'] = stages['sdk_tip']
     if ready and 'plan_delivery' in stages:
         queue['plan_delivery'] = stages['plan_delivery']
     if ready and 'intent_review' in stages:
@@ -902,7 +904,7 @@ def read_pair(state):
     return queue, summary
 
 
-DELIVERY_CLAIMS = frozenset({'sdk_provider_matrix', 'sdk_range', 'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
+DELIVERY_CLAIMS = frozenset({'sdk_tip', 'sdk_provider_matrix', 'sdk_range', 'sdk_minimum', 'sdk_base_ci', 'sdk_integration'})
 
 
 def publish_pair(work, graph, queue, summary):
@@ -939,6 +941,9 @@ def publish_review(work, stages, report, packet, check, brief=None):
 
 def audit_deliveries(graph, stages, queue, read):
     """Reconstruct each published claim, including while other jobs remain pending."""
+    if 'sdk_tip' in stages or 'sdk_tip' in queue:
+        from ozagia.core import sdk_tip
+        sdk_tip.audit(graph, stages, queue, read)
     if 'sdk_provider_matrix' in stages or 'sdk_provider_matrix' in queue:
         from ozagia.core import sdk_provider_matrix
         sdk_provider_matrix.audit(graph, stages, queue, read)
