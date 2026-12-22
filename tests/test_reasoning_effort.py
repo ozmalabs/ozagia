@@ -69,3 +69,62 @@ def test_retry_adapts_without_extra_turns_or_permission_changes(tmp_path, monkey
     assert calls[0][1] == calls[1][1]
     record = json.loads((tmp_path / (worker + '.json')).read_text())
     assert [d['effort'] for d in record['reasoning_decisions']] == ['low', 'medium']
+
+
+def test_fresh_verification_retry_uses_trusted_signal(tmp_path, monkeypatch):
+    levels = []
+
+    def turn(state, exe, options, prompt, emit, *, env, **kwargs):
+        levels.append(effort(env))
+        emit('Tool', {'name': 'edit', 'status': 'completed', 'title': 'example.py'})
+        emit('Ozagia', 'Done.')
+        return 0
+
+    monkeypatch.setattr(coordinator, 'run_turn', turn)
+    c = coordinator.Coordinator('stub', ['--model', reasoning.GLIMMER], lambda *_: None,
+                                coordinator.WorkerCancellation(), tmp_path)
+    for retry in (False, True):
+        c.run(coordinator.Assignment('Example', 'Add a CLI flag'), 'diagnostic: deadlock',
+              'implementation', None, bounded=True, verification_retry=retry)
+    assert levels == ['low', 'medium']
+
+
+@pytest.mark.parametrize('request_text,enabled,interactive,model', [
+    ('Design a distributed scheduler', '1', True, reasoning.ASTRA),
+    ('Escalate: diagnose the failed build', '1', True, reasoning.ASTRA),
+    ('Change a design token', '1', True, reasoning.GLIMMER),
+    ('Design a distributed scheduler', '0', True, reasoning.GLIMMER),
+    ('Design a distributed scheduler', '1', False, reasoning.GLIMMER),
+])
+def test_interactive_astra_route(tmp_path, monkeypatch, request_text, enabled, interactive, model):
+    from ozagia.harness.agent_workflow import AgentWorkflow
+    from ozagia.harness.terminal_workspace import Workspace
+    monkeypatch.setenv('OZAGIA_ASTRA_ROUTING', enabled)
+    def plan(self, request, **kwargs):
+        assert self.model == model
+        assert self.model_options(self.planner)[1] == model
+        raise ValueError('routing observed')
+    monkeypatch.setattr(coordinator.Coordinator, 'plan', plan)
+    flow = AgentWorkflow(Workspace(tmp_path), 'stub', ['--model', reasoning.GLIMMER],
+                         lambda *_: None, interactive_routing=interactive)
+    with pytest.raises(ValueError, match='routing observed'):
+        flow.submit('/coordinate ' + request_text)
+
+
+def test_rejected_plan_escalates_without_changing_worker(tmp_path, monkeypatch):
+    calls = []
+    def turn(state, exe, options, prompt, emit, *, env, **kwargs):
+        calls.append((options[1], 'providers' in json.loads(env['OPENCODE_CONFIG_CONTENT'])))
+        state.session = 'ses_test'
+        emit('Step', {'tokens': {'input': 42, 'output': 20}})
+        emit('Ozagia', 'invalid' if len(calls) == 1 else json.dumps(dict(
+            goal='Inspect code', kind='investigation', workers=[dict(title='Inspect', task='Inspect code', steps=2)],
+            follow_up=None, boundary=None)))
+        return 0
+    monkeypatch.setattr(coordinator, 'run_turn', turn)
+    c = coordinator.Coordinator('stub', ['--model', reasoning.GLIMMER], lambda *_: None,
+                                coordinator.WorkerCancellation(), tmp_path)
+    c.enable_routes({'escalation': reasoning.ASTRA})
+    assert c.plan('Inspect code').model == reasoning.GLIMMER
+    assert calls == [(reasoning.GLIMMER, True), (reasoning.ASTRA, False)]
+    assert c.planning_checkpoint is None and c.model_options(c.planner)[1] == reasoning.GLIMMER

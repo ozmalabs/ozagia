@@ -266,7 +266,7 @@ class Screen:
             return
         workflow = AgentWorkflow(self.workspace, self.exe, self.options, lambda event, data: self.events.put((event, data)),
                                  session_id=self.session_id, cancellation=self.cancellation,
-                                 messages=tuple(self.messages), report_context=self.report_context)
+                                 messages=tuple(self.messages), report_context=self.report_context, interactive_routing=True)
         self.worker = threading.Thread(target=self.work, args=(workflow, request, follow_up), daemon=True)
         self.save_session()
         self.worker.start()

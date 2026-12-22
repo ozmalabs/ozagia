@@ -167,7 +167,7 @@ def main(argv: list[str]) -> int:
             if request:
                 messages.append(('You', request))
                 AgentWorkflow(workspace, exe, options, render, session_id=session_id,
-                              messages=tuple(messages)).submit(request)
+                              messages=tuple(messages), interactive_routing=True).submit(request)
         except (OSError, ValueError, OutcomeError) as exc:
             print('Could not complete the request:', display(exc))
         except (EOFError, KeyboardInterrupt):

@@ -81,7 +81,30 @@ def structured_read(name, raw):
     return normalize_read(args)
 
 
-def local_read(root, paths, args):
+def scoped_reads(root, paths, text):
+    """Recover one complete batch or return no results. Keep one shared excerpt budget."""
+    start = '<atem:function_calls>'
+    if len(text) > 8192 or not 1 <= text.count(start) <= 3:
+        return []
+    prefix, *blocks = text.split(start)
+    requests = [parse_read((prefix if i == 0 else '') + start + block) for i, block in enumerate(blocks)]
+    if not all(requests):
+        return []
+    seen = set()
+    results = []
+    for args in requests:
+        key = (Path(root).resolve() / args['path'], args.get('offset', 1))
+        if key in seen:
+            return []
+        seen.add(key)
+        output = local_read(root, paths, args, budget=12000 // len(requests))
+        if not output:
+            return []
+        results.append(output)
+    return results
+
+
+def local_read(root, paths, args, *, budget=12000):
     """Only explicitly scoped files. No globs, links, directories or protected paths."""
     root = Path(root).resolve()
     path = root / args['path']
@@ -112,7 +135,7 @@ def local_read(root, paths, args):
     for i, line in enumerate(lines[start:start + min(args.get('limit', 200), 200)], start + 1):
         rendered = f'{i}: {line}'
         size += len(rendered) + 1
-        if size > 12000:
+        if size > budget:
             break
         excerpt.append(rendered)
     if lines and not excerpt:

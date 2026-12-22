@@ -3726,6 +3726,8 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                                    "/api/instruction/confirm",
                                    "/api/system/inference/select",
                                    "/api/system/inference/opencode/select",
+                                   "/api/system/inference/mesh/preview",
+                                   "/api/system/inference/mesh/select",
                                   "/auth/logout"):
                 self._method_not_allowed()
                 return
@@ -3853,6 +3855,34 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                              "the work item could not be added")
 
     def _dispatch_write(self, path: str, payload: Any, caller: _Caller) -> Any:
+        if path in {'/api/system/inference/mesh/preview', '/api/system/inference/mesh/select'}:
+            state = self.server.state
+            _require_system(caller)
+            _named_principal(caller)
+            if caller.mode != 'oidc' or not _server_writes(state):
+                raise RequestError(403, 'assurance_unavailable', 'A writable named session is required.')
+            preview = path.endswith('/preview')
+            keys = {'policy', 'expected'} | ({'task', 'input', 'output'} if preview else {'binding_digest'})
+            if not isinstance(payload, dict) or set(payload) != keys or not isinstance(payload['policy'], dict):
+                raise RequestError(400, 'invalid_policy', 'Send a complete policy and revision.')
+            bridge = _bridge_or_404(state)
+            current = _run_call(bridge.mesh_settings, 'inference_preferences')
+            if current['revision'] != payload['expected']:
+                raise RequestError(409, 'inference_changed', 'Reload the current mesh policy.')
+            plan = dict(binding=[current['mesh'], current['principal']], expected=current['revision'], policy=payload['policy'])
+            digest = gate_policy.digest({'kind': 'mesh_preferences', **plan})
+            if preview:
+                if not isinstance(payload['task'], str) or any(type(payload[k]) is not int or payload[k] < 1 for k in ('input','output')):
+                    raise RequestError(400, 'invalid_demand', 'Specify a task and positive token limits.')
+                route = None if payload['task'] == '' else _run_call(bridge.mesh_settings, 'inference_route_preview', task=payload['task'],
+                                  input=payload['input'], output=payload['output'], policy=payload['policy'],
+                                  deadline_ms=int(time.time()*1000)+60000)
+                return dict(route=route, binding_digest=digest, reauth_ready=state.oidc.has_reauth(caller.session.session_id, digest))
+            if payload['binding_digest'] != digest:
+                raise RequestError(409, 'inference_changed', 'Review the mesh policy again.')
+            _note_assurance(assurance_level='reauthenticate', binding_digest=digest)
+            _require_reauth(state, caller, 'reauthenticate', digest)
+            return _run_call(bridge.mesh_settings, 'set_inference_preferences', **plan)
         if path == "/api/system/inference/opencode/select":
             state = self.server.state
             _require_system(caller)
@@ -4040,6 +4070,11 @@ class _ConsoleHandler(BaseHTTPRequestHandler):
                     "writes": _server_writes(state), "registry_editable": state.manage_registry,
                     "projects": len(state.projects), "runner_journals": len(state.runner_projects),
                 })
+                return
+            if path == '/api/system/inference/mesh':
+                _only(params, set())
+                _require_system(caller)
+                self._send_json(HTTPStatus.OK, _run_call(_bridge_or_404(self.server.state).mesh_settings, 'inference_preferences'))
                 return
             if path == "/api/system/inference":
                 _only(params, set())

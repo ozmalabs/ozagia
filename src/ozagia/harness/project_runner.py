@@ -493,9 +493,10 @@ def main(argv=None):
             from ozagia.edit.governed import project_work
             with issue(checkout or root,project_work.get(),config['paths'],config['edit_seconds'],origin=root) as ticket:
                 coordinator.edit_ticket=ticket
+                prior = runner.prior_verification(row['work_id'])
                 _, status, _, worker_id = coordinator.run(
-                    Assignment(row['title'], task, 8), runner.prior_verification(row['work_id']),
-                    'implementation', None, bounded=True,
+                    Assignment(row['title'], task, 8, id=row['work_id'], depends_on=tuple(row['depends_on'])), prior,
+                    'implementation', None, bounded=True, verification_retry=bool(prior),
                     edit_paths=tuple(config['paths']), cwd=checkout)
             telemetry = worker_telemetry(
                 store.directory / 'coordinator-workers', worker_id, status)

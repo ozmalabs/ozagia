@@ -622,6 +622,7 @@ class RunBridge:
                 "model": _text(model, 200) if isinstance(model, str) else None,
                 "active_profile": inference.get("profile_id") if isinstance(inference, dict) else None,
                 "startup": _inference_view(status.get("startup_inference")),
+                "mesh_settings": status.get("mesh_settings") is True,
                 "selection": _inference_view(inference),
                 "opencode_model_editable": status.get("opencode_model_editable") is True,
                 "active_session": status.get("active_session") if isinstance(status.get("active_session"), str)
@@ -632,6 +633,12 @@ class RunBridge:
                               "model": _text(row.get("model"), 200) or None,
                               "revision": _text(row.get("revision"), 64)}
                              for row in profiles[:32] if isinstance(row, dict)] if isinstance(profiles, list) else []}
+
+    def mesh_settings(self, operation, **fields):
+        reply = self._rpc(operation, **fields)
+        if reply.get('ok') is not True:
+            raise RunError(409, 'mesh_unavailable', 'Check mesh settings, route availability and the current revision.')
+        return {k: v for k, v in reply.items() if k != 'ok'}
 
     def opencode_inference(self) -> dict[str, Any]:
         reply = self._rpc("opencode_inference")

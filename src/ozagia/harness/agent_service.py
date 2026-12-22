@@ -18,7 +18,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from ozagia.config import state_dir
-from ozagia.core.inference_profiles import MODEL, MODEL_ROLES, load_profiles
+from ozagia.core.inference_profiles import MODEL, MODEL_ROLES, load_profiles, routing
 from ozagia.core.mesh import MeshError
 from ozagia.core.outcomes import OutcomeError
 from ozagia.harness.agent_workflow import AgentWorkflow
@@ -58,7 +58,8 @@ def worker_activity(activity):
 
 
 class AgentService:
-    def __init__(self, root, exe, options, *, profiles=None, profile=None, model_path=None):
+    def __init__(self, root, exe, options, *, profiles=None, profile=None, model_path=None, inference_mesh=None):
+        self.inference_mesh = inference_mesh
         self.root, self.exe, self.options = root, exe, options
         self.profiles = profiles or {}
         self.model_path = model_path
@@ -146,7 +147,8 @@ class AgentService:
             timer.start()
         try:
             AgentWorkflow(workspace, self.exe, self.role_models or self.options, emit, session_id=session,
-                          cancellation=cancellation, messages=tuple(messages)).submit(request, prompt=prompt)
+                          cancellation=cancellation, messages=tuple(messages),
+                          interactive_routing=self.profile is None).submit(request, prompt=prompt)
             record['state'] = 'interrupted' if cancellation.requested else 'finished'
         except (OSError, ValueError, OutcomeError) as exc:
             if not cancellation.requested:
@@ -236,7 +238,7 @@ class AgentService:
                 or any(not isinstance(value, str) or not MODEL.fullmatch(value) or '/' not in value
                        for value in roles.values())):
             raise ValueError('Invalid saved OpenCode role assignments.')
-        self.role_models = roles
+        self.role_models = routing.setup(roles=roles)['roles']
         self.selection_epoch = data['revision']
         self.startup_inference = self.inference()
 
@@ -258,6 +260,27 @@ class AgentService:
             return self._list()
         if op == 'opencode_inference':
             return inventory(self.exe, self.root)
+        if op in ('inference_preferences', 'set_inference_preferences', 'inference_route_preview'):
+            if self.inference_mesh is None:
+                raise ValueError('No inference mesh bound to this service.')
+            with self.lock:
+                if op == 'inference_route_preview':
+                    from ozagia.core.models import load_settings
+                    try:
+                        return self.inference_mesh.preview(task=request.get('task'),
+                            input_limit=request.get('input'), output_limit=request.get('output'),
+                            deadline_ms=request.get('deadline_ms'), settings=load_settings(self.root),
+                            policy=request.get('policy'))
+                    except LookupError as exc:
+                        raise ValueError('No eligible inference route') from exc
+                if op == 'inference_preferences':
+                    return dict(self.inference_mesh.settings(), mesh=self.inference_mesh.mesh,
+                                principal=self.inference_mesh.principal)
+                if request.get('binding') is not None and request['binding'] != [self.inference_mesh.mesh, self.inference_mesh.principal]:
+                    raise ValueError('Inference mesh changed.')
+                if self.active or self.stopping or 'expected' not in request:
+                    raise ValueError('Idle service and expected settings revision required.')
+                return self.inference_mesh.save(request.get('policy'), request['expected'])
         bound = op == 'submit_bound'
         if bound:
             if 'expected_inference' not in request:
@@ -286,6 +309,7 @@ class AgentService:
                     roles.pop(role, None)
                 else:
                     roles[role] = model
+                roles = routing.setup(roles=roles)['roles']
                 save_record(self.model_path, {'model': None, 'role_models': roles, 'revision': uuid4().hex})
                 self.load_model_selection()
                 return {'inference': self.inference()}
@@ -315,6 +339,7 @@ class AgentService:
                 return {'protocol': PROTOCOL, 'release': self.release, 'draining': self.draining,
                         'root': str(self.root), 'active_session': self.active[0] if self.active else None,
                         'inference': self.inference(),
+                        'mesh_settings': self.inference_mesh is not None,
                         'startup_inference': self.startup_inference,
                         'inference_profiles': list(self.profiles.values()),
                         'opencode_model_editable': self.model_path is not None and not self.profiles,
@@ -485,7 +510,7 @@ def ensure_service(root, resolve_executable, *, wait=5):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='ozagia agent-service')
-    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'tui', 'list'))
+    parser.add_argument('op', choices=('serve', 'status', 'drain', 'resume', 'stop', 'submit', 'session', 'cancel', 'mesh', 'tui', 'list', 'inference_preferences', 'set_inference_preferences', 'inference_route_preview'))
     parser.add_argument('text', nargs='?')
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--session')
@@ -493,6 +518,8 @@ def main(argv=None):
     parser.add_argument('--model')
     parser.add_argument('--inference-profiles', type=Path, help='operator-defined inference profile catalog (JSON)')
     parser.add_argument('--inference-profile', help='profile ID to select at launch')
+    parser.add_argument('--mesh-settings', type=Path, help='private inference owner database for local preferences and previews')
+    parser.add_argument('--mesh-name', help='operator-selected mesh for settings')
     parser.add_argument('--manage-opencode-model', action='store_true',
                         help='allow reviewed OpenCode model selection for this Ozagia service')
     parser.add_argument('--timeout-seconds', type=int, help='cancel a submitted turn after this many seconds')
@@ -500,6 +527,9 @@ def main(argv=None):
     root = args.root.resolve()
     path = service_path(root)
     try:
+        if (args.mesh_settings is not None or args.mesh_name is not None) and (
+                args.op != 'serve' or args.mesh_settings is None or not args.mesh_name):
+            raise ValueError('Use --mesh-settings and --mesh-name together on serve.')
         if args.manage_opencode_model and (args.op != 'serve' or args.inference_profiles or args.inference_profile or args.model):
             raise ValueError('Browser model selection requires serve without host model or catalog flags.')
         if args.inference_profiles is not None or args.inference_profile is not None:
@@ -528,10 +558,21 @@ def main(argv=None):
                 raise ValueError('The selected inference profile is not in the catalog.')
             model = profile['model'] if profile is not None else args.model
             model_path = path.parent / 'opencode-model.json' if args.manage_opencode_model else None
+            mesh = None
+            if args.mesh_settings is not None:
+                from ozagia.integrations.ozma.inference_mesh import local_settings
+                mesh = local_settings(root, args.mesh_settings, args.mesh_name)
             serve(path, AgentService(root, exe, ['--model', model] if model else [], profiles=profiles,
-                                     profile=profile, model_path=model_path))
+                                     profile=profile, model_path=model_path, inference_mesh=mesh))
             return 0
-        reply = call(path, args.op, session=args.session, request=args.text, timeout_seconds=args.timeout_seconds)
+        if args.op in ('set_inference_preferences', 'inference_route_preview'):
+            payload = json.loads(args.text or '{}')
+            allowed = {'policy', 'expected'} if args.op == 'set_inference_preferences' else {'task','input','output','deadline_ms','policy'}
+            if not isinstance(payload, dict) or set(payload) - allowed:
+                raise ValueError('Unexpected inference settings fields.')
+            reply = call(path, args.op, **payload)
+        else:
+            reply = call(path, args.op, session=args.session, request=args.text, timeout_seconds=args.timeout_seconds)
     except (OSError, ValueError) as exc:
         reply = {'ok': False, 'error': str(exc)}
     print(json.dumps(reply, ensure_ascii=False))
