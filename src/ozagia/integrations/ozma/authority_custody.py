@@ -20,6 +20,11 @@ def validate_accounts(accounts):
 
 def prepare(directory, role, accounts, *, create=False):
     """Create once or reopen a role-bound Ed25519 seed. Return public data only."""
+    key = _key(directory, role, accounts, create=create)
+    return dict(role=role, uid=accounts[role], key=key.public_key().public_bytes_raw().hex())
+
+
+def _key(directory, role, accounts, *, create=False):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
     validate_accounts(accounts)
@@ -58,13 +63,66 @@ def prepare(directory, role, accounts, *, create=False):
                 require(
                     loaded.public_key().public_bytes_raw() == key.public_key().public_bytes_raw()
                 )
-            return dict(
-                role=role, uid=accounts[role], key=loaded.public_key().public_bytes_raw().hex()
-            )
+            return loaded
         finally:
             os.close(key_fd)
     finally:
         os.close(fd)
+
+
+def sign_inventory(
+    directory, role, accounts, request, *, delegation, parent, clock, reviewed_digest
+):
+    """Run in the custodian process after independently reviewing the exact request."""
+    from copy import deepcopy
+    from .local_authority import delta_events, digest
+
+    request = deepcopy(request)
+    require(
+        role in ("designation", "review")
+        and set(request) == {"role", "delegation", "evidence", "record"}
+        and request["role"] == role
+        and digest(request) == reviewed_digest
+    )
+    record = request["record"]
+    grant = delegation["ref"]
+    policy = grant["policy"]
+    who = policy[role]
+    ref = record["ref"]
+    now = clock()
+    require(
+        request["delegation"] == delegation["point"]
+        and record["scope"] == policy["scope"]
+        and label(who["principal"])
+        and (parent is None) == (role == "designation")
+        and record["parents"] == ([] if parent is None else [parent])
+        and parent not in policy["revoked"]
+        and record["point"] not in policy["revoked"]
+        and type(now) is int
+        and type(ref["issued_at"]) is int
+        and policy["valid_from"] <= ref["issued_at"] <= now < policy["expires_at"]
+        and now - ref["issued_at"] < grant["ttl"]
+        and digest(ref)
+        == digest(
+            dict(
+                grant["binding"],
+                epoch=policy["epoch"],
+                writer=policy["writer"],
+                issued_at=ref["issued_at"],
+                expires_at=policy["expires_at"],
+                decision=ref["decision"],
+            )
+        )
+    )
+    require(
+        record["kind"] == "org.ozagia.inventory-" + role + "/1"
+        and len(record["parents"]) == int(role == "review")
+        and record["ref"]["decision"]
+        == ("designate" if role == "designation" else "accept_inventory")
+    )
+    key = _key(directory, role, accounts)
+    require(key.public_key().public_bytes_raw().hex() == who["key"])
+    return delta_events.envelope(record, signer=who["principal"], private_key=key)
 
 
 def enrollment(accounts, principals, records, *, operator_key):

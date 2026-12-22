@@ -133,6 +133,44 @@ def authorize(x, monkeypatch):
     assert report["approval"] is None and not report["dispatch_authorized"]
 
 
+@pytest.mark.parametrize(
+    "fault", ["none", "substitute", "withdraw", "timeout", "principal", "interrupt"]
+)
+def test_detached_decision(tmp_path, fault):
+    x = setup_provider(tmp_path)
+    x.decide("designation")
+
+    def respond(request):
+        assert request["delegation"] == x.point and request["role"] == "review"
+        assert request["evidence"] == a.digest("review")
+        assert len(x.provider().ledger.feed()) == 2
+        record = request["record"]
+        if fault == "withdraw":
+            x.provider().withdraw(x.point, "a" * 64)
+        if fault == "timeout":
+            x.state.now += 5
+        if fault == "principal":
+            x.state.actor = "writer"
+        if fault == "interrupt":
+            raise InterruptedError
+        if fault == "substitute":
+            record = x.host.ledger.feed()[1]
+        return a.delta_events.envelope(record, signer="review", private_key=x.keys["review"][0])
+
+    def decide():
+        return x.decide("review", signer=None, detached=respond)
+
+    if fault == "none":
+        result = decide()
+        assert result == x.decide("review", signer=None, detached=pytest.fail)
+        assert len(x.host.ledger.feed()) == 3
+    else:
+        with pytest.raises(InterruptedError if fault == "interrupt" else PermissionError):
+            decide()
+        assert len(x.host.ledger.feed()) == 2
+        assert "inspection_required" not in [n["kind"] for n in x.host.notifications()]
+
+
 def test_independent_decisions_and_restart(tmp_path, monkeypatch):
     x = setup_provider(tmp_path)
     with pytest.raises(PermissionError):

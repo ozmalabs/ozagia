@@ -6,6 +6,70 @@ from ozagia.integrations.ozma import authority_custody as c
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Unix custody")
 
 
+def test_sign_only_reviewed_inventory(tmp_path):
+    pytest.importorskip("cryptography", minversion="43")
+    if not os.getuid():
+        pytest.skip("no privileged custodian")
+    from ozagia.integrations.ozma import local_authority as a
+
+    tmp_path.chmod(0o700)
+    accounts = dict(
+        designation=os.getuid(),
+        review=os.getuid() + 1,
+        operator=os.getuid() + 2,
+        writer=os.getuid() + 3,
+    )
+    item = c.prepare(tmp_path, "designation", accounts, create=True)
+    ledger = a.Ledger(tmp_path / "test.sqlite")
+    policy = dict(
+        scope="test",
+        designation=dict(principal="owner", key=item["key"]),
+        epoch=1,
+        writer="worker",
+        valid_from=1,
+        expires_at=99,
+        revoked=[],
+    )
+    delegation = dict(point="a" * 64, ref=dict(policy=policy, binding=dict(run="c" * 64), ttl=5))
+    ledger.append(
+        "test",
+        "org.ozagia.inventory-designation/1",
+        dict(
+            decision="designate",
+            run="c" * 64,
+            epoch=1,
+            writer="worker",
+            issued_at=10,
+            expires_at=99,
+        ),
+    )
+    request = dict(
+        role="designation", delegation="a" * 64, evidence="b" * 64, record=ledger.feed()[0]
+    )
+    pin = a.digest(request)
+
+    def sign():
+        return c.sign_inventory(
+            tmp_path,
+            "designation",
+            accounts,
+            request,
+            delegation=delegation,
+            parent=None,
+            clock=lambda: 10,
+            reviewed_digest=pin,
+        )
+
+    assert a.verify(sign(), "owner", item["key"]) == request["record"]
+    policy["writer"] = "other"
+    with pytest.raises(PermissionError):
+        sign()
+    policy["writer"] = "worker"
+    request["evidence"] = "c" * 64
+    with pytest.raises(PermissionError):
+        sign()
+
+
 def test_account_map_pin(tmp_path):
     import hashlib
     import json

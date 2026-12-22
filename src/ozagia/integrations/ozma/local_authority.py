@@ -250,8 +250,9 @@ class LocalAuthority:
             self._notify(db, point, "designation_required", dict(binding=row["ref"]["binding"]))
             return point
 
-    def decide(self, role, *, point, evidence, signer, assess):
+    def decide(self, role, *, point, evidence, assess, signer=None, detached=None):
         """Issue one explicit role decision; adverse assessments never produce a signature."""
+        require((signer is None) != (detached is None))
         require(
             role in inventory.ROLES
             and type(evidence) is str
@@ -309,12 +310,37 @@ class LocalAuthority:
             key = Ledger._insert(db, self.scope, kind, ref, parents)
             require(key not in policy["revoked"])
             record = dict(point=key, scope=self.scope, kind=kind, ref=ref, parents=parents)
-            event = delta_events.envelope(record, signer=who["principal"], private_key=signer)
-            verify(event, **who)
+            if detached is None:
+                event = delta_events.envelope(record, signer=who["principal"], private_key=signer)
+            else:
+                # Never hold the authority transaction across a custodian round trip.
+                # The speculative ledger insertion is rolled back before handing off.
+                db.rollback()
+                request = dict(role=role, delegation=point, evidence=evidence, record=record)
+                event = deepcopy(detached(deepcopy(request)))
+                require(digest(verify(event, **who)) == digest(record))
+                db.execute("BEGIN IMMEDIATE")
+                current, returned = self._current(db)
+                require(
+                    current["point"] == point
+                    and self.principal() == who["principal"]
+                    and now <= returned < min(expiry * 10**9, now + grant["ttl"] * 10**9)
+                )
+                existing = db.execute(
+                    "SELECT evidence,event FROM decisions WHERE point=? AND role=?", (point, role)
+                ).fetchone()
+                if existing:
+                    require(
+                        existing[0] == evidence and digest(json.loads(existing[1])) == digest(event)
+                    )
+                    return event
+                require(Ledger._insert(db, self.scope, kind, ref, parents) == key)
+            require(digest(verify(event, **who)) == digest(record))
             current, end = self._current(db)
             require(
                 current["point"] == point
                 and self.principal() == who["principal"]
+                and (detached is None or now <= end < now + grant["ttl"] * 10**9)
                 and end // 10**9 < expiry
             )
             db.execute(
