@@ -6,7 +6,7 @@ from ozagia.integrations.ozma import authority_custody as c
 pytestmark = pytest.mark.skipif(os.name != "posix", reason="Unix custody")
 
 
-def test_sign_only_reviewed_inventory(tmp_path):
+def signing_inputs(tmp_path):
     pytest.importorskip("cryptography", minversion="43")
     if not os.getuid():
         pytest.skip("no privileged custodian")
@@ -47,6 +47,13 @@ def test_sign_only_reviewed_inventory(tmp_path):
         role="designation", delegation="a" * 64, evidence="b" * 64, record=ledger.feed()[0]
     )
     pin = a.digest(request)
+    return accounts, item, policy, delegation, request, pin
+
+
+def test_sign_only_reviewed_inventory(tmp_path):
+    from ozagia.integrations.ozma import local_authority as a
+
+    accounts, item, policy, delegation, request, pin = signing_inputs(tmp_path)
 
     def sign():
         return c.sign_inventory(
@@ -68,6 +75,61 @@ def test_sign_only_reviewed_inventory(tmp_path):
     request["evidence"] = "c" * 64
     with pytest.raises(PermissionError):
         sign()
+
+
+@pytest.mark.parametrize(
+    "fault", ["none", "host", "shared", "pin", "withdraw", "expiry", "rollback"]
+)
+def test_custodian_reply(tmp_path, monkeypatch, fault):
+    import socket
+    from ozagia.integrations.ozma import local_authority as a
+
+    if not hasattr(socket, "SO_PEERCRED"):
+        pytest.skip("Linux only")
+    accounts, item, policy, delegation, request, pin = signing_inputs(tmp_path)
+    host = os.getuid() + 10
+    left, right = socket.socketpair()
+    if fault not in ("host", "shared"):
+        monkeypatch.setattr(c, "_peer_uid", lambda sock: host)
+    if fault == "shared":
+        host = accounts["designation"]
+    calls = []
+
+    def reviewed():
+        calls.append(1)
+        if fault == "withdraw" and len(calls) == 2:
+            return None
+        return dict(
+            delegation=delegation, parent=None, reviewed_digest="0" * 64 if fault == "pin" else pin
+        )
+
+    times = iter([10, 15 if fault == "expiry" else 9 if fault == "rollback" else 10])
+    with left, right:
+        send, read, _ = c._frames(left, 2)
+        if fault not in ("host", "shared"):
+            send(request)
+
+        def reply():
+            c.answer(
+                right,
+                tmp_path,
+                "designation",
+                accounts,
+                host_uid=host,
+                reviewed=reviewed,
+                clock=lambda: next(times),
+                timeout=2,
+            )
+
+        if fault == "none":
+            reply()
+            assert a.verify(read(), "owner", item["key"]) == request["record"]
+        else:
+            with pytest.raises(PermissionError):
+                reply()
+            assert left.recv(1) == b""
+            if fault in ("host", "shared"):
+                assert not calls
 
 
 def test_account_map_pin(tmp_path):

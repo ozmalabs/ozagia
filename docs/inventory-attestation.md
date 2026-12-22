@@ -138,3 +138,14 @@ existing decision. Interrupted communication before commit leaves no local
 decision; reconcile with the custodian before resubmission. The signature
 covers the existing inventory record only. The delegation and evidence IDs
 are request context and must be checked separately by both parties.
+
+`authority_custody.answer` handles a single connected stream in the custodian
+process. Pin the coordinator's Unix UID independently of requests, separate
+from all four custodians. It must have no read access to their key directories.
+`reviewed()` takes no request arguments. It returns a locally authenticated
+`delegation` record, the independently checked designation `parent` point
+(`None` for designation), and `reviewed_digest` of the exact request, or
+`None` on a hold. The handler checks this evidence before signing and again
+before releasing the response. It enforces the original record's expiry and
+TTL even if the socket deadline is later. The host supplies trusted Unix
+seconds, authenticated configuration and the connection; no daemon is installed.

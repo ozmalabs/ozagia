@@ -156,61 +156,123 @@ def enrollment(accounts, principals, records, *, operator_key):
 
 def peer_principal(connection, accounts, principals):
     """Resolve a direct Linux Unix-stream peer using the host's pinned account map."""
-    import socket
-    import struct
-
     validate_accounts(accounts)
     require(
         set(principals) == set(ROLES)
         and all(label(p) for p in principals.values())
         and len(set(principals.values())) == len(ROLES)
     )
+    uid = _peer_uid(connection)
+    require(uid in accounts.values())
+    return next(principals[role] for role in ROLES if accounts[role] == uid)
+
+
+def _peer_uid(connection):
+    import socket
+    import struct
+
     require(connection.family == socket.AF_UNIX and connection.type == socket.SOCK_STREAM)
     connection.getpeername()
     layout = struct.Struct("iII")
     pid, uid, _ = layout.unpack(
         connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, layout.size)
     )
-    require(pid > 0 and uid in accounts.values())
-    return next(principals[role] for role in ROLES if accounts[role] == uid)
+    require(pid > 0 and 0 < uid < 2**32 - 1)
+    return uid
+
+
+def _frames(connection, timeout):
+    import time
+    from ozagia.core.consumer_intake import parse
+
+    require(type(timeout) is int and 1 <= timeout <= 300)
+    deadline = time.monotonic() + timeout
+
+    def remaining():
+        seconds = deadline - time.monotonic()
+        require(seconds > 0)
+        connection.settimeout(seconds)
+
+    def send(message):
+        payload = json.dumps(message, allow_nan=False, separators=(",", ":")).encode()
+        require(0 < len(payload) <= 65536)
+        remaining()
+        connection.sendall(len(payload).to_bytes(4, "big") + payload)
+
+    def receive(size):
+        result = bytearray()
+        while len(result) < size:
+            remaining()
+            chunk = connection.recv(size - len(result))
+            require(chunk)
+            result.extend(chunk)
+        return bytes(result)
+
+    def read():
+        length = int.from_bytes(receive(4), "big")
+        require(0 < length <= 65536)
+        message = parse(receive(length))
+        remaining()
+        return message
+
+    return send, read, remaining
 
 
 def exchange(connection, accounts, principals, request, *, timeout):
     """One request on a dedicated, already connected Linux custodian stream."""
-    import time
-    from ozagia.core.consumer_intake import parse
-
     with connection:
-        require(type(timeout) is int and 1 <= timeout <= 300)
-        deadline = time.monotonic() + timeout
+        send, read, _ = _frames(connection, timeout)
         role = request["role"]
         require(
             role in ("designation", "review")
             and peer_principal(connection, accounts, principals) == principals[role]
         )
-        payload = json.dumps(request, allow_nan=False, separators=(",", ":")).encode()
-        require(len(payload) <= 65536)
+        send(request)
+        return read()
 
-        def remaining():
-            seconds = deadline - time.monotonic()
-            require(seconds > 0)
-            connection.settimeout(seconds)
 
-        remaining()
-        connection.sendall(len(payload).to_bytes(4, "big") + payload)
+def answer(connection, directory, role, accounts, *, host_uid, reviewed, clock, timeout):
+    """Handle one direct connection using a custodian-owned current review lookup."""
+    from .local_authority import digest
 
-        def receive(size):
-            result = bytearray()
-            while len(result) < size:
-                remaining()
-                chunk = connection.recv(size - len(result))
-                require(chunk)
-                result.extend(chunk)
-            return bytes(result)
+    with connection:
+        validate_accounts(accounts)
+        require(role in ("designation", "review") and os.getuid() == os.geteuid() == accounts[role])
+        require(
+            type(host_uid) is int
+            and host_uid not in accounts.values()
+            and _peer_uid(connection) == host_uid
+        )
+        send, read, remaining = _frames(connection, timeout)
+        request = read()
+        require(type(request) is dict and request.get("role") == role)
+        pin = digest(request)
 
-        length = int.from_bytes(receive(4), "big")
-        require(0 < length <= 65536)
-        return parse(receive(length))
+        # Look up an independently reviewed decision. Do not pass the proposal to the assessor.
+        def current():
+            evidence = reviewed()
+            require(
+                type(evidence) is dict
+                and evidence.get("reviewed_digest") == pin
+                and timeout <= evidence["delegation"]["ref"]["ttl"]
+            )
+            remaining()
+            return evidence
+
+        evidence = current()
+        before = digest(evidence)
+        start = clock()
+        event = sign_inventory(directory, role, accounts, request, clock=lambda: start, **evidence)
+        require(digest(current()) == before)
+        end = clock()
+        ref = event["record"]["ref"]
+        require(
+            type(end) is int
+            and start
+            <= end
+            < min(ref["expires_at"], ref["issued_at"] + evidence["delegation"]["ref"]["ttl"])
+        )
+        send(event)
 
 
 def pinned_accounts(path, pin):
