@@ -144,7 +144,7 @@ class LocalAuthority:
                 CREATE TABLE IF NOT EXISTS inspected(point TEXT PRIMARY KEY, proof TEXT);
                 CREATE TABLE IF NOT EXISTS withdrawn(point TEXT PRIMARY KEY, reason TEXT);
                 CREATE TABLE IF NOT EXISTS lease_binding(scope TEXT PRIMARY KEY, fence INTEGER,
-                    point TEXT, operation TEXT);
+                    point TEXT, operation TEXT, expires_ns INTEGER);
                 CREATE TABLE IF NOT EXISTS receipts(scope TEXT, consumer TEXT, seq INTEGER,
                     PRIMARY KEY(scope,consumer));
             """)
@@ -453,19 +453,20 @@ class LocalAuthority:
         return (
             scope,
             policy["writer"],
-            min(grant["ttl"] * 10**9, policy["expires_at"] * 10**9 - now),
+            grant["ttl"] * 10**9,
+            policy["expires_at"] * 10**9,
         )
 
     def acquire(self, point, operation):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            scope, owner, ttl = self._access(db, point, operation)
-        lease = self.leases.acquire(scope, owner, ttl)
+            scope, owner, ttl, deadline = self._access(db, point, operation)
+        lease = self.leases.acquire(scope, owner, min(ttl, deadline - self.clock()))
         try:
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute(
-                    "INSERT INTO lease_binding VALUES(?,?,?,?) ON CONFLICT(scope) DO UPDATE SET fence=excluded.fence,point=excluded.point,operation=excluded.operation WHERE excluded.fence>lease_binding.fence",
-                    (scope, lease.fence, point, operation),
+                    "INSERT INTO lease_binding VALUES(?,?,?,?,?) ON CONFLICT(scope) DO UPDATE SET fence=excluded.fence,point=excluded.point,operation=excluded.operation,expires_ns=excluded.expires_ns WHERE excluded.fence>lease_binding.fence",
+                    (scope, lease.fence, point, operation, lease.expires_ns),
                 )
             self.fenced(lease, point, operation, lambda _: None)
         except BaseException:
@@ -479,12 +480,13 @@ class LocalAuthority:
         def guarded(fence):
             with closing(sqlite3.connect(self.path)) as db, db:
                 db.execute("BEGIN IMMEDIATE")
-                scope, owner, _ = self._access(db, point, operation)
+                scope, owner, _, deadline = self._access(db, point, operation)
                 require(
                     db.execute(
-                        "SELECT fence,point,operation FROM lease_binding WHERE scope=?", (scope,)
+                        "SELECT fence,point,operation,expires_ns FROM lease_binding WHERE scope=?",
+                        (scope,),
                     ).fetchone()
-                    == (fence, point, operation)
+                    == (fence, point, operation, lease.expires_ns)
                 )
                 epoch, pinned, last = db.execute(
                     "SELECT epoch,point,last_ns FROM delegation WHERE scope=?", (self.scope,)
@@ -493,7 +495,7 @@ class LocalAuthority:
                     (lease.scope, lease.owner) == (scope, owner)
                     and self.checkpoint() == (epoch, pinned)
                     and self.stopped() is False
-                    and last <= self.clock() < lease.expires_ns
+                    and last <= self.clock() < min(lease.expires_ns, deadline)
                 )
                 return callback(fence)
 

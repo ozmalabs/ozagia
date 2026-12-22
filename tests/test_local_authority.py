@@ -225,6 +225,29 @@ def test_revoke_active_lease(tmp_path, monkeypatch):
     x.host.release(lease)
 
 
+def test_expiry_during_last_checkpoint(tmp_path, monkeypatch):
+    x = setup_provider(tmp_path)
+    authorize(x, monkeypatch)
+    x.state.now = 99
+    lease = x.host.acquire(x.point, "verify")
+    calls = []
+
+    def checkpoint():
+        calls.append(1)
+        if len(calls) == 2:
+            x.state.now = 100
+        return x.state.checkpoint
+
+    from dataclasses import replace
+
+    with pytest.raises(PermissionError):
+        x.host.fenced(replace(lease, expires_ns=101 * 10**9), x.point, "verify", pytest.fail)
+    x.host.checkpoint = checkpoint
+    with pytest.raises(PermissionError):
+        x.host.fenced(lease, x.point, "verify", pytest.fail)
+    assert len(calls) == 2
+
+
 def test_restart_after_lost_ack(tmp_path):
     x = setup_provider(tmp_path)
     x.decide("designation")
