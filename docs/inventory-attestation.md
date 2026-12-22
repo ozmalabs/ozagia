@@ -86,3 +86,66 @@ automatically install a provider. `scripts/sync_authority_sdk.py SDK --check`
 checks the bundled MIT sources at the inventory verifier's SDK revision.
 Set `OZAGIA_AUTHORITY_TEST_SDK` to an absolute SDK Git repository containing
 that revision to run the isolated signature round-trip in `test_local_authority.py`.
+
+### Operator root and separate Unix custodians
+
+Prepare an operator-controlled, authenticated JSON map from `operator`,
+`designation`, `review` and `writer` to four distinct nonzero numeric UIDs.
+The operator role is the trust anchor; none of the accounts needs Unix root.
+Use accounts without shared login credentials, writable parent directories,
+shared key storage or permission to impersonate each other. Keep operator
+materials outside agent access. Each custodian independently runs:
+
+```
+python -IB -m ozagia.integrations.ozma.authority_custody /absolute/accounts.json ROLE /absolute/private-dir --accounts-sha256 OPERATOR_PIN --create
+```
+
+Obtain `OPERATOR_PIN` (SHA-256 of the exact map bytes) directly from the
+operator over an authenticated channel independent of the supplied file.
+The existing directory must be owned by that account with mode 0700. The
+command creates a raw 0600 key once. Omit `--create` to recover the public
+export. Never forward the key file. If creation is interrupted, investigate
+the original file before rotation. The operator authenticates each public
+export separately and pins the operator public key outside the event store.
+`authority_custody.enrollment(accounts, principals, records, operator_key=pin)`
+checks the four exports for consistency only. A UID in JSON cannot authenticate
+a peer. The host must authenticate requests and enforce the configured UID
+mapping. This preflight creates no accounts, signs no grant and starts no service.
+On Linux, use `peer_principal(connection, accounts, principals)` with a direct
+accepted Unix stream and host-pinned maps for the provider's principal callback.
+It reads kernel peer credentials at connection time. Never proxy, pool or pass
+these connections between principals. Use the same trusted UID namespace.
+
+### Detached inventory decisions
+
+For isolated roles, pass `detached=exchange` instead of `signer` to `decide`.
+The trusted transport sends the role, delegation point, evidence digest and
+exact proposed OzmaDelta record to the authenticated custodian. The custodian
+checks its own current delegation, inventory binding, parent, evidence and
+decision, then supplies the independently reviewed request digest to
+`authority_custody.sign_inventory`. Never derive that pin from untrusted
+input alone. Only the signed envelope returns. No private key crosses the
+process boundary. `authority_custody.exchange` checks the direct Linux peer UID
+before sending on a dedicated connected socket. Both directions use a four-byte
+big-endian length followed by at most 65536 bytes of UTF-8 JSON. The host
+supplies a fresh connection per request. The custodian must authenticate the
+requesting host. This API does not start a listener or authenticate a proxy.
+
+Bound transport time to the grant TTL. No database write lock is held during
+exchange. A conflicting record, change of principal, expired response or
+withdrawal prevents publication. A lost reply after commit reopens the
+existing decision. Interrupted communication before commit leaves no local
+decision; reconcile with the custodian before resubmission. The signature
+covers the existing inventory record only. The delegation and evidence IDs
+are request context and must be checked separately by both parties.
+
+`authority_custody.answer` handles a single connected stream in the custodian
+process. Pin the coordinator's Unix UID independently of requests, separate
+from all four custodians. It must have no read access to their key directories.
+`reviewed()` takes no request arguments. It returns a locally authenticated
+`delegation` record, the independently checked designation `parent` point
+(`None` for designation), and `reviewed_digest` of the exact request, or
+`None` on a hold. The handler checks this evidence before signing and again
+before releasing the response. It enforces the original record's expiry and
+TTL even if the socket deadline is later. The host supplies trusted Unix
+seconds, authenticated configuration and the connection; no daemon is installed.
