@@ -176,6 +176,45 @@ better. Inspect counts of under-supported and regressed groups, including
 changed groups with no observations. This comparison cannot predict outcomes
 on routes that were never executed. It grants no approval and never publishes.
 
+#### Controlled rollout and rollback
+
+`ozagia.integrations.ozma.inference_rollout` is a private embedding API for
+an operator-provisioned SDK authority. It has no CLI or browser write route.
+The built-in `local-` mesh namespace is excluded. The host must own the
+database exclusively, pin a distinct signing identity per authority, enforce
+operator access and authenticate the evidence files. Do not expose the SDK
+owner, raw database, or initialization operation to clients.
+
+1. Call `initialize(owner, mesh)` before collecting a decision. It installs
+   generation tracking and a private transition log. Read the returned
+   revision and generation. Every SDK replacement advances the generation,
+   even when restoring the same revision.
+2. Reproduce the proposal and run `review` on separate observations with
+   verified work identities. The decision references the canonical SDK
+   `_digest(report)`. Every changed group needs the configured sample floor
+   (at least ten), no regression, no mixed trajectories, and at least one
+   metric must improve strictly. This is an eligibility check only.
+3. Construct `Rollout(owner, mesh, signer=..., key=..., authorize=...)` from
+   trusted host settings. `authorize(signer, mesh, action, point)` must return
+   exactly `True` for the specific operation. It runs under the write lock;
+   use a bounded local check that never calls back into the database.
+4. `promote(proposal, training, holdout, event=...)` takes two authenticated
+   `(rows, outcomes)` pairs. It recomputes the review. A separate operator
+   decision is required for `rollback(event=...)`, which restores only the
+   immediate predecessor of the current promotion. Intervening publication,
+   unresolved reservations or expiry prevent the transition.
+
+The signed Delta envelope has scope `inference:<mesh>`, kind
+`org.ozma.inference-rollout/1`, empty parents and exactly these reference
+fields: `action` (`promote` or `rollback`), `expected` and `target` revision
+hashes, `review_digest`, current `generation`, `issued_ms` and `expires_ms`.
+Validity is at most five minutes. Rollback reverses the revision pair and
+uses the original review digest and the new generation. No signer is bundled.
+The graph replacement, generation increment, signed decision and private
+recovery snapshot commit together. `history()` omits graphs and signatures.
+Database owners can bypass SQLite triggers; protect backups and prevent
+restoring stale generations. The API does not coordinate replicated owners.
+
 `ozagia agent-service mesh_usage` reports settled and unresolved requests,
 settled input/output tokens, summed elapsed milliseconds, actual microUSD and
 microUSD held by unresolved orders for the service principal. System operators
