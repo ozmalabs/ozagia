@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Graph } from '../src/lib/graph-programs/model.js';
-import { layers, matrix, orbit } from '../src/lib/graph-programs/layout.js';
-import { changes, subset, validate } from '../src/lib/graph-programs/model.js';
+import { changes, subset, validate, layers, matrix, orbit, type Graph } from '../src/lib/graph-programs';
 
 const graph: Graph = {
   nodes: [

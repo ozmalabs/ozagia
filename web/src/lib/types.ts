@@ -48,6 +48,7 @@ export interface IntentRow {
 }
 
 export interface ProjectDetail {
+  stale_snapshot?: boolean;
   project: { project_id: string; name: string };
   source: { journal_state: string; cursor?: number; checked_at?: string; stale_snapshot?: boolean };
   linked_intents: IntentRow[];

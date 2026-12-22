@@ -3,7 +3,7 @@
   import Alert from '../components/Alert.svelte';
   import GraphScene from '../components/GraphScene.svelte';
   import GraphViewport from '../components/GraphViewport.svelte';
-  import { layers, orbit, matrix } from '../lib/graph-programs';
+  import { present } from '../lib/graph-programs';
   import { ApiError, describeError, getJson } from '../lib/api';
   import { href } from '../lib/routes';
   import { session } from '../lib/session.svelte';
@@ -31,14 +31,20 @@
   const nodes = $derived(new Map(view?.nodes.map((node) => [node.id, node])));
   const selected = $derived(nodes.get(selectedId));
   let layout = $state('Focus');
+  let observation = $state(0);
   const quiet = new Set<string>();
   const codeScene = $derived.by(() => {
     if (!view || layout === 'Focus') return null;
-    const program = layout === 'Orbit' ? orbit : layout === 'Layers' ? layers : matrix;
-    return program({
-      nodes: view.nodes.map(n => ({id:n.id, label:n.label, kind:n.type, group:n.type})),
-      edges: view.edges.map(e => ({source:e.src, target:e.tgt, kind:e.type}))
-    },{width:920,height:620});
+    try {
+      return present({source:'ozagia.index', revision:observation,
+        aperture:{id:view.aperture,generation:observation,scope:scope||'workspace',
+          omittedNodes:view.omitted.nodes,omittedEdges:view.omitted.edges,stale:view.snapshot.freshness==='stale'},
+        graph:{
+          nodes: view.nodes.map(n => ({id:n.id, label:n.label, kind:n.type || n.raw_type, group:n.type || n.raw_type})),
+          edges: view.edges.map(e => ({source:e.src, target:e.tgt, kind:e.type}))
+        }}, {schema:'ozma.experience/v1',layout:layout==='Orbit'?'orbit':layout==='Layers'?'layers':'matrix',
+          style:layout==='Orbit'?'stars':layout==='Layers'?'paths':'tiles'}, {width:920,height:620}).scene;
+    } catch { return null; }
   });
   const matches = $derived((view?.nodes ?? []).filter((node) => {
     const filter = query.trim().toLowerCase();
@@ -56,6 +62,7 @@
       }, signal);
       if (signal.aborted) return;
       view = next;
+      observation++;
       scope = nextScope;
       depth = nextDepth;
       selectedId = next.nodes.some((node) => node.id === selectedId) ? selectedId : '';
@@ -134,8 +141,10 @@
               color={n=>n.id===selectedId?'#fff':'#64e8da'} style={layout==='Orbit'?'stars':layout==='Layers'?'paths':'tiles'}/>
           </div>
         {/key}
-      {:else}
+      {:else if layout === 'Focus'}
         <GraphScene nodes={view.nodes} edges={view.edges} {selectedId} onselect={select} />
+      {:else}
+        <p role="alert">Studio could not validate this graph snapshot. Inspect the node list below.</p>
       {/if}
     {/if}
     <div class="explorer">

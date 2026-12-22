@@ -1,5 +1,7 @@
 # Graph programs
 
+Authoring, validation, programs and rendering live in [Ozma Studio](https://github.com/ozmalabs/ozmastudio/tree/main/graph). Ozagia supplies authorized graph projections, view selection and interactions. `web/vendor/studio-graph/studio.json` records the upstream commit and distribution hashes. `python3 scripts/studio_graphs.py --check` verifies the local copy. Follow the [cross-repository DAG](https://github.com/ozmalabs/ozmastudio/blob/main/plans/graph-experience.md) for updates; edit sources in Studio only.
+
 Run `npm --prefix web run build:graphs` from the repository root. Copy `web/dist/graph-programs/` into any ES module host. The output includes type declarations and has zero runtime dependencies. There is no Svelte, network, storage or Ozagia dependency. Use `model.js` and `layout.js` alone for non-browser hosts.
 
 ```js

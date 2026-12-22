@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildGraph } from '../src/lib/operations-graph';
+import { operationsSource, views } from '../src/lib/studio-source';
+import { compose } from '../src/lib/graph-programs';
 import type { ProjectsPayload } from '../src/lib/types';
 
 const payload: ProjectsPayload = {
@@ -18,6 +20,30 @@ const payload: ProjectsPayload = {
 };
 
 describe('buildGraph', () => {
+  it('keeps owner detail outside Studio, and resets pulses on stale reads and scope changes', () => {
+    const source = operationsSource();
+    const data = structuredClone(payload);
+    const work = data.projects[0].linked_intents[0].current_revision_work![0];
+    work.attempts = [{attempt_id:'t1',worker_ref:'alpha',state:'running',last_seq:4}];
+    const first = source.read(data);
+    expect(first.changed.size).toBe(0);
+    const scene = compose(first.snapshot.graph, views.Workers, {width:400,height:300});
+    expect(scene.marks).toHaveLength(1);
+    const worker = scene.marks[0].node;
+    expect(worker.detail).toBeUndefined();
+    expect(first.details.get(worker.id)).toBe('1 attempt');
+    work.attempts[0].last_seq=5;
+    expect(source.read(data).changed.has(worker.id)).toBe(true);
+    expect(source.read(data).changed.size).toBe(0);
+    data.projects[0].source.stale_snapshot=true;
+    work.attempts[0].last_seq=6;
+    expect(source.read(data).changed.size).toBe(0);
+    source.reset();
+    data.projects[0].source.stale_snapshot=false;
+    expect(source.read(data).changed.size).toBe(0);
+    data.projects[0].project.project_id='new';
+    expect(source.read(data).changed.size).toBe(0);
+  });
   it('builds scoped containment and dependency edges with real event sequence', () => {
     const graph = buildGraph(payload);
     const intent = graph.nodes.find((node) => node.kind === 'intent');

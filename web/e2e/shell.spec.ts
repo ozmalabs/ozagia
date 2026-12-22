@@ -162,6 +162,11 @@ test('the graph explorer follows relationships and reloads around a node', async
   await page.getByRole('link', { name: 'Explore code relationships' }).first().click();
   await expect(page.getByText('Snapshot freshness: stale', { exact: false })).toBeVisible();
   await expect(page.getByText('Outside this view:', { exact: false })).toBeVisible();
+  for (const layout of ['Orbit','Layers','Matrix']) {
+    await page.getByLabel('Graph layout').selectOption(layout);
+    await expect(page.getByRole('button', { name:'Zoom in', exact:true })).toBeVisible();
+    await expect(page.locator('canvas[aria-label^="Graph of 2 nodes"]')).toBeVisible();
+  }
   await page.getByLabel('Filter by name, key, or type').fill('release.py');
   await page.getByRole('button', { name: 'Release plan File' }).press('Enter');
   await expect(page.getByRole('heading', { name: 'Release plan' })).toBeFocused();

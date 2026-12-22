@@ -122,6 +122,12 @@ Focused verification: `PYTHONPATH=.:src:tests .venv/bin/python -m pytest -q test
 - [Reviewed project changes](../results/intent-work-owner.md) recheck membership and use a journal cursor to reject intervening edits. [Budget recovery](../results/intent-budget-recovery.md) accepts trusted readback for unsettled spend.
 - [Decision snapshots](../results/intent-host-contract.md) use the same project gate in local HTML and interactive terminal inspection. [Graph programs](../../web/src/lib/graph-programs/README.md) power both code exploration and the worker activity monitor.
 
+### Studio experience handoff
+
+The [executable Studio DAG](https://github.com/ozmalabs/ozmastudio/blob/main/plans/graph-experience.md) owns portable programs, the graph/aperture input contract, geometry and rendering. Ozagia retains domain access checks, project and index adapters, polling, navigation and private drill-down. The worker monitor uses local observation numbers because independent project journals have no common revision. Each node retains its own sequence where available. Scope changes reset the baseline, incomplete counts remain unknown, and failed reads discard the presentation. The original code explorer's Focus mode remains a compatibility view.
+
+Run `python3 scripts/studio_graphs.py --check` to check the offline consumer. Run Studio G6 against this checkout for source-build parity. The Studio schema is a prototype pending SDK review. No SDK pin was changed.
+
 These changes leave U4 blocked. Keep live routing and new browser writes disabled pending owner integration and qualification.
 
 ## Integrated migration order

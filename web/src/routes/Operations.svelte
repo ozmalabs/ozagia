@@ -3,9 +3,12 @@
   import { getJson } from '../lib/api';
   import { session } from '../lib/session.svelte';
   import { href } from '../lib/routes';
-  import { buildGraph } from '../lib/operations-graph';
+  import { operationsSource, views } from '../lib/studio-source';
   import type { ProjectsPayload } from '../lib/types';
-  import { changes, layers, matrix, orbit, subset, validate, type Graph, type Node } from '../lib/graph-programs';
+  import { compose, subset, type Graph, type Node } from '../lib/graph-programs';
+  const source = operationsSource();
+  let details = $state.raw(new Map<string,string>());
+  function discard() { source.reset(); details=new Map(); graph={nodes:[],edges:[]}; selected=''; stamp=''; warnings=[]; changed=new Set(); scope=''; }
 
   const modes = ['Network','Dependencies','Workers'] as const;
   let mode = $state<typeof modes[number]>('Network');
@@ -17,7 +20,7 @@
   let expanded = $state(false), limit = $state(40);
   $effect(() => {
     void session.value;
-    graph={nodes:[],edges:[]}; selected=''; stamp=''; warnings=[]; changed=new Set(); scope='';
+    discard();
   });
   $effect(() => {
     const identity = session.value;
@@ -31,15 +34,14 @@
       try {
         const data = await getJson<ProjectsPayload>('/api/projects', undefined, controller.signal);
         if (controller.signal.aborted) return;
-        const result = buildGraph(data);
-        const next = validate({nodes:result.nodes.map(n=>({...n,group:n.project})).sort((a,b)=>a.id.localeCompare(b.id)),edges:result.edges});
-        changed = changes(stamp ? graph : null,next);
-        graph = next; warnings=result.warnings; error=''; stamp=new Date().toLocaleTimeString();
+        const result = source.read(data);
+        changed = result.changed; details=result.details;
+        graph = result.snapshot.graph; warnings=result.warnings; error=''; stamp=new Date().toLocaleTimeString();
         if (!graph.nodes.some(n=>n.id===selected)) selected='';
         if (!graph.nodes.some(n=>n.group===scope)) scope='';
       } catch {
         if (controller.signal.aborted) return;
-        graph={nodes:[],edges:[]}; warnings=[]; selected=''; scope=''; stamp=''; changed=new Set();
+        discard();
         error='Project data unavailable. Check access and refresh.';
       } finally {
         if (!controller.signal.aborted) {
@@ -49,7 +51,7 @@
       }
     }
     function visibility() {
-      if (document.hidden) { clearTimeout(timer); controller.abort(); graph={nodes:[],edges:[]}; selected=''; stamp=''; warnings=[]; }
+      if (document.hidden) { clearTimeout(timer); controller.abort(); discard(); }
       else refresh++;
     }
     if (identity && !document.hidden) void load();
@@ -60,15 +62,15 @@
   const scoped = $derived(subset(graph,n=>!scope||n.group===scope));
   const workers = $derived(scoped.nodes.filter(n=>n.kind==='worker'));
   const active = $derived(scoped.nodes.filter(n=>n.kind==='attempt'&&n.state==='running').length);
-  const shown = $derived(mode==='Network'?scoped:subset(scoped,n=>n.kind===(mode==='Workers'?'worker':'work')));
-  const scene = $derived((mode==='Workers'?matrix:mode==='Network'?orbit:layers)(shown,{width:920,height:620}));
-  const matches = $derived(shown.nodes.filter(n=>[n.label,n.kind,n.state,n.group,n.detail].join(' ').toLowerCase().includes(query.toLowerCase().trim())));
+  const scene = $derived(compose(scoped,views[mode],{width:920,height:620}));
+  const shown = $derived({nodes:scene.marks.map(m=>m.node),edges:scene.links});
+  const matches = $derived(shown.nodes.filter(n=>[n.label,n.kind,n.state,n.group,details.get(n.id)].join(' ').toLowerCase().includes(query.toLowerCase().trim())));
   const highlight = $derived(query.trim()?new Set(matches.map(n=>n.id)):undefined);
   const chosen = $derived(scoped.nodes.find(n=>n.id===selected));
   const byId = $derived(new Map(scoped.nodes.map(n=>[n.id,n])));
   const neighbors = $derived(scoped.edges.filter(e=>e.source===selected||e.target===selected));
   function color(n:Node) {
-    if (/^(failed|error|rejected|blocked|cancelled|canceled)$/.test(n.state??'') || (n.kind==='attempt' && n.detail==='failed')) return '#ff8277';
+    if (/^(failed|error|rejected|blocked|cancelled|canceled)$/.test(n.state??'') || (n.kind==='attempt' && details.get(n.id)==='failed')) return '#ff8277';
     if (/^(running|active)$/.test(n.state??'')) return '#54ffca';
     if (/^(queued|waiting|pending)$/.test(n.state??'')) return '#ffc471';
     return n.kind==='project'||n.kind==='intent'?'#bc9cff':'#73bddd';
@@ -99,7 +101,7 @@
     <div class="stage">
       {#if shown.nodes.length}
         {#key mode+':'+scope}
-          <GraphViewport {scene} {color} linkColor={(kind,node)=>kind==='depends'?'#ffbd68':color(node)} {selected} {highlight} {changed} onselect={id=>selected=id} style={mode==='Network'?'stars':mode==='Workers'?'tiles':'paths'}/>
+          <GraphViewport {scene} {color} linkColor={(kind,node)=>kind==='depends'?'#ffbd68':color(node)} {selected} {highlight} {changed} onselect={id=>selected=id} style={views[mode].style}/>
         {/key}
       {:else}<p>{busy?'Reading project journals…':`No ${mode==='Workers'?'named workers':mode==='Dependencies'?'work items':'records'} in this snapshot.`}</p>{/if}
     </div>
@@ -107,7 +109,7 @@
       {#if chosen}
         <button onclick={()=>selected=''}>← Records</button>
         <h2>{chosen.label}</h2><p>{chosen.group} / {chosen.kind} · {chosen.state}</p>
-        <p>{chosen.detail}</p>
+        <p>{details.get(chosen.id)}</p>
         {#if chosen.seq}<p>Journal sequence {chosen.seq}</p>{/if}
         <h3>Connections · {neighbors.length}</h3>
         {#each neighbors as edge}
