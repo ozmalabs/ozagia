@@ -1,0 +1,105 @@
+"""Offline CI evidence for one independently captured SDK tracking observation."""
+
+from pathlib import Path
+from ozagia.core import consumer_intake, delivery_ci, sdk_tip, sdk_tracking
+from ozagia.core.connected_fixture import V79
+from ozagia.core.work_generation import digest
+
+REVISION = "ac108f5ca5359378c2ae8ce89e7fafb1b0f5de02"
+CAPTURE = "613aeb7e8c8fe6c46b4e77c1cf1d30c603034b12e2a62fe33a674bdc3249991d"
+WORKFLOWS = {
+    "Controller HTTP snapshot": (445076985, 51173675172, {"validate": 8}),
+    "Protocol compatibility": (443561846, 51173675294, {"buf": 7}),
+    "Core draft conformance": (
+        440446556,
+        51173675213,
+        {
+            "semantic-vectors": 16,
+            "python-minimum": 10,
+            "application-bindings": 7,
+            "ozagia-repository-context": 11,
+            "ozagia-instruction-map": 10,
+        },
+    ),
+    "Live projections": (463006756, 51173675247, {"live-projections": 16}),
+}
+
+
+def inspect(rows, *, tracking):
+    """Bind ordered step identities and results to the reviewed main push."""
+    if tracking != REVISION or type(rows) is not list or len(rows) != len(WORKFLOWS):
+        raise ValueError("unreviewed SDK tracking scope")
+    try:
+        checksum = digest(sorted(rows, key=lambda row: row["databaseId"]))
+        if checksum != CAPTURE:
+            raise ValueError("changed SDK tracking capture")
+        result = delivery_ci.inspect_commit(rows, REVISION, WORKFLOWS)
+    except (KeyError, TypeError) as exc:
+        raise ValueError("invalid SDK capture") from exc
+    if not result["verified"]:
+        raise ValueError("unverified SDK tracking results")
+    return dict(
+        result,
+        revision=tracking,
+        capture=checksum,
+        scope="hosted SDK push only",
+        approval=None,
+        acceptance=None,
+        dispatch_authorized=False,
+        live_handover=False,
+    )
+
+
+def reconcile(state, capture):
+    """Reopen the queue, tracking record and ref. No writes to watcher state."""
+    from ozagia.core.bootstrap_review import read_pair, read_record
+    from ozagia.core.review_portfolio import current_portfolio
+    from ozagia.core.renewal_review import _read
+
+    state, capture = Path(state), Path(capture)
+    if state.resolve() != state or capture.resolve() != capture:
+        raise ValueError("indirect evidence path")
+
+    def inputs():
+        if current_portfolio(state.parent).name != "portfolio-v79":
+            raise ValueError("stale portfolio")
+        queue, review = read_pair(state)
+        if queue["snapshot"] != V79:
+            raise ValueError("unverified portfolio packet")
+        tracking = queue["sdk_tip"]
+        if tracking["tracking"] != REVISION or digest(tracking) != digest(
+            dict(sdk_tracking.report(REVISION), record=tracking["record"])
+        ):
+            raise ValueError("changed SDK tracking claim")
+
+        def read(key, kind):
+            folder = state / ("generated-" + V79)
+            row = read_record(folder, key, V79)
+            if row["scope"]["kind"] != kind or digest(
+                consumer_intake.parse(_read(folder, key + ".json"))
+            ) != digest(row):
+                raise ValueError("unexpected SDK record")
+            return row
+
+        sdk_tracking.audit(dict(snapshot_digest=V79), dict(sdk_tip=tracking), queue, read, state)
+        raw = consumer_intake.load(capture)
+        if raw is None:
+            raise ValueError("missing SDK capture")
+        return digest([queue, review]), tracking["record"], raw
+
+    before = inputs()
+    report = inspect(consumer_intake.parse(before[2]), tracking=REVISION)
+    if before != inputs() or sdk_tip.observe(sdk_tip.tracking(state)) != REVISION:
+        raise consumer_intake.InputChanged("changed SDK tracking evidence")
+    return dict(report, snapshot=V79, record=before[1], portfolio_packet=before[0])
+
+
+if __name__ == "__main__":
+    import argparse
+    import json
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("state", type=Path)
+    parser.add_argument("capture", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(reconcile(args.state.absolute(), args.capture.absolute()), sort_keys=True))
